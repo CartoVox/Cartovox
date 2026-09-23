@@ -67,23 +67,7 @@ def playwright_browser():
 REAL_LIBRARY = _os.path.realpath(str(_Path(__file__).resolve().parents[1] / "worlds"))
 
 
-def _real_library_roots() -> tuple[str, ...]:
-    """Every folder a test must never write into or delete from.
-
-    A source checkout keeps its library beside the code: worlds, scenes and the
-    shared structure, artwork and style libraries all sit at the repository
-    root. An installed copy keeps them in the per-user data folder, which a
-    test run on a developer's machine can equally reach.
-    """
-    from world.paths import LIBRARY_FOLDERS, project_root, user_data_root
-    roots = []
-    for base in (project_root(), user_data_root()):
-        roots.extend(_os.path.realpath(str(_Path(base) / name))
-                     for name in LIBRARY_FOLDERS)
-    return tuple(dict.fromkeys(roots))
-
-
-REAL_LIBRARY_ROOTS = _real_library_roots()
+from library_roots import REAL_LIBRARY_ROOTS  # noqa: E402
 
 
 def _under_real_library(path) -> bool:

@@ -2950,7 +2950,7 @@ class MapEditor {
       }
       clearTimeout(this._feedbackTimer);
       coordsHUD.textContent = `✨ ${msg}`;
-      coordsHUD.style.borderColor = 'var(--accent-gold)';
+      coordsHUD.style.borderColor = 'var(--accent)';
       this._feedbackTimer = setTimeout(() => {
         coordsHUD.textContent = this._feedbackRestoreText || '';
         coordsHUD.style.borderColor = this._feedbackRestoreBorder || '';

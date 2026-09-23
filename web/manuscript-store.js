@@ -55,6 +55,11 @@
       }
     }
 
+    // Said once per session: a full or blocked browser store must not stop
+    // the author writing, but they should know the crash-recovery copy of
+    // unsaved text has stopped being kept while the world save still works.
+    let draftCopyWarned = false;
+
     function writeDraft() {
       if (!storage || !view.worldId || !view.chapter) return;
       const key = draftKey(view.worldId, view.bookId, view.chapter.chapter);
@@ -67,7 +72,13 @@
           }));
         }
       } catch (error) {
-        /* A full or blocked storage must not stop the author writing. */
+        if (!draftCopyWarned && view.text !== view.savedText) {
+          draftCopyWarned = true;
+          announceInteraction?.('unavailable', 'Recovery copy not kept',
+            'This browser has no room to keep a copy of unsaved text in case '
+            + 'CartoVox closes unexpectedly. Saving to the world still works, '
+            + 'and the copy resumes once the browser has room again.');
+        }
       }
     }
 

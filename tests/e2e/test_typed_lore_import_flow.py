@@ -88,3 +88,29 @@ def test_typed_retry_keeps_one_identity(atlas_page,tmp_path):
     expect(page.locator('#lore-import-status')).to_contain_text('already imported')
     expect(page.get_by_role('button',name='Move lore batch to trash',exact=True)).to_have_count(1)
     assert len(download(page,'Export typed lore records (JSON)',tmp_path/'retry.json')['records'])==1
+
+
+def test_exported_records_come_back_with_their_types_chosen(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    file=tmp_path/'roundtrip.csv';file.write_text('title,kind,body,aliases,latitude,longitude\nLighthouse,place,On the point.,The Lamp,10,20\nKeepers,faction,Tend the lamp.,,,\n')
+    page.get_by_label('Choose lore files').set_input_files(file)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    convert(page,1,'place');page.get_by_label('Use source coordinates for row 1',exact=True).check()
+    expect(page.get_by_role('region',name='Lore import review')).to_contain_text('Place location to import: 10° latitude, 20° longitude.')
+    convert(page,2,'faction');page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    exported=tmp_path/'atlas-lore-records.json'
+    first=download(page,'Export typed lore records (JSON)',exported)['records']
+
+    page.get_by_label('Choose lore files').set_input_files(exported)
+    expect(page.locator('#lore-import-status')).to_contain_text('Record types and locations from the export are chosen')
+    expect(page.get_by_label('Record type for row 1',exact=True)).to_have_value('place')
+    expect(page.get_by_label('Record type for row 2',exact=True)).to_have_value('faction')
+    expect(page.get_by_label('Use source coordinates for row 1',exact=True)).to_be_checked()
+    expect(page.get_by_role('region',name='Lore import review')).to_contain_text('becomes a new record with its own ID')
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    second=download(page,'Export typed lore records (JSON)',tmp_path/'again.json')['records']
+    assert [(r['type'],r['name'],r['aliases'],r['location']) for r in second]==\
+        [(r['type'],r['name'],r['aliases'],r['location']) for r in first]
+    assert {r['id'] for r in second}.isdisjoint({r['id'] for r in first})

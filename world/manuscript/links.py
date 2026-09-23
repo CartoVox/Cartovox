@@ -69,30 +69,158 @@ _HEAT_WORDS = re.compile(r"\b(?:swelter(?:ing|ed)?|heatwave|scorching|sun-?baked
 _WET_WORDS = re.compile(r"\b(?:monsoon|downpour|deluge|torrential)\b", re.I)
 FASTEST_OVERLAND_KM_DAY = 46.0  # horseback on a road, from world/travel.py
 
+# Light and the moon. Each pattern names something a reader can see, so the
+# check can say what the sky was doing instead.
+_MIDNIGHT_SUN = re.compile(r"\bmidnight sun\b", re.I)
+_POLAR_NIGHT = re.compile(r"\bpolar night\b", re.I)
+_SUN_UP_WORDS = re.compile(r"\b(?:sunlight|sunlit|sunshine|(?:noonday|midday|noon) sun)\b", re.I)
+_NIGHT_SKY_WORDS = re.compile(r"\b(?:starlight|starlit|moonlight|moonlit)\b", re.I)
+_FULL_MOON_WORDS = re.compile(r"\bfull moon\b", re.I)
+_MOONLESS_WORDS = re.compile(r"\b(?:new moon|moonless|no moon)\b", re.I)
+_MOONLIGHT_WORDS = re.compile(r"\b(?:moonlight|moonlit)\b", re.I)
+_ANY_MOON_WORDS = re.compile(r"\b(?:full moon|new moon|half moon|crescent moon|moonlight|moonlit|moonrise)\b", re.I)
+# "the next full moon" is about another night, not this one.
+_ANOTHER_NIGHT = re.compile(r"(?:\b(?:next|last|previous|coming|another|every|each)|"
+                            r"\b(?:until|before|after|since|by) the)\s+$", re.I)
+# How far from sunrise or sunset a scene's opening hour has to be before
+# its light words are held to it. A scene runs on from the hour it opens.
+TWILIGHT_MARGIN_HOURS = 1.5
+_BORN_YEAR = re.compile(r"\byear\s+(-?\d+)\b", re.I)
+_ANY_NUMBER = re.compile(r"(?<![\w.])-?\d+(?!\w|\.\d)")  # not "3rd", not "4.5"
+
+
+def _this_night(pattern: re.Pattern, text: str) -> re.Match | None:
+    """The first match that is about the scene's own day or night."""
+    for match in pattern.finditer(text):
+        if not _ANOTHER_NIGHT.search(text[max(0, match.start() - 16):match.start()]):
+            return match
+    return None
+
+
+def born_year(value: Any) -> int | None:
+    """The year a character page's ``born`` field states, if it states one.
+
+    "Year 312", "312" and "312 AE" all read as 312. Anything with more than
+    one number and no "year N" in it ("312 or 313", "day 40 of 312") is left
+    alone: a check that guesses is worse than no check.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+    named = _BORN_YEAR.findall(text)
+    if len(named) == 1:
+        return int(named[0])
+    numbers = _ANY_NUMBER.findall(text)
+    return int(numbers[0]) if len(numbers) == 1 and not named else None
+
+
+def _characters_by_name(world_dir: str) -> dict[str, dict[str, Any]]:
+    """Character pages that state a birth year, by folded name and alias."""
+    from .characters import list_characters
+    out: dict[str, dict[str, Any]] = {}
+    for person in list_characters(world_dir):
+        year = born_year((person.get("fields") or {}).get("born"))
+        if year is None:
+            continue
+        row = {"name": person["name"], "born": year}
+        for name in [person["id"], person["name"], *(person.get("aliases") or [])]:
+            out.setdefault(str(name).strip().casefold(), row)
+    return out
+
+
+def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, Any],
+                calendar: dict[str, Any], year_days: float, tilt: float,
+                day_hours: float, moonless: bool) -> list[dict[str, Any]]:
+    """Daylight and moon words against the sky over the place on the day."""
+    from ..calendar import date_for_day
+    from .scene_context import _moon_word, daylight_hours
+    issues: list[dict[str, Any]] = []
+    day = scene["day"]
+    where = f"{entry['name']} on day {int(day)}"
+
+    def add(kind: str, message: str) -> None:
+        issues.append({"scene": scene["id"], "label": label, "kind": kind, "message": message})
+
+    hours = daylight_hours(calendar, year_days, tilt, day_hours, entry["lat"], day)
+    never_sets = hours >= day_hours - 0.05
+    never_rises = hours <= 0.05
+    light = f"about {round(hours, 1)} hours of daylight"
+    if (match := _MIDNIGHT_SUN.search(text)) and not never_sets:
+        add("daylight", f"mentions “{match.group(0)}” but the sun sets at {where}; {light}.")
+    if (match := _POLAR_NIGHT.search(text)) and not never_rises:
+        add("daylight", f"mentions “{match.group(0)}” but the sun rises at {where}; {light}.")
+    sun_up = _SUN_UP_WORDS.search(text)
+    night_sky = _NIGHT_SKY_WORDS.search(text)
+    if sun_up and never_rises:
+        add("daylight", f"mentions “{sun_up.group(0)}” but the sun does not rise at {where}.")
+    elif night_sky and never_sets:
+        add("daylight", f"mentions “{night_sky.group(0)}” but the sun does not set at {where}.")
+    elif scene.get("hour") is not None and not (never_sets or never_rises):
+        from .scene_context import _fmt_hours
+        hour = float(scene["hour"])
+        noon = day_hours / 2.0
+        sunrise, sunset = noon - hours / 2.0, noon + hours / 2.0
+        times = f"the sun rises at {_fmt_hours(sunrise)} and sets at {_fmt_hours(sunset)}"
+        opens = f"the scene opens at {_fmt_hours(hour)}"
+        if sun_up and (hour < sunrise - TWILIGHT_MARGIN_HOURS or hour > sunset + TWILIGHT_MARGIN_HOURS):
+            add("daylight", f"mentions “{sun_up.group(0)}” but {opens} and at {entry['name']} {times}.")
+        elif night_sky and sunrise + TWILIGHT_MARGIN_HOURS < hour < sunset - TWILIGHT_MARGIN_HOURS:
+            add("daylight", f"mentions “{night_sky.group(0)}” but {opens} and at {entry['name']} {times}.")
+
+    if moonless:
+        if (match := _ANY_MOON_WORDS.search(text)):
+            add("moon", f"mentions “{match.group(0)}” but this world has no moon.")
+        return issues
+    phase = date_for_day(calendar, day - 1).get("moon_phase")
+    if phase is None:
+        return issues
+    moon = _moon_word(phase)
+    if (match := _this_night(_FULL_MOON_WORDS, text)) and abs(phase - 0.5) > 0.22:
+        add("moon", f"mentions “{match.group(0)}” but on day {int(day)} the moon is {moon}.")
+    if (match := _this_night(_MOONLESS_WORDS, text)) and abs(phase - 0.5) < 0.22:
+        add("moon", f"mentions “{match.group(0)}” but on day {int(day)} the moon is {moon}.")
+    elif (match := _MOONLIGHT_WORDS.search(text)) and moon == "new":
+        add("moon", f"mentions “{match.group(0)}” but on day {int(day)} the moon is new.")
+    return issues
+
 
 def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Scenes against the world: order in time, travel time and the season.
+    """Scenes against the world: order, travel, season, sky and births.
 
-    Only scenes that name a place (gazetteer id) and a day take part; a
+    Each check needs its own details: order and travel a day (and a place
+    for travel), climate and sky a place and a day, births a year. A
     suggestion never blocks anything. Climate words are checked against the
-    place's seasonal temperature and rain share for the scene's season.
+    place's seasonal temperature and rain share for the scene's season;
+    daylight and moon words against the sky the scene card describes for
+    that place and day; and a scene dated before its viewpoint character's
+    (or a linked character's) stated birth year is flagged.
     """
     from .. import gazetteer as gz
     from ..calendar import date_for_day
     from .scenes import split_scenes
     issues: list[dict[str, Any]] = []
-    located = [row for row in scenes if row.get("location_id") or row.get("day") is not None]
+    located = [row for row in scenes if row.get("location_id") or row.get("day") is not None
+               or row.get("year") is not None]
     if not located:
         return issues
     try:
         index = gz.build_gazetteer_index(world_dir)
     except Exception:  # noqa: BLE001 - a fixture world may have no index
-        return issues
+        index = {"entries": []}
     by_id = {row["id"]: row for row in index["entries"]}
     world = gz._World(world_dir)
     calendar = world.calendar or {}
     year_days = gz._num((calendar.get("year") or {}).get("days")) or 365.0
     segments = {segment["id"]: segment["text"] for segment in split_scenes(markdown)}
+    planet = world.summary.get("planet") or {}
+    tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
+    day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
+    # A moon of no mass is how a world says it has none ("moonless" in the brief).
+    moonless = gz._num(world.config.get("moon_mass_lunar")) == 0
+    try:
+        people = _characters_by_name(world_dir)
+    except Exception:  # noqa: BLE001 - character pages are optional
+        people = {}
     previous = None
     for scene in scenes:
         label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get("title") else "")
@@ -135,6 +263,25 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                 if wet:
                     issues.append({"scene": scene["id"], "label": label, "kind": "climate",
                                    "message": f"mentions “{wet.group(0)}” in {entry['name']}'s dry season."})
+        if day is not None and entry is not None and entry.get("lat") is not None and calendar:
+            issues.extend(_sky_issues(scene, label, segments.get(scene["id"], ""), entry,
+                                      calendar, year_days, tilt, day_hours, moonless))
+        if scene.get("year") is not None and people:
+            names = [str(scene.get("pov") or "")]
+            names += [match.group(2).split("#")[0].split("/")[-1]
+                      for match in _WIKILINK_RE.finditer(segments.get(scene["id"], "")) if not match.group(1)]
+            seen: set[str] = set()
+            for name in names:
+                person = people.get(name.strip().removesuffix(".md").casefold())
+                if person is None or person["name"] in seen:
+                    continue
+                seen.add(person["name"])
+                if scene["year"] < person["born"]:
+                    who = (f"its viewpoint character, {person['name']}, is" if name == names[0]
+                           else f"it links {person['name']}, who is")
+                    issues.append({"scene": scene["id"], "label": label, "kind": "birth",
+                                   "message": f"is set in year {int(scene['year'])} but {who} "
+                                              f"not born until year {person['born']}."})
         previous = {"day": day, "year": scene.get("year"), "entry": entry} if (day is not None or entry is not None) else previous
     return issues
 

@@ -29,12 +29,21 @@
     async function choose(event){
       const input=event.target,chosen=Array.from(input.files||[]);input.value='';if(!chosen.length)return;
       await run(async world=>{
-        if(chosen.length>50||chosen.some(f=>f.size>512*1024)||chosen.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each and 2 MiB total.');
+        if(chosen.length>50||chosen.some(f=>f.size>(/\.json$/i.test(f.name)?2:0.5)*1024*1024)||chosen.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB total.');
         const payload=[];
         for(const file of chosen){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));payload.push({name:file.name,data:btoa(binary)});}
-        const data=await api({action:'preview',files:payload},world);
-        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;pageView=null;message='Review ready. No pages have been saved.';};
+        let data=await api({action:'preview',files:payload},world);
+        // A CartoVox typed records export carries each record's own type and
+        // pin; the review starts with them chosen, still changeable per row.
+        const suggested=suggestedConversion(data.pages);
+        if(suggested)data=await api({action:'preview',files:payload,conversion:suggested},world);
+        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;pageView=null;message=suggested?'Review ready. Record types and locations from the export are chosen; change any before importing. No pages have been saved.':'Review ready. No pages have been saved.';};
       });
+    }
+    function suggestedConversion(pages){
+      const choices={};
+      for(const page of pages||[])if(page.suggested&&page.suggested.type!=='note')choices[page.id]={type:page.suggested.type,coordinates:!!page.suggested.coordinates};
+      return Object.keys(choices).length?choices:null;
     }
     function convert(pageId,type,coordinates,focusId){return run(async world=>{
       const conversion={...review.conversion,[pageId]:{type,coordinates}},keep=new Set(selected);
@@ -145,9 +154,9 @@
       const root=host();if(!root)return;root.replaceChildren();
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
       if(!owner){main.append(element('p','Open a saved world to import lore into its Codex.'));return;}
-      main.append(element('p','Bring CSV notes or Markdown pages into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
-      const label=element('label','Choose CSV or Markdown files '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
-      main.append(element('p','UTF-8 text only. Up to 50 files, 512 KiB each, 2 MiB total and 200 pages per import. No archives or attachments. Up to 100 batches / 64 MiB per world, including trash.'));
+      main.append(element('p','Bring CSV notes, Markdown pages or typed lore records exported from CartoVox into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
+      const label=element('label','Choose CSV, Markdown or exported lore records (JSON) '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown,.json','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      main.append(element('p','UTF-8 text only. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB total and 200 pages per import. No archives or attachments. Up to 100 batches / 64 MiB per world, including trash.'));
       main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
       if(review)renderReview(main);

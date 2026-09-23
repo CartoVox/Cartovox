@@ -17,7 +17,8 @@
     function sync(){
       if(!node('artwork-library-panel'))return;
       const entry=current();
-      for(const id of ['refresh','search','filter','list'])node('artwork-library-'+id).disabled=busy;
+      for(const id of ['refresh','search','filter','list','import'])if(node('artwork-library-'+id))node('artwork-library-'+id).disabled=busy;
+      if(node('artwork-library-export-all'))node('artwork-library-export-all').disabled=busy||(ready&&!entries.some(entry=>!entry.trashed));
       node('artwork-library-save').disabled=busy||!capture();
       for(const id of ['add','stamp','export','metadata','name','tags','pack'])node('artwork-library-'+id).disabled=busy||!entry;
       node('artwork-library-texture').disabled=busy||!entry||!canTexture();
@@ -61,6 +62,64 @@
       const assets=globalThis.AtlasRenderArt.validate([result.artwork]);
       await globalThis.AtlasRenderArt.verifyImages(assets);return assets[0];
     }
+    /* The whole library in one file, and back. Entries go up in batches
+       that stay under the server's request limit; the server skips any it
+       already holds, so importing the same file twice adds nothing. An art
+       pack exported from a map or a single entry imports the same way. */
+    const ARCHIVE='cartovox-artwork-library',BATCH_BYTES=24*1024*1024,BATCH_ENTRIES=500;
+    function saveFile(name,value){
+      const url=urls.createObjectURL(new Blob([JSON.stringify(value)],{type:'application/json'}));
+      const link=doc.createElement('a');link.href=url;link.download=name;
+      doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
+    }
+    function exportAll(){return run(async()=>{
+      if(!ready)await refreshData();if(!alive)return;
+      const active=entries.filter(entry=>!entry.trashed);if(!active.length)throw Error('The artwork library has no saved artwork to export.');
+      const archived=[];
+      for(const [index,entry]of active.entries()){
+        status(`Reading ${index+1} of ${active.length} saved artwork entries…`);
+        const result=await json(`/api/artwork-library?id=${encodeURIComponent(entry.id)}`);if(!alive)return;
+        archived.push({artwork:result.artwork,source:entry.source});
+      }
+      saveFile('cartovox-artwork-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});
+      status(`Exported ${archived.length} saved artwork entr${archived.length===1?'y':'ies'} to one library file. Trash is not included.`);
+    });}
+    function batches(items){
+      const out=[];let batch=[],bytes=0;
+      for(const item of items){
+        const size=JSON.stringify(item).length;
+        if(batch.length&&(bytes+size>BATCH_BYTES||batch.length>=BATCH_ENTRIES)){out.push(batch);batch=[];bytes=0;}
+        batch.push(item);bytes+=size;
+      }
+      if(batch.length)out.push(batch);return out;
+    }
+    function importFile(event){
+      const input=event.target,file=input.files?.[0];input.value='';if(!file)return;
+      return run(async()=>{
+        let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(`${file.name} is not an artwork library file.`);}
+        const items=value?.format===ARCHIVE&&value.version===1&&Array.isArray(value.entries)?value.entries
+          :value?.format==='cartovox-art-pack'&&value.version===1&&Array.isArray(value.assets)?value.assets.map(artwork=>({artwork})):null;
+        if(!items?.length)throw Error(`${file.name} is not a CartoVox artwork library or art pack.`);
+        let added=0,skipped=0;
+        try{
+          for(const batch of batches(items)){
+            const start=added+skipped;
+            status(`Importing ${start+1}–${start+batch.length} of ${items.length}…`);
+            const result=await json('/api/artwork-library',{action:'import',entries:batch}).catch(error=>{
+              // The server numbers entries within the batch; the author counts the file.
+              throw Error(error.message.replace(/Archive entry (\d+)/,(_,n)=>`Entry ${start+Number(n)} of the file`));
+            });if(!alive)return;
+            added+=result.added.length;skipped+=result.skipped.length;
+          }
+        }catch(error){
+          await refreshData();
+          throw Error(`${added} added before the import stopped: ${error.message}`);
+        }
+        node('artwork-library-search').value='';node('artwork-library-filter').value='active';
+        await refreshData();
+        status(`Imported ${added} artwork entr${added===1?'y':'ies'}${skipped?`; ${skipped} already in the library were skipped`:''}.`);
+      });
+    }
     function use(mode){return run(async()=>{
       const entry=current(),previousOwner=owner(),previousSelection=selectionKey();if(!entry)return;
       status('Loading saved artwork…');const asset=await read(entry);if(!alive)return;
@@ -96,6 +155,7 @@
       }));
       for(const action of ['add','stamp','texture'])listen('artwork-library-'+action,'click',()=>use(action));
       for(const action of ['metadata','trash','restore','delete'])listen('artwork-library-'+action,'click',()=>mutate(action));
+      listen('artwork-library-export-all','click',exportAll);listen('artwork-library-import','change',importFile);
       listen('artwork-library-export','click',()=>run(async()=>{
         const entry=current();if(!entry)return;const asset=await read(entry);if(!alive)return;
         // Must match what Render Studio imports. This file is branch-only, so main's

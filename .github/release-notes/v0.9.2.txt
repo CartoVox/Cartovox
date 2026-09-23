@@ -47,6 +47,15 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   **Import saved styles** move the whole library as one file, adding every
   style in the file or none of them. Choosing a new save folder carries the
   style library along with worlds, scenes, structures and artwork.
+- **The structure and artwork libraries each move as one file.** They could
+  only be exported an entry at a time, and a world backup carries the copies
+  placed on maps, not the shared catalogues. **Export whole structure
+  library** and **Export whole artwork library** now write every saved entry
+  (not the trash) to one file, with its tags and where it was saved from.
+  Importing that file on another machine adds what is missing and skips what
+  is already there, so importing it twice adds nothing; a single structure
+  file or an art pack imports the same way. A file with one bad entry, or a
+  batch the library has no room for, adds nothing and names the entry.
 - **A render bundle can only be started once.** The Create render bundle
   button is held from the press until that render finishes, fails or the
   world changes, so a second press no longer starts a duplicate or replaces
@@ -78,6 +87,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   widens from 45–90 seconds to 60–120 so a slower machine is not told it is
   running late. Once a machine has finished builds of its own, those still
   replace the reference.
+- **A quiet run says so in the dock too.** The build window warned when the
+  worker had reported nothing for three minutes, or when memory was nearly
+  full; a build running in the background dock said nothing. The dock now
+  shows the same warning in place of its reassurance line. Nothing is
+  cancelled for being quiet: a Full build can legitimately go quiet for a
+  long time.
 - **macOS 14 or later is now stated, and enforced by macOS itself.** NumPy's
   Apple Silicon build inside CartoVox needs macOS 14, while the app declared
   no minimum, so an older Mac opened it and the server stopped seconds later
@@ -129,12 +144,63 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   always starts a new section, even after a paragraph that ran the full
   measure; a short name on its own line before such a title is read as a
   sign-off rather than a heading; and initialisms such as MD stay in capitals.
+- **Scene checks read the sky.** Run checks now holds a scene's light and
+  moon words to the sky the world card describes for its place and day: a
+  *midnight sun* where the sun sets, a *polar night* where it rises, sunlight
+  where it never rises and starlight where it never sets. With an hour set,
+  sunlight well after sunset or starlight at midday is flagged too; a *full
+  moon* on a crescent night, a *moonless* night near full, and moonlight at
+  new moon are flagged; "the next full moon" is left alone. The scene card and
+  the check share one daylight calculation, so they cannot disagree.
+- **Scene checks know when characters are born.** A scene with a year set
+  before its point-of-view character's birth year, or that of a character it
+  links, is flagged. The year is read from the **born** field of the
+  character page only when it states one year plainly (`Year 412`, `412`,
+  `412 AE`).
+- **A world with no moon has no moon phase.** A world whose moon was given
+  no mass — what "moonless" in a brief does — no longer has its scene card
+  describe the moon, and any moon in the prose is flagged.
+- **The writing guides match the Write shell.** The manuscript guides still
+  sent writers to a Chapter panel, a formatting bar and a rail that the
+  September Write shell replaced; they now name the strip, its More, Chapter
+  and Book menus, the panel's Plan tab and the status line.
 - **Two-word dialogue tags count.** Insights now credits *went on*, *put in*,
   *broke in* and *cut in* as speech tags, and reads the tag before a quotation
   from its own clause only, so a tag from the previous sentence is no longer
   credited to the next quotation.
 
+## Lore
+
+- **Typed lore records come back in.** **Export typed lore records (JSON)**
+  had no way back. Import lore now accepts that file: each record arrives
+  with its own type and map pin already chosen in the review, still
+  changeable row by row, and becomes a new record with its own ID beside the
+  original rather than replacing it. Relationships in the file are listed on
+  their records so they can be linked again; they are not re-created.
+
 ## Accessibility and small fixes
+
+- **Dialogs behave like dialogs.** Every panel that announced itself as a
+  modal dialog now acts as one: focus moves into it when it opens, the page
+  behind cannot be reached with Tab or a screen reader while it is up, Tab
+  wraps at either end, Escape closes it, and closing it returns focus to the
+  control that opened it. The drawing canvas, the tour and the other panels
+  whose own Escape means something else first keep that meaning.
+- **A skip link.** The first Tab on any page offers **Skip to the
+  workspace**, past the navigation.
+- **Icon buttons say all of their hint.** Hints written as "Name: what it
+  does" gave a screen reader only the name; the explanation after the colon
+  is now read as the button's description.
+- **Four colours that never existed.** The lore editor's saved and failed
+  messages, the *Legacy world* and *Approximate Preview* badges and the map
+  editor's feedback border asked for colour tokens the theme never declared,
+  so they fell back to the surrounding colour. They use the theme's own
+  tokens now, and a test checks every colour a script writes against the
+  declared set.
+- **A recovery copy that cannot be kept is said once.** When the browser has
+  no room for the manuscript's unsaved-text copy, the writer is told once
+  that the copy is not being kept and that saving still works, instead of
+  the failure passing in silence.
 
 - **Build progress can be heard.** The progress bars in the build window and
   the background dock are now announced as progress bars with their current
@@ -174,6 +240,15 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   candidate certificate is complete and all four installers are staged. The
   Linux package's homepage is cartovox.org rather than the retired
   repository.
+- **The full gate builds the same world twice and compares.** `verify.py
+  --determinism` compared a few summary numbers; it now compares every array
+  in the saved world, the summary without its timings, the worldbook and
+  every plate, and `--isolation` checks that a world renders the same
+  whether or not another was rendered first. Both run in the full release
+  gate.
+- **Links in the guides are checked.** A test follows every relative link in
+  the live documentation and fails on one that leads nowhere, or into the
+  archived plans.
 - **Tests may not touch the real library.** The guard that stopped tests
   writing into `worlds/` now also covers scenes and the structure, artwork
   and style libraries, both in a source checkout and in the installed app's

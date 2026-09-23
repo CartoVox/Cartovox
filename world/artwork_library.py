@@ -170,6 +170,76 @@ def create(raw, source=None):
     return info
 
 
+ARCHIVE_FORMAT = 'cartovox-artwork-library'
+IMPORT_ENTRIES = 500
+_IDENTITY: dict = {}  # (id, revision) -> identity, so batch after batch reads each entry once
+
+
+def identity(spec):
+    """What makes two library entries the same artwork: image, name, pack and tags."""
+    data = json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _known():
+    known = {}
+    for path in root().glob('artwork_*'):
+        try:
+            info = metadata(path.name)
+            key = (info['id'], info['revision'])
+            if key not in _IDENTITY:
+                _IDENTITY[key] = identity(read(info['id'])['artwork'])
+            known[_IDENTITY[key]] = info
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return known
+
+
+def import_entries(items):
+    """Add a batch of archived artwork, skipping any the library already has.
+
+    Every entry is checked before the first is written, and the library's
+    own limits are checked for the whole batch, so a bad file adds nothing.
+    An entry already here (same image and details, active or in trash) is
+    skipped rather than copied twice.
+    """
+    if not isinstance(items, list) or not 1 <= len(items) <= IMPORT_ENTRIES:
+        raise ValueError(f'Import 1–{IMPORT_ENTRIES} artwork entries at a time')
+    planned = []
+    for number, item in enumerate(items, 1):
+        if not isinstance(item, dict) or not {'artwork'} <= set(item) <= {'artwork', 'source'}:
+            raise ValueError(f'Archive entry {number} is not saved artwork')
+        try:
+            spec = clean_artwork(item['artwork'])
+            source = item.get('source') or {'kind': 'map', 'name': spec['name']}
+            if not isinstance(source, dict) or set(source) != {'kind', 'name'} or source['kind'] not in ('map',):
+                raise ValueError('Invalid artwork source')
+            source = {'kind': source['kind'], 'name': text(source['name'], 120, 'Source')}
+        except ValueError as error:
+            raise ValueError(f'Archive entry {number}: {error}') from error
+        data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+        if len(data) > FILE_BYTES:
+            raise ValueError(f'Archive entry {number}: artwork file exceeds 400 KiB')
+        planned.append((spec, source, len(data)))
+    with LOCK:
+        known = _known()
+        added, skipped, fresh = [], [], []
+        for spec, source, size in planned:
+            key = identity(spec)
+            if key in known:
+                skipped.append(spec['name'])
+                continue
+            known[key] = None
+            fresh.append((spec, source, size))
+        count, total = usage()
+        if count + len(fresh) > MAX_ENTRIES or total + sum(size + 16384 + 131072 for *_, size in fresh) > MAX_BYTES:
+            raise ValueError(f'The artwork library has room for {max(0, MAX_ENTRIES - count)} more entries '
+                             f'and {max(0, MAX_BYTES - total) // 1048576} MiB; this batch needs more. Nothing was imported.')
+        for spec, source, _ in fresh:
+            added.append(create(spec, source))
+        return {'added': added, 'skipped': skipped}
+
+
 def update(body):
     with LOCK:
         info = metadata(body.get('id'))

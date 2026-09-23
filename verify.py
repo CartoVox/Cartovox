@@ -227,6 +227,49 @@ def check_golden(seed=DEFAULT_SEEDS[0], update=False):
 # 3. Determinism
 # ---------------------------------------------------------------------------
 
+#: Summary fields that record how long the run took rather than what it made.
+#: They differ between two identical builds, so comparing them made this check
+#: fail on every run and nobody could put it in a gate.
+VOLATILE_SUMMARY_KEYS = frozenset({
+    "build_timings", "elapsed", "elapsed_seconds", "seconds", "stage_total_seconds",
+    "stages", "duration_seconds", "generated_at", "started_at", "finished_at",
+})
+
+
+def _without_volatile(value):
+    if isinstance(value, dict):
+        return {key: _without_volatile(item) for key, item in value.items()
+                if key not in VOLATILE_SUMMARY_KEYS}
+    if isinstance(value, list):
+        return [_without_volatile(item) for item in value]
+    return value
+
+
+def _differing_paths(a, b, path="", out=None):
+    out = [] if out is None else out
+    if isinstance(a, dict) and isinstance(b, dict):
+        for key in sorted(set(a) | set(b)):
+            _differing_paths(a.get(key), b.get(key), f"{path}.{key}", out)
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for index, (x, y) in enumerate(zip(a, b)):
+            _differing_paths(x, y, f"{path}[{index}]", out)
+    elif a != b:
+        out.append(path or "<root>")
+    return out
+
+
+def _archive_digests(path):
+    """SHA-256 of every array in a world archive, by member name."""
+    digests = {}
+    with np.load(path, allow_pickle=False) as data:
+        for name in sorted(data.files):
+            array = np.ascontiguousarray(data[name])
+            digest = hashlib.sha256(str((array.dtype.str, array.shape)).encode())
+            digest.update(array.tobytes())
+            digests[name] = digest.hexdigest()
+    return digests
+
+
 def check_determinism(seed=DEFAULT_SEEDS[0]):
     dirs = []
     try:
@@ -244,14 +287,37 @@ def check_determinism(seed=DEFAULT_SEEDS[0]):
 
         ok = True
         a, b = dirs
-        for name in ("world_summary.json", "WORLDBOOK.md"):
-            fa, fb = os.path.join(a, name), os.path.join(b, name)
-            if not (os.path.exists(fa) and os.path.exists(fb)):
-                ok = _log(False, f"determinism: {name} missing") and ok
-                continue
+
+        # Every array the world saves, not a summary of it.
+        na, nb = (os.path.join(d, "world_data.npz") for d in (a, b))
+        if os.path.exists(na) and os.path.exists(nb):
+            da, db = _archive_digests(na), _archive_digests(nb)
+            moved = sorted(name for name in set(da) | set(db) if da.get(name) != db.get(name))
+            ok = _log(not moved, f"determinism: {len(da)} saved arrays "
+                                 + ("identical" if not moved
+                                    else f"DIFFER: {', '.join(moved[:6])}")) and ok
+        else:
+            ok = _log(False, "determinism: world_data.npz missing") and ok
+
+        sa, sb = (os.path.join(d, "world_summary.json") for d in (a, b))
+        if os.path.exists(sa) and os.path.exists(sb):
+            with open(sa, encoding="utf-8") as fa, open(sb, encoding="utf-8") as fb:
+                summary_a = _without_volatile(json.load(fa))
+                summary_b = _without_volatile(json.load(fb))
+            differing = _differing_paths(summary_a, summary_b)
+            ok = _log(not differing, "determinism: world_summary.json "
+                      + ("identical apart from run timings" if not differing
+                         else "DIFFERS at " + ", ".join(differing[:6]))) and ok
+        else:
+            ok = _log(False, "determinism: world_summary.json missing") and ok
+
+        fa, fb = (os.path.join(d, "WORLDBOOK.md") for d in (a, b))
+        if os.path.exists(fa) and os.path.exists(fb):
             same = open(fa, "rb").read() == open(fb, "rb").read()
-            ok = _log(same, f"determinism: {name} "
+            ok = _log(same, "determinism: WORLDBOOK.md "
                             + ("identical" if same else "DIFFERS between processes")) and ok
+        else:
+            ok = _log(False, "determinism: WORLDBOOK.md missing") and ok
 
         pa, pb = os.path.join(a, "plates"), os.path.join(b, "plates")
         fa = sorted(os.listdir(pa)) if os.path.isdir(pa) else []

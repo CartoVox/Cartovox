@@ -106,3 +106,27 @@ def test_routes(library):
     assert dispatch_exact_route('POST',url,body={'action':'trash','id':identifier,'revision':0}).status==409
     assert dispatch_exact_route('POST',url,body={'action':'save','artwork':{}}).status==400
     assert dispatch_exact_route('GET',url,query={'id':['artwork_'+'0'*32]}).status==404
+
+
+def test_a_whole_library_archive_imports_once_and_all_or_nothing(library,monkeypatch):
+    first=png_asset();second={**png_asset(),'id':'art_second','name':'Fern','tags':'green'}
+    kept=lib.create(first,{'kind':'map','name':'Old map'})
+    lib.update(dict(action='metadata',id=kept['id'],revision=1,name='Moss',pack='Forest',tags='green'))
+    # What the panel's Export library writes for each entry.
+    archived=[dict(artwork=lib.read(kept['id'])['artwork'],source=kept['source']),dict(artwork=second)]
+    result=lib.import_entries(archived)
+    assert [row['name'] for row in result['added']]==['Fern'] and result['skipped']==['Moss']
+    assert lib.read(result['added'][0]['id'])['artwork']==second
+    again=lib.import_entries(archived)
+    assert again=={'added':[],'skipped':['Moss','Fern']} and lib.listing()['count']==2
+    # One bad entry, or a batch the library has no room for, adds nothing.
+    third={**png_asset(),'id':'art_third','name':'Reed'}
+    with pytest.raises(ValueError,match='entry 2'):lib.import_entries([dict(artwork=third),dict(artwork={**third,'data':'nope'})])
+    monkeypatch.setattr(lib,'MAX_ENTRIES',2)
+    with pytest.raises(ValueError,match='Nothing was imported'):lib.import_entries([dict(artwork=third)])
+    assert lib.listing()['count']==2
+    url='/api/artwork-library'
+    assert dispatch_exact_route('POST',url,body={'action':'import','entries':[]}).status==400
+    monkeypatch.setattr(lib,'MAX_ENTRIES',3)
+    routed=dispatch_exact_route('POST',url,body={'action':'import','entries':[dict(artwork=third)]})
+    assert routed.status==200 and routed.body['added'][0]['name']=='Reed'

@@ -59,7 +59,7 @@ async function loadLoreOverrides() {
     state.loreOverrides = emptyOverrides();
     if (status) {
       status.textContent = 'error: ' + e.message;
-      status.style.color = 'var(--accent-red)';
+      status.style.color = 'var(--danger)';
       status.dataset.unreadable = '1';
     }
   }
@@ -196,12 +196,12 @@ async function saveLoreOverrides() {
     if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
     await refreshWorldData();
     status.textContent = 'saved & reapplied';
-    status.style.color = 'var(--accent-green)';
+    status.style.color = 'var(--ok)';
     schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
     return true;
   } catch (e) {
     status.textContent = 'error: ' + e.message;
-    status.style.color = 'var(--accent-red)';
+    status.style.color = 'var(--danger)';
     return false;
   }
 }
@@ -365,7 +365,7 @@ function setupLoreEditor() {
     } catch (e) {
       const status = el('lore-editor-status');
       status.textContent = 'invalid JSON: ' + e.message;
-      status.style.color = 'var(--accent-red)';
+      status.style.color = 'var(--danger)';
     }
   });
 

@@ -127,7 +127,15 @@
       el.reassurance.classList.toggle(
         'hidden', !running
           && !['completed', 'failed', 'cancelled'].includes(job.status));
-      el.reassurance.textContent = running
+      // Someone working elsewhere watches this line, not the build window,
+      // so a run that has gone quiet or is short of memory says so here too.
+      const warning = running && job.status === 'running'
+        ? presentation.workerWarning(job.worker).replace('from this dialog', 'from Show details')
+        : '';
+      el.reassurance.classList.toggle('is-warning', Boolean(warning));
+      el.reassurance.textContent = warning
+        ? warning
+        : running
         ? 'This keeps running while you work elsewhere. Moving around CartoVox will not stop it; use the stop or cancel control in Details.'
         : job.status === 'completed'
           ? copy.sheets ? copy.completed : 'The project is saved. Open it now, or return from the Library later.'

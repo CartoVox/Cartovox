@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import REAL_LIBRARY_ROOTS
+from library_roots import REAL_LIBRARY_ROOTS
 from world.paths import LIBRARY_FOLDERS, project_root, user_data_root
 
 ROOT = Path(__file__).resolve().parents[1]

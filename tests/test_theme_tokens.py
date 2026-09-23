@@ -86,6 +86,24 @@ class DeclaredTokenTests(unittest.TestCase):
                          "silently resolve to their fallback — or, with no "
                          "fallback, to unset")
 
+    def test_every_token_a_script_writes_is_declared_somewhere(self):
+        # The lore editor coloured its saved and failed messages with
+        # `--accent-green` and `--accent-red`, which nothing declared, so both
+        # silently came out in the default text colour. Scripts write
+        # `var(--x)` into inline styles too, and the stylesheet scan never saw
+        # them.
+        declared = _declared_tokens()
+        orphans = sorted({
+            f"{token} ({path.name}:{line_no})"
+            for path in sorted(WEB.glob("*.js"))
+            for line_no, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), start=1)
+            for token in re.findall(r"var\(\s*(--[A-Za-z0-9_-]+)", line)
+            if token not in declared
+        })
+        self.assertEqual(orphans, [], "scripts write `var()` references to "
+                         "custom properties that are declared nowhere in web/")
+
     def test_the_scan_would_notice_a_new_orphan(self):
         # A guard that cannot fail is not a guard. This proves the scanner
         # reads the real files rather than a cached or empty set.

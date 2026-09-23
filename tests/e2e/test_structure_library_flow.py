@@ -120,3 +120,34 @@ def test_late_library_load_cannot_replace_a_newly_loaded_file(atlas_page,tmp_pat
     page.unroute('**/api/structure-library?id=*')
     reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==3
+
+
+def test_the_whole_structure_library_travels_as_one_file_and_imports_once(atlas_page,tmp_path):
+    page=setup(atlas_page)
+    page.locator('#render-structure-import').set_input_files(structure_file(tmp_path))
+    page.locator('#render-structure-status').get_by_text('Tower courtyard',exact=False).wait_for()
+    page.locator('#structure-library-save-tags').fill('fortress, courtyard')
+    page.locator('#btn-library-save-loaded').click()
+    page.locator('#structure-library-status').get_by_text('Saved Tower courtyard',exact=False).wait_for()
+    reveal(page,'#btn-library-export-all')
+    with page.expect_download() as download:page.locator('#btn-library-export-all').click()
+    path=tmp_path/'cartovox-structure-library.json';download.value.save_as(path)
+    archive=json.loads(path.read_text())
+    assert archive['format']=='cartovox-structure-library' and len(archive['entries'])==1
+    assert archive['entries'][0]['tags']=='fortress, courtyard' and archive['entries'][0]['structure']['name']=='Tower courtyard'
+    status=page.locator('#structure-library-status')
+    status.get_by_text('Exported 1 saved structure',exact=False).wait_for()
+    page.locator('#structure-library-import').set_input_files(path)
+    status.get_by_text('Imported 0 structures; 1 already in the library were skipped',exact=False).wait_for()
+    page.locator('#btn-library-trash').click();status.get_by_text('Moved to library trash',exact=False).wait_for()
+    page.locator('#structure-library-filter').select_option('trash')
+    page.locator('#btn-library-delete').click();page.locator('#scene-confirm').get_by_role('button',name='Remove permanently',exact=True).click()
+    status.get_by_text('Library entry permanently removed',exact=False).wait_for()
+    page.locator('#structure-library-import').set_input_files(path)
+    status.get_by_text('Imported 1 structure.',exact=False).wait_for()
+    assert page.locator('#structure-library-list option').count()==1
+    assert page.locator('#structure-library-tags').input_value()=='fortress, courtyard'
+    # A single structure file comes in the same way.
+    page.locator('#structure-library-import').set_input_files(structure_file(tmp_path))
+    status.get_by_text('Imported 1 structure.',exact=False).wait_for()
+    assert page.locator('#structure-library-list option').count()==2

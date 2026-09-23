@@ -103,3 +103,72 @@ def test_saved_unknown_types_are_rejected_and_legacy_notes_remain_readable(tmp_p
     assert li.read(tmp_path,saved['id'])['entities']==[]
     report['pages'][0]['entity_type']='unsupported';path.write_text(json.dumps(report))
     with pytest.raises(ValueError,match='record type'):li.read(tmp_path,saved['id'])
+
+
+def exported(result):
+    """The JSON the batch view's Export typed lore records button writes."""
+    return json.dumps(dict(format='atlas-authored-lore-records', version=1, records=result['entities'],
+                           relationships=result['relationship_records'], relationship_targets=[]))
+
+
+def test_an_exported_records_file_comes_back_with_its_types_and_pins(tmp_path):
+    from world import lore_relationships as lr
+    first, second = tmp_path/'first', tmp_path/'second'
+    first.mkdir(); second.mkdir()
+    files=[source('lore.csv','title,kind,body,aliases,latitude,longitude\nHarbor,place,Old quay.,Port;Landing,12.5,-45\nWatch,faction,Guardians.,,,\nStray,note,Only a note.,,,\n')]
+    saved=save(first,files,{'1':choice('place',True),'2':choice('faction')})
+    review=lr.preview(first,saved['id'],saved['revision'],'2','1','located_in')
+    saved=lr.change(first,saved['id'],saved['revision'],source='2',target='1',kind='located_in',token=review['token'])
+    package=[source('atlas-lore-records.json',exported(saved))]
+
+    # The first review is suggestion only: nothing is converted until chosen.
+    preview,_=li.prepare(second,package)
+    assert [p['entity_type'] for p in preview['pages']]==['note','note'], 'notes are not exported'
+    assert [p['suggested'] for p in preview['pages']]==[choice('place',True),choice('faction')]
+    assert [p['title'] for p in preview['pages']]==['Harbor','Watch']
+    assert any('Located in Harbor' in w for w in preview['pages'][1]['warnings'])
+    assert all(any('becomes a new record' in w for w in p['warnings']) for p in preview['pages'])
+
+    suggested={p['id']:p['suggested'] for p in preview['pages']}
+    again=save(second,package,suggested)
+    before={r['name']:r for r in saved['entities']}
+    for record in again['entities']:
+        original=before[record['name']]
+        assert (record['type'],record['aliases'],record['markdown'],record['location'])==\
+            (original['type'],original['aliases'],original['markdown'],original['location'])
+        assert record['id']!=original['id'] and record['source']['file']=='atlas-lore-records.json'
+    assert not again['relationship_records'], 'relationships are listed, not re-created'
+    # The author can still override a suggestion in the review.
+    third=tmp_path/'third'; third.mkdir()
+    assert [r['type'] for r in save(third,package,{'1':choice('place')})['entities']]==['place']
+
+
+@pytest.mark.parametrize('text',[
+    'not json', '[]', '{"format":"atlas-lore-import","version":1,"records":[]}',
+    '{"format":"atlas-authored-lore-records","version":2,"records":[{"name":"A"}]}',
+    '{"format":"atlas-authored-lore-records","version":1,"records":[]}',
+])
+def test_a_json_that_is_not_a_records_export_is_refused_whole(tmp_path,text):
+    with pytest.raises(ValueError):li.prepare(tmp_path,[source('lore.json',text)])
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_bad_record_is_reviewable_but_not_selectable(tmp_path):
+    records=[dict(id='x',type='place',name='Harbor',aliases=['Port'],markdown='# Harbor',location=dict(lat=95,lon=0)),
+             dict(id='y',type='nation',name='Realm',aliases=[],markdown='# Realm',location=None),
+             dict(id='z',type='event',name='',aliases=[],markdown='# ?',location=None)]
+    text=json.dumps(dict(format='atlas-authored-lore-records',version=1,records=records))
+    preview,_=li.prepare(tmp_path,[source('lore.json',text)])
+    pages=preview['pages']
+    assert pages[0]['error'] and pages[1]['suggested']['type']=='note' and pages[2]['error']
+    assert not pages[1]['error'], 'an unknown type falls back to a note page'
+
+
+def test_a_records_export_may_use_the_whole_batch_limit(tmp_path):
+    body='x'*(li.MAX_FILE_BYTES//2)
+    records=[dict(id=f'r{i}',type='event',name=f'Event {i}',aliases=[],markdown='# Event\n'+body,location=None) for i in range(3)]
+    text=json.dumps(dict(format='atlas-authored-lore-records',version=1,records=records))
+    assert li.MAX_FILE_BYTES<len(text)<li.MAX_BYTES
+    preview,_=li.prepare(tmp_path,[source('big.json',text)])
+    assert len(preview['pages'])==3 and not any(p['error'] for p in preview['pages'])
+    with pytest.raises(ValueError,match='512 KiB'):li.prepare(tmp_path,[source('big.md',text)])

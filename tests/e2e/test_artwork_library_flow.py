@@ -174,3 +174,27 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert list((atlas_page.server.world_dir/'map_documents').glob('art-*.png'))
+
+
+def test_the_whole_library_travels_as_one_file_and_imports_once(atlas_page,tmp_path):
+    page=setup(atlas_page,tmp_path)
+    reveal(page,'#artwork-library-export-all')
+    with page.expect_download() as download:page.locator('#artwork-library-export-all').click()
+    path=tmp_path/'cartovox-artwork-library.json';download.value.save_as(path)
+    archive=json.loads(path.read_text())
+    assert archive['format']=='cartovox-artwork-library' and archive['version']==1
+    assert [(e['artwork']['name'],e['artwork']['pack'],e['artwork']['tags']) for e in archive['entries']]==[('Moss tile','Nature','green')]
+    status(page,'Exported 1 saved artwork entry')
+    page.locator('#artwork-library-import').set_input_files(path)
+    status(page,'Imported 0 artwork entries; 1 already in the library were skipped')
+    # Gone from this device, back from the file.
+    page.locator('#artwork-library-trash').click();status(page,'Moved to artwork trash')
+    page.locator('#artwork-library-filter').select_option('trash')
+    page.locator('#artwork-library-delete').click();page.locator('#scene-confirm').get_by_role('button',name='Remove permanently',exact=True).click()
+    status(page,'Artwork entry permanently removed')
+    page.locator('#artwork-library-import').set_input_files(path);status(page,'Imported 1 artwork entry.')
+    assert page.locator('#artwork-library-filter').input_value()=='active'
+    assert page.locator('#artwork-library-list option').count()==1
+    assert page.locator('#artwork-library-name').input_value()=='Moss tile'
+    bad=tmp_path/'not-art.json';bad.write_text('{"format":"something-else"}')
+    page.locator('#artwork-library-import').set_input_files(bad);status(page,'not a CartoVox artwork library or art pack')

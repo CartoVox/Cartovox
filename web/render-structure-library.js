@@ -19,7 +19,8 @@
     function sync(){
       if(!node('structure-library-panel'))return;
       const entry=current();
-      for(const id of ['btn-library-refresh','structure-library-search','structure-library-filter','structure-library-list'])node(id).disabled=busy;
+      for(const id of ['btn-library-refresh','structure-library-search','structure-library-filter','structure-library-list','structure-library-import'])if(node(id))node(id).disabled=busy;
+      if(node('btn-library-export-all'))node('btn-library-export-all').disabled=busy||(ready&&!entries.some(entry=>!entry.trashed));
       node('btn-library-save-selection').disabled=busy||!canCapture();
       node('btn-library-save-loaded').disabled=busy||!loaded();
       for(const id of ['btn-library-load','btn-library-export','btn-library-metadata','structure-library-name','structure-library-tags'])node(id).disabled=busy||!entry;
@@ -68,6 +69,63 @@
       const link=doc.createElement('a');link.href=url;link.download=`${value.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'atlas'}.atlas-structure.json`;
       doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
     }
+    /* The whole library in one file, and back. Entries go up in batches
+       that stay under the server's request limit; the server skips any it
+       already holds, so importing the same file twice adds nothing. */
+    const ARCHIVE='cartovox-structure-library',BATCH_BYTES=24*1024*1024,BATCH_ENTRIES=100;
+    function saveFile(name,value){
+      const url=urls.createObjectURL(new Blob([JSON.stringify(value)],{type:'application/json'}));
+      const link=doc.createElement('a');link.href=url;link.download=name;
+      doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
+    }
+    function exportAll(){return run(async()=>{
+      if(!ready)await refreshData();if(!alive)return;
+      const active=entries.filter(entry=>!entry.trashed);if(!active.length)throw Error('The structure library has no saved structures to export.');
+      const archived=[];
+      for(const [index,entry]of active.entries()){
+        status(`Reading ${index+1} of ${active.length} saved structures…`);
+        const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}`);if(!alive)return;
+        archived.push({structure:result.structure,tags:entry.tags,source:entry.source});
+      }
+      saveFile('cartovox-structure-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});
+      status(`Exported ${archived.length} saved structure${archived.length===1?'':'s'} to one library file. Trash is not included.`);
+    });}
+    function batches(items){
+      const out=[];let batch=[],bytes=0;
+      for(const item of items){
+        const size=JSON.stringify(item).length;
+        if(batch.length&&(bytes+size>BATCH_BYTES||batch.length>=BATCH_ENTRIES)){out.push(batch);batch=[];bytes=0;}
+        batch.push(item);bytes+=size;
+      }
+      if(batch.length)out.push(batch);return out;
+    }
+    function importFile(event){
+      const input=event.target,file=input.files?.[0];input.value='';if(!file)return;
+      return run(async()=>{
+        let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(`${file.name} is not a structure library file.`);}
+        const items=value?.format===ARCHIVE&&value.version===1&&Array.isArray(value.entries)?value.entries
+          :value?.format==='atlas-map-structure'?[{structure:value}]:null;
+        if(!items?.length)throw Error(`${file.name} is not a CartoVox structure library or structure file.`);
+        let added=0,skipped=0;
+        try{
+          for(const batch of batches(items)){
+            const start=added+skipped;
+            status(`Importing ${start+1}–${start+batch.length} of ${items.length}…`);
+            const result=await json('/api/structure-library',{action:'import',entries:batch}).catch(error=>{
+              // The server numbers entries within the batch; the author counts the file.
+              throw Error(error.message.replace(/Archive entry (\d+)/,(_,n)=>`Entry ${start+Number(n)} of the file`));
+            });if(!alive)return;
+            added+=result.added.length;skipped+=result.skipped.length;
+          }
+        }catch(error){
+          await refreshData();
+          throw Error(`${added} added before the import stopped: ${error.message}`);
+        }
+        node('structure-library-filter').value='active';node('structure-library-search').value='';
+        await refreshData();
+        status(`Imported ${added} structure${added===1?'':'s'}${skipped?`; ${skipped} already in the library were skipped`:''}.`);
+      });
+    }
     function save(fromSelection){return run(async()=>{
       const structure=fromSelection?capture():loaded();if(!structure)throw Error('Load a structure file first.');
       const source={kind:fromSelection?'selection':'loaded',name:fromSelection?(node('map-document-name')?.value||'Map selection').slice(0,120):structure.name};
@@ -102,6 +160,7 @@
         if(owner()!==previousOwner||loadVersion()!==previousLoad){status('Map or loaded structure changed during loading. Choose Load saved structure again in this map.');return;}
         onLoad(value);status(`Loaded ${value.name}. Use Place on canvas or Place at center above.`);
       }));
+      listen('btn-library-export-all','click',exportAll);listen('structure-library-import','change',importFile);
       listen('btn-library-export','click',()=>run(async()=>{const entry=current();if(!entry)return;const value=await read(entry);if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}}));
       for(const action of ['metadata','trash','restore','delete'])listen('btn-library-'+action,'click',()=>mutate(action));
       listen('structure-library-preview','error',()=>{node('structure-library-preview').hidden=true;status('Preview unavailable. Refresh or export the saved structure to inspect it.');});

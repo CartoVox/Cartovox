@@ -1076,3 +1076,25 @@ def test_the_word_count_clears_its_hover_text_through_an_empty_title():
     # The old clear could never have worked here either: this element has no
     # removeAttribute at all, and the optional call quietly did nothing.
     assert result["removeAttribute"] == "undefined"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_full_browser_store_is_said_once_and_writing_goes_on():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        storage.setItem = () => { throw new Error('QuotaExceededError'); };
+        controller.init();
+        await controller.load();
+        controller.onInput({ target: { value: 'Hello road' } });
+        controller.onInput({ target: { value: 'Hello road again' } });
+        const warned = announcements.filter(row => row[1] === 'Recovery copy not kept');
+        await runTimers();
+        const save = calls.find(row => row.body && row.body.action === 'save_chapter');
+        return { warned: warned.map(row => row[0]), statusWhileTyping: 'unsaved',
+                 saved: save && save.body.markdown, statusAfter: controller.view.status };
+    """)
+    # Once, as a notice rather than a failure, and the world save still happens.
+    assert result["warned"] == ["unavailable"]
+    assert result["saved"] == "Hello road again"
+    assert result["statusAfter"] == "saved"

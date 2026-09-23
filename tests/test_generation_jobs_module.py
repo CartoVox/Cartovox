@@ -222,3 +222,41 @@ def test_draft_job_restores_through_its_review_panel_not_a_missing_library_world
       return (async () => {await controller.restore(); return {attached};})();
     """)
     assert result == {"attached": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_dock_says_when_a_run_has_gone_quiet_or_is_short_of_memory():
+    result = _run_module("""
+        function classes() {
+          const values = new Set(['hidden']);
+          return {add: v => values.add(v), remove: v => values.delete(v),
+                  toggle(v, force) { force ? values.add(v) : values.delete(v); },
+                  contains: v => values.has(v)};
+        }
+        const node = () => ({classList: classes(), dataset: {}, style: {}, textContent: ''});
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance']) ids[id] = node();
+        const controller = jobs.create({document: {getElementById: id => ids[id] || null},
+          body: node(), state: {}, fetch: async () => ({ok: false})});
+        const line = ids['dock-reassurance'];
+        const read = () => ({text: line.textContent, warning: line.classList.contains('is-warning')});
+        const job = worker => ({world_id: 'w', status: 'running', progress: 40,
+                                current_step: 'Climate', elapsed: 900, worker});
+        controller.render(job({idle_seconds: 4, available_bytes: 20e9, total_bytes: 34e9}));
+        const healthy = read();
+        controller.render(job({idle_seconds: 600, available_bytes: 20e9, total_bytes: 34e9}));
+        const quiet = read();
+        controller.render(job({idle_seconds: 4, available_bytes: 0.3e9, total_bytes: 16e9}));
+        const paging = read();
+        controller.render(job({idle_seconds: 4, available_bytes: 20e9, total_bytes: 34e9}));
+        return {healthy, quiet, paging, recovered: read()};
+    """)
+    assert result["healthy"]["warning"] is False
+    assert result["healthy"]["text"].startswith("This keeps running while you work elsewhere")
+    assert result["quiet"]["warning"] is True
+    assert "Nothing has been reported for a while" in result["quiet"]["text"]
+    assert "from Show details" in result["quiet"]["text"]
+    assert result["paging"]["warning"] is True and "paging" in result["paging"]["text"]
+    assert result["recovered"] == result["healthy"]

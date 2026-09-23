@@ -27,5 +27,7 @@ def get_structure_preview(query: QueryParams) -> RouteResponse:
 
 
 def post_structures(body: Mapping[str, Any]) -> RouteResponse:
+    if body.get('action') == 'import':
+        return response(lambda: JsonResponse(library.import_entries(body.get('entries'))))
     return response(lambda: JsonResponse({'entry': library.create(body.get('structure'), body.get('tags',''), body.get('source'))},201)
                     if body.get('action') == 'save' else JsonResponse(library.update(body)))

@@ -27,5 +27,7 @@ def get_artwork_preview(query: QueryParams) -> RouteResponse:
 
 
 def post_artwork(body: Mapping[str, Any]) -> RouteResponse:
+    if body.get('action') == 'import':
+        return response(lambda: JsonResponse(library.import_entries(body.get('entries'))))
     return response(lambda: JsonResponse({'entry': library.create(body.get('artwork'), body.get('source'))},201)
                     if body.get('action') == 'save' else JsonResponse(library.update(body)))

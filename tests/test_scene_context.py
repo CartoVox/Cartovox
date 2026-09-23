@@ -113,3 +113,106 @@ def test_scene_checks_flag_order_travel_and_climate_against_the_world(tmp_path):
     climate = [issue for issue in scene_checks(world, markdown, rows) if issue["kind"] == "climate"]
     if gz._World(world).calendar:
         assert climate and "snow" in climate[0]["message"].lower()
+
+
+def _scene_meta(scene_id, **details):
+    row = {"id": scene_id, "location_id": "cities:C1", "day": None, "hour": None, "year": None,
+           "title": "", "pov": "", "location": "", "when": "", "summary": ""}
+    row.update(details)
+    return row
+
+
+def _scenes(*texts):
+    parts = [texts[0]]
+    for number, text in enumerate(texts[1:], start=1):
+        parts.append(f"<!-- atlas:scene id=s{number} -->\n\n{text}")
+    return "\n\n".join(parts) + "\n"
+
+
+def _flags(world, markdown, metadata, kind):
+    return {issue["scene"]: issue["message"] for issue in scene_checks(world, markdown, scene_rows(markdown, metadata))
+            if issue["kind"] == kind}
+
+
+def test_scene_checks_hold_light_and_moon_words_to_the_sky_over_the_place(tmp_path):
+    world = str(build_world(tmp_path))
+    # Highport sits at 37.5°N; day 1 is a new moon, day 15 is full, and on
+    # day 100 the sun rises at 4:43 and sets at 19:17.
+    markdown = _scenes(
+        "They crossed the square under the full moon.",
+        "A moonless night fell over the harbour.",
+        "Sunlight lay on the harbour wall.",
+        "Sunlight lay on the harbour wall. They would sail at the next full moon.",
+        "Starlight on the water.",
+        "The midnight sun hung over the roofs.",
+    )
+    metadata = [_scene_meta("open", day=1), _scene_meta("s1", day=15),
+                _scene_meta("s2", day=100, hour=23), _scene_meta("s3", day=100, hour=12),
+                _scene_meta("s4", day=100, hour=12), _scene_meta("s5", day=100)]
+    moon = _flags(world, markdown, metadata, "moon")
+    assert set(moon) == {"open", "s1"}, moon
+    assert "“full moon”" in moon["open"] and "the moon is new" in moon["open"]
+    assert "“moonless”" in moon["s1"] and "the moon is full" in moon["s1"]
+    daylight = _flags(world, markdown, metadata, "daylight")
+    assert set(daylight) == {"s2", "s4", "s5"}, daylight
+    assert "opens at 23:00" in daylight["s2"] and "sets at 19:17" in daylight["s2"]
+    assert "“Starlight”" in daylight["s4"]
+    assert "the sun sets" in daylight["s5"]
+
+    # An hour close to sunset is twilight: the scene may run on into dark.
+    near = [_scene_meta("open", day=100, hour=20)]
+    assert not _flags(world, "Sunlight lay on the harbour wall.\n", near, "daylight")
+    # No hour, no day, or no place: nothing to hold the words to.
+    loose = [_scene_meta("open", location_id="", day=100, hour=23)]
+    assert not _flags(world, "Sunlight lay on the harbour wall.\n", loose, "daylight")
+
+
+def test_scene_checks_read_the_polar_sky_and_a_world_without_a_moon(tmp_path):
+    root = build_world(tmp_path)
+    world = str(root)
+    from world.manuscript.scene_context import daylight_hours
+    from world import gazetteer as gz
+    config = json.loads((root / "world_config.json").read_text(encoding="utf-8"))
+    config.update({"axial_tilt_deg": 60.0, "moon_mass_lunar": 0.0})
+    (root / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    summary = json.loads((root / "world_summary.json").read_text(encoding="utf-8"))
+    summary.setdefault("planet", {})["axial_tilt_deg"] = 60.0
+    (root / "world_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    calendar = gz._World(world).calendar
+    assert calendar
+    light = {day: daylight_hours(calendar, 365.0, 60.0, 24.0, 37.5, day) for day in range(1, 366)}
+    summer = next(day for day, hours in light.items() if hours >= 24.0 - 0.05)
+    winter = next(day for day, hours in light.items() if hours <= 0.05)
+    markdown = _scenes("The midnight sun hung over the roofs.", "Sunlight lay on the harbour wall.",
+                       "The midnight sun hung over the roofs.", "Moonlight silvered the bay.")
+    metadata = [_scene_meta("open", day=summer), _scene_meta("s1", day=winter),
+                _scene_meta("s2", day=winter), _scene_meta("s3", day=winter)]
+    daylight = _flags(world, markdown, metadata, "daylight")
+    assert set(daylight) == {"s1", "s2"}, daylight
+    assert "the sun does not rise" in daylight["s1"] and "the sun sets" in daylight["s2"]
+    moon = _flags(world, markdown, metadata, "moon")
+    assert set(moon) == {"s3"} and "this world has no moon" in moon["s3"]
+    # The scene card agrees: no moon to describe.
+    card = scene_context(world, "cities:C1", day=winter)
+    assert card["date"]["moon"] is None and not any("moon" in line for line in card["prose"])
+
+
+def test_scene_checks_flag_a_scene_set_before_a_character_is_born(tmp_path):
+    from world.manuscript.links import born_year
+    assert [born_year(value) for value in ("412", "Year 412", "412 AE", "year -30", "late in year 412, day 40",
+                                           "412 or 413", "day 40 of 412", "", "spring", "in the 3rd age", "4.5")] == \
+        [412, 412, 412, -30, 412, None, None, None, None, None, None]
+    world = str(build_world(tmp_path))
+    create_character(world, "Mara Venn", {"aliases": "Mara", "born": "Year 412"})
+    create_character(world, "Tobbe", {"born": "390"})
+    create_character(world, "Undated", {"born": "sometime before the flood"})
+    markdown = _scenes("Mara watched the ships.", "The smith [[Tobbe]] was at the forge.",
+                       "Mara again.", "[[Undated]] waited.")
+    metadata = [_scene_meta("open", location_id="", pov="Mara", year=400),
+                _scene_meta("s1", location_id="", pov="", year=380),
+                _scene_meta("s2", location_id="", pov="Mara Venn", year=412),
+                _scene_meta("s3", location_id="", pov="Undated", year=1)]
+    births = _flags(world, markdown, metadata, "birth")
+    assert set(births) == {"open", "s1"}, births
+    assert births["open"] == "is set in year 400 but its viewpoint character, Mara Venn, is not born until year 412."
+    assert births["s1"] == "is set in year 380 but it links Tobbe, who is not born until year 390."

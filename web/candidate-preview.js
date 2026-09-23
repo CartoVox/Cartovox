@@ -129,7 +129,7 @@
           if (elements.activeWorldBadge) {
             elements.activeWorldBadge.hidden = false;
             elements.activeWorldBadge.textContent = 'Approximate Preview';
-            elements.activeWorldBadge.style.color = 'var(--text-gold)';
+            elements.activeWorldBadge.style.color = 'var(--accent)';
           }
           renderWorldDashboard({
             name: `Candidate #${seed}`, seed, preset,

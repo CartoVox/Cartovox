@@ -196,6 +196,79 @@ def create(raw, tags='', source=None):
     return info
 
 
+ARCHIVE_FORMAT = 'cartovox-structure-library'
+# A request stays under the JSON body limit; the browser sends a library in
+# batches of this many bytes and this many entries.
+IMPORT_ENTRIES = 100
+_IDENTITY: dict = {}  # (id, revision) -> identity, so batch after batch reads each entry once
+
+
+def identity(spec, tags):
+    """What makes two library entries the same structure: the file and its tags."""
+    data = json.dumps([spec, tags], ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _known():
+    known = {}
+    for path in root().glob('structure_*'):
+        try:
+            info = metadata(path.name)
+            key = (info['id'], info['revision'])
+            if key not in _IDENTITY:
+                _IDENTITY[key] = identity(read(info['id'])['structure'], info['tags'])
+            known[_IDENTITY[key]] = info
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return known
+
+
+def import_entries(items):
+    """Add a batch of archived structures, skipping any the library already has.
+
+    Every entry is checked before the first is written, and the library's
+    own limits are checked for the whole batch, so a bad file adds nothing.
+    An entry already here (same structure, same name, same tags, active or in
+    trash) is skipped rather than copied twice.
+    """
+    if not isinstance(items, list) or not 1 <= len(items) <= IMPORT_ENTRIES:
+        raise ValueError(f'Import 1–{IMPORT_ENTRIES} structures at a time')
+    planned = []
+    for number, item in enumerate(items, 1):
+        if not isinstance(item, dict) or not {'structure'} <= set(item) <= {'structure', 'tags', 'source'}:
+            raise ValueError(f'Archive entry {number} is not a saved structure')
+        try:
+            spec = clean_structure(item['structure'])
+            tags = text(item.get('tags', ''), 160, 'Tags', True)
+            source = item.get('source') or {'kind': 'loaded', 'name': spec['name']}
+            if not isinstance(source, dict) or set(source) != {'kind', 'name'} or source['kind'] not in ('selection', 'loaded'):
+                raise ValueError('Invalid structure source')
+            source = {'kind': source['kind'], 'name': text(source['name'], 120, 'Source')}
+        except ValueError as error:
+            raise ValueError(f'Archive entry {number}: {error}') from error
+        data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+        if len(data) > FILE_BYTES:
+            raise ValueError(f'Archive entry {number}: structure exceeds 16 MiB')
+        planned.append((spec, tags, source, len(data)))
+    with LOCK:
+        known = _known()
+        added, skipped, fresh = [], [], []
+        for spec, tags, source, size in planned:
+            key = identity(spec, tags)
+            if key in known:
+                skipped.append(spec['name'])
+                continue
+            known[key] = None
+            fresh.append((spec, tags, source, size))
+        count, total = usage()
+        if count + len(fresh) > MAX_ENTRIES or total + sum(size + 16384 + 262144 for *_, size in fresh) > MAX_BYTES:
+            raise ValueError(f'The structure library has room for {max(0, MAX_ENTRIES - count)} more entries '
+                             f'and {max(0, MAX_BYTES - total) // 1048576} MiB; this batch needs more. Nothing was imported.')
+        for spec, tags, source, _ in fresh:
+            added.append(create(spec, tags, source))
+        return {'added': added, 'skipped': skipped}
+
+
 def update(body):
     with LOCK:
         info = metadata(body.get('id'))

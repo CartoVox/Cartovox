@@ -3482,7 +3482,7 @@ function updateActiveWorldBadge(world) {
   if (!world || !elements.activeWorldBadge) return;
   elements.activeWorldBadge.hidden = !world.legacy;
   elements.activeWorldBadge.textContent = world.legacy ? 'Legacy world' : '';
-  elements.activeWorldBadge.style.color = 'var(--text-gold)';
+  elements.activeWorldBadge.style.color = 'var(--accent)';
 }
 
 async function toggleFavorite(worldId, isFavorite) {

@@ -383,13 +383,29 @@
           node.hintTipFromTitle = title;
         }
         // An icon-only control named itself by its title. Keep that name
-        // where assistive technology reads it, up to the first colon.
+        // where assistive technology reads it, up to the first colon, and
+        // keep the rest as its description rather than dropping it: the
+        // sentence after the colon is usually the one that says what the
+        // control will do.
         const name = title.split(':')[0].trim() || title;
+        const rest = title.slice(title.indexOf(':') + 1).trim();
         const labelNow = node.getAttribute('aria-label');
         if (!node.hasAttribute('aria-labelledby') && !(node.textContent || '').trim()
             && (labelNow === null || labelNow === node.hintLabelFromTitle)) {
           node.setAttribute('aria-label', name);
           node.hintLabelFromTitle = name;
+          const describedNow = node.getAttribute('aria-description');
+          const describedByUs = describedNow === null
+            || describedNow === node.hintDescriptionFromTitle;
+          if (describedByUs && !node.hasAttribute('aria-describedby')) {
+            if (name !== title && rest) {
+              node.setAttribute('aria-description', rest);
+              node.hintDescriptionFromTitle = rest;
+            } else if (describedNow !== null) {
+              node.removeAttribute('aria-description');
+              node.hintDescriptionFromTitle = undefined;
+            }
+          }
         }
         node.removeAttribute('title');
       });

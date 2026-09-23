@@ -47,5 +47,23 @@
       destination: atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
     };
   }
-  return { describe };
+  /* Why a running job might look stuck, in one place for the build window and
+     the background dock. A run that has said nothing for three minutes, or a
+     machine nearly out of memory, gets a sentence; a healthy run gets none.
+     It never stops anything: a Full build can legitimately go quiet. */
+  const WORKER_IDLE_WARNING_SECONDS = 180;
+  function workerWarning(worker) {
+    if (!worker || typeof worker !== 'object') return '';
+    const idle = Math.max(0, Number(worker.idle_seconds || 0));
+    const available = Number(worker.available_bytes || 0);
+    const total = Number(worker.total_bytes || 0);
+    if (total > 0 && available < Math.max(1e9, total * 0.04)) {
+      return 'Memory is nearly full, so the machine may be paging; every step is then many times slower. Close other applications or choose Draft plates.';
+    }
+    if (idle >= WORKER_IDLE_WARNING_SECONDS) {
+      return 'Nothing has been reported for a while. If the worker is also idle in the system monitor, the run may be stalled: copy the log from this dialog into a report.';
+    }
+    return '';
+  }
+  return { describe, workerWarning, WORKER_IDLE_WARNING_SECONDS };
 }));

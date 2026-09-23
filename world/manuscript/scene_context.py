@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from .. import gazetteer as gz
 from .base import ManuscriptError
@@ -28,6 +28,22 @@ MOON_WORDS = (
 def _fmt_hours(hours: float) -> str:
     total = int(round(hours * 60))
     return f"{total // 60}:{total % 60:02d}"
+
+
+def daylight_hours(calendar: Mapping[str, Any], year_days: float, tilt: float,
+                   day_hours: float, lat: float, day_number: float) -> float:
+    """Hours of daylight at a latitude on a day of the world's own year.
+
+    From the axial tilt and the day's distance from the spring equinox. The
+    scene card and the continuity checks both read daylight from here, so a
+    check can never disagree with the sunrise the card prints.
+    """
+    spring = next((gz._num(row.get("starts_on_day")) for row in (calendar.get("seasons") or [])
+                   if row.get("id") == "spring"), None)
+    if spring is None:
+        spring = year_days * 0.25
+    declination = tilt * math.sin(2.0 * math.pi * (day_number - 1 - spring) / year_days)
+    return gz._daylight_hours(lat, declination, day_hours)
 
 
 def _moon_word(phase: Optional[float]) -> Optional[str]:
@@ -221,6 +237,10 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
 
+    # A moon of no mass is how a world says it has none; its calendar still
+    # counts months by agreement, but there is no phase to describe.
+    moonless = gz._num(world.config.get("moon_mass_lunar")) == 0
+
     # The date, its season as the locals name it, and the moon.
     if day_number is not None:
         from ..calendar import date_for_day
@@ -234,7 +254,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         out["date"] = {
             "day": int(day_number), "label": label, "season": season, "local_season": local,
             "month_index": date.get("month_index"), "day_of_month": date.get("day_of_month"),
-            "moon_phase": date.get("moon_phase"), "moon": _moon_word(date.get("moon_phase")),
+            "moon_phase": None if moonless else date.get("moon_phase"),
+            "moon": None if moonless else _moon_word(date.get("moon_phase")),
             "hour": hour_number,
         }
         if local:
@@ -243,12 +264,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
             prose.append(f"The moon is {out['date']['moon']}.")
         # Daylight from the tilt and the day's distance from the spring equinox.
         if lat is not None:
-            spring = next((gz._num(row.get("starts_on_day")) for row in (calendar.get("seasons") or [])
-                           if row.get("id") == "spring"), None)
-            if spring is None:
-                spring = year_days * 0.25
-            declination = tilt * math.sin(2.0 * math.pi * (day_number - 1 - spring) / year_days)
-            hours = gz._daylight_hours(lat, declination, day_hours)
+            hours = daylight_hours(calendar, year_days, tilt, day_hours, lat, day_number)
             noon = day_hours / 2.0
             sunrise = max(0.0, noon - hours / 2.0)
             sunset = min(day_hours, noon + hours / 2.0)

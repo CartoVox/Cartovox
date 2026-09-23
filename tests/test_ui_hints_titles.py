@@ -184,3 +184,15 @@ def test_a_tip_on_screen_leaves_when_its_title_is_cleared(page):
 
     set_title(page, "#counter", "")
     assert "is-visible" not in page.get_attribute("#ui-tip", "class")
+
+
+def test_the_words_after_the_colon_become_the_icons_description(page):
+    # The name keeps the part before the colon; the explanation after it used
+    # to be dropped for anyone not hovering. It is the description now, and it
+    # follows the title the same way the name does.
+    set_title(page, "#named", "Fullscreen: show this map alone")
+    assert page.eval_on_selector(
+        "#named", "node => node.getAttribute('aria-description')") == "show this map alone"
+    set_title(page, "#named", "Pause")
+    assert page.eval_on_selector(
+        "#named", "node => node.getAttribute('aria-description')") is None

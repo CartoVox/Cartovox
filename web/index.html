@@ -306,6 +306,9 @@
   </svg>
 
   <div id="app">
+    <!-- The first stop for the keyboard: past the header, the workspace rail
+         and the strip, straight to the workspace itself. -->
+    <a class="skip-link" href="#main-content" data-skip-link>Skip to the workspace</a>
 
     <!-- ===================================================== Header ==== -->
     <header class="app-header">
@@ -1102,7 +1105,7 @@
     </aside>
 
     <!-- ====================================================== Main ==== -->
-    <main class="main-content">
+    <main class="main-content" id="main-content" tabindex="-1">
 
       <!-- -------------------------------------------------- Create ---- -->
       <section id="tab-explorer" class="tab-view"
@@ -2820,8 +2823,10 @@
                         <button id="artwork-library-delete" type="button" class="text-btn" hidden>Remove artwork permanently</button>
                       </div>
                       <p id="artwork-library-status" role="status"></p>
+                      <button id="artwork-library-export-all" type="button" class="btn btn-ghost btn-sm">Export whole artwork library</button>
+                      <label>Import artwork library file <input id="artwork-library-import" type="file" accept=".json,application/json"></label>
                       <p>Texture selected shapes needs visible, unlocked, filled shapes. Identical images in this map are reused. Add, stamp and texture actions support Undo. Each map still allows 96 images / 8 MiB.</p>
-                      <p>500 saved entries / 128 MiB including trash. Export individual entries to transfer them; world and scene backups include map copies, not this shared catalog. Images remain reduced PNGs, at most 512 pixels per side. Source labels describe where a copy was saved, not its license.</p>
+                      <p>500 saved entries / 128 MiB including trash. Export whole artwork library writes every saved entry (not the trash) to one file; importing it, or an art pack, skips what is already here. World and scene backups include map copies, not this shared catalog. Images remain reduced PNGs, at most 512 pixels per side. Source labels describe where a copy was saved, not its license.</p>
                     </details>
                   </details>
                   <div class="render-row">
@@ -3085,7 +3090,9 @@
                         <button id="btn-library-delete" type="button" class="text-btn" hidden>Remove permanently</button>
                       </div>
                       <p id="structure-library-status" role="status"></p>
-                      <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export structure files to transfer library entries; map backups carry placed copies, not the shared library catalog.</p>
+                      <button id="btn-library-export-all" type="button" class="btn btn-ghost btn-sm">Export whole structure library</button>
+                      <label>Import structure library file <input id="structure-library-import" type="file" accept=".json,application/json"></label>
+                      <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export whole structure library writes every saved structure (not the trash) to one file; importing it, or a single structure file, on another device skips what is already there. Map backups carry placed copies, not the shared library catalog.</p>
                     </details>
                     <p class="side-note">Copies keep hidden objects and locks. Original inner groups are preserved. Uncheck grouping to place separate outer groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
                   </details>
@@ -4841,7 +4848,7 @@
                       <legend>Text placement</legend>
                       <label><span>Default paragraph alignment</span><select data-style-key="text_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justified</option></select></label>
                       <label><span>Chapter headings</span><select data-style-key="heading_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-                      <p class="manuscript-side-lead">Use Place text above the draft for individual paragraphs, indentation and page breaks.</p>
+                      <p class="manuscript-side-lead">Use Place text under More, above the draft, for individual paragraphs, indentation and page breaks.</p>
                     </fieldset>
                     <fieldset class="manuscript-style-group">
                       <legend>Page and export</legend>
@@ -5260,7 +5267,7 @@
     <!-- Zoom into an uploaded map, or trace its coastline by hand when the
          automatic reading is wrong. Everything drawn here becomes a plain
          land/water mask before the normal import path runs. -->
-    <div id="import-viewer" class="modal import-viewer hidden" role="dialog" aria-modal="true"
+    <div id="import-viewer" class="modal import-viewer hidden" role="dialog" aria-modal="true" data-modal-escape="own"
          aria-labelledby="import-viewer-title">
       <div class="modal-content import-viewer-content">
         <div class="modal-head">
@@ -5379,7 +5386,7 @@
       </div>
     </div>
 
-    <div id="nation-pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nation-pin-title">
+    <div id="nation-pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nation-pin-title" data-modal-escape="own">
       <div class="modal-content nation-pin-content">
         <div class="modal-head"><h2 id="nation-pin-title">Pin homeland</h2>
           <button type="button" class="close-modal" id="nation-pin-close" aria-label="Close homeland map">×</button>
@@ -5404,7 +5411,7 @@
     </div>
 
     <!-- Blank canvas: an empty ocean the author raises land out of. -->
-    <div id="world-canvas" class="modal world-canvas hidden" role="dialog" aria-modal="true"
+    <div id="world-canvas" class="modal world-canvas hidden" role="dialog" aria-modal="true" data-modal-escape="own"
          aria-labelledby="world-canvas-title">
       <div class="modal-content world-canvas-content wc-desk">
         <div class="modal-head">
@@ -5632,7 +5639,7 @@
     </div>
 
     <!-- Native prompt() is unavailable in some embedded desktop browsers. -->
-    <div id="text-input-modal" class="modal hidden" role="dialog" aria-modal="true"
+    <div id="text-input-modal" class="modal hidden" role="dialog" aria-modal="true" data-modal-manager="off"
          aria-labelledby="text-input-title" aria-describedby="text-input-description"
          aria-hidden="true">
       <form id="text-input-form" class="modal-content text-input-content">
@@ -5722,7 +5729,7 @@
          reference rather than a welcome. Six panels, each one image and two
          sentences, ending on a finished world the reader can actually open --
          or on their own, through Create, if they would rather not. -->
-    <div id="tour-modal" class="modal hidden" role="dialog" aria-modal="true"
+    <div id="tour-modal" class="modal hidden" role="dialog" aria-modal="true" data-modal-escape="own"
          aria-labelledby="tour-title" aria-hidden="true">
       <div class="modal-content tour-content">
         <div class="modal-head">
@@ -6165,6 +6172,7 @@
        explanations away. DOM-only; it never reads a controller. -->
   <script src="ui-hints.js" defer></script>
   <script src="dialogs.js" defer></script>
+  <script src="modal-focus.js" defer></script>
   <script src="manuscript-design.js" defer></script>
   <script src="library.js" defer></script>
   <script src="gallery.js" defer></script>

@@ -139,3 +139,26 @@ def test_http_routes_and_conflict_status(library):
     assert dispatch_exact_route('POST',url,body={'action':'trash','id':identifier,'revision':0}).status==409
     assert dispatch_exact_route('POST',url,body={'action':'save','structure':{}}).status==400
     assert dispatch_exact_route('GET',url,query={'id':['structure_'+'0'*32]}).status==404
+
+
+def test_a_whole_library_archive_imports_once_and_all_or_nothing(library, monkeypatch):
+    kept = lib.create(structure(), 'keep, stone', {'kind': 'selection', 'name': 'Harbor map'})
+    lib.update(dict(action='metadata', id=kept['id'], revision=1, name='Gatehouse', tags='keep'))
+    other = {**structure(), 'name': 'Well'}
+    # What the panel's Export library writes for each entry.
+    archived = [dict(structure=lib.read(kept['id'])['structure'], tags='keep', source=kept['source']),
+                dict(structure=other, tags='water')]
+    result = lib.import_entries(archived)
+    assert [row['name'] for row in result['added']] == ['Well'] and result['skipped'] == ['Gatehouse']
+    added = result['added'][0]
+    assert added['tags'] == 'water' and added['source'] == {'kind': 'loaded', 'name': 'Well'}
+    assert lib.import_entries(archived) == {'added': [], 'skipped': ['Gatehouse', 'Well']}
+    # The same structure under other tags is another entry, as saving it twice would be.
+    assert [row['tags'] for row in lib.import_entries([dict(structure=other, tags='')])['added']] == ['']
+    with pytest.raises(ValueError, match='entry 2'):
+        lib.import_entries([dict(structure={**structure(), 'name': 'Tower'}), dict(structure={**other, 'version': 2})])
+    monkeypatch.setattr(lib, 'MAX_ENTRIES', 3)
+    with pytest.raises(ValueError, match='Nothing was imported'):
+        lib.import_entries([dict(structure={**structure(), 'name': 'Tower'})])
+    assert lib.listing()['count'] == 3
+    assert dispatch_exact_route('POST', '/api/structure-library', body={'action': 'import', 'entries': 'x'}).status == 400

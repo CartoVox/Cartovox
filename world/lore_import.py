@@ -96,7 +96,7 @@ def existing_names(root):
 
 def decode_files(files):
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
-        raise ValueError('Choose 1–50 CSV or Markdown files')
+        raise ValueError('Choose 1–50 CSV, Markdown or exported lore record files')
     result, total = [], 0
     for item in files:
         if not isinstance(item, dict) or set(item) != {'name', 'data'}:
@@ -105,19 +105,21 @@ def decode_files(files):
         if not isinstance(name, str) or not name.strip() or len(name) > 180 or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
             raise ValueError('Use a plain source filename up to 180 characters')
         extension = Path(name).suffix.lower()
-        if extension not in ('.csv', '.md', '.markdown'):
-            raise ValueError('Choose UTF-8 CSV or Markdown files')
+        if extension not in ('.csv', '.md', '.markdown', '.json'):
+            raise ValueError('Choose UTF-8 CSV, Markdown or exported lore record (JSON) files')
         data = item['data']
-        if not isinstance(data, str) or len(data) > 4 * ((MAX_FILE_BYTES + 2) // 3):
-            raise ValueError('Each source must be at most 512 KiB')
+        # A records export carries a whole batch, so it may use the batch's limit.
+        limit = MAX_BYTES if extension == '.json' else MAX_FILE_BYTES
+        if not isinstance(data, str) or len(data) > 4 * ((limit + 2) // 3):
+            raise ValueError('Each source must be at most 512 KiB (2 MiB for exported lore records)')
         try:
             raw = base64.b64decode(data, validate=True)
             text = raw.decode('utf-8-sig')
         except (ValueError, UnicodeError) as error:
             raise ValueError('Sources must contain valid UTF-8 text') from error
         total += len(raw)
-        if len(raw) > MAX_FILE_BYTES or total > MAX_BYTES:
-            raise ValueError('Use at most 512 KiB per file and 2 MiB per batch')
+        if len(raw) > limit or total > MAX_BYTES:
+            raise ValueError('Use at most 512 KiB per file (2 MiB for exported lore records) and 2 MiB per batch')
         if any(ord(c) < 32 and c not in '\n\r\t' for c in text):
             raise ValueError('Source contains unsupported control characters')
         result.append(dict(name=name, data=data, raw=raw, text=text, extension=extension))
@@ -178,13 +180,85 @@ def typed_records(report, locations):
             and page.get('entity_type', 'note') != 'note']
 
 
+RECORDS_FORMAT = 'atlas-authored-lore-records'
+
+
+def record_pages(index, name, text):
+    """Pages for a typed lore records export (``atlas-authored-lore-records`` 1).
+
+    The export is CartoVox's own, so its record types and pins are not
+    advisory text: each page carries them as ``suggested`` choices, which the
+    review applies and the author can still change before anything is saved.
+    A re-imported record is a new record with its own ID; the relationships
+    in the file are listed on their pages but not re-created.
+    """
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise ValueError(f'{name}: not valid JSON') from error
+    if not isinstance(data, dict) or data.get('format') != RECORDS_FORMAT:
+        raise ValueError(f'{name}: not a CartoVox typed lore records export')
+    if data.get('version') != 1:
+        raise ValueError(f'{name}: typed lore records version {data.get("version")!r} is not supported')
+    records = data.get('records')
+    if not isinstance(records, list) or not records:
+        raise ValueError(f'{name}: the export holds no records')
+    if len(records) > MAX_PAGES:
+        raise ValueError('Use at most 200 pages per batch')
+    from .lore_relationships import TYPES
+    names = {row.get('id'): row.get('name') for row in records if isinstance(row, dict)}
+    related = {}
+    for link in data.get('relationships') or []:
+        if isinstance(link, dict) and link.get('source') in names:
+            target = names.get(link.get('target')) or str(link.get('target'))
+            label = TYPES.get(link.get('type'), ('Related to',))[0]
+            related.setdefault(link['source'], []).append(f'{label} {target}')
+    pages = []
+    for number, record in enumerate(records, 1):
+        record = record if isinstance(record, dict) else {}
+        title = record.get('name') if isinstance(record.get('name'), str) else ''
+        markdown = record.get('markdown') if isinstance(record.get('markdown'), str) else ''
+        aliases = record.get('aliases') if isinstance(record.get('aliases'), list) else []
+        kind = record.get('type') if record.get('type') in ENTITY_TYPES else 'note'
+        error = title_error(title) or ('' if markdown.strip() else 'The record has no page text.')
+        if not all(isinstance(alias, str) for alias in aliases):
+            error = error or 'Aliases must be text.'
+            aliases = []
+        aliases = [alias.strip() for alias in aliases if alias.strip()]
+        if len(aliases) > 30 or any(len(alias) > 120 for alias in aliases):
+            error = error or 'Use at most 30 aliases, each up to 120 characters.'
+        if len(markdown.encode('utf-8')) > MAX_FILE_BYTES:
+            error = error or 'The record text exceeds 512 KiB, the limit for one page.'
+        point, coordinates = record.get('location'), None
+        if point is not None:
+            try:
+                point = clean_point(point)
+                coordinates = dict(latitude=repr(point['lat']), longitude=repr(point['lon']))
+            except ValueError:
+                error = error or 'The record location is not a latitude and longitude on this world.'
+        warnings = [f"Re-imported from {record.get('id') or 'an exported record'}; it becomes a new record with its own ID and does not replace the original."]
+        if related.get(record.get('id')):
+            warnings.append('Relationships in the export are not re-created; link them again after import: '
+                            + '; '.join(related[record['id']][:10]) + '.')
+        page = dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
+                    unknown=[], error=error, warnings=warnings,
+                    suggested=dict(type=kind, coordinates=coordinates is not None and kind == 'place'))
+        if coordinates:
+            page['source_coordinates'] = coordinates
+        pages.append(page)
+    return pages
+
+
 def prepare(root, files, conversion=None):
     decoded = decode_files(files)
     existing, truncated = existing_names(root)
     pages = []
     for index, source in enumerate(decoded):
         name, text = source['name'], source['text']
-        if source['extension'] != '.csv':
+        if source['extension'] == '.json':
+            pages.extend(record_pages(index, name, text))
+            if len(pages) > MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
+        elif source['extension'] != '.csv':
             heading = re.search(r'^# +(.+?)\s*#*\s*$', text, re.M)
             title = heading.group(1).strip() if heading else Path(name).stem
             pages.append(dict(source=index, row=1, title=title, kind='note', aliases=[], markdown=text,
@@ -267,7 +341,7 @@ def prepare(root, files, conversion=None):
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
                   pages=pages, conversion=conversion, search_truncated=truncated,
-                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Attachments, front matter and native app semantics are not imported.')
+                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Attachments, front matter and native app semantics are not imported.')
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
     report['token'] = digest(serialized)
