@@ -131,6 +131,7 @@ function campaignElements() {
     playerControls: document.getElementById('campaign-player-controls'),
     playerMap: document.getElementById('campaign-player-map'),
     present: document.getElementById('campaign-present'),
+    handout: document.getElementById('campaign-handout'),
     exitPresent: document.getElementById('campaign-exit-present'),
     image: document.getElementById('campaign-map-image'),
     overlay: document.getElementById('campaign-map-overlay'),
@@ -638,6 +639,7 @@ function renderCampaignStudio() {
     el.playerSummary.textContent = '';
     el.playerMap.innerHTML = '';
     el.present.disabled = true;
+    if (el.handout) el.handout.disabled = true;
     renderCampaignMap(null);
     renderCampaignLinks(null);
     setCampaignStatus(state.activeWorldId ? 'No campaign profile yet.' : 'Open a generated world to begin.');
@@ -651,6 +653,7 @@ function renderCampaignStudio() {
     `<option value="${escapeHtml(view.id)}">${escapeHtml(view.title)}</option>`).join('');
   el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior : campaign.base_map_view;
   el.present.disabled = !visibleViews.length;
+  if (el.handout) el.handout.disabled = !visibleViews.length;
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
   renderCampaignSnapshots(campaign);
@@ -706,12 +709,40 @@ function setCampaignPlayerUnavailable(reason) {
   document.body.classList.toggle('campaign-player-blocked', Boolean(reason));
 }
 
+/* One campaign's player view as a page players keep: built by the server from
+   the same rules as player mode, so nothing hidden leaves the machine. */
+async function downloadPlayerHandout() {
+  const campaign = activeCampaign();
+  const worldId = state.activeWorldId;
+  if (!campaign || !worldId) return;
+  setCampaignStatus('Building the player handout…');
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-handout?campaign=${encodeURIComponent(campaign.id)}`);
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw Error(body.error || 'The player handout could not be built.');
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${String(campaign.player_title || campaign.name || 'Player handout').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.html`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setCampaignStatus('Player handout downloaded: only the places, journeys and regions this campaign shows players.');
+  } catch (error) {
+    setCampaignStatus(error.message, true);
+  }
+}
+
 function setCampaignPlayerMode(enabled, options = {}) {
   state.campaignPlayerMode = Boolean(enabled);
   document.body.classList.toggle('campaign-player-presenting', state.campaignPlayerMode);
   const el = campaignElements();
   el.workspace?.classList.toggle('campaign-player-mode', state.campaignPlayerMode);
   el.present?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.handout?.classList.toggle('hidden', state.campaignPlayerMode);
   el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
   if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
   renderCampaignMap();
@@ -966,6 +997,7 @@ function setupCampaignStudio() {
     if (state.campaignPlayerMode) savePlayerMode();
   });
   listen(el.present, 'click', () => setCampaignPlayerMode(true));
+  listen(el.handout, 'click', downloadPlayerHandout);
   // Only an explicit exit clears the saved state. Anything else — a reload, a
   // crash, the desktop app restarting — must come back into player mode.
   listen(el.exitPresent, 'click', () => setCampaignPlayerMode(false));

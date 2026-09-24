@@ -34,7 +34,8 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # 14 before the bound PDF atlas added its file and its plan; 17 with KML,
     # 18 with the hexcrawl sheet, 19 with the offline interactive map, 20
     # with the MBTiles pyramid.
-    assert len(patterns) == len(set(patterns)) == 20
+    # 21 with a campaign's player handout.
+    assert len(patterns) == len(set(patterns)) == 21
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

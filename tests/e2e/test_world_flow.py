@@ -321,6 +321,14 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     page.locator("#campaign-status").filter(
         has_text="Campaign profile saved.").wait_for(state="visible")
 
+    # A handout carries the player view out of the app, and only that.
+    with page.expect_download() as download:
+        page.locator("#campaign-handout").click()
+    handout = download.value.path().read_text(encoding="utf-8")
+    assert handout.startswith("<!doctype html>") and saved_summary in handout
+    page.locator("#campaign-status").filter(
+        has_text="Player handout downloaded").wait_for(state="visible")
+
     page.locator("#campaign-present").click()
     page.wait_for_function(
         "document.body.classList.contains('campaign-player-presenting')")

@@ -197,8 +197,8 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # before the Sculptor's quick look (climate, rivers and biomes solved
     # coarsely over pending edits), 173 before the offline interactive map,
     # 174 before the MBTiles pyramid, 175 before World-map hotspots gained
-    # their GET and PATCH.
-    assert len(actions) == 177
+    # their GET and PATCH, 177 before a campaign's player handout.
+    assert len(actions) == 178
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

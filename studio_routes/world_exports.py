@@ -10,7 +10,7 @@ import re
 import zipfile
 
 from studio_routes.parsers import (
-    FileResponse, JsonResponse, RouteResponse, query_flag,
+    FileResponse, JsonResponse, RouteResponse, error_text, query_flag,
 )
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest
@@ -272,6 +272,36 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
                         content_type="text/html; charset=utf-8")
 
 
+def get_player_handout(world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """One campaign's player view as an offline page players can keep."""
+    import tempfile
+    from world.player_handout import build
+    campaign = _query_value(query, "campaign", "")
+    try:
+        built = build(world_dir, campaign or None)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"player-handout-{built['campaign']}.html")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(built["html"])
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not build the player handout: {exc}"}, 400)
+    # Sent as a download (attachment), never shown inside the app's origin.
+    return FileResponse(target, download_name=f"{world_id}_player_handout.html",
+                        content_type="text/html; charset=utf-8")
+
+
 def get_mbtiles(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
     """A saved whole-world sheet as an MBTiles pyramid for GIS and map apps."""
@@ -496,6 +526,8 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
     _world_route("/api/worlds/{world_id}/export/interactive", "export/interactive",
                  get_interactive),
+    _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
+                 get_player_handout),
     _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),

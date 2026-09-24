@@ -224,8 +224,18 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   hidden). It uses the sharpest copy of the relief sheet the world has saved,
   up to 4,096 px wide. A Sketch world's page is 190–320 KB, depending on how
   sharp a copy it has, and builds in under a tenth of a second. It lists
-  everything the gazetteer lists, so it is not yet a player-safe copy with
-  secrets removed.
+  everything the gazetteer lists, so it is not a player-safe copy; the
+  campaign's player handout below is.
+- **A player handout from a campaign.** A campaign's player view could be
+  presented only inside CartoVox. **Download player handout** in the
+  campaign workspace makes the same kind of offline page from it: the
+  campaign's player map, titled with its player title and opening on its
+  player summary, with only what the campaign shows players — places in
+  the categories it shows, secrets (author landmarks and places of power)
+  only once revealed, and journeys and regions marked for players. No place
+  carries its lore or notes, and hotspots are left out. On a test world with
+  eight places of power and one revealed, the handout held the one and none
+  of the seven.
 - **Map tiles for GIS and map apps.** The Export menu adds **Map tiles for GIS
   and map apps (MBTiles)**: the relief sheet as one MBTiles file of 256-pixel
   Web Mercator tiles, zoom level by zoom level, which QGIS, tile servers and

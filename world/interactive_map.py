@@ -119,20 +119,26 @@ def _groups(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
              "open": key in OPEN_GROUPS} for key in order if counts.get(key)]
 
 
+def render_page(title: str, sheet: Image.Image, data: Dict[str, Any], overlay: str = "") -> str:
+    """The page for a sheet and its places; ``overlay`` is SVG drawn over the sheet."""
+    stream = io.BytesIO()
+    sheet.save(stream, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+    image = "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
+    # JSON inside a <script> element ends at the first "</"; escape it so a
+    # place called "</script>" stays a name.
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    return (TEMPLATE.replace("{{TITLE}}", html.escape(title))
+            .replace("{{IMAGE}}", image).replace("{{OVERLAY}}", overlay)
+            .replace("{{DATA}}", payload))
+
+
 def build(world_dir: str, source: str = "relief") -> Dict[str, Any]:
     """The page, and what went into it."""
     sheet, relative = _sheet(world_dir, source)
     world, rows = places(world_dir)
-    stream = io.BytesIO()
-    sheet.save(stream, format="JPEG", quality=JPEG_QUALITY, optimize=True)
-    image = "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
     data = {"world": world, "map": SOURCES[source][0], "places": rows,
             "groups": _groups(rows), "width": sheet.width, "height": sheet.height}
-    # JSON inside a <script> element ends at the first "</"; escape it so a
-    # place called "</script>" stays a name.
-    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    page = (TEMPLATE.replace("{{TITLE}}", html.escape(f"{world} — interactive map"))
-            .replace("{{IMAGE}}", image).replace("{{DATA}}", payload))
+    page = render_page(f"{world} — interactive map", sheet, data)
     return {"html": page, "places": len(rows), "source": relative,
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8")),
             "world": world}
@@ -155,6 +161,9 @@ TEMPLATE = """<!doctype html>
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #layer img { display: block; user-select: none; -webkit-user-drag: none; }
+  #layer svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .track { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 8 5; }
+  .region { fill: #ffd16622; stroke: #ffd166; stroke-width: 2; }
   .pin { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; padding: 0; border: 2px solid #fff;
          border-radius: 50%; background: var(--accent); cursor: pointer; transform: scale(var(--pin, 1)); }
   .pin[data-group="town"] { width: 8px; height: 8px; margin: -4px 0 0 -4px; border-width: 1px; }
@@ -185,7 +194,7 @@ TEMPLATE = """<!doctype html>
 </head>
 <body>
 <main id="stage" aria-label="Map. Drag to pan, scroll or use the buttons to zoom.">
-  <div id="layer"><img id="sheet" alt="" src="{{IMAGE}}"></div>
+  <div id="layer"><img id="sheet" alt="" src="{{IMAGE}}">{{OVERLAY}}</div>
   <div class="zoom"><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-fit" aria-label="Fit the map">⤢</button></div>
 </main>
 <aside>
@@ -205,7 +214,8 @@ TEMPLATE = """<!doctype html>
   var detail = document.getElementById('detail'), search = document.getElementById('search');
   var view = { x: 0, y: 0, k: 1 }, pins = [], shown = {}, chosen = null;
   document.getElementById('title').textContent = data.world;
-  document.getElementById('subtitle').textContent = data.map + ' · ' + data.places.length + ' places';
+  document.getElementById('subtitle').textContent = data.subtitle || (data.map + ' · ' + data.places.length + ' places');
+  if (data.intro) detail.querySelector('p').textContent = data.intro;
   sheet.width = data.width; sheet.height = data.height;
   function place(p) {
     return { x: (p.lon + 180) / 360 * data.width, y: (90 - p.lat) / 180 * data.height };

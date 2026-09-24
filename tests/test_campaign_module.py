@@ -73,7 +73,8 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 21
+    # 22 with the player handout's download button.
+    assert len(result["added"]) == 22
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
