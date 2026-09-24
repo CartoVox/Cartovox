@@ -225,6 +225,13 @@ class Civilization:
         h, w = g.h, g.w
         base = self.suitability.reshape(-1)
         dlat_km = np.pi * g.radius_km / h
+        # "Don't add towns" has to mean none. The counts below only ever
+        # displaced invented places one for one, so an author who pinned
+        # three towns and asked for nothing more still got seven hearths.
+        mode = str(getattr(cfg, "civilisation", "full") or "full")
+        if mode == "none":
+            self.cradles, self.secondary, self.towns = [], [], []
+            return self.cradles, self.secondary
 
         def exclude(work, idx, min_sep_km):
             """Zero the score within `min_sep_km` of one site."""
@@ -345,22 +352,35 @@ class Civilization:
             placed.extend(out)
             return out
 
+        authored = mode == "authored"
         # An anchored realm fills a cradle slot rather than adding one. The
         # author pinned where a founding hearth goes, not that the world
         # should have one more of them; the brief's own realm count is the
-        # place to ask for more.
+        # place to ask for more. Keeping only the author's places still needs
+        # one hearth when they placed none, or there is nothing to rule from.
+        if authored:
+            wanted = 0 if (anchored or pinned_secondary) else 1
+        else:
+            wanted = max(0, cfg.n_cradles - len(anchored))
         cradle_idx = take(
-            max(0, cfg.n_cradles - len(anchored)),
-            cfg.cradle_min_separation_km, diversify_types=True)
+            wanted, cfg.cradle_min_separation_km, diversify_types=True)
+        if authored and not anchored and pinned_secondary:
+            # Only towns were placed: the best-sited of them leads, so realms
+            # and lore start from one of the author's own places.
+            lead = max(pinned_secondary, key=lambda idx: float(base[idx]))
+            pinned_secondary.remove(lead)
+            anchored.append(lead)
 
         sec_sep = cfg.cradle_min_separation_km * 0.42
-        seeded = seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2)
+        seeded = ([] if authored else
+                  seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2))
         # A pinned town fills a second-tier slot rather than adding one, for
         # the same reason a pinned homeland fills a cradle slot: the author
         # said where a town goes, not that the world should hold one more.
-        second_idx = pinned_secondary + seeded + take(
-            max(0, cfg.n_secondary - len(seeded) - len(pinned_secondary)),
-            sec_sep)
+        second_idx = pinned_secondary + seeded + (
+            [] if authored else take(
+                max(0, cfg.n_secondary - len(seeded) - len(pinned_secondary)),
+                sec_sep))
         # A third tier. Twenty-one places on a planet is a diagram; a regional
         # plate needs somewhere for a traveller to sleep between them. These
         # never appear on a world sheet -- there they would be a rash of specks.
@@ -372,8 +392,9 @@ class Civilization:
         # way and the comments above say why; this one did not, so the rule
         # was true of the places an author cared most about and false of the
         # ones there are most of.
-        town_idx = take(max(0, cfg.n_towns - len(anchored) - len(pinned_secondary)),
-                        cfg.town_min_separation_km)
+        town_idx = [] if authored else take(
+            max(0, cfg.n_towns - len(anchored) - len(pinned_secondary)),
+            cfg.town_min_separation_km)
 
         # Anchored sites lead the cradle list, so a briefed realm is a
         # founding hearth rather than an afterthought.

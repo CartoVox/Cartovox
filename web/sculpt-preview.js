@@ -104,117 +104,170 @@
     return result;
   }
 
+  /* Every tool the Sculptor offers, and what kind of gesture it takes.
+
+     `paint` tools are brushes: press and drag to paint, click for one dab,
+     and the terrain changes under the pointer as you go. `shape` tools place
+     one landform (click, or hold and drag to size it). `path` tools are
+     drawn point by point. The rest place story or pick features. */
+  const PAINT_CONTROLS = ['radius', 'hardness', 'affect', 'pressure'];
   const TOOL_PROFILES = Object.freeze({
     view: {
-      name: 'Explore map', controls: [],
+      name: 'Explore map', kind: 'view', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
-      instruction: 'Choose a build, carve, or refine tool to begin.',
+      instruction: 'Choose a brush to paint the ground, or a shape to place one.',
     },
     select: {
-      name: 'Select a feature', controls: [],
+      name: 'Select a feature', kind: 'select', controls: [],
       description: 'Reads terrain, water, ecology, settlements, routes, realms and magical regions under one map point.',
       instruction: 'Click the map, then choose the exact feature you intend to edit.',
     },
+    raise: {
+      name: 'Raise', kind: 'paint', stroke: 'raise', invert: 'lower',
+      controls: ['radius', 'intensity', ...PAINT_CONTROLS.slice(1)],
+      description: 'Lifts the ground under the brush by up to the height below, in one pass.',
+      instruction: 'Drag to paint; go over it again to build higher. Alt lowers instead.',
+      intensityLabel: 'Height',
+      defaults: { intensity: 400 },
+    },
+    lower: {
+      name: 'Lower', kind: 'paint', stroke: 'lower', invert: 'raise',
+      controls: ['radius', 'intensity', ...PAINT_CONTROLS.slice(1)],
+      description: 'Sinks the ground under the brush by up to the depth below, in one pass.',
+      instruction: 'Drag to paint; go over it again to dig deeper. Alt raises instead.',
+      intensityLabel: 'Depth',
+      defaults: { intensity: 400 },
+    },
+    smooth: {
+      name: 'Smooth', kind: 'paint', stroke: 'smooth',
+      controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],
+      description: 'Softens steps and spikes while keeping the larger landform.',
+      instruction: 'Drag over rough ground; lower strength for a lighter touch.',
+      defaults: { strength: 0.7 },
+    },
+    flatten: {
+      name: 'Flatten', kind: 'paint', stroke: 'flatten',
+      controls: ['radius', 'strength', 'target', ...PAINT_CONTROLS.slice(1)],
+      description: 'Moves the ground toward one height: the height where the stroke starts, or one you pick.',
+      instruction: 'Drag across the area. Ctrl-click (or Pick) to take a height from the map.',
+      defaults: { strength: 0.8, target: 0 },
+    },
+    mountains: {
+      name: 'Mountains', kind: 'paint', stroke: 'mountains',
+      controls: ['radius', 'intensity', 'scale', ...PAINT_CONTROLS.slice(1)],
+      description: 'Paints rugged, ridged high ground — ranges, hills and badlands in one motion.',
+      instruction: 'Drag along where the mountains should run; Grain sets how big the ridges are.',
+      intensityLabel: 'Height',
+      defaults: { intensity: 1600 },
+    },
+    roughen: {
+      name: 'Roughen', kind: 'paint', stroke: 'noise',
+      controls: ['radius', 'intensity', 'scale', ...PAINT_CONTROLS.slice(1)],
+      description: 'Adds small-scale relief — broken ground, knolls and hollows — without moving the landform.',
+      instruction: 'Drag over ground that looks too smooth.',
+      intensityLabel: 'Relief',
+      defaults: { intensity: 250 },
+    },
+    terrace: {
+      name: 'Terrace', kind: 'paint', stroke: 'terrace',
+      controls: ['radius', 'step', 'strength', ...PAINT_CONTROLS.slice(1)],
+      description: 'Steps slopes into flat treads and short risers: mesas, benches, raised shores.',
+      instruction: 'Drag over a slope; Step sets the height of each tread.',
+      defaults: { strength: 0.85 },
+    },
+    'paint-land': {
+      name: 'Paint land', kind: 'paint', stroke: 'land', invert: 'paint-sea',
+      controls: ['radius', 'strength', 'target', 'hardness', 'pressure'],
+      description: 'Raises sea floor and low ground up to the target height. Ground already higher is left alone.',
+      instruction: 'Drag to paint coastline and new land. Alt paints sea.',
+      defaults: { strength: 1, target: 150 },
+    },
+    'paint-sea': {
+      name: 'Paint sea', kind: 'paint', stroke: 'sea', invert: 'paint-land',
+      controls: ['radius', 'strength', 'target', 'hardness', 'pressure'],
+      description: 'Sinks ground down to the target depth: straits, bays, channels and inland seas. Deeper sea is left alone.',
+      instruction: 'Drag across land to cut water through it. Alt paints land.',
+      defaults: { strength: 1, target: -250 },
+    },
+    coast: {
+      name: 'Coast', kind: 'paint', stroke: 'coast',
+      controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],
+      description: 'Pulls ground toward sea level to soften or redraw a shoreline.',
+      instruction: 'Drag along the shore; a low strength nudges, a high one redraws.',
+      defaults: { strength: 0.6 },
+    },
     mountain: {
-      name: 'Raise peak', controls: ['radius', 'intensity'],
+      name: 'Raise peak', kind: 'shape', controls: ['radius', 'intensity'],
       description: 'Raises one rounded summit with a soft outer falloff.',
       instruction: 'Click to place the summit, or hold and drag out its footprint and then move to set its height.',
       intensityLabel: 'Height',
+      defaults: { intensity: 1800 },
     },
     ridge: {
-      name: 'Draw a range',
+      name: 'Draw a range', kind: 'path',
       controls: ['radius', 'intensity', 'bearing', 'roughness'],
       path: true,
-      description: 'Draws a range through the peaks you click: summits on your points, saddles between them, one edit for the whole crest.',
-      instruction: 'Click each peak along the range. Hold a peak and drag up or down to give it its own height. Finish on the last peak (or press Enter), then move to set the height and click.',
+      description: 'Draws a range through the peaks you click: summits on your points, saddles between them, one edit for the whole crest. Ranges that cross or join meet at the higher crest.',
+      instruction: 'Click each peak. Start or end on another range\'s peak (it snaps) to join them. Hold a peak and drag up or down for its own height. Enter finishes.',
       intensityLabel: 'Height',
+      defaults: { intensity: 1800 },
     },
     plateau: {
-      name: 'Raise plateau', controls: ['radius', 'intensity', 'bearing', 'strength'],
+      name: 'Raise plateau', kind: 'shape', controls: ['radius', 'intensity', 'bearing', 'strength'],
       description: 'Lifts a broad highland and blends it into the saved terrain.',
       instruction: 'Set the blend, then click to place — or hold and drag to lay out the highland and its direction on the map.',
       intensityLabel: 'Height',
-    },
-    valley: {
-      name: 'Carve strait', controls: ['radius', 'intensity'],
-      description: 'Lowers a broad corridor; crossing sea level can open a strait.',
-      instruction: 'Click the intended crossing, or hold and drag to size the cut before setting its depth.',
-      intensityLabel: 'Depth',
+      defaults: { intensity: 1200, strength: 0.82 },
     },
     river: {
-      name: 'Carve a valley course',
+      name: 'Carve a valley course', kind: 'path',
       controls: ['radius', 'intensity', 'bearing', 'roughness'],
       path: true,
       description: 'Carves a valley along the course you click, corner by corner. Flowing rivers are recalculated after Apply.',
       instruction: 'Click the course downhill, bend by bend. Hold a point and drag to deepen it. Finish on the last point (or press Enter), then move to set the depth and click.',
       intensityLabel: 'Depth',
+      defaults: { intensity: 1200 },
     },
     basin: {
-      name: 'Carve basin', controls: ['radius', 'intensity', 'bearing', 'strength'],
+      name: 'Carve basin', kind: 'shape', controls: ['radius', 'intensity', 'bearing', 'strength'],
       description: 'Lowers and blends a broad structural depression.',
       instruction: 'Set the blend, then click to place — or hold and drag to lay out the depression and its direction.',
       intensityLabel: 'Depth',
+      defaults: { intensity: 1400, strength: 0.84 },
     },
     land: {
-      name: 'Add island',
+      name: 'Add island', kind: 'shape',
       controls: ['radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
       description: 'Builds a shaped landmass to the chosen summit, even over deep seabed.',
       instruction: 'Set the coast detail, then click to place — or hold and drag to lay out the island along the direction you drag.',
       intensityLabel: 'Summit',
-    },
-    ocean: {
-      name: 'Deepen water', controls: ['radius', 'intensity'],
-      description: 'Lowers seabed or land; crossing sea level creates provisional water.',
-      instruction: 'Click the target, or hold and drag to size it before setting the depth. Check coast crossings in the preview.',
-      intensityLabel: 'Depth',
-    },
-    coast: {
-      name: 'Shape coast', controls: ['radius', 'strength'],
-      description: 'Pulls nearby elevations toward sea level to soften or reshape a coast.',
-      instruction: 'Use a lower blend for a subtle shoreline adjustment. Click to place, or hold and drag to size it on the coast.',
-    },
-    flatten: {
-      name: 'Flatten terrain', controls: ['radius', 'strength'],
-      description: 'Blends relief inside the brush toward its local average elevation.',
-      instruction: 'Choose the blend, then click uneven terrain — or hold and drag to size the area first.',
-    },
-    smooth: {
-      name: 'Smooth terrain', controls: ['radius', 'strength'],
-      description: 'Softens abrupt local relief while retaining the larger landform.',
-      instruction: 'Choose the blend, then click rough terrain — or hold and drag to size the area first.',
+      defaults: { intensity: 1200 },
     },
     preserve: {
-      name: 'Preserve saved terrain', controls: ['radius'],
+      name: 'Preserve saved terrain', kind: 'shape', controls: ['radius'],
       description: 'Keeps the saved elevation inside this boundary through sculpting, glaciation and erosion. Rivers, climate and settlements still rebuild across the whole world.',
       instruction: 'Click a boundary to preserve the last saved terrain, including against earlier pending brushes. Apply starts a full rebuild. Disable or remove it in Applied edits to release the area.',
     },
     protect: {
-      name: 'Protect sculpt area', controls: ['radius'],
+      name: 'Protect sculpt area', kind: 'shape', controls: ['radius'],
       description: 'Blocks later sculpt brushes inside this boundary. Earlier edits remain. Erosion, climate, rivers and settlements still regenerate.',
       instruction: 'Choose a radius and click the map before adding more brushes. Undo removes a pending protection; disable or remove it in Applied edits after saving.',
     },
-    roughen: {
-      name: 'Add terrain detail', controls: ['radius', 'intensity', 'strength'],
-      description: 'Adds deterministic small-scale relief without moving the whole landform.',
-      instruction: 'Set the amplitude and blend, then click — or hold and drag to size its reach on the map.',
-      intensityLabel: 'Detail',
-    },
     pin: {
-      name: 'Add story pin', controls: [],
+      name: 'Add story pin', kind: 'place', controls: [],
       description: 'Authors a named landmark without changing elevation.',
       instruction: 'Click the map, then name and describe the landmark. It is saved on Apply.',
     },
     region: {
-      name: 'Describe a region', controls: ['radius', 'region'],
-      description: 'Draws a circle or a square and asks what belongs there. '
+      name: 'Describe a region', kind: 'region', controls: ['region'],
+      description: 'Drag out a circle or rectangle and say what belongs there. '
         + 'Words CartoVox knows place a region on the map and can move the '
-        + 'ground under it; the rest is kept as your own words.',
-      instruction: 'Set the size, choose circle or square, then click where it '
-        + 'goes and say what is there — "this island is volcanic", "there '
-        + 'needs to be a cave system here".',
+        + 'ground under it (you see that live); the rest is kept as your own words.',
+      instruction: 'Press where it goes and drag to size it — "this island is volcanic", "there '
+        + 'needs to be a cave system here". A plain click uses the Size slider.',
     },
     settlement: {
-      name: 'Place settlement', controls: ['settlement'],
+      name: 'Place settlement', kind: 'place', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',
       instruction: 'Choose its rank, then click a land site with at least 20% settlement suitability.',
     },
@@ -224,12 +277,66 @@
     return TOOL_PROFILES[tool] || TOOL_PROFILES.view;
   }
 
+  function toolKind(tool) {
+    return toolProfile(tool).kind || 'view';
+  }
+
+  function isPaintTool(tool) {
+    return toolKind(tool) === 'paint';
+  }
+
+  /* The record a painted stroke starts from. The path is added as the
+     pointer moves; everything else is fixed when the press begins. */
+  function strokeTemplate(tool, brush = {}) {
+    const profile = toolProfile(tool);
+    if (profile.kind !== 'paint') return null;
+    const number = (value, fallback) => (Number.isFinite(Number(value))
+      ? Number(value) : fallback);
+    const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+    const template = {
+      mode: 'stroke',
+      tool: profile.stroke,
+      radius_km: clamp(number(brush.radiusKm, 150), 5, 1500),
+      hardness: clamp(number(brush.hardness, 0.35), 0, 1),
+      strength: clamp(number(brush.strength, 1), 0.05, 1),
+      affect: ['land', 'sea'].includes(brush.affect) ? brush.affect : 'all',
+      label: profile.name.toLowerCase(),
+    };
+    if (profile.controls.includes('intensity')) {
+      template.delta_m = clamp(Math.abs(number(brush.intensityM, 400)), 1, 12000);
+    }
+    if (profile.controls.includes('target')) {
+      template.target_m = clamp(number(brush.targetM, 0), -11000, 9000);
+    }
+    if (profile.controls.includes('step')) {
+      template.step_m = clamp(number(brush.stepM, 300), 10, 5000);
+    }
+    if (profile.controls.includes('scale') && number(brush.scaleKm, 0) > 0) {
+      template.scale_km = clamp(number(brush.scaleKm, 0), 1, 5000);
+    }
+    if (profile.controls.includes('affect') && brush.keepCoast) {
+      template.keep_coast = true;
+    }
+    if (brush.pressure && brush.pressure !== 'none') {
+      template.pressure = brush.pressure;
+    }
+    return template;
+  }
+
   /* What the pointer does for this tool, in the order it does it. A brush is
      driven on the map -- press, drag out the footprint, move for the height --
      and the sliders are the same numbers seen from the panel. */
   function toolGesture(tool) {
     const profile = toolProfile(tool);
     const controls = profile.controls || [];
+    if (profile.kind === 'paint') {
+      return { size: false, height: false, direction: false, path: false,
+        paint: true };
+    }
+    if (profile.kind === 'region') {
+      return { size: true, height: false, direction: false, path: false,
+        region: true };
+    }
     return {
       size: controls.includes('radius'),
       height: controls.includes('intensity'),
@@ -240,6 +347,14 @@
 
   function gestureHint(tool) {
     const gesture = toolGesture(tool);
+    if (gesture.paint) {
+      const invert = toolProfile(tool).invert ? ' · Alt inverts' : '';
+      return 'Drag to paint · click for one dab · Shift-drag or [ ] resizes'
+        + `${invert} · Space-drag pans`;
+    }
+    if (gesture.region) {
+      return 'Press and drag to size the area · release to describe it · Esc cancels';
+    }
     if (!gesture.size && !gesture.height && !gesture.path) return '';
     if (gesture.path) {
       return 'Click each point · hold a point to set its height · Enter finishes · Esc cancels';
@@ -253,7 +368,7 @@
      narrower or shallower record from the shared brush, so the slider has to
      be set to whatever produces the footprint that was actually dragged. */
   const TOOL_FOOTPRINT_SCALE = Object.freeze({ river: 0.55 });
-  const TOOL_CHANGE_SCALE = Object.freeze({ river: 0.45, roughen: 0.32 });
+  const TOOL_CHANGE_SCALE = Object.freeze({ river: 0.45 });
 
   function brushRadiusForFootprint(tool, footprintKm) {
     const value = Number(footprintKm);
@@ -292,9 +407,6 @@
         return { ...common, delta_m: intensity, aspect: 1.8,
           bearing_deg: bearing, mode: 'plateau',
           label: 'plateau', strength: strength(0.82) };
-      case 'valley':
-        return { ...common, mode: 'delta', delta_m: -intensity,
-          label: 'depression' };
       case 'river':
         return { radius_km: Math.max(50, Math.round(radius * 0.55)),
           delta_m: -Math.max(300, Math.round(intensity * 0.45)), aspect: 5,
@@ -311,21 +423,6 @@
           irregularity: Number.isFinite(suppliedIrregularity)
             ? Math.max(0, Math.min(1, suppliedIrregularity)) : 0,
           label: 'island' };
-      case 'ocean':
-        return { ...common, mode: 'delta', delta_m: -intensity,
-          label: 'deep water' };
-      case 'coast':
-        return { ...common, mode: 'coast', target_m: 0, strength: strength(0.82),
-          label: 'coast shaping' };
-      case 'flatten':
-        return { ...common, mode: 'flatten', strength: strength(0.78),
-          label: 'flattening' };
-      case 'smooth':
-        return { ...common, mode: 'smooth', strength: strength(0.7),
-          label: 'smoothing' };
-      case 'roughen':
-        return { ...common, delta_m: Math.max(120, Math.round(intensity * 0.32)),
-          mode: 'roughen', strength: strength(0.72), label: 'terrain detail' };
       default:
         return null;
     }
@@ -615,6 +712,9 @@
     appliedEditsChanged,
     replacementOverrides,
     toolProfile,
+    toolKind,
+    isPaintTool,
+    strokeTemplate,
     toolGesture,
     gestureHint,
     brushRadiusForFootprint,

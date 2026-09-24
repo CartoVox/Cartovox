@@ -181,8 +181,14 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
 
 class Hydrology:
     def __init__(self, grid: Grid, cfg, elevation, land, precip_mm, temp_c,
-                 climate=None, glaciation=None, tectonics=None, terrain_protection=None):
+                 climate=None, glaciation=None, tectonics=None, terrain_protection=None,
+                 sealed=None):
         self.terrain_protection = terrain_protection
+        # Built-over ground (a described region: "a manmade city"). Rain on
+        # it goes to drains, not downhill, so no river rises there and no
+        # lake fills there; a river that rises outside still runs through.
+        self.sealed = (None if sealed is None
+                       else np.asarray(sealed, dtype=bool) & np.asarray(land, dtype=bool))
         self.g = grid
         self.cfg = cfg
         self.elev = elevation.astype(np.float64)
@@ -378,18 +384,19 @@ class Hydrology:
         """
         g = self.g
         h, w = g.h, g.w
-        area = np.where(self.land, g.cell_area_km2, 0.0)
+        contributes = self.land if self.sealed is None else (self.land & ~self.sealed)
+        area = np.where(contributes, g.cell_area_km2, 0.0)
         if int(getattr(self.cfg, "hydrology_model_version", 1)) >= 2:
             seasonal_runoff_mm, names, weights = self._seasonal_runoff()
             local_volumes = (
                 seasonal_runoff_mm / 1000.0
                 * g.cell_area_km2[None, :, :] * 1.0e6)
-            local_volumes = np.where(self.land[None, :, :], local_volumes, 0.0)
+            local_volumes = np.where(contributes[None, :, :], local_volumes, 0.0)
         else:
             et = np.clip(0.30 + 0.022 * np.clip(self.temp, -5, 35), 0.25, 0.92)
             runoff = np.maximum(self.precip * (1.0 - et), 0.0) / 1000.0
             local_volumes = np.where(
-                self.land, runoff * g.cell_area_km2 * 1e6, 0.0)[None, :, :]
+                contributes, runoff * g.cell_area_km2 * 1e6, 0.0)[None, :, :]
             names, weights = ("annual",), np.array([1.0])
 
         down = self._downstream_index().reshape(-1)

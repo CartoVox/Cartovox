@@ -72,6 +72,10 @@
         listen(win, 'resize', handleOverlaySync, { passive: true });
         listen(doc, 'visibilitychange', handleOverlaySync);
         listen(surface, 'mousedown', handleMouseDown);
+        listen(surface, 'contextmenu', handleContextMenu);
+        listen(win, 'keydown', event => trackSpace(event, true));
+        listen(win, 'keyup', event => trackSpace(event, false));
+        listen(win, 'blur', () => { spaceDown = false; });
         listen(win, 'mouseup', handleMouseUp);
         listen(win, 'mousemove', handleWindowMouseMove);
         listen(surface, 'wheel', handleWheel, { passive: false });
@@ -245,11 +249,40 @@
           });
       }
 
+      /* Space held turns any press into a hand, and Ctrl (or Cmd) with it
+         into a zoom -- the navigation Krita and Photoshop users reach for
+         without thinking. Tracked here so it works with every tool, not
+         only the Sculptor's. */
+      let spaceDown = false;
+      function trackSpace(event, down) {
+        if (event.code !== 'Space' && event.key !== ' ') return;
+        if (down && event.target?.closest?.(
+          'input, textarea, select, button, a, summary, [contenteditable="true"]')) return;
+        spaceDown = down;
+      }
+
       function handleMouseDown(event) {
-        if (event.button !== 0 || mapEventTargetsInterface(event)) return;
+        // Left, middle and right all pan: a brush owns the left button while
+        // it is up, and a hand has to be one press away whatever is chosen.
+        if (![0, 1, 2].includes(event.button) || mapEventTargetsInterface(event)) return;
         event.preventDefault();
-        state.isPanning = true;
         state.mapWasDragged = false;
+        state.panButton = event.button;
+        if (event.button === 0 && spaceDown && (event.ctrlKey || event.metaKey)) {
+          const rect = viewport()?.getBoundingClientRect?.();
+          if (!rect) return;
+          state.zoomDrag = {
+            y: event.clientY,
+            zoom: state.mapZoom,
+            point: {
+              x: event.clientX - rect.left - rect.width / 2,
+              y: event.clientY - rect.top - rect.height / 2,
+            },
+          };
+          viewport()?.classList?.add('is-zooming');
+          return;
+        }
+        state.isPanning = true;
         state.panPointerStart = { x: event.clientX, y: event.clientY };
         state.panStart = {
           x: event.clientX - state.mapPan.x,
@@ -260,13 +293,37 @@
 
       function handleMouseUp() {
         const wasTurning = state.isPanning && turnArmed();
+        // A right-drag that moved the map is a pan, not a request for the
+        // browser's context menu.
+        state.suppressContextMenu = state.panButton === 2 && state.mapWasDragged;
         state.isPanning = false;
-        viewport()?.classList?.remove('is-panning');
+        state.zoomDrag = null;
+        viewport()?.classList?.remove('is-panning', 'is-zooming');
         // The sheet only asks the server to redraw it once the hand is off.
         if (wasTurning) turnSheet(0, { settled: true });
       }
 
+      function handleContextMenu(event) {
+        if (!state.suppressContextMenu) return;
+        state.suppressContextMenu = false;
+        event.preventDefault();
+      }
+
       function handleWindowMouseMove(event) {
+        if (state.zoomDrag) {
+          // Drag up to zoom in, down to zoom out, about the press point.
+          const target = state.zoomDrag.zoom
+            * Math.exp(-(event.clientY - state.zoomDrag.y) / 160);
+          const next = workspace.zoomAround?.({
+            zoom: state.mapZoom,
+            pan: state.mapPan,
+            point: state.zoomDrag.point,
+            factor: target / (state.mapZoom || 1),
+          });
+          state.mapWasDragged = true;
+          applyView(next, true);
+          return;
+        }
         if (!state.isPanning) return;
         if (Math.hypot(
           event.clientX - state.panPointerStart.x,

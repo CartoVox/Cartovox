@@ -67,7 +67,7 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     assert page.locator('.sculpt-operation.is-protect .is-affected').count() == 0
     page.locator('[data-tool="mountain"]').click()
     place(page)
-    protected = page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells')
+    protected = page.evaluate('window.mapEditor.live.summary().affected_cells')
     artifact = Path('out/test-artifacts/protection')
     artifact.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(artifact / f'protection-{atlas_page.viewport["name"]}.png'))
@@ -120,7 +120,8 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
     page.locator('[data-applied-action="toggle"][data-applied-id="edit_qa_protection"]').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'protection-draft'")
     assert page.locator('#sculpt-result-overlay').is_hidden()
-    assert 'preview is paused' in page.locator('#sculpt-preview-summary').inner_text()
+    assert 'Applied protection changed' in page.locator(
+        '#sculpt-preview-summary').inner_text()
 
     page.locator('#btn-undo-edit').click()  # restore the applied protection
     # Let the restored state finish its authoritative preview before the next
@@ -137,18 +138,25 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
 def test_preserve_saved_terrain_overrides_prior_pending_brush(atlas_page):
     page = open_sculpt(atlas_page)
     page.locator('[data-tool="mountain"]').click()
+    # A peak wider than the preserve that follows, so preserve takes back
+    # part of it and not all of it.
+    page.evaluate('window.mapEditor.setBrushRadiusKm(1400)')
     place(page)
-    before = page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells')
+    before = page.evaluate('window.mapEditor.live.summary().affected_cells')
     page.locator('[data-tool="preserve"]').click()
+    # Every brush keeps its own size, and the size slider is logarithmic
+    # (its positions are not kilometres). Give preserve 800 km so it covers
+    # the peak's footprint on this coarse fixture.
+    page.evaluate('window.mapEditor.setBrushRadiusKm(800)')
     assert 'glaciation and erosion' in page.locator('#sculpt-tool-description').inner_text()
     assert 'earlier pending brushes' in page.locator('#sculpt-tool-instruction').inner_text()
     place(page)
-    after = page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells')
+    after = page.evaluate('window.mapEditor.live.summary().affected_cells')
     assert 0 < after < before
     assert 'preserve saved terrain' in page.locator('#sculpt-pending-list').inner_text()
     page.locator('#btn-undo-edit').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
-    assert page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells') == before
+    assert page.evaluate('window.mapEditor.live.summary().affected_cells') == before
     page.locator('#btn-redo-edit').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
     atlas_page.reload(); atlas_page.open_fixture_world()

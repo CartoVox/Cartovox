@@ -436,7 +436,19 @@
       }
 
       async function cancelGeneration() {
-        if (!state.activeJobId) return false;
+        if (!state.activeJobId) {
+          // The button is live from the moment the modal opens, but the job
+          // has no id until the server has taken the upload and answered.
+          // A click in that window used to do nothing at all; it is held
+          // and sent as soon as the run has an id to cancel.
+          if (!state.isGenerating) return false;
+          state.cancelWhenStarted = true;
+          if (elements.generationStepText) {
+            elements.generationStepText.textContent =
+              'Cancelling as soon as the run has started…';
+          }
+          return true;
+        }
         const version = ++cancelVersion;
         interactionState?.setDisabled?.(
           elements.btnCancelGeneration, true,

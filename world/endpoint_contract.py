@@ -216,6 +216,8 @@ SERVICE_OWNER_RULES = (
     ("/feature-civilization", "world.feature_civilization"),
     ("/feature-selection", "world.feature_selection"),
     ("/sculpt-preview", "world.sculpt_preview"),
+    ("/sculpt-quick-look", "world.quick_look"),
+    ("/sculpt-field", "world.sculpt_preview"),
     ("/sculpt-review", "world.sculpt_review"),
     ("/rebuild-drafts", "world.rebuild_drafts"),
     ("/voxels", "world.voxels"),
@@ -356,7 +358,8 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",
     "/nation-brief/check", "/render-studio/editable-terrain",
-    "/render-studio/plan", "/sculpt-preview", "/sculpt-review",
+    "/render-studio/plan", "/sculpt-preview", "/sculpt-quick-look",
+    "/sculpt-review",
     "/tester-report/preview", "/travel/route", "/weather-year/route",
 )
 JOB_CONTROL_SUFFIXES = (

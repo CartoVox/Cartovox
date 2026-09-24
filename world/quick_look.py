@@ -1,0 +1,203 @@
+"""A quick simulation of what pending sculpt edits will do.
+
+"Just anything other than clicking circles and you don't know how it's
+going to do things -- even a super quick simulation of what it's going to do
+would be better." The live Sculptor shows the ground move as it is painted;
+what it cannot show is what the ground does to the rest of the world: where
+the rain falls once a range stands in the wind, which way the rivers run,
+where the forest gives way to desert.
+
+This runs that cascade -- climate, rivers, biomes -- on a coarse copy of the
+world, once for the saved ground and once with the pending edits, and hands
+back both pictures and what changed between them. It writes nothing. The full
+re-simulation is still the one that counts, and the response says so; this
+is the look before the leap.
+"""
+from __future__ import annotations
+
+import base64
+import dataclasses
+import io
+import os
+import threading
+import time
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+from PIL import Image
+
+#: The coarse grid the cascade runs on. Wide enough to show a rain shadow
+#: behind a range and a river down a valley; small enough to answer in a few
+#: seconds.
+QUICK_WIDTH = 360
+
+#: The solver budgets for a look. The moisture and current solves converge
+#: most of the way in their first iterations; the rest is refinement a
+#: 360-wide map cannot show.
+QUICK_SOLVER = {
+    "moisture_iterations": 70,
+    "current_iterations": 160,
+    "sst_advect_iterations": 30,
+    "erosion_passes": 0,
+    "glaciation_enabled": False,
+}
+
+# The saved ground's own look, per world revision: the "before" half of every
+# comparison is the same until the world is re-simulated.
+_BEFORE_CACHE: Dict[Tuple[str, str, int], Dict[str, Any]] = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def _downsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
+    """Area mean onto a smaller grid (exact when the sizes divide)."""
+    h, w = field.shape
+    if (h, w) == (height, width):
+        return field.astype(np.float64)
+    if h % height == 0 and w % width == 0:
+        return field.reshape(height, h // height, width, w // width).mean(
+            axis=(1, 3)).astype(np.float64)
+    image = Image.fromarray(field.astype(np.float32), mode="F")
+    return np.asarray(image.resize((width, height), Image.Resampling.BOX),
+                      dtype=np.float64)
+
+
+def _cascade(grid, cfg, elevation: np.ndarray) -> Dict[str, Any]:
+    from .biomes import classify
+    from .climate import Climate
+    from .hydrology import Hydrology
+
+    land = elevation > float(cfg.sea_level_m)
+    climate = Climate(grid, cfg, elevation, land).run()
+    hydrology = Hydrology(grid, cfg, elevation, land, climate.precip_annual,
+                          climate.temp_annual, climate=climate)
+    hydrology.run(erosion_passes=0)
+    biome_id, _canopy, aridity = classify(
+        grid, cfg, hydrology.elev, land, climate, hydrology)
+    return {"land": land, "elevation": np.asarray(hydrology.elev),
+            "precip": np.asarray(climate.precip_annual, dtype=np.float64),
+            "temp": np.asarray(climate.temp_annual, dtype=np.float64),
+            "river": np.asarray(hydrology.is_river, dtype=bool),
+            "lake": np.asarray(getattr(hydrology, "lake",
+                                       np.zeros_like(land)), dtype=bool),
+            "biome": np.asarray(biome_id), "aridity": np.asarray(aridity)}
+
+
+def _picture(look: Mapping[str, Any]) -> str:
+    """Biomes under a little hillshade, rivers and lakes in blue."""
+    from .biomes import BIOME_COLORS
+    biome = np.clip(np.asarray(look["biome"], dtype=np.int64), 0,
+                    len(BIOME_COLORS) - 1)
+    rgb = BIOME_COLORS[biome].astype(np.float64)
+    elevation = look["elevation"]
+    gy, gx = np.gradient(elevation)
+    shade = np.clip(1.0 + (gx - gy) * 0.0009, 0.7, 1.25)
+    land = look["land"]
+    rgb = np.where(land[..., None], rgb * shade[..., None], rgb)
+    rgb[look["lake"] & land] = (70, 120, 190)
+    rgb[look["river"] & land] = (40, 92, 178)
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    stream = io.BytesIO()
+    image.save(stream, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
+
+
+def _changes(grid, before, after) -> Dict[str, Any]:
+    """What an author would want said about the difference, in words."""
+    from .biomes import BIOME_NAMES
+    area = grid.cell_area_km2
+    land = after["land"] | before["land"]
+    total = float(area[land].sum()) or 1.0
+    moved = land & ((after["biome"] != before["biome"])
+                    | (np.abs(after["precip"] - before["precip"]) > 60.0))
+    shares = []
+    for index, name in enumerate(BIOME_NAMES):
+        was = float(area[before["land"] & (before["biome"] == index)].sum())
+        now = float(area[after["land"] & (after["biome"] == index)].sum())
+        if abs(now - was) / total >= 0.002:
+            shares.append({"biome": name, "change_share": round((now - was) / total, 4),
+                           "change_km2": round(now - was)})
+    shares.sort(key=lambda row: -abs(row["change_km2"]))
+    wetter = land & (after["precip"] > before["precip"] + 60.0)
+    drier = land & (after["precip"] < before["precip"] - 60.0)
+    return {
+        "land_km2_change": round(float(area[after["land"]].sum()
+                                       - area[before["land"]].sum())),
+        "changed_land_share": round(float(area[moved].sum()) / total, 4),
+        "wetter_km2": round(float(area[wetter].sum())),
+        "drier_km2": round(float(area[drier].sum())),
+        "river_cells": {"before": int(before["river"].sum()),
+                        "after": int(after["river"].sum())},
+        "biomes": shares[:8],
+    }
+
+
+def _quick_config(world_dir: str, height: int, width: int):
+    from .config import load_saved_config
+    from .manifest import read_json
+    cfg, _report = load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+    fields = {f.name for f in dataclasses.fields(cfg)}
+    values = {key: value for key, value in QUICK_SOLVER.items() if key in fields}
+    return dataclasses.replace(cfg, width=width, height=height, **values)
+
+
+def quick_look(world_dir: str, world_id: str, operations: Any, *,
+               region_briefs: Any = None,
+               expected_revision: Optional[str] = None,
+               width: int = QUICK_WIDTH) -> Dict[str, Any]:
+    """Run the coarse cascade before and after the pending edits."""
+    from .manifest import load_manifest
+    from .sculpt_preview import (_validated_operations, calculate_delta,
+                                 pending_digest)
+    from .sphere import Grid
+
+    started = time.monotonic()
+    edits = _validated_operations(operations)
+    identity: Any = edits
+    if region_briefs:
+        from .region_briefs import terrain_operations
+        identity = {"elevation_nudges": edits,
+                    "region_briefs": list(region_briefs)}
+        edits = edits + _validated_operations(terrain_operations(region_briefs))
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    full_grid, elevation, delta = calculate_delta(world_dir, edits)
+    ratio = elevation.shape[1] / max(elevation.shape[0], 1)
+    width = int(min(width, elevation.shape[1]))
+    height = max(2, int(round(width / ratio)))
+    cfg = _quick_config(world_dir, height, width)
+    grid = Grid(width, height, full_grid.radius_km)
+
+    key = (os.path.realpath(world_dir), revision, width)
+    with _CACHE_LOCK:
+        before = _BEFORE_CACHE.get(key)
+    if before is None:
+        before = _cascade(grid, cfg, _downsample(elevation, height, width))
+        before["picture"] = _picture(before)
+        with _CACHE_LOCK:
+            # One world open at a time is the normal case; keep the cache
+            # from growing with every revision an author steps through.
+            if len(_BEFORE_CACHE) > 4:
+                _BEFORE_CACHE.clear()
+            _BEFORE_CACHE[key] = before
+    after = _cascade(grid, cfg, _downsample(elevation + delta, height, width))
+    return {
+        "schema_version": 1,
+        "world_id": str(world_id),
+        "active_revision": revision,
+        "pending_digest": pending_digest(identity),
+        "operation_count": len(edits),
+        "width": width,
+        "height": height,
+        "before": before["picture"],
+        "after": _picture(after),
+        "changes": _changes(grid, before, after),
+        "seconds": round(time.monotonic() - started, 2),
+        "statement": (
+            f"A quick look at {width} x {height}: climate, rivers and biomes "
+            "solved coarsely from the edited ground, without erosion or ice. "
+            "Nothing is saved; re-simulate for the real thing."),
+    }

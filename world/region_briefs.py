@@ -50,9 +50,11 @@ SHAPES = ("circle", "rect")
 
 
 def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
-          terrain: str = "", says: str = "") -> Dict[str, Any]:
+          terrain: str = "", climate: str = "", hydrology: str = "",
+          says: str = "") -> Dict[str, Any]:
     return {"words": tuple(words), "kind": kind, "fantasy": fantasy,
-            "terrain": terrain, "says": says}
+            "terrain": terrain, "climate": climate, "hydrology": hydrology,
+            "says": says}
 
 
 #: What CartoVox can act on, and what each word actually causes.
@@ -60,7 +62,12 @@ def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
 #: `fantasy` names one of the painted region types, so the place appears on
 #: the map, in the codex and in the gazetteer. `kind` is the label a reader
 #: sees. `terrain` moves the ground: a volcanic island should stand higher and
-#: rougher than the sea around it, and a drowned ruin should not.
+#: rougher than the sea around it, and a drowned ruin should not. `climate`
+#: pulls the solved rain and warmth toward a desert, a steppe, a rainforest,
+#: cold or warm country (see `world.climate_zones`). `hydrology` "sealed" is
+#: built-over ground: no river rises on it and no lake stands on it, which
+#: is what an author meant by "it keeps trying to put rivers in my manmade
+#: city".
 #:
 #: Phrases are matched before single words, so "cave system" is read as caves
 #: rather than as the word "system".
@@ -87,8 +94,31 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
           kind="Fungal forest", fantasy="fungal",
           says="fungal forest"),
     _term(("frozen", "frostbound", "frostbitten", "glacial", "icebound"),
-          kind="Frostbound reach", fantasy="frostbound",
-          says="frostbound country"),
+          kind="Frostbound reach", fantasy="frostbound", climate="cold",
+          says="frostbound country, colder than the land around it"),
+    _term(("desert", "deserts", "arid", "dunes", "dune sea", "sand sea",
+           "sands", "badlands", "salt flats", "wasteland"),
+          kind="Desert", climate="desert",
+          says="desert, far drier than the land around it"),
+    _term(("steppe", "steppes", "scrubland", "semi-arid", "dry grassland",
+           "dry plains"),
+          kind="Steppe", climate="dry",
+          says="dry steppe"),
+    _term(("jungle", "jungles", "rainforest", "rain forest", "cloud forest",
+           "lush", "verdant"),
+          kind="Rainforest", climate="wet",
+          says="wet, green country"),
+    _term(("tundra", "permafrost", "snowbound", "snowfields"),
+          kind="Tundra", climate="cold",
+          says="cold country"),
+    _term(("tropical", "sweltering", "scorching", "sun-baked"),
+          kind="Hot country", climate="warm",
+          says="warm country"),
+    _term(("man-made", "manmade", "artificial", "paved", "built over",
+           "built-over", "stone city", "walled city", "metropolis", "urban",
+           "city", "citadel city"),
+          kind="Built ground", hydrology="sealed",
+          says="built-over ground, where no river rises and no lake stands"),
     _term(("glass waste", "glasswaste", "glassed", "vitrified"),
           kind="Glass waste", fantasy="glasswaste",
           says="a glass waste"),
@@ -194,6 +224,8 @@ def read_brief(text: Any) -> Dict[str, Any]:
             {"word": row["word"], "kind": row["term"]["kind"],
              "fantasy": row["term"]["fantasy"],
              "terrain": row["term"]["terrain"],
+             "climate": row["term"]["climate"],
+             "hydrology": row["term"]["hydrology"],
              "says": row["term"]["says"]}
             for row in matched
         ],
@@ -207,6 +239,10 @@ def read_brief(text: Any) -> Dict[str, Any]:
                          if row["term"]["fantasy"]), ""),
         "terrain": next((row["term"]["terrain"] for row in matched
                          if row["term"]["terrain"]), ""),
+        "climate": next((row["term"]["climate"] for row in matched
+                         if row["term"]["climate"]), ""),
+        "hydrology": next((row["term"]["hydrology"] for row in matched
+                           if row["term"]["hydrology"]), ""),
     }
 
 
@@ -348,6 +384,34 @@ def terrain_operations(briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, An
         operation.update(recipe)
         out.append(operation)
     return out
+
+
+def _enabled(briefs: Iterable[Mapping[str, Any]]):
+    for index, raw in enumerate(briefs or ()):
+        brief = normalise_brief(raw, index)
+        if brief is not None and brief["enabled"]:
+            yield brief, read_brief(brief["text"])
+
+
+def climate_masks(grid, briefs: Iterable[Mapping[str, Any]]):
+    """Drawn shapes whose words name a climate, and that climate."""
+    masks, climates = [], []
+    for brief, reading in _enabled(briefs):
+        if reading["climate"]:
+            masks.append(region_mask(grid, brief))
+            climates.append(reading["climate"])
+    return masks, climates
+
+
+def sealed_mask(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+    """Built-over ground, where hydrology lets no river rise; None if none."""
+    sealed = None
+    for brief, reading in _enabled(briefs):
+        if reading["hydrology"] != "sealed":
+            continue
+        mask = region_mask(grid, brief)
+        sealed = mask if sealed is None else (sealed | mask)
+    return sealed
 
 
 def describe_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:

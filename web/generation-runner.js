@@ -214,6 +214,7 @@
         presentJob({ kind: 'generation', status: 'failed' });
         state.isGenerating = false;
         state.activeJobId = null;
+        state.cancelWhenStarted = false;
         setCancellationAvailable(false);
         elements.generationProgressBar?.classList?.remove('working');
         elements.generationProgressBar?.classList?.add('failed');
@@ -297,6 +298,7 @@
 
         const version = ++operationVersion;
         state.isGenerating = true;
+        state.cancelWhenStarted = false;
         const normalizedSeed = context.seedValue?.(seed);
         seed = normalizedSeed === null || normalizedSeed === undefined
           ? 60613 : normalizedSeed;
@@ -384,6 +386,15 @@
             throw new Error(data.error || 'generation request failed');
           }
           state.activeJobId = data.world_id || null;
+          if (state.cancelWhenStarted && state.activeJobId) {
+            // Cancel was pressed while the request was still in flight.
+            state.cancelWhenStarted = false;
+            request('/api/generate/cancel', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ world_id: state.activeJobId, mode: 'run' }),
+            }).catch(error => logError('Held cancellation failed:', error));
+          }
           poll(data.world_id || seed, {
             doneText: atlas
               ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
@@ -509,11 +520,18 @@
             kind = data.kind || kind;
             const copy = presentJob({ ...data, kind });
 
+            // Once "Stop after this plate" has been asked for, the same
+            // button is Cancel run again: the rest of the build (dossier,
+            // lore, styles) still runs after the last plate, and a tester
+            // who pressed stop and watched it carry on read that as the
+            // cancel being ignored.
+            const atlasStop = Boolean(data.atlas_phase)
+              && !data.skip_remaining_atlas;
             setCancellationAvailable(
               Boolean(data.cancellable
                 && (data.status === 'running' || data.status === 'queued')),
-              Boolean(data.atlas_phase));
-            state.generationAtlasPhase = Boolean(data.atlas_phase);
+              atlasStop);
+            state.generationAtlasPhase = atlasStop;
 
             if (data.log_from === seen && data.logs) {
               appendLogLines(data.logs);
@@ -589,13 +607,21 @@
               await refreshArchive();
               if (!current()) return;
               invokeHook(options.onComplete, data, 'completion');
+              const finishedId = data.world_id || worldId;
               if (!elements.generationModal?.classList?.contains('hidden')) {
                 if (!copy.sheets) {
                   invokeHook(
-                    context.loadWorldIntoStudio,
-                    data.world_id || worldId,
-                    'world-open');
+                    context.loadWorldIntoStudio, finishedId, 'world-open');
                 }
+              } else if (!copy.sheets && finishedId
+                  && state.activeWorldId === finishedId) {
+                // The open world was rebuilt under the author: reload it even
+                // though they dismissed this window and kept browsing, or the
+                // map they are looking at stays the one from before the
+                // rebuild until they happen to reopen the world. Not
+                // navigation: it is the world already on screen.
+                invokeHook(
+                  context.loadWorldIntoStudio, finishedId, 'world-open');
               }
             } else if (data.status === 'failed') {
               stop();

@@ -315,6 +315,17 @@ def inspect_world_cell(world_dir: str, latitude: float,
             except (FileNotFoundError, OSError, KeyError, TypeError,
                     ValueError):
                 sea_ice = None
+        marine_zone = None
+        if not land:
+            try:
+                from .marine import class_row as marine_row
+                from .marine import classify_saved_world as classify_marine
+                row_spec = marine_row(int(classify_marine(world_dir)[row, col]))
+                marine_zone = ({"key": row_spec[0], "name": row_spec[1]}
+                               if row_spec else None)
+            except (FileNotFoundError, OSError, KeyError, TypeError,
+                    ValueError):
+                marine_zone = None
 
         # The feature-aware world editor needs typed targets, not just prose
         # about the clicked cell.  These references deliberately
@@ -524,6 +535,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "climate": {
                 "koppen": koppen,
                 "sea_ice": sea_ice,
+                "marine_zone": marine_zone,
                 "temperature_annual_c": _round(_cell(
                     data, "temp_annual", row, col, shape), 1),
                 "temperature_warmest_c": _round(_cell(
@@ -731,8 +743,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                           "rockiness", "drainage", "organic_carbon"):
                 result["surface_geology"][field] = None
         if land:
-            for field in ("sea_ice", "current_east", "current_north",
-                          "current_speed", "sst_anomaly_c"):
+            for field in ("sea_ice", "marine_zone", "current_east",
+                          "current_north", "current_speed", "sst_anomaly_c"):
                 result["climate"][field] = None
         if tidal_scope not in ("ocean", "coastal"):
             for field in ("tidal_range_m", "coastal_tidal_range_m",

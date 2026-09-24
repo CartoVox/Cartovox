@@ -641,6 +641,19 @@
           }
           setChecklistOpen(opening);
         });
+        // A panel that opens needs a visible way to close, and the button
+        // that opened it is not obviously one: "there's no X close button
+        // and [it] doesn't visually indicate that it is toggled by Setup".
+        listen(node('btn-close-checklist'), 'click', () => {
+          setChecklistOpen(false);
+          node('btn-open-checklist')?.focus?.();
+        });
+        listen(node('creation-checklist'), 'keydown', event => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault?.();
+          setChecklistOpen(false);
+          node('btn-open-checklist')?.focus?.();
+        });
         listen(node('btn-checklist-mode'), 'click', () => {
           checklist.expert = false;
           checklist.compact = !checklist.compact;

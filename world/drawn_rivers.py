@@ -805,6 +805,9 @@ def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
                 "radius_km": round(radius, 1),
                 "pinned": capital is not None,
             },
+            # Where the hearth is founded when no capital was placed: inside
+            # the border, not anywhere in a circle around its middle.
+            "border": [list(point) for point in points],
             "drawn": True,
         })
         if len(rows) >= MAX_REALMS:

@@ -216,7 +216,21 @@ def post_history_run(worlds_root: str, _query: Query,
         cfg = with_tectonic_tempo(
             cfg, str(body.get("tectonic_tempo", "measured")))
         feedback_model = str(body.get("feedback_model") or "legacy").strip()
-        cfg = dataclasses.replace(cfg, feedback_model=feedback_model).validate()
+        # Plates the author placed on the drawing, each with an optional
+        # compass heading (-1 leaves its motion to the breakup plan).
+        raw_hints = body.get("plate_hints") or []
+        if not isinstance(raw_hints, list):
+            raise ValueError("placed plates must be a list")
+        hints = []
+        for raw in raw_hints:
+            if not isinstance(raw, Mapping):
+                raise ValueError("a placed plate must be an object")
+            heading = raw.get("heading", -1)
+            hints.append((float(raw["lat"]), float(raw["lon"]),
+                          -1.0 if heading is None else float(heading)))
+        cfg = dataclasses.replace(
+            cfg, feedback_model=feedback_model,
+            plate_hints=tuple(hints)).validate()
 
         history_id = f"history_{uuid.uuid4().hex[:12]}"
         directory = history_dir(worlds_root, history_id)

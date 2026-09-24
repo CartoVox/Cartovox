@@ -81,6 +81,14 @@
         label: 'Flatten', key: '6',
         hint: 'Level ground to the height where the stroke began: plateaus, plains and shelves.',
       }),
+      mountains: Object.freeze({
+        label: 'Mountains', key: 'u',
+        hint: 'Paint rugged, ridged high ground: ranges, hills and badlands in one motion. Keep painting to build them higher.',
+      }),
+      roughen: Object.freeze({
+        label: 'Roughen', key: 'y',
+        hint: 'Break up smooth ground into knolls and hollows without moving the landform.',
+      }),
       river: Object.freeze({
         label: 'River', key: '7',
         hint: 'Click or drag from source to sea; Enter or double-click finishes and carves a valley the simulation routes water along. Click a river to select it, Delete removes the line (Undo also restores the ground).',
@@ -139,6 +147,7 @@
     const TOOL_GROUPS = Object.freeze({
       pan: 'navigate', land: 'land', water: 'land', islands: 'land', outline: 'land',
       raise: 'relief', lower: 'relief', smooth: 'relief', flatten: 'relief', range: 'relief',
+      mountains: 'relief', roughen: 'relief',
       forest: 'cover', grassland: 'cover', desert: 'cover', wetland: 'cover', tundra: 'cover',
       ice: 'cover', uncover: 'cover', region: 'cover', river: 'water', realm: 'territory', city: 'territory',
       road: 'territory', label: 'annotate',
@@ -163,6 +172,9 @@
     const MAX_ROAD_POINTS = 500;
     const CITY_KINDS = Object.freeze({ capital: 'Capital', town: 'Town' });
     const MAX_OUTLINES = 64;
+    /* How close (in screen pixels) a range's end must come to another range
+       to snap onto it and join. */
+    const RANGE_SNAP_PX = 14;
     const MAX_RANGE_POINTS = 400;
     const CANVAS_SIZES = Object.freeze({
       '1024x512': Object.freeze([1024, 512]),
@@ -235,7 +247,17 @@
     }
 
     const PAINT_TOOLS = Object.freeze(
-      ['land', 'water', 'raise', 'lower', 'smooth', 'flatten']);
+      ['land', 'water', 'raise', 'lower', 'smooth', 'flatten', 'mountains', 'roughen']);
+    /* The relief brushes can be told to leave one side of the coast alone:
+       raise or lower only the land, or only the sea floor, and optionally
+       never push a cell across sea level. The land and water brushes cross
+       the coast by definition, so the filter is theirs to ignore. */
+    const RELIEF_TOOLS = Object.freeze(
+      ['raise', 'lower', 'smooth', 'flatten', 'mountains', 'roughen']);
+    /* Alt inverts the tools that have an opposite. */
+    const INVERSE_TOOLS = Object.freeze({
+      land: 'water', water: 'land', raise: 'lower', lower: 'raise',
+    });
     const LABEL_KINDS = Object.freeze({
       place: Object.freeze({ label: 'Place', size: 13, weight: 600, italic: false,
         upper: false, family: 'Inter, system-ui, sans-serif', colour: '#f4ecd8', dot: true }),
@@ -312,19 +334,31 @@
 
     /** One dab of the brush. Mutates `field`; returns the dirty rectangle
         (inclusive, in canvas pixels, x possibly outside 0..width-1 where the
-        dab crosses the seam). */
+        dab crosses the seam).
+
+        `affect` ('all' | 'land' | 'water') and `keepCoast` restrict the
+        relief brushes; `rough` (0..1) frays the brush's edge with noise
+        anchored to the canvas, so a stroke of dabs shares one ragged coast
+        instead of every dab being its own clean circle. */
     function stamp(field, width, height, brush) {
       const tool = (PAINT_TOOLS.includes(brush.tool) || brush.tool === 'carve')
         ? brush.tool : 'land';
       const radius = Math.max(0.5, Number(brush.radius) || 1);
       const strength = clamp01(Number(brush.strength ?? 1));
       const hardness = clamp01(Number(brush.hardness ?? 0.5));
+      const rough = clamp01(Number(brush.rough ?? 0));
+      const relief = RELIEF_TOOLS.includes(tool);
+      const affect = relief && ['land', 'water'].includes(brush.affect) ? brush.affect : 'all';
+      const keepCoast = relief && Boolean(brush.keepCoast);
+      const noiseSeed = (Number(brush.seed) || 1) >>> 0;
       const cx = Number(brush.x) || 0;
       const cy = Number(brush.y) || 0;
-      const y0 = Math.max(0, Math.floor(cy - radius));
-      const y1 = Math.min(height - 1, Math.ceil(cy + radius));
-      const x0 = Math.floor(cx - radius);
-      const x1 = Math.ceil(cx + radius);
+      // A frayed edge reaches a little past the nominal rim.
+      const reach = radius * (1 + rough * 0.45);
+      const y0 = Math.max(0, Math.floor(cy - reach));
+      const y1 = Math.min(height - 1, Math.ceil(cy + reach));
+      const x0 = Math.floor(cx - reach);
+      const x1 = Math.ceil(cx + reach);
       if (y1 < y0) return { x0, y0, x1, y1, changed: false };
       const columns = x1 - x0 + 1;
       const blurred = tool === 'smooth'
@@ -333,17 +367,33 @@
         : null;
       const target = clamp01(Number(brush.target ?? LAND_LEVEL));
       const wrap = brush.wrap !== false;
+      // Noise scales follow the brush: ragged edges a fraction of its size,
+      // mountain grain a little finer than the brush itself.
+      const edgeScale = Math.max(2, radius * 0.45);
+      const grainScale = Math.max(2.5, radius * 0.38);
+      const period = Math.max(1, Math.round(width / edgeScale));
       let changed = false;
       for (let py = y0; py <= y1; py += 1) {
         const dy = py + 0.5 - cy;
         for (let px = x0; px <= x1; px += 1) {
           if (!wrap && (px < 0 || px >= width)) continue;
           const dx = px + 0.5 - cx;
-          const weight = falloff(Math.hypot(dx, dy) / radius, hardness);
+          let distance = Math.hypot(dx, dy) / radius;
+          const column = wrap ? wrapX(px, width) : px;
+          if (rough > 0) {
+            const u = column / edgeScale;
+            const v = py / edgeScale;
+            const n = valueNoise(u, v, period, noiseSeed + 7) * 0.65
+              + valueNoise(u * 2.7, v * 2.7, period * 3, noiseSeed + 13) * 0.35;
+            distance += rough * (n - 0.5) * 0.9;
+          }
+          const weight = falloff(distance, hardness);
           if (weight <= 0) continue;
           const amount = weight * strength;
-          const index = py * width + (wrap ? wrapX(px, width) : px);
+          const index = py * width + column;
           const value = field[index];
+          if (affect === 'land' && value < SEA_LEVEL) continue;
+          if (affect === 'water' && value >= SEA_LEVEL) continue;
           let next = value;
           if (tool === 'land') {
             if (value < LAND_LEVEL) {
@@ -364,6 +414,25 @@
             next = value + (target - value) * Math.min(1, amount);
           } else if (tool === 'carve') {
             if (value > target) next = value - (value - target) * Math.min(1, amount);
+          } else if (tool === 'mountains' || tool === 'roughen') {
+            const u = column / grainScale;
+            const v = py / grainScale;
+            const grainPeriod = Math.max(1, Math.round(width / grainScale));
+            if (tool === 'mountains') {
+              // Ridged: sharp crests where the noise crosses its middle.
+              const a = 1 - Math.abs(valueNoise(u, v, grainPeriod, noiseSeed + 31) * 2 - 1);
+              const b = 1 - Math.abs(valueNoise(u * 2.3, v * 2.3, grainPeriod * 2, noiseSeed + 37) * 2 - 1);
+              const ridge = a * a * 0.7 + b * b * 0.3;
+              next = value + amount * RELIEF_STEP * (0.35 + 2.4 * ridge);
+            } else {
+              const n = valueNoise(u * 1.6, v * 1.6, grainPeriod * 2, noiseSeed + 41) * 0.6
+                + valueNoise(u * 4.1, v * 4.1, grainPeriod * 5, noiseSeed + 43) * 0.4;
+              next = value + amount * RELIEF_STEP * 1.6 * (n - 0.5) * 2;
+            }
+          }
+          if (keepCoast) {
+            next = value >= SEA_LEVEL ? Math.max(next, SEA_LEVEL + 0.001)
+              : Math.min(next, SEA_LEVEL - 0.001);
           }
           // Compare at the surface's own precision: a dab that only moves a
           // value by less than float32 can hold is no change, and must not
@@ -583,41 +652,39 @@
       return out;
     }
 
-    /* Fill closed outlines with land (or cut them as water). Inside becomes
-       lowland with a little texture; a soft shelf falls away outside so the
-       coast reads as a coast rather than a cliff into the abyss. Existing
-       higher ground inside a land fill is kept. */
-    function fillOutlines(field, width, height, outlines, mode = 'land', seed = 1) {
+    /* Fill closed outlines with land, or cut them as water, with the kernel
+       the Land and Water brushes use: a soft band hugging the drawn line,
+       and nothing beyond it touched. The first version raised a fixed
+       16-pixel shelf around every fill and flattened any land near a cut,
+       which left a ring no brush ever makes -- "removing land with the
+       outline tool leaves marks behind, adding it leaves an extra line". */
+    function fillOutlines(field, width, height, outlines, mode = 'land', seed = 1,
+                          feather = 2.5) {
       const mask = new Uint8Array(width * height);
       outlines.forEach(outline => rasterOutline(outline.points, width, height, mask));
-      const near = blurMask(mask, width, height, 5);
-      const far = blurMask(mask, width, height, 16);
+      const soft = blurMask(mask, width, height, Math.max(1, feather));
       let x0 = width; let y0 = height; let x1 = -1; let y1 = -1; let changed = false;
-      const shelfTop = SEA_LEVEL - 0.012;
+      // The depth the Water brush returns land to, so a cut reads as the
+      // same sea as the ocean beside it rather than a paler patch.
+      const waterFloor = OCEAN_LEVEL;
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < width; x += 1) {
           const i = y * width + x;
-          const inside = mask[i] === 1;
-          const edge = Math.max(near[i], far[i] * 0.7);
-          if (!inside && edge < 0.02) continue;
+          // The blurred mask is one half on the drawn line. The ramps are
+          // offset so that open ocean filled to lowland (or lowland cut to
+          // ocean) crosses sea level on the line itself: the coast lands
+          // where it was traced, not a feather's width inside it.
+          const weight = mode === 'land'
+            ? smoothstep(0.1, 0.7, soft[i]) : smoothstep(0.3, 0.9, soft[i]);
+          if (weight <= 0) continue;
           const current = field[i];
           let next = current;
           if (mode === 'land') {
-            if (inside) {
-              const texture = (valueNoise(x / width * 40, y / height * 20, 40, seed) - 0.5) * 0.05;
-              const core = LAND_LEVEL + texture;
-              const beach = SEA_LEVEL + 0.012 + (core - SEA_LEVEL - 0.012) * clamp01((near[i] - 0.5) * 2.2);
-              next = Math.max(current, beach);
-            } else {
-              const shelf = OCEAN_LEVEL + (shelfTop - OCEAN_LEVEL) * clamp01(edge * 1.1);
-              next = Math.max(current, shelf);
-            }
-          } else if (inside) {
-            const depth = OCEAN_LEVEL + 0.05 + (SEA_LEVEL - 0.03 - OCEAN_LEVEL - 0.05) * clamp01(1 - near[i]);
-            next = Math.min(current, depth);
-          } else {
-            const shore = SEA_LEVEL + (LAND_LEVEL - SEA_LEVEL) * clamp01(1 - edge * 0.9);
-            next = current > SEA_LEVEL ? Math.min(current, Math.max(SEA_LEVEL + 0.01, shore)) : current;
+            const texture = (valueNoise(x / width * 40, y / height * 20, 40, seed) - 0.5) * 0.05;
+            const target = LAND_LEVEL + texture;
+            if (current < target) next = current + (target - current) * weight;
+          } else if (current > waterFloor) {
+            next = current - (current - waterFloor) * weight;
           }
           if (next !== current) {
             field[i] = clamp01(next);
@@ -659,15 +726,25 @@
       return changed;
     }
 
-    /* A mountain range along a drawn spine: a ridge profile across it, a
-       taper at both ends, noise along it for peaks and passes, and low
-       foothills that make land under the range where there was sea. */
-    function raiseRange(field, width, height, points, options = {}) {
+    /* A mountain range along a drawn spine, as uplift over the ground: a
+       ridge across it, noise along it for peaks and passes, a low base that
+       turns shallow sea along the range into land, and a taper at each free
+       end. The ground itself is left alone -- the world is the ground plus
+       this -- so every brush still reaches the land under a range, and a
+       range drawn out to sea runs down into a submarine ridge and a string
+       of islands instead of stamping a disc of land that nothing could
+       edit. An end joined onto another range does not taper, so the two
+       meet at full height instead of dipping into a notch, and ranges that
+       overlap combine by their higher crest, never their sum. */
+    const RANGE_BASE = 0.07;
+    function raiseRange(layer, width, height, points, options = {}) {
       if (!Array.isArray(points) || points.length < 2) return null;
       const half = Math.max(4, Number(options.halfWidth) || 30);
       const reach = half * 1.9;
       const crest = 0.16 + 0.26 * clamp01(Number(options.strength ?? 0.7));
       const seed = Number(options.seed) || 1;
+      const joinStart = Boolean(options.joinStart);
+      const joinEnd = Boolean(options.joinEnd);
       const lengths = [0];
       for (let i = 1; i < points.length; i += 1) {
         lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
@@ -695,50 +772,102 @@
           }
           if (best > reach) continue;
           const index = py * width + wrapX(px, width);
-          const current = field[index];
           const wobble = (valueNoise(px / width * 90, py / height * 45, 90, seed + 3) - 0.5) * half * 0.5;
           const u = clamp01((best + wobble) / half);
-          const taper = smoothstep(0, 0.1, along) * smoothstep(1, 0.9, along);
+          const taper = (joinStart ? 1 : smoothstep(0, 0.1, along))
+            * (joinEnd ? 1 : smoothstep(1, 0.9, along));
           const peaks = 0.65 + 0.7 * valueNoise(px / width * 70, py / height * 35, 70, seed);
-          const ridge = Math.pow(1 - u * u, 1.6) * crest * taper * peaks;
-          const footU = clamp01(best / reach);
-          const foothill = LAND_LEVEL - 0.035 + 0.05 * (1 - footU) * taper;
-          let next = current;
-          if (u < 1) next = Math.max(current, Math.max(foothill, LAND_LEVEL - 0.02) + ridge);
-          else if (foothill > current) next = current + (foothill - current) * (1 - footU) * taper;
-          next = clamp01(next);
-          if (next !== current) { field[index] = next; changed = true; }
+          const ridge = u < 1 ? Math.pow(1 - u * u, 1.6) * crest * peaks : 0;
+          const base = RANGE_BASE * Math.pow(1 - clamp01(best / reach), 1.5);
+          const uplift = (ridge + base) * taper;
+          if (uplift > layer[index]) { layer[index] = uplift; changed = true; }
         }
       }
       return changed ? { x0, y0, x1, y1, changed } : null;
     }
 
-    /* Islets scattered inside the brush: a handful of soft land stamps. */
+    /* The nearest point on any existing range spine, when one is within
+       `tolerance` canvas pixels -- where a new range's end snaps to join. */
+    function rangeSnapPoint(ranges, point, tolerance, except = -1) {
+      let best = null;
+      let bestDistance = tolerance;
+      ranges.forEach((range, index) => {
+        if (index === except) return;
+        const spine = range.points || [];
+        for (let i = 0; i < spine.length; i += 1) {
+          const d = Math.hypot(spine[i][0] - point[0], spine[i][1] - point[1]);
+          if (d < bestDistance) { bestDistance = d; best = [spine[i][0], spine[i][1]]; }
+        }
+        for (let i = 1; i < spine.length; i += 1) {
+          const [ax, ay] = spine[i - 1];
+          const dx = spine[i][0] - ax; const dy = spine[i][1] - ay;
+          const len2 = dx * dx + dy * dy;
+          if (!len2) continue;
+          const t = Math.max(0, Math.min(1, ((point[0] - ax) * dx + (point[1] - ay) * dy) / len2));
+          const x = ax + dx * t; const y = ay + dy * t;
+          const d = Math.hypot(x - point[0], y - point[1]);
+          // A vertex within reach wins over a segment only a little nearer.
+          if (d < bestDistance * 0.7) {
+            bestDistance = d;
+            best = [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
+          }
+        }
+      });
+      return best;
+    }
+
+    /* Islets scattered inside the brush: small domes that rise out of the
+       sea and blend into whatever they meet. Each takes the soft maximum of
+       itself and the ground, so an islet dropped on a low coast becomes a
+       knoll on it and one dropped on high ground is simply absorbed -- no
+       flat coins with a rim, which is what a full-strength Land dab made. */
     function sprinkleIslands(field, width, height, cx, cy, radius, strength, seed) {
       const random = mulberry32(seed);
       const count = Math.max(1, Math.round((1 + radius / 18) * (0.5 + strength)));
-      let rect = null;
+      let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
+      let changed = false;
+      const softness = 0.012;
       for (let k = 0; k < count; k += 1) {
         const angle = random() * Math.PI * 2;
         const distance = Math.sqrt(random()) * radius * 0.9;
         const islet = Math.max(2.5, radius * (0.07 + random() * 0.16));
-        const stamped = stamp(field, width, height, {
-          tool: 'land', x: cx + Math.cos(angle) * distance, y: cy + Math.sin(angle) * distance,
-          radius: islet, strength: 1, hardness: 0.25 + random() * 0.3,
-        });
-        if (random() < 0.4) {
-          stamp(field, width, height, {
-            tool: 'raise', x: cx + Math.cos(angle) * distance, y: cy + Math.sin(angle) * distance,
-            radius: islet * 0.5, strength: 1.5, hardness: 0.2,
-          });
+        const peak = SEA_LEVEL + 0.02 + random() * 0.07 * (0.5 + strength);
+        const floor = SEA_LEVEL - 0.06;
+        const ix = cx + Math.cos(angle) * distance;
+        const iy = cy + Math.sin(angle) * distance;
+        const edge = islet * 1.35;
+        const x0 = Math.floor(ix - edge); const x1 = Math.ceil(ix + edge);
+        const y0 = Math.max(0, Math.floor(iy - edge)); const y1 = Math.min(height - 1, Math.ceil(iy + edge));
+        const noiseSeed = (seed * 31 + k * 7) >>> 0;
+        for (let py = y0; py <= y1; py += 1) {
+          for (let px = x0; px <= x1; px += 1) {
+            const column = wrapX(px, width);
+            const wobble = (valueNoise(column / Math.max(1.5, islet * 0.5),
+              py / Math.max(1.5, islet * 0.5), Math.max(1, Math.round(width / Math.max(1.5, islet * 0.5))),
+              noiseSeed) - 0.5) * 0.5;
+            const d = Math.hypot(px + 0.5 - ix, py + 0.5 - iy) / islet * (1 + wobble);
+            if (d >= 1.35) continue;
+            const t = clamp01(d / 1.35);
+            const shape = 0.5 * (1 + Math.cos(Math.PI * t));
+            const dome = floor + (peak - floor) * shape;
+            const index = py * width + column;
+            const value = field[index];
+            if (dome <= value - softness) continue;
+            // Soft maximum: equal to the higher surface away from their
+            // meeting, rounded where they meet.
+            const next = Math.fround(clamp01(
+              0.5 * (value + dome + Math.sqrt((value - dome) ** 2 + softness * softness))));
+            if (next > value) {
+              field[index] = next;
+              changed = true;
+              if (px < bx0) bx0 = px; if (px > bx1) bx1 = px;
+              if (py < by0) by0 = py; if (py > by1) by1 = py;
+            }
+          }
         }
-        rect = rect ? {
-          x0: Math.min(rect.x0, stamped.x0), y0: Math.min(rect.y0, stamped.y0),
-          x1: Math.max(rect.x1, stamped.x1), y1: Math.max(rect.y1, stamped.y1),
-          changed: rect.changed || stamped.changed,
-        } : stamped;
       }
-      return rect;
+      return { x0: Number.isFinite(bx0) ? bx0 : Math.floor(cx), y0: Number.isFinite(by0) ? by0 : Math.floor(cy),
+        x1: Number.isFinite(bx1) ? bx1 : Math.floor(cx), y1: Number.isFinite(by1) ? by1 : Math.floor(cy), changed };
     }
 
     /* Thermal weathering: ground steeper than the talus angle sheds material
@@ -1060,6 +1189,8 @@
           halfWidth: Math.min(400, Math.max(4, Number(range.halfWidth) || 30)),
           strength: clamp01(Number(range.strength ?? 0.7)),
           seed: Number.isInteger(range.seed) ? range.seed : 1,
+          joinStart: Boolean(range.joinStart),
+          joinEnd: Boolean(range.joinEnd),
         });
         if (ranges.length >= MAX_RANGES) break;
       }
@@ -1087,12 +1218,13 @@
       return regions;
     }
 
-    /* The ground every range raises, as its own layer over open ocean:
-       the world shows the higher of the sculpted ground and this layer. */
+    /* The uplift every range makes, as its own layer: the world shows the
+       sculpted ground plus this, so brushes still reach under a range. */
     function buildRangeLayer(ranges, width, height) {
       const layer = new Float32Array(width * height);
       ranges.forEach(range => raiseRange(layer, width, height, range.points, {
         halfWidth: range.halfWidth, strength: range.strength, seed: range.seed,
+        joinStart: range.joinStart, joinEnd: range.joinEnd,
       }));
       return layer;
     }
@@ -1591,6 +1723,10 @@
         radius: 40,
         strength: 0.7,
         hardness: 0.5,
+        affect: 'all',        // relief brushes: 'all' | 'land' | 'water'
+        keepCoast: false,     // relief brushes never push a cell across sea level
+        rough: 0,             // 0..1: how ragged the brush's edge is
+        altHeld: false,       // Alt inverts land/water and raise/lower
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         field: null,
@@ -1728,7 +1864,7 @@
           for (let x = area.x0; x <= area.x1; x += 1) {
             const i = row + x;
             const ground = state.field[i];
-            state.shown[i] = layer && layer[i] > ground ? layer[i] : ground;
+            state.shown[i] = layer && layer[i] > 0 ? Math.min(1, ground + layer[i]) : ground;
           }
         }
         // An author who has asked CartoVox to decide where the water runs
@@ -2693,10 +2829,113 @@
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
+        drawGeographyMarker(ctx);
         syncControls();
       }
 
+      /* ---- geography notes ---------------------------------------------
+         Rivers that climb, split or join two seas, ranges in a ruler line,
+         coasts like a coin: read from the drawing a moment after it stops
+         changing (web/geography-checks.js), counted on the Geography
+         button, listed in a panel over the stage. */
+      let geoTimer = null;
+      let geoSignature = '';
+      let geoResult = { notes: [], mistakes: 0, tips: 0 };
+      let geoMarker = null;
+
+      function geographyInput() {
+        if (!state.field) return null;
+        const size = state.width * state.height;
+        const layer = state.rangeLayer && state.rangeLayer.length === size
+          ? state.rangeLayer : null;
+        let ground = state.field;
+        if (layer) {
+          ground = new Float32Array(size);
+          for (let i = 0; i < size; i += 1) ground[i] = Math.min(1, state.field[i] + layer[i]);
+        }
+        return { ground, base: state.field, width: state.width, height: state.height,
+          rivers: state.rivers, ranges: state.ranges };
+      }
+
+      function runGeography() {
+        geoTimer = null;
+        const checks = win?.AtlasGeographyChecks;
+        const input = geographyInput();
+        geoResult = checks && input ? checks.check(input)
+          : { notes: [], mistakes: 0, tips: 0 };
+        renderGeography();
+      }
+
+      function scheduleGeography() {
+        const signature = [state.width, state.height, state.strokes,
+          state.history.length, state.rivers.length, state.ranges.length,
+          Boolean(state.field)].join('|');
+        if (signature === geoSignature) return;
+        geoSignature = signature;
+        if (geoTimer) cancel(geoTimer);
+        geoTimer = schedule(runGeography, 700);
+      }
+
+      function renderGeography() {
+        const button = node('world-canvas-check');
+        const panel = node('world-canvas-checks');
+        const count = geoResult.notes.length;
+        if (button) {
+          button.textContent = count ? `Geography · ${count}` : 'Geography';
+          button.classList?.toggle('has-mistakes', geoResult.mistakes > 0);
+          button.setAttribute?.('aria-label', count
+            ? `Geography notes: ${geoResult.mistakes} mistake${geoResult.mistakes === 1 ? '' : 's'}, ${geoResult.tips} tip${geoResult.tips === 1 ? '' : 's'}`
+            : 'Geography notes: nothing to flag');
+        }
+        if (!panel || panel.hidden) return;
+        const escape = value => String(value).replace(/[&<>"]/g, char => (
+          { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
+        panel.innerHTML = `<div class="world-canvas-checks-head"><strong>Geography notes</strong>
+            <button type="button" class="btn btn-ghost btn-sm" data-geo-close aria-label="Close geography notes">×</button></div>
+          ${count ? `<ol>${geoResult.notes.map((note, index) => `
+            <li class="is-${note.kind}"><span class="geo-kind">${note.kind === 'mistake' ? 'Mistake' : 'Tip'}</span>
+              <strong>${escape(note.title)}</strong><p>${escape(note.detail)}</p>
+              <button type="button" class="text-btn" data-geo-show="${index}">Show on the map</button></li>`).join('')}</ol>`
+            : '<p class="side-note">Nothing to flag: rivers run downhill to one sea, and the ranges and coasts read as grown rather than drawn.</p>'}`;
+      }
+
+      function toggleGeography(open) {
+        const panel = node('world-canvas-checks');
+        const button = node('world-canvas-check');
+        if (!panel) return;
+        panel.hidden = open === undefined ? !panel.hidden : !open;
+        button?.setAttribute?.('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden) runGeography();
+      }
+
+      function showGeographyNote(index) {
+        const note = geoResult.notes[Number(index)];
+        if (!note) return;
+        const { width: sw, height: sh } = stageSize();
+        const zoom = Math.max(state.view.zoom, fitView(sw, sh, state.width, state.height).zoom * 2.5);
+        state.view = { zoom, x: sw / 2 - note.x * zoom, y: sh / 2 - note.y * zoom };
+        geoMarker = { x: note.x, y: note.y, until: Date.now() + 2600 };
+        requestDraw();
+        schedule(requestDraw, 2700);
+      }
+
+      function drawGeographyMarker(ctx) {
+        if (!geoMarker || Date.now() > geoMarker.until) {
+          geoMarker = null;
+          return;
+        }
+        const [px, py] = canvasToScreen(state.view, geoMarker.x, geoMarker.y);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, 18, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,196,92,0.95)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function syncControls() {
+        scheduleGeography();
         const zoomLabel = node('world-canvas-zoom-label');
         if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
         const riversSelect = node('world-canvas-rivers-mode');
@@ -2719,7 +2958,11 @@
           const brushed = PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
             || state.tool === 'islands' || state.tool === 'range';
           brush.classList?.toggle('is-active', brushed);
+          brush.classList?.toggle('is-relief', RELIEF_TOOLS.includes(state.tool));
+          brush.classList?.toggle('is-paint', PAINT_TOOLS.includes(state.tool));
         }
+        const bake = node('world-canvas-bake-ranges');
+        if (bake) bake.disabled = !state.ranges.length;
         const radiusLabel = node('world-canvas-radius-label');
         if (radiusLabel) radiusLabel.textContent = String(Math.round(state.radius));
         const radius = node('world-canvas-radius');
@@ -2825,15 +3068,27 @@
 
       /* ---- painting ------------------------------------------------------ */
 
+      /** The tool a stroke really uses: Alt inverts the ones with an opposite. */
+      function effectiveTool() {
+        return state.altHeld && INVERSE_TOOLS[state.tool]
+          ? INVERSE_TOOLS[state.tool] : state.tool;
+      }
+
       function brushAt(x, y) {
         return {
-          tool: state.tool,
+          tool: state.drag?.tool || effectiveTool(),
           x, y,
           radius: state.radius,
           strength: state.strength,
           hardness: state.hardness,
           target: state.drag?.target ?? LAND_LEVEL,
           wrap: !state.hd,
+          affect: state.affect,
+          keepCoast: state.keepCoast,
+          rough: state.rough,
+          // Anchored to the canvas and the stroke count, so one stroke's
+          // dabs share one ragged edge and the next stroke differs.
+          seed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + 17,
         };
       }
 
@@ -2944,7 +3199,13 @@
         ensureField();
         pushHistory();
         const seed = Number.isInteger(state.starterSeed) ? state.starterSeed : state.strokes + 17;
-        const rect = fillOutlines(state.field, state.width, state.height, state.outlines, mode, seed);
+        // The fill's shore is as soft as the brush's: the same share of the
+        // brush that the Land brush spends on its rim, so a filled coast and
+        // a painted one meet without a cliff (and its shaded line) between.
+        const feather = Math.max(3, Math.min(40,
+          state.radius * (1 - state.hardness) * 0.5));
+        const rect = fillOutlines(state.field, state.width, state.height,
+          state.outlines, mode, seed, feather);
         state.outlines = [];
         state.selected = null;
         state.strokes += 1;
@@ -2966,23 +3227,72 @@
         }
         ensureField();
         pushHistory();
+        const points = decimatePoints(range.points, MAX_RANGE_POINTS);
+        // An end that lands on another range joins it: snapped exactly onto
+        // that spine, and not tapered, so the crests meet at full height.
+        const tolerance = RANGE_SNAP_PX / (state.view.zoom || 1);
+        let joinStart = Boolean(range.joinStart);
+        if (!joinStart) {
+          const snap = rangeSnapPoint(state.ranges, points[0], tolerance);
+          if (snap) { points[0] = snap; joinStart = true; }
+        }
+        const endSnap = rangeSnapPoint(state.ranges, points[points.length - 1], tolerance);
+        if (endSnap) points[points.length - 1] = endSnap;
         const row = {
-          points: decimatePoints(range.points, MAX_RANGE_POINTS),
+          points,
           halfWidth: state.radius, strength: state.strength,
           seed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + state.strokes * 13 + 5,
+          joinStart,
+          joinEnd: Boolean(endSnap),
         };
         state.ranges.push(row);
+        if (joinStart || row.joinEnd) {
+          notice(joinStart && row.joinEnd ? 'Range joined at both ends.'
+            : 'Range joined to the one it touches.');
+        }
         // One more range stamps onto the layer; a change to any range rebuilds it.
         if (!state.rangeLayer || state.rangeLayer.length !== state.width * state.height) {
           state.rangeLayer = new Float32Array(state.width * state.height);
         }
         raiseRange(state.rangeLayer, state.width, state.height, row.points,
-          { halfWidth: row.halfWidth, strength: row.strength, seed: row.seed });
+          { halfWidth: row.halfWidth, strength: row.strength, seed: row.seed,
+            joinStart: row.joinStart, joinEnd: row.joinEnd });
         state.strokes += 1;
         state.tools.add('range');
-        state.selected = { kind: 'range', index: state.ranges.length - 1 };
+        // Left unselected, so the next press on it draws a branch rather
+        // than dragging one of its points; a click selects it to reshape.
+        state.selected = null;
         rebuildSurface(rangeBounds(row, state.height));
         rebuildCover();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      /* Fold every range into the ground itself: from then on the mountains
+         are plain terrain every brush edits, and the range vectors are gone.
+         Undoable like any stroke. */
+      function bakeRanges() {
+        if (!state.ranges.length) {
+          notice('There are no ranges to bake.');
+          requestDraw();
+          return false;
+        }
+        ensureField();
+        pushHistory();
+        const layer = state.rangeLayer && state.rangeLayer.length === state.field.length
+          ? state.rangeLayer : buildRangeLayer(state.ranges, state.width, state.height);
+        for (let i = 0; i < state.field.length; i += 1) {
+          if (layer[i] > 0) state.field[i] = Math.fround(Math.min(1, state.field[i] + layer[i]));
+        }
+        const count = state.ranges.length;
+        state.ranges = [];
+        state.rangeLayer = null;
+        state.selected = null;
+        state.strokes += 1;
+        rebuildSurface();
+        rebuildCover();
+        notice(`${count} range${count === 1 ? '' : 's'} baked into the ground: sculpt them like any other terrain.`);
         requestDraw();
         scheduleDraft();
         return true;
@@ -3829,10 +4139,30 @@
           requestDraw();
           return;
         }
+        // Ctrl (or Cmd) + Space + drag zooms about the press point, as in
+        // Krita; Space alone, the middle or right button, or the Pan tool pan.
+        if (state.spaceHeld && (event.ctrlKey || event.metaKey) && event.button === 0) {
+          state.drag = { kind: 'zoom', startY: sy, anchorX: sx, anchorY: sy,
+            zoom: state.view.zoom };
+          event.preventDefault?.();
+          return;
+        }
         if (panning(event)) {
           state.drag = { kind: 'pan', startX: sx, startY: sy,
             originX: state.view.x, originY: state.view.y };
           event.preventDefault?.();
+          return;
+        }
+        // Shift + drag resizes the brush, as in Krita: the ring stays where
+        // the press began and grows or shrinks with the drag.
+        if (event.shiftKey && event.button === 0
+            && (PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
+              || state.tool === 'islands')) {
+          state.drag = { kind: 'resize', startX: sx, radius: state.radius,
+            anchor: screenToCanvas(state.view, sx, sy) };
+          state.pointer = state.drag.anchor;
+          event.preventDefault?.();
+          requestDraw();
           return;
         }
         if (event.button !== 0) return;
@@ -3994,18 +4324,21 @@
           return;
         }
         if (state.tool === 'range') {
+          let pressedOn = -1;
           if (state.activeRange) state.activeRange.points.push(point);
           else {
-            const hit = rangeAt(sx, sy);
-            if (hit >= 0) {
-              state.selected = { kind: 'range', index: hit };
-              requestDraw();
-              return;
-            }
+            // A click on a range selects it; a press that drags away from it
+            // starts a new range joined to it at that point -- a branch that
+            // meets its trunk at full height instead of in a notch.
+            pressedOn = rangeAt(sx, sy);
+            const snapped = pressedOn >= 0
+              ? rangeSnapPoint(state.ranges, point, RANGE_SNAP_PX / state.view.zoom)
+              : null;
             state.selected = null;
-            state.activeRange = { points: [point] };
+            state.activeRange = { points: [snapped || point], joinStart: Boolean(snapped) };
           }
-          state.drag = { kind: 'range', lastX: sx, lastY: sy };
+          state.drag = { kind: 'range', lastX: sx, lastY: sy, startX: sx, startY: sy,
+            pressedOn };
           event.preventDefault?.();
           requestDraw();
           return;
@@ -4069,6 +4402,9 @@
         state.drag = {
           kind: 'paint', last: point, changed: false,
           target: sampleHeight(point[0], point[1]),
+          // Fixed for the stroke: letting go of Alt half-way through must
+          // not turn the rest of a Water stroke back into Land.
+          tool: effectiveTool(),
         };
         const rect = stamp(state.field, state.width, state.height,
           brushAt(point[0], point[1]));
@@ -4093,6 +4429,20 @@
           state.view = { ...state.view,
             x: state.drag.originX + (sx - state.drag.startX),
             y: state.drag.originY + (sy - state.drag.startY) };
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'zoom') {
+          // Drag up to zoom in, down to zoom out.
+          const target = state.drag.zoom * Math.exp(-(sy - state.drag.startY) / 160);
+          state.view = zoomAt(state.view, target / (state.view.zoom || 1),
+            state.drag.anchorX, state.drag.anchorY);
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'resize') {
+          setRadius(state.drag.radius * Math.pow(2, (sx - state.drag.startX) / 120));
+          state.pointer = state.drag.anchor;
           requestDraw();
           return;
         }
@@ -4265,6 +4615,18 @@
         if (state.drag?.kind === 'outline' && outlineEndsMeet()) {
           state.drag = null;
           finishOutline();
+          return;
+        }
+        if (state.drag?.kind === 'range' && state.drag.pressedOn >= 0
+            && state.activeRange?.points.length === 1
+            && Math.hypot(state.drag.lastX - state.drag.startX,
+              state.drag.lastY - state.drag.startY) < 4) {
+          // It was a click on a range, not the start of a branch.
+          const index = state.drag.pressedOn;
+          state.activeRange = null;
+          state.drag = null;
+          state.selected = { kind: 'range', index };
+          requestDraw();
           return;
         }
         if (state.drag?.kind === 'label') {
@@ -4447,6 +4809,13 @@
           requestDraw();
           return;
         }
+        if (event.key === 'Alt') {
+          // Alt inverts the brush for as long as it is held.
+          state.altHeld = true;
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
         if (editing) return;
         if (event.key === 'Enter' && state.activeRiver) {
           finishRiver();
@@ -4516,6 +4885,10 @@
 
       function onKeyUp(event) {
         if (event.key === ' ') state.spaceHeld = false;
+        if (event.key === 'Alt') {
+          state.altHeld = false;
+          requestDraw();
+        }
       }
 
       /* ---- files ---------------------------------------------------------- */
@@ -4758,6 +5131,12 @@
         listen(node('world-canvas-open'), 'click', () => {
           node('world-canvas-file')?.click?.();
         });
+        listen(node('world-canvas-check'), 'click', () => toggleGeography());
+        listen(node('world-canvas-checks'), 'click', event => {
+          const show = event.target?.closest?.('[data-geo-show]');
+          if (show) showGeographyNote(show.dataset.geoShow);
+          if (event.target?.closest?.('[data-geo-close]')) toggleGeography(false);
+        });
         listen(node('world-canvas-file'), 'change', (event) => {
           const file = event.target?.files?.[0];
           openDrawingFile(file);
@@ -4873,6 +5252,19 @@
         listen(node('world-canvas-hardness'), 'input', (event) => {
           state.hardness = clamp01(Number(event.target.value) || 0);
         });
+        listen(node('world-canvas-rough'), 'input', (event) => {
+          state.rough = clamp01(Number(event.target.value) || 0);
+          requestDraw();
+        });
+        listen(node('world-canvas-affect'), 'change', (event) => {
+          const value = event.target?.value;
+          state.affect = ['land', 'water'].includes(value) ? value : 'all';
+          requestDraw();
+        });
+        listen(node('world-canvas-keep-coast'), 'change', (event) => {
+          state.keepCoast = Boolean(event.target?.checked);
+        });
+        listen(node('world-canvas-bake-ranges'), 'click', bakeRanges);
         listen(node('world-canvas-grid'), 'change', (event) => {
           state.showGrid = Boolean(event.target.checked);
           requestDraw();
@@ -4914,6 +5306,7 @@
         finishRiver,
         cancelRiver,
         finishRange,
+        bakeRanges,
         finishRegion,
         setRegionCover,
         shownField,
@@ -4958,6 +5351,7 @@
       normaliseRanges,
       normaliseRegions,
       buildRangeLayer,
+      rangeSnapPoint,
       canvasToScreen,
       screenToCanvas,
       pointInPolygon,

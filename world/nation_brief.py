@@ -139,6 +139,10 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         "rivals": anno.unique_strings(value.get("rivals"), 12),
         "allies": anno.unique_strings(value.get("allies"), 12),
         "homeland": None,
+        # The border the author traced for this realm, when it was drawn
+        # rather than described. It is where the hearth is founded when no
+        # capital was placed, and what the realm is measured against.
+        "border": _border(value.get("border")),
         "warnings": [],
     }
     if requested_family and not language_family:
@@ -172,6 +176,13 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
                 f"The homeland could not be read ({exc}), so this realm is "
                 "placed wherever the settlement model prefers.")
     return realm
+
+
+def _border(value: Any) -> Optional[List[List[float]]]:
+    """A drawn border as `[[lon, lat], ...]`, or None."""
+    from .drawn_rivers import normalise_realms
+    rows = normalise_realms([{"name": "border", "points": value}])
+    return rows[0]["points"] if rows else None
 
 
 def normalise(document: Any) -> Dict[str, Any]:
@@ -241,6 +252,15 @@ def _homeland_mask(grid, homeland: Mapping[str, Any]) -> np.ndarray:
             <= float(homeland["radius_km"]))
 
 
+def _border_mask(grid, border: Optional[Sequence[Sequence[float]]]
+                 ) -> Optional[np.ndarray]:
+    if not border:
+        return None
+    from .drawn_rivers import polygon_mask
+    mask = polygon_mask(border, grid.w, grid.h)
+    return mask if mask.any() else None
+
+
 class Ground:
     """What the measured world says about a place.
 
@@ -264,8 +284,13 @@ class Ground:
             coast_km, _seed = jump_flood_distance(grid, ~self.land)
         self.coast_km = np.asarray(coast_km, dtype=float)
 
-    def describe(self, homeland: Mapping[str, Any]) -> Dict[str, Any]:
-        mask = _homeland_mask(self.grid, homeland)
+    def describe(self, homeland: Mapping[str, Any], *,
+                 border: Optional[Sequence[Sequence[float]]] = None
+                 ) -> Dict[str, Any]:
+        # A drawn realm is measured over the ground inside its border rather
+        # than over a circle that reaches into its neighbours.
+        drawn = _border_mask(self.grid, border)
+        mask = drawn if drawn is not None else _homeland_mask(self.grid, homeland)
         on_land = mask & self.land
         out: Dict[str, Any] = {
             "cells": int(mask.sum()),
@@ -297,7 +322,9 @@ class Ground:
                 float(np.max(np.asarray(self.fantasy)[on_land])), 4)
         return out
 
-    def best_site(self, homeland: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
+    def best_site(self, homeland: Mapping[str, Any], *,
+                  border: Optional[Sequence[Sequence[float]]] = None,
+                  taken: Sequence[int] = ()) -> Optional[Tuple[int, int]]:
         """Where a homeland's founding hearth goes, if it can go anywhere.
 
         A described homeland is a region: take the most settleable land in it.
@@ -306,17 +333,47 @@ class Ground:
         point since it was drawn. Suitability is not consulted for a pin — that
         is the whole difference between the two, and a pin that lands on poor
         ground is reported rather than quietly improved.
+
+        A realm drawn with a border is founded inside that border. Its homeland
+        circle is centred on the border's middle and sized to cover it, so on
+        its own it reaches into the neighbours: two strips side by side both
+        chose the same cell in the next realm over, one of them was dropped as
+        a duplicate, and its drawn ground went to a stranger.
+
+        `taken` cells are never chosen, so no two realms share a founding
+        site.
         """
+        taken = [int(index) for index in taken]
         if homeland.get("pinned"):
-            return self.nearest_land_site(homeland["lat"], homeland["lon"])
-        mask = _homeland_mask(self.grid, homeland) & self.land
+            site = self.nearest_land_site(homeland["lat"], homeland["lon"])
+            if site is None or not taken \
+                    or site[0] * self.grid.w + site[1] not in taken:
+                return site
+            distance = point_distance_km(
+                self.grid, homeland["lat"], homeland["lon"])
+            working = np.where(self.land, distance, np.inf).reshape(-1)
+            working[taken] = np.inf
+            index = int(np.argmin(working))
+            if not np.isfinite(working[index]) \
+                    or working[index] > self.snap_reach_km():
+                return None
+            return divmod(index, self.grid.w)
+        drawn = _border_mask(self.grid, border)
+        if drawn is not None and (drawn & self.land).any():
+            mask = drawn & self.land
+        else:
+            mask = _homeland_mask(self.grid, homeland) & self.land
         if not mask.any():
             return None
         score = (np.asarray(self.suitability, dtype=float)
                  if self.suitability is not None
                  else np.ones(self.land.shape))
-        working = np.where(mask, score, -1.0)
+        working = np.where(mask, score, -1.0).reshape(-1)
+        if taken:
+            working[taken] = -2.0
         index = int(np.argmax(working))
+        if working[index] < -1.0:
+            return None
         return divmod(index, self.grid.w)
 
     def snap_reach_km(self) -> float:
@@ -370,7 +427,7 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
             "settlement model prefers.",
             "Choose Pin homeland on map, then click where this realm should begin."))
     else:
-        measured = ground.describe(homeland)
+        measured = ground.describe(homeland, border=realm.get("border"))
         if not measured.get("land_cells"):
             findings.append(_finding(
                 "homeland", "impossible",
@@ -586,15 +643,29 @@ def anchors(brief: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
     everything else is chosen exactly as it always was, so a brief that pins
     two realms on a sixteen-realm world leaves fourteen to the simulation.
     """
-    out = []
-    for realm in brief.get("realms") or []:
-        homeland = realm.get("homeland")
-        if not homeland:
+    realms = list(brief.get("realms") or [])
+    sites: Dict[int, Tuple[int, int]] = {}
+    taken: List[int] = []
+    # Pinned capitals choose first -- a point the author chose outranks a
+    # region someone else's search happens to prefer -- and no two realms
+    # are founded on one cell. The anchors still come out in brief order.
+    for position in sorted(range(len(realms)), key=lambda i: not (
+            realms[i].get("homeland") or {}).get("pinned")):
+        realm = realms[position]
+        if not realm.get("homeland"):
             continue
-        site = ground.best_site(homeland)
+        site = ground.best_site(realm["homeland"], border=realm.get("border"),
+                                taken=taken)
         if site is None:
             continue
-        row, column = site
+        sites[position] = site
+        taken.append(int(site[0]) * int(ground.grid.w) + int(site[1]))
+    out = []
+    for position, realm in enumerate(realms):
+        if position not in sites:
+            continue
+        homeland = realm["homeland"]
+        row, column = sites[position]
         out.append({
             "realm": realm.get("name"),
             "id": realm.get("id"),
@@ -745,8 +816,19 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
 
 
 def load_brief(world_dir: str) -> Dict[str, Any]:
+    from .drawn_rivers import drawn_realms_from_recipe
     from .manifest import read_json
-    return normalise(read_json(os.path.join(world_dir, BRIEF_FILE), {}))
+    brief = normalise(read_json(os.path.join(world_dir, BRIEF_FILE), {}))
+    # A realm traced on the canvas is founded inside the border it was
+    # traced with. Briefs written before the border travelled with the realm
+    # find it again, by name, in the drawing saved beside the world.
+    missing = [realm for realm in brief["realms"] if not realm.get("border")]
+    if missing:
+        drawn = {row["name"].strip().lower(): row["points"]
+                 for row in drawn_realms_from_recipe(world_dir)}
+        for realm in missing:
+            realm["border"] = drawn.get(realm["name"].strip().lower())
+    return brief
 
 
 def save_brief(world_dir: str, document: Any) -> Dict[str, Any]:

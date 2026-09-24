@@ -6,7 +6,10 @@
      * the minimap: the whole world in a corner, the visible window drawn on
        it, click or drag to jump;
      * split view: a second generated map on the same stage, clipped at a
-       divider you drag, so two readings of one world line up exactly;
+       divider you drag, so two readings of one world line up exactly --
+       or stacked over the first at an opacity, so they read as one map
+       ("I'd love to be able to stack Köppen view with mountain ridge lines
+       and rivers", tester round 2026-09-23);
      * the time strip: Chronicle eras (and a Deep Time history when one is
        saved) scrubbed over the map -- events of the era drawn in place, the
        geological frame of the era shown beneath.
@@ -242,7 +245,8 @@
     }
 
     /* ========================================================== split view */
-    const split = { on: false, img: null, divider: null, pick: null, labels: null, fraction: 0.5, view: null, drag: false };
+    const split = { on: false, img: null, divider: null, pick: null, labels: null, fraction: 0.5, view: null, drag: false,
+      mode: 'split', opacity: 0.55, multiply: false, modeButtons: null, stackControls: null };
 
     function catalogViews() {
       const views = Array.isArray(appState().mapCatalog) ? appState().mapCatalog : [];
@@ -266,9 +270,41 @@
       const rightCaption = make('span', null, { text: 'Compare with' });
       split.pick = make('select', 'map-split-pick', { 'aria-label': 'Second map view' });
       rightWrap.append(rightCaption, split.pick);
+      /* Split at a divider, or stacked over the whole map. */
+      const modes = make('span', 'map-split-modes', { role: 'group', 'aria-label': 'How the second map is shown' });
+      split.modeButtons = ['split', 'stack'].map(mode => {
+        const button = make('button', 'map-split-mode', {
+          type: 'button', 'data-split-mode': mode,
+          'data-tip': mode === 'split' ? 'Side by side at a divider' : 'Drawn over the whole map, see-through',
+          text: mode === 'split' ? 'Split' : 'Stack',
+        });
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          setSplitMode(mode);
+        });
+        modes.appendChild(button);
+        return button;
+      });
+      split.stackControls = make('span', 'map-split-stack', { hidden: '' });
+      const opacity = make('input', 'map-split-opacity', {
+        type: 'range', min: '0.1', max: '1', step: '0.05', value: String(split.opacity),
+        'aria-label': 'Opacity of the stacked map',
+      });
+      opacity.addEventListener('input', event => {
+        split.opacity = Number(event.target.value) || 0.55;
+        syncSplit();
+      });
+      const multiplyLabel = make('label', 'map-split-multiply', { 'data-tip': 'Darken through: lines and shading on the stacked map show over the colours beneath' });
+      const multiply = make('input', null, { type: 'checkbox' });
+      multiply.addEventListener('change', event => {
+        split.multiply = Boolean(event.target.checked);
+        syncSplit();
+      });
+      multiplyLabel.append(multiply, make('span', null, { text: 'Multiply' }));
+      split.stackControls.append(opacity, multiplyLabel);
       const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': 'Close the split view', 'data-tip': 'Close the split view', text: '×' });
       closeSplit.addEventListener('click', () => setSplit(false));
-      rightWrap.appendChild(closeSplit);
+      rightWrap.append(modes, split.stackControls, closeSplit);
       split.labels.append(left, rightWrap);
       host.append(split.divider, split.labels);
       /* The map pans on pointerdown anywhere in the viewport and swallows
@@ -328,10 +364,32 @@
       syncSplit();
     }
 
+    function setSplitMode(mode) {
+      split.mode = mode === 'stack' ? 'stack' : 'split';
+      syncSplit();
+    }
+
     function syncSplit() {
       if (!split.on || !split.divider) return;
       const host = viewport();
       if (!host) return;
+      const stacked = split.mode === 'stack';
+      split.modeButtons?.forEach(button => button.setAttribute(
+        'aria-pressed', String(button.dataset.splitMode === split.mode)));
+      if (split.stackControls) split.stackControls.hidden = !stacked;
+      split.divider.hidden = stacked;
+      split.labels.classList.toggle('is-stacked', stacked);
+      split.img.style.opacity = stacked ? String(split.opacity) : '';
+      split.img.style.mixBlendMode = stacked && split.multiply ? 'multiply' : '';
+      if (stacked) {
+        split.img.style.clipPath = 'none';
+        const leftLabel = split.labels.querySelector('.map-split-label-left');
+        if (leftLabel) {
+          leftLabel.textContent = el('map-view-name')?.textContent?.trim()
+            || el('active-map-view-title')?.textContent?.trim() || 'Current view';
+        }
+        return;
+      }
       const box = host.getBoundingClientRect();
       const x = box.width * split.fraction;
       split.divider.style.left = `${x}px`;
@@ -353,7 +411,7 @@
       ensureSplit();
       if (!split.divider) return;
       split.on = on;
-      split.divider.hidden = !on;
+      split.divider.hidden = !on || split.mode === 'stack';
       split.labels.hidden = !on;
       split.img.hidden = !on;
       el('btn-map-split')?.setAttribute('aria-pressed', String(on));

@@ -523,6 +523,14 @@ class PlanetConfig:
     # ================================================================
     # CIVILISATION
     # ================================================================
+    # How much of a people the world invents. "full" chooses hearths, towns,
+    # realms, roads and sea lanes around whatever the author placed.
+    # "authored" keeps exactly the places the author drew or pinned and
+    # invents none (one founding hearth if they placed nothing, so realms and
+    # lore still have somewhere to start). "none" builds no settlements at
+    # all -- no realms, roads, lanes or city plans: a physical world, and
+    # the fastest to simulate.
+    civilisation: str = "full"
     n_cradles: int = 7                         # primary hearths
     n_secondary: int = 14                      # secondary centres
     n_towns: int = 420                         # third tier, only on close-in plates
@@ -689,6 +697,11 @@ SETTING_CHOICES = {
     "name_apostrophe_policy": (
         ("rare", "Rare"),
         ("forbid", "Forbid"),
+    ),
+    "civilisation": (
+        ("full", "A settled world"),
+        ("authored", "Only the places I placed"),
+        ("none", "No peoples: a physical world"),
     ),
     "name_family_relation": (
         ("one_family", "One family"),
@@ -1120,7 +1133,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 16 adds terrain_completion_fill for regional maps with ocean-only surroundings.
 #: 17 adds coast_raggedness and coast_margin_typing, both defaulting to the
 #:    coasts every world was already built with.
-CONFIG_SCHEMA_VERSION = 17
+#: 18 adds civilisation ("full" places hearths exactly as before; "authored"
+#:    keeps only the author's places; "none" places nobody).
+CONFIG_SCHEMA_VERSION = 18
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

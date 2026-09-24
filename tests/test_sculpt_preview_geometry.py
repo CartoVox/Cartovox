@@ -38,8 +38,7 @@ pytestmark = pytest.mark.skipif(
 
 def test_tool_records_match_the_authoritative_brush_shapes():
     result = _run("""
-      const tools = ['mountain','ridge','plateau','valley','river','basin',
-        'land','ocean','coast','flatten','smooth','roughen'];
+      const tools = ['mountain','ridge','plateau','river','basin','land'];
       process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
         [tool, preview.operationForTool(tool, 250, 1800, 45)]))));
     """)
@@ -51,7 +50,6 @@ def test_tool_records_match_the_authoritative_brush_shapes():
     assert result["plateau"]["mode"] == "plateau"
     assert result["land"]["delta_m"] == 1800
     assert result["land"]["mode"] == "island"
-    assert result["ocean"]["delta_m"] == -1800
 
     shaped = _run("""
       process.stdout.write(JSON.stringify(
@@ -62,12 +60,52 @@ def test_tool_records_match_the_authoritative_brush_shapes():
     assert shaped["irregularity"] == 0.65
 
 
+def test_brushes_paint_one_stroke_record_the_engine_validates():
+    """A painted tool makes a stroke template, not a round brush; the rebuild
+    accepts exactly what the browser writes."""
+    from world.sculpt_stroke import validate_stroke
+
+    result = _run("""
+      const brush = {radiusKm: 180, intensityM: 650, strength: 0.7,
+        hardness: 0.4, targetM: -300, stepM: 200, scaleKm: 320,
+        affect: 'land', keepCoast: true, pressure: 'both'};
+      const tools = ['raise','lower','smooth','flatten','mountains','roughen',
+        'terrace','paint-land','paint-sea','coast','mountain','ridge'];
+      process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
+        [tool, preview.strokeTemplate(tool, brush)]))));
+    """)
+    assert result["mountain"] is None and result["ridge"] is None
+    engine_tools = {"raise": "raise", "lower": "lower", "smooth": "smooth",
+                    "flatten": "flatten", "mountains": "mountains",
+                    "roughen": "noise", "terrace": "terrace",
+                    "paint-land": "land", "paint-sea": "sea", "coast": "coast"}
+    for tool, stroke in engine_tools.items():
+        template = result[tool]
+        assert template["mode"] == "stroke" and template["tool"] == stroke
+        assert template["radius_km"] == 180 and template["hardness"] == 0.4
+        record = dict(template, path=[{"lat": 10, "lon": 20},
+                                      {"lat": 12, "lon": 24, "p": 0.5}])
+        params = validate_stroke(record)
+        assert params["tool"] == stroke
+    # The filters travel only on the relief brushes; land and sea cross the
+    # coast by definition.
+    assert result["raise"]["affect"] == "land"
+    assert result["raise"]["keep_coast"] is True
+    assert result["paint-land"].get("keep_coast") is None
+    assert result["paint-sea"]["target_m"] == -300
+    assert result["terrace"]["step_m"] == 200
+    assert result["roughen"]["scale_km"] == 320
+    assert result["raise"]["delta_m"] == 650
+    assert result["raise"]["pressure"] == "both"
+
+
 def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     result = _run("""
-      const tools = ['view','select','mountain','ridge','plateau','valley','river',
-        'basin','land','ocean','coast','flatten','smooth','roughen','pin'];
+      const tools = ['view','select','mountain','ridge','plateau','river',
+        'basin','land','raise','lower','smooth','flatten','mountains',
+        'roughen','terrace','paint-land','paint-sea','coast','pin','region'];
       process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
-        [tool, preview.toolProfile(tool)]))));
+        [tool, {...preview.toolProfile(tool), kind: preview.toolKind(tool)}]))));
     """)
     assert result["view"]["controls"] == []
     assert result["select"]["controls"] == []
@@ -77,9 +115,30 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert result["land"]["controls"] == [
         "radius", "intensity", "aspect", "bearing", "irregularity"]
     assert "bearing" in result["ridge"]["controls"]
-    assert result["valley"]["intensityLabel"] == "Depth"
-    assert result["roughen"]["intensityLabel"] == "Detail"
+    assert result["roughen"]["intensityLabel"] == "Relief"
     assert "recalculated after Apply" in result["river"]["description"]
+    for brush in ("raise", "lower", "smooth", "flatten", "mountains",
+                  "roughen", "terrace", "paint-land", "paint-sea", "coast"):
+        assert result[brush]["kind"] == "paint"
+        assert "radius" in result[brush]["controls"]
+        assert "hardness" in result[brush]["controls"]
+        assert "pressure" in result[brush]["controls"]
+    # The relief brushes can be told to leave one side of the coast alone.
+    for relief in ("raise", "lower", "smooth", "flatten", "mountains", "roughen",
+                   "terrace", "coast"):
+        assert "affect" in result[relief]["controls"]
+    for crossing in ("paint-land", "paint-sea"):
+        assert "affect" not in result[crossing]["controls"]
+        assert "target" in result[crossing]["controls"]
+    assert "target" in result["flatten"]["controls"]
+    assert result["raise"]["invert"] == "lower"
+    assert result["paint-land"]["invert"] == "paint-sea"
+    assert result["region"]["kind"] == "region"
+    assert "drag" in result["region"]["instruction"].lower()
+    for shape in ("mountain", "plateau", "basin", "land"):
+        assert result[shape]["kind"] == "shape"
+    for trail in ("ridge", "river"):
+        assert result[trail]["kind"] == "path"
 
 
 def test_browser_prepares_durable_edit_identity_and_geometry():

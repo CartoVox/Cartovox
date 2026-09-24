@@ -152,6 +152,25 @@
         button.addEventListener('click', handler);
         historyListeners.push([button, handler]);
       }
+      const searchInput = doc.getElementById?.('settings-search');
+      if (searchInput?.addEventListener) {
+        const onSearch = () => applySettingsSearch();
+        const onSearchKey = event => {
+          if (event.key === 'Escape' && searchInput.value) {
+            event.preventDefault?.();
+            searchInput.value = '';
+            applySettingsSearch();
+          } else if (event.key === 'Enter') {
+            // Enter takes you to the first match.
+            const first = doc.querySelector?.('#settings-body [data-setting-row]:not([hidden])');
+            if (first) revealSetting(first.dataset.settingRow);
+          }
+        };
+        searchInput.addEventListener('input', onSearch);
+        searchInput.addEventListener('keydown', onSearchKey);
+        historyListeners.push([searchInput, onSearch, 'input'],
+          [searchInput, onSearchKey, 'keydown']);
+      }
 
       state.settingsSchema = [];
       state.settingsValues = {};
@@ -290,6 +309,11 @@
           button.addEventListener('click', () =>
             showSettingDemo(button.dataset.demoFor));
         });
+        body.querySelectorAll('[data-jump-setting]').forEach(button => {
+          button.addEventListener('click', () =>
+            revealSetting(button.dataset.jumpSetting));
+        });
+        applySettingsSearch();
         body.querySelectorAll('[data-settings-group]').forEach(disclosure => {
           disclosure.addEventListener('toggle', () => {
             const id = disclosure.dataset.settingsGroup;
@@ -310,6 +334,59 @@
           });
         });
         updateOverrideCount();
+      }
+
+      /* Scroll to a setting, open its group and its explanation, and mark it
+         for a moment: where a "Works with" chip or a search result leads. */
+      function revealSetting(name) {
+        const row = doc.querySelector?.(
+          `[data-setting-row="${cssApi.escape(name)}"]`);
+        if (!row) return false;
+        if (row.hidden) {
+          const search = doc.getElementById?.('settings-search');
+          if (search) { search.value = ''; applySettingsSearch(); }
+        }
+        const group = row.closest?.('details.settings-group');
+        if (group && !group.open) group.open = true;
+        const help = row.querySelector?.('details.setting-help');
+        if (help && !help.open) help.open = true;
+        row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        row.classList.add('is-revealed');
+        (context.setTimeout || setTimeout)(() => row.classList.remove('is-revealed'), 1800);
+        row.querySelector?.('[data-setting]')?.focus?.({ preventScroll: true });
+        return true;
+      }
+
+      /* "A search function in the advanced settings menu would be a massive
+         help." Every word must appear somewhere in the setting's name, id,
+         explanation, the systems it changes or the settings it works with. */
+      function applySettingsSearch() {
+        const input = doc.getElementById?.('settings-search');
+        const count = doc.getElementById?.('settings-search-count');
+        const body = doc.getElementById?.('settings-body');
+        if (!input || !body) return;
+        const words = String(input.value || '').toLowerCase().split(/\s+/)
+          .filter(Boolean);
+        let shown = 0;
+        body.querySelectorAll('[data-setting-row]').forEach(row => {
+          const text = row.dataset.search || '';
+          const match = !words.length || words.every(word => text.includes(word));
+          row.hidden = !match;
+          if (match) shown += 1;
+        });
+        body.querySelectorAll('details.settings-group').forEach(group => {
+          const any = group.querySelector('[data-setting-row]:not([hidden])');
+          group.hidden = Boolean(words.length) && !any;
+          if (words.length && any) group.open = true;
+          else if (!words.length) {
+            group.open = state.settingsGroupOpen.has(group.dataset.settingsGroup);
+          }
+        });
+        body.classList.toggle('is-searching', Boolean(words.length));
+        if (count) {
+          count.textContent = words.length
+            ? `${shown} setting${shown === 1 ? '' : 's'} match` : '';
+        }
       }
 
       function cssId(value) {
@@ -386,10 +463,11 @@
         return `
           <div class="setting-row ${dirty ? 'dirty' : ''} ${
             help ? `cost-${help.cost.id}` : ''}"
-               data-setting-row="${field.name}">
+               data-setting-row="${escapeHtml(field.name)}"
+               data-search="${escapeHtml(settingSearchText(field, label, help))}">
             <label class="setting-meta" for="${id}">
-              <span class="setting-name" title="Setting ID: ${
-                escapeHtml(field.name)}">${escapeHtml(label)}${
+              <span class="setting-name" title="${
+                escapeHtml(settingTooltip(field, label, help))}">${escapeHtml(label)}${
                 unitMarkup}${limit}</span>
               ${summary ? `<span class="setting-note">${
                 escapeHtml(summary)}</span>` : ''}
@@ -397,6 +475,61 @@
             ${control}
             ${renderSettingHelp(field, help)}
           </div>`;
+      }
+
+      /* Everything a hover can say about a setting in a few lines: what it
+         is, its range and default, what it changes, and what it pulls
+         against. "More information in tooltips, especially for advanced
+         settings" -- the facts were all loaded, just folded away. */
+      function settingTooltip(field, label, help) {
+        const lines = [label, `Setting ID: ${field.name}`];
+        const definition = help?.definition || field.note;
+        if (definition) lines.push(definition);
+        const unit = help?.unit?.label;
+        if (field.min !== null && field.min !== undefined) {
+          lines.push(`Range ${field.min} – ${field.max}${
+            unit && !['on/off', 'choice', 'text', 'dimensionless'].includes(unit)
+              ? ` ${unit}` : ''}. Default ${state.settingsBaseline[field.name]}.`);
+        }
+        if (help?.affects?.length) {
+          lines.push(`Changes: ${help.affects.map(item => item.name).join(', ')}.`);
+        }
+        if (help?.related?.length) {
+          lines.push(`Works with: ${help.related.map(item =>
+            settingLabel(item.field)).join(', ')}.`);
+        }
+        if (help?.cost?.label) lines.push(`Cost: ${help.cost.label}.`);
+        return lines.join('\n');
+      }
+
+      function settingSearchText(field, label, help) {
+        return [
+          label, field.name, field.name.replace(/_/g, ' '),
+          help?.definition || field.note || '',
+          ...(help?.affects || []).map(item => item.name),
+          ...(help?.related || []).map(item => settingLabel(item.field)),
+          // The reason a pair works together names the outcome ("the desert
+          // levers", "the tides"), which is what an author searches for.
+          ...(help?.related || []).filter(item => item.kind === 'interaction')
+            .map(item => item.reason),
+          help?.unit?.label || '',
+        ].join(' ').toLowerCase();
+      }
+
+      function renderSettingRelated(help) {
+        if (!help?.related?.length) return '';
+        const reasons = new Map();
+        help.related.forEach(item => {
+          if (!reasons.has(item.reason)) reasons.set(item.reason, []);
+          reasons.get(item.reason).push(item.field);
+        });
+        return `<div class="help-line help-related"><span class="help-label">Works with</span>${
+          [...reasons.entries()].map(([reason, names]) => `
+            <span class="setting-related-group">${names.map(name =>
+              `<button type="button" class="affect-chip chip-link" data-jump-setting="${
+                escapeHtml(name)}" title="${escapeHtml(reason)}">${
+                escapeHtml(settingLabel(name))}</button>`).join('')}
+              <small>${escapeHtml(reason)}</small></span>`).join('')}</div>`;
       }
 
       function renderSettingCostBadge(help) {
@@ -433,6 +566,7 @@
                 : '<div class="help-line"><span class="help-label">Affects</span>'
                   + '<span class="affect-chip chip-off">nothing</span></div>'}
               ${negative}
+              ${renderSettingRelated(help)}
               <div class="setting-warnings" data-warnings="${field.name}">${
                 renderSettingWarnings(help)}</div>
               ${renderSettingProvenance(help)}
@@ -600,11 +734,68 @@
           String(value) !== String(state.settingsBaseline[name]));
         refreshSettingRowHelp(name);
         noteChange(`changing ${settingLabel(name)}`);
+        if (event.type === 'change') keepYearInStep(name);
         updateOverrideCount();
         context.onSettingChange?.(name, value);
         if (state.settingsHelpMeta && isSettingsGate(name)) {
           scheduleSettingsHelpRefresh();
         }
+      }
+
+      /* "If I set the planet orbits to 1.31, then days would be set to 511."
+         The year is its own setting, so moving the orbit, the star's mass or
+         the day length used to leave a calendar the orbit could not have.
+         While "Keep the year in step" is on (the default) the year follows
+         Kepler's law in local days; typing a year yourself turns it off. */
+      const EARTH_ORBIT_DAYS = 365.2568983;
+      function keplerLocalDays(values) {
+        const distance = Number(values.orbital_distance_au);
+        const mass = Number(values.star_mass_solar);
+        const day = Number(values.day_length_hours);
+        if (!(distance > 0 && mass > 0 && day > 0)) return null;
+        return EARTH_ORBIT_DAYS * Math.sqrt(distance ** 3 / mass) * 24 / day;
+      }
+
+      function yearLinked() {
+        const box = doc.getElementById?.('settings-link-year');
+        return box ? Boolean(box.checked) : true;
+      }
+
+      function keepYearInStep(name) {
+        if (name === 'year_length_days') {
+          const box = doc.getElementById?.('settings-link-year');
+          if (box && box.checked) {
+            box.checked = false;
+            announceLink('Year length is yours now; it no longer follows the orbit.');
+          }
+          return;
+        }
+        if (!['orbital_distance_au', 'star_mass_solar', 'day_length_hours']
+          .includes(name) || !yearLinked()) return;
+        const days = keplerLocalDays(state.settingsValues);
+        if (days === null || state.settingsValues.year_length_days === undefined) return;
+        const control = doc.querySelector?.('[data-setting="year_length_days"]');
+        const min = Number(control?.min);
+        const max = Number(control?.max);
+        let next = Math.round(days * 10) / 10;
+        if (Number.isFinite(min) && control?.min !== '') next = Math.max(min, next);
+        if (Number.isFinite(max) && control?.max !== '') next = Math.min(max, next);
+        if (String(next) === String(state.settingsValues.year_length_days)) return;
+        noteChange('keeping the year in step with the orbit');
+        state.settingsValues.year_length_days = next;
+        if (control) {
+          control.value = String(next);
+          control.closest('.setting-row')?.classList.toggle('dirty',
+            String(next) !== String(state.settingsBaseline.year_length_days));
+        }
+        context.onSettingChange?.('year_length_days', next);
+        announceLink(`Year length set to ${next} local days to match the orbit.`
+          + (next !== Math.round(days * 10) / 10 ? ' (clamped to its range)' : ''));
+      }
+
+      function announceLink(message) {
+        const note = doc.getElementById?.('settings-link-year-note');
+        if (note) note.textContent = message;
       }
 
       function refreshSettingRowHelp(name) {
@@ -739,8 +930,8 @@
       function dispose() {
         if (settingsHelpTimer) cancel(settingsHelpTimer);
         settingsHelpTimer = null;
-        for (const [button, handler] of historyListeners.splice(0)) {
-          button.removeEventListener?.('click', handler);
+        for (const [button, handler, type] of historyListeners.splice(0)) {
+          button.removeEventListener?.(type || 'click', handler);
         }
       }
 

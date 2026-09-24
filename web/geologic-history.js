@@ -308,6 +308,9 @@
         const outlineButton = doc.getElementById('history-outline');
         const fillButton = doc.getElementById('history-fill');
         const eraserButton = doc.getElementById('history-eraser');
+        const platesButton = doc.getElementById('history-place-plates');
+        const plateLayer = doc.getElementById('history-plate-layer');
+        const plateCount = doc.getElementById('history-plate-count');
         const brushSize = doc.getElementById('history-brush-size');
         const brushSizeValue = doc.getElementById('history-brush-size-value');
         const cursor = doc.getElementById('history-brush-cursor');
@@ -325,6 +328,7 @@
           outline: outlineButton,
           fill: fillButton,
           ocean: eraserButton,
+          plates: platesButton,
         };
         const undoStack = [];
         const redoStack = [];
@@ -334,6 +338,10 @@
         let lastPoint = null;
         let outlinePoints = [];
         let maskSource = 'loading';
+        /* Plates the author placed: {x, y} on the canvas and a compass
+           heading, or -1 to leave the motion to the breakup plan. */
+        let plateHints = [];
+        let plateDrag = null;
         let maskValid = false;
         let historyRunning = false;
 
@@ -503,16 +511,54 @@
         const setMode = next => {
           mode = next;
           Object.entries(modeButtons).forEach(([key, button]) => {
+            if (!button) return;
             const active = key === mode;
             button.classList.toggle('active', active);
             button.setAttribute('aria-pressed', String(active));
           });
           canvasShell.classList.toggle('is-fill-mode', mode === 'fill');
+          canvasShell.classList.toggle('is-plates-mode', mode === 'plates');
         };
+
+        const plateLimit = () => Math.max(3, Number(
+          doc.getElementById('history-plates')?.value || 12));
+        const headingOf = (from, to) => {
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          if (Math.hypot(dx, dy) < 8) return -1;
+          return ((Math.atan2(dx, -dy) * 180 / Math.PI) + 360) % 360;
+        };
+        const renderPlates = () => {
+          if (plateCount) {
+            plateCount.textContent = plateHints.length
+              ? `${plateHints.length} of ${plateLimit()}` : 'none';
+          }
+          if (!plateLayer) return;
+          plateLayer.innerHTML = plateHints.map((hint, index) => {
+            let arrow = '';
+            if (hint.heading >= 0) {
+              const angle = hint.heading * Math.PI / 180;
+              const x2 = hint.x + Math.sin(angle) * 46;
+              const y2 = hint.y - Math.cos(angle) * 46;
+              arrow = `<line x1="${hint.x}" y1="${hint.y}" x2="${x2}" y2="${y2}" class="plate-arrow"/>`
+                + `<circle cx="${x2}" cy="${y2}" r="5" class="plate-arrow-head"/>`;
+            }
+            return `<g class="plate-hint">${arrow}<circle cx="${hint.x}" cy="${hint.y}" r="10" class="plate-seed"/>`
+              + `<text x="${hint.x}" y="${hint.y + 4}" class="plate-label">${index + 1}</text></g>`;
+          }).join('');
+        };
+        const plateAt = point => plateHints.findIndex(hint =>
+          Math.hypot(hint.x - point.x, hint.y - point.y) < 16);
+        const platePayload = () => plateHints.map(hint => ({
+          lat: Math.round((90 - hint.y / canvas.height * 180) * 100) / 100,
+          lon: Math.round((hint.x / canvas.width * 360 - 180) * 100) / 100,
+          heading: hint.heading >= 0 ? Math.round(hint.heading * 10) / 10 : -1,
+        }));
         listen(brushButton, 'click', () => setMode('land'));
         listen(outlineButton, 'click', () => setMode('outline'));
         listen(fillButton, 'click', () => setMode('fill'));
         listen(eraserButton, 'click', () => setMode('ocean'));
+        listen(platesButton, 'click', () => setMode('plates'));
 
         const pointFromEvent = event => {
           const box = canvas.getBoundingClientRect();
@@ -562,6 +608,19 @@
           canvas.focus({ preventScroll: true });
           moveBrushCursor(event);
           const point = pointFromEvent(event);
+          if (mode === 'plates') {
+            const existing = plateAt(point);
+            if (existing < 0 && plateHints.length >= plateLimit()) {
+              analyseDrawing(`Every one of the run's ${plateLimit()} plates is placed. Click a placed plate to remove it, or raise Major plates.`);
+              return;
+            }
+            const index = existing >= 0 ? existing
+              : plateHints.push({ x: point.x, y: point.y, heading: -1 }) - 1;
+            plateDrag = { index, created: existing < 0, moved: false };
+            canvas.setPointerCapture(event.pointerId);
+            renderPlates();
+            return;
+          }
           if (mode === 'fill') {
             const image = drawingContext.getImageData(
               0, 0, canvas.width, canvas.height);
@@ -591,6 +650,16 @@
         });
         listen(canvas, 'pointermove', event => {
           moveBrushCursor(event);
+          if (plateDrag) {
+            const hint = plateHints[plateDrag.index];
+            const heading = headingOf(hint, pointFromEvent(event));
+            if (heading >= 0) {
+              plateDrag.moved = true;
+              hint.heading = heading;
+              renderPlates();
+            }
+            return;
+          }
           if (!drawing) return;
           const next = pointFromEvent(event);
           drawStroke(lastPoint, next);
@@ -598,6 +667,17 @@
           lastPoint = next;
         });
         const stopDrawing = () => {
+          if (plateDrag) {
+            const { index, created, moved } = plateDrag;
+            plateDrag = null;
+            // A click on a placed plate, without a drag, takes it away.
+            if (!created && !moved) plateHints.splice(index, 1);
+            renderPlates();
+            analyseDrawing(plateHints.length
+              ? `${plateHints.length} plate${plateHints.length === 1 ? '' : 's'} placed. The rest are seeded as usual, and boundaries fall between neighbouring plates.`
+              : '');
+            return;
+          }
           if (!drawing) return;
           if (mode === 'outline') fillOutline(outlinePoints);
           const label = mode === 'outline' ? 'Custom outline filled'
@@ -707,6 +787,26 @@
           });
         }
 
+        // The look-ahead is a row of buttons over a hidden select; the
+        // select keeps the value the Run payload reads.
+        const lookaheadSelect = doc.getElementById('history-lookahead');
+        const lookaheadButtons = [
+          ...(doc.querySelectorAll?.('[data-lookahead]') || []),
+        ];
+        const showLookahead = value => {
+          lookaheadButtons.forEach(button => {
+            button.setAttribute('aria-checked',
+              String(button.dataset.lookahead === String(value)));
+          });
+        };
+        lookaheadButtons.forEach(button => {
+          listen(button, 'click', () => {
+            if (lookaheadSelect) lookaheadSelect.value = button.dataset.lookahead;
+            showLookahead(button.dataset.lookahead);
+          });
+        });
+        if (lookaheadSelect) showLookahead(lookaheadSelect.value || '0');
+
         const openHistoryEditor = () => {
           stopHistoryPlayback();
           setHistoryStageMode(true);
@@ -800,6 +900,7 @@
               doc.getElementById('history-tectonic-tempo').value || 'measured',
             feedback_model:
               doc.getElementById('history-feedback-model')?.value || 'legacy',
+            plate_hints: platePayload(),
           };
           if (state.historyMaskDirty) {
             payload.initial_mask = canvas.toDataURL('image/png');

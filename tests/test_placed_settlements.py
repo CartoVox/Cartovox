@@ -141,14 +141,14 @@ def test_the_import_interview_offers_the_choice_in_words():
     # Fewer, and none, as ordinary settings -- so they show on the Advanced
     # sheet, ride in a recipe, and can be edited by hand afterwards.
     assert options["sparse"]["n_towns"] < CONFIG.n_towns
-    assert options["mine_only"]["n_towns"] == 0
-    assert options["mine_only"]["n_secondary"] == 0
-    # And the one centre per substantial landmass goes with them, or "none"
-    # would still scatter a city across every continent.
-    assert options["mine_only"]["settled_landmass_min_km2"] > CONFIG.settled_landmass_min_km2
+    # "Only mine" used to zero two of the three counts and leave the
+    # founding hearths at seven, so a tester who asked for no towns still
+    # got seven capitals and their realms. It is one mode now, not counts.
+    assert options["mine_only"] == {"civilisation": "authored"}
+    assert options["none"] == {"civilisation": "none"}
 
     resolved = ii.resolve_answers({"settlement_fill": "mine_only"}, interview)
-    assert resolved["settings"]["n_towns"] == 0
+    assert resolved["settings"]["civilisation"] == "authored"
     assert "Only the places I placed" in resolved["lines"][0]
 
 
@@ -160,8 +160,35 @@ def test_choosing_none_leaves_a_world_of_exactly_the_authors_places():
     settings = ii.resolve_answers(
         {"settlement_fill": "mine_only"}, interview)["settings"]
     anchors = town_anchors(8)
-    result = run(anchors=anchors, n_cradles=1, **settings)
+    # The default counts, not a hand-lowered n_cradles: the mode alone has
+    # to keep the world to the author's places.
+    result = run(anchors=anchors, **settings)
     assert len(result.towns) == 0
-    assert len(result.secondary) == len(anchors)
-    assert {row.get("pinned_name") for row in result.secondary} == {
+    places = list(result.cradles) + list(result.secondary)
+    assert len(places) == len(anchors)
+    assert {row.get("pinned_name") for row in places} == {
         anchor["name"] for anchor in anchors}
+    # Realms and lore need a hearth; the best-sited of the author's towns
+    # leads rather than an invented one.
+    assert len(result.cradles) == 1
+
+
+def test_with_nothing_placed_only_mine_is_one_hearth_and_none_is_nothing():
+    authored = run(civilisation="authored")
+    assert settlements(authored) == (1, 0, 0)
+    assert settlements(run(anchors=town_anchors(3), civilisation="none")) == (0, 0, 0)
+
+
+def test_the_brief_and_the_thesis_can_ask_for_nobody():
+    from world.brief import brief_overrides, read_thesis
+
+    for density in ("none", "authored"):
+        _preset, overrides = brief_overrides({"civilisation": {"density": density}})
+        assert overrides["civilisation"] == density
+    cues = read_thesis("An uninhabited world, before the first people.")["cues"]
+    assert ("civilisation.density", "none") in {
+        (cue["field"], cue["value"]) for cue in cues}
+    # A region of a peopled world is not an empty world.
+    cues = read_thesis("A chain of uninhabited islands off the empire.")["cues"]
+    assert ("civilisation.density", "none") not in {
+        (cue["field"], cue["value"]) for cue in cues}

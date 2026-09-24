@@ -163,19 +163,74 @@
           const host = doc.querySelector?.(`[data-brief-summary="${group}"]`);
           if (!host) return;
           const tongues = (state.activeBrief?.naming?.tongues || []).length;
+          const zones = (state.activeBrief?.climate_zones || []).length;
           const parts = group === 'languages'
             ? [chosenLabel('brief-family-relation'),
                `${chosenLabel('brief-family-min')}–${
                  chosenLabel('brief-family-max')} families`,
                chosenLabel('brief-name-length') + ' names',
                tongues ? `${tongues} tongue${tongues === 1 ? '' : 's'}` : '']
-            : ids.map(chosenLabel);
+            : ids.map(chosenLabel).concat(group === 'climate' && zones
+              ? [`${zones} placed climate${zones === 1 ? '' : 's'}`] : []);
           const summary = parts.filter(Boolean).join(' · ');
           host.textContent = summary;
           // The column is narrow enough to ellipsise four answers, so the
           // whole line is always available on hover.
           host.title = summary;
         });
+      }
+
+      /* Climates with a place ("a large desert across the centre of the
+         largest continent"). They arrive from a thesis cue and leave by
+         their own remove button; generation resolves them on the land it
+         builds (world/climate_zones.py). */
+      const ZONE_LABELS = Object.freeze({
+        desert: 'Desert', dry: 'Dry steppe', wet: 'Wet, green country',
+        cold: 'Cold country', warm: 'Warm country',
+      });
+      function zoneText(zone) {
+        const size = zone.size && zone.size !== 'medium' ? `${zone.size} ` : '';
+        const where = zone.where === 'centre' ? 'the centre' : `the ${zone.where}`;
+        return `${size}${(ZONE_LABELS[zone.climate] || zone.climate).toLowerCase()}`
+          + ` across ${where} of the largest continent`;
+      }
+
+      function renderZones() {
+        const host = doc.getElementById?.('brief-climate-zones');
+        if (!host) return;
+        const zones = state.activeBrief?.climate_zones || [];
+        host.hidden = !zones.length;
+        host.innerHTML = zones.length
+          ? `<span class="brief-zones-label">Placed climates</span><ul>${
+            zones.map((zone, index) => `<li><span>${escapeHtml(
+              zoneText(zone).replace(/^./, first => first.toUpperCase()))}</span>
+              <button type="button" class="text-btn" data-remove-zone="${index}"
+                aria-label="Remove ${escapeHtml(zoneText(zone))}">Remove</button></li>`)
+              .join('')}</ul>`
+          : '';
+      }
+
+      function addZone(zone) {
+        if (!zone?.climate) return false;
+        const brief = state.activeBrief || (state.activeBrief = {});
+        const zones = (brief.climate_zones || []).filter(item =>
+          !(item.climate === zone.climate && item.where === zone.where));
+        zones.push({ climate: zone.climate, where: zone.where || 'centre',
+          size: zone.size || 'medium' });
+        brief.climate_zones = zones.slice(-8);
+        renderZones();
+        return true;
+      }
+
+      function onZonesClick(event) {
+        const button = event.target?.closest?.('[data-remove-zone]');
+        if (!button || !state.activeBrief) return;
+        const index = Number(button.dataset.removeZone);
+        state.activeBrief.climate_zones = (state.activeBrief.climate_zones || [])
+          .filter((_zone, position) => position !== index);
+        renderZones();
+        collect();
+        scheduleReading();
       }
 
       function fill(brief) {
@@ -231,6 +286,7 @@
         setMany('brief-family-allowed', brief.naming?.allowed_families || []);
         setMany('brief-family-forbidden', brief.naming?.forbidden_families || []);
         syncFamilyRange();
+        renderZones();
         renderGroupSummaries();
         set('brief-must-have', (brief.must_have || [])
           .map(value => typeof value === 'string' ? value : value.rule)
@@ -267,6 +323,7 @@
             });
           next.must_have = state.activeBrief.must_have || [];
           next.avoid = state.activeBrief.avoid || [];
+          next.climate_zones = state.activeBrief.climate_zones || [];
           next.author_notes = state.activeBrief.author_notes || '';
           state.activeBrief = next;
         }
@@ -676,6 +733,8 @@
         } else if (cue.kind === 'setting') {
           if (!context.applySettings) return false;
           context.applySettings(cue.value || {});
+        } else if (String(field).startsWith('climate_zones.')) {
+          if (!addZone(cue.value)) return false;
         } else {
           const control = doc.getElementById?.(
             cue.control || CUE_CONTROLS[field] || '');
@@ -776,6 +835,7 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);

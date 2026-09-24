@@ -730,7 +730,11 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
       controller.setTool('range');
       let [sx,sy]=toScreen(200,200);down(sx,sy);up();[sx,sy]=toScreen(400,200);down(sx,sy);up();
       key('Enter');flush();
-      const raised={ranges:s.ranges.length,selected:s.selected,at:at(300,200),
+      const finished=s.selected;
+      // A finished range is left unselected (the next press on it draws a
+      // branch); a click selects it for reshaping.
+      [sx,sy]=toScreen(250,200);down(sx,sy);up();flush();
+      const raised={ranges:s.ranges.length,selected:s.selected,finished,at:at(300,200),
         badge:nodes['world-canvas-range-count'].textContent,hint:nodes['world-canvas-hint'].textContent};
       // Drag the whole spine 200 cells south: the old place returns to lowland, the new rises.
       // Grab the spine away from its midpoint (a midpoint pulls a new point out).
@@ -740,8 +744,9 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
       const [ex,ey]=toScreen(520,400);down(ex,ey,{shiftKey:true});up();flush();
       const longer={points:s.ranges[0].points.length,end:s.ranges[0].points[s.ranges[0].points.length-1],at:at(470,400)};
       // Brush size reshapes the selected range once the slider rests.
+      const narrow=at(300,430);
       controller.setRadius(60);runTimers();flush();
-      const wider={halfWidth:s.ranges[0].halfWidth,at:at(300,430)};
+      const wider={halfWidth:s.ranges[0].halfWidth,at:at(300,430),narrow};
       // Delete it: the ground is as it was.
       key('Delete');flush();
       const deleted={ranges:s.ranges.length,at:at(300,400),layer:s.rangeLayer};
@@ -760,6 +765,7 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
     land = result["land"]
     ground, shown = result["groundBefore"]
     assert ground > result["sea"] and shown == pytest.approx(ground)
+    assert result["raised"]["finished"] is None
     assert result["raised"]["ranges"] == 1 and result["raised"]["selected"] == {"kind": "range", "index": 0}
     assert result["raised"]["at"][0] == pytest.approx(ground), "the ground is untouched"
     assert result["raised"]["at"][1] > ground + 0.1, "the picture shows the range"
@@ -769,7 +775,10 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
     assert result["moved"]["now"][1] > ground + 0.1
     assert result["longer"]["points"] == 3 and result["longer"]["end"] == [520, 400]
     assert result["longer"]["at"][1] > ground + 0.1, "the new stretch is raised too"
-    assert result["wider"]["halfWidth"] == 60 and result["wider"]["at"][1] > ground + 0.02
+    # A range is uplift over whatever ground is there (open ocean, 30 cells
+    # off this spine): widening it reaches farther than the narrow one did.
+    assert result["wider"]["halfWidth"] == 60
+    assert result["wider"]["at"][1] > result["wider"]["narrow"][1] + 0.02
     assert result["deleted"]["ranges"] == 0 and result["deleted"]["layer"] is None
     assert result["deleted"]["at"][1] == pytest.approx(result["deleted"]["at"][0]), "the picture is the bare ground again"
     assert result["undone"]["ranges"] == 1 and result["undone"]["at"][1] > result["deleted"]["at"][0] + 0.1
@@ -778,6 +787,159 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
     assert result["riverMoved"]["points"][0][1] == 110
     assert result["riverMoved"]["old"][1] == pytest.approx(ground), "the old bed heals"
     assert result["riverMoved"]["now"][1] < ground - 0.005
+
+
+def test_ranges_run_out_to_sea_join_cleanly_and_bake_into_the_ground():
+    """Tester round 2026-09-23: a range drawn into the ocean "extends any land
+    in an ugly circle" that nothing could edit, and ranges that meet dip into
+    "a local minimum". A range is uplift over the ground now: it tapers at a
+    free end, never at a joined one, combines by the higher crest, and can be
+    baked into the ground for the brushes."""
+    result = _run("""
+      const m=canvasModule;
+      const w=512,h=256;
+      // Open ocean: a range over it may raise islands along its crest, but
+      // may not stamp land around its end.
+      const ocean=m.createField(w,h,m.OCEAN_LEVEL);
+      const layer=new Float32Array(w*h);
+      m.raiseRange(layer,w,h,[[100,128],[300,128]],{halfWidth:30,strength:1,seed:3});
+      const shown=i=>Math.min(1,ocean[i]+layer[i]);
+      const at=(x,y)=>Math.floor(y)*w+Math.floor(x);
+      const beyondEnd=shown(at(318,128));        // past the free east end
+      const nearEnd=shown(at(296,128));          // on the tapering crest
+      const midCrest=Math.max(...Array.from({length:40},(_,k)=>shown(at(180+k,128))));
+      // A trunk and a branch that starts on it: the joined end keeps its
+      // height, where a free end at the same place would fade out.
+      const trunk=[[100,60],[400,60]];
+      const joinedLayer=new Float32Array(w*h);
+      m.raiseRange(joinedLayer,w,h,trunk,{halfWidth:25,strength:1,seed:5});
+      const freeLayer=Float32Array.from(joinedLayer);
+      m.raiseRange(joinedLayer,w,h,[[250,60],[250,200]],{halfWidth:25,strength:1,seed:7,joinStart:true});
+      m.raiseRange(freeLayer,w,h,[[250,60],[250,200]],{halfWidth:25,strength:1,seed:7});
+      const junctionJoined=joinedLayer[at(250,72)];
+      const junctionFree=freeLayer[at(250,72)];
+      const trunkOnly=new Float32Array(w*h);
+      m.raiseRange(trunkOnly,w,h,trunk,{halfWidth:25,strength:1,seed:5});
+      // Where two ranges overlap the layer is the higher crest, not the sum.
+      let summed=0;
+      const branchOnly=new Float32Array(w*h);
+      m.raiseRange(branchOnly,w,h,[[250,60],[250,200]],{halfWidth:25,strength:1,seed:7,joinStart:true});
+      for(let i=0;i<w*h;i+=1){
+        if(Math.abs(joinedLayer[i]-Math.max(trunkOnly[i],branchOnly[i]))>1e-6) summed+=1;
+      }
+      const snap=m.rangeSnapPoint([{points:trunk}],[252,63],10);
+      process.stdout.write(JSON.stringify({beyondEnd,nearEnd,midCrest,junctionJoined,junctionFree,
+        trunkAt:trunkOnly[at(250,72)],summed,snap,sea:m.SEA_LEVEL,ocean:m.OCEAN_LEVEL}));
+    """)
+    assert result["beyondEnd"] == pytest.approx(result["ocean"]), "no disc of land past the end"
+    assert result["nearEnd"] < result["midCrest"], "the free end tapers"
+    assert result["midCrest"] > result["sea"], "the crest still breaks the surface as islands"
+    assert result["junctionJoined"] >= result["trunkAt"] - 1e-6
+    assert result["junctionJoined"] > result["junctionFree"], "a joined end does not taper"
+    assert result["summed"] == 0
+    assert result["snap"] == [252, 60]
+
+
+def test_baking_ranges_folds_them_into_the_ground_the_brushes_edit():
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const s=controller.state;
+      s.ranges=m.normaliseRanges([{points:[[200,200],[500,220]],halfWidth:30,strength:1,seed:4}],s.width,s.height);
+      s.rangeLayer=m.buildRangeLayer(s.ranges,s.width,s.height);s.shown=null;
+      const i=205*s.width+350;
+      const before={field:s.field[i],shown:controller.shownField()[i]};
+      controller.bakeRanges();flush();
+      const after={field:s.field[i],shown:controller.shownField()[i],ranges:s.ranges.length,layer:s.rangeLayer};
+      controller.undo();flush();
+      const undone={ranges:s.ranges.length,field:s.field[i]};
+      process.stdout.write(JSON.stringify({before,after,undone}));
+    """)
+    before, after, undone = result["before"], result["after"], result["undone"]
+    assert before["shown"] > before["field"] + 0.1
+    assert after["ranges"] == 0 and after["layer"] is None
+    assert after["field"] == pytest.approx(before["shown"], abs=1e-6)
+    assert after["shown"] == pytest.approx(before["shown"], abs=1e-6)
+    assert undone["ranges"] == 1 and undone["field"] == pytest.approx(before["field"])
+
+
+def test_relief_brushes_can_leave_one_side_of_the_coast_alone():
+    """"Be able to raise and lower either JUST the land and JUST the water"."""
+    result = _run("""
+      const m=canvasModule;
+      const w=128,h=64;
+      const field=m.createField(w,h,m.OCEAN_LEVEL);
+      for(let y=0;y<h;y+=1){for(let x=64;x<w;x+=1){field[y*w+x]=m.LAND_LEVEL;}}
+      const before=Float32Array.from(field);
+      m.stamp(field,w,h,{tool:'raise',x:64,y:32,radius:30,strength:1,hardness:1,affect:'land'});
+      let seaChanged=0,landRaised=0;
+      for(let i=0;i<w*h;i+=1){
+        if(before[i]<m.SEA_LEVEL&&field[i]!==before[i]) seaChanged+=1;
+        if(before[i]>=m.SEA_LEVEL&&field[i]>before[i]) landRaised+=1;
+      }
+      const lowered=Float32Array.from(before);
+      for(let k=0;k<400;k+=1) m.stamp(lowered,w,h,{tool:'lower',x:80,y:32,radius:20,strength:1,hardness:1,keepCoast:true});
+      let crossed=0;
+      for(let i=0;i<w*h;i+=1){ if(before[i]>=m.SEA_LEVEL&&lowered[i]<m.SEA_LEVEL) crossed+=1; }
+      const water=Float32Array.from(before);
+      m.stamp(water,w,h,{tool:'raise',x:64,y:32,radius:30,strength:1,hardness:1,affect:'water'});
+      let landChanged=0;
+      for(let i=0;i<w*h;i+=1){ if(before[i]>=m.SEA_LEVEL&&water[i]!==before[i]) landChanged+=1; }
+      // A rough edge frays the rim: the same dab reaches cells a clean one
+      // leaves alone and misses cells it would have touched.
+      const clean=m.createField(w,h,m.OCEAN_LEVEL);const rough=m.createField(w,h,m.OCEAN_LEVEL);
+      m.stamp(clean,w,h,{tool:'land',x:64,y:32,radius:20,strength:1,hardness:0.9});
+      m.stamp(rough,w,h,{tool:'land',x:64,y:32,radius:20,strength:1,hardness:0.9,rough:1,seed:9});
+      let differs=0;
+      for(let i=0;i<w*h;i+=1){ if((clean[i]>m.SEA_LEVEL)!==(rough[i]>m.SEA_LEVEL)) differs+=1; }
+      process.stdout.write(JSON.stringify({seaChanged,landRaised,crossed,landChanged,differs}));
+    """)
+    assert result["seaChanged"] == 0 and result["landRaised"] > 100
+    assert result["crossed"] == 0
+    assert result["landChanged"] == 0
+    assert result["differs"] > 20
+
+
+def test_outline_fills_and_islets_blend_without_halos_or_coins():
+    """"Removing land with the outline tool leaves marks behind, adding land
+    leaves an extra line... islands placed on existing land don't blend"."""
+    result = _run("""
+      const m=canvasModule;
+      const w=256,h=128;
+      const field=m.createField(w,h,m.OCEAN_LEVEL);
+      const square=[{points:[[80,40],[176,40],[176,88],[80,88]]}];
+      m.fillOutlines(field,w,h,square,'land',3,4);
+      const at=(x,y)=>field[Math.floor(y)*w+Math.floor(x)];
+      const farOutside=at(60,64);              // 20 cells west of the line
+      const inside=at(128,64);
+      // Sea level is crossed on the drawn line itself.
+      const westCoast=[76,78,80,82,84].map(x=>at(x,64)>m.SEA_LEVEL);
+      // Cutting water returns land to the open ocean's own depth.
+      const cut=m.createField(w,h,m.LAND_LEVEL);
+      m.fillOutlines(cut,w,h,square,'water',3,4);
+      const cutInside=cut[64*w+128];
+      const cutFarOutside=cut[64*w+50];
+      // Islets over high ground do nothing; over the sea they make land.
+      const high=m.createField(w,h,0.75);
+      const highBefore=Float32Array.from(high);
+      m.sprinkleIslands(high,w,h,128,64,40,1,11);
+      let highChanged=0;
+      for(let i=0;i<w*h;i+=1){ if(high[i]!==highBefore[i]) highChanged+=1; }
+      const sea=m.createField(w,h,m.OCEAN_LEVEL);
+      m.sprinkleIslands(sea,w,h,128,64,40,1,11);
+      let land=0;
+      for(let i=0;i<w*h;i+=1){ if(sea[i]>m.SEA_LEVEL) land+=1; }
+      process.stdout.write(JSON.stringify({farOutside,inside,westCoast,cutInside,cutFarOutside,
+        highChanged,land,ocean:m.OCEAN_LEVEL,landLevel:m.LAND_LEVEL,sea:m.SEA_LEVEL}));
+    """)
+    assert result["farOutside"] == pytest.approx(result["ocean"]), "no shelf halo"
+    assert result["inside"] > result["sea"]
+    assert result["westCoast"][0] is False and result["westCoast"][-1] is True
+    assert result["cutInside"] == pytest.approx(result["ocean"], abs=0.01)
+    assert result["cutFarOutside"] == pytest.approx(result["landLevel"]), "no flattened ring"
+    assert result["highChanged"] == 0
+    assert result["land"] > 0
 
 
 def test_cover_regions_are_outlined_reclassed_moved_and_kept_in_drafts():

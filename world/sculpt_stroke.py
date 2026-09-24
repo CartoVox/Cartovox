@@ -1,0 +1,474 @@
+"""Painted sculpt strokes: one record for one movement of the hand.
+
+The first painting tool laid a row of ordinary round brushes along the
+pointer's path -- up to 160 records a stroke, each one a separate edit in the
+list, each one re-applied over the whole planet on every rebuild. It worked,
+and it was the wrong shape: a stroke is a line with a width, not a string of
+beads, and the author thinks of it as one thing they did.
+
+A stroke record therefore carries the path itself. The terrain engine turns it
+into a *capsule*: every cell's distance to the nearest point of the drawn
+polyline, measured on the sphere, through a brush falloff. That makes the
+result independent of how fast the hand moved or how often the pointer
+reported -- a slow stroke and a quick one over the same line raise the same
+ground -- and the browser's live engine (``web/sculpt-engine.js``) evaluates
+the very same arithmetic, so what the author watches appear under the brush is
+what the rebuild applies.
+
+Within one stroke the weights combine by *maximum*, not by sum. Going back over
+the same line inside one movement does not dig twice; lifting the pen and
+drawing again does, exactly as a second pass of a real brush would.
+
+Nothing here reads or writes a world directory.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Mapping, Sequence, Tuple
+
+import numpy as np
+
+
+#: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
+STROKE_TOOLS = (
+    "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
+    "land", "sea", "terrace",
+)
+#: Which cells a stroke may change, judged on the ground before the stroke.
+AFFECT = ("all", "land", "sea")
+#: How the pen's pressure is spent.
+PRESSURE = ("none", "strength", "size", "both")
+
+MAX_STROKE_NODES = 1500
+MIN_RADIUS_KM = 5.0
+MAX_RADIUS_KM = 1500.0
+#: With "keep the coastline" on, land never drops below this and sea never
+#: rises above its negative, so no cell changes side of sea level.
+KEEP_COAST_MARGIN_M = 1.0
+#: The smoothing length a smooth stroke uses, as a share of its radius.
+SMOOTH_LENGTH_SHARE = 0.35
+#: Pressure never shrinks a dab below this share of the brush, or a light
+#: touch would leave a line one cell wide that reads as a scratch.
+MIN_PRESSURE_SIZE = 0.2
+MIN_PRESSURE = 0.05
+
+
+# ---------------------------------------------------------------------------
+# Falloff
+# ---------------------------------------------------------------------------
+
+def falloff(t, hardness: float):
+    """Weight at normalised distance ``t`` (0 centre, 1 rim).
+
+    ``hardness`` 0 is a cosine bell from the centre out; 1 is a flat disc with
+    a thin soft rim (5 %). In between, the inner share of the radius is flat
+    and the rest falls away on a cosine, which is the brush model every
+    painting program has taught authors to expect.
+    """
+    inner = min(0.95, max(0.0, float(hardness)) * 0.95)
+    t = np.asarray(t, dtype=np.float64)
+    u = np.clip((t - inner) / (1.0 - inner), 0.0, 1.0)
+    weight = 0.5 * (1.0 + np.cos(np.pi * u))
+    return np.where(t >= 1.0, 0.0, np.where(t <= inner, 1.0, weight))
+
+
+# ---------------------------------------------------------------------------
+# Portable noise
+#
+# The pipeline's Noise3D shuffles its lattice with NumPy's PCG64, which the
+# browser cannot reproduce. Sculpt noise is shared with the browser, so its
+# lattice is shuffled by a 32-bit LCG both languages compute identically; the
+# gradient arithmetic is the same Perlin scheme as Noise3D.
+# ---------------------------------------------------------------------------
+
+_GRAD3 = np.array(
+    [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0],
+     [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1],
+     [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]], dtype=np.float64)
+
+
+def portable_permutation(seed: int) -> np.ndarray:
+    """A 512-entry lattice permutation from a 32-bit LCG (mirrored in JS)."""
+    state = int(seed) & 0xFFFFFFFF
+    table = list(range(256))
+    for index in range(255, 0, -1):
+        state = (state * 1664525 + 1013904223) & 0xFFFFFFFF
+        other = state % (index + 1)
+        table[index], table[other] = table[other], table[index]
+    return np.array(table + table, dtype=np.int64)
+
+
+class PortableNoise:
+    """Perlin gradient noise on unit vectors with a browser-portable lattice."""
+
+    def __init__(self, seed: int):
+        self.perm = portable_permutation(seed)
+
+    def sample(self, x, y, z):
+        p = self.perm
+        xi = np.floor(x).astype(np.int64)
+        yi = np.floor(y).astype(np.int64)
+        zi = np.floor(z).astype(np.int64)
+        xf, yf, zf = x - xi, y - yi, z - zi
+
+        def fade(t):
+            return t * t * t * (t * (t * 6 - 15) + 10)
+
+        u, v, w = fade(xf), fade(yf), fade(zf)
+        xf1, yf1, zf1 = xf - 1, yf - 1, zf - 1
+
+        def grad(dx, dy, dz):
+            h = p[(p[(p[(xi + dx) & 255] + ((yi + dy) & 255)) & 511]
+                   + ((zi + dz) & 255)) & 511] % 12
+            g = _GRAD3[h]
+            return (g[..., 0] * (xf1 if dx else xf)
+                    + g[..., 1] * (yf1 if dy else yf)
+                    + g[..., 2] * (zf1 if dz else zf))
+
+        n000, n100 = grad(0, 0, 0), grad(1, 0, 0)
+        n010, n110 = grad(0, 1, 0), grad(1, 1, 0)
+        n001, n101 = grad(0, 0, 1), grad(1, 0, 1)
+        n011, n111 = grad(0, 1, 1), grad(1, 1, 1)
+        x00 = n000 + u * (n100 - n000)
+        x10 = n010 + u * (n110 - n010)
+        x01 = n001 + u * (n101 - n001)
+        x11 = n011 + u * (n111 - n011)
+        y0 = x00 + v * (x10 - x00)
+        y1 = x01 + v * (x11 - x01)
+        return (y0 + w * (y1 - y0)) * 1.4
+
+    def fbm(self, x, y, z, octaves=4, freq=8.0, lacunarity=2.0, gain=0.5,
+            offset=0.0):
+        total = np.zeros(np.shape(x), dtype=np.float64)
+        amp, f, norm = 1.0, float(freq), 0.0
+        for octave in range(int(octaves)):
+            shift = offset + octave * 17.31
+            total = total + amp * self.sample(x * f + shift, y * f + shift,
+                                              z * f + shift)
+            norm += amp
+            amp *= gain
+            f *= lacunarity
+        return total / max(norm, 1e-9)
+
+    def ridged(self, x, y, z, octaves=4, freq=8.0, lacunarity=2.0, gain=0.5,
+               offset=0.0):
+        """0..1 ridged multifractal: sharp crests along the zero lines."""
+        total = np.zeros(np.shape(x), dtype=np.float64)
+        amp, f, norm = 1.0, float(freq), 0.0
+        for octave in range(int(octaves)):
+            shift = offset + octave * 23.77
+            n = 1.0 - np.abs(self.sample(x * f + shift, y * f + shift,
+                                         z * f + shift))
+            total = total + amp * (n * n)
+            norm += amp
+            amp *= gain
+            f *= lacunarity
+        return total / max(norm, 1e-9)
+
+
+def noise_frequency(radius_km: float, scale_km: float | None,
+                    planet_radius_km: float) -> float:
+    """Unit-sphere frequency whose wavelength is ``scale_km`` on the ground."""
+    wavelength = float(scale_km) if scale_km else max(10.0, radius_km * 0.45)
+    return float(np.clip(planet_radius_km / max(1.0, wavelength), 2.0, 400.0))
+
+
+def detail_seed(operation: Mapping[str, Any]) -> int:
+    """Stable seed shared with the browser (first node, then node count)."""
+    supplied = operation.get("detail_seed")
+    if supplied is not None:
+        return int(supplied) & 0x7FFFFFFF
+    nodes = operation.get("path") or []
+    first = nodes[0] if nodes else {}
+    lat = round((float(first.get("lat", 0.0)) + 90.0) * 1000)
+    lon = round((float(first.get("lon", 0.0)) + 180.0) * 1000)
+    return int(lat * 1_000_003 + lon * 97 + len(nodes) * 131) & 0x7FFFFFFF
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+
+def _number(operation, key, default, low, high, name):
+    raw = operation.get(key, default)
+    try:
+        value = float(default if raw is None else raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"A painted stroke has an unusable {name}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"A painted stroke has a non-finite {name}")
+    return min(high, max(low, value))
+
+
+def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
+    """Return the normalised stroke parameters, or raise ``ValueError``."""
+    tool = str(operation.get("tool") or "")
+    if tool not in STROKE_TOOLS:
+        raise ValueError(
+            f"A painted stroke needs a tool ({', '.join(STROKE_TOOLS)})")
+    raw = operation.get("path")
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)) or not raw:
+        raise ValueError("A painted stroke needs at least one point")
+    if len(raw) > MAX_STROKE_NODES:
+        raise ValueError(
+            f"A painted stroke is limited to {MAX_STROKE_NODES} points")
+    nodes: List[Tuple[float, float, float]] = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, Mapping):
+            raise ValueError(f"Stroke point {index + 1} must be an object")
+        try:
+            lat = float(item["lat"])
+            lon = float(item["lon"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Stroke point {index + 1} needs a latitude and longitude") from exc
+        if not (math.isfinite(lat) and -90.0 <= lat <= 90.0
+                and math.isfinite(lon) and -180.0 <= lon <= 180.0):
+            raise ValueError(f"Stroke point {index + 1} is not on the planet")
+        pressure = item.get("p", 1.0)
+        try:
+            pressure = float(1.0 if pressure is None else pressure)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Stroke point {index + 1} has an unusable pressure") from exc
+        if not math.isfinite(pressure):
+            raise ValueError(f"Stroke point {index + 1} has a non-finite pressure")
+        nodes.append((lat, lon, min(1.0, max(MIN_PRESSURE, pressure))))
+    affect = str(operation.get("affect") or "all")
+    if affect not in AFFECT:
+        raise ValueError("A painted stroke affects all, land or sea")
+    pressure_mode = str(operation.get("pressure") or "none")
+    if pressure_mode not in PRESSURE:
+        raise ValueError("Stroke pressure is none, strength, size or both")
+    params = {
+        "tool": tool,
+        "nodes": nodes,
+        "radius_km": _number(operation, "radius_km", 100.0, MIN_RADIUS_KM,
+                             MAX_RADIUS_KM, "radius"),
+        "hardness": _number(operation, "hardness", 0.35, 0.0, 1.0, "hardness"),
+        "strength": _number(operation, "strength", 1.0, 0.0, 1.0, "strength"),
+        "delta_m": _number(operation, "delta_m", 400.0, -12000.0, 12000.0,
+                           "height change"),
+        "target_m": _number(operation, "target_m", 0.0, -12000.0, 12000.0,
+                            "target height"),
+        "step_m": _number(operation, "step_m", 250.0, 10.0, 5000.0,
+                          "terrace step"),
+        "scale_km": _number(operation, "scale_km", 0.0, 0.0, 5000.0,
+                            "noise scale"),
+        "affect": affect,
+        "keep_coast": bool(operation.get("keep_coast", False)),
+        "pressure": pressure_mode,
+        "seed": detail_seed(operation),
+    }
+    return params
+
+
+# ---------------------------------------------------------------------------
+# Geometry: the capsule a path sweeps on the sphere
+# ---------------------------------------------------------------------------
+
+def _unit(lat: float, lon: float) -> np.ndarray:
+    a, b = math.radians(lat), math.radians(lon)
+    return np.array([math.cos(a) * math.cos(b), math.cos(a) * math.sin(b),
+                     math.sin(a)], dtype=np.float64)
+
+
+def _slerp_points(start: np.ndarray, end: np.ndarray, step_angle: float
+                  ) -> Tuple[List[np.ndarray], float]:
+    """Points along the arc, no further apart than ``step_angle`` radians.
+
+    Returns the points and the half-spacing actually used, which pads every
+    sampled cap so the union of caps is a superset of the swept capsule.
+    """
+    angle = math.acos(min(1.0, max(-1.0, float(np.dot(start, end)))))
+    if angle < 1e-12:
+        return [start], 0.0
+    count = max(1, int(math.ceil(angle / max(step_angle, 1e-9))))
+    sine = math.sin(angle)
+    points = []
+    for index in range(count + 1):
+        s = index / count
+        a = math.sin((1.0 - s) * angle) / sine
+        b = math.sin(s * angle) / sine
+        points.append(a * start + b * end)
+    return points, angle / count * 0.5
+
+
+def _row_band(grid, points: Sequence[np.ndarray], reach: float
+              ) -> Tuple[int, int]:
+    """Inclusive row range covering every cap of angular radius ``reach``."""
+    lats = [math.asin(min(1.0, max(-1.0, float(p[2])))) for p in points]
+    north = min(math.pi / 2, max(lats) + reach)
+    south = max(-math.pi / 2, min(lats) - reach)
+    cell = math.pi / grid.h
+    # Row r's centre latitude is pi/2 - (r + 0.5) * cell.
+    first = int(math.floor((math.pi / 2 - north) / cell - 0.5)) - 1
+    last = int(math.ceil((math.pi / 2 - south) / cell - 0.5)) + 1
+    if north >= math.pi / 2 - cell:
+        first = 0
+    if south <= -math.pi / 2 + cell:
+        last = grid.h - 1
+    return max(0, first), min(grid.h - 1, last)
+
+
+def stroke_weights(grid, params: Mapping[str, Any]
+                   ) -> Tuple[np.ndarray, int, int]:
+    """Weights in [0, 1] for rows ``first..last`` (inclusive), full width.
+
+    Returns ``(weights, first, last)`` with ``weights.shape == (rows, w)``.
+    """
+    nodes = params["nodes"]
+    radius_km = float(params["radius_km"])
+    hardness = float(params["hardness"])
+    mode = params["pressure"]
+    size_by_pressure = mode in ("size", "both")
+    strength_by_pressure = mode in ("strength", "both")
+    planet = float(grid.radius_km)
+    reach = radius_km / planet
+
+    vectors = [_unit(lat, lon) for lat, lon, _ in nodes]
+    segments = []
+    if len(vectors) == 1:
+        segments.append((0, 0))
+    else:
+        segments.extend((index, index + 1) for index in range(len(vectors) - 1))
+
+    band_points: List[np.ndarray] = []
+    band_pad = 0.0
+    for a, b in segments:
+        points, pad = _slerp_points(vectors[a], vectors[b], reach * 0.5)
+        band_points.extend(points)
+        band_pad = max(band_pad, pad)
+    first, last = _row_band(grid, band_points, reach + band_pad)
+    xyz = grid.xyz[first:last + 1]
+    weights = np.zeros(xyz.shape[:2], dtype=np.float64)
+
+    for a, b in segments:
+        start, end = vectors[a], vectors[b]
+        pa, pb = nodes[a][2], nodes[b][2]
+        chord = end - start
+        chord_sq = float(np.dot(chord, chord))
+        to_start = np.einsum("ijk,k->ij", xyz, start)
+        if chord_sq <= 1e-18:
+            along = np.zeros_like(to_start)
+            cosine = np.clip(to_start, -1.0, 1.0)
+        else:
+            start_dot_chord = float(np.dot(start, chord))
+            to_chord = np.einsum("ijk,k->ij", xyz, chord)
+            along = np.clip((to_chord - start_dot_chord) / chord_sq, 0.0, 1.0)
+            length = np.sqrt(np.maximum(
+                1e-18,
+                1.0 + 2.0 * along * start_dot_chord + along * along * chord_sq))
+            cosine = np.clip((to_start + along * to_chord) / length, -1.0, 1.0)
+        distance = np.arccos(cosine) * planet
+        pressure = pa + (pb - pa) * along
+        size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
+                if size_by_pressure else 1.0)
+        weight = falloff(distance / (radius_km * size), hardness)
+        if strength_by_pressure:
+            weight = weight * pressure
+        np.maximum(weights, weight, out=weights)
+    return weights, first, last
+
+
+def stroke_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
+    """Cells a stroke can touch, as a full-grid boolean mask."""
+    params = validate_stroke(operation)
+    weights, first, last = stroke_weights(grid, params)
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    mask[first:last + 1] = weights > 0.0
+    return mask
+
+
+def smooth_length_km(grid, radius_km: float) -> float:
+    """Smoothing length, capped so the offsets never wrap the whole grid."""
+    cell_km = math.pi * grid.radius_km / grid.h
+    return min(radius_km * SMOOTH_LENGTH_SHARE, cell_km * max(1, grid.h // 4))
+
+
+def terrace(height: np.ndarray, step_m: float) -> np.ndarray:
+    """Flat treads with short risers: the classic terrace curve."""
+    level = height / step_m
+    floor = np.floor(level)
+    fraction = level - floor
+    riser = np.clip((fraction - 0.8) / 0.2, 0.0, 1.0)
+    riser = riser * riser * (3.0 - 2.0 * riser)
+    return (floor + riser) * step_m
+
+
+def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+    """Apply one painted stroke to ``out`` in place."""
+    params = validate_stroke(operation)
+    weights, first, last = stroke_weights(grid, params)
+    tool = params["tool"]
+    band = out[first:last + 1]
+    base = band.copy()
+    selected = weights > 0.0
+    if params["affect"] == "land":
+        selected &= base >= 0.0
+    elif params["affect"] == "sea":
+        selected &= base < 0.0
+    if not selected.any():
+        return
+    w = weights[selected]
+    h = base[selected]
+    strength = params["strength"]
+    delta = params["delta_m"]
+
+    if tool == "raise":
+        new = h + w * abs(delta)
+    elif tool == "lower":
+        new = h - w * abs(delta)
+    elif tool == "smooth":
+        # Smoothed from the whole grid so the band's edges read their true
+        # neighbours; the same cascade the browser runs.
+        soft = grid.smooth_km(out, smooth_length_km(grid, params["radius_km"]))
+        new = h + (soft[first:last + 1][selected] - h) * w * strength
+    elif tool == "flatten":
+        new = h + (params["target_m"] - h) * w * strength
+    elif tool == "coast":
+        new = h + (0.0 - h) * w * strength
+    elif tool == "land":
+        target = params["target_m"]
+        new = np.where(h < target, h + (target - h) * w * strength, h)
+    elif tool == "sea":
+        target = params["target_m"]
+        new = np.where(h > target, h + (target - h) * w * strength, h)
+    elif tool == "terrace":
+        new = h + (terrace(h, params["step_m"]) - h) * w * strength
+    else:  # noise, mountains
+        xyz = grid.xyz[first:last + 1][selected]
+        noise = PortableNoise(params["seed"])
+        freq = noise_frequency(params["radius_km"], params["scale_km"] or None,
+                               grid.radius_km)
+        offset = (params["seed"] % 997) * 0.013
+        if tool == "noise":
+            texture = noise.fbm(xyz[:, 0], xyz[:, 1], xyz[:, 2], octaves=4,
+                                freq=freq, offset=offset)
+            new = h + texture * abs(delta) * w * strength
+        else:
+            texture = noise.ridged(xyz[:, 0], xyz[:, 1], xyz[:, 2], octaves=5,
+                                   freq=freq, offset=offset)
+            new = h + (0.25 + 0.75 * texture) * abs(delta) * w * strength
+
+    if params["keep_coast"]:
+        new = np.where(h >= 0.0, np.maximum(new, KEEP_COAST_MARGIN_M),
+                       np.minimum(new, -KEEP_COAST_MARGIN_M))
+    band[selected] = new
+    out[first:last + 1] = band
+
+
+def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> str:
+    """A plain-language line for lists and reviews."""
+    params = validate_stroke(operation)
+    nodes = params["nodes"]
+    length = 0.0
+    for index in range(1, len(nodes)):
+        a = _unit(nodes[index - 1][0], nodes[index - 1][1])
+        b = _unit(nodes[index][0], nodes[index][1])
+        length += math.acos(min(1.0, max(-1.0, float(np.dot(a, b))))) \
+            * planet_radius_km
+    shape = (f"{round(length):,} km stroke" if length >= 1
+             else "single dab")
+    return f"{params['tool']} · {shape} · {round(params['radius_km']):,} km brush"

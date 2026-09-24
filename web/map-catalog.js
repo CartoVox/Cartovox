@@ -63,6 +63,9 @@
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
+        // A legend that opens under the Maps list moves the list's floor;
+        // keep the map just chosen in view above it.
+        win.addEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         elements.layerBar?.addEventListener?.(
           'scroll', updateLayerScrollControls, { passive: true });
         elements.layerBar?.addEventListener?.('keydown', handleLayerKey);
@@ -83,6 +86,7 @@
         creationVersion += 1;
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
+        win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         elements.mapCategoryBar?.removeEventListener?.(
           'click', handleCategoryClick);
@@ -1011,12 +1015,63 @@
           : 'Open a world to choose its map colors.';
       }
 
+      /* A new projection or map look is only done when the redrawn picture
+         has arrived: the first warp of a projection is the slow part, and it
+         happens after the setting is saved. The lock used to lift the moment
+         the catalogue reloaded, with nothing on screen, so an author clicked
+         view after view until one happened to land. */
+      function setPresentationBusy(busy, updates = {}) {
+        const panel = elements.mapLoadingState || node('map-loading-state');
+        if (panel) {
+          if (busy) {
+            const title = panel.querySelector?.('strong');
+            const detail = panel.querySelector?.('small');
+            if (title) title.textContent = updates.projection
+              ? 'Redrawing the map in the new projection'
+              : 'Repainting the map in the new look';
+            if (detail) detail.textContent = 'The first view in a projection is drawn '
+              + 'from the saved world; later ones are quick.';
+          }
+          panel.classList?.toggle('hidden', !busy);
+        }
+        node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
+        for (const id of ['map-projection-select', 'map-style-select']) {
+          node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
+        }
+      }
+
+      function waitForMapImage(previousSrc, timeoutMs = 120000) {
+        const image = elements.activeMapImg || node('active-map-img');
+        // Only a real <img> reports `complete`; anything else has no load to
+        // wait for.
+        if (!image || !('complete' in image) || !image.src
+            || image.src === previousSrc
+            || (image.complete && image.naturalWidth)) return Promise.resolve();
+        return new Promise(resolve => {
+          let finished = false;
+          let timer = null;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            image.removeEventListener?.('load', finish);
+            image.removeEventListener?.('error', finish);
+            if (timer) (context.clearTimeout || clearTimeout)(timer);
+            resolve();
+          };
+          image.addEventListener?.('load', finish);
+          image.addEventListener?.('error', finish);
+          timer = (context.setTimeout || setTimeout)(finish, timeoutMs);
+        });
+      }
+
       async function changePresentation(updates) {
         if (!state.activeWorldId || presentationSaving) return false;
         const worldId = state.activeWorldId;
         const layer = state.activeLayer;
         presentationSaving = true;
         syncProjectionControl();
+        setPresentationBusy(true, updates);
+        const previousSrc = (elements.activeMapImg || node('active-map-img'))?.src || '';
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/presentation`,
@@ -1027,6 +1082,7 @@
           const loaded = await loadMapCatalog();
           if (!loaded) throw new Error('Appearance saved, but maps could not be refreshed. Reopen the world to retry.');
           if (layer && state.activeWorldId === worldId) selectMapView(layer);
+          await waitForMapImage(previousSrc);
           // Existing Library images must also refetch when returning to it.
           for (const img of doc.querySelectorAll?.('#archive-grid img') || []) {
             const url = new context.URL(img.src, context.origin);
@@ -1048,6 +1104,7 @@
           return false;
         } finally {
           presentationSaving = false;
+          setPresentationBusy(false);
           const select = elements.mapProjectionSelect;
           if (select) select.disabled = !state.mapPresentation || !state.activeWorldId;
           const styleSelect = node('map-style-select');

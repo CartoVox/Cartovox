@@ -184,6 +184,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "codex": "lore",
     "lore_map": "lore",
     "preview": "preview",
+    # The Sculptor's quick look: a coarse climate, river and biome solve over
+    # pending edits, like the seed preview a throwaway run.
+    "quick_look": "preview",
     "health": "health",
     "climate_lab": "climate_lab",
     "climate_explain": "climate_lab",
@@ -564,6 +567,89 @@ GATES: Dict[str, Tuple[str, ...]] = {
     # graticule layer and reads the step without consulting it. A gate that is
     # true of one renderer and false of another is worse than no gate.
 }
+
+
+#: Settings that pull on the same outcome, each pair with the reason in the
+#: author's terms. A tester asked for "showing what settings affect each
+#: other would help with chasing down issues": these are the couplings that
+#: explain a surprise, not every pair that happens to share a stage. Each
+#: entry is ``(settings, reason)``; every setting in it lists the others.
+INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
+    (("orbital_distance_au", "star_mass_solar", "year_length_days"),
+     "Kepler's law ties them: a wider orbit or a lighter star makes a "
+     "longer year. The year is its own setting, so change it with the orbit "
+     "(Create offers to), or the calendar and the climate disagree."),
+    (("orbital_distance_au", "star_luminosity_solar", "atmospheric_greenhouse_c"),
+     "Together they set how much warmth the surface keeps: a brighter star "
+     "or a closer orbit can be offset by a thinner greenhouse, and the other "
+     "way round."),
+    (("axial_tilt_deg", "orbital_eccentricity", "year_length_days"),
+     "Tilt makes the seasons; eccentricity makes one hemisphere's summers "
+     "harsher; the year sets how long each season lasts."),
+    (("target_land_fraction", "continental_crust_fraction", "sea_level_m"),
+     "All three decide how much of the world is dry. Asking for more land "
+     "than the crust can hold raises the crust share, and says so in the log."),
+    (("global_mean_precip_mm", "subsidence_suppression", "land_recycle",
+      "eddy_mixing", "continentality_gain"),
+     "The desert levers: less rain overall, stronger sinking air in the "
+     "subtropics, less moisture recycled over land and a drier interior all "
+     "widen deserts. Raising rain alone barely greens a continent whose "
+     "air still sinks."),
+    (("n_cradles", "n_secondary", "n_towns", "n_minor_realms"),
+     "How many places people found. Every hearth becomes a capital and a "
+     "realm, so zero towns and zero minor realms still leaves one realm per "
+     "hearth."),
+    (("realm_reach_km", "wilderness_share", "n_minor_realms"),
+     "They fight: a short reach cannot rule the share of land the "
+     "wilderness setting leaves to be ruled, so more minor seats are founded "
+     "to fill it unless their number is capped."),
+    (("build_roads", "build_realms", "build_sea_lanes", "n_cradles",
+      "civilisation"),
+     "The civilisation stages. Roads, realms and sea lanes are the slow "
+     "part of a build; turning them off speeds a world up a great deal, and "
+     "a world with no peoples skips every one of them."),
+    (("civilisation", "n_cradles", "n_secondary", "n_towns"),
+     "Only the places you placed ignores the three counts and keeps exactly "
+     "what you drew or pinned; no peoples ignores them and places nothing."),
+    (("radius_km", "gravity", "day_length_hours"),
+     "The planet's size and spin shape its winds: a faster spin or a bigger "
+     "world breaks the circulation into more, narrower bands."),
+    (("erosion_passes", "erosion_strength", "fluvial_erosion_scale",
+      "landscape_erosional_age_myr"),
+     "How worn the land is: more passes, a stronger scale or an older "
+     "landscape all round off peaks and cut deeper valleys."),
+    (("river_threshold_km2", "major_river_threshold_km2",
+      "river_min_mean_discharge_m3s"),
+     "Which streams count as rivers: a smaller catchment threshold or a "
+     "lower flow floor draws many more of them."),
+    (("moon_mass_lunar", "moon_distance_km", "tidal_amplification"),
+     "The tides: a heavier or nearer moon raises them, and the "
+     "amplification sets how coasts and shelves magnify them."),
+)
+
+
+def related_for(field: str) -> List[Dict[str, Any]]:
+    """Settings this one interacts with, and why (gates included)."""
+    related: List[Dict[str, Any]] = []
+    seen = set()
+
+    def add(name: str, reason: str, kind: str) -> None:
+        if name == field or name in seen:
+            return
+        seen.add(name)
+        related.append({"field": name, "reason": reason, "kind": kind})
+
+    for gate, dependents in GATES.items():
+        if field == gate:
+            for name in dependents:
+                add(name, "Only takes effect while this is on.", "gate")
+        elif field in dependents:
+            add(gate, "Switches this setting off for the whole run.", "gate")
+    for names, reason in INTERACTIONS:
+        if field in names:
+            for name in names:
+                add(name, reason, "interaction")
+    return related
 
 
 #: ``(gate, field, module)`` a reader that cannot see its own gate and is still
@@ -1102,6 +1188,10 @@ DEFINITIONS: Dict[str, str] = {
                   "settlement suitability.",
     "w_season": "How much weight a tolerable seasonal swing carries in "
                 "settlement suitability.",
+    "civilisation": "How much of a people the world invents: a settled "
+                    "world, only the places you drew or pinned, or none at "
+                    "all -- a physical world with no settlements, realms, "
+                    "roads, sea lanes or city plans, and a much faster build.",
     "build_roads": "Whether roads are routed between settlements at all.",
     "pass_min_elev_m": "How high a road's summit must be before that summit "
                        "counts as a pass worth holding with a keep.",
@@ -1164,6 +1254,7 @@ def help_for(field: str, note: str = "",
         "cost": cost_for(field),
         "warnings": warnings_for(field, values),
         "range": list(LIMITS[field]) if field in LIMITS else None,
+        "related": related_for(field),
     }
 
 
@@ -1374,6 +1465,7 @@ LABEL_OVERRIDES = {
     "name_allowed_families": "Allowed language families",
     "name_forbidden_families": "Forbidden language families",
     "n_secondary": "Number of secondary hearths",
+    "civilisation": "Peoples",
     "realm_reach_km": "How far a capital rules",
     "terrain_sea_level_auto": "Read the water line from the map",
     "global_mean_precip_mm": "Global mean precipitation",
@@ -1438,6 +1530,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "name_forbidden_families": 12,
     "coast_raggedness": 17,
     "coast_margin_typing": 17,
+    "civilisation": 18,
 }
 
 RETIRED_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {

@@ -279,8 +279,12 @@ def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                     "CartoVox invents no settlements at all. If you drew "
                     "nothing, the world gets one founding hearth and no more "
                     "-- realms, roads and lore still follow from it.",
-                    n_secondary=0, n_towns=0,
-                    settled_landmass_min_km2=50000000.0),
+                    civilisation="authored"),
+            _option("none", "No peoples at all",
+                    "A physical world: no settlements, realms, roads, sea "
+                    "lanes or city plans, and a much faster build. Anything "
+                    "you drew as a city is left out.",
+                    civilisation="none"),
         ])
 
 

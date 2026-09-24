@@ -24,9 +24,11 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_parameterized_world_registry_is_unique_and_governed():
     patterns = [route.pattern for route in WORLD_READ_ROUTES]
-    # 65 before a chapter's journey and calendar figures gained their GET.
-    assert len(patterns) == len(set(patterns)) == 66
+    # 65 before a chapter's journey and calendar figures gained their GET;
+    # 67 once the live Sculptor loads the saved elevation as one packed body.
+    assert len(patterns) == len(set(patterns)) == 67
     assert "/api/worlds/{world_id}/manuscript/chapter-figure" in patterns
+    assert "/api/worlds/{world_id}/sculpt-field" in patterns
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

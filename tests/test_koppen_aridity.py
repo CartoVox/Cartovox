@@ -213,8 +213,11 @@ class SavedWorldIsolationTests(unittest.TestCase):
         from pathlib import Path
 
         repo = Path(__file__).resolve().parents[1]
+        # The sculpt quick look classifies a coarse, throwaway copy of the
+        # world with pending edits applied; it never serves or replaces the
+        # saved biome map, which is what this guards.
         allowed = {"generate.py", "devplate.py", "world/override.py",
-                   "world/biomes.py"}
+                   "world/biomes.py", "world/quick_look.py"}
         callers = set()
         for path in list(repo.glob("*.py")) + list((repo / "world").glob("*.py")):
             relative = path.relative_to(repo).as_posix()

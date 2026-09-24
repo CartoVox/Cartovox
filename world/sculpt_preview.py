@@ -26,6 +26,7 @@ from .manifest import load_manifest, read_json
 from .override import apply_elevation_nudges
 from .preview import render_fast_relief
 from .range_brush import validate_range_path
+from .sculpt_stroke import validate_stroke
 from .sphere import Grid
 
 
@@ -63,6 +64,7 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
     numeric_fields = {
         "lat", "lon", "radius_km", "delta_m", "aspect", "bearing_deg",
         "strength", "target_m", "detail_seed", "irregularity", "roughness",
+        "hardness", "step_m", "scale_km",
     }
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
@@ -80,6 +82,11 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
         if operation.get("mode") == "range":
             try:
                 validate_range_path(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
+        elif operation.get("mode") == "stroke":
+            try:
+                validate_stroke(operation)
             except ValueError as exc:
                 raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         operations.append(operation)
@@ -276,3 +283,47 @@ def preview_world(
             "Terrain-only preview; dependent world systems update after "
             "re-simulation."),
     }
+
+
+#: Magic for the packed field the live Sculptor loads once per revision.
+FIELD_MAGIC = b"CVSF"
+FIELD_CONTENT_TYPE = "application/x-cartovox-sculpt-field"
+
+
+def field_payload(world_dir: str) -> bytes:
+    """The saved elevation, packed for the browser's live sculpt engine.
+
+    ``CVSF`` + little-endian uint32 header length + UTF-8 JSON header +
+    float32 elevations in row-major order. The header names the grid, the
+    planet radius, the active revision and the saved protections the pending
+    batch must respect -- exactly what :func:`calculate_delta` starts from, so
+    the browser's live field and this module's preview begin at one place.
+    """
+    import struct
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError(
+            "This world has no saved numerical terrain to sculpt")
+    manifest = load_manifest(world_dir) or {}
+    with np.load(data_path, allow_pickle=False) as saved:
+        if "elevation" not in saved.files:
+            raise KeyError("The saved numerical archive has no elevation field")
+        elevation = np.asarray(saved["elevation"], dtype=np.float32)
+    if elevation.ndim != 2 or not elevation.size:
+        raise ValueError("The saved elevation field is not a world grid")
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    protections = [item for item in overrides.get("elevation_nudges", [])
+                   if isinstance(item, dict) and item.get("mode") == "protect"
+                   and item.get("enabled", True)]
+    header = json.dumps({
+        "schema_version": 1,
+        "width": int(elevation.shape[1]),
+        "height": int(elevation.shape[0]),
+        "radius_km": _world_radius_km(world_dir, manifest),
+        "active_revision": str(manifest.get("active_revision") or "legacy"),
+        "protections": protections,
+        "dtype": "float32",
+    }, separators=(",", ":")).encode("utf-8")
+    body = np.ascontiguousarray(elevation, dtype="<f4").tobytes()
+    return FIELD_MAGIC + struct.pack("<I", len(header)) + header + body

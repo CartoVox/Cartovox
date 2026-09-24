@@ -113,6 +113,11 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         # A drawn crest reaches along its whole run, not around one centre.
         return (range_mask(grid, operation), "drawn range corridor", False)
 
+    if str(operation.get("mode") or "") == "stroke":
+        # A painted stroke touches exactly the capsule its path swept.
+        from .sculpt_stroke import stroke_mask
+        return (stroke_mask(grid, operation), "painted stroke", True)
+
     if operation.get("lat") is not None and operation.get("lon") is not None:
         radius = operation.get("avoid_radius_km")
         if radius is None:
