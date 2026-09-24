@@ -145,6 +145,10 @@ class Settlements:
         # their land as author canon; lower strengths bias the realm flood.
         # See `build_realms`.
         self.drawn_realms = list(drawn_realms or [])
+        # Where the minor realms' seats stood before a re-simulation, so a
+        # realm that is still the same place keeps its number (and with it the
+        # name and canon keyed to it). Set by the re-simulation only.
+        self.previous_seats = None
 
     @staticmethod
     def _place_roles(civilization):
@@ -786,6 +790,10 @@ class Settlements:
             row, col = min(int(seat["row"]), H - 1), min(int(seat["col"]), W - 1)
             if index not in folded and self.land[row, col]:
                 realm[row, col] = np.int16(index)
+        if self.previous_seats is not None:
+            realm, seeds, absorbed = self._keep_seat_numbers(realm, seeds, absorbed, len(cradles))
+            self.realm_seats = [c for c, _ in seeds]
+            self.absorbed_seats = absorbed
         self.realm = realm.astype(np.int16)
 
         actual_ruled = float(
@@ -805,6 +813,21 @@ class Settlements:
                 fixed_realm_count if fixed_claims
                 else int(np.unique(claims[claims >= 0]).size))
         return self.realm
+
+    def _keep_seat_numbers(self, realm, seeds, absorbed, cradles):
+        """Renumber the minor realms so each still-same seat has its old number."""
+        from .name_continuity import seat_order
+        order = seat_order([seat for seat, _ in seeds], cradles,
+                           self.previous_seats, self.g, float(self.g.radius_km))
+        if order is None:
+            return realm, seeds, absorbed
+        renumber = np.empty(len(order), dtype=np.int16)
+        renumber[order] = np.arange(len(order), dtype=np.int16)
+        realm = np.where(realm >= 0, renumber[np.clip(realm, 0, None)], realm).astype(np.int16)
+        absorbed = [dict(row, seat=int(renumber[row["seat"]]),
+                         into=int(renumber[row["into"]]) if int(row["into"]) >= 0 else row["into"])
+                    for row in absorbed]
+        return realm, [seeds[index] for index in order], absorbed
 
     # ------------------------------------------------------------------
 

@@ -13,7 +13,9 @@ because they lowered a coast on the other side of the world.
 So an ordinary re-simulation carries the previous *generated* names forward
 for everything that is still the same place:
 
-* a settlement is the same place when it stands on the same cell;
+* a settlement is the same place when it stands on the same cell, or, failing
+  that, on the nearest cell within two that no other settlement claimed --
+  most settlements a sculpt disturbs move by one cell;
 * a realm, culture, people or demonym belongs to its capital (``C<i>``) and
   carries while that capital stands where it stood; a minor realm carries
   while its seat does;
@@ -21,6 +23,17 @@ for everything that is still the same place:
   the same when it lies within its kind's reach of where it lay, matched one
   to one, nearest first;
 * the world keeps its own name.
+
+Settlement ids are positions in the placement lists (``s3`` is the third
+secondary centre, ``t42`` the forty-second town), so the same edit also
+renumbered most towns -- 272 of 420 -- and everything the author keyed by id
+(a chosen name, a town's written history, a manuscript scene's place) landed
+on another town. :func:`keep_places` puts each secondary centre and town that
+is still the same place back in its old slot before anything reads the
+lists, and the realm builder does the same for minor realms
+(:func:`seat_order`). Capitals keep their order: a capital's number chooses
+its language. What the author wrote about a place that really moved stays
+on its id, and :func:`displaced` names it in the rebuild's log.
 
 What moved or is new keeps its freshly drawn name, redrawn if it collides
 with a carried one. Locked and renamed names are the author's and are applied
@@ -37,10 +50,11 @@ import copy
 import json
 import math
 import os
+import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 SITES_FILE = "name_sites.json"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 #: How far a feature may move and still be the one it was, by kind.
 REACH_KM = {"continents": 800.0, "ranges": 400.0, "rivers": 350.0, "lakes": 300.0,
             "waters": 500.0, "oceans": 800.0, "deserts": 500.0, "powers": 300.0}
@@ -48,6 +62,8 @@ REACH_KM = {"continents": 800.0, "ranges": 400.0, "rivers": 350.0, "lakes": 300.
 HEARTH_BUCKETS = ("realms", "cultures", "peoples", "demonyms")
 SETTLEMENT_LISTS = (("C", "cradles"), ("s", "secondary"), ("t", "towns"))
 EARTH_KM = 6371.0
+#: How far, in cells, a settlement may move and still be the one it was.
+SETTLEMENT_REACH_CELLS = 2.0
 
 
 def _pair(lat: Any, lon: Any) -> Optional[List[float]]:
@@ -73,17 +89,15 @@ def current_sites(grid: Any, stats: Mapping[str, Any], civ: Any,
                   settle: Any = None) -> Dict[str, Dict[str, List[float]]]:
     """Where naming put each named thing on this run, by bucket and id.
 
-    A place the author named is left out: its name is theirs, not the
-    generator's, so there is nothing to carry.
+    A settlement the author named is listed under ``authored``: it keeps its
+    place in the numbering, but its name is theirs, not the generator's, so
+    there is nothing to carry.
     """
-    sites: Dict[str, Dict[str, List[float]]] = {"cities": {}, "realm_seats": {}}
-    for prefix, attribute in SETTLEMENT_LISTS:
-        for index, site in enumerate(getattr(civ, attribute, None) or [], 1):
-            if isinstance(site, Mapping) and not site.get("author_name"):
-                point = (_pair(site.get("lat"), site.get("lon"))
-                         or _cell(grid, site.get("row"), site.get("col")))
-                if point:
-                    sites["cities"][f"{prefix}{index}"] = point
+    sites: Dict[str, Any] = {"cities": _settlement_points(grid, civ), "realm_seats": {},
+                             "authored": {"cities": sorted(
+                                 f"{prefix}{index}" for prefix, attribute in SETTLEMENT_LISTS
+                                 for index, site in enumerate(getattr(civ, attribute, None) or [], 1)
+                                 if isinstance(site, Mapping) and site.get("author_name"))}}
     cradles = len(getattr(civ, "cradles", None) or [])
     seats = list(getattr(settle, "realm_seats", None) or []) if settle is not None else []
     for owner, seat in enumerate(seats[cradles:], cradles + 1):
@@ -122,6 +136,157 @@ def current_sites(grid: Any, stats: Mapping[str, Any], civ: Any,
         if isinstance(named_ids, Mapping):
             sites[bucket] = {key: point for key, point in sites[bucket].items() if key in named_ids}
     return sites
+
+
+def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:
+    points = {}
+    for prefix, attribute in SETTLEMENT_LISTS:
+        for index, site in enumerate(getattr(civ, attribute, None) or [], 1):
+            if isinstance(site, Mapping):
+                point = (_pair(site.get("lat"), site.get("lon"))
+                         or _cell(grid, site.get("row"), site.get("col")))
+                if point:
+                    points[f"{prefix}{index}"] = point
+    return points
+
+
+def settlement_reach_km(grid: Any, radius_km: float) -> float:
+    return SETTLEMENT_REACH_CELLS * math.pi * float(radius_km) / grid.h
+
+
+def pair_settlements(before: Mapping[str, List[float]], after: Mapping[str, List[float]],
+                     reach_km: float, radius_km: float = EARTH_KM) -> Dict[str, str]:
+    """New settlement id -> previous id: the same cell first, then nearest within reach."""
+    at_site = {tuple(point): old_id for old_id, point in before.items()}
+    pairs = {new_id: at_site[tuple(point)] for new_id, point in after.items() if tuple(point) in at_site}
+    taken = set(pairs.values())
+    if reach_km > 0:
+        pairs.update(_match({key: point for key, point in before.items() if key not in taken},
+                            {key: point for key, point in after.items() if key not in pairs},
+                            reach_km, radius_km))
+    return pairs
+
+
+def keep_places(before: Optional[Mapping[str, Any]], civ: Any, grid: Any,
+                radius_km: float = EARTH_KM) -> Dict[str, Any]:
+    """Give each secondary centre and town that is still the same place its old number.
+
+    Reorders ``civ.secondary`` and ``civ.towns`` in place, before anything has
+    read them. Returns the settlement pairing under the new numbers (for
+    :func:`carry`) and how many kept their number.
+    """
+    old = ((before or {}).get("sites") or {}).get("cities") or {}
+    pairs = pair_settlements(old, _settlement_points(grid, civ),
+                             settlement_reach_km(grid, radius_km), radius_km)
+    renumbered: Dict[str, str] = {}
+    for prefix, attribute in SETTLEMENT_LISTS:
+        rows = list(getattr(civ, attribute, None) or [])
+        if prefix == "C" or not rows:
+            renumbered.update({f"{prefix}{index}": f"{prefix}{index}" for index in range(1, len(rows) + 1)})
+            continue
+        wanted = {}
+        for index in range(1, len(rows) + 1):
+            old_id = pairs.get(f"{prefix}{index}") or ""
+            if old_id[:1] == prefix and old_id[1:].isdigit():
+                wanted[index] = int(old_id[1:])
+        slots = _slots(len(rows), wanted)
+        setattr(civ, attribute, [rows[index - 1] for index in slots])
+        renumbered.update({f"{prefix}{index}": f"{prefix}{slot}" for slot, index in enumerate(slots, 1)})
+    moved = {renumbered.get(new_id, new_id): old_id for new_id, old_id in pairs.items()}
+    return {"pairs": moved, "kept": sum(1 for new_id, old_id in moved.items() if new_id == old_id),
+            "of": len(renumbered), "before": len(old)}
+
+
+#: What an id looks like in each bucket an author can key things by.
+ID_PATTERNS = {"cities": r"[Cst][1-9][0-9]*", "realms": r"C[1-9][0-9]*", "cultures": r"C[1-9][0-9]*",
+               "continents": r"L[1-9][0-9]*", "ranges": r"M[1-9][0-9]*", "rivers": r"R[1-9][0-9]*",
+               "lakes": r"K[1-9][0-9]*", "waters": r"W[1-9][0-9]*", "oceans": r"O[1-9][0-9]*",
+               "deserts": r"D[1-9][0-9]*", "powers": r"P[1-9][0-9]*"}
+#: lore_overrides sections keyed by an entity's id or name, and their bucket.
+OVERRIDE_SECTIONS = (("settlements", "cities"), ("realms", "realms"), ("cultures", "cultures"),
+                     ("places_of_power", "powers"))
+
+
+def authored_ids(world_dir: str) -> Dict[str, set]:
+    """Every id the author keyed a name choice, rename or canon entry by, by bucket."""
+    out: Dict[str, set] = {}
+
+    def add(bucket: str, key: Any) -> None:
+        key = str(key).removeprefix(f"{bucket}:")
+        if bucket in ID_PATTERNS and re.fullmatch(ID_PATTERNS[bucket], key):
+            out.setdefault(bucket, set()).add(key)
+
+    choices = _read(os.path.join(world_dir, "name_choices.json"))
+    for key in ((choices.get("entities") or {}) if isinstance(choices, dict) else ()):
+        bucket, _, ident = str(key).partition(":")
+        add(bucket, ident)
+    overrides = _read(os.path.join(world_dir, "lore_overrides.json"))
+    if isinstance(overrides, dict):
+        for bucket, keys in (overrides.get("renames") or {}).items():
+            for key in (keys if isinstance(keys, dict) else ()):
+                add(bucket, key)
+        for section, bucket in OVERRIDE_SECTIONS:
+            for key in (overrides.get(section) or {}):
+                add(bucket, key)
+    return out
+
+
+def displaced(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
+              before: Optional[Mapping[str, Any]] = None) -> List[str]:
+    """What the author keyed by id whose id now belongs to another place.
+
+    ``pairs`` is new id -> previous id by bucket. A chosen name, rename or
+    written canon stays on its id; where that id is now a different place (or
+    none), the rebuild names it by the name it had, so the author can move it.
+    """
+    old_names = (before or {}).get("names") or {}
+    out = []
+    for bucket, ids in sorted(authored_ids(world_dir).items()):
+        same = {new for new, old in (pairs.get(bucket) or {}).items() if new == old}
+        for ident in sorted(ids - same):
+            name = (old_names.get(bucket) or {}).get(ident)
+            out.append(f"{bucket}:{ident}" + (f" ({name})" if isinstance(name, str) and name else ""))
+    return out
+
+
+def _slots(count: int, wanted: Mapping[int, int]) -> List[int]:
+    """Which current position (1-based) goes in each slot.
+
+    Each position asks for the slot it held; a slot outside the list, or
+    already given, is not granted. Everything else fills the free slots in its
+    placement order, so a list that lost one entry moves one entry, not every
+    entry after the gap.
+    """
+    slots: List[Optional[int]] = [None] * count
+    placed = set()
+    for index, slot in wanted.items():
+        if 1 <= slot <= count and slots[slot - 1] is None:
+            slots[slot - 1] = index
+            placed.add(index)
+    rest = iter(index for index in range(1, count + 1) if index not in placed)
+    return [slot if slot is not None else next(rest) for slot in slots]
+
+
+def seat_order(seats: List[Mapping[str, Any]], cradles: int, previous: Optional[Mapping[str, Any]],
+               grid: Any, radius_km: float = EARTH_KM) -> Optional[List[int]]:
+    """The order that gives each minor realm whose seat is still the same place its old number.
+
+    ``seats`` is the realm builder's seat list (capitals first, which keep
+    their order); ``previous`` the saved ``realm_seats`` sites. Returns the
+    current index (0-based) for each final position, or None to keep the
+    order as it is.
+    """
+    old = {key: point for key, point in (previous or {}).items()
+           if str(key)[:1] == "C" and str(key)[1:].isdigit() and int(str(key)[1:]) > cradles}
+    if not old or len(seats) <= cradles:
+        return None
+    now = {f"C{index}": point for index, seat in enumerate(seats[cradles:], cradles + 1)
+           for point in [_cell(grid, seat.get("row"), seat.get("col"))] if point}
+    pairs = pair_settlements(old, now, settlement_reach_km(grid, radius_km), radius_km)
+    minors = len(seats) - cradles
+    wanted = {int(new[1:]) - cradles: int(old_id[1:]) - cradles for new, old_id in pairs.items()}
+    order = list(range(cradles)) + [cradles + slot - 1 for slot in _slots(minors, wanted)]
+    return None if order == list(range(len(seats))) else order
 
 
 def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int) -> str:
@@ -212,14 +377,19 @@ def _match(before: Mapping[str, List[float]], after: Mapping[str, List[float]],
 
 
 def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, Any],
-          *, radius_km: float = EARTH_KM,
+          *, radius_km: float = EARTH_KM, settlement_reach: float = 0.0,
+          settlement_pairs: Optional[Mapping[str, str]] = None,
           redraw: Optional[Callable[[str, str], Optional[Tuple[str, Mapping[str, Any]]]]] = None,
           reserve: Optional[Callable[[Iterable[str]], None]] = None) -> Dict[str, Any]:
     """Carry the previous generated names onto ``named`` in place; say what moved.
 
-    ``reserve`` is told the carried names before anything is redrawn, so a
-    redraw cannot land on one of them; ``redraw(bucket, id)`` returns a fresh
-    ``(name, etymology)`` or None.
+    ``settlement_pairs`` (new id -> previous id) is :func:`keep_places`'s
+    pairing; without it settlements are paired here, within
+    ``settlement_reach`` km (0: the same cell only). Minor realms pair by
+    their seats the same way. ``reserve`` is
+    told the carried names before anything is redrawn, so a redraw cannot land
+    on one of them; ``redraw(bucket, id)`` returns a fresh ``(name,
+    etymology)`` or None.
     """
     old_names = before.get("names") or {}
     old_sites = before.get("sites") or {}
@@ -244,26 +414,25 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
         if isinstance(old_etymology.get("world"), (Mapping, dict)):
             etymology["world"] = copy.deepcopy(old_etymology["world"])
 
-    # Settlements: the same cell is the same place, whatever its id now is.
-    old_cities = old_sites.get("cities") or {}
-    at_site = {tuple(point): old_id for old_id, point in old_cities.items()}
-    new_cities = sites.get("cities") or {}
-    for new_id, point in new_cities.items():
-        old_id = at_site.get(tuple(point))
-        if old_id is None:
-            continue
-        take("cities", new_id, old_id)
+    # Settlements: the same place, whatever its id now is. A place the author
+    # named, now or then, keeps the name they gave it.
+    if settlement_pairs is None:
+        settlement_pairs = pair_settlements(old_sites.get("cities") or {}, sites.get("cities") or {},
+                                            settlement_reach, radius_km)
+    authored = set((sites.get("authored") or {}).get("cities") or ())
+    authored_before = set((old_sites.get("authored") or {}).get("cities") or ())
+    for new_id, old_id in settlement_pairs.items():
+        if new_id not in authored and old_id not in authored_before:
+            take("cities", new_id, old_id)
         # What belongs to a capital carries while the capital stands where it
         # stood, even if the capitals were numbered in another order.
         if new_id.startswith("C") and old_id.startswith("C"):
             for bucket in HEARTH_BUCKETS:
                 take(bucket, new_id, old_id)
     # A minor realm is its seat's.
-    at_seat = {tuple(point): old_id for old_id, point in (old_sites.get("realm_seats") or {}).items()}
-    for new_id, point in (sites.get("realm_seats") or {}).items():
-        old_id = at_seat.get(tuple(point))
-        if old_id is not None:
-            take("realms", new_id, old_id)
+    for new_id, old_id in pair_settlements(old_sites.get("realm_seats") or {}, sites.get("realm_seats") or {},
+                                           settlement_reach, radius_km).items():
+        take("realms", new_id, old_id)
     # Features: the nearest previous one of the same kind within reach.
     for bucket, reach in REACH_KM.items():
         for new_id, old_id in _match(old_sites.get(bucket) or {}, sites.get(bucket) or {},
@@ -298,7 +467,8 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     _in_step(named)
     counts = {bucket: len(rows) for bucket, rows in carried.items()}
     totals = {bucket: len(named[bucket]) for bucket in counts if isinstance(named.get(bucket), dict)}
-    return {"carried": counts, "of": totals, "redrawn": redrawn, "repeated": repeated}
+    return {"carried": counts, "of": totals, "redrawn": redrawn, "repeated": repeated,
+            "pairs": {**carried, "cities": dict(settlement_pairs)}}
 
 
 def _in_step(named: Dict[str, Any]) -> None:

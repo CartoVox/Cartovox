@@ -123,7 +123,60 @@ def test_a_fresh_name_that_repeats_a_carried_one_is_redrawn():
 def test_a_place_the_author_named_is_theirs():
     forge, named, sites = _world(4, author_name="Harbour of Tides")
     assert named["cities"]["C2"] == "Harbour of Tides"
-    assert "C2" not in sites["cities"]
+    assert "C2" in sites["cities"] and sites["authored"]["cities"] == ["C2"]
+    before = {"names": {"cities": {"C2": "Old generated"}}, "sites": {"cities": {"C2": sites["cities"]["C2"]}}}
+    report = nc.carry(before, named, sites)
+    assert named["cities"]["C2"] == "Harbour of Tides" and "cities" not in report["carried"]
+
+
+def test_a_settlement_that_moved_one_cell_is_still_itself():
+    before = {"names": {"cities": {"t1": "Kurahara", "t2": "Oldmoor"}},
+              "sites": {"cities": {"t1": [10.25, 20.25], "t2": [40.25, 40.25]}}}
+    named = {"cities": {"t1": "Fresh", "t2": "Other"}}
+    # t1 moved one cell (~55 km); what stands at t2 now is 2,000 km away.
+    sites = {"cities": {"t1": [10.75, 20.25], "t2": [60.25, 60.25]}}
+    nc.carry(before, named, sites, settlement_reach=111.0)
+    assert named["cities"] == {"t1": "Kurahara", "t2": "Other"}
+    named = {"cities": {"t1": "Fresh", "t2": "Other"}}
+    nc.carry(before, named, sites)                       # the same cell only
+    assert named["cities"] == {"t1": "Fresh", "t2": "Other"}
+
+
+def _civ(towns, secondary=()):
+    row = lambda lat, lon: {"lat": lat, "lon": lon}
+    return SimpleNamespace(cradles=[row(0.25, 0.25)], secondary=[row(*point) for point in secondary],
+                           towns=[row(*point) for point in towns])
+
+
+def test_towns_keep_their_numbers_when_the_placement_order_changes():
+    grid = Grid(360, 180, 6371.0)
+    before = {"sites": {"cities": {"C1": [0.25, 0.25], "t1": [10.25, 10.25], "t2": [20.25, 20.25],
+                                   "t3": [30.25, 30.25], "t4": [40.25, 40.25]}}}
+    # The same four towns placed in another order; t4 shifted one cell; one new.
+    civ = _civ([(30.25, 30.25), (40.75, 40.25), (10.25, 10.25), (20.25, 20.25), (50.25, 50.25)])
+    report = nc.keep_places(before, civ, grid, 6371.0)
+    assert [(town["lat"], town["lon"]) for town in civ.towns] == [
+        (10.25, 10.25), (20.25, 20.25), (30.25, 30.25), (40.75, 40.25), (50.25, 50.25)]
+    assert report["pairs"] == {"C1": "C1", "t1": "t1", "t2": "t2", "t3": "t3", "t4": "t4"}
+    assert (report["kept"], report["of"]) == (5, 6)
+
+
+def test_a_removed_town_moves_one_number_not_every_number_after_it():
+    grid = Grid(360, 180, 6371.0)
+    points = [(float(i) + 0.25, float(i) + 0.25) for i in range(1, 7)]
+    before = {"sites": {"cities": {f"t{i}": [lat, lon] for i, (lat, lon) in enumerate(points, 1)}}}
+    civ = _civ(points[:2] + points[3:])                  # the author removed t3
+    report = nc.keep_places(before, civ, grid, 6371.0)
+    ids = {f"t{i}": (town["lat"], town["lon"]) for i, town in enumerate(civ.towns, 1)}
+    assert ids == {"t1": points[0], "t2": points[1], "t3": points[5], "t4": points[3], "t5": points[4]}
+    assert report["kept"] == 4 and report["pairs"]["t3"] == "t6"
+
+
+def test_no_previous_world_keeps_the_placement_order():
+    grid = Grid(360, 180, 6371.0)
+    civ = _civ([(30.25, 30.25), (10.25, 10.25)])
+    order = list(civ.towns)
+    assert nc.keep_places(None, civ, grid)["kept"] == 0 and civ.towns == order
 
 
 def test_a_changed_story_seed_asks_for_new_names(tmp_path):
@@ -161,3 +214,44 @@ def test_only_an_ordinary_resimulation_asks_for_it():
         assert "name_continuity=True" in body, name
     drafts = (root / "world" / "rebuild_drafts.py").read_text(encoding="utf-8")
     assert "name_continuity" not in drafts
+
+
+def test_notes_on_a_place_that_moved_away_are_named(tmp_path):
+    (tmp_path / "name_choices.json").write_text(json.dumps({"entities": {
+        "cities:t1": {"selected": "Mine"}, "cities:t2": {"selected": "Also mine"}, "realms:C1": {"selected": "R"}}}))
+    (tmp_path / "lore_overrides.json").write_text(json.dumps({
+        "settlements": {"cities:t3": {"history": "Founded by…"}}, "renames": {"cities": {"Oldmoor": "Newmoor"}}}))
+    before = {"names": {"cities": {"t2": "Kurahara", "t3": "Ashford"}}}
+    pairs = {"cities": {"t1": "t1", "t2": "t5", "t3": "t9"}, "realms": {"C1": "C1"}}
+    assert nc.displaced(str(tmp_path), pairs, before) == ["cities:t2 (Kurahara)", "cities:t3 (Ashford)"]
+    assert nc.displaced(str(tmp_path), {"cities": {"t1": "t1", "t2": "t2", "t3": "t3"},
+                                        "realms": {"C1": "C1"}}) == []
+    # A lake the author renamed by id, now numbered differently.
+    (tmp_path / "lore_overrides.json").write_text(json.dumps({"renames": {"lakes": {"K3": "Mere"}}}))
+    assert nc.displaced(str(tmp_path), {"cities": {"t1": "t1", "t2": "t2"}, "realms": {"C1": "C1"},
+                                        "lakes": {"K3": "K5"}}) == ["lakes:K3"]
+
+
+def test_minor_realms_keep_their_numbers_and_the_map_follows():
+    import numpy as np
+    from world.settlement import Settlements
+    grid = Grid(360, 180, 6371.0)
+    cell = lambda lat, lon: {"row": int((90 - lat) * 2), "col": int((lon + 180) * 2)}
+    capital, first, second, third = cell(0.25, 0.25), cell(10.25, 10.25), cell(20.25, 20.25), cell(30.25, 30.25)
+    # Before: C2 at `first`, C3 at `second`, C4 at `third`. Now the seats came out reversed.
+    previous = {"C2": nc._cell(grid, first["row"], first["col"]),
+                "C3": nc._cell(grid, second["row"], second["col"]),
+                "C4": nc._cell(grid, third["row"], third["col"])}
+    assert nc.seat_order([capital, third, second, first], 1, previous, grid) == [0, 3, 2, 1]
+    assert nc.seat_order([capital, first, second, third], 1, previous, grid) is None
+    assert nc.seat_order([capital, first], 1, None, grid) is None
+
+    settle = Settlements.__new__(Settlements)
+    settle.g, settle.previous_seats = grid, previous
+    seeds = [(capital, True), (third, False), (second, False), (first, False)]
+    realm = np.array([[-1, 0, 1], [2, 3, -1]], dtype=np.int16)
+    absorbed = [{"seat": 3, "into": 1, "row": 0, "col": 0, "cradle": False}]
+    realm, seeds, absorbed = settle._keep_seat_numbers(realm, seeds, absorbed, 1)
+    assert [seat for seat, _ in seeds] == [capital, first, second, third]
+    assert realm.tolist() == [[-1, 0, 3], [2, 1, -1]]
+    assert (absorbed[0]["seat"], absorbed[0]["into"]) == (1, 3)

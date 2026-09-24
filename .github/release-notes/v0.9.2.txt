@@ -490,6 +490,16 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   If the rebuild is cancelled or fails before it writes the world, the
   previous erosion settings are put back; after that point the world is
   reported incomplete rather than finished.
+- **Cancelling a re-simulation leaves the world as it was.** Cancelling was
+  offered until the rebuild began writing the world, but a dozen small files
+  had already been written by then: the names and their registry, the
+  generated lore, the health report, the worldbook and the provenance files.
+  Cancelled at the last moment, a sculpt left the new names and a health
+  report for a world that was never saved beside the old one (11 files
+  changed and 2 added on a test world). A rebuild that stops before it
+  commits, cancelled or failed, now puts those files back. Files you or
+  another window write while it runs (your lore, names, brief, campaigns)
+  are never rolled back.
 - **Names stay put when you sculpt.** Naming runs as one pass that refuses a
   name too like one already given, so a single change early in the pass
   changed which names passed for everything after it. On a test world one
@@ -507,6 +517,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   names as before. Where each name stood is saved beside the names
   (`name_sites.json`); an older world uses its gazetteer's positions the
   first time.
+- **What you wrote about a town stays on that town.** A settlement's number
+  was its place in the order the simulation placed it, so the same cut
+  renumbered 272 of 420 towns, and a name you chose, a town's written
+  history or a manuscript scene set there moved to another town. Removing
+  one town renumbered every town after it. Re-simulating now gives every
+  town, regional centre and minor realm that is still the same place (the
+  same cell, or one or two cells away) its old number: on the same test 432
+  of 441 settlements and 52 of 54 realms kept theirs, and the names you had
+  chosen stayed on their places. Anything you wrote about a place that
+  really moved is listed by name at the end of the rebuild's log, so you can
+  move it yourself. An unchanged world re-simulates exactly as before.
 
 ## Writing
 

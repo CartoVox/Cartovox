@@ -432,14 +432,34 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
     from .progress import cancel_scope
-    with installed_tongues(specs_from_world_dir(output_dir or os.path.join(worlds_dir(), world_id))), \
-            cancel_scope(cancel_callback):
-        return _resimulate_with_overrides(
-            world_id, seed, preset, overrides_data, log_callback=log_callback,
-            progress_callback=progress_callback, cancel_callback=cancel_callback,
-            merge_existing=merge_existing, output_dir=output_dir,
-            register=register, commit_callback=commit_callback,
-            name_continuity=name_continuity)
+    from .precommit_hold import PreCommitHold
+    world_dir = output_dir or os.path.join(worlds_dir(), world_id)
+    os.makedirs(world_dir, exist_ok=True)
+    # Stopping before the commit point puts back what the run already wrote.
+    hold = PreCommitHold(world_dir)
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        committed = True
+        hold.close()
+        if commit_callback is not None:
+            commit_callback()
+
+    try:
+        with installed_tongues(specs_from_world_dir(world_dir)), cancel_scope(cancel_callback):
+            return _resimulate_with_overrides(
+                world_id, seed, preset, overrides_data, log_callback=log_callback,
+                progress_callback=progress_callback, cancel_callback=cancel_callback,
+                merge_existing=merge_existing, output_dir=output_dir,
+                register=register, commit_callback=_commit,
+                name_continuity=name_continuity, precommit_hold=hold)
+    except BaseException:
+        if not committed:
+            hold.restore()
+        raise
+    finally:
+        hold.close()
 
 
 def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
@@ -451,7 +471,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                output_dir: str | None = None,
                                register: bool = True,
                                commit_callback=None,
-                               name_continuity: bool = False) -> Dict[str, Any]:
+                               name_continuity: bool = False,
+                               precommit_hold=None) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -758,6 +779,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         anchors=brief_anchors).run()
     feature_edit_report["civilization"] = apply_civilization_feature_changes(
         grid, civ, feature_removals)
+    # A settlement that is still the same place keeps its number, so what
+    # the author keyed by id stays on it (world/name_continuity.py).
+    continuing = _continuity.applies(names_before, story_seed)
+    settlement_order = (_continuity.keep_places(names_before, civ, grid, float(cfg.radius_km))
+                        if continuing else None)
+    if settlement_order:
+        step(f"  settlements kept their numbers: {settlement_order['kept']} "
+             f"of {settlement_order['of']}")
 
     fant = None
     if cfg.fantasy_enabled:
@@ -772,6 +801,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                          fantasy=fant, surface=surface,
                          drawn_realms=drawn_realms)
     configure_route_feature_changes(grid, settle, feature_removals)
+    if continuing:
+        settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
     settle.run()
     feature_edit_report["settlement"] = (
         report_route_feature_changes(settle, feature_removals)
@@ -852,13 +883,20 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
     name_sites = _continuity.current_sites(grid, _pre, civ, named, fant, settle)
-    if _continuity.applies(names_before, story_seed):
+    if continuing:
         reserve, redraw = _continuity.forge_hands(forge)
-        kept = _continuity.carry(names_before, named, name_sites, radius_km=float(cfg.radius_km),
-                                 redraw=redraw, reserve=reserve)
+        kept = _continuity.carry(
+            names_before, named, name_sites, radius_km=float(cfg.radius_km),
+            settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km)),
+            settlement_pairs=settlement_order["pairs"], redraw=redraw, reserve=reserve)
         held, total = sum(kept["carried"].values()), sum(kept["of"].values())
         step(f"  names kept where their places stayed: {held} of {total}"
              + (f"; {kept['redrawn']} redrawn to avoid a repeat" if kept["redrawn"] else ""))
+        moved_notes = _continuity.displaced(out_dir, kept["pairs"], names_before)
+        if moved_notes:
+            step(f"  {len(moved_notes)} of your names or notes now sit on a different place, "
+                 f"because the place they were written for moved: {', '.join(moved_notes[:12])}"
+                 + (" …" if len(moved_notes) > 12 else ""))
     if nation_brief.get("realms"):
         try:
             from .nation_brief import resolve_name_locks
@@ -872,6 +910,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 choices = _load_choices(out_dir)
                 choices["entities"].update(resolved["entities"])
                 _save_choices(out_dir, choices)
+                if precommit_hold is not None:
+                    precommit_hold.wrote("name_choices.json")
         except Exception as exc:  # a lock must never fail a rebuild
             print(f"Warning: brief names were not locked: {exc}")
     _continuity.write_sites(out_dir, name_sites, story_seed)
@@ -981,9 +1021,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     lore_data = apply_lore_overrides(lore_data, get_lore_overrides(out_dir),
                                      names=named)
     stats["lore"] = lore_data
-    # Everything above recomputed in memory; everything below rewrites the
-    # world's files. A cancellation honoured past this line would leave new
-    # drawings beside the old archive, so this is where the offer ends.
+    # Everything above is recomputed in memory, apart from a few small files
+    # that resimulate_with_overrides puts back if the run stops before here
+    # (world/precommit_hold.py); everything below rewrites the world's files.
+    # A cancellation honoured past this line would leave new drawings beside
+    # the old archive, so this is where the offer ends.
     if cancel_callback is not None:
         cancel_callback()
     if commit_callback is not None:
