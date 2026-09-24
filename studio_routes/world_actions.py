@@ -48,11 +48,13 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
     try:
         action = body.get('action')
         if action == 'preview':
-            result = lore_import.prepare(world_dir, body.get('files'), body.get('conversion'))[0]
+            result = lore_import.prepare(world_dir, body.get('files'), body.get('conversion'),
+                                         body.get('columns'))[0]
         elif action == 'list':
             result = lore_import.list_batches(world_dir)
         elif action == 'commit':
-            result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'), body.get('conversion'))
+            result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'),
+                                        body.get('conversion'), body.get('columns'))
         elif action == 'relationship-preview':
             from world.lore_relationships import preview
             result = preview(world_dir, body.get('id'), body.get('revision'), body.get('source'), body.get('target'), body.get('type'), body.get('target_batch'), extra=body.get('details'))
@@ -66,6 +68,10 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.change_location(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), point=body.get('point'), operation=body.get('operation', 'set'),
                 index=body.get('index'))
+        elif action == 'edit-page':
+            result = lore_import.edit_page(world_dir, body.get('id'), body.get('revision'),
+                page_id=body.get('page_id'), markdown=body.get('markdown'),
+                operation=body.get('operation', 'set'))
         elif action in ('trash', 'restore'):
             result = lore_import.move(world_dir, body.get('id'), body.get('revision'), action == 'restore')
         elif action in ('read', 'originals'):
@@ -74,7 +80,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = getattr(lore_import, action)(world_dir, body.get('id'), body.get('trash', False))
         else:
             raise ValueError('Unknown lore import action')
-        if action in ('commit', 'trash', 'restore', 'location'):
+        if action in ('commit', 'trash', 'restore', 'location', 'edit-page'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except lore_import.Conflict as error:

@@ -349,6 +349,52 @@ def clean_fields(values):
     return out, ''
 
 
+#: What a CSV column can be. Each of the first seven is at most one column;
+#: any number are kept as custom fields or left out.
+COLUMN_ROLES = ('title', 'kind', 'body', 'aliases', 'links', 'latitude', 'longitude', 'field', 'skip')
+SINGLE_ROLES = COLUMN_ROLES[:7]
+#: Header words read as a role before the author says otherwise, exact names first.
+COLUMN_WORDS = {'title': ('title', 'name', 'heading', 'page'),
+                'kind': ('kind', 'type', 'category', 'class'),
+                'body': ('body', 'text', 'description', 'content', 'notes', 'summary'),
+                'aliases': ('aliases', 'alias', 'aka', 'also known as', 'other names'),
+                'links': ('links', 'related', 'see also'),
+                'latitude': ('latitude', 'lat'),
+                'longitude': ('longitude', 'lon', 'lng', 'long')}
+
+
+def suggest_columns(headers):
+    """A role for every header: the exact name first, then a common word for it."""
+    roles = {header: 'field' for header in headers}
+    for role, words in COLUMN_WORDS.items():
+        for word in words:
+            match = next((header for header in headers if roles[header] == 'field'
+                          and header.strip().casefold() == word), None)
+            if match is not None:
+                roles[match] = role
+                break
+    return roles
+
+
+def clean_columns(value, sources):
+    """The author's column roles, by source index; every header, each single role once."""
+    if value is None: return {}
+    if not isinstance(value, dict) or not set(value) <= set(sources):
+        raise ValueError('Column roles must refer to CSV files in this import')
+    result = {}
+    for key, roles in value.items():
+        headers = sources[key]
+        if not isinstance(roles, dict) or set(roles) != set(headers):
+            raise ValueError('Give every column of the CSV a role')
+        if any(role not in COLUMN_ROLES for role in roles.values()):
+            raise ValueError('Unsupported column role')
+        chosen = [role for role in roles.values() if role in SINGLE_ROLES]
+        if len(chosen) != len(set(chosen)):
+            raise ValueError('Each of title, kind, body, aliases, links, latitude and longitude can be one column')
+        result[key] = {header: roles[header] for header in headers}
+    return result
+
+
 def clean_conversion(value, page_ids):
     if value is None: return {}
     if not isinstance(value, dict) or not set(value) <= page_ids:
@@ -561,10 +607,28 @@ def record_pages(index, name, text):
     return pages
 
 
-def prepare(root, files, conversion=None):
+def _csv_headers(decoded):
+    """The header row of every CSV in the import, by source index."""
+    out = {}
+    for index, source in enumerate(decoded):
+        if source.get('extension') == '.csv' and not source.get('attachment'):
+            try:
+                out[str(index)] = next(csv.reader(io.StringIO(source['text'], newline=''), strict=True))
+            except (csv.Error, StopIteration) as error:
+                raise ValueError(f"{source['name']}: malformed or empty CSV") from error
+    return out
+
+
+def prepare(root, files, conversion=None, columns=None):
     decoded = decode_files(files)
     existing, truncated = existing_names(root)
     pages = []
+    csv_headers = _csv_headers(decoded)
+    for key, headers in csv_headers.items():
+        if not headers or len(headers)>40 or len(set(headers)) != len(headers) or any(not h.strip() for h in headers):
+            raise ValueError('CSV headers must be unique and non-empty (at most 40)')
+    columns = clean_columns(columns, csv_headers)
+    column_rows = []
     for index, source in enumerate(decoded):
         name, text = source['name'], source['text']
         if source.get('attachment'):
@@ -599,39 +663,47 @@ def prepare(root, files, conversion=None):
             try:
                 reader = csv.reader(io.StringIO(text, newline=''), strict=True)
                 headers = next(reader)
-                if not headers or len(headers)>40 or len(set(headers)) != len(headers) or any(not h.strip() for h in headers):
-                    raise ValueError('CSV headers must be unique and non-empty (at most 40)')
-                if 'title' not in headers:
-                    raise ValueError('CSV needs a title column (optional: kind, body, aliases, links)')
+                chosen = str(index) in columns
+                roles = columns.get(str(index)) or suggest_columns(headers)
+                column = {role: header for header, role in roles.items() if role in SINGLE_ROLES}
+                column_rows.append(dict(source=index, name=name, headers=headers, roles=roles, chosen=chosen,
+                                        error='' if 'title' in column else
+                                        'Choose the column that holds each page’s title.'))
+                if 'title' not in column:
+                    continue
+                cell = lambda row, role: row.get(column[role], '') if role in column else ''
+                # Coordinates stay listed among the page's fields as they always were.
+                unknown = [key for key in headers if roles[key] in ('field', 'latitude', 'longitude')]
                 for number, cells in enumerate(reader, 2):
                     if not cells or not any(cells): continue
                     if len(pages) >= MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
                     error = '' if len(cells) == len(headers) else 'Column count does not match the header.'
                     row = dict(zip(headers, cells))
-                    title = row.get('title', '').strip()
+                    title = cell(row, 'title').strip()
                     error = error or title_error(title)
                     if any(len(v)>65536 for v in cells): error = 'A CSV field exceeds 65,536 characters.'
-                    aliases = [a.strip() for a in row.get('aliases', '').split(';') if a.strip()]
+                    aliases = [a.strip() for a in cell(row, 'aliases').split(';') if a.strip()]
                     if len(aliases)>30 or any(len(a)>120 for a in aliases): error = 'Use at most 30 aliases, each up to 120 characters.'
-                    kind = row.get('kind', '').strip() or 'note'
+                    kind = cell(row, 'kind').strip() or 'note'
                     if len(kind)>120: error = 'Kind exceeds 120 characters.'
-                    unknown = [key for key in headers if key not in ('title','kind','body','aliases','links')]
-                    markdown = '# '+markdown_text(title)+'\n\n'+row.get('body','')+'\n\n'
+                    markdown = '# '+markdown_text(title)+'\n\n'+cell(row, 'body')+'\n\n'
                     markdown += '**Kind:** '+markdown_text(kind)+'\n\n'
                     if aliases: markdown += '**Aliases:** '+markdown_text('; '.join(aliases))+'\n\n'
                     if unknown:
                         markdown += '## Additional fields\n\n'
                         for key in unknown:
                             markdown += '**'+markdown_text(key)+':** '+markdown_text(row.get(key,''))+'\n\n'
-                    if row.get('links'): markdown += '\nRelated names: '+row['links']+'\n'
+                    if cell(row, 'links'): markdown += '\nRelated names: '+cell(row, 'links')+'\n'
                     fields, problem = clean_fields({key: row.get(key, '') for key in unknown
-                                                    if key not in ('latitude', 'longitude')})
+                                                    if roles[key] == 'field'})
                     pages.append(dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
-                                      unknown=unknown, fields=fields, error=error or problem, source_coordinates={key: row.get(key, '') for key in ('latitude', 'longitude')},
+                                      unknown=unknown, fields=fields, error=error or problem,
+                                      source_coordinates={role: cell(row, role) for role in ('latitude', 'longitude')},
                                       warnings=['Extra columns retained as page metadata, not interpreted.'] if unknown else []))
             except (csv.Error, StopIteration) as error:
                 raise ValueError(f'{name}: malformed or empty CSV') from error
-    if not pages or len(pages)>MAX_PAGES: raise ValueError('Use 1–200 pages per batch')
+    waiting = any(row['error'] for row in column_rows)
+    if (not pages and not waiting) or len(pages)>MAX_PAGES: raise ValueError('Use 1–200 pages per batch')
     names = {}
     used_files = set()
     for i, page in enumerate(pages):
@@ -685,14 +757,15 @@ def prepare(root, files, conversion=None):
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
                   pages=pages, conversion=conversion, search_truncated=truncated,
-                  attachments=attachment_rows,
-                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. Attachments and native app semantics are not imported.')
+                  attachments=attachment_rows, columns=column_rows,
+                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. A CSV’s columns are read by their names and can be given other roles in the review. Images that pages embed come in as attachments; other attachments and native app semantics are not imported.')
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
     report['token'] = digest(serialized)
     return report, decoded
 
-def batch_id(files, selected, conversion=None):
+def batch_id(files, selected, conversion=None, columns=None):
+    if columns: return 'lore-'+digest(encoded([files, sorted(selected), conversion or {}, columns]))[:32]
     if conversion: return 'lore-'+digest(encoded([files, sorted(selected), conversion]))[:32]
     return 'lore-'+digest(encoded([files, sorted(selected)]))[:32]
 
@@ -714,13 +787,15 @@ def list_batches(root):
     return dict(batches=result)
 
 @synchronized
-def commit(root, files, token, selected, conversion=None):
-    report, decoded = prepare(root, files, conversion)
+def commit(root, files, token, selected, conversion=None, columns=None):
+    report, decoded = prepare(root, files, conversion, columns)
     if not isinstance(selected,list) or not selected or len(selected)!=len(set(selected)) or any(not isinstance(x,str) for x in selected):
         raise ValueError('Select at least one valid page once')
     valid = {page['id'] for page in report['pages'] if not page['error']}
     if not set(selected)<=valid: raise ValueError('Only valid reviewed pages can be imported')
-    identifier = batch_id(files,selected,{key: choice for key, choice in report['conversion'].items() if key in selected})
+    chosen_columns = {str(row['source']): row['roles'] for row in report.get('columns') or [] if row['chosen']}
+    identifier = batch_id(files,selected,{key: choice for key, choice in report['conversion'].items() if key in selected},
+                          chosen_columns)
     target = batch_folder(root,identifier)
     if target.exists():
         # A repeated request after a lost response is idempotent.
@@ -747,7 +822,7 @@ def commit(root, files, token, selected, conversion=None):
     images = [s for s in decoded if s.get('attachment')]
     size = (len(location_data)+len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
             + sum(len(image['raw']) for image in images))
-    if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 64 MiB storage budget')
+    if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 256 MiB storage budget')
     target.parent.mkdir(parents=True,exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix='.tmp-lore-',dir=root))
     try:
@@ -790,9 +865,138 @@ def read(root, identifier, trash=False):
             path=folder/name
             page['markdown']=path.read_text('utf-8')
     locations = locations_at(folder,report)
+    edits = edits_at(folder, report)
+    edited = _edited(folder, report, edits)
+    if edited:
+        _relink(root, identifier, report, edited)
     from .lore_relationships import read_state, export_records, relationship_context
     relationships = read_state(folder, report)
-    return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations),relationships=relationships,relationship_records=export_records(report,relationships),relationship_context=relationship_context(root,report,relationships))
+    return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations),relationships=relationships,relationship_records=export_records(report,relationships),relationship_context=relationship_context(root,report,relationships),
+                edits=dict(edited=edited, undo=len(edits['undo']), redo=len(edits['redo'])))
+
+
+# Editing an imported page in the app. The page file is the author's; the
+# original files and the review report stay exactly as imported, so the source
+# can always be downloaded as it came in. Every save is one undo step.
+EDIT_HISTORY = 20
+MAX_EDIT_BYTES = 4 * 1024 * 1024
+
+
+def edits_at(folder, report):
+    """Saved page edits: each page's text as imported, and the undo/redo steps."""
+    path = folder / '.import' / 'edits.json'
+    if path.is_symlink():
+        raise ValueError('Edit history must not be a symbolic link')
+    if not path.exists():
+        return dict(version=1, original={}, undo=[], redo=[])
+    if path.stat().st_size > MAX_EDIT_BYTES:
+        raise ValueError('Page edit history exceeds its size limit')
+    data = json.loads(path.read_text('utf-8'))
+    if not isinstance(data, dict) or data.get('version') != 1 or set(data) != {'version', 'original', 'undo', 'redo'}:
+        raise ValueError('Unsupported page edit history')
+    selected = set(report['selected'])
+    if not isinstance(data['original'], dict) or not set(data['original']) <= selected:
+        raise ValueError('Edited pages must belong to this import')
+    for step in [*data['undo'], *data['redo']]:
+        if not isinstance(step, dict) or set(step) != {'page', 'markdown'} or step['page'] not in selected \
+                or not isinstance(step['markdown'], str):
+            raise ValueError('Invalid page edit history')
+    if len(data['undo']) + len(data['redo']) > 2 * EDIT_HISTORY:
+        raise ValueError('Invalid page edit history')
+    return data
+
+
+def _page_path(folder, report, page_id):
+    page = next((row for row in report['pages'] if row['id'] == page_id), None)
+    if page is None or page_id not in report['selected']:
+        raise ValueError('Choose a saved imported page')
+    name = page['file']
+    if not isinstance(name, str) or name.startswith('.') or '/' in name or '\\' in name or not name.endswith('.md'):
+        raise ValueError('Invalid imported page filename')
+    return folder / name
+
+
+def _edited(folder, report, edits):
+    """Pages whose text is no longer what the import wrote."""
+    return sorted((page_id for page_id, sha in edits['original'].items()
+                   if digest(_page_path(folder, report, page_id).read_bytes()) != sha), key=int)
+
+
+def _relink(root, identifier, report, edited):
+    """An edited page's wiki links, resolved again against its text as it is now."""
+    names = {}
+    for page in report['pages']:
+        if page['id'] in report['selected']:
+            for alias in set([page['title'], *page.get('aliases', [])]):
+                names.setdefault(alias.casefold(), []).append(page['id'])
+    existing, _ = existing_names(root)
+    inside = f'/{identifier}/'
+    existing = {key: [path for path in paths if inside not in f'/{path}'] for key, paths in existing.items()}
+    for page in report['pages']:
+        if page['id'] not in edited:
+            continue
+        page['edited'] = True
+        page['links'] = []
+        for target in wiki_targets(page['markdown']):
+            candidates, outside = names.get(target.casefold(), []), existing.get(target.casefold(), [])
+            count = len(candidates) + len(outside)
+            page['links'].append(dict(target=target, pages=candidates[:10], existing=outside[:10],
+                                      status='unique' if count == 1 else 'ambiguous' if count else 'unresolved'))
+        page['embeds'] = embeds(page['markdown'])
+
+
+def clean_page_text(markdown):
+    if not isinstance(markdown, str):
+        raise ValueError('Page text must be text')
+    if len(markdown.encode('utf-8')) > MAX_FILE_BYTES:
+        raise ValueError('A page holds at most 512 KiB of text')
+    if any(ord(c) < 32 and c not in '\n\r\t' for c in markdown):
+        raise ValueError('Page text contains unsupported control characters')
+    return markdown
+
+
+@synchronized
+def edit_page(root, identifier, expected, *, page_id=None, markdown=None, operation='set'):
+    """Save an imported page's text, or undo/redo the last save; one step each."""
+    from .manifest import atomic_write_json
+    folder = batch_folder(root, identifier)
+    if revision(folder) != expected:
+        raise Conflict('This lore batch changed. Reopen it before editing.')
+    report = report_at(folder)
+    edits = edits_at(folder, report)
+    if operation == 'set':
+        path = _page_path(folder, report, page_id)
+        text = clean_page_text(markdown)
+        before = path.read_text('utf-8')
+        if text == before:
+            return read(root, identifier)
+        edits['original'].setdefault(page_id, digest(path.read_bytes()))
+        edits['undo'] = (edits['undo'] + [dict(page=page_id, markdown=before)])[-EDIT_HISTORY:]
+        edits['redo'] = []
+    elif operation in ('undo', 'redo'):
+        if not edits[operation]:
+            raise ValueError('No page edit to ' + operation)
+        step = edits[operation].pop()
+        page_id, text = step['page'], step['markdown']
+        path = _page_path(folder, report, page_id)
+        other = 'redo' if operation == 'undo' else 'undo'
+        edits[other] = (edits[other] + [dict(page=page_id, markdown=path.read_text('utf-8'))])[-EDIT_HISTORY:]
+    else:
+        raise ValueError('Unknown page edit operation')
+    history = folder / '.import' / 'edits.json'
+    # The oldest steps give way first when the history would outgrow its budget.
+    while len(encoded(edits)) > MAX_EDIT_BYTES // 2 and (edits['undo'] or edits['redo']):
+        (edits['undo'] or edits['redo']).pop(0)
+    total = sum(item.stat().st_size for row in list_batches(root)['batches']
+                for _, item in tree_files(batch_folder(root, row['id'], row['trash'])))
+    grown = len(text.encode('utf-8')) - path.stat().st_size + len(encoded(edits)) * 2
+    if total + grown > MAX_STORE:
+        raise ValueError('Lore import storage budget exceeded')
+    atomic_write_json(str(history), edits)
+    temporary = path.with_name('.' + path.name + '.tmp')
+    temporary.write_bytes(text.encode('utf-8'))
+    os.replace(temporary, path)
+    return read(root, identifier)
 
 @synchronized
 def originals(root, identifier, trash=False):

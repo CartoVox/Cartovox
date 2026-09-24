@@ -650,6 +650,22 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   the motto and the ruler; it now includes the government's type and
   description and the realm's strategic strength and vulnerability, the
   other prose a realm carries.
+- **A CSV's columns can be given their roles.** A lore CSV had to have a
+  column called exactly `title`, and every other column became a field.
+  Columns are now read by their common names as well (`name` as the title,
+  `type` or `category` as the kind, `notes` or `description` as the page's
+  text, `lat` and `lng` as coordinates), and the review shows every column
+  with its role, where any can be changed: title, kind, page text, aliases,
+  links, latitude, longitude, kept as a field, or left out. A CSV with no
+  title column opens the review asking which column holds the titles,
+  instead of refusing the file. The roles are part of the import, so the
+  same rows read two ways are two imports.
+- **Imported pages can be edited here.** An imported page has **Edit page
+  text**: the page's Markdown in a text box, saved in place. The file as it
+  came in stays with the import's original sources, the page says it was
+  edited here, and its wiki links are matched again against the text as it
+  now reads. **Undo page edit** and **Redo page edit** step back and forward
+  through the last twenty saves in the batch.
 - **Images come in with their pages.** Import lore now takes PNG, JPEG, GIF
   and WebP files beside the notes that embed them, as `![[map.png]]` or
   `![](map.png)`. Each image is checked to be the kind its name says (at

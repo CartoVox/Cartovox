@@ -9698,6 +9698,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-import-view button { margin: 4px 6px 4px 0; white-space: normal; }
 .lore-import-view input[type=file] { display: block; max-width: 100%; margin-top: 8px; }
 .lore-import-rows { max-height: 55vh; overflow-y: auto; }
+.lore-import-columns { border: 1px solid var(--line); border-radius: 0; padding: 12px; margin: 10px 0; min-width: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 6px 12px; }
+.lore-import-columns legend, .lore-import-columns p { grid-column: 1 / -1; }
+.lore-import-columns label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #lore-import-page { margin-top: 24px; scroll-margin-top: 140px; }
 
 .lore-location { padding: 12px; border: 1px solid var(--line); border-radius: 0; margin: 12px 0; }

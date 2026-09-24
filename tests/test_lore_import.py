@@ -52,7 +52,7 @@ def test_markdown_preserves_unicode_crlf_frontmatter_and_original_bytes(tmp_path
 @pytest.mark.parametrize('files',[
     [],[source('../escape.md','x')],[source('wrong.zip','x')],
     [source('binary.md',b'\xff')],[source('control.md','x\x00y')],
-    [source('missing.csv','name,body\nA,B')],
+    [source('headerless.csv','')],
     [source('duplicates.csv','title,title\nA,B')],
     [source('bad.csv','title,body\nA,"unterminated')],
     [source('big.md','x'*(li.MAX_FILE_BYTES+1))],
@@ -62,6 +62,52 @@ def test_markdown_preserves_unicode_crlf_frontmatter_and_original_bytes(tmp_path
 def test_bad_sources_leave_no_files(tmp_path,files):
     with pytest.raises(ValueError):li.prepare(tmp_path,files)
     assert not list(tmp_path.iterdir())
+
+
+def test_csv_columns_are_read_by_their_common_names(tmp_path):
+    files=[source('places.csv','Name,Category,Notes,Lat,Lng,Population\nAshford,place,A ford.,10.5,20.25,900\n')]
+    report,_=li.prepare(tmp_path,files)
+    assert report['columns']==[dict(source=0,name='places.csv',headers=['Name','Category','Notes','Lat','Lng','Population'],
+                                    roles={'Name':'title','Category':'kind','Notes':'body','Lat':'latitude',
+                                           'Lng':'longitude','Population':'field'},chosen=False,error='')]
+    page=report['pages'][0]
+    assert (page['title'],page['kind'],page['fields'])==('Ashford','place',{'Population':'900'})
+    assert 'A ford.' in page['markdown'] and page['source_coordinates']=={'latitude':'10.5','longitude':'20.25'}
+    # The exact name wins over a common word for the same role.
+    report,_=li.prepare(tmp_path,[source('both.csv','name,title\nFirst,Second\n')])
+    assert report['columns'][0]['roles']=={'name':'field','title':'title'} and report['pages'][0]['title']=='Second'
+
+
+def test_a_csv_without_a_title_column_asks_for_one_instead_of_failing(tmp_path):
+    files=[source('people.csv','Who,Colour,Secret\nMara,red,hidden\nTeo,blue,also hidden\n')]
+    report,_=li.prepare(tmp_path,files)
+    assert report['pages']==[] and report['columns'][0]['error'].startswith('Choose the column')
+    with pytest.raises(ValueError):li.commit(tmp_path,files,report['token'],['1'])
+    columns={'0':{'Who':'title','Colour':'field','Secret':'skip'}}
+    report,_=li.prepare(tmp_path,files,columns=columns)
+    assert [page['title'] for page in report['pages']]==['Mara','Teo']
+    assert report['columns'][0]['chosen'] and report['pages'][0]['fields']=={'Colour':'red'}
+    assert 'hidden' not in report['pages'][0]['markdown']
+    result=li.commit(tmp_path,files,report['token'],['1','2'],columns=columns)
+    assert li.read(tmp_path,result['id'])['report']['columns'][0]['roles']['Secret']=='skip'
+    # The same rows read with other roles are another import.
+    other={'0':{'Who':'title','Colour':'kind','Secret':'skip'}}
+    report,_=li.prepare(tmp_path,files,columns=other)
+    assert report['pages'][0]['kind']=='red'
+    assert li.batch_id(files,['1','2'],{},columns)!=li.batch_id(files,['1','2'],{},other)
+    assert not list((tmp_path/'codex'/'Imported lore'/result['id']).glob('*hidden*'))
+
+
+@pytest.mark.parametrize('columns',[
+    {'0':{'Who':'title','Colour':'title','Secret':'skip'}},
+    {'0':{'Who':'title','Colour':'field'}},
+    {'0':{'Who':'title','Colour':'field','Secret':'nonsense'}},
+    {'1':{'Who':'title'}},
+    [],
+])
+def test_column_roles_must_describe_the_file(tmp_path,columns):
+    files=[source('people.csv','Who,Colour,Secret\nMara,red,hidden\n')]
+    with pytest.raises(ValueError):li.prepare(tmp_path,files,columns=columns)
 
 
 def test_stale_review_and_invalid_selection_preserve_vault(tmp_path):
@@ -444,3 +490,44 @@ def test_an_attachment_is_checked_by_its_own_bytes_and_size(tmp_path, name, data
 def test_a_batch_of_only_images_has_no_pages_to_import(tmp_path):
     with pytest.raises(ValueError):
         li.prepare(tmp_path, [source('lonely.png', _png_bytes())])
+
+
+def test_an_imported_page_can_be_edited_undone_and_redone(tmp_path):
+    files=[source('notes.md','# Harbor\nOld quay.\n'),source('watch.md','# Watch\nGuards.\n')]
+    result=imported(tmp_path,files)
+    opened=li.read(tmp_path,result['id'])
+    assert opened['edits']=={'edited':[],'undo':0,'redo':0}
+    page=opened['report']['pages'][0]
+    path=li.batch_folder(tmp_path,result['id'])/page['file']
+    changed=li.edit_page(tmp_path,result['id'],opened['revision'],page_id='1',markdown='# Harbor\nNew quay by [[Watch]].\n')
+    assert path.read_text()=='# Harbor\nNew quay by [[Watch]].\n'
+    assert changed['edits']=={'edited':['1'],'undo':1,'redo':0}
+    edited=changed['report']['pages'][0]
+    assert edited['edited'] and edited['links'][0]['status']=='unique' and edited['links'][0]['pages']==['2']
+    # The source stays exactly as it came in.
+    assert li.originals(tmp_path,result['id'])['files']==files
+    # A stale revision is refused.
+    with pytest.raises(li.Conflict):
+        li.edit_page(tmp_path,result['id'],opened['revision'],page_id='1',markdown='# Harbor\nlost\n')
+    undone=li.edit_page(tmp_path,result['id'],changed['revision'],operation='undo')
+    assert path.read_text()=='# Harbor\nOld quay.\n' and undone['edits']=={'edited':[],'undo':0,'redo':1}
+    redone=li.edit_page(tmp_path,result['id'],undone['revision'],operation='redo')
+    assert path.read_text()=='# Harbor\nNew quay by [[Watch]].\n' and redone['edits']['undo']==1
+    with pytest.raises(ValueError):li.edit_page(tmp_path,result['id'],redone['revision'],operation='redo')
+
+
+@pytest.mark.parametrize('page_id,markdown',[('9','# X'),('1','bad\x00text'),('1',None),('1','x'*(li.MAX_FILE_BYTES+1))])
+def test_page_edits_are_checked(tmp_path,page_id,markdown):
+    result=imported(tmp_path,[source('notes.md','# Harbor\n')])
+    opened=li.read(tmp_path,result['id'])
+    with pytest.raises(ValueError):
+        li.edit_page(tmp_path,result['id'],opened['revision'],page_id=page_id,markdown=markdown)
+
+
+def test_a_batch_in_trash_is_not_edited(tmp_path):
+    result=imported(tmp_path,[source('notes.md','# Harbor\n')])
+    opened=li.read(tmp_path,result['id'])
+    li.move(tmp_path,result['id'],opened['revision'])
+    trashed=li.read(tmp_path,result['id'],True)
+    with pytest.raises(ValueError):
+        li.edit_page(tmp_path,result['id'],trashed['revision'],page_id='1',markdown='# Harbor\nx\n')

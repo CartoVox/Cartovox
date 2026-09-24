@@ -38,6 +38,41 @@ def test_csv_review_selection_links_download_and_restore(atlas_page,tmp_path):
     page.screenshot(path=str(tmp_path/'lore-import.png'))
 
 
+def test_csv_columns_can_be_given_their_roles_before_import(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    file=tmp_path/'people.csv'
+    file.write_text('Who,Group,Story,Secret\nMara,faction,Keeps the ford.,hidden-one\nTeo,faction,Rows the ferry.,hidden-two\n',encoding='utf-8')
+    page.get_by_label('Choose lore files').set_input_files(file)
+    status=page.locator('#lore-import-status')
+    expect(status).to_contain_text('Choose the column that holds each page’s title in people.csv')
+    review=page.get_by_role('region',name='Lore import review')
+    expect(review.get_by_role('group',name='Columns in people.csv')).to_contain_text('Choose the column')
+    expect(page.get_by_role('button',name='Import selected lore pages',exact=True)).to_be_disabled()
+    page.get_by_label('Role of column Who in people.csv').select_option('title')
+    expect(page.get_by_role('checkbox',name='Import row 1: Mara')).to_be_checked()
+    expect(page.get_by_label('Role of column Who in people.csv')).to_be_focused()
+    page.get_by_label('Role of column Group in people.csv').select_option('kind')
+    page.get_by_label('Role of column Story in people.csv').select_option('body')
+    page.get_by_label('Role of column Secret in people.csv').select_option('skip')
+    expect(review).to_contain_text('Teo · faction')
+    # Title is one column: giving it to another moves it there.
+    page.get_by_label('Role of column Story in people.csv').select_option('title')
+    expect(page.get_by_label('Role of column Who in people.csv')).to_have_value('field')
+    expect(review).to_contain_text('Keeps the ford. · faction')
+    page.get_by_label('Role of column Who in people.csv').select_option('title')
+    page.get_by_label('Role of column Story in people.csv').select_option('body')
+    expect(review).to_contain_text('Mara · faction')
+    page.get_by_role('button',name='Preview row 1',exact=True).click()
+    expect(page.locator('#lore-import-page')).to_contain_text('Keeps the ford.')
+    expect(page.locator('#lore-import-page')).not_to_contain_text('hidden-one')
+    review.get_by_role('group',name='Columns in people.csv').screenshot(path=str(tmp_path/'lore-columns.png'))
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(status).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read Mara',exact=True).click()
+    expect(page.locator('#lore-import-page')).to_contain_text('Keeps the ford.')
+    expect(page.locator('#lore-import-page')).not_to_contain_text('hidden-one')
+
+
 def test_markdown_duplicates_failed_replacement_and_discard(atlas_page,tmp_path):
     page=open_import(atlas_page)
     one=tmp_path/'one.md';one.write_text('# Shared Name\n<script>window.loreAttack=true</script>\n[[Missing]]',encoding='utf-8')
@@ -48,9 +83,9 @@ def test_markdown_duplicates_failed_replacement_and_discard(atlas_page,tmp_path)
     page.get_by_role('button',name='Preview row 1',exact=True).click()
     assert page.evaluate('window.loreAttack') is None
     assert page.locator('#lore-import-page script').count()==0
-    bad=tmp_path/'bad.csv';bad.write_text('missing,body\nA,B')
+    bad=tmp_path/'bad.csv';bad.write_text('title,title\nA,B')
     page.get_by_label('Choose lore files').set_input_files(bad)
-    expect(page.locator('#lore-import-status')).to_contain_text('title column')
+    expect(page.locator('#lore-import-status')).to_contain_text('headers must be unique')
     expected='Failed to load resource: the server responded with a status of 400 (Bad Request)'
     assert atlas_page.failures.console_errors.count(expected)==1
     atlas_page.failures.console_errors.remove(expected)
@@ -214,3 +249,39 @@ def test_an_embedded_image_travels_with_its_page_and_shows_after_import(atlas_pa
     figure=page.locator('#lore-import-page figure.codex-figure img')
     expect(figure).to_have_count(1)
     page.wait_for_function("() => { const img = document.querySelector('#lore-import-page figure.codex-figure img'); return img && img.complete && img.naturalWidth === 40; }")
+
+
+def test_an_imported_page_is_edited_in_place_and_the_edit_can_be_undone(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    note=tmp_path/'harbor.md';note.write_text('# Harbor\nThe old quay.\n',encoding='utf-8')
+    page.get_by_label('Choose lore files').set_input_files(note)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    status=page.locator('#lore-import-status');expect(status).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read Harbor',exact=True).click()
+    view=page.locator('#lore-import-page')
+    page.get_by_role('button',name='Edit page text',exact=True).click()
+    editor=page.get_by_label('Page text for Harbor')
+    expect(editor).to_be_focused();expect(editor).to_have_value('# Harbor\nThe old quay.\n')
+    editor.fill('# Harbor\nThe new quay, rebuilt after the flood.\n')
+    page.get_by_role('button',name='Save page text',exact=True).click()
+    expect(status).to_contain_text('Page text saved.')
+    expect(view).to_contain_text('rebuilt after the flood')
+    expect(view).to_contain_text('Edited here.')
+    expect(page.get_by_role('button',name='Edit page text',exact=True)).to_be_focused()
+    # The source as imported is untouched.
+    with page.expect_download() as download:page.get_by_role('button',name='Download source harbor.md',exact=True).click()
+    saved=tmp_path/'source.md';download.value.save_as(saved);assert saved.read_bytes()==note.read_bytes()
+    page.get_by_role('button',name='Undo page edit',exact=True).click()
+    expect(status).to_contain_text('Page edit undone.')
+    page.get_by_role('button',name='Read Harbor',exact=True).click()
+    expect(view).to_contain_text('The old quay.');expect(view).not_to_contain_text('Edited here.')
+    page.get_by_role('button',name='Redo page edit',exact=True).click()
+    expect(status).to_contain_text('Page edit redone.')
+    page.get_by_role('button',name='Read Harbor',exact=True).click()
+    expect(view).to_contain_text('rebuilt after the flood')
+    # Cancelling keeps the saved text.
+    page.get_by_role('button',name='Edit page text',exact=True).click()
+    page.get_by_label('Page text for Harbor').fill('# Harbor\nnot kept\n')
+    page.get_by_role('button',name='Cancel editing',exact=True).click()
+    expect(view).not_to_contain_text('not kept')
