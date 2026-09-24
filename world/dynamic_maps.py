@@ -294,6 +294,13 @@ def _view_categories(world_dir: str, view_id: str,
         return _koppen_categories(world_dir)
     if view_id == "sea_ice":
         return _sea_ice_categories(world_dir)
+    if view_id == "marine_zones":
+        from .marine import MARINE_CLASSES, classify_saved_world
+        present = {int(value) for value in np.unique(
+            classify_saved_world(world_dir)) if int(value) > 0}
+        return [_category(key, label, color, value)
+                for key, label, color, value in MARINE_CLASSES
+                if value in present]
     if view_id == "groundwater":
         return _groundwater_categories(world_dir)
     if view_id == "precipitation":
@@ -348,12 +355,27 @@ def _view_categories(world_dir: str, view_id: str,
     raise ValueError(f"unsupported dynamic map view: {view_id}")
 
 
+def _fisheries_native(data) -> np.ndarray:
+    from .marine import productivity_arrays
+
+    def optional(name):
+        return np.asarray(data[name]) if name in data.files else None
+    return productivity_arrays(
+        elevation=data["elevation"], land=data["land"],
+        temp_annual=data["temp_annual"], temp_coldest=data["temp_coldest"],
+        ice_fraction=data["ice_fraction"], sst_anomaly=optional("sst_anomaly"),
+        discharge_mean_m3s=optional("discharge_mean_m3s"),
+        is_river=optional("is_river"), current_v=optional("current_v"))
+
+
 def _scalar_field_values(view_id: str, data) -> np.ndarray | None:
     """The field a continuous plate is painted from, computed ones included."""
     spec = SCALED_VIEW_REGISTRY[view_id]
     if spec.get("computed") == "seasonal_range":
         return (np.asarray(data["temp_warmest"], dtype=float)
                 - np.asarray(data["temp_coldest"], dtype=float))
+    if spec.get("computed") == "fisheries":
+        return _fisheries_native(data)
     field = str(spec.get("primary_field") or "")
     if not field or field not in set(data.files):
         return None
@@ -432,7 +454,9 @@ def _scalar_scale(view_id: str, data) -> dict | None:
         "unit": str(spec.get("unit") or ""),
         "minimum": minimum,
         "maximum": maximum,
-        "gradient": _colormap_stops(str(scalar.get("cmap") or "viridis")),
+        # A plate painted from its own listed colours shows those colours.
+        "gradient": (list(scalar["colors"]) if scalar.get("colors")
+                     else _colormap_stops(str(scalar.get("cmap") or "viridis"))),
         # A log ramp's midpoint is not the average of its ends, so the client
         # must not draw an evenly-spaced middle tick and call it the mean.
         "log": bool(scalar.get("log")),
@@ -607,7 +631,8 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "key": "rivers", "label": "Rivers",
             "default": view_id not in {
                 "river_regimes", "stream_order", "domestication", "koppen",
-                "sea_ice", "groundwater", "geological_survey"},
+                "sea_ice", "groundwater", "geological_survey",
+                "marine_zones", "fisheries"},
         })
     if "lake" in fields:
         overlays.append({
@@ -1322,10 +1347,12 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     variant = _variant_spec(view_id, variant_key)
     if variant:
         wanted = {"elevation", "land", str(variant["field"])}
-    if computed in {"koppen", "sea_ice"}:
+    if computed in {"koppen", "sea_ice", "marine_zones", "fisheries"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
+        # The fisheries index is solved there too: it spreads river plumes
+        # and measures distance to the coast in native cells.
         wanted = {"elevation", "land"}
     wanted.update({"is_river", "drainage_km2", "lake"})
     if view_id == "geological_survey":
@@ -1410,6 +1437,15 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         from .sea_ice import classify_saved_world
         fields["sea_ice_class"] = upsample_categorical(
             classify_saved_world(world_dir), scale)
+    elif computed == "marine_zones":
+        if not world_dir:
+            raise ValueError("a saved world path is required for marine zones")
+        from .marine import classify_saved_world as classify_marine
+        fields["marine_zone_class"] = upsample_categorical(
+            classify_marine(world_dir), scale)
+    elif computed == "fisheries":
+        native = np.nan_to_num(_fisheries_native(data), nan=0.0)
+        fields["marine_productivity"] = upsample_continuous(native, scale)
     return _FieldBundle(fields)
 
 

@@ -100,6 +100,8 @@ HOME = {
     "btn-climate-review": "NESTED:btn-climate-lab",
     "btn-weather-year": "MODE:tools",
     "btn-close-weather-year": "NESTED:btn-weather-year",
+    # Floats the radar over the map, large (tester round 2026-09-23).
+    "btn-weather-year-enlarge": "NESTED:btn-weather-year",
     "weather-year-layer": "NESTED:btn-weather-year",
     "weather-year-steps": "NESTED:btn-weather-year",
     "weather-year-wind": "NESTED:btn-weather-year",
@@ -146,7 +148,20 @@ HOME = {
     "btn-minimize-sculptor": "NESTED:btn-open-sculptor",
     "btn-close-render-studio": "NESTED:btn-open-render",
     "editor-toolbar": "MODE:sculpt",
-    "editor-paint-toggle": "MODE:sculpt",
+    # Live sculpting (2026-09-23): brush tools paint by default, so the
+    # Paint checkbox is gone; these are the brush's own settings.
+    "editor-hardness-slider": "MODE:sculpt",
+    "editor-target-input": "MODE:sculpt",
+    "editor-target-auto": "MODE:sculpt",
+    "btn-sculpt-eyedropper": "MODE:sculpt",
+    "editor-step-slider": "MODE:sculpt",
+    "editor-scale-slider": "MODE:sculpt",
+    "sculpt-affect-all": "MODE:sculpt",
+    "sculpt-affect-land": "MODE:sculpt",
+    "sculpt-affect-sea": "MODE:sculpt",
+    "editor-keep-coast": "MODE:sculpt",
+    "editor-pressure-select": "MODE:sculpt",
+    "sculpt-shortcuts": "MODE:sculpt",
     "editor-region-shape": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-strength-slider": "MODE:sculpt",
@@ -161,9 +176,12 @@ HOME = {
     "btn-redo-edit": "MODE:sculpt",
     "btn-clear-edits": "MODE:sculpt",
     "btn-apply-resimulate": "MODE:sculpt",
-    "sculpt-preview-toggle": "MODE:sculpt",
-    "sculpt-preview-current": "MODE:sculpt",
-    "sculpt-preview-result": "MODE:sculpt",
+    # What the map shows while sculpting: the live terrain, the change over
+    # the map, or the map alone (replaced the server-rendered preview pair
+    # and its show/hide checkbox).
+    "sculpt-view-terrain": "MODE:sculpt",
+    "sculpt-view-change": "MODE:sculpt",
+    "sculpt-view-off": "MODE:sculpt",
     "feature-selection-clear": "MODE:sculpt",
     "feature-selection-remove": "MODE:sculpt",
     "feature-selection-raise": "MODE:sculpt",
@@ -176,6 +194,8 @@ HOME = {
     "feature-selection-reroute": "MODE:sculpt",
     "applied-edits-panel": "MODE:sculpt",
     "rebuild-drafts-panel": "MODE:sculpt",
+    "sculpt-quick-look": "MODE:sculpt",
+    "btn-sculpt-quick-look": "NESTED:sculpt-quick-look",
     "btn-build-draft": "NESTED:rebuild-drafts-panel",
     "btn-refresh-drafts": "NESTED:rebuild-drafts-panel",
 
@@ -854,7 +874,10 @@ def test_the_sculptor_groups_tools_and_settings_inside_its_narrow_panel():
     """A named shelf reads vertically; contextual settings no longer overflow."""
     assert 'class="sculpt-tool-shelf"' in WORLD
     assert 'class="sculpt-tool-settings"' in WORLD
-    for group in ("Navigate", "Build", "Carve", "Refine", "Story"):
+    # Grouped by what a tool does with the pointer (2026-09-23): look,
+    # paint with a brush, place a shape, draw along a line, guard ground,
+    # and the story tools.
+    for group in ("Look", "Paint", "Shape", "Draw", "Guard", "Story"):
         assert f"<span>{group}</span>" in WORLD
     assert "grid-template-columns: 56px minmax(0, 1fr)" in STYLES
     assert ".sculpt-tool-group .tool-group { flex-wrap: wrap" in STYLES

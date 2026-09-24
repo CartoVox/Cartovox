@@ -991,6 +991,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             "active_revision": current_revision,
         }, 409)
     from world.override import validate_sculpt_protection, validate_range_path
+    from world.sculpt_stroke import validate_stroke
     try:
         for operation in overrides.get("elevation_nudges", []):
             if not isinstance(operation, dict):
@@ -999,6 +1000,8 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 validate_sculpt_protection(operation)
             elif operation.get("mode") == "range":
                 validate_range_path(operation)
+            elif operation.get("mode") == "stroke":
+                validate_stroke(operation)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 

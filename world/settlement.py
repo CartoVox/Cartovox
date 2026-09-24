@@ -16,6 +16,7 @@ import heapq
 
 import numpy as np
 
+from .progress import checkpoint
 from .sphere import smoothstep
 from .biomes import BIOME_INDEX
 
@@ -41,6 +42,91 @@ REALM_SEAT_PASSES = 6
 #: about half the area — a marked difference in rank that still leaves it a
 #: country rather than a dot.
 REALM_MINOR_COST = 1.35
+
+#: How far past its traced border a drawn realm may still hold land: the
+#: sliver an imprecise tracing leaves between the line and the coast. Stated
+#: in cells, with a kilometre floor, like a pinned city's snap.
+DRAWN_BORDER_SNAP_CELLS = 2.5
+DRAWN_BORDER_SNAP_KM = 60.0
+
+
+def _window_sum(values, radius):
+    """Sum over a (2r+1) square window; longitude wraps, latitude does not."""
+    h, w = values.shape
+    wrapped = np.concatenate([values[:, -radius:], values, values[:, :radius]],
+                             axis=1)
+    across = np.cumsum(wrapped, axis=1)
+    across = np.concatenate([np.zeros((h, 1)), across], axis=1)
+    rows = across[:, 2 * radius + 1:] - across[:, :-2 * radius - 1]
+    padded = np.concatenate([np.zeros((radius, w)), rows,
+                             np.zeros((radius, w))], axis=0)
+    down = np.cumsum(padded, axis=0)
+    down = np.concatenate([np.zeros((1, w)), down], axis=0)
+    return down[2 * radius + 1:] - down[:-2 * radius - 1]
+
+
+def smooth_frontiers(realm, land, coarsen):
+    """Round off the staircase a coarse flood leaves on every frontier.
+
+    Each land cell takes the owner most of the land around it has, over a
+    window as wide as the coarse cell. Water does not vote, so a coast is
+    never eroded and a peninsula keeps the realm it has. Only frontier cells
+    can change, and a realm the vote would halve -- a seat squeezed into one
+    coarse cell -- keeps the ground it had instead.
+    """
+    radius = max(1, int(coarsen))
+    if radius <= 1 or not land.any():
+        return realm
+    labels = np.unique(realm[land])
+    if labels.size < 2:
+        return realm
+    best = np.full(realm.shape, -1.0)
+    choice = realm.copy()
+    for label in labels:
+        mine = (realm == label) & land
+        # A hair of preference for the owner a cell already has, so a tie
+        # leaves it where it is.
+        votes = _window_sum(mine.astype(np.float64), radius) + mine * 0.5
+        better = votes > best
+        best = np.where(better, votes, best)
+        choice = np.where(better, np.int16(label), choice)
+    smoothed = np.where(land, choice, np.int16(-1)).astype(np.int16)
+    before = np.bincount(realm[land] + 1, minlength=int(labels.max()) + 2)
+    after = np.bincount(smoothed[land] + 1, minlength=before.size)
+    for label in labels:
+        if label >= 0 and after[label + 1] < 0.5 * before[label + 1]:
+            keep = realm == label
+            smoothed = np.where(keep, realm, smoothed)
+    return smoothed
+
+
+def confine_drawn_realms(grid, realm, claims, land):
+    """A traced realm holds the ground inside its border and no more.
+
+    The flood that shapes everything outside the drawn borders used to run on
+    past them from the drawn realms' own seats, in coarse blocks, so a realm
+    the author had traced carefully came back with rectangles hanging off it.
+    Outside every border a drawn realm now keeps only the land within a snap
+    of its line -- what a hand tracing a coastline misses -- and the rest is
+    left to the realms nobody drew, or to nobody.
+    """
+    from .sphere import jump_flood_distance
+    drawn = claims >= 0
+    authored_land = drawn & land
+    seats = np.unique(claims[drawn])
+    outside = land & ~drawn
+    near_km, nearest = jump_flood_distance(grid, drawn)
+    cell_km = np.pi * float(grid.radius_km) / max(grid.h, 1)
+    snap_km = max(DRAWN_BORDER_SNAP_KM, DRAWN_BORDER_SNAP_CELLS * cell_km)
+    nearest_claim = claims.reshape(-1)[np.maximum(nearest, 0)].reshape(claims.shape)
+    # Held by a drawn seat, or by nobody: a sliver the tracing missed. Land
+    # a realm nobody drew holds stays that realm's.
+    open_ground = outside & ((realm < 0) | np.isin(realm, seats))
+    snapped = open_ground & (near_km <= snap_km)
+    out = np.where(snapped, nearest_claim, realm)
+    out = np.where(open_ground & ~snapped & np.isin(realm, seats),
+                   np.int16(-1), out)
+    return np.where(authored_land, claims, out).astype(np.int16)
 
 
 class Settlements:
@@ -253,6 +339,8 @@ class Settlements:
             expanded += 1
             if expanded > max_expand:
                 return None
+            if not expanded & 2047:
+                checkpoint()
             for dy, dx, mul in steps:
                 ny = y + dy
                 nx = (x + dx) % w                     # longitude wraps
@@ -527,8 +615,12 @@ class Settlements:
 
             steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
                      (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+            popped = 0
             while pq:
                 dcur, y, x, who = heapq.heappop(pq)
+                popped += 1
+                if not popped & 4095:
+                    checkpoint()
                 if dcur > dist[y, x]:
                     continue
                 for dy, dx, mul in steps:
@@ -660,11 +752,21 @@ class Settlements:
             owner[min(seat["row"] // k, h - 1),
                   min(seat["col"] // k, w - 1)] = np.int16(index)
 
-        full = np.repeat(np.repeat(owner, k, axis=0), k, axis=1)
         H, W = self.land.shape
-        out = np.full((H, W), -1, np.int16)
-        out[: full.shape[0], : full.shape[1]] = full[:H, :W]
-        self.realm = np.where(self.land, out, -1).astype(np.int16)
+        full = np.repeat(np.repeat(owner, k, axis=0), k, axis=1)[:H, :W]
+        if full.shape != (H, W):
+            # A grid that is not a multiple of the coarsening leaves its last
+            # rows and columns outside every coarse cell. They take their
+            # neighbour's owner rather than reading as a strip of wilderness
+            # down the map seam.
+            full = np.pad(full, ((0, H - full.shape[0]),
+                                 (0, W - full.shape[1])), mode="edge")
+        realm = np.where(self.land, full, -1).astype(np.int16)
+        # The flood ran on the coarse grid, so every frontier it drew is a
+        # staircase of k-cell blocks -- the "blocky rectangles" a tester saw
+        # beside the borders they had traced. A majority vote at full
+        # resolution rounds the steps off without moving the frontier.
+        realm = smooth_frontiers(realm, self.land, k)
         fixed_realm_count = 0
         if fixed_claims:
             # Enforce against the full-resolution polygon rather than the
@@ -677,8 +779,14 @@ class Settlements:
             if exact is not None:
                 authored_land = (exact >= 0) & self.land
                 fixed_realm_count = int(np.unique(exact[authored_land]).size)
-                self.realm = np.where(
-                    authored_land, exact, self.realm).astype(np.int16)
+                realm = confine_drawn_realms(g, realm, exact, self.land)
+        # Re-stamped at full resolution: the smoothing above must not take a
+        # capital's own cell from it.
+        for index, (seat, _is_cradle) in enumerate(seeds):
+            row, col = min(int(seat["row"]), H - 1), min(int(seat["col"]), W - 1)
+            if index not in folded and self.land[row, col]:
+                realm[row, col] = np.int16(index)
+        self.realm = realm.astype(np.int16)
 
         actual_ruled = float(
             g.cell_area_km2[(self.realm >= 0) & self.land].sum()

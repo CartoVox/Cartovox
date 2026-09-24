@@ -24,8 +24,56 @@ what matters. Phases that are skipped for a given run (no atlas, no fantasy)
 have their weight redistributed automatically.
 """
 
+import contextlib
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+
+# ---------------------------------------------------------------------------
+# Cancellation inside the long loops
+# ---------------------------------------------------------------------------
+#
+# A cancel is honoured at the next progress tick or log line. Some stages
+# have neither for minutes on a large world -- the road network, the realm
+# flood, naming, lore, the city plans -- and a tester read that silence as
+# "it often just ignores me when I am pressing the Cancel Run button".
+#
+# Those loops call `checkpoint()`. It reaches the run's own cancel probe
+# through a thread-local, so the probe does not have to be threaded through
+# every signature between the job and the inner loop, and it is throttled to
+# a clock read so it can sit in a loop that turns a million times.
+
+_ACTIVE = threading.local()
+CHECKPOINT_INTERVAL_S = 0.25
+
+
+@contextlib.contextmanager
+def cancel_scope(check: Optional[Callable[[], None]]):
+    """Make `check` the probe `checkpoint()` calls on this thread."""
+    previous = getattr(_ACTIVE, "check", None)
+    _ACTIVE.check = check
+    _ACTIVE.last = 0.0
+    try:
+        yield
+    finally:
+        _ACTIVE.check = previous
+
+
+def checkpoint() -> None:
+    """Stop here if the run has been cancelled.
+
+    Raises whatever the probe raises (`GenerationCancelled` in Studio). A
+    no-op outside a run, and at most one real probe per quarter second.
+    """
+    check = getattr(_ACTIVE, "check", None)
+    if check is None:
+        return
+    now = time.monotonic()
+    if now - _ACTIVE.last < CHECKPOINT_INTERVAL_S:
+        return
+    _ACTIVE.last = now
+    check()
 
 
 # (key, label shown to the author, share of wall clock)

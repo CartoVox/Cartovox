@@ -214,24 +214,56 @@ class PlanetGlobe {
   setupEvents() {
     window.addEventListener('resize', () => this.onResize());
 
-    this.canvas.addEventListener('mousedown', (e) => {
+    /* Grab the planet: the ground under the pointer stays under it while it
+       moves, in both views. The old rules turned the globe by a fixed angle
+       per pixel -- sideways drags spun the two disks about their centres
+       (so the top of a disk went one way and the bottom the other, and the
+       mirrored south disk the opposite again), and the sphere's pitch was
+       unbounded, so past a quarter turn a drag ran backwards. A tester found
+       all three: "dragging near the top or sides moves the globe in the
+       opposite direction or prevents a full rotation". */
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       this.isDragging = true;
       this.pointerMoved = false;
       this.prevMousePos = { x: e.clientX, y: e.clientY };
-    });
-    window.addEventListener('mouseup', () => { this.isDragging = false; });
-    window.addEventListener('mousemove', (e) => {
-      if (!this.isDragging || !this.sphere) return;
-      const dx = e.clientX - this.prevMousePos.x;
-      const dy = e.clientY - this.prevMousePos.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) this.pointerMoved = true;
+      this.dragStart = { x: e.clientX, y: e.clientY };
       if (this.mode === 'disks') {
-        /* Dragging sideways spins both faces about the axis through their
-           centres, the way the printed disk turns on a pin. */
-        this._spinDisks(dx * 0.005);
+        this.dragDisk = this._diskDirection(e.clientX, e.clientY, null);
       } else {
-        this.sphere.rotation.y += dx * 0.005;
-        this.sphere.rotation.x += dy * 0.005;
+        this.dragBall = this._arcballVector(e.clientX, e.clientY);
+      }
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ }
+    });
+    const endDrag = () => {
+      this.isDragging = false;
+      this.dragDisk = null;
+      this.dragBall = null;
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isDragging || !this.sphere) return;
+      if (Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y) > 3) {
+        this.pointerMoved = true;
+      }
+      if (this.mode === 'disks') {
+        if (!this.dragDisk || !this.diskOrientation) return;
+        const next = this._diskDirection(e.clientX, e.clientY, this.dragDisk.north);
+        if (!next) return;
+        // The world at `dragDisk` must now appear under the pointer: the
+        // turn that carries the new sheet direction onto the old one.
+        const turn = new THREE.Quaternion().setFromUnitVectors(
+          next.vector, this.dragDisk.vector);
+        this.diskOrientation.multiply(turn);
+        this._syncDiskRotation();
+        this.dragDisk = next;
+      } else {
+        if (!this.dragBall) return;
+        const next = this._arcballVector(e.clientX, e.clientY);
+        const turn = new THREE.Quaternion().setFromUnitVectors(this.dragBall, next);
+        this.sphere.quaternion.premultiply(turn);
+        this.dragBall = next;
       }
       this.prevMousePos = { x: e.clientX, y: e.clientY };
       this._updateHud();
@@ -375,6 +407,54 @@ class PlanetGlobe {
     this._updateHud();
   }
 
+  /* The disk-frame direction under a client point: which disk, and where on
+     it. `north` pins the disk a drag began on, so crossing to the other disk
+     or into the sky keeps turning the one in hand (clamped to its rim). */
+  _diskDirection(clientX, clientY, north) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return null;
+    const p = this._sheetPoint((clientX - rect.left) / rect.width,
+                               1 - (clientY - rect.top) / rect.height);
+    const onNorth = north === null || north === undefined ? p.x < 0 : north;
+    const dx = onNorth ? p.x + 1 : 1 - p.x;
+    const r = Math.min(1, Math.hypot(dx, p.y));
+    const lat = (1 - r) * (Math.PI / 2) * (onNorth ? 1 : -1);
+    const lon = Math.atan2(p.y, dx);
+    return {
+      north: onNorth,
+      vector: new THREE.Vector3(
+        Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)),
+    };
+  }
+
+  /* A client point on the sphere, as a view-space unit vector: the visible
+     disc maps onto the front hemisphere, and outside it onto the rim, so a
+     drag can carry the globe all the way round. */
+  _arcballVector(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const fov = (this.camera?.fov || 45) * Math.PI / 180;
+    const distance = this.camera?.position?.z || 2.45;
+    const visibleHeight = 2 * Math.tan(fov / 2) * distance;
+    const radiusPx = Math.max(1, 0.92 / visibleHeight * rect.height);
+    const x = (clientX - (rect.left + rect.width / 2)) / radiusPx;
+    const y = -(clientY - (rect.top + rect.height / 2)) / radiusPx;
+    const squared = x * x + y * y;
+    if (squared <= 1) return new THREE.Vector3(x, y, Math.sqrt(1 - squared));
+    const length = Math.sqrt(squared);
+    return new THREE.Vector3(x / length, y / length, 0);
+  }
+
+  /* The latitude and longitude facing the viewer, from the sphere's own
+     orientation (three.js's sphere: poles on local y, u = 0 at -x). */
+  _sphereCentre() {
+    const inverse = this.sphere.quaternion.clone().invert();
+    const local = new THREE.Vector3(0, 0, 1).applyQuaternion(inverse).normalize();
+    const theta = Math.acos(Math.max(-1, Math.min(1, local.y)));
+    const phi = Math.atan2(local.z, -local.x);
+    const u = ((phi / (2 * Math.PI)) % 1 + 1) % 1;
+    return { lat: 90 - theta * 180 / Math.PI, lon: u * 360 - 180 };
+  }
+
   _spinDisks(angle) {
     if (!this.diskOrientation || !angle) return;
     const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
@@ -418,8 +498,7 @@ class PlanetGlobe {
       ({ lon, lat } = this._diskCentre());
       tail = ' at left centre · click to recentre';
     } else {
-      lon = ((this.sphere.rotation.y * 180 / Math.PI) % 360 + 540) % 360 - 180;
-      lat = Math.max(-90, Math.min(90, -this.sphere.rotation.x * 180 / Math.PI));
+      ({ lon, lat } = this._sphereCentre());
     }
     // A hair west of the meridian is still the meridian, not "0.0°W".
     if (Math.abs(lon) < 0.05) lon = 0;
@@ -544,7 +623,8 @@ class PlanetGlobe {
     if (!this.canvas?.offsetParent) return;
     if (this.isRotating && this.sphere && !this.isDragging) {
       if (this.mode === 'disks') this._spinDisks(-0.0016);
-      else this.sphere.rotation.y += 0.0016;
+      // About the planet's own axis, wherever a drag has left it pointing.
+      else this.sphere.rotateY(0.0016);
       this._updateHud();
     }
     if (!this.renderer) return;

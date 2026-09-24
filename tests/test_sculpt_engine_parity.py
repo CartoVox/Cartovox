@@ -1,0 +1,287 @@
+"""The browser's sculpt engine and the rebuild's are the same arithmetic.
+
+The Sculptor paints terrain live under the pointer with `web/sculpt-engine.js`
+and the rebuild applies the saved records with
+`world.override.apply_elevation_nudges`. If the two ever disagree, the author
+watches one landform appear and gets another after a half-hour rebuild --
+the exact complaint this engine exists to answer. So every mode is applied
+in both languages to the same synthetic world and the fields are compared
+cell for cell.
+
+The loops differ on purpose (NumPy sweeps the planet; the browser visits only
+the cells a footprint can reach), so agreement is to floating-point noise,
+not bit for bit: libm's and V8's trigonometry differ in the last place.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from world.override import apply_elevation_nudges
+from world.sphere import Grid
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / "web" / "sculpt-engine.js"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(
+    not NODE, reason="node is required to exercise browser modules")
+
+TOLERANCE_M = 1e-6
+
+
+def _world(width=180, height=90, seed=11):
+    """Continents, a shelf, an abyss and a ridge: every regime a brush meets."""
+    grid = Grid(width, height, 6371.0)
+    rng = np.random.default_rng(seed)
+    lat = grid.lat2d
+    lon = grid.lon2d
+    elevation = (-3800.0 + 2600.0 * np.cos(lat) ** 2
+                 + 1900.0 * np.sin(2.0 * lon) * np.cos(lat)
+                 + 900.0 * np.sin(3.0 * lat + lon)
+                 + rng.normal(0.0, 60.0, size=lat.shape))
+    return grid, elevation
+
+
+def _browser(grid, elevation, operations):
+    payload = json.dumps({
+        "w": grid.w, "h": grid.h, "radius": grid.radius_km,
+        "elevation": elevation.ravel().tolist(), "operations": operations,
+    })
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps(ENGINE.as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const data = JSON.parse(raw);
+          const grid = engine.createGrid(data.w, data.h, data.radius);
+          const result = engine.applyOperations(
+            grid, Float64Array.from(data.elevation), data.operations);
+          process.stdout.write(JSON.stringify(Array.from(result.field)));
+        }});
+    """)
+    process = subprocess.run([NODE, "-e", source], input=payload,
+                             capture_output=True, text=True, timeout=120)
+    if process.returncode:
+        raise AssertionError(process.stderr.strip() or "node failed")
+    return np.array(json.loads(process.stdout)).reshape(grid.h, grid.w)
+
+
+def _python(grid, elevation, operations):
+    return apply_elevation_nudges(grid, elevation.copy(), operations)
+
+
+def _assert_same(operations, width=180, height=90):
+    grid, elevation = _world(width, height)
+    expected = _python(grid, elevation, operations)
+    actual = _browser(grid, elevation, operations)
+    difference = np.abs(expected - actual)
+    worst = np.unravel_index(int(np.argmax(difference)), difference.shape)
+    assert float(difference.max()) < TOLERANCE_M, (
+        f"browser and engine disagree by {float(difference.max()):.3g} m at "
+        f"row {worst[0]}, column {worst[1]}")
+    # And the operations did something: agreement on an untouched field
+    # would prove nothing.
+    assert float(np.abs(expected - elevation).max()) > 1.0
+
+
+STROKE = {"mode": "stroke", "radius_km": 420, "hardness": 0.3,
+          "delta_m": 900, "strength": 0.8,
+          "path": [{"lat": 12, "lon": -40}, {"lat": 18, "lon": -20, "p": 0.6},
+                   {"lat": 10, "lon": 5}, {"lat": 14, "lon": 30, "p": 0.3}]}
+
+
+@pytest.mark.parametrize("tool", [
+    "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
+    "land", "sea", "terrace"])
+def test_every_painted_tool_is_the_same_landform_in_both_engines(tool):
+    stroke = dict(STROKE, tool=tool, target_m=250.0 if tool == "land" else
+                  (-600.0 if tool == "sea" else 400.0), step_m=300.0,
+                  scale_km=900.0 if tool == "noise" else 0.0)
+    _assert_same([stroke])
+
+
+@pytest.mark.parametrize("options", [
+    {"affect": "land"}, {"affect": "sea"}, {"keep_coast": True},
+    {"pressure": "size"}, {"pressure": "both"}, {"hardness": 1.0},
+    {"hardness": 0.0}])
+def test_filters_pressure_and_hardness_agree(options):
+    _assert_same([dict(STROKE, tool="raise", **options),
+                  dict(STROKE, tool="lower", delta_m=1500, **options)])
+
+
+def test_a_single_dab_and_a_stroke_over_the_pole_and_seam_agree():
+    _assert_same([
+        dict(STROKE, tool="raise", path=[{"lat": 40, "lon": 70}]),
+        dict(STROKE, tool="lower", path=[
+            {"lat": 70, "lon": 170}, {"lat": 88, "lon": -175},
+            {"lat": 75, "lon": -10}]),
+    ])
+
+
+@pytest.mark.parametrize("mode", [
+    {"mode": "delta", "delta_m": 1800},
+    {"mode": "delta", "delta_m": -1500, "aspect": 3.5, "bearing_deg": 60},
+    {"mode": "island", "delta_m": 1200, "aspect": 2, "bearing_deg": 20,
+     "irregularity": 0.6},
+    {"mode": "plateau", "delta_m": 900, "aspect": 1.8, "bearing_deg": 45,
+     "strength": 0.82},
+    {"mode": "basin", "delta_m": -1400, "aspect": 2.4, "strength": 0.84},
+    {"mode": "coast", "strength": 0.82},
+    {"mode": "flatten", "strength": 0.78},
+    {"mode": "smooth", "strength": 0.7},
+    {"mode": "roughen", "delta_m": 500, "strength": 0.72},
+])
+def test_every_shaped_brush_agrees(mode):
+    _assert_same([dict({"lat": 20.0, "lon": 10.0, "radius_km": 600}, **mode)])
+
+
+def test_ranges_combine_by_their_highest_crest_in_both_engines():
+    first = {"mode": "range", "radius_km": 250, "delta_m": 2200,
+             "roughness": 0.5,
+             "path": [{"lat": 0, "lon": -30}, {"lat": 8, "lon": 0},
+                      {"lat": 0, "lon": 30}]}
+    second = {"mode": "range", "radius_km": 200, "delta_m": 1800,
+              "roughness": 0.3,
+              "path": [{"lat": -25, "lon": 0}, {"lat": 8, "lon": 0,
+                                                "height_m": 2600},
+                       {"lat": 30, "lon": 5}]}
+    carved = {"mode": "range", "radius_km": 150, "delta_m": -700,
+              "path": [{"lat": -30, "lon": -60}, {"lat": -20, "lon": -40}]}
+    _assert_same([first, second, carved])
+
+
+def test_protection_holds_in_both_engines():
+    _assert_same([
+        {"mode": "protect", "lat": 10, "lon": 0, "radius_km": 500},
+        {"mode": "protect", "protection_scope": "terrain", "lat": -20,
+         "lon": 60, "radius_km": 700},
+        dict(STROKE, tool="raise", delta_m=2000),
+        {"mode": "delta", "lat": -20, "lon": 55, "radius_km": 800,
+         "delta_m": 1500},
+    ])
+
+
+def test_a_long_mixed_sequence_agrees_on_a_finer_grid():
+    _assert_same([
+        # A shaped Detail brush first: it once clobbered the whole-grid
+        # vectors every later brush in the same pass reads.
+        {"mode": "roughen", "lat": 5, "lon": -30, "radius_km": 500,
+         "delta_m": 600, "strength": 0.7},
+        {"mode": "delta", "lat": 0, "lon": 40, "radius_km": 400, "delta_m": 900},
+        dict(STROKE, tool="raise"),
+        {"mode": "island", "lat": -40, "lon": 120, "radius_km": 350,
+         "delta_m": 900, "irregularity": 0.4},
+        dict(STROKE, tool="smooth", strength=0.9),
+        {"mode": "range", "radius_km": 180, "delta_m": 2400,
+         "path": [{"lat": 30, "lon": 90}, {"lat": 45, "lon": 110}]},
+        dict(STROKE, tool="terrace", step_m=450),
+    ], width=360, height=180)
+
+
+LIVE = ROOT / "web" / "sculpt-live.js"
+
+
+def _painted_live(grid, elevation, template, nodes, earlier=()):
+    """Paint a stroke point by point through the live layer, as the pointer
+    does, and return (final field, the record the stroke produced)."""
+    payload = json.dumps({
+        "w": grid.w, "h": grid.h, "radius": grid.radius_km,
+        "elevation": elevation.ravel().tolist(), "template": template,
+        "nodes": nodes, "earlier": list(earlier),
+    })
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps(ENGINE.as_posix())});
+        globalThis.AtlasSculptEngine = engine;
+        const {{ LiveSculpt }} = require({json.dumps(LIVE.as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const data = JSON.parse(raw);
+          const live = new LiveSculpt({{ engine }});
+          live.adopt({{ width: data.w, height: data.h, radius_km: data.radius,
+                       protections: [] }}, Float64Array.from(data.elevation));
+          live.setOperations(data.earlier);
+          live.beginStroke(data.template);
+          for (const node of data.nodes) live.addNode(node);
+          const record = live.endStroke();
+          process.stdout.write(JSON.stringify({{
+            field: Array.from(live.current()), record }}));
+        }});
+    """)
+    process = subprocess.run([NODE, "-e", source], input=payload,
+                             capture_output=True, text=True, timeout=120)
+    if process.returncode:
+        raise AssertionError(process.stderr.strip() or "node failed")
+    data = json.loads(process.stdout)
+    return np.array(data["field"]).reshape(grid.h, grid.w), data["record"]
+
+
+@pytest.mark.parametrize("tool", ["raise", "smooth", "mountains", "sea"])
+def test_a_stroke_painted_point_by_point_is_the_record_the_rebuild_applies(tool):
+    """What the author watches appear is what the saved record rebuilds."""
+    grid, elevation = _world()
+    template = {"mode": "stroke", "tool": tool, "radius_km": 380,
+                "hardness": 0.25, "delta_m": 1200, "strength": 0.9,
+                "target_m": -500, "pressure": "both"}
+    nodes = [{"lat": 5 + i * 0.7, "lon": -50 + i * 3.1,
+              "p": round(0.35 + 0.6 * abs(float(np.sin(i))), 3)}
+             for i in range(24)]
+    earlier = [{"mode": "island", "lat": 10, "lon": -20, "radius_km": 500,
+                "delta_m": 900, "id": "edit_earlierisland"}]
+    painted, record = _painted_live(grid, elevation, template, nodes, earlier)
+    assert record["mode"] == "stroke" and len(record["path"]) == 24
+    assert isinstance(record["detail_seed"], int)
+    expected = _python(grid, elevation, earlier + [record])
+    assert float(np.abs(expected - painted).max()) < TOLERANCE_M
+    assert float(np.abs(expected - elevation).max()) > 1.0
+
+
+def test_appending_preserve_reaches_back_over_earlier_brushes():
+    """Preserve restores the saved ground under every brush, earlier ones too.
+
+    The live layer applies an appended edit on top of the field it holds,
+    which is right for every edit but this one: the rebuild gathers all the
+    preserve caps first. Appended incrementally, a preserve placed over a
+    pending peak left the peak standing on screen.
+    """
+    grid, elevation = _world()
+    peak = {"mode": "mountain", "lat": 0, "lon": 20, "radius_km": 800,
+            "delta_m": 2500, "id": "edit_peak"}
+    preserve = {"mode": "protect", "protection_scope": "terrain", "lat": 0,
+                "lon": 20, "radius_km": 400, "id": "edit_preserve"}
+    payload = json.dumps({
+        "w": grid.w, "h": grid.h, "radius": grid.radius_km,
+        "elevation": elevation.ravel().tolist(), "first": [peak],
+        "then": [peak, preserve],
+    })
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps(ENGINE.as_posix())});
+        globalThis.AtlasSculptEngine = engine;
+        const {{ LiveSculpt }} = require({json.dumps(LIVE.as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const data = JSON.parse(raw);
+          const live = new LiveSculpt({{ engine }});
+          live.adopt({{ width: data.w, height: data.h, radius_km: data.radius,
+                       protections: [] }}, Float64Array.from(data.elevation));
+          live.setOperations(data.first);
+          live.setOperations(data.then);
+          process.stdout.write(JSON.stringify(Array.from(live.current())));
+        }});
+    """)
+    process = subprocess.run([NODE, "-e", source], input=payload,
+                             capture_output=True, text=True, timeout=120)
+    assert not process.returncode, process.stderr
+    live = np.array(json.loads(process.stdout)).reshape(grid.h, grid.w)
+    expected = _python(grid, elevation, [peak, preserve])
+    assert float(np.abs(expected - live).max()) < TOLERANCE_M
+    alone = _python(grid, elevation, [peak])
+    assert float(np.abs(alone - expected).max()) > 1.0, "preserve changed nothing"

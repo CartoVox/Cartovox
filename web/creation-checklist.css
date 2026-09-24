@@ -394,3 +394,12 @@
    is the one line here that is not grey. */
 .edit-plan-waste { color: var(--ink-2); }
 .edit-plan-safe { color: var(--ok); }
+
+/* The guide closes from its own corner, and the Setup button that toggles it
+   reads as pressed while it is open (2026-09-23 tester round). */
+.checklist-head { grid-template-columns: minmax(190px, 1fr) auto auto auto; }
+.checklist-close { align-self: start; }
+#app #btn-open-checklist[aria-expanded="true"] {
+  background: var(--accent-dim); border-color: var(--accent-line);
+  color: var(--accent-hi); box-shadow: inset 0 -2px 0 var(--accent-line);
+}

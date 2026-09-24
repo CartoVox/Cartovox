@@ -55,6 +55,9 @@ DEFAULT_BRIEF: Dict[str, Any] = {
     "must_have": [],
     "prefer": [],
     "avoid": [],
+    # Climates placed on the land: [{"climate", "where", "size"}]. See
+    # `world.climate_zones`; applied from a thesis cue or written directly.
+    "climate_zones": [],
     "author_notes": "",
 }
 
@@ -270,6 +273,18 @@ THESIS_CUES = (
     (r"\b(frontiers?|wilderness|sparse|untamed|few settlements|unsettled|"
      r"thinly peopled|empty lands?|scattered holdfasts?|the edge of the map)\b",
      "civilisation.density", "sparse", "sparse frontiers"),
+    # A world with nobody in it. Testers who only want the physical planet
+    # turned off roads, realms and sea lanes one by one and still waited on
+    # the rest of the civilisation stages.
+    # Whole-world phrasing only: "uninhabited islands" or "no towns in the
+    # north" describe a region of a peopled world, not an empty one.
+    (r"\b((?:an? )?(?:uninhabited|unpeopled|empty) (?:world|planet)|"
+     r"no civili[sz]ations?|"
+     r"no (?:people|peoples|settlements|towns|cities|kingdoms) at all|"
+     r"(?:a world|a planet) without (?:people|peoples|civili[sz]ation)|"
+     r"before (?:the first )?(?:people|humans|mankind)|"
+     r"(?:just|only) the (?:physical )?(?:planet|world|geography))\b",
+     "civilisation.density", "none", "no peoples: only the physical world"),
     # --- magic ------------------------------------------------------------
     (r"\b(no magic|magic is gone|without magic|mundane world|"
      r"magic is dead|the age of magic ended|nothing supernatural)\b",
@@ -663,6 +678,86 @@ THESIS_UNSUPPORTED = (
      "merge what it grows. The count stays author canon."),
 )
 
+# --- climates with a place ---------------------------------------------------
+#
+# "When I say there is a large desert in the center of the continent (which
+# is the main location in the world), it never inserts a desert." The reading
+# heard "desert" and offered an arid planet. A climate with a place and a
+# size is a zone (`world.climate_zones`), and these phrases propose one.
+
+_ZONE_CLIMATE_WORDS = (
+    ("desert", r"deserts?|sand ?seas?|dune ?seas?|dunes|wastelands?|badlands"),
+    ("dry", r"steppes?|dry grasslands?|scrublands?|drylands?"),
+    ("wet", r"rain ?forests?|jungles?|swamps?|marshes|marshlands?|wetlands?"),
+    ("cold", r"tundras?|ice ?fields?|frozen wastes?|snowfields?"),
+)
+_ZONE_SIZE = (r"(?:(?P<size>small|little|modest|large|big|great|huge|vast|"
+              r"immense|enormous|wide|sprawling|broad)\s+)?")
+_ZONE_WHERE = (r"(?P<where>cent(?:re|er)|middle|heart|interior|core|"
+               r"north(?:ern)?|south(?:ern)?|east(?:ern)?|west(?:ern)?)")
+_ZONE_OF = (r"(?:\s+(?:part|half|third|reaches|lands))?(?:\s+of\s+(?:the\s+|"
+            r"this\s+|our\s+|its\s+)?(?:\w+\s+)?(?:continent|land|landmass|"
+            r"world|mainland|realm|map))?")
+
+
+def _zone_patterns():
+    for climate, words in _ZONE_CLIMATE_WORDS:
+        kind = f"(?P<kind>{words})"
+        yield climate, re.compile(
+            r"\b" + _ZONE_SIZE + kind + r"\s+(?:that\s+)?(?:lies\s+|sits\s+|"
+            r"stretches\s+|spreads\s+|runs\s+)?(?:in|at|across|over|covering|"
+            r"covers|fills|filling|dominates|dominating|through)\s+(?:the\s+|"
+            r"its\s+)?(?:very\s+)?" + _ZONE_WHERE + _ZONE_OF)
+        yield climate, re.compile(
+            r"\b(?:the\s+)?" + _ZONE_WHERE + _ZONE_OF + r"\s+(?:is|are|holds|"
+            r"has|becomes)\s+(?:a\s+|an\s+|one\s+)?" + _ZONE_SIZE + kind + r"\b")
+        yield climate, re.compile(
+            r"\b" + _ZONE_SIZE + kind + r"\s+(?P<where>heart|interior|core)\b")
+        yield climate, re.compile(
+            r"\b" + _ZONE_SIZE + r"(?P<where>central|northern|southern|eastern|"
+            r"western)\s+" + kind + r"\b")
+
+
+_ZONE_PATTERNS = tuple(_zone_patterns())
+_ZONE_WHERE_WORDS = {
+    "centre": "centre", "center": "centre", "middle": "centre",
+    "heart": "centre", "interior": "centre", "core": "centre",
+    "central": "centre", "north": "north", "northern": "north",
+    "south": "south", "southern": "south", "east": "east",
+    "eastern": "east", "west": "west", "western": "west",
+}
+_ZONE_SIZE_WORDS = {
+    "small": "small", "little": "small", "modest": "small",
+    "large": "large", "big": "large", "great": "large", "wide": "large",
+    "broad": "large", "huge": "vast", "vast": "vast", "immense": "vast",
+    "enormous": "vast", "sprawling": "vast",
+}
+
+
+def zone_matches(lowered: str) -> List[Dict[str, Any]]:
+    """Every placed climate the text asks for, first mention of each."""
+    found: List[Dict[str, Any]] = []
+    for climate, pattern in _ZONE_PATTERNS:
+        for match in pattern.finditer(lowered):
+            if any(match.start() < row["end"] and row["start"] < match.end()
+                   for row in found):
+                continue
+            where = _ZONE_WHERE_WORDS.get(match.group("where"), "centre")
+            size = _ZONE_SIZE_WORDS.get(match.group("size") or "", "medium")
+            found.append({"start": match.start(), "end": match.end(),
+                          "evidence": match.group(0).strip(),
+                          "zone": {"climate": climate, "where": where,
+                                   "size": size}})
+    found.sort(key=lambda row: row["start"])
+    seen, unique = set(), []
+    for row in found:
+        key = (row["zone"]["climate"], row["zone"]["where"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(row)
+    return unique
+
+
 #: A negating word within a few words before a cue phrase: "few deserts",
 #: "no jungles", "hardly any ice". Only cues with a stated opposite flip.
 _NEGATION = re.compile(
@@ -855,7 +950,13 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # in the vocabulary; it is, and it asked for the same thing.
     echoes: List[Dict[str, Any]] = []
     brief_claims: Dict[str, List[tuple]] = {}
+    zones = zone_matches(lowered)
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
+        # A desert with a place is one desert, not an arid planet.
+        if field.startswith("climate.") and any(
+                match.start() < row["end"] and row["start"] < match.end()
+                for row in zones):
+            continue
         evidence = match.group(0)
         # "Few deserts" asks for the opposite of "deserts". A negating word
         # just before the phrase flips the cue where an opposite exists, and
@@ -890,6 +991,26 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "evidence": evidence,
             "current": current,
             "agrees": current == value,
+        })
+
+    # --- climates with a place --------------------------------------------
+    from .climate_zones import describe_zone
+    placed = brief.get("climate_zones") or []
+    for row in zones:
+        zone = row["zone"]
+        cues.append({
+            "kind": "brief", "at": row["start"],
+            # One field per zone, so each has its own Apply.
+            "field": f"climate_zones.{zone['climate']}.{zone['where']}",
+            "control": "brief-climate-zones",
+            "value": zone,
+            "label": describe_zone(zone),
+            "evidence": row["evidence"],
+            "current": placed,
+            "agrees": any(item.get("climate") == zone["climate"]
+                          and item.get("where") == zone["where"]
+                          and item.get("size") == zone["size"]
+                          for item in placed),
         })
 
     # --- cues that name a whole planet ------------------------------------
@@ -1116,6 +1237,8 @@ def normalize_brief(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     naming["allowed_families"] = list(dict.fromkeys(allowed))
     naming["forbidden_families"] = list(dict.fromkeys(forbidden))
     naming.pop("related_languages", None)
+    from .climate_zones import normalise_zones
+    out["climate_zones"] = normalise_zones(out.get("climate_zones"))
     out["schema_version"] = BRIEF_SCHEMA_VERSION
     return out
 
@@ -1330,7 +1453,12 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
 
     civilisation = brief.get("civilisation", {})
     density = civilisation.get("density")
-    if density == "sparse":
+    if density in ("authored", "none"):
+        # Only the author's own places, or nobody at all. The counts do not
+        # apply: "authored" keeps exactly what was drawn or pinned and
+        # "none" places nothing, so no realms, roads or lanes are built.
+        overrides["civilisation"] = density
+    elif density == "sparse":
         overrides.update(n_cradles=4, n_secondary=7, n_minor_realms=4)
     elif density == "dense":
         overrides.update(n_cradles=10, n_secondary=28, n_minor_realms=18)

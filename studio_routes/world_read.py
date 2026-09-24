@@ -1347,6 +1347,21 @@ def get_voxels(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_sculpt_field(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """The saved elevation for the live Sculptor, packed (world.sculpt_preview)."""
+    from world.sculpt_preview import FIELD_CONTENT_TYPE, field_payload
+
+    try:
+        return BinaryResponse(field_payload(world_dir), FIELD_CONTENT_TYPE,
+                              body_etag=True,
+                              cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 422)
+
+
 def get_settlement_catalog(
         _world_id: str, world_dir: str, query: Query,
         _params: Mapping[str, str]) -> JsonResponse:
@@ -1373,6 +1388,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/settlement-catalog", "settlement-catalog", get_settlement_catalog),
     _world_route("/api/worlds/{world_id}/settlement-context", "settlement-context", get_settlement_context),
     _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),
+    _world_route("/api/worlds/{world_id}/sculpt-field", "sculpt-field",
+                 get_sculpt_field),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
                  get_domestication),

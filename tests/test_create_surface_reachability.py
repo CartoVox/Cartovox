@@ -158,6 +158,8 @@ BRIEF = {
     "btn-open-checklist": PERSISTENT,
     "btn-checklist-mode": "MODE:checklist",
     "btn-expert-mode": "MODE:checklist",
+    # The guide's own close button (tester round 2026-09-23).
+    "btn-close-checklist": "MODE:checklist",
     "celestial-designer": PERSISTENT,
     "btn-open-celestial-advanced": "NESTED:celestial-designer",
     # On the first-world card, which stays until a world of the author's own
@@ -269,6 +271,10 @@ DEEP_TIME = {
     "history-seed": PERSISTENT,
     "history-duration": PERSISTENT,
     "history-lookahead": PERSISTENT,
+    "history-lookahead-0": PERSISTENT,
+    "history-lookahead-100": PERSISTENT,
+    "history-lookahead-200": PERSISTENT,
+    "history-lookahead-400": PERSISTENT,
     "history-saved": PERSISTENT,
     "history-resolution": PERSISTENT,
     "history-plates": PERSISTENT,
@@ -286,6 +292,7 @@ DEEP_TIME = {
     "history-outline": "MODE:mask",
     "history-fill": "MODE:mask",
     "history-eraser": "MODE:mask",
+    "history-place-plates": "MODE:mask",
     "history-brush-size": "MODE:mask",
     "history-undo": "MODE:mask",
     "history-redo": "MODE:mask",
@@ -421,7 +428,7 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 134, (
+    assert controls <= 137, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the vocabulary "
         "disclosure beside the thesis, the Deep Time look-ahead and the "
@@ -448,7 +455,13 @@ def test_brief_is_still_the_biggest_surface_in_create():
         "them. The vocabulary button prints the phrase tables the thesis "
         "reading is built from, because testers were mapping them by feeding "
         "the reading isolated sentences; it adds nothing to decide and "
-        "removes a reason to guess. Re-measure before continuing.")
+        "removes a reason to guess. The four look-ahead buttons stand over "
+        "the look-ahead select and are the same one choice: on Windows the "
+        "drop-down's popup turned white and froze the app, so the select is "
+        "hidden and only carries the value. Place plates is the Deep Time "
+        "drawing editor's fifth mode: where plates are and which way they "
+        "move, asked for as 'more control in deep time'. Re-measure before "
+        "continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():

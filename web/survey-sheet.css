@@ -554,6 +554,26 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   background: var(--sheet);
   box-shadow: var(--shadow-sheet);
 }
+/* A dialog has to read as in front of the app, not as more of it. The panel
+   was the page's own colour behind an 18% rule, so the Welcome card "almost
+   blends into the app colors behind it" (tester, 2026-09-23): lift the panel
+   a step, give it an edge and a real shadow, and dim what it covers. */
+#app .modal:not(.hidden), .modal:not(.hidden) {
+  background: rgba(3, 5, 9, .74);
+  backdrop-filter: blur(2px) saturate(.8);
+}
+#app .modal-content, .modal-content {
+  background: var(--sheet-2);
+  border-color: var(--rule-2);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 28px 70px -18px rgba(0, 0, 0, .9);
+}
+/* The first thing a new author sees gets the strongest frame. */
+#app #tour-modal .modal-content, #tour-modal .modal-content {
+  background: var(--sheet-3);
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 5px rgba(228, 184, 95, .08),
+    0 32px 90px -16px rgba(0, 0, 0, .95);
+}
 #app .modal-head h2, .modal-head h2 { font-family: var(--serif); font-weight: 500; font-size: 1.0625rem; letter-spacing: 0; }
 #app .modal-foot, .modal-foot { border-top: 1px solid var(--rule); }
 

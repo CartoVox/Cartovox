@@ -92,8 +92,17 @@
           dockClearance, Math.ceil(hostBox.bottom - hudBox.top) + 12) : 0;
         layout.style.setProperty(
           '--world-bar-clearance', `${dockClearance}px`);
+        const previous = layout.style.getPropertyValue?.('--world-readout-clearance');
         layout.style.setProperty(
           '--world-readout-clearance', `${readoutClearance}px`);
+        // The Maps drawer sits on this clearance, so a legend that grows
+        // raises the drawer's floor after the list was scrolled for the old
+        // one -- and the map just pressed at the bottom of the list slid
+        // under the legend. Say so, and the list scrolls it back into view.
+        if (previous && previous !== `${readoutClearance}px`) {
+          win.dispatchEvent?.(new (win.CustomEvent || CustomEvent)(
+            'atlas:map-readout-resized'));
+        }
       }
     }
     function init() {

@@ -521,7 +521,8 @@
           <section id="cell-section-climate" tabindex="-1"><h4>Climate &amp; ecology</h4>${cellRows([
             ['Biome', cellValue(e.biome)],
             ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
-            ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)]] : []),
+            ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)],
+              ['Marine zone', cellValue(c.marine_zone?.name)]] : []),
             ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
             ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
             ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],

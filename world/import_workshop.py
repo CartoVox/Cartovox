@@ -63,7 +63,12 @@ DEFAULT_OCEAN_MARGIN = 1.0
 
 #: The map width the placement controls can span, as a fraction of the world.
 MIN_COVERAGE_FRACTION = 0.05
-MAX_COVERAGE_FRACTION = 0.90
+#: A sheet wider than 2:1 can go the whole way round (see `aspect_report`).
+MAX_COVERAGE_FRACTION = 1.0
+
+#: How far a sheet's proportions may be from a planet's 2:1 before stretching
+#: it over the globe is called out rather than done quietly.
+ASPECT_TOLERANCE = 0.075
 
 #: The global canvas a region is placed on, and how much of its height a
 #: placed map may occupy: a sheet stretched to the poles is a sheet whose
@@ -1314,7 +1319,52 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
     return report
 
 
-def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str, Any]] = None
+def aspect_report(shape: Sequence[int]) -> Dict[str, Any]:
+    """What stretching this sheet over a whole planet would do to it.
+
+    A whole planet is drawn 2:1: 360 degrees round by 180 from pole to pole.
+    "I am working on a world map with large horizontal dimensions, so when I
+    bring it into CartoVox it squeezes the preview and makes it look
+    stretched." A 3:1 sheet laid over the globe keeps two thirds of every
+    shape's width. Kept at its own proportions it goes the whole way round
+    and covers a band of latitudes instead, and the poles are generated.
+    """
+    height, width = max(int(shape[0]), 1), max(int(shape[1]), 1)
+    ratio = width / height
+    # Each shape's width, relative to its height, once the sheet is 2:1.
+    kept = 2.0 / ratio
+    report: Dict[str, Any] = {"ratio": round(ratio, 3),
+                              "planet_width_kept": round(kept, 3),
+                              "distorted": abs(ratio / 2.0 - 1.0) > ASPECT_TOLERANCE}
+    if not report["distorted"]:
+        return report
+    if ratio > 2.0:
+        span = 360.0 / ratio
+        report.update({
+            "band_latitudes": [round(span / 2.0, 1), round(-span / 2.0, 1)],
+            "suggested_coverage_fraction": 1.0,
+            "note": (f"This sheet is {ratio:.1f} : 1, wider than a whole "
+                     f"planet's 2 : 1. Stretched over the globe every shape "
+                     f"would keep only {kept:.0%} of its width. Wrapped the "
+                     f"whole way round at its own proportions it covers "
+                     f"{span / 2.0:.0f}°N to {span / 2.0:.0f}°S, and the "
+                     f"polar caps are generated."),
+        })
+    else:
+        fraction = max_coverage_fraction(shape)
+        report.update({
+            "suggested_coverage_fraction": round(fraction, 3),
+            "note": (f"This sheet is {ratio:.1f} : 1, taller than a whole "
+                     f"planet's 2 : 1. Stretched over the globe every shape "
+                     f"would come out {kept - 1.0:.0%} wider than drawn. As a "
+                     f"region {fraction:.0%} of the way round it keeps its "
+                     f"proportions."),
+        })
+    return report
+
+
+def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str, Any]] = None,
+                         *, shape: Optional[Sequence[int]] = None
                          ) -> Dict[str, Any]:
     """Does this sheet look like a whole planet, or a region of one?
 
@@ -1339,19 +1389,33 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
         return {"suggested": "planet", "edge_land_share": 0.0, "land_share": 0.0,
                 "reason": "No land was read, so the sheet is taken as a whole planet."}
     extent_share = ((rows[-1] - rows[0] + 1) / height) * ((cols[-1] - cols[0] + 1) / width)
+    # The sheet's own proportions: the preview mask is resampled to 2:1.
+    aspect = aspect_report(shape if shape is not None else land.shape)
+    if aspect["distorted"] and aspect["ratio"] > 2.0:
+        # A wide world map: its sides still meet, its top and bottom are not
+        # the poles. Kept whole it is a band the whole way round.
+        return {
+            "suggested": "region", "edge_land_share": round(edge_land, 4),
+            "land_share": round(land_share, 4), "aspect": aspect,
+            "coverage_fraction": aspect["suggested_coverage_fraction"],
+            "reason": aspect["note"],
+        }
     if edge_land < 0.02 and extent_share < 0.9:
         return {
             "suggested": "region", "edge_land_share": round(edge_land, 4),
-            "land_share": round(land_share, 4),
+            "land_share": round(land_share, 4), "aspect": aspect,
             "reason": ("The land sits inside the picture with water all round it: "
                        "this reads as one region of a larger planet. CartoVox can "
                        "generate the rest of the world around it."),
         }
+    reason = ("Land runs to the edge of the picture, as a whole-world sheet's "
+              "continents do when they continue round the back.")
+    if aspect["distorted"]:
+        reason += " " + aspect["note"]
     return {
         "suggested": "planet", "edge_land_share": round(edge_land, 4),
-        "land_share": round(land_share, 4),
-        "reason": ("Land runs to the edge of the picture, as a whole-world sheet's "
-                   "continents do when they continue round the back."),
+        "land_share": round(land_share, 4), "aspect": aspect,
+        "reason": reason,
     }
 
 
@@ -1388,7 +1452,9 @@ def inspect(data: bytes, filename: str = "",
     elevation = result.pop("elevation")
     result["intents"] = intent_report(intents, resolved)
     result["plan"] = rebuild_plan(resolved)
-    result["world_extent"] = suggest_world_extent(land, result.get("interpretation"))
+    result["world_extent"] = suggest_world_extent(
+        land, result.get("interpretation"),
+        shape=source.get("working_shape") or source["shape"])
     result["source"] = {"filename": str(filename or ""),
                         "shape": source["shape"],
                         "working_shape": source.get("working_shape",
@@ -1408,6 +1474,16 @@ def inspect(data: bytes, filename: str = "",
     result["land_mask_data_url"] = render_mask_data_url(trace_land)
     regional = (result["world_extent"]["suggested"] == "region"
                 if complete_world is None else bool(complete_world))
+    if complete_world is None and result["world_extent"].get("coverage_fraction"):
+        # The first reading of a wide world map shows it at its own
+        # proportions, the whole way round, rather than at the default width.
+        coverage_fraction = float(result["world_extent"]["coverage_fraction"])
+    aspect = result["world_extent"].get("aspect") or {}
+    if aspect.get("distorted") and not regional:
+        # Chosen as a whole planet anyway: say what that does to it, where
+        # the other warnings are read.
+        result.setdefault("interpretation", {}).setdefault("warnings", []).append(
+            aspect["note"])
     result["placement"] = preview_world_placement(
         trace_land, regional, coverage_fraction, centre_latitude,
         completion_fill, ocean_margin, target_land_fraction)

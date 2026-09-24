@@ -77,13 +77,12 @@ def test_described_cave_has_one_truthful_preview_plan_and_review(atlas_page):
         radius_km:250, text:'cave system', name:'Lantern Caves'
       })
     """)
+    # The described region's terrain words are applied by the live engine
+    # in the browser, so its measured change is there before any review.
     page.wait_for_function(
-        "window.mapEditor.cumulativePreview?.operation_count === 1")
-    assert page.evaluate(
-        "window.mapEditor.cumulativePreview.summary.affected_cells") > 0
+        "window.mapEditor.live?.ready && window.mapEditor.live.summary()?.affected_cells > 0")
     preview = page.locator('#sculpt-preview-summary').inner_text()
-    assert 'affected' in preview
-    assert ('Exact pending change' in preview or 'Terrain result' in preview)
+    assert 'changed' in preview
     plan = page.locator('#editor-edit-plan')
     plan.get_by_text('1 × Described region', exact=False).wait_for()
     plan_text = plan.inner_text()

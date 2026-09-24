@@ -736,7 +736,7 @@
         const sx = canvas.width / field.cols;
         const sy = canvas.height / field.rows;
         ctx.strokeStyle = recipe.colour;
-        ctx.lineWidth = recipe.width;
+        ctx.lineWidth = recipe.width * Math.max(1, canvas.width / 720);
         ctx.beginPath();
         list.forEach(particle => {
           if (!advanceParticle(particle, kind, field)) return;
@@ -938,11 +938,43 @@
         else { showFrame(); startAnimation(); }
       }
 
+      /* The radar was a strip a third of a drawer wide; a tester asked to
+         "make it larger / pop-out so I can get a better look". Enlarged, the
+         panel floats over the map with its controls, and the three canvases
+         draw at twice the resolution so the bigger picture stays sharp. */
+      const RADAR_BASE = Object.freeze({ width: 720, height: 360 });
+      function setEnlarged(on) {
+        const panel = node('weather-year-panel');
+        const button = node('btn-weather-year-enlarge');
+        if (!panel) return;
+        const enlarged = Boolean(on);
+        if (panel.classList.contains('is-enlarged') === enlarged) return;
+        panel.classList.toggle('is-enlarged', enlarged);
+        button?.setAttribute('aria-pressed', String(enlarged));
+        if (button) {
+          button.textContent = enlarged ? 'Shrink' : 'Enlarge';
+          button.setAttribute('aria-label', enlarged
+            ? 'Return the weather map to the panel' : 'Enlarge the weather map');
+        }
+        const scale = enlarged ? 2 : 1;
+        for (const id of ['weather-year-canvas', 'weather-year-particles',
+          'weather-year-storms']) {
+          const canvas = node(id);
+          if (!canvas) continue;
+          canvas.width = RADAR_BASE.width * scale;
+          canvas.height = RADAR_BASE.height * scale;
+        }
+        showFrame();
+        drawStorms();
+        startAnimation();
+      }
+
       function close() {
         const panel = node('weather-year-panel');
         const toggle = node('btn-weather-year');
         pause();
         stopAnimation();
+        setEnlarged(false);
         panel?.classList.add('hidden');
         toggle?.setAttribute('aria-pressed', 'false');
       }
@@ -957,6 +989,16 @@
           if (panel.classList.contains('hidden')) open(); else close();
         });
         listen(node('btn-close-weather-year'), 'click', close);
+        listen(node('btn-weather-year-enlarge'), 'click', () => {
+          setEnlarged(!node('weather-year-panel')?.classList.contains('is-enlarged'));
+        });
+        listen(panel, 'keydown', event => {
+          if (event.key !== 'Escape'
+              || !panel.classList.contains('is-enlarged')) return;
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          setEnlarged(false);
+        });
         listen(node('weather-year-layer'), 'change', changeLayer);
         listen(node('weather-year-steps'), 'change', () => { pause(); load(); });
         listen(node('weather-year-step'), 'input', event => {

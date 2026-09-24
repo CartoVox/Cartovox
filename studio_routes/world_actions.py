@@ -640,6 +640,35 @@ def post_sculpt_review(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def post_sculpt_quick_look(world_id: str, world_dir: str, body: Body,
+                           _context: Context) -> JsonResponse:
+    """Climate, rivers and biomes solved coarsely over the pending edits."""
+    allowed = {"active_revision", "elevation_nudges", "region_briefs"}
+    if any(key not in allowed for key in body):
+        return JsonResponse({
+            "error": ("Pending terrain edits must be sent as "
+                      "'elevation_nudges' or 'region_briefs'."),
+            "received": sorted(str(key) for key in body),
+        }, 400)
+    try:
+        from world.quick_look import quick_look
+        return JsonResponse(quick_look(
+            world_dir, world_id, body.get("elevation_nudges", []),
+            region_briefs=body.get("region_briefs"),
+            expected_revision=body.get("active_revision")))
+    except RuntimeError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 400)
+    except (EOFError, OSError, zipfile.BadZipFile) as exc:
+        return JsonResponse({
+            "error": "The saved terrain could not be read for a quick look.",
+            "detail": str(exc),
+        }, 422)
+
+
 def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     # A body that carries the edits under some other name previewed nothing
@@ -735,6 +764,8 @@ WORLD_ACTION_ROUTES = (
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",
                  post_sculpt_preview),
+    _world_route("/api/worlds/{world_id}/sculpt-quick-look", "sculpt-quick-look",
+                 post_sculpt_quick_look),
 )
 
 

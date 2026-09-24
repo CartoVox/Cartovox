@@ -209,6 +209,13 @@ class CycleConfig:
     # established Deep Time model exactly; each named model enables a
     # documented, versioned set of feedback steps.
     feedback_model: str = "legacy"
+    # Plates the author placed: ((lat, lon, heading_deg), ...), heading a
+    # compass bearing the plate sets off along, or -1 to leave its motion to
+    # the breakup plan. "More control in deep time (craton placement, plate
+    # movement direction, starting fault lines)" -- the crust is drawn, the
+    # seeds say where plates are (and so where their boundaries fall), and
+    # the heading says which way each one goes (tester round 2026-09-23).
+    plate_hints: tuple = ()
     ice_threshold_c: float = -6.0
     ice_thickness_per_degree_m: float = 160.0
     ice_max_thickness_m: float = 3400.0
@@ -256,6 +263,16 @@ class CycleConfig:
         if self.feedback_model not in FEEDBACK_MODELS:
             choices = ", ".join(FEEDBACK_MODELS)
             raise ValueError(f"feedback_model must be one of: {choices}")
+        if len(self.plate_hints) > self.n_plates:
+            raise ValueError("more plates were placed than the run has plates")
+        for hint in self.plate_hints:
+            if len(hint) != 3:
+                raise ValueError("a placed plate needs a latitude, longitude and heading")
+            lat, lon, heading = (float(value) for value in hint)
+            if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+                raise ValueError("a placed plate is not on the planet")
+            if not (heading == -1.0 or 0.0 <= heading < 360.0):
+                raise ValueError("a plate heading is a bearing from 0 to 360")
         if self.ice_thickness_per_degree_m < 0 or self.ice_max_thickness_m < 0:
             raise ValueError("ice thickness controls must be non-negative")
         return self
@@ -614,7 +631,7 @@ class GeologicCycle:
         weights = g.cell_area_km2[self.initial_mask]
         if continental <= 0 or not len(candidates):
             self.continental_plate_count = 0
-            return seeds
+            return self._place_author_plates(seeds)
         weights = weights / float(weights.sum())
 
         # Farthest-point sampling among area-weighted draws: the seeds land
@@ -639,7 +656,56 @@ class GeologicCycle:
         ocean_room = 1.0 - (seeds @ placed.T).max(axis=1)
         keep = np.argsort(ocean_room)[::-1][:count - continental]
         seeds = np.concatenate([placed, seeds[np.sort(keep)]], axis=0)
+        return self._place_author_plates(seeds)
+
+    def _place_author_plates(self, seeds: np.ndarray) -> np.ndarray:
+        """Move the nearest generated seed onto each plate the author placed.
+
+        A placed plate takes the place of one the model would have made, of
+        the same kind where it can -- a seed on the drawn crust replaces a
+        continental seed -- so the count and the continental share hold and
+        only the positions (and so the boundaries between them) move.
+        """
+        self.plate_hint_heading: Dict[int, float] = {}
+        hints = tuple(self.cfg.plate_hints or ())
+        if not hints:
+            return seeds
+        seeds = seeds.copy()
+        carried = int(getattr(self, "continental_plate_count", 0))
+        taken: set = set()
+        g = self.grid
+        for lat, lon, heading in hints:
+            point = _unit(np.array([
+                np.cos(np.radians(lat)) * np.cos(np.radians(lon)),
+                np.cos(np.radians(lat)) * np.sin(np.radians(lon)),
+                np.sin(np.radians(lat))]))
+            row = int(np.clip(round((90.0 - lat) / 180.0 * g.h - 0.5), 0, g.h - 1))
+            col = int(round((lon + 180.0) / 360.0 * g.w - 0.5)) % g.w
+            on_crust = bool(self.initial_mask[row, col])
+            order = np.argsort(-(seeds @ point))
+            same_kind = [int(i) for i in order if int(i) not in taken
+                         and (int(i) < carried) == on_crust]
+            other = [int(i) for i in order if int(i) not in taken]
+            if not (same_kind or other):
+                break
+            index = (same_kind or other)[0]
+            taken.add(index)
+            seeds[index] = point
+            if float(heading) >= 0.0:
+                self.plate_hint_heading[index] = float(heading)
         return seeds
+
+    @staticmethod
+    def _bearing_tangent(point: np.ndarray, heading_deg: float) -> np.ndarray:
+        """The direction along the surface at `point` for a compass bearing."""
+        north_pole = np.array([0.0, 0.0, 1.0])
+        east = np.cross(north_pole, point)
+        if np.linalg.norm(east) < 1e-8:          # at a pole every way is south
+            east = np.array([0.0, 1.0, 0.0])
+        east = _unit(east)
+        north = _unit(np.cross(point, east))
+        angle = np.radians(heading_deg)
+        return _unit(np.cos(angle) * north + np.sin(angle) * east)
 
     def _away_from(self, point: np.ndarray, source: np.ndarray) -> np.ndarray:
         tangent = point * float(point.dot(source)) - source
@@ -714,7 +780,11 @@ class GeologicCycle:
                     desired = _unit(0.45 * desired + 0.55 * _unit(spread))
             pole = _unit(np.cross(seed, desired))
             random_pole = _unit(self.rng.normal(size=3))
-            if seed.dot(self.supercontinent_centre) < -0.15:
+            heading = getattr(self, "plate_hint_heading", {}).get(index)
+            if heading is not None:
+                # The author said which way this plate goes.
+                pole = _unit(np.cross(seed, self._bearing_tangent(seed, heading)))
+            elif seed.dot(self.supercontinent_centre) < -0.15:
                 pole = _unit(0.35 * pole + 0.65 * random_pole)
             poles.append(pole)
         return np.asarray(poles), speeds.astype(np.float64)

@@ -12,6 +12,12 @@ function editorDisplayUnit(kind, value, digits = 0, options = {}) {
   return window.AtlasUnits?.format(kind, value, { ...options, digits }) || '—';
 }
 
+function editorEscapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
 /* Direct placement on the map. A click still places the brush exactly as the
    panel describes it; pressing and holding hands the same numbers to the
    pointer, because "how wide is 250 km here" is a question the map answers
@@ -20,6 +26,15 @@ const GESTURE_MOVE_PX = 4;      // a click is not a drag until it travels
 const GESTURE_HOLD_MS = 180;    // ...or is held still for this long
 const GESTURE_METRES_PER_PX = 10;
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
+
+/* One key per tool, matching the Draw canvas where the two share a tool
+   (1 land, 2 sea, 3 raise, 4 lower, 5 smooth, 6 flatten, 7 valley, M range). */
+const SCULPT_TOOL_KEYS = Object.freeze({
+  v: 'view', q: 'select',
+  1: 'paint-land', 2: 'paint-sea', 3: 'raise', 4: 'lower', 5: 'smooth',
+  6: 'flatten', 7: 'river', h: 'mountains', r: 'roughen', t: 'terrace',
+  c: 'coast', p: 'mountain', i: 'land', m: 'ridge',
+});
 
 class MapEditor {
   constructor() {
@@ -31,10 +46,29 @@ class MapEditor {
     this.brushAspect = 1;
     this.brushIrregularity = 0.35;
     this.brushRoughness = 0.45;
+    /* The brush every paint tool shares, and what each tool remembers of
+       its own: a Raise brush at 400 m and a Peak at 1,800 m are both sane,
+       and switching between them must not carry one into the other. */
+    this.brushHardness = 0.35;
+    this.brushTargetM = 0;
+    this.brushTargetAuto = true;
+    this.brushStepM = 300;
+    this.brushScaleKm = 0;
+    this.brushAffect = 'all';
+    this.brushKeepCoast = false;
+    this.brushPressure = 'strength';
+    this.toolMemory = {};
     this.gesture = null;
-    /* Off by default: clicking stays exactly what it was, and painting is
-       something an author turns on when they want to draw. */
-    this.paintMode = false;
+    this.live = window.AtlasSculptLive ? new window.AtlasSculptLive.LiveSculpt({
+      canvas: document.getElementById('sculpt-live-canvas'),
+      onChange: state => this.liveChanged(state),
+    }) : null;
+    this.liveView = 'terrain';
+    this.regionTerrain = new Map();
+    this.spaceHeld = false;
+    this.altHeld = false;
+    this.eyedropperArmed = false;
+    this._cursorFrame = 0;
     this._gestureHoldTimer = null;
     this._suppressMapClick = 0;
     this._pointerClient = null;
@@ -128,6 +162,11 @@ class MapEditor {
     const toolbar = document.getElementById('editor-toolbar');
     toolbar?.addEventListener('toggle', () => {
       if (!toolbar.open) this.standDown();
+      // Opening the Sculptor starts loading the saved terrain, so the first
+      // brush stroke finds it ready rather than waiting on the network.
+      else if (this.currentWorldId) this.ensureLive();
+      this.layoutLive();
+      this.scheduleBrushCursor();
     });
     document.getElementById('btn-minimize-sculptor')?.addEventListener(
       'click', event => {
@@ -150,37 +189,61 @@ class MapEditor {
         if (this.gesture) this.endGesture();
         document.getElementById('editor-impact-preview')?.classList.remove(
           'guided-repair');
-        toolButtons.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        this.activeTool = btn.dataset.tool;
-        if (this.activeTool !== 'view') {
-          editorAppBridge().setMapMeasureEnabled?.(false);
-        }
-        
-        const container = document.getElementById('map-container');
-        if (container) {
-          container.style.cursor = this.activeTool === 'view' ? 'grab' : 'crosshair';
-        }
-        this.updateToolControls();
-        this.refreshImmediatePreview();
+        this.selectTool(btn.dataset.tool);
       });
     });
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
-    document.getElementById('editor-paint-toggle')?.addEventListener(
-      'change', event => {
-        this.paintMode = Boolean(event.target.checked);
-        // A half-drawn press belongs to the mode it started in.
-        if (this.gesture) this.endGesture();
-        this.updateToolControls();
-      });
-
     document.getElementById('editor-radius-slider')?.addEventListener(
-      'input', event => this.setBrushRadiusKm(event.target.value));
+      'input', event => this.setBrushRadiusKm(
+        this.sliderValue(event.target), { fromSlider: true }));
 
     document.getElementById('editor-intensity-slider')?.addEventListener(
-      'input', event => this.setBrushIntensityM(event.target.value));
+      'input', event => this.setBrushIntensityM(
+        this.sliderValue(event.target), { fromSlider: true }));
+
+    document.getElementById('editor-hardness-slider')?.addEventListener(
+      'input', event => this.setBrushHardness(event.target.value));
+    document.getElementById('editor-step-slider')?.addEventListener(
+      'input', event => this.setBrushStepM(event.target.value));
+    document.getElementById('editor-scale-slider')?.addEventListener(
+      'input', event => this.setBrushScaleKm(
+        this.sliderValue(event.target), { fromSlider: true }));
+    document.getElementById('editor-target-input')?.addEventListener(
+      'change', event => this.setBrushTargetM(event.target.value, { manual: true }));
+    document.getElementById('editor-target-auto')?.addEventListener(
+      'change', event => {
+        this.brushTargetAuto = Boolean(event.target.checked);
+        this.rememberTool();
+        this.updateToolControls();
+      });
+    document.getElementById('btn-sculpt-eyedropper')?.addEventListener(
+      'click', () => this.setEyedropper(!this.eyedropperArmed));
+    document.querySelectorAll('input[name="sculpt-affect"]').forEach(input => {
+      input.addEventListener('change', () => {
+        if (input.checked) this.setBrushAffect(input.value);
+      });
+    });
+    document.getElementById('editor-keep-coast')?.addEventListener(
+      'change', event => {
+        this.brushKeepCoast = Boolean(event.target.checked);
+        this.brushChanged();
+      });
+    document.getElementById('editor-pressure-select')?.addEventListener(
+      'change', event => {
+        this.brushPressure = String(event.target.value || 'strength');
+      });
+    document.querySelectorAll('[data-sculpt-view]').forEach(button => {
+      button.addEventListener('click', () => this.setLiveView(button.dataset.sculptView));
+    });
+    document.getElementById('btn-sculpt-quick-look')?.addEventListener(
+      'click', () => this.runQuickLook());
+    document.getElementById('sculpt-quick-look-result')?.addEventListener(
+      'click', event => {
+        const side = event.target?.closest?.('[data-quick-look-side]');
+        if (side) this.showQuickLookSide(side.dataset.quickLookSide);
+      });
 
     document.getElementById('editor-bearing-slider')?.addEventListener(
       'input', event => this.setBrushBearingDeg(event.target.value));
@@ -218,10 +281,7 @@ class MapEditor {
     const strengthVal = document.getElementById('editor-strength-val');
     if (strengthSlider) {
       strengthSlider.addEventListener('input', (e) => {
-        this.brushStrength = Number(e.target.value);
-        if (strengthVal) strengthVal.textContent = `${Math.round(this.brushStrength * 100)}%`;
-        this.refreshImmediatePreview();
-        this.scheduleCumulativePreview();
+        this.setBrushStrength(e.target.value);
       });
     }
 
@@ -232,26 +292,44 @@ class MapEditor {
     // Map Click Handler for Sculpting and Pin Dropping
     const img = document.getElementById('active-map-img');
     if (img) {
-      img.addEventListener('mousemove', (e) => {
+      // Pointer events, not mouse events: a pen reports its pressure only
+      // through these, and a brush that ignores a tablet's pressure is the
+      // first thing anyone who paints in Krita notices.
+      img.addEventListener('pointermove', (e) => {
         if (this.gesture) return;  // the window handler owns a live gesture
         const point = this.mapCoordinate(e, false);
         this.pointerCoordinate = point;
+        this._pointerClient = { x: e.clientX, y: e.clientY };
+        if (this.isBrushTool()) {
+          this.scheduleBrushCursor();
+          return;
+        }
         this.hoverOperationIndex = this.operationIndexNearPointer(e, point);
         this.refreshImmediatePreview();
       });
-      img.addEventListener('mouseleave', () => {
+      img.addEventListener('pointerleave', () => {
         if (this.gesture) return;
         this.pointerCoordinate = null;
         this.hoverOperationIndex = null;
-        this.refreshImmediatePreview();
+        this.scheduleBrushCursor();
+        if (!this.isBrushTool()) this.refreshImmediatePreview();
       });
       // A press on the map belongs to the brush, not to the panning surface.
-      img.addEventListener('mousedown', e => this.handleMapPointerDown(e));
-      window.addEventListener('mousemove', e => this.handleGestureMove(e));
-      window.addEventListener('mouseup', e => this.handleGestureRelease(e));
+      img.addEventListener('pointerdown', e => this.handleMapPointerDown(e));
+      window.addEventListener('pointermove', e => this.handleGestureMove(e));
+      window.addEventListener('pointerup', e => this.handleGestureRelease(e));
+      window.addEventListener('pointercancel', e => this.handleGestureRelease(e));
       window.addEventListener('keydown', e => {
+        this.handleModifierKey(e, true);
         this.handleGestureKey(e);
         this.handleSculptShortcut(e);
+        this.handleBrushKey(e);
+      });
+      window.addEventListener('keyup', e => this.handleModifierKey(e, false));
+      window.addEventListener('blur', () => {
+        this.spaceHeld = false;
+        this.altHeld = false;
+        this.scheduleBrushCursor();
       });
       img.addEventListener('click', (e) => {
         if (this._suppressMapClick && Date.now() < this._suppressMapClick) {
@@ -261,6 +339,12 @@ class MapEditor {
         }
         this._suppressMapClick = 0;
         if (this.activeTool === 'view') return;
+        // A brush owns the map while it is up: the click that ends a dab is
+        // not also a request to open the cell inspector underneath it.
+        if (this.isBrushTool() || this.activeTool === 'region') {
+          e.stopImmediatePropagation();
+          return;
+        }
         if (editorAppBridge().state?.mapWasDragged) return;
 
         // The same rectangle the cell inspector and the lore overlay use:
@@ -289,11 +373,11 @@ class MapEditor {
 
         const operation = this.operationForActiveTool();
         if (operation) {
+          e.stopImmediatePropagation();
           this.addTerrainOperation(lat, lon, operation);
         } else if (this.activeTool === 'pin') {
+          e.stopImmediatePropagation();
           this.promptStoryPin(lat, lon);
-        } else if (this.activeTool === 'region') {
-          this.promptRegionBrief(lat, lon);
         }
       });
     }
@@ -346,18 +430,29 @@ class MapEditor {
 
     document.getElementById('btn-undo-edit')?.addEventListener('click', () => this.undo());
     document.getElementById('btn-redo-edit')?.addEventListener('click', () => this.redo());
-    document.getElementById('sculpt-preview-toggle')?.addEventListener(
-      'change', event => {
-        this.previewVisible = !!event.target.checked;
-        this.renderPreviewOverlays();
-        if (this.previewVisible) this.scheduleCumulativePreview(0);
+    // The map belongs to the brush while one is up: a right-drag pans, and
+    // must not end in the browser's context menu.
+    document.getElementById('map-container')?.addEventListener(
+      'contextmenu', event => {
+        if (this.activeTool !== 'view'
+            && document.getElementById('editor-toolbar')?.open) {
+          event.preventDefault();
+        }
       });
-    document.getElementById('sculpt-preview-current')?.addEventListener(
-      'click', () => this.setPreviewMode('current'));
-    document.getElementById('sculpt-preview-result')?.addEventListener(
-      'click', () => this.setPreviewMode('result'));
     const pendingList = document.getElementById('sculpt-pending-list');
     pendingList?.addEventListener('click', event => {
+      const remove = event.target.closest('[data-sculpt-remove]');
+      if (remove) {
+        this.removePendingOperation(
+          remove.dataset.sculptBucket || 'elevation_nudges',
+          Number(remove.dataset.sculptRemove));
+        return;
+      }
+      const toggle = event.target.closest('[data-sculpt-toggle]');
+      if (toggle) {
+        this.togglePendingOperation(Number(toggle.dataset.sculptToggle));
+        return;
+      }
       const button = event.target.closest('[data-sculpt-operation]');
       if (!button) return;
       const index = Number(button.dataset.sculptOperation);
@@ -426,11 +521,125 @@ class MapEditor {
     this.renderPreviewSummary();
   }
 
+  /* ----- tools --------------------------------------------------------- */
+
+  isBrushTool(tool = this.activeTool) {
+    return Boolean(window.AtlasSculptPreview?.isPaintTool?.(tool));
+  }
+
+  isTerrainTool(tool = this.activeTool) {
+    const kind = window.AtlasSculptPreview?.toolKind?.(tool);
+    return kind === 'paint' || kind === 'shape' || kind === 'path'
+      || kind === 'region';
+  }
+
+  /** Choose a tool: the one place the toolbar, the keys and guided repairs
+      all go through, so each of them leaves the same state behind. */
+  selectTool(tool) {
+    const buttons = [...document.querySelectorAll(
+      '#editor-toolbar .editor-tool-btn[data-tool]')];
+    if (!buttons.some(button => button.dataset.tool === tool)) return false;
+    this.rememberTool();
+    if (this.gesture) this.endGesture();
+    this.setEyedropper(false);
+    buttons.forEach(button => {
+      const on = button.dataset.tool === tool;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+    this.activeTool = tool;
+    if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
+    this.recallTool(tool);
+    this.updateCursor();
+    if (this.isTerrainTool(tool)) this.ensureLive();
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+    this.layoutLive();
+    this.scheduleBrushCursor();
+    return true;
+  }
+
+  /* Each tool keeps its own height, strength and target, so a 400 m Raise
+     brush and a 1,800 m Peak never inherit each other's numbers. */
+  rememberTool(tool = this.activeTool) {
+    if (!tool || tool === 'view' || tool === 'select') return;
+    this.toolMemory[tool] = {
+      intensity: this.brushIntensityM,
+      strength: this.brushStrength,
+      target: this.brushTargetM,
+      targetAuto: this.brushTargetAuto,
+    };
+  }
+
+  recallTool(tool) {
+    const profile = window.AtlasSculptPreview?.toolProfile(tool) || {};
+    const defaults = profile.defaults || {};
+    const memory = this.toolMemory[tool] || {};
+    const intensity = memory.intensity ?? defaults.intensity;
+    const strength = memory.strength ?? defaults.strength;
+    const target = memory.target ?? defaults.target;
+    if (intensity !== undefined) this.setBrushIntensityM(intensity, { quiet: true });
+    if (strength !== undefined) this.setBrushStrength(strength, { quiet: true });
+    if (target !== undefined) this.setBrushTargetM(target, { quiet: true });
+    this.brushTargetAuto = tool === 'flatten' ? (memory.targetAuto ?? true) : false;
+    const auto = document.getElementById('editor-target-auto');
+    if (auto) auto.checked = this.brushTargetAuto;
+  }
+
+  updateCursor() {
+    const container = document.getElementById('map-container');
+    if (!container) return;
+    let cursor = this.activeTool === 'view' ? 'grab' : 'crosshair';
+    if (this.spaceHeld && this.activeTool !== 'view') cursor = 'grab';
+    else if (this.eyedropperArmed) cursor = 'copy';
+    container.style.cursor = cursor;
+    container.classList.toggle('is-sculpt-brush',
+      this.isBrushTool() && !this.spaceHeld);
+  }
+
+  /** The tool a stroke actually uses: Alt inverts the ones that invert. */
+  effectiveBrushTool() {
+    const profile = window.AtlasSculptPreview?.toolProfile(this.activeTool);
+    return this.altHeld && profile?.invert ? profile.invert : this.activeTool;
+  }
+
+  brushState(tool = this.activeTool) {
+    const inverted = tool !== this.activeTool;
+    const profile = window.AtlasSculptPreview?.toolProfile(tool) || {};
+    // An inverted Land brush paints sea: its target is the sea brush's own.
+    const target = inverted
+      ? (this.toolMemory[tool]?.target ?? profile.defaults?.target ?? this.brushTargetM)
+      : this.brushTargetM;
+    return {
+      radiusKm: this.brushRadiusKm,
+      intensityM: this.brushIntensityM,
+      strength: this.brushStrength,
+      hardness: this.brushHardness,
+      targetM: target,
+      stepM: this.brushStepM,
+      scaleKm: this.brushScaleKm,
+      affect: this.brushAffect,
+      keepCoast: this.brushKeepCoast,
+      pressure: this.penSeen ? this.brushPressure : 'none',
+    };
+  }
+
+  toolHasTarget(tool = this.activeTool) {
+    return Boolean(window.AtlasSculptPreview?.toolProfile(tool)
+      ?.controls?.includes('target'));
+  }
+
+  notePen() {
+    if (this.penSeen) return;
+    this.penSeen = true;
+    this.updateToolControls();
+  }
+
   updateToolControls() {
     let profile = window.AtlasSculptPreview?.toolProfile(this.activeTool) || {
       name: 'Explore map', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
-      instruction: 'Choose a build, carve, or refine tool to begin.',
+      instruction: 'Choose a brush to paint the ground, or a shape to place one.',
     };
     if (this.activeTool === 'select' && this.relocatingFeature) {
       profile = {
@@ -460,18 +669,21 @@ class MapEditor {
     if (profile.path && (this.gesture?.nodes?.length || 0) >= 2) {
       controls.delete('bearing');
     }
-    // Anything with a brush can be painted with. A trail tool builds one
-    // record out of several clicked peaks and keeps its own gesture, so it
-    // is the one shape a stroke would fight.
-    if (!profile.path && window.AtlasSculptPreview?.operationForTool?.(
-      this.activeTool, this.brushRadiusKm, this.brushIntensityM,
-      this.brushBearingDeg, this.brushStrength, this.brushAspect)) {
-      controls.add('paint');
-    }
+    // A pen's pressure is a setting only once a pen has touched the map;
+    // until then it is a control that does nothing, which is the kind of
+    // control a tester reports as broken.
+    if (!this.penSeen) controls.delete('pressure');
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
       });
+    const autoTarget = document.getElementById('editor-target-auto')
+      ?.closest('.sculpt-inline-check');
+    if (autoTarget) autoTarget.hidden = this.activeTool !== 'flatten';
+    const targetInput = document.getElementById('editor-target-input');
+    if (targetInput) {
+      targetInput.disabled = this.activeTool === 'flatten' && this.brushTargetAuto;
+    }
     const name = document.getElementById('sculpt-tool-name');
     const description = document.getElementById('sculpt-tool-description');
     const instruction = document.getElementById('sculpt-tool-instruction');
@@ -500,22 +712,32 @@ class MapEditor {
     this.updateWorkflow();
   }
 
+  /** One status line in place of the old four-step strip: what is happening
+      now, in a sentence. */
   updateWorkflow() {
-    const steps = [...document.querySelectorAll('.sculpt-workflow li')];
-    if (steps.length !== 4) return;
-    const terrainCount = (this.pendingEdits.elevation_nudges || []).length;
-    let current = this.activeTool === 'view' && !terrainCount ? 0 : 1;
-    if (terrainCount) current = this.previewStatus === 'ready' ? 3 : 2;
-    steps.forEach((step, index) => {
-      step.classList.toggle('is-complete', index < current);
-      step.classList.toggle('is-current', index === current);
-    });
-  }
-
-  setPreviewMode(mode) {
-    if (mode === 'result' && !this.cumulativePreview?.terrain_preview) return;
-    this.previewMode = mode === 'current' ? 'current' : 'result';
-    this.renderPreviewOverlays();
+    const status = document.getElementById('sculpt-status');
+    if (!status) return;
+    const terrain = (this.pendingEdits.elevation_nudges || []).length;
+    const regions = (this.pendingEdits.region_briefs || []).length;
+    const profile = window.AtlasSculptPreview?.toolProfile(this.activeTool);
+    let text;
+    if (this.live?.loading && this.isTerrainTool()) {
+      text = 'Loading the saved terrain…';
+    } else if (this.live?.error && this.isTerrainTool()) {
+      text = `The live terrain is unavailable (${this.live.error.message}); edits still apply.`;
+    } else if (this.gesture?.phase === 'paint') {
+      text = `Painting · ${profile?.name || 'brush'}`;
+    } else if (terrain + regions) {
+      text = `${terrain + regions} pending edit${terrain + regions === 1 ? '' : 's'} — `
+        + 'the map shows the ground they make. Review & re-simulate when it looks right.';
+    } else if (this.isBrushTool()) {
+      text = `${profile.name}: drag on the map to paint. Nothing is saved until you apply.`;
+    } else if (this.activeTool === 'view') {
+      text = 'Choose a brush to paint the ground, or a shape to place one.';
+    } else {
+      text = profile?.instruction || '';
+    }
+    status.textContent = text;
   }
 
   mapCoordinate(event, clamp) {
@@ -534,7 +756,20 @@ class MapEditor {
       this.brushIrregularity) || null;
   }
 
-  /* ----- one brush, two ways to set it --------------------------------- */
+  /* ----- one brush, several ways to set it ------------------------------ */
+
+  /** A slider's value in the brush's own units (log sliders map back). */
+  sliderValue(input) {
+    const raw = Number(input.value);
+    const scale = input.dataset.scale;
+    if (scale !== 'log' && scale !== 'log0') return raw;
+    const low = Number(input.min);
+    const high = Number(input.max);
+    if (scale === 'log0' && raw <= low) return 0;
+    const min = Number(input.dataset.min);
+    const max = Number(input.dataset.max);
+    return min * Math.pow(max / min, (raw - low) / (high - low));
+  }
 
   /** Clamp and snap to a slider's own range, then show it there. */
   syncSlider(id, value, fallback) {
@@ -542,6 +777,21 @@ class MapEditor {
     if (!Number.isFinite(number)) return fallback;
     const input = document.getElementById(id);
     if (!input) return number;
+    const scale = input.dataset.scale;
+    if (scale === 'log' || scale === 'log0') {
+      const low = Number(input.min);
+      const high = Number(input.max);
+      if (scale === 'log0' && number <= 0) {
+        input.value = String(low);
+        return 0;
+      }
+      const min = Number(input.dataset.min);
+      const max = Number(input.dataset.max);
+      const clamped = Math.min(max, Math.max(min, number));
+      const t = Math.log(clamped / min) / Math.log(max / min);
+      input.value = String(Math.round(low + t * (high - low)));
+      return clamped;
+    }
     const minimum = Number(input.min);
     const maximum = Number(input.max);
     const step = Number(input.step) || 0;
@@ -552,29 +802,105 @@ class MapEditor {
     return next;
   }
 
+  /** Round to what a person would type: 1 km under 100, then 5, then 10. */
+  static niceNumber(value, fine = 1, medium = 5, coarse = 10) {
+    const magnitude = Math.abs(value);
+    const step = magnitude < 100 ? fine : magnitude < 1000 ? medium : coarse;
+    return Math.round(value / step) * step;
+  }
+
   brushChanged() {
     this.refreshImmediatePreview();
+    this.scheduleBrushCursor();
     // A brush setting does not change the pending batch, so a gesture that is
     // still being drawn has nothing new for the server to measure.
     if (!this.gesture) this.scheduleCumulativePreview();
   }
 
-  setBrushRadiusKm(value) {
-    this.brushRadiusKm = this.syncSlider('editor-radius-slider', value, this.brushRadiusKm);
+  setBrushRadiusKm(value, options = {}) {
+    const nice = MapEditor.niceNumber(Number(value));
+    this.brushRadiusKm = this.syncSlider('editor-radius-slider', nice, this.brushRadiusKm);
     const readout = document.getElementById('editor-radius-val');
     if (readout) readout.textContent = editorDisplayUnit(
       'distance-km', this.brushRadiusKm, 0);
-    this.brushChanged();
+    if (!options.quiet) this.brushChanged();
     return this.brushRadiusKm;
   }
 
-  setBrushIntensityM(value) {
-    this.brushIntensityM = this.syncSlider('editor-intensity-slider', value, this.brushIntensityM);
+  setBrushIntensityM(value, options = {}) {
+    const nice = MapEditor.niceNumber(Number(value), 1, 10, 50);
+    this.brushIntensityM = this.syncSlider('editor-intensity-slider', nice, this.brushIntensityM);
     const readout = document.getElementById('editor-intensity-val');
     if (readout) readout.textContent = editorDisplayUnit(
       'length-m', this.brushIntensityM, 0);
-    this.brushChanged();
+    if (!options.quiet) this.brushChanged();
     return this.brushIntensityM;
+  }
+
+  setBrushStrength(value, options = {}) {
+    this.brushStrength = this.syncSlider('editor-strength-slider', value, this.brushStrength);
+    const readout = document.getElementById('editor-strength-val');
+    if (readout) readout.textContent = `${Math.round(this.brushStrength * 100)}%`;
+    if (!options.quiet) this.brushChanged();
+    return this.brushStrength;
+  }
+
+  setBrushHardness(value) {
+    this.brushHardness = this.syncSlider('editor-hardness-slider', value, this.brushHardness);
+    const readout = document.getElementById('editor-hardness-val');
+    if (readout) readout.textContent = `${Math.round(this.brushHardness * 100)}%`;
+    this.brushChanged();
+    return this.brushHardness;
+  }
+
+  setBrushStepM(value) {
+    this.brushStepM = this.syncSlider('editor-step-slider', value, this.brushStepM);
+    const readout = document.getElementById('editor-step-val');
+    if (readout) readout.textContent = editorDisplayUnit('length-m', this.brushStepM, 0);
+    this.brushChanged();
+    return this.brushStepM;
+  }
+
+  setBrushScaleKm(value) {
+    const number = Number(value);
+    this.brushScaleKm = number > 0
+      ? this.syncSlider('editor-scale-slider', MapEditor.niceNumber(number), this.brushScaleKm)
+      : this.syncSlider('editor-scale-slider', 0, 0);
+    const readout = document.getElementById('editor-scale-val');
+    if (readout) {
+      readout.textContent = this.brushScaleKm > 0
+        ? editorDisplayUnit('distance-km', this.brushScaleKm, 0) : 'Follows brush';
+    }
+    this.brushChanged();
+    return this.brushScaleKm;
+  }
+
+  setBrushTargetM(value, options = {}) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return this.brushTargetM;
+    this.brushTargetM = Math.max(-11000, Math.min(9000, Math.round(number)));
+    const input = document.getElementById('editor-target-input');
+    if (input && document.activeElement !== input) input.value = String(this.brushTargetM);
+    if (options.manual && this.activeTool === 'flatten') {
+      // Typing a height means "this height", not "wherever I start".
+      this.brushTargetAuto = false;
+      const auto = document.getElementById('editor-target-auto');
+      if (auto) auto.checked = false;
+      this.updateToolControls();
+    }
+    if (!options.quiet) {
+      this.rememberTool();
+      this.brushChanged();
+    }
+    return this.brushTargetM;
+  }
+
+  setBrushAffect(value) {
+    this.brushAffect = ['land', 'sea'].includes(value) ? value : 'all';
+    document.querySelectorAll('input[name="sculpt-affect"]').forEach(input => {
+      input.checked = input.value === this.brushAffect;
+    });
+    this.brushChanged();
   }
 
   setBrushBearingDeg(value) {
@@ -595,6 +921,33 @@ class MapEditor {
     return this.brushRoughness;
   }
 
+  /* ----- the eyedropper --------------------------------------------------- */
+
+  setEyedropper(armed) {
+    const next = Boolean(armed) && this.toolHasTarget();
+    if (next === this.eyedropperArmed) return;
+    this.eyedropperArmed = next;
+    const button = document.getElementById('btn-sculpt-eyedropper');
+    if (button) {
+      button.setAttribute('aria-pressed', String(next));
+      button.classList.toggle('active', next);
+    }
+    this.updateCursor();
+  }
+
+  sampleTargetAt(point) {
+    const height = this.live?.ready
+      ? this.live.heightAt(point.lat, point.lon)
+      : null;
+    this.setEyedropper(false);
+    if (!Number.isFinite(height)) {
+      this.flashFeedback('The terrain under the pointer is still loading');
+      return;
+    }
+    this.setBrushTargetM(height, { manual: true });
+    this.flashFeedback(`Target height ${editorDisplayUnit('length-m', height, 0)}`);
+  }
+
   /* ----- placing a feature on the map ---------------------------------- */
 
   activeGesture() {
@@ -607,13 +960,56 @@ class MapEditor {
     return Number(this.operationForActiveTool()?.delta_m || 0) < 0 ? -1 : 1;
   }
 
-  /** Author coordinates carry the same two decimals a click has always used. */
-  authoredNode(point) {
+  /** Author coordinates carry the same two decimals a click has always used,
+      unless the point snapped onto an existing range's peak. */
+  authoredNode(point, event = null) {
+    const snapped = event ? this.snapRangeNode(event) : null;
+    if (snapped) {
+      return { lat: snapped.lat, lon: snapped.lon, height_m: null, snapped: true };
+    }
     return {
       lat: parseFloat(Number(point.lat).toFixed(2)),
       lon: parseFloat(Number(point.lon).toFixed(2)),
       height_m: null,
     };
+  }
+
+  /** Every peak of every range already drawn, pending or applied. */
+  rangePeaks() {
+    const preview = window.AtlasSculptPreview;
+    if (!preview) return [];
+    const ranges = [
+      ...(this.pendingEdits.elevation_nudges || []),
+      ...this.appliedEdits.filter(op => op.bucket === 'elevation_nudges'
+        && op.enabled !== false),
+    ].filter(op => preview.isRange(op));
+    const peaks = [];
+    for (const range of ranges) {
+      for (const node of preview.rangeNodes(range)) peaks.push(node);
+    }
+    for (const node of this.gesture?.nodes || []) {
+      if (node !== this.gesture.nodes[this.gesture.nodes.length - 1]) peaks.push(node);
+    }
+    return peaks;
+  }
+
+  /* Joining a new range onto an existing one: a press within a few pixels of
+     a drawn peak lands exactly on it, so the two crests share the point and
+     meet at the higher of the two instead of leaving a notch between. */
+  snapRangeNode(event) {
+    if (!this.activeGesture().path) return null;
+    let best = null;
+    let distance = 14;
+    for (const peak of this.rangePeaks()) {
+      if (!this.pointerNearCoordinate(event, peak, distance)) continue;
+      const img = document.getElementById('active-map-img');
+      const frame = editorAppBridge().currentGeoFrame?.() || null;
+      const rect = window.AtlasMapGeometry.geoRectForImage(img, frame);
+      const point = window.AtlasMapGeometry.latLonToPoint(rect, peak.lat, peak.lon);
+      const gap = Math.hypot(event.clientX - point.x, event.clientY - point.y);
+      if (gap <= distance) { best = peak; distance = gap; }
+    }
+    return best ? { lat: Number(best.lat), lon: Number(best.lon) } : null;
   }
 
   suppressNextMapClick() {
@@ -622,75 +1018,211 @@ class MapEditor {
     this._suppressMapClick = Date.now() + 700;
   }
 
-  /* Painting is the same operations the click already makes, laid along the
-     path the pointer takes. A trail tool builds one record out of several
-     clicked peaks, so it keeps its own gesture and is not painted over. */
-  canPaintActiveTool() {
-    if (!this.paintMode) return false;
-    if (this.activeGesture().path) return false;
-    return Boolean(this.operationForActiveTool());
+  capturePointer(event) {
+    try {
+      event.target?.setPointerCapture?.(event.pointerId);
+    } catch (_) { /* a synthetic event has no live pointer */ }
   }
 
-  beginPaintStroke(point) {
+  /* ----- painting --------------------------------------------------------
+
+     A painted stroke is one record for one movement of the hand. The live
+     layer applies it as the pointer travels, so the ground changes under
+     the brush; when the hand comes off, the record it produced is exactly
+     what the rebuild will apply (tests/test_sculpt_engine_parity.py). */
+
+  pressureOf(event) {
+    if (event?.pointerType !== 'pen') return 1;
+    const pressure = Number(event.pressure);
+    if (!Number.isFinite(pressure) || pressure <= 0) return 0.5;
+    return Math.round(Math.max(0.05, Math.min(1, pressure)) * 100) / 100;
+  }
+
+  paintSpacingKm() {
+    const grid = this.live?.grid;
+    const cellKm = grid ? Math.PI * grid.radiusKm / grid.h : 10;
+    return Math.max(this.brushRadiusKm * 0.12, cellKm * 0.35, 1);
+  }
+
+  beginPaintStroke(event, point) {
+    if (!this.live?.ready) {
+      this.ensureLive();
+      this.flashFeedback(this.live?.error
+        ? `The live terrain is unavailable: ${this.live.error.message}`
+        : 'Loading the saved terrain — paint again in a moment');
+      return;
+    }
+    const tool = this.effectiveBrushTool();
+    const template = window.AtlasSculptPreview.strokeTemplate(
+      tool, this.brushState(tool));
+    if (!template) return;
+    delete template.label;
+    if (tool === 'flatten' && this.brushTargetAuto) {
+      const height = this.live.heightAt(point.lat, point.lon);
+      if (Number.isFinite(height)) template.target_m = Math.round(height);
+    }
+    if (this.guidedRepair) {
+      template.guided_repair = structuredClone(this.guidedRepair);
+      this.guidedRepair = null;
+    }
+    this.live.beginStroke(template);
     this.gesture = {
-      tool: this.activeTool,
-      phase: 'paint',
-      anchor: { lat: point.lat, lon: point.lon },
-      last: null,
-      historyStart: this.history.length,
-      painted: 0,
-      truncated: false,
+      tool, phase: 'paint', last: null, count: 0, truncated: false,
+      lastPoint: point, lastEvent: event,
     };
-    this.paintAt(point);
+    this.addPaintNode(event, point, true);
+    this.layoutLive();
+    this.updateToolControls();
   }
 
-  paintAt(point) {
+  addPaintNode(event, point, force = false) {
     const gesture = this.gesture;
-    const stroke = window.AtlasSculptStroke;
-    if (!gesture || gesture.phase !== 'paint' || !stroke) return;
-    const planet = this.currentPlanetRadiusKm();
-    if (!stroke.shouldStamp(gesture.last, point, {
-      radiusKm: this.brushRadiusKm, planetRadiusKm: planet })) return;
-    if (gesture.painted >= stroke.MAX_STAMPS) { gesture.truncated = true; return; }
-    const operation = this.operationForActiveTool();
-    if (!operation) return;
-    // Quietly: a per-stamp flash forty times over is not feedback, it is a
-    // strobe. The stroke says what it did when the hand comes off the mouse.
-    this.recordOperation('elevation_nudges', Object.assign({
-      lat: parseFloat(Number(point.lat).toFixed(2)),
-      lon: parseFloat(Number(point.lon).toFixed(2)),
-      painted: true,
-    }, operation));
-    gesture.last = { lat: point.lat, lon: point.lon };
-    gesture.painted += 1;
+    if (!gesture || gesture.phase !== 'paint' || !point) return;
+    const node = {
+      lat: Math.round(Number(point.lat) * 1000) / 1000,
+      lon: Math.round(Number(point.lon) * 1000) / 1000,
+      p: this.pressureOf(event),
+    };
+    gesture.lastPoint = point;
+    gesture.lastEvent = event;
+    if (!force && gesture.last) {
+      const planet = this.live.grid.radiusKm;
+      const distance = window.AtlasMapGeometry.greatCircleDistanceKm(
+        gesture.last, node, planet);
+      if (!(distance >= this.paintSpacingKm())) return;
+    }
+    const limit = (window.AtlasSculptEngine?.MAX_STROKE_NODES || 1500) - 1;
+    if (gesture.count >= limit) { gesture.truncated = true; return; }
+    this.live.addNode(node);
+    gesture.last = node;
+    gesture.count += 1;
   }
 
   finishPaintStroke() {
     const gesture = this.gesture;
-    const stroke = window.AtlasSculptStroke;
     this.gesture = null;
     this.suppressNextMapClick();
-    if (!gesture || !stroke) return;
-    // One hand movement is one undo step, even when spacing required many
-    // stamps. Keep every saved operation intact for preview and rebuild.
-    const stamps = this.history.splice(gesture.historyStart);
-    if (stamps.length) {
-      this.history.push({ type: 'paint-stroke', bucket: 'elevation_nudges',
-        values: stamps.map(item => item.value) });
-      this.updateEditsBadge();
+    if (!gesture || !this.live) return;
+    // The stroke ends where the hand stopped, not at the last spaced point.
+    if (gesture.lastPoint && gesture.last) {
+      const planet = this.live.grid.radiusKm;
+      const tail = window.AtlasMapGeometry.greatCircleDistanceKm(
+        gesture.last, gesture.lastPoint, planet);
+      if (tail > this.paintSpacingKm() * 0.25) {
+        this.addPaintNodeForce(gesture, gesture.lastEvent, gesture.lastPoint);
+      }
     }
-    this.flashFeedback(stroke.summarise(gesture.painted,
-                                        { truncated: gesture.truncated }));
+    const record = this.live.endStroke();
+    if (!record) {
+      this.updateToolControls();
+      return;
+    }
+    const prepared = window.AtlasSculptPreview.prepareOperation(
+      'elevation_nudges', record);
+    this.live.adoptId(prepared);
+    this.recordOperation('elevation_nudges', prepared);
+    const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
+    const planet = this.live.grid.radiusKm;
+    const length = window.AtlasMapGeometry.pathDistanceKm?.(
+      prepared.path, planet) || 0;
+    const described = prepared.path.length > 1
+      ? `${editorDisplayUnit('distance-km', length, 0)} stroke` : 'one dab';
+    this.flashFeedback(`${profile.name} · ${described}`
+      + (gesture.truncated ? ' · stopped at the stroke limit; lift and carry on' : ''));
     this.updateToolControls();
+    this.scheduleBrushCursor();
+  }
+
+  addPaintNodeForce(gesture, event, point) {
+    this.gesture = gesture;
+    this.addPaintNode(event, point, true);
+    this.gesture = null;
+  }
+
+  cancelPaintStroke() {
+    this.live?.cancelStroke();
+    this.gesture = null;
+    this.suppressNextMapClick();
+    this.updateToolControls();
+  }
+
+  /* ----- resizing on the map (Shift-drag), as in Krita ---------------- */
+
+  beginResize(event, point) {
+    this.gesture = {
+      tool: this.activeTool, phase: 'resize',
+      anchor: { lat: point.lat, lon: point.lon },
+      anchorClient: { x: event.clientX, y: event.clientY },
+      baseRadiusKm: this.brushRadiusKm,
+    };
+    this.pointerCoordinate = point;
+    this.updateToolControls();
+    this.scheduleBrushCursor();
+  }
+
+  /* ----- describing a region: press, drag out its extent, say what it is */
+
+  beginRegionDrag(event, point) {
+    const shape = document.getElementById('editor-region-shape')?.value === 'rect'
+      ? 'rect' : 'circle';
+    this.gesture = {
+      tool: 'region', phase: 'region', shape,
+      anchor: { lat: point.lat, lon: point.lon },
+      anchorClient: { x: event.clientX, y: event.clientY },
+      current: { lat: point.lat, lon: point.lon },
+      dragged: false,
+    };
+    this.pointerCoordinate = point;
     this.refreshImmediatePreview();
   }
 
+  /** The region the drag describes, in the brief's own terms. */
+  regionFromGesture(gesture = this.gesture) {
+    if (!gesture) return null;
+    const planet = this.currentPlanetRadiusKm() || 6371;
+    if (!gesture.dragged) {
+      const radiusKm = Math.max(10, Number(this.brushRadiusKm) || 250);
+      if (gesture.shape === 'circle') {
+        return { shape: 'circle', lat: gesture.anchor.lat,
+          lon: gesture.anchor.lon, radius_km: radiusKm };
+      }
+      const latSpan = (radiusKm * 2) / 111.0;
+      const shrink = Math.max(0.08, Math.cos(gesture.anchor.lat * Math.PI / 180));
+      return { shape: 'rect', lat: gesture.anchor.lat, lon: gesture.anchor.lon,
+        lat_span_deg: latSpan, lon_span_deg: latSpan / shrink };
+    }
+    if (gesture.shape === 'circle') {
+      const radius = window.AtlasMapGeometry.greatCircleDistanceKm(
+        gesture.anchor, gesture.current, planet) || 10;
+      return { shape: 'circle', lat: gesture.anchor.lat, lon: gesture.anchor.lon,
+        radius_km: Math.max(10, Math.round(radius)) };
+    }
+    // Corner to corner, the way a rectangle is drawn everywhere else.
+    let east = gesture.current.lon;
+    let west = gesture.anchor.lon;
+    if (Math.abs(east - west) > 180) east += east < west ? 360 : -360;
+    const lat = (gesture.anchor.lat + gesture.current.lat) / 2;
+    let lon = (east + west) / 2;
+    lon = ((lon + 180) % 360 + 360) % 360 - 180;
+    return {
+      shape: 'rect', lat, lon,
+      lat_span_deg: Math.max(0.2, Math.abs(gesture.current.lat - gesture.anchor.lat)),
+      lon_span_deg: Math.max(0.2, Math.abs(east - west)),
+    };
+  }
+
   handleMapPointerDown(event) {
-    if (event.button !== 0) return;
+    if (event.pointerType === 'pen') this.notePen();
+    // Middle and right drags pan the map; Space turns the left button into a
+    // hand. Neither is the brush's business.
+    if (event.button !== 0 || this.spaceHeld) return;
+    if (this.activeTool === 'view') return;
+    if (editorAppBridge().state?.mapMeasureEnabled) return;
     if (this.activeTool === 'select') {
       // Selection belongs to the Sculptor. A drag must not move the sheet
       // underneath the feature being chosen, and an earlier pan must not
       // leave mapWasDragged set for this click.
+      event.preventDefault();
       event.stopPropagation();
       const state = editorAppBridge().state;
       if (state) state.mapWasDragged = false;
@@ -698,21 +1230,39 @@ class MapEditor {
         moved: false };
       return;
     }
-    if (this.canPaintActiveTool()) {
-      if (editorAppBridge().state?.mapMeasureEnabled) return;
-      const start = this.mapCoordinate(event, true);
-      if (!start) return;
+    if (this.eyedropperArmed
+        || ((event.ctrlKey || event.metaKey) && this.toolHasTarget())) {
+      const point = this.mapCoordinate(event, true);
       event.preventDefault();
       event.stopPropagation();
-      this.pointerCoordinate = start;
+      this.suppressNextMapClick();
+      if (point) this.sampleTargetAt(point);
+      return;
+    }
+    if (this.isBrushTool()) {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this.pointerCoordinate = point;
       this._pointerClient = { x: event.clientX, y: event.clientY };
-      this.beginPaintStroke(start);
+      if (event.shiftKey) this.beginResize(event, point);
+      else this.beginPaintStroke(event, point);
+      return;
+    }
+    if (this.activeTool === 'region') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this.beginRegionDrag(event, point);
       return;
     }
     const gesture = this.activeGesture();
     if (!gesture.size && !gesture.height && !gesture.path) return;
     if (!this.operationForActiveTool()) return;
-    if (editorAppBridge().state?.mapMeasureEnabled) return;
     const point = this.mapCoordinate(event, true);
     if (!point) return;
     // Panning starts on mousedown over the whole viewport; a brush press has
@@ -738,12 +1288,18 @@ class MapEditor {
         this.finishGesturePath();
         return;
       }
-      nodes.push(this.authoredNode(point));
+      const node = this.authoredNode(point, event);
+      nodes.push(node);
       this.beginNodeHold(event, nodes.length - 1);
+      // Ending on another range's peak joins them; the trail is complete.
+      if (node.snapped && nodes.length >= 2) {
+        this.flashFeedback('Joined to the existing range — click it again or press Enter to finish');
+      }
       return;
     }
 
     if (gesture.path) this.suppressNextMapClick();
+    const first = gesture.path ? this.authoredNode(point, event) : null;
     this.gesture = {
       tool: this.activeTool,
       phase: 'press',
@@ -751,10 +1307,13 @@ class MapEditor {
       anchorClient: { x: event.clientX, y: event.clientY },
       baseRadiusKm: this.brushRadiusKm,
       baseIntensityM: this.brushIntensityM,
-      nodes: gesture.path ? [this.authoredNode(point)] : [],
+      nodes: first ? [first] : [],
       nodeIndex: gesture.path ? 0 : null,
       promoted: false,
     };
+    if (first?.snapped) {
+      this.flashFeedback('Starting from an existing range peak — the two will join');
+    }
     if (gesture.path) {
       // A trail starts the moment the first peak is clicked; holding that
       // peak gives it a height of its own.
@@ -813,6 +1372,7 @@ class MapEditor {
   }
 
   handleGestureMove(event) {
+    if (event.pointerType === 'pen') this.notePen();
     if (this._selectionPointerStart && Math.hypot(
         event.clientX - this._selectionPointerStart.x,
         event.clientY - this._selectionPointerStart.y) > GESTURE_MOVE_PX) {
@@ -822,8 +1382,37 @@ class MapEditor {
     if (!gesture) return;
     this._pointerClient = { x: event.clientX, y: event.clientY };
     if (gesture.phase === 'paint') {
+      // Every sample the pointer reported since the last frame, so a quick
+      // flick is a curve and not a straight line between two frames.
+      const samples = typeof event.getCoalescedEvents === 'function'
+        ? event.getCoalescedEvents() : [];
+      for (const sample of samples.length ? samples : [event]) {
+        const point = this.mapCoordinate(sample, true);
+        if (point) {
+          this.pointerCoordinate = point;
+          this.addPaintNode(sample, point);
+        }
+      }
+      this.scheduleBrushCursor();
+      this.schedulePaintSummary();
+      return;
+    }
+    if (gesture.phase === 'resize') {
+      const dx = event.clientX - gesture.anchorClient.x;
+      this.setBrushRadiusKm(gesture.baseRadiusKm * Math.pow(2, dx / 140));
+      return;
+    }
+    if (gesture.phase === 'region') {
       const point = this.mapCoordinate(event, true);
-      if (point) { this.pointerCoordinate = point; this.paintAt(point); }
+      if (point) {
+        gesture.current = { lat: point.lat, lon: point.lon };
+        this.pointerCoordinate = point;
+      }
+      if (Math.hypot(event.clientX - gesture.anchorClient.x,
+        event.clientY - gesture.anchorClient.y) > GESTURE_MOVE_PX) {
+        gesture.dragged = true;
+      }
+      this.refreshImmediatePreview();
       return;
     }
     const travelled = Math.hypot(event.clientX - gesture.anchorClient.x,
@@ -875,9 +1464,26 @@ class MapEditor {
       this._selectionPointerStart = null;
     }
     const gesture = this.gesture;
-    if (!gesture || (event && event.button !== 0)) return;
+    if (!gesture || (event && event.button !== 0 && event.type !== 'pointercancel')) return;
     if (gesture.phase === 'paint') {
-      this.finishPaintStroke();
+      if (event?.type === 'pointercancel') this.cancelPaintStroke();
+      else this.finishPaintStroke();
+      return;
+    }
+    if (gesture.phase === 'resize') {
+      this.gesture = null;
+      this.suppressNextMapClick();
+      this.flashFeedback(`Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`);
+      this.updateToolControls();
+      this.scheduleBrushCursor();
+      return;
+    }
+    if (gesture.phase === 'region') {
+      const region = this.regionFromGesture(gesture);
+      this.gesture = null;
+      this.suppressNextMapClick();
+      this.refreshImmediatePreview();
+      if (region && event?.type !== 'pointercancel') this.promptRegionBrief(region);
       return;
     }
     if (this._gestureHoldTimer) {
@@ -945,7 +1551,13 @@ class MapEditor {
     }
     if (event.key === 'Escape') {
       event.preventDefault();
-      this.cancelGesture('Cancelled the placement');
+      if (this.gesture.phase === 'paint') {
+        this.cancelPaintStroke();
+        this.flashFeedback('Cancelled the stroke');
+        return;
+      }
+      this.cancelGesture(this.gesture.phase === 'region'
+        ? 'Cancelled the region' : 'Cancelled the placement');
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (this.gesture.phase === 'path') this.finishGesturePath();
@@ -972,6 +1584,79 @@ class MapEditor {
     if (redo) this.redo(); else this.undo();
   }
 
+  /** True while the Sculptor is open on the World map. */
+  sculptorOpen() {
+    return Boolean(document.getElementById('editor-toolbar')?.open
+      && document.getElementById('tab-studio')?.classList.contains('active'));
+  }
+
+  /* Space turns the brush into a hand and Alt inverts it, for as long as
+     they are held -- the grammar Krita and Photoshop taught everyone. */
+  handleModifierKey(event, down) {
+    const typing = event.target?.closest?.(
+      'input, textarea, select, [contenteditable="true"]');
+    if (event.code === 'Space' || event.key === ' ') {
+      if (down && (typing || event.target?.closest?.('button, a, summary'))) return;
+      if (!this.sculptorOpen() || this.activeTool === 'view') {
+        if (!down && this.spaceHeld) { this.spaceHeld = false; this.updateCursor(); }
+        return;
+      }
+      if (down) event.preventDefault();
+      if (this.spaceHeld !== down) {
+        this.spaceHeld = down;
+        this.updateCursor();
+        this.scheduleBrushCursor();
+      }
+      return;
+    }
+    if (event.key === 'Alt') {
+      if (down && this.sculptorOpen() && this.isBrushTool()) event.preventDefault();
+      if (this.altHeld !== down) {
+        this.altHeld = down;
+        this.scheduleBrushCursor();
+        this.updateToolControls();
+      }
+    }
+  }
+
+  /** [ ] resize, Shift+[ ] strength, L cycles the view, letters pick tools. */
+  handleBrushKey(event) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+    if (!this.sculptorOpen()) return;
+    if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (document.querySelector('.modal:not(.hidden), .cmdk:not([hidden])')) return;
+    const key = event.key;
+    if (['[', ']', '{', '}'].includes(key)) {
+      event.preventDefault();
+      const grow = key === ']' || key === '}';
+      if (event.shiftKey || key === '{' || key === '}') {
+        this.setBrushStrength(this.brushStrength + (grow ? 0.1 : -0.1));
+        this.flashFeedback(`Strength ${Math.round(this.brushStrength * 100)}%`);
+      } else {
+        this.setBrushRadiusKm(this.brushRadiusKm * (grow ? 1.25 : 0.8));
+        this.flashFeedback(`Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`);
+      }
+      return;
+    }
+    if (this.gesture || event.altKey) return;
+    if (key === 'Escape') {
+      if (this.eyedropperArmed) { this.setEyedropper(false); return; }
+      if (this.activeTool !== 'view') { event.preventDefault(); this.selectTool('view'); }
+      return;
+    }
+    if (key.toLowerCase() === 'l' && !event.shiftKey) {
+      event.preventDefault();
+      const order = ['terrain', 'change', 'off'];
+      this.setLiveView(order[(order.indexOf(this.liveView) + 1) % order.length]);
+      return;
+    }
+    if (key.length !== 1) return;
+    const tool = SCULPT_TOOL_KEYS[key.toLowerCase()];
+    if (!tool) return;
+    event.preventDefault();
+    this.selectTool(tool);
+  }
+
   cancelGesture(message) {
     const had = Boolean(this.gesture);
     this.endGesture();
@@ -983,11 +1668,9 @@ class MapEditor {
       window.clearTimeout(this._gestureHoldTimer);
       this._gestureHoldTimer = null;
     }
+    if (this.gesture?.phase === 'paint') this.live?.cancelStroke();
     this.gesture = null;
-    const container = document.getElementById('map-container');
-    if (container && this.activeTool !== 'view') {
-      container.style.cursor = 'crosshair';
-    }
+    this.updateCursor();
     this.updateToolControls();
     this.refreshImmediatePreview();
   }
@@ -1006,6 +1689,7 @@ class MapEditor {
   /** The operation the map is currently describing, gesture or hover. */
   prospectiveOperation(options = {}) {
     const preview = window.AtlasSculptPreview;
+    if (this.isBrushTool() || this.activeTool === 'region') return null;
     const template = this.operationForActiveTool();
     if (!preview || !template) return null;
     const gesture = this.gesture;
@@ -1040,7 +1724,36 @@ class MapEditor {
   gestureNarration() {
     const gesture = this.gesture;
     const preview = window.AtlasSculptPreview;
-    if (!gesture || !preview) return '';
+    if (!preview) return '';
+    if (!gesture) {
+      if (this.isBrushTool() && this.altHeld
+          && preview.toolProfile(this.activeTool).invert) {
+        return `Alt held — painting ${preview.toolProfile(
+          this.effectiveBrushTool()).name.toLowerCase()} instead`;
+      }
+      if (this.eyedropperArmed) return 'Click the map to take its height';
+      return '';
+    }
+    if (gesture.phase === 'paint') {
+      const summary = this.live?.summary?.();
+      const planet = this.live?.grid?.radiusKm;
+      return `${preview.toolProfile(gesture.tool).name} · `
+        + `${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)} brush`
+        + (summary && planet ? ` · ${editorDisplayUnit('area-km2',
+          summary.affected_area_km2, 0)} changed so far` : '')
+        + ' — release to keep it, Esc to cancel';
+    }
+    if (gesture.phase === 'resize') {
+      return `Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`
+        + ' — drag left or right, release to keep it';
+    }
+    if (gesture.phase === 'region') {
+      const region = this.regionFromGesture(gesture);
+      if (!region) return '';
+      return region.shape === 'circle'
+        ? `${editorDisplayUnit('distance-km', region.radius_km, 0)} radius — release to describe it`
+        : `${region.lat_span_deg.toFixed(1)}° × ${region.lon_span_deg.toFixed(1)}° — release to describe it`;
+    }
     // Read the numbers off the record that is about to be made. Two tools
     // derive a narrower or shallower edit from the shared brush, and the
     // figure beside the pointer has to be the one the terrain will get.
@@ -1094,6 +1807,264 @@ class MapEditor {
     return prepared;
   }
 
+  /** Remove one pending edit from the middle of the list (undoable). */
+  removePendingOperation(bucket, index) {
+    const rows = this.pendingEdits[bucket] || [];
+    if (!(index >= 0 && index < rows.length)) return;
+    const [value] = rows.splice(index, 1);
+    this.history.push({ type: 'pending-remove', bucket, index,
+      value: structuredClone(value) });
+    this.redoStack = [];
+    if (bucket === 'region_briefs') this.regionTerrain.delete(value.id);
+    if (this.selectedOperationIndex === index) this.selectedOperationIndex = null;
+    this.updateEditsBadge();
+    this.flashFeedback('Removed the edit — Undo brings it back');
+  }
+
+  /** Switch a pending edit off and on without losing it (undoable). */
+  togglePendingOperation(index, bucket = 'elevation_nudges') {
+    const row = (this.pendingEdits[bucket] || [])[index];
+    if (!row) return;
+    const before = row.enabled !== false;
+    row.enabled = !before;
+    this.history.push({ type: 'pending-toggle', bucket, id: row.id, before });
+    this.redoStack = [];
+    this.updateEditsBadge();
+  }
+
+  /* ----- the live terrain ------------------------------------------------ */
+
+  /** Start (or reuse) loading the saved field for the open world. */
+  ensureLive() {
+    if (!this.live || !this.currentWorldId) return null;
+    const promise = this.live.load(this.currentWorldId, this.currentRevision());
+    promise?.catch?.(() => {});
+    this.syncLive();
+    this.updateWorkflow();
+    return promise;
+  }
+
+  /** Pending brushes, then the ground edits described regions make -- the
+      order the rebuild applies them in. */
+  liveOperations() {
+    const operations = [...(this.pendingEdits.elevation_nudges || [])];
+    for (const brief of this.pendingEdits.region_briefs || []) {
+      if (brief.enabled === false) continue;
+      const terrain = this.regionTerrain.get(brief.id);
+      if (terrain?.length) operations.push(...terrain);
+    }
+    return operations;
+  }
+
+  syncLive() {
+    if (!this.live) return;
+    this.live.setOperations(this.liveOperations());
+    this.layoutLive();
+  }
+
+  liveChanged(state) {
+    if (state === 'loaded') this.syncLive();
+    this.renderPreviewSummary();
+    this.updateWorkflow();
+  }
+
+  liveVisible() {
+    if (!this.live?.ready || this.liveView === 'off' || !this.previewVisible) return false;
+    if (!document.getElementById('editor-toolbar')?.open) return false;
+    const pending = this.liveOperations().length > 0 || Boolean(this.live.stroke);
+    return pending || this.isTerrainTool();
+  }
+
+  plateRect() {
+    const img = document.getElementById('active-map-img');
+    if (!img || !window.AtlasMapGeometry) return null;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
+    const plate = window.AtlasMapGeometry.geoRectInLayout(img, frame);
+    return plate && plate.width > 0 && plate.height > 0 ? plate : null;
+  }
+
+  layoutLive() {
+    const canvas = document.getElementById('sculpt-live-canvas');
+    if (!canvas || !this.live) return;
+    const visible = this.liveVisible();
+    canvas.classList.toggle('hidden', !visible);
+    canvas.classList.toggle('is-change', this.liveView === 'change');
+    if (!visible) return;
+    const plate = this.plateRect();
+    if (!plate) return;
+    canvas.style.left = `${plate.left}px`;
+    canvas.style.top = `${plate.top}px`;
+    canvas.style.width = `${plate.width}px`;
+    canvas.style.height = `${plate.height}px`;
+    this.live.layout(plate);
+  }
+
+  /* "Even a super quick simulation of what it's going to do would be
+     better." Climate, rivers and biomes solved coarsely over the pending
+     edits (world/quick_look.py), before and after, in a few seconds. */
+  async runQuickLook() {
+    const worldId = this.currentWorldId;
+    const host = document.getElementById('sculpt-quick-look-result');
+    const button = document.getElementById('btn-sculpt-quick-look');
+    if (!worldId || !host) return null;
+    const operations = {
+      elevation_nudges: this.pendingEdits.elevation_nudges || [],
+      region_briefs: this.pendingEdits.region_briefs || [],
+    };
+    if (!operations.elevation_nudges.length && !operations.region_briefs.length) {
+      host.innerHTML = '<p class="side-note">Paint or place an edit first; a quick look compares the world with and without your pending edits.</p>';
+      return null;
+    }
+    const sequence = (this._quickLookSequence || 0) + 1;
+    this._quickLookSequence = sequence;
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Solving climate, rivers and biomes…';
+    }
+    host.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/sculpt-quick-look`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active_revision: this.currentRevision(), ...operations }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The quick look failed');
+      if (sequence !== this._quickLookSequence || worldId !== this.currentWorldId) return null;
+      this._quickLook = data;
+      this.renderQuickLook(data);
+      return data;
+    } catch (error) {
+      if (sequence === this._quickLookSequence) {
+        host.innerHTML = `<p class="side-note">Quick look unavailable: ${editorEscapeHtml(error.message)}</p>`;
+      }
+      return null;
+    } finally {
+      host.removeAttribute('aria-busy');
+      if (button && sequence === this._quickLookSequence) {
+        button.disabled = false;
+        button.textContent = 'Run the quick look again';
+      }
+    }
+  }
+
+  renderQuickLook(data) {
+    const host = document.getElementById('sculpt-quick-look-result');
+    if (!host || !data) return;
+    const changes = data.changes || {};
+    const km2 = value => `${Math.round(Math.abs(value) / 1000).toLocaleString()} thousand km²`;
+    const lines = [];
+    if (changes.land_km2_change) {
+      lines.push(`${changes.land_km2_change > 0 ? 'Land gained' : 'Land lost'}: ${km2(changes.land_km2_change)}`);
+    }
+    if (changes.drier_km2) lines.push(`Drier by 60 mm a year or more: ${km2(changes.drier_km2)}`);
+    if (changes.wetter_km2) lines.push(`Wetter by 60 mm a year or more: ${km2(changes.wetter_km2)}`);
+    const rivers = changes.river_cells || {};
+    if (rivers.before !== rivers.after) {
+      lines.push(`River cells: ${rivers.before} → ${rivers.after}`);
+    }
+    (changes.biomes || []).slice(0, 5).forEach(row => {
+      lines.push(`${row.biome}: ${row.change_km2 > 0 ? '+' : '−'}${km2(row.change_km2)}`);
+    });
+    const side = this._quickLookSide || 'after';
+    host.innerHTML = `
+      <div class="sculpt-quick-look-switch" role="group" aria-label="Which world the quick look shows">
+        <button type="button" class="pill-btn" data-quick-look-side="before" aria-pressed="${side === 'before'}">Now</button>
+        <button type="button" class="pill-btn" data-quick-look-side="after" aria-pressed="${side === 'after'}">With your edits</button>
+      </div>
+      <img class="sculpt-quick-look-map" alt="Biomes and rivers, ${side === 'after' ? 'with' : 'without'} the pending edits"
+           src="${side === 'after' ? data.after : data.before}" width="${data.width}" height="${data.height}">
+      <ul class="sculpt-quick-look-changes">${lines.length
+        ? lines.map(line => `<li>${editorEscapeHtml(line)}</li>`).join('')
+        : '<li>No visible change to rain, rivers or biomes at this scale.</li>'}</ul>
+      <small class="side-note">${editorEscapeHtml(data.statement || '')} (${data.seconds}s)</small>`;
+  }
+
+  showQuickLookSide(side) {
+    this._quickLookSide = side === 'before' ? 'before' : 'after';
+    this.renderQuickLook(this._quickLook);
+  }
+
+  setLiveView(view) {
+    this.liveView = ['terrain', 'change', 'off'].includes(view) ? view : 'terrain';
+    this.live?.setView(this.liveView === 'off' ? 'terrain' : this.liveView);
+    document.querySelectorAll('[data-sculpt-view]').forEach(button => {
+      button.setAttribute('aria-pressed',
+        String(button.dataset.sculptView === this.liveView));
+    });
+    this.layoutLive();
+    this.renderPreviewSummary();
+    this.flashFeedback(({
+      terrain: 'Showing the live terrain', change: 'Showing where the ground changes',
+      off: 'Showing the map; brush outlines stay',
+    })[this.liveView]);
+  }
+
+  /* The numbers under the panel follow a stroke at most every 120 ms: they
+     sweep the whole grid, and the brush must not wait for them. */
+  schedulePaintSummary() {
+    if (this._paintSummaryTimer) return;
+    this._paintSummaryTimer = setTimeout(() => {
+      this._paintSummaryTimer = null;
+      this.renderPreviewSummary();
+      this.updateToolControls();
+    }, 120);
+  }
+
+  /* ----- the brush on the map ------------------------------------------ */
+
+  scheduleBrushCursor() {
+    if (this._cursorFrame) return;
+    this._cursorFrame = window.requestAnimationFrame(() => {
+      this._cursorFrame = 0;
+      this.renderBrushCursor();
+    });
+  }
+
+  renderBrushCursor() {
+    const svg = document.getElementById('sculpt-brush-cursor');
+    if (!svg) return;
+    const preview = window.AtlasSculptPreview;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const centre = this.gesture?.phase === 'resize'
+      ? this.gesture.anchor : this.pointerCoordinate;
+    const show = this.isBrushTool() && centre && planet && !this.spaceHeld
+      && document.getElementById('editor-toolbar')?.open && preview;
+    const plate = show ? this.plateRect() : null;
+    if (!plate) {
+      svg.classList.add('hidden');
+      svg.innerHTML = '';
+      return;
+    }
+    svg.style.left = `${plate.left}px`;
+    svg.style.top = `${plate.top}px`;
+    svg.style.width = `${plate.width}px`;
+    svg.style.height = `${plate.height}px`;
+    svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+    const tool = this.effectiveBrushTool();
+    const kind = preview.toolProfile(tool).stroke || 'raise';
+    const ring = { lat: centre.lat, lon: centre.lon, radius_km: this.brushRadiusKm };
+    const outer = preview.footprintSegments(ring, planet, 1);
+    const hardRadius = this.brushRadiusKm * Math.min(0.95, this.brushHardness * 0.95);
+    const inner = hardRadius > this.brushRadiusKm * 0.03
+      ? preview.footprintSegments({ ...ring, radius_km: hardRadius }, planet, 1) : [];
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    const point = window.AtlasMapGeometry.latLonToPoint(local, centre.lat, centre.lon);
+    const label = this.gesture?.phase === 'resize'
+      ? editorDisplayUnit('distance-km', this.brushRadiusKm, 0)
+      : (tool !== this.activeTool ? preview.toolProfile(tool).name : '');
+    const escaped = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    svg.innerHTML = `<g class="sculpt-brush is-${kind}">`
+      + this.pathMarkup(outer, plate, 'sculpt-brush-ring')
+      + this.pathMarkup(inner, plate, 'sculpt-brush-core')
+      + `<circle class="sculpt-brush-dot" cx="${point.x.toFixed(2)}" `
+      + `cy="${point.y.toFixed(2)}" r="1.6"></circle>`
+      + (label ? `<text class="sculpt-gesture-readout" x="${(point.x + 12).toFixed(2)}" `
+        + `y="${(point.y - 12).toFixed(2)}">${escaped}</text>` : '')
+      + '</g>';
+    svg.classList.remove('hidden');
+  }
+
   storageKey(worldId = this.currentWorldId) {
     return worldId ? `fantasymap.pendingEdits.${worldId}` : null;
   }
@@ -1101,6 +2072,9 @@ class MapEditor {
   activateWorld(worldId) {
     if (this.currentWorldId === worldId) return;
     this.clearCumulativePreview();
+    if (this.gesture) this.endGesture();
+    this.live?.unload();
+    this.regionTerrain.clear();
     this.currentWorldId = worldId || null;
     window.AtlasRebuildDrafts?.worldChanged();
     this.pendingEdits = {
@@ -1155,10 +2129,12 @@ class MapEditor {
               bucket, operation) || operation);
         }
         const restoreHistoryRecord = operation => {
-          if (operation?.type === 'applied-change') return operation;
+          if (operation?.type === 'applied-change'
+              || operation?.type === 'pending-toggle') return operation;
           return {
             ...operation,
-            type: 'pending-add',
+            type: operation?.type === 'pending-remove'
+              ? 'pending-remove' : 'pending-add',
             value: window.AtlasSculptPreview?.prepareOperation(
               operation.bucket, operation.value) || operation.value,
           };
@@ -1173,6 +2149,8 @@ class MapEditor {
     this.renderFeatureSelection();
     this.updateToolControls();
     this.loadAppliedEdits();
+    this.hydrateRegionTerrain();
+    if (document.getElementById('editor-toolbar')?.open) this.ensureLive();
   }
 
   async selectFeatureAt(lat, lon) {
@@ -2040,10 +3018,10 @@ class MapEditor {
     const toolbar = document.getElementById('editor-toolbar');
     if (toolbar) toolbar.open = true;
     toolButton.click();
-    setSlider('editor-radius-slider', repair.radius_km);
-    setSlider('editor-intensity-slider', repair.intensity_m);
+    if (Number.isFinite(Number(repair.radius_km))) this.setBrushRadiusKm(repair.radius_km);
+    if (Number.isFinite(Number(repair.intensity_m))) this.setBrushIntensityM(repair.intensity_m);
     setSlider('editor-bearing-slider', repair.bearing_deg);
-    setSlider('editor-strength-slider', repair.strength);
+    if (Number.isFinite(Number(repair.strength))) this.setBrushStrength(repair.strength);
     this.guidedRepair = {
       checkId: finding.id || null,
       title: repair.title || 'Guided repair',
@@ -2067,7 +3045,8 @@ class MapEditor {
     if (!key) return;
     const count = (this.pendingEdits.elevation_nudges || []).length +
       (this.pendingEdits.feature_removals || []).length +
-      (this.pendingEdits.custom_pois || []).length;
+      (this.pendingEdits.custom_pois || []).length +
+      (this.pendingEdits.region_briefs || []).length;
     const appliedChanged = this.appliedEditsChanged();
     const appliedDraft = appliedChanged
       ? this.appliedEdits : this._savedAppliedDraft;
@@ -2105,10 +3084,14 @@ class MapEditor {
         this.selectedAppliedEditId = null;
       }
       this.renderAppliedEdits();
-    } else if (operation.type === 'paint-stroke') {
-      const ids = new Set(operation.values.map(value => value.id));
-      this.pendingEdits[operation.bucket] = this.pendingEdits[operation.bucket]
-        .filter(value => !ids.has(value.id));
+    } else if (operation.type === 'pending-remove') {
+      const bucket = this.pendingEdits[operation.bucket] || [];
+      bucket.splice(Math.min(operation.index, bucket.length), 0,
+        structuredClone(operation.value));
+    } else if (operation.type === 'pending-toggle') {
+      const row = (this.pendingEdits[operation.bucket] || [])
+        .find(item => item.id === operation.id);
+      if (row) row.enabled = operation.before;
     } else {
       const bucket = this.pendingEdits[operation.bucket] || [];
       const id = operation.value?.id;
@@ -2129,9 +3112,14 @@ class MapEditor {
     if (operation.type === 'applied-change') {
       this.appliedEdits = structuredClone(operation.after);
       this.renderAppliedEdits();
-    } else if (operation.type === 'paint-stroke') {
-      this.pendingEdits[operation.bucket].push(
-        ...structuredClone(operation.values));
+    } else if (operation.type === 'pending-remove') {
+      const bucket = this.pendingEdits[operation.bucket] || [];
+      const index = bucket.findIndex(row => row.id === operation.value?.id);
+      if (index >= 0) bucket.splice(index, 1);
+    } else if (operation.type === 'pending-toggle') {
+      const row = (this.pendingEdits[operation.bucket] || [])
+        .find(item => item.id === operation.id);
+      if (row) row.enabled = !operation.before;
     } else {
       this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
     }
@@ -2211,66 +3199,116 @@ class MapEditor {
     const list = document.getElementById('sculpt-pending-list');
     if (!list || !window.AtlasSculptPreview) return;
     list.replaceChildren();
+    const preview = window.AtlasSculptPreview;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    /* Every row gets the same two small controls: hide it (keeps it, shows
+       the terrain without it) and remove it. Both are undoable. */
+    const actions = (item, index, bucket, enabled) => {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'sculpt-pending-action';
+      if (bucket === 'elevation_nudges') {
+        toggle.dataset.sculptToggle = String(index);
+        toggle.textContent = enabled ? 'Hide' : 'Show';
+        toggle.setAttribute('aria-pressed', String(!enabled));
+        toggle.title = enabled
+          ? 'Leave this edit out without deleting it'
+          : 'Put this edit back';
+        item.appendChild(toggle);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'sculpt-pending-action is-remove';
+      remove.dataset.sculptRemove = String(index);
+      remove.dataset.sculptBucket = bucket;
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Remove this pending edit');
+      remove.title = 'Remove this pending edit (Undo brings it back)';
+      item.appendChild(remove);
+    };
     (this.pendingEdits.elevation_nudges || []).forEach((operation, index) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.sculptOperation = String(index);
-      button.dataset.sculptGlyph = window.AtlasSculptPreview.operationGlyph(operation);
+      button.dataset.sculptGlyph = preview.operationGlyph(operation);
       button.classList.toggle('is-selected', this.selectedOperationIndex === index);
+      const enabled = operation.enabled !== false;
+      item.classList.toggle('is-disabled', !enabled);
+      button.setAttribute('aria-pressed', String(this.selectedOperationIndex === index));
       if (operation.source_feature_id) {
         button.textContent = `${index + 1} · ${operation.feature_action_label || 'Reshape feature'} · exact ${operation.feature_type || 'terrain'} footprint`;
         button.title = 'Highlight this feature-shaped terrain edit';
-        button.setAttribute(
-          'aria-pressed', String(this.selectedOperationIndex === index));
-        item.appendChild(button);
-        list.appendChild(item);
-        return;
-      }
-      const kind = operation.protection_scope === 'terrain' ? 'preserve saved terrain'
-        : window.AtlasSculptPreview.operationKind(operation);
-      if (window.AtlasSculptPreview.isRange(operation)) {
-        const nodes = window.AtlasSculptPreview.rangeNodes(operation);
-        const planet = this.currentPlanetRadiusKm();
-        const run = planet
-          ? window.AtlasSculptPreview.rangeLengthKm(operation, planet) : 0;
+      } else if (operation.mode === 'stroke') {
+        const toolName = this.strokeToolName(operation.tool);
+        const length = planet && operation.path?.length > 1
+          ? window.AtlasMapGeometry.pathDistanceKm(operation.path, planet) : 0;
+        const change = ['raise', 'lower', 'mountains', 'noise'].includes(operation.tool)
+          ? ` · ${editorDisplayUnit('length-m',
+            (operation.tool === 'lower' ? -1 : 1) * Number(operation.delta_m || 0), 0,
+            { sign: operation.tool !== 'noise' })}`
+          : ['flatten', 'land', 'sea'].includes(operation.tool)
+            ? ` · to ${editorDisplayUnit('length-m', Number(operation.target_m || 0), 0)}`
+            : '';
+        const filter = operation.affect && operation.affect !== 'all'
+          ? ` · ${operation.affect} only` : '';
+        button.textContent = `${index + 1} · ${toolName} · `
+          + (length >= 1 ? `${editorDisplayUnit('distance-km', length, 0)} stroke`
+            : 'one dab')
+          + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`
+          + change + filter + (operation.keep_coast ? ' · coast kept' : '');
+        button.title = 'Show where this stroke ran';
+      } else if (preview.isRange(operation)) {
+        const nodes = preview.rangeNodes(operation);
+        const run = planet ? preview.rangeLengthKm(operation, planet) : 0;
         const word = this.trailNodeWord(operation.delta_m);
-        button.textContent = `${index + 1} · ${kind} · `
+        button.textContent = `${index + 1} · ${preview.operationKind(operation)} · `
           + `${nodes.length} ${word}s`
           + `${run ? ` · ${editorDisplayUnit('distance-km', run, 0)} long` : ''}`
           + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} wide`
           + ` · ${editorDisplayUnit('length-m', Number(operation.delta_m || 0), 0,
             { sign: true })}`;
         button.title = `Highlight drawn range ${index + 1}`;
-        button.setAttribute(
-          'aria-pressed', String(this.selectedOperationIndex === index));
-        item.appendChild(button);
-        list.appendChild(item);
-        return;
+      } else {
+        const kind = operation.protection_scope === 'terrain' ? 'preserve saved terrain'
+          : preview.operationKind(operation);
+        const aspect = Number(operation.aspect || 1);
+        const delta = Number(operation.delta_m || 0);
+        const bearing = Number(operation.bearing_deg || 0);
+        const strength = Number(operation.strength || 0);
+        const irregularity = Number(operation.irregularity || 0);
+        const elevationText = operation.mode === 'island'
+          ? ` · summit ${editorDisplayUnit('length-m', delta, 0)}`
+          : delta ? ` · ${editorDisplayUnit(
+            'length-m', delta, 0, { sign: true })}` : '';
+        button.textContent = `${index + 1} · ${kind} · `
+          + editorDisplayUnit('distance-km', operation.radius_km || 0, 0)
+          + `${aspect > 1 || irregularity > 0
+            ? ` · ${aspect.toFixed(2)}× @ ${Math.round(bearing)}°` : ''}`
+          + `${irregularity > 0
+            ? ` · coast ${Math.round(irregularity * 100)}%` : ''}`
+          + elevationText;
+        button.title = `Highlight pending terrain edit ${index + 1}`
+          + `${strength ? ` · ${Math.round(strength * 100)}% strength` : ''}`;
       }
-      const aspect = Number(operation.aspect || 1);
-      const delta = Number(operation.delta_m || 0);
-      const bearing = Number(operation.bearing_deg || 0);
-      const strength = Number(operation.strength || 0);
-      const irregularity = Number(operation.irregularity || 0);
-      const elevationText = operation.mode === 'island'
-        ? ` · summit ${editorDisplayUnit('length-m', delta, 0)}`
-        : delta ? ` · ${editorDisplayUnit(
-          'length-m', delta, 0, { sign: true })}` : '';
-      button.textContent = `${index + 1} · ${kind} · `
-        + editorDisplayUnit('distance-km', operation.radius_km || 0, 0)
-        + `${aspect > 1 || irregularity > 0
-          ? ` · ${aspect.toFixed(2)}× @ ${Math.round(bearing)}°` : ''}`
-        + `${irregularity > 0
-          ? ` · coast ${Math.round(irregularity * 100)}%` : ''}`
-        + elevationText;
-      button.title = `Highlight pending terrain edit ${index + 1}`
-        + `${strength ? ` · ${Math.round(strength * 100)}% strength` : ''}`;
-      button.setAttribute('aria-pressed', String(this.selectedOperationIndex === index));
       item.appendChild(button);
+      actions(item, index, 'elevation_nudges', enabled);
       list.appendChild(item);
     });
-    (this.pendingEdits.feature_removals || []).forEach(operation => {
+    (this.pendingEdits.region_briefs || []).forEach((brief, index) => {
+      const item = document.createElement('li');
+      item.className = 'region-brief-pending';
+      const description = document.createElement('span');
+      const detail = document.createElement('small');
+      description.textContent = `Region · ${brief.name || 'unnamed'}`;
+      const terrain = this.regionTerrain.get(brief.id)?.length;
+      detail.textContent = `“${String(brief.text || '').slice(0, 80)}”`
+        + (terrain ? ' · moves the ground (shown live)' : ' · kept as written');
+      item.append(description, detail);
+      actions(item, index, 'region_briefs', true);
+      list.appendChild(item);
+    });
+    (this.pendingEdits.feature_removals || []).forEach((operation, index) => {
       const item = document.createElement('li');
       item.className = 'feature-removal-pending';
       const label = operation.feature_action_label || (
@@ -2286,8 +3324,17 @@ class MapEditor {
           ? 'settlement change · roads, realms, names and maps rebuild'
         : `${operation.domain || 'world'} · applied during re-simulation`;
       item.append(description, detail);
+      actions(item, index, 'feature_removals', true);
       list.appendChild(item);
     });
+  }
+
+  strokeToolName(stroke) {
+    return ({
+      raise: 'Raise', lower: 'Lower', smooth: 'Smooth', flatten: 'Flatten',
+      noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
+      land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
+    })[stroke] || 'Stroke';
   }
 
   pathMarkup(segments, plate, className) {
@@ -2335,10 +3382,75 @@ class MapEditor {
       + `${markers}</g>`;
   }
 
+  /** A painted stroke: its line, and its reach at both ends, drawn only
+      while it is hovered or selected -- the live terrain already shows it. */
+  strokeMarkup(operation, index, plate) {
+    if (!(this.selectedOperationIndex === index || this.hoverOperationIndex === index)) {
+      return '';
+    }
+    const preview = window.AtlasSculptPreview;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const path = (operation.path || []).map(node => ({
+      lat: Number(node.lat), lon: Number(node.lon) }));
+    if (!path.length || !planet) return '';
+    const line = path.length > 1
+      ? this.pathMarkup(window.AtlasMapGeometry.greatCircleSegments(path, 1.5),
+        plate, 'sculpt-crest') : '';
+    const ends = [path[0], path[path.length - 1]].map(node =>
+      this.pathMarkup(preview.footprintSegments(
+        { lat: node.lat, lon: node.lon, radius_km: operation.radius_km }, planet, 1),
+      plate, 'sculpt-footprint is-nominal')).join('');
+    const kind = ({ raise: 'raise', mountains: 'raise', land: 'raise',
+      lower: 'lower', sea: 'lower' })[operation.tool] || 'smooth';
+    return `<g class="sculpt-operation is-stroke is-${kind} is-selected">${line}${ends}</g>`;
+  }
+
+  /** A described region's outline, pending or being dragged out. */
+  regionMarkup(region, plate, options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const planet = this.currentPlanetRadiusKm() || this.live?.grid?.radiusKm;
+    if (!region || !preview || !planet) return '';
+    let segments;
+    if (region.shape === 'circle') {
+      segments = preview.footprintSegments(
+        { lat: region.lat, lon: region.lon, radius_km: region.radius_km }, planet, 1);
+    } else {
+      const north = region.lat + region.lat_span_deg / 2;
+      const south = region.lat - region.lat_span_deg / 2;
+      const west = region.lon - region.lon_span_deg / 2;
+      const east = region.lon + region.lon_span_deg / 2;
+      const ring = [];
+      const steps = 24;
+      for (let k = 0; k <= steps; k += 1) ring.push({ lat: north, lon: west + (east - west) * k / steps });
+      for (let k = 0; k <= steps; k += 1) ring.push({ lat: north + (south - north) * k / steps, lon: east });
+      for (let k = 0; k <= steps; k += 1) ring.push({ lat: south, lon: east - (east - west) * k / steps });
+      for (let k = 0; k <= steps; k += 1) ring.push({ lat: south - (south - north) * k / steps, lon: west });
+      const wrapped = ring.map(point => ({
+        lat: Math.max(-90, Math.min(90, point.lat)),
+        lon: ((point.lon + 180) % 360 + 360) % 360 - 180,
+      }));
+      segments = window.AtlasMapGeometry.splitAtAntimeridian(wrapped)
+        .filter(segment => segment.length > 1);
+    }
+    const centre = window.AtlasMapGeometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height },
+      region.lat, region.lon);
+    const label = String(options.label || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return `<g class="sculpt-region${options.prospective ? ' is-prospective' : ''}">`
+      + this.pathMarkup(segments, plate, 'sculpt-region-outline')
+      + (label ? `<text class="sculpt-marker-label sculpt-region-label" `
+        + `x="${centre.x.toFixed(2)}" y="${centre.y.toFixed(2)}">${label}</text>` : '')
+      + '</g>';
+  }
+
   operationMarkup(operation, index, plate, options = {}) {
     const preview = window.AtlasSculptPreview;
     const radius = this.currentPlanetRadiusKm();
     if (!preview || !radius) return '';
+    if (operation.mode === 'stroke') {
+      return options.prospective || options.applied ? ''
+        : this.strokeMarkup(operation, index, plate);
+    }
     if (preview.isRange(operation)) {
       return this.rangeMarkup(operation, index, plate, options);
     }
@@ -2451,19 +3563,35 @@ class MapEditor {
         || (operation.mode === 'protect' && operation.enabled !== false)))
       .map(operation => this.operationMarkup(operation, -1, plate, { applied: true }))
       .join('') : '';
-    svg.innerHTML = placed + prospective + applied + selectedFeature;
-    svg.classList.toggle(
-      'hidden', !(placed || prospective || applied || selectedFeature));
-    const showResult = this.previewVisible
+    // Described regions have always been saved and never drawn; an author
+    // could not see where the words they wrote were meant to apply.
+    const regions = this.previewVisible
+      ? (this.pendingEdits.region_briefs || []).map(brief =>
+        this.regionMarkup(brief, plate, { label: brief.name || '' })).join('') : '';
+    const dragging = this.gesture?.phase === 'region'
+      ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true })
+        + this.gestureReadoutMarkup(plate)
+      : this.pendingRegion
+        ? this.regionMarkup(this.pendingRegion, plate, { prospective: true })
+        : '';
+    svg.innerHTML = placed + regions + prospective + dragging + applied + selectedFeature;
+    svg.classList.toggle('hidden',
+      !(placed || regions || prospective || dragging || applied || selectedFeature));
+    // The live layer replaces the server's pictures; they remain only as the
+    // fallback for a world whose saved terrain could not be loaded.
+    const live = Boolean(this.live?.ready);
+    const showResult = !live && this.previewVisible
       && this.previewMode === 'result'
       && Boolean(this.cumulativePreview?.terrain_preview)
       && (this.pendingEdits.elevation_nudges || []).length > 0;
-    const showDelta = this.previewVisible
+    const showDelta = !live && this.previewVisible
       && this.previewMode === 'current'
       && Boolean(this.cumulativePreview?.overlay)
       && (this.pendingEdits.elevation_nudges || []).length > 0;
     result.classList.toggle('hidden', !showResult);
     delta.classList.toggle('hidden', !showDelta);
+    this.layoutLive();
+    this.scheduleBrushCursor();
   }
 
   refreshImmediatePreview() {
@@ -2479,73 +3607,63 @@ class MapEditor {
     const terrainCount = (this.pendingEdits.elevation_nudges || []).length;
     const regionCount = (this.pendingEdits.region_briefs || []).length;
     const previewCount = terrainCount + regionCount;
-    const prospective = Boolean(this.operationForActiveTool() && this.pointerCoordinate);
-    const currentButton = document.getElementById('sculpt-preview-current');
-    const resultButton = document.getElementById('sculpt-preview-result');
     const legend = panel.querySelector('.sculpt-preview-legend');
-    const hasResult = Boolean(this.cumulativePreview?.terrain_preview);
-    if (currentButton) currentButton.setAttribute(
-      'aria-pressed', String(this.previewMode === 'current'));
-    if (resultButton) {
-      resultButton.disabled = !hasResult;
-      resultButton.setAttribute(
-        'aria-pressed', String(this.previewMode === 'result'));
-    }
-    if (legend) legend.classList.toggle(
-      'is-terrain-result', this.previewMode === 'result' && hasResult);
-    panel.classList.toggle('hidden', !previewCount && !prospective
+    if (legend) legend.classList.toggle('is-terrain-result', this.liveView === 'terrain');
+    document.querySelectorAll('[data-sculpt-view]').forEach(button => {
+      button.setAttribute('aria-pressed',
+        String(button.dataset.sculptView === this.liveView));
+    });
+    panel.classList.toggle('hidden', !this.isTerrainTool() && !previewCount
       && this.previewStatus !== 'protection-draft');
     panel.classList.toggle('is-applying', this.previewApplying);
-    statement.textContent = this.cumulativePreview?.statement
-      || 'Terrain-only preview; dependent world systems update after re-simulation.';
+    statement.textContent = 'Terrain only: rivers, climate, biomes and places '
+      + 'follow when you apply.';
     if (this.previewApplying) {
-      summary.textContent = `Applying ${previewCount} reviewed change${previewCount === 1 ? '' : 's'}… preview retained until success.`;
-      return;
-    }
-    if (!this.previewVisible && previewCount) {
-      summary.textContent = `${previewCount} pending preview${previewCount === 1 ? '' : 's'} hidden.`;
+      summary.textContent = `Applying ${previewCount} reviewed change${previewCount === 1 ? '' : 's'}… the live terrain stays until it finishes.`;
       return;
     }
     if (this.previewStatus === 'protection-draft') {
-      summary.textContent = 'Applied protection changed. Re-simulate to rebuild its edit history; terrain preview is paused.';
+      summary.textContent = 'Applied protection changed. Re-simulate to rebuild its edit history; the live terrain shows pending brushes only.';
       return;
     }
-    if (this.previewStatus === 'loading') {
-      summary.textContent = `Calculating the terrain effect of ${previewCount} pending change${previewCount === 1 ? '' : 's'}…`;
+    if (this.live?.loading) {
+      summary.textContent = 'Loading the saved terrain…';
       return;
     }
-    if (this.previewStatus === 'error') {
-      summary.textContent = 'The exact terrain preview is temporarily unavailable; brush footprints remain accurate.';
+    const measured = this.live?.ready ? this.live.summary()
+      : this.cumulativePreview?.summary;
+    if (this.live?.error && !measured) {
+      summary.textContent = this.previewStatus === 'loading'
+        ? `Calculating the terrain effect of ${previewCount} pending change${previewCount === 1 ? '' : 's'}…`
+        : 'The live terrain could not load; brush footprints remain accurate.';
       return;
     }
-    const measured = this.cumulativePreview?.summary;
-    if (measured && regionCount
-        && Number(this.cumulativePreview?.operation_count || 0) === 0) {
-      summary.textContent = 'This description does not move terrain. Its region, lore, and map effects appear after the full rebuild.';
-      return;
-    }
-    if (measured && Number(this.cumulativePreview?.operation_count || 0) > 0) {
+    if (measured && Number(measured.affected_cells || 0) > 0) {
       const crossings = Number(measured.sea_to_land_cells || 0)
         + Number(measured.land_to_sea_cells || 0);
       const signed = value => editorDisplayUnit(
         'length-m', value, 0, { sign: true });
-      const mode = this.previewMode === 'result'
-        ? 'Terrain result' : 'Exact pending change';
-      summary.textContent = `${mode} · ${editorDisplayUnit('area-km2', measured.affected_area_km2, 0)} affected · `
+      summary.textContent = `${editorDisplayUnit('area-km2', measured.affected_area_km2, 0)} changed · `
         + `${signed(measured.minimum_change_m)} to `
         + `${signed(measured.maximum_change_m)} · `
-        + `${Number(measured.raised_cells).toLocaleString()} raised / `
-        + `${Number(measured.lowered_cells).toLocaleString()} lowered · `
-        + `${crossings.toLocaleString()} provisional coast crossing${crossings === 1 ? '' : 's'}`;
+        + `${Number(measured.sea_to_land_cells || 0).toLocaleString()} cells become land, `
+        + `${Number(measured.land_to_sea_cells || 0).toLocaleString()} become sea`
+        + (crossings ? '' : ' (coastline unchanged)');
       return;
     }
-    summary.textContent = prospective
-      ? this.activeTool === 'preserve'
+    if (regionCount && !terrainCount) {
+      summary.textContent = 'This description does not move terrain. Its region, lore, and map effects appear after the full rebuild.';
+      return;
+    }
+    summary.textContent = this.isBrushTool()
+      ? 'Drag on the map to paint. The ground changes under the brush.'
+      : this.activeTool === 'preserve'
         ? 'Preserved terrain boundary · saved elevation stays fixed through the rebuild.'
         : this.activeTool === 'protect'
-        ? 'Protected terrain boundary · later brushes skip cells inside the solid line.'
-        : 'Prospective footprint · solid nominal radius, dotted outer falloff.'
-      : 'No pending terrain edits.';
+          ? 'Protected terrain boundary · later brushes skip cells inside the solid line.'
+          : this.isTerrainTool()
+            ? 'Click to place, or hold and drag to size it. The ground appears as you place it.'
+            : 'No pending terrain edits.';
     this.updateWorkflow();
   }
 
@@ -2611,6 +3729,31 @@ class MapEditor {
     if (protectionDraftChanged) {
       this.clearCumulativePreview();
       this.previewStatus = 'protection-draft';
+      this.renderPreviewOverlays();
+      return;
+    }
+    // The live layer answers in the browser. The server preview below is
+    // only the fallback for a world whose saved terrain could not load.
+    if (this.live && !this.live.error) {
+      this.cumulativePreview = null;
+      // Nothing pending is nothing to preview: idle, as the server preview
+      // always said, rather than a ready result of no change.
+      const pending = operations.elevation_nudges.length
+        + operations.region_briefs.length;
+      this.previewStatus = !pending ? 'idle'
+        : this.live.ready ? 'ready' : 'loading';
+      // A described region reached by undo, redo or a restored draft has
+      // not had its words read into ground edits yet; read them once.
+      if (operations.region_briefs.some(brief =>
+        brief?.id && !this.regionTerrain.has(brief.id))) {
+        this.hydrateRegionTerrain();
+      }
+      if (this.currentWorldId && (this.live.ready || this.live.loading
+          || operations.elevation_nudges.length || operations.region_briefs.length
+          || this.isTerrainTool())) {
+        this.ensureLive();
+      }
+      this.syncLive();
       this.renderPreviewOverlays();
       return;
     }
@@ -2740,72 +3883,87 @@ class MapEditor {
 
   /* A shape on the map with a sentence attached.
 
-     The reading is fetched and shown before anything is saved, because the
-     whole bargain here is that some of what an author writes takes effect
-     and some of it is only kept. Applying it silently and leaving them to
-     work out which half was which is the one outcome worth avoiding. */
-  async promptRegionBrief(lat, lon) {
+     The shape is dragged out on the map (a plain click falls back to the
+     Size slider), stays drawn while the author writes, and whatever ground
+     the words move is shown live before the region is saved. The reading
+     is fetched and shown before anything is saved, because the whole
+     bargain here is that some of what an author writes takes effect and
+     some of it is only kept. */
+  async promptRegionBrief(region) {
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
       this.flashFeedback('The region editor is not ready yet. Try again in a moment.');
       return;
     }
-    const shape = document.getElementById('editor-region-shape')?.value === 'rect'
-      ? 'rect' : 'circle';
-    const radiusKm = Math.max(10, Number(this.brushRadiusKm) || 250);
+    if (!region) return;
+    const lat = parseFloat(Number(region.lat).toFixed(2));
+    const lon = parseFloat(Number(region.lon).toFixed(2));
+    const shapeText = region.shape === 'circle'
+      ? `A circle ${editorDisplayUnit('distance-km', region.radius_km * 2, 0)} across`
+      : `A rectangle ${Number(region.lat_span_deg).toFixed(1)}° by ${Number(region.lon_span_deg).toFixed(1)}°`;
+    this.pendingRegion = { ...region, lat, lon };
+    this.refreshImmediatePreview();
+    try {
+      const text = await app.requestTextInput({
+        title: 'What is here?',
+        description: `${shapeText}, centred at ${lat}°, ${lon}°.`,
+        initial: '',
+        confirmLabel: 'Read it',
+        multiline: true,
+      });
+      if (!text || !String(text).trim()) return;
 
-    const text = await app.requestTextInput({
-      title: 'What is here?',
-      description: `A ${shape === 'rect' ? 'square' : 'circle'} about `
-        + `${Math.round(radiusKm)} km across the middle, at ${lat}°, ${lon}°.`,
-      initial: '',
-      confirmLabel: 'Read it',
-      multiline: true,
-    });
-    if (!text || !String(text).trim()) return;
+      const shape = { ...region, lat, lon };
+      const reading = await this.readRegionBrief(text, shape);
+      if (reading === null) return;
+      const name = await app.requestTextInput({
+        title: 'Name this region',
+        description: reading.reading
+          || 'Leave this blank to use what CartoVox read it as.',
+        initial: reading.kind || '',
+        confirmLabel: 'Add region',
+      });
+      if (name === null) return;
 
-    const reading = await this.readRegionBrief(text);
-    if (reading === null) return;
-    const name = await app.requestTextInput({
-      title: 'Name this region',
-      description: reading.reading
-        || 'Leave this blank to use what CartoVox read it as.',
-      initial: reading.kind || '',
-      confirmLabel: 'Add region',
-    });
-    if (name === null) return;
-
-    const brief = {
-      shape, lat, lon, text: String(text).trim(), name: String(name || '').trim(),
-    };
-    if (shape === 'circle') {
-      brief.radius_km = radiusKm;
-    } else {
-      // A square on an equirectangular sheet is a square in degrees. Its
-      // width in degrees has to grow away from the equator or a square drawn
-      // at 60° north would cover half the ground a square drawn on the
-      // equator does.
-      const latSpan = (radiusKm * 2) / 111.0;
-      const shrink = Math.max(0.08, Math.cos(lat * Math.PI / 180));
-      brief.lat_span_deg = latSpan;
-      brief.lon_span_deg = latSpan / shrink;
+      const brief = {
+        shape: region.shape, lat, lon, text: String(text).trim(),
+        name: String(name || '').trim(),
+      };
+      if (region.shape === 'circle') {
+        brief.radius_km = Math.round(region.radius_km);
+      } else {
+        brief.lat_span_deg = Number(Number(region.lat_span_deg).toFixed(3));
+        brief.lon_span_deg = Number(Number(region.lon_span_deg).toFixed(3));
+      }
+      const prepared = window.AtlasSculptPreview?.prepareOperation('region_briefs', brief)
+        || brief;
+      if (reading.terrain_operations?.length) {
+        this.regionTerrain.set(prepared.id, reading.terrain_operations);
+      }
+      this.recordOperation('region_briefs', prepared);
+      this.flashFeedback(
+        `Added region "${brief.name || reading.kind || 'unnamed'}" — `
+        + (reading.terrain_operations?.length
+          ? 'the ground it moves is shown on the map'
+          : reading.understood?.length
+            ? `${reading.understood.length} thing${reading.understood.length === 1 ? '' : 's'} CartoVox will place`
+            : 'kept as written'));
+    } finally {
+      this.pendingRegion = null;
+      this.refreshImmediatePreview();
     }
-    this.recordOperation('region_briefs', brief);
-    this.flashFeedback(
-      `Added region "${brief.name || reading.kind || 'unnamed'}" — `
-      + (reading.understood?.length
-        ? `${reading.understood.length} thing${reading.understood.length === 1 ? '' : 's'} CartoVox will place`
-        : 'kept as written'));
   }
 
   /* Read by the server, not by a copy of the word list kept here: two
-     vocabularies drift, and the half that drifts is the half nobody tested. */
-  async readRegionBrief(text) {
+     vocabularies drift, and the half that drifts is the half nobody tested.
+     With the shape attached, the answer includes the ground edits it makes. */
+  async readRegionBrief(text, region = null) {
     try {
       const response = await editorAppBridge().fetch('/api/region-brief/reading', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: String(text) }),
+        body: JSON.stringify(region
+          ? { text: String(text), region } : { text: String(text) }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'the description could not be read');
@@ -2813,6 +3971,25 @@ class MapEditor {
     } catch (error) {
       this.flashFeedback(`Could not read that description: ${error.message}`);
       return null;
+    }
+  }
+
+  /* Region briefs restored from a saved draft have no cached ground edits
+     yet; ask the server once for each, so the live terrain includes them. */
+  async hydrateRegionTerrain() {
+    for (const brief of this.pendingEdits.region_briefs || []) {
+      if (!brief?.id || this.regionTerrain.has(brief.id)) continue;
+      this.regionTerrain.set(brief.id, []);
+      const reading = await this.readRegionBrief(brief.text || '', {
+        shape: brief.shape, lat: brief.lat, lon: brief.lon,
+        radius_km: brief.radius_km, lat_span_deg: brief.lat_span_deg,
+        lon_span_deg: brief.lon_span_deg,
+      });
+      if (reading?.terrain_operations?.length) {
+        this.regionTerrain.set(brief.id, reading.terrain_operations);
+        this.syncLive();
+        this.renderPreviewSummary();
+      }
     }
   }
 
@@ -3213,6 +4390,10 @@ class MapEditor {
             window.mapEditor.history = [];
             window.mapEditor.redoStack = [];
             window.mapEditor.clearPersisted();
+            // The saved terrain is now the sculpted one; the next brush
+            // starts from the new revision, not from the field it replaced.
+            window.mapEditor.live?.unload();
+            window.mapEditor.regionTerrain.clear();
             window.mapEditor.updateEditsBadge();
             window.mapEditor.loadAppliedEdits();
           }

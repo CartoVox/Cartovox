@@ -157,4 +157,15 @@ def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     reading["reading"] = explain(reading)
     reading["vocabulary"] = sorted(
         {term["kind"] for term in VOCABULARY if term["kind"]})
+    # With the drawn shape attached, answer with the ground edits the
+    # sentence will make, so the Sculptor can show them live before the
+    # region is even saved -- the same records the rebuild derives.
+    shape = body.get("region")
+    if isinstance(shape, Mapping):
+        from world.region_briefs import terrain_operations
+        try:
+            reading["terrain_operations"] = terrain_operations(
+                [dict(shape, text=text or "", enabled=True)])
+        except (TypeError, ValueError):
+            reading["terrain_operations"] = []
     return JsonResponse(reading)

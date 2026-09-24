@@ -15,6 +15,26 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 - Sculpting or re-simulating an imported world now reapplies its traced realm
   borders and all additional drawn settlement anchors instead of dropping that
   authored political layout during the rebuild.
+- **Traced realms come back as traced.** A realm traced without a capital was
+  founded anywhere in a circle round its middle, a circle wide enough to reach
+  into its neighbours, so two traced realms could choose the same spot. One
+  was then dropped, an invented realm took its place, and its ground went to
+  a neighbour and to wilderness. Each traced realm is now founded inside its
+  own border, no two share a founding site, and outside the borders a traced
+  realm keeps only the sliver a tracing leaves along a coast. On a five-realm
+  test drawing every realm now holds all of its own land.
+- **Realm borders are smooth.** Frontiers outside the drawn borders used to
+  come out as a staircase of blocks, from the coarse grid the realm solver
+  runs on. They are now rounded off at full resolution without moving the
+  frontier or eroding a coast. This changes every world's realm map and
+  nothing else: a Sketch world of seed 991 is identical in every other saved
+  field.
+- **A wide world map keeps its proportions.** A picture wider than a planet's
+  2:1 used to be squeezed to fit the globe. The importer now says so ("3.0 : 1
+  ... every shape would keep only 67% of its width") and places a wide sheet
+  the whole way round at its own proportions, covering a band of latitudes
+  with the polar caps generated. A sheet taller than 2:1 kept as a planet is
+  warned about too.
 
 ## Create
 
@@ -33,6 +53,53 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   it asks — and each button names what it will undo. Loading a preset or a
   recipe, or an imported map writing its own settings, starts the history
   afresh rather than letting Undo quietly take those back.
+- **Peoples, or none.** The brief's Civilisation control gains **Only the
+  places I place** and **No peoples: physical world**. The first keeps exactly
+  the towns and capitals you drew or pinned. Before, "only mine" still
+  founded seven invented capitals. The second builds no settlements, realms,
+  roads, sea lanes or city plans at all, and is the fastest build. The
+  thesis reading proposes it for "an uninhabited world", and the import
+  interview offers both.
+- **A desert where you said it.** The thesis reading now understands
+  climates with a place: "a large desert in the centre of the continent", "a
+  northern tundra", "a jungle covers the south". Instead of making the whole
+  planet arid it proposes a placed climate, listed under Climate & water,
+  which generation lays on the largest continent: rainfall and warmth are
+  pulled most of the way toward it, with a soft, irregular edge.
+- **Advanced settings you can search.** A search box filters every setting
+  by name, explanation, what it changes and what it works with. Each setting
+  lists the settings it pulls with or against, with the reason, and its
+  tooltip gives its range, default and cost.
+- **The year follows the orbit.** Moving the orbit, the star's mass or the
+  day length keeps the year length in step with Kepler's law, in local days,
+  until you type a year yourself.
+- **Deep Time look-ahead is four buttons**, not a drop-down. On Windows the
+  drop-down could turn white and freeze the app.
+- **Place plates in Deep Time.** The drawing editor's **Place plates** tool
+  puts a plate where you click. The boundaries between plates move with it.
+  Dragging from a plate sets the direction it sets off in.
+
+## Draw your own world
+
+- **Raise or lower just the land, or just the sea**, and **Keep coastline**,
+  so ground can be sculpted without moving the shore.
+- **Ranges meet cleanly.** Where two ranges cross they take the higher crest
+  instead of dipping into a notch, and a new range can start from a point on
+  an existing one. A range drawn into the sea raises the ground it crosses
+  instead of pushing out a round blob of land.
+- **Outline fill and cut leave no halos**, islands placed on land blend in,
+  and a **Rough edge** slider gives brushes a broken, natural coast.
+- **Mountains and Roughen brushes** for the height layer.
+- **Krita-style gestures**: Space+drag pans, Ctrl+Space+drag zooms,
+  Shift+drag sizes the brush.
+- **Geography notes.** A Geography button counts what the drawing asks water
+  or rock to do that it could not: a river that joins two seas, runs uphill
+  over a range, splits in two inland, or crosses another river. It also
+  offers tips: a river that ends inland, a long ruler-straight range, a range
+  standing in open sea, a coast shaped like a coin. Each note shows its place
+  on the map.
+- The foot of the canvas no longer shifts as the pointer moves, so **Use this
+  drawing** stays where the hand expects it.
 
 ## Library
 
@@ -73,6 +140,43 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   name, what it is and its CartoVox id. Google Earth, QGIS and Marble open
   it; the file says that its coordinates are the world's own degrees, so a
   distance such a tool measures assumes Earth's radius.
+- **Sculpting, rebuilt.** Brushes paint terrain live on the map as you move,
+  through any projection, with a brush ring, hardness, pen pressure and
+  filters for land only, sea only or keep coastline. Tools: raise, lower,
+  smooth, flatten, mountains, roughen, terrace, coast, land and sea.
+  Shortcuts: [ ] for size, Shift+[ ] for strength, Alt inverts,
+  Shift+drag resizes, L cycles the view. A stroke is one edit, and undo takes
+  back the whole stroke. The live terrain matches the re-simulation's own
+  arithmetic to a millionth of a metre.
+- **Quick look.** Solves rain, rivers and biomes coarsely with your pending
+  edits in a few seconds, and shows the world before and after with what
+  changed ("Drier by 60 mm a year or more: …", "Subtropical desert: +…").
+  Nothing is saved.
+- **Described regions do more.** Drag to draw a region and see its outline
+  and terrain live. Words like desert, steppe, jungle or tundra set its
+  climate. "Manmade city" or "paved" marks built-over ground where no river
+  rises and no lake forms.
+- **Edits show up at once.** After a re-simulation the open world reloads
+  and every map is asked for fresh. Maps used to change piece by piece for
+  minutes, and edits could flicker in and out while panning.
+- **Stack two maps.** The split view gains **Stack**: the second map is drawn
+  over the whole first one, with an opacity slider and Multiply, so Köppen
+  can sit over the relief or ridges over biomes.
+- **The sea as a living place.** Two new maps: **Marine zones** (coral
+  reefs, kelp coasts, tidal flats, upwelling coasts, shelf seas, the polar
+  ice edge, warm and cool open ocean, trenches) and **Fisheries & ocean
+  food**, a relative index of where nutrients meet light. The cell inspector
+  names each ocean cell's zone.
+- Changing the map look or projection now locks the control and shows it is
+  working until the new map arrives.
+- The legend no longer covers the map button that opened it.
+- Dragging the planet as two discs or as a sphere turns it the way the hand
+  moves.
+- The weather radar can be enlarged.
+- **Cancel run is heard.** A click before the run had started used to do
+  nothing; it is now held until the run starts. The road network and realm
+  flood check for a cancel as they go. After Stop after this plate, the same
+  button cancels the whole run.
 
 ## Scenes
 
@@ -430,6 +534,9 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 - **The setup guide counts its own steps.** It said five steps with one
   required; there are six, and two are required: how the world begins, and
   the review before a run starts.
+- The welcome window stands out from the app behind it.
+- The setup guide has its own close button, and the Setup button shows when
+  the guide is open.
 
 ## Engineering
 
@@ -528,3 +635,8 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   and style libraries, both in a source checkout and in the installed app's
   data folder, and refuses deletions and moves out of them as well as
   writes.
+- Config schema 18 adds `civilisation`. Its default, "full", places hearths
+  exactly as before.
+- Long loops reach the run's cancel probe through a thread-local
+  (`world.progress.checkpoint`) rather than through every signature.
+

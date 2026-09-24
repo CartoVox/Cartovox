@@ -206,6 +206,8 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "aridity": "deterministic_derivative",
     "koppen": "deterministic_derivative",
     "sea_ice": "deterministic_derivative",
+    "marine_zones": "heuristic",
+    "fisheries": "proxy",
     "seasonal_temperature": "simulated_field",
     "seasonal_precipitation": "simulated_field",
     "drainage": "simulated_field",
@@ -264,6 +266,8 @@ MAP_SPECIFIC_LIMITATIONS = {
     "natural_regions": "Regional classes summarize grid-scale terrain and climate; they are not local surveys.",
     "precipitation": "Annual climatology is not a weather or storm forecast.",
     "sea_ice": "Thermal sea-ice classification is not a dynamic ice forecast or navigation product.",
+    "marine_zones": "Zones are read from depth, surface temperature, currents and tides; there is no simulated marine ecology, light or nutrient chemistry.",
+    "fisheries": "A relative index of where nutrients meet light; not a stock assessment, catch estimate or season.",
     "water_security": "The index is not a drought forecast, yield estimate, or infrastructure model.",
     "ridge_systems": "Centerlines describe solved relief and boundary evidence; provenance classes are heuristics, not a unique tectonic history.",
     "moisture_provenance": "Source shares follow the climatological moisture-proxy solver; the unresolved share is a numerical-transport signal, not a claim of impossible geography.",
@@ -365,6 +369,18 @@ STATIC_MAP_VIEWS = (
         "title": "Köppen climate classification",
         "filename": "__dynamic_koppen.png", "inspectable": True,
         "description": "Conventional Köppen-Geiger codes using saved annual and extreme temperatures, the exact dry threshold, and CartoVox's four solved rainfall seasons.",
+    },
+    {
+        "id": "marine_zones", "group": "water_air",
+        "title": "Marine zones",
+        "filename": "__dynamic_marine_zones.png", "inspectable": True,
+        "description": "The sea as a living place: warm coral shallows, cold kelp coasts, tidal flats, upwelling coasts, sunlit shelf seas, the polar ice edge, warm and cool open ocean, and the deep trenches. Read from depth, surface temperature, currents and tides.",
+    },
+    {
+        "id": "fisheries", "group": "water_air",
+        "title": "Fisheries & ocean food",
+        "filename": "__dynamic_fisheries.png", "inspectable": True,
+        "description": "Where the sea is rich enough to fish: shallow shelves that keep nutrients in the light, coasts where cold water wells up, and the plumes of great rivers. Warm, deep open ocean is a blue desert.",
     },
     {
         "id": "sea_ice", "group": "climate",
@@ -749,6 +765,8 @@ VIEW_INVALIDATION_STAGES = {
     "aridity": ("climate", "render"),
     "koppen": ("climate", "render"),
     "sea_ice": ("climate", "render"),
+    "marine_zones": ("climate", "hydrology", "render"),
+    "fisheries": ("climate", "hydrology", "render"),
     "seasonal_temperature": ("climate", "render"),
     "seasonal_precipitation": ("climate", "render"),
     "drainage": ("hydrology", "render"),
@@ -804,6 +822,17 @@ UNAVAILABLE_REASON_MESSAGES = {
 
 def _safe_id(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_") or "map"
+
+
+def _world_stamp(world_dir: str) -> str:
+    """A short token that changes whenever the world is rebuilt."""
+    for name in ("world_data.npz", "world_summary.json"):
+        try:
+            return format(os.stat(os.path.join(world_dir, name)).st_mtime_ns
+                          // 1_000_000, "x")
+        except OSError:
+            continue
+    return ""
 
 
 def _with_query(url: str, key: str, value: str) -> str:
@@ -2014,6 +2043,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         view["_projection_id"] = projection_id
 
     interaction_points = _domestication_interaction_points(world_dir)
+    world_stamp = _world_stamp(world_dir)
 
     # A numeric world can rebuild the clean 1x relief even when an old or
     # partial project lost its durable PNG. Make that recovery path visible.
@@ -2038,6 +2068,18 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 view["value_scale"] = _relief_scale(world_dir)
             # Availability changed after capability construction; its source
             # dimensions already describe the 1x result that route will draw.
+        # Every picture of the world names the build it shows. A browser
+        # keeps a decoded image for as long as its URL is unchanged, so after
+        # a re-simulation the same URL went on showing the old world -- and
+        # a pan that swapped between two decodes of it made sculpted edits
+        # "flicker in and out of existence". A new build is a new URL.
+        if world_stamp:
+            for key in ("url", "original_url"):
+                if view.get(key):
+                    view[key] = _with_query(view[key], "world_revision", world_stamp)
+            if view.get("dynamic") and view["dynamic"].get("endpoint"):
+                view["dynamic"]["endpoint"] = _with_query(
+                    view["dynamic"]["endpoint"], "world_revision", world_stamp)
         view["resolution"] = capability
         view["projection"] = _projection_contract(view)
         # Before the private keys below are dropped: the answer depends on

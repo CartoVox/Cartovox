@@ -441,7 +441,8 @@ def temperature_target_c(temperature: np.ndarray) -> np.ndarray:
 
 def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
                          *, precip_steer: float = PRECIP_STEER,
-                         temp_steer: float = TEMP_STEER) -> Dict[str, Any]:
+                         temp_steer: float = TEMP_STEER,
+                         precip_floor: float = PRECIP_FLOOR_FACTOR) -> Dict[str, Any]:
     """Blend the solved climate part of the way toward the map's classes.
 
     One factor per cell scales every rainfall field; one delta per cell shifts
@@ -462,7 +463,7 @@ def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
         blended = annual + (target - annual) * precip_steer * m_conf
         raw = np.where(annual > 1e-6, blended / np.maximum(annual, 1e-6),
                        np.where(blended > 0, 1e6, 1.0))
-        factor = np.where(has_m, np.maximum(raw, PRECIP_FLOOR_FACTOR), 1.0)
+        factor = np.where(has_m, np.maximum(raw, precip_floor), 1.0)
         # Where the solve was bone dry the ratio is meaningless; write the
         # blended value itself by scaling from a small floor.
         dry = has_m & (annual <= 1e-6)
@@ -522,7 +523,7 @@ def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
             round(float(((annual * factor) - annual)[has_m].min()), 1),
             round(float(((annual * factor) - annual)[has_m].max()), 1)] if has_m.any() else None,
         "bounds": {
-            "rainfall_floor_factor": PRECIP_FLOOR_FACTOR,
+            "rainfall_floor_factor": precip_floor,
             "rainfall_ceiling": "never more than the steer fraction of the way to the class target",
             "temperature_shift_c": TEMP_LIMIT_C,
             "rainfall_steer": precip_steer,

@@ -60,57 +60,46 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
 
     page.locator('#btn-minimize-sculptor').click()
     assert page.locator('#feature-selection-panel').is_visible()
-    page.locator('[data-tool="mountain"]').click()
-    page.locator('#editor-paint-toggle').check()
+    # A brush paints: one hand movement is one stroke record, drawn live
+    # through the Gott projection by the browser's own engine.
+    page.locator('[data-tool="mountains"]').click()
     page.locator('#btn-minimize-sculptor').click()
+    page.wait_for_function("() => window.mapEditor.live?.ready === true")
     page.mouse.move(*south)
     page.mouse.down()
     page.mouse.move(south[0] + 16, south[1] - 12, steps=5)
     page.mouse.up()
-    page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
-        && !window.mapEditor._previewAbort""")
+    page.wait_for_function("() => window.mapEditor.previewStatus === 'ready'")
     assert page.evaluate("""() => window.mapEditor.pendingEdits.elevation_nudges
-        .every(op => op.lat < -60 && op.painted)""")
-    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') >= 1
-    assert page.evaluate('window.mapEditor.cumulativePreview.projection') == 'gott'
-    assert page.locator('#sculpt-result-overlay').is_visible()
-    assert page.evaluate("""() => document.querySelector('#sculpt-result-overlay')
-        .naturalWidth === window.mapEditor.cumulativePreview.overlay_width""")
+        .every(op => op.mode === 'stroke' && op.path.every(node => node.lat < -60))""")
+    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 1
+    assert page.locator('#sculpt-live-canvas').is_visible()
 
     stamps = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')
     assert page.evaluate("""() => window.mapEditor.history.at(-1).type
-        === 'paint-stroke' && window.mapEditor.history.at(-1).values.length
-        === window.mapEditor.pendingEdits.elevation_nudges.length""")
+        === 'pending-add'""")
     page.locator('#btn-minimize-sculptor').focus()
     page.keyboard.press('Meta+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 0
-    page.wait_for_function("""() => window.mapEditor.previewStatus === 'idle'
-        && !window.mapEditor._previewAbort""")
     page.keyboard.press('Meta+Shift+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
-    page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
-        && !window.mapEditor._previewAbort""")
+    page.wait_for_function("() => window.mapEditor.previewStatus === 'ready'")
     assert page.evaluate('window.AtlasMapProjection.activeId()') == 'gott'
 
+    # A click with a brush is one dab, and it lands in the north.
     page.mouse.click(*north)
-    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.at(-1).lat') > 60
-    page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
-        && !window.mapEditor._previewAbort""")
+    assert page.evaluate("""() => window.mapEditor.pendingEdits.elevation_nudges
+        .at(-1).path[0].lat""") > 60
     page.keyboard.press('Meta+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
-    page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
-        && !window.mapEditor._previewAbort""")
 
     page.locator('#map-view-menu > summary').click()
     page.locator('#map-projection-select').select_option('equirectangular')
-    page.wait_for_function("""() => window.mapEditor.cumulativePreview
-        ?.projection === 'equirectangular'
-        && window.AtlasMapProjection.activeId() === 'equirectangular'
-        && !window.mapEditor._previewAbort""")
+    page.wait_for_function("""() => window.AtlasMapProjection.activeId()
+        === 'equirectangular' && window.mapEditor.previewStatus === 'ready'""")
     page.locator('#map-projection-select').select_option('gott')
-    page.wait_for_function("""() => window.mapEditor.cumulativePreview
-        ?.projection === 'gott' && window.AtlasMapProjection.activeId() === 'gott'
-        && !window.mapEditor._previewAbort""")
+    page.wait_for_function("""() => window.AtlasMapProjection.activeId() === 'gott'
+        && window.mapEditor.previewStatus === 'ready'""")
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
     if page.locator('#map-view-menu').evaluate('element => element.open'):
         page.locator('#map-view-menu > summary').click()

@@ -138,8 +138,12 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     lore and the codex all speak them.
     """
     from world.names import installed_tongues
+    from world.progress import cancel_scope
     from world.tongues import specs_from_world_dir
-    with installed_tongues(specs_from_world_dir(cfg.out_dir)):
+    # The cancel probe also reaches the long loops that report nothing
+    # (`world.progress.checkpoint`).
+    with installed_tongues(specs_from_world_dir(cfg.out_dir)), \
+            cancel_scope(cancel_callback):
         return _build_world(cfg, atlas_enabled=atlas_enabled, atlas_region=atlas_region,
                             log_callback=log_callback, progress_callback=progress_callback,
                             cancel_callback=cancel_callback, atlas_plan=atlas_plan,
@@ -267,6 +271,13 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         if steer["applied"]:
             step(f"  climate steered toward the map's classes on "
                  f"{steer['steered_land_share']:.0%} of land")
+    # Climates the author placed in the World Brief ("a large desert in the
+    # centre of the continent"), resolved on the land that now exists.
+    from world.climate_zones import apply_zones, describe_zone, load_zones
+    _zones = load_zones(cfg.out_dir)
+    climate_zone_report = apply_zones(clim, grid, land, _zones, seed=cfg.seed)
+    for _zone in _zones:
+        step(f"  placed {describe_zone(_zone)}")
     step(f"  temp {clim.temp_annual[land].min():.1f}..{clim.temp_annual[land].max():.1f} C, "
          f"precip {clim.precip_annual[land].min():.0f}..{clim.precip_annual[land].max():.0f} mm")
 
@@ -881,6 +892,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         for province in getattr(tec, "igneous_provinces", [])
     ]
     stats["glacial_history"] = glacial.summary
+    if climate_zone_report:
+        stats["climate_zones"] = climate_zone_report
     stats["geological_resources"] = resources.summary
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(

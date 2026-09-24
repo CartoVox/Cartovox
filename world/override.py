@@ -23,6 +23,7 @@ from .glaciation import Glaciation
 from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
                                  sculpt_protection_mask)
 from .range_brush import range_delta, validate_range_path
+from .sculpt_stroke import PortableNoise, apply_stroke
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
@@ -225,6 +226,12 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     # restore these samples before the next operation reads the terrain.
     protected = None
     protected_values = None
+    # Drawn ranges combine by their highest crest, not by the sum of both.
+    # Summing gave a crossing twice the height of either range -- a spike
+    # that glaciation then scoured into a pit, and a notch where a branch
+    # met its trunk. Carved courses combine by their deepest cut likewise.
+    range_raise = None
+    range_cut = None
     for nudge in enabled_operations(nudges):
         if nudge.get("mode") == "protect":
             if protected is None:
@@ -273,11 +280,30 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 terrain_protection.restore(out)
             continue
 
+        if mode == "stroke":
+            # A painted stroke: one record for one movement of the hand,
+            # evaluated as the capsule its path sweeps (world/sculpt_stroke).
+            apply_stroke(grid, out, nudge)
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
         if mode == "range":
             # A drawn crest: peaks where the author clicked, saddles between
             # them, one record rather than a string of overlapping brushes.
             mask, change = range_delta(grid, nudge)
-            out[mask] += change
+            if range_raise is None:
+                range_raise = np.zeros(out.shape, dtype=np.float64)
+                range_cut = np.zeros(out.shape, dtype=np.float64)
+            raised_before = range_raise[mask]
+            cut_before = range_cut[mask]
+            raised_after = np.maximum(raised_before, np.maximum(change, 0.0))
+            cut_after = np.minimum(cut_before, np.minimum(change, 0.0))
+            out[mask] += (raised_after - raised_before) + (cut_after - cut_before)
+            range_raise[mask] = raised_after
+            range_cut[mask] = cut_after
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -357,16 +383,19 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 target = shelf_m + (summit_m - shelf_m) * falloff
                 out[mask] = np.maximum(out[mask], target)
             elif mode == "roughen":
+                # The browser's live engine replays this brush too, so the
+                # lattice comes from the portable noise both languages share.
                 detail_seed = _brush_detail_seed(
                     lat, lon, nudge.get("detail_seed"))
                 wavelength_km = max(radius_km * 0.22, grid.dlat_km * 2.5)
                 frequency = np.clip(
                     2.0 * np.pi * r_km / wavelength_km, 8.0, 180.0)
-                texture = Noise3D(detail_seed).fbm(
-                    grid.xyz, octaves=4, freq=float(frequency),
-                    lacunarity=2.05, gain=0.52, offset=detail_seed % 997)
-                out[mask] += (texture[mask] * abs(delta_m)
-                              * falloff * strength)
+                cells = grid.xyz[mask]
+                texture = PortableNoise(detail_seed).fbm(
+                    cells[:, 0], cells[:, 1], cells[:, 2], octaves=4,
+                    freq=float(frequency), lacunarity=2.05, gain=0.52,
+                    offset=float(detail_seed % 997))
+                out[mask] += (texture * abs(delta_m) * falloff * strength)
             else:
                 out[mask] += falloff * delta_m
         if protected is not None:
@@ -396,7 +425,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
-    with installed_tongues(specs_from_world_dir(output_dir or os.path.join(worlds_dir(), world_id))):
+    from .progress import cancel_scope
+    with installed_tongues(specs_from_world_dir(output_dir or os.path.join(worlds_dir(), world_id))), \
+            cancel_scope(cancel_callback):
         return _resimulate_with_overrides(
             world_id, seed, preset, overrides_data, log_callback=log_callback,
             progress_callback=progress_callback, cancel_callback=cancel_callback,
@@ -458,13 +489,20 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     terrain_protection = TerrainProtection.from_world(
         grid, out_dir, overrides_data.get("elevation_nudges", []))
-    if terrain_protection is not None:
-        terrain_protection.save(out_dir, grid)
-    else:
-        snapshot = os.path.join(out_dir, "terrain_preservation.npz")
-        if os.path.isfile(snapshot):
-            os.unlink(snapshot)
-    save_world_overrides(out_dir, overrides_data)
+
+    # The edit list and the preserved-terrain snapshot are part of the world
+    # this rebuild replaces, so they are written at the commit point below,
+    # not here. Saved up front, a cancelled or failed rebuild left the new
+    # batch recorded while the Sculptor still held it as pending -- and the
+    # next "append" applied every stroke twice.
+    def _write_author_edits() -> None:
+        if terrain_protection is not None:
+            terrain_protection.save(out_dir, grid)
+        else:
+            snapshot = os.path.join(out_dir, "terrain_preservation.npz")
+            if os.path.isfile(snapshot):
+                os.unlink(snapshot)
+        save_world_overrides(out_dir, overrides_data)
 
     prog = Progress(RESIM_PIPELINE, progress_callback,
                     cancel_check=cancel_callback)
@@ -571,6 +609,20 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             clim, tec, land, cfg)
         atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"),
                           terrain_import.report)
+    # Climates the author placed: in the World Brief ("a large desert in the
+    # centre of the continent") and in the words of a described region
+    # ("desert" written inside a drawn circle).
+    from .climate_zones import apply_zones, load_zones
+    from .region_briefs import climate_masks as _region_climates
+    from .region_briefs import sealed_mask as _region_sealed
+    _masks, _mask_climates = _region_climates(grid, region_briefs)
+    climate_zone_report = apply_zones(
+        clim, grid, land, load_zones(cfg.out_dir), masks=_masks,
+        mask_climates=_mask_climates, seed=cfg.seed)
+    if climate_zone_report:
+        step(f"  climate placed by the author on "
+             f"{climate_zone_report['steered_land_share']:.0%} of land")
+    sealed_ground = _region_sealed(grid, region_briefs)
 
     step("glacial history: rebuilding ice erosion and retreat deposits...",
          phase="glaciation")
@@ -584,7 +636,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
          phase="hydrology")
     hyd = Hydrology(
         grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
-        climate=clim, glaciation=glacial, tectonics=tec,
+        climate=clim, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
         terrain_protection=terrain_protection)
     hyd.land = land
     feature_removals = overrides_data.get("feature_removals", [])
@@ -828,6 +880,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
     stats["region_briefs"] = region_report
+    if climate_zone_report:
+        stats["climate_zones"] = climate_zone_report
     stats["ridge_skeleton"] = ridge_analysis["report"]
     stats["frame"] = frame_record
     stats["names"] = named
@@ -910,6 +964,140 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         cancel_callback()
     if commit_callback is not None:
         commit_callback()
+    _write_author_edits()
+    # The numerical archive goes first, before a single map is drawn from it.
+    # Every archive-backed request the studio makes while the rest of this
+    # rebuild runs -- the relief it redraws at any scale, the dynamic maps,
+    # HD detail, a turned sheet -- reads this file. Written last, as it used
+    # to be, those requests spent the whole atlas phase redrawing the world
+    # from before the sculpt, and even overwrote the fresh relief with it:
+    # a tester saw edits take five minutes to appear and "flicker in and out
+    # of existence" as they panned.
+    o = out_dir
+    if cfg.save_npz:
+        from .moisture import moisture_export_fields
+        from .ridge_skeleton import ridge_export_fields
+        geologic_arrays = {}
+        if tec.foundation is not None:
+            geologic_arrays = {
+                "geologic_terrane_id": tec.foundation_terrane_id,
+                "geologic_crust_age_myr": tec.foundation_crust_age_myr,
+                "geologic_crust_thickness_km": tec.foundation_crust_thickness_km,
+                "geologic_foundation_age_myr": np.array(
+                    [tec.foundation_selected_age_myr], dtype=np.float32),
+            }
+        atomic_savez_compressed(
+            f"{o}/world_data.npz",
+            elevation=elev.astype(np.float32),
+            land=land,
+            plate_id=tec.plate_id.astype(np.int16),
+            boundary_type=tec.btype,
+            boundary_intensity=tec.b_intensity.astype(np.float32),
+            plate_velocity_east=tec.vel_e.astype(np.float32),
+            plate_velocity_north=tec.vel_n.astype(np.float32),
+            continental_crust=tec.continental_mask,
+            temp_annual=clim.temp_annual.astype(np.float32),
+            temp_warmest=clim.temp_warmest.astype(np.float32),
+            temp_coldest=clim.temp_coldest.astype(np.float32),
+            precip_annual=clim.precip_annual.astype(np.float32),
+            **moisture_export_fields(clim),
+            **ridge_export_fields(ridge_analysis),
+            wind_u=clim.wind_u_annual.astype(np.float32),
+            wind_v=clim.wind_v_annual.astype(np.float32),
+            current_u=clim.current_u.astype(np.float32),
+            current_v=clim.current_v.astype(np.float32),
+            sst_anomaly=clim.sst_anomaly.astype(np.float32),
+            **hyd.export_fields(),
+            tidal_range_m=hyd.tides.tidal_range_m,
+            coastal_tidal_range_m=hyd.tides.coastal_range_m,
+            intertidal_fraction=hyd.tides.intertidal_fraction,
+            orbital_obliquity_deg=np.array(
+                [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
+            orbital_eccentricity=np.array(
+                [clim.orbital_state["eccentricity"]], dtype=np.float32),
+            orbital_precession_deg=np.array(
+                [clim.orbital_state["precession_deg"]], dtype=np.float32),
+            orbital_distance_au=np.array(
+                [clim.orbital_state["semi_major_axis_au"]], dtype=np.float32),
+            annual_mean_stellar_flux_wm2=np.array([
+                clim.orbital_state["annual_mean_stellar_flux_wm2"]],
+                dtype=np.float32),
+            ice_fraction=clim.ice_fraction.astype(np.float32),
+            biome_id=biome_id,
+            canopy=canopy.astype(np.float32),
+            aridity=aridity.astype(np.float32),
+            # The same fields the build writes. Without these a re-simulated
+            # world lost its seasonal frames — which is what the Climate Lab
+            # scrubber reads — along with its aquifers, natural regions,
+            # farming layer and flood-basalt intensity.
+            **_seasonal_climate_frames(clim),
+            physiographic_region=physiography["region_map"].astype(np.int16),
+            aquifer_id=aquifers["aquifer_map"].astype(np.int16),
+            depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),
+            aquifer_thickness_m=aquifers["saturated_thickness_m"].astype(np.float32),
+            farming_potential=domestication["farming_potential"].astype(np.float32),
+            farming_origin=domestication["farming_origin"].astype(np.int16),
+            wild_crop_count=domestication["stand_count"].astype(np.int16),
+            igneous_province_intensity=np.asarray(
+                getattr(tec, "igneous_province_intensity",
+                        np.zeros_like(elev)), dtype=np.float32),
+            bedrock_id=surface.bedrock_id,
+            soil_id=surface.soil_id,
+            soil_depth_m=surface.soil_depth_m.astype(np.float32),
+            soil_fertility=surface.fertility.astype(np.float32),
+            soil_rockiness=surface.rockiness.astype(np.float32),
+            soil_drainage=surface.drainage.astype(np.float32),
+            soil_organic_carbon=surface.organic_carbon.astype(np.float32),
+            surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
+            glacial_intensity=glacial.intensity.astype(np.float32),
+            glacial_maximum_ice_thickness_m=(
+                glacial.maximum_ice_thickness_m.astype(np.float32)),
+            glacial_ice_flux=glacial.ice_flux.astype(np.float32),
+            glacial_erosion_m=glacial.erosion_m.astype(np.float32),
+            glacial_deposition_m=glacial.deposition_m.astype(np.float32),
+            glacial_lake_potential=glacial.lake_potential.astype(np.float32),
+            glacial_lake_density_per_10000_km2=(
+                glacial.lake_density_per_10000_km2.astype(np.float32)),
+            resource_primary_id=resources.primary_id.astype(np.int16),
+            resource_prospectivity=resources.prospectivity.astype(np.float32),
+            resource_diversity=resources.diversity.astype(np.int16),
+            resource_development_potential=(
+                resources.development_potential.astype(np.float32)),
+            resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
+            resource_coal=resources.coal_potential.astype(np.float32),
+            resource_iron=resources.iron_potential.astype(np.float32),
+            resource_banded_iron=resources.banded_iron_potential.astype(np.float32),
+            resource_copper=resources.copper_potential.astype(np.float32),
+            resource_precious=resources.precious_potential.astype(np.float32),
+            resource_evaporites=resources.evaporites_potential.astype(np.float32),
+            resource_strategic=resources.strategic_potential.astype(np.float32),
+            resource_geothermal=resources.geothermal_potential.astype(np.float32),
+            suitability=civ.suitability.astype(np.float32),
+            realm=settle.realm,
+            fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
+            fantasy_intensity=(fant.intensity if fant is not None
+                               else np.zeros(biome_id.shape, np.float32)),
+            **geologic_arrays,
+        )
+
+    # The three reports the endpoints serve. Left unwritten they did not
+    # disappear — they stayed on disk describing the terrain the author had
+    # just changed, so the aquifer view went on answering, about a world that
+    # no longer existed.
+    atomic_write_json(f"{o}/physiography.json",
+                      {key: value for key, value in physiography.items()
+                       if key != "region_map"})
+    atomic_write_json(f"{o}/aquifers.json",
+                      {key: value for key, value in aquifers.items()
+                       if key not in ("aquifer_map", "depth_to_water_m",
+                                      "saturated_thickness_m",
+                                      "productivity_field")})
+    from .domestication import summarise as _summarise_domestication
+    _domestication_report = _summarise_domestication(domestication)
+    _domestication_report["influenced_hearths"] = bool(
+        cfg.use_domestication_hearths)
+    atomic_write_json(f"{o}/domestication.json", _domestication_report)
+
     step("drawing city plans")
     from .city_plans import build_city_plans, fields_from_objects
     stats["city_plans"] = build_city_plans(
@@ -1153,132 +1341,6 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
                          elevation=elev)
     write_hydrology_graph(o, hyd)
-
-    # Save the raw data alongside the maps so downstream tooling sees the
-    # sculpted world too.
-    if cfg.save_npz:
-        from .moisture import moisture_export_fields
-        from .ridge_skeleton import ridge_export_fields
-        geologic_arrays = {}
-        if tec.foundation is not None:
-            geologic_arrays = {
-                "geologic_terrane_id": tec.foundation_terrane_id,
-                "geologic_crust_age_myr": tec.foundation_crust_age_myr,
-                "geologic_crust_thickness_km": tec.foundation_crust_thickness_km,
-                "geologic_foundation_age_myr": np.array(
-                    [tec.foundation_selected_age_myr], dtype=np.float32),
-            }
-        atomic_savez_compressed(
-            f"{o}/world_data.npz",
-            elevation=elev.astype(np.float32),
-            land=land,
-            plate_id=tec.plate_id.astype(np.int16),
-            boundary_type=tec.btype,
-            boundary_intensity=tec.b_intensity.astype(np.float32),
-            plate_velocity_east=tec.vel_e.astype(np.float32),
-            plate_velocity_north=tec.vel_n.astype(np.float32),
-            continental_crust=tec.continental_mask,
-            temp_annual=clim.temp_annual.astype(np.float32),
-            temp_warmest=clim.temp_warmest.astype(np.float32),
-            temp_coldest=clim.temp_coldest.astype(np.float32),
-            precip_annual=clim.precip_annual.astype(np.float32),
-            **moisture_export_fields(clim),
-            **ridge_export_fields(ridge_analysis),
-            wind_u=clim.wind_u_annual.astype(np.float32),
-            wind_v=clim.wind_v_annual.astype(np.float32),
-            current_u=clim.current_u.astype(np.float32),
-            current_v=clim.current_v.astype(np.float32),
-            sst_anomaly=clim.sst_anomaly.astype(np.float32),
-            **hyd.export_fields(),
-            tidal_range_m=hyd.tides.tidal_range_m,
-            coastal_tidal_range_m=hyd.tides.coastal_range_m,
-            intertidal_fraction=hyd.tides.intertidal_fraction,
-            orbital_obliquity_deg=np.array(
-                [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
-            orbital_eccentricity=np.array(
-                [clim.orbital_state["eccentricity"]], dtype=np.float32),
-            orbital_precession_deg=np.array(
-                [clim.orbital_state["precession_deg"]], dtype=np.float32),
-            orbital_distance_au=np.array(
-                [clim.orbital_state["semi_major_axis_au"]], dtype=np.float32),
-            annual_mean_stellar_flux_wm2=np.array([
-                clim.orbital_state["annual_mean_stellar_flux_wm2"]],
-                dtype=np.float32),
-            ice_fraction=clim.ice_fraction.astype(np.float32),
-            biome_id=biome_id,
-            canopy=canopy.astype(np.float32),
-            aridity=aridity.astype(np.float32),
-            # The same fields the build writes. Without these a re-simulated
-            # world lost its seasonal frames — which is what the Climate Lab
-            # scrubber reads — along with its aquifers, natural regions,
-            # farming layer and flood-basalt intensity.
-            **_seasonal_climate_frames(clim),
-            physiographic_region=physiography["region_map"].astype(np.int16),
-            aquifer_id=aquifers["aquifer_map"].astype(np.int16),
-            depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),
-            aquifer_thickness_m=aquifers["saturated_thickness_m"].astype(np.float32),
-            farming_potential=domestication["farming_potential"].astype(np.float32),
-            farming_origin=domestication["farming_origin"].astype(np.int16),
-            wild_crop_count=domestication["stand_count"].astype(np.int16),
-            igneous_province_intensity=np.asarray(
-                getattr(tec, "igneous_province_intensity",
-                        np.zeros_like(elev)), dtype=np.float32),
-            bedrock_id=surface.bedrock_id,
-            soil_id=surface.soil_id,
-            soil_depth_m=surface.soil_depth_m.astype(np.float32),
-            soil_fertility=surface.fertility.astype(np.float32),
-            soil_rockiness=surface.rockiness.astype(np.float32),
-            soil_drainage=surface.drainage.astype(np.float32),
-            soil_organic_carbon=surface.organic_carbon.astype(np.float32),
-            surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
-            glacial_intensity=glacial.intensity.astype(np.float32),
-            glacial_maximum_ice_thickness_m=(
-                glacial.maximum_ice_thickness_m.astype(np.float32)),
-            glacial_ice_flux=glacial.ice_flux.astype(np.float32),
-            glacial_erosion_m=glacial.erosion_m.astype(np.float32),
-            glacial_deposition_m=glacial.deposition_m.astype(np.float32),
-            glacial_lake_potential=glacial.lake_potential.astype(np.float32),
-            glacial_lake_density_per_10000_km2=(
-                glacial.lake_density_per_10000_km2.astype(np.float32)),
-            resource_primary_id=resources.primary_id.astype(np.int16),
-            resource_prospectivity=resources.prospectivity.astype(np.float32),
-            resource_diversity=resources.diversity.astype(np.int16),
-            resource_development_potential=(
-                resources.development_potential.astype(np.float32)),
-            resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
-            resource_coal=resources.coal_potential.astype(np.float32),
-            resource_iron=resources.iron_potential.astype(np.float32),
-            resource_banded_iron=resources.banded_iron_potential.astype(np.float32),
-            resource_copper=resources.copper_potential.astype(np.float32),
-            resource_precious=resources.precious_potential.astype(np.float32),
-            resource_evaporites=resources.evaporites_potential.astype(np.float32),
-            resource_strategic=resources.strategic_potential.astype(np.float32),
-            resource_geothermal=resources.geothermal_potential.astype(np.float32),
-            suitability=civ.suitability.astype(np.float32),
-            realm=settle.realm,
-            fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
-            fantasy_intensity=(fant.intensity if fant is not None
-                               else np.zeros(biome_id.shape, np.float32)),
-            **geologic_arrays,
-        )
-
-    # The three reports the endpoints serve. Left unwritten they did not
-    # disappear — they stayed on disk describing the terrain the author had
-    # just changed, so the aquifer view went on answering, about a world that
-    # no longer existed.
-    atomic_write_json(f"{o}/physiography.json",
-                      {key: value for key, value in physiography.items()
-                       if key != "region_map"})
-    atomic_write_json(f"{o}/aquifers.json",
-                      {key: value for key, value in aquifers.items()
-                       if key not in ("aquifer_map", "depth_to_water_m",
-                                      "saturated_thickness_m",
-                                      "productivity_field")})
-    from .domestication import summarise as _summarise_domestication
-    _domestication_report = _summarise_domestication(domestication)
-    _domestication_report["influenced_hearths"] = bool(
-        cfg.use_domestication_hearths)
-    atomic_write_json(f"{o}/domestication.json", _domestication_report)
 
     # Save summary json
     stats["build_timings"] = build_timings(cfg.width, cfg.height)

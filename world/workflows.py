@@ -59,6 +59,9 @@ MAP_LIBRARY_VIEWS = (
     "lake_regimes", "currents", "tides", "wind_midwinter", "wind_spring",
     "wind_midsummer", "wind_autumn", "biomes", "realms", "biome_key",
     "civilization",
+    # The sea as a living place (2026-09-23 round), listed beside the
+    # currents and tides in the library.
+    "marine_zones", "fisheries",
 )
 
 # Decision-oriented maps and the landmark/route sheet joined after the

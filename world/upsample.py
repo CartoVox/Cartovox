@@ -711,6 +711,30 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "label": "Annual mean temperature", "unit": "\u00b0C",
         "scalar": {"cmap": "RdYlBu_r", "vmin": -45.0, "vmax": 35.0},
     },
+    # The sea as a living place (world/marine.py): what lives in its sunlit
+    # water, and where it is rich enough to fish.
+    "marine_zones": {
+        "output": "__scaled_marine_zones.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "temp_annual", "temp_coldest",
+            "ice_fraction"),
+        "primary_field": "marine_zone_class", "dynamic_filter": True,
+        "computed": "marine_zones",
+    },
+    "fisheries": {
+        "output": "__scaled_fisheries.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "temp_annual", "temp_coldest",
+            "ice_fraction"),
+        "primary_field": "marine_productivity", "dynamic_filter": True,
+        "dynamic_mode": "scalar", "computed": "fisheries",
+        "label": "Fisheries: relative ocean productivity", "unit": "index",
+        # Poor water dark and blue, rich water bright and green: the open
+        # ocean reads as the blue desert it is.
+        "scalar": {"vmin": 0.0, "vmax": 0.6, "mask_land": True,
+                   "colors": ("#0e1f3d", "#15375f", "#1c5a7c", "#237f8a",
+                              "#34a386", "#6cc47a", "#b5dd72")},
+    },
     "seasonal_range": {
         "output": "__scaled_seasonal_range.png", "renderer": "dynamic",
         "required_fields": (

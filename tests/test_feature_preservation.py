@@ -22,6 +22,18 @@ def _identities(rows, key="id"):
 #: release. A rename is recorded here, old to new, and the new identity
 #: must exist; anything else that goes missing is still a regression.
 RENAMED = {
+    # v0.9.2 live sculpting: the Sculptor paints its terrain in the browser as
+    # the brush moves. "Carve strait" and "Deep water" were single round
+    # brushes; painting sea through the land (or lowering only the sea
+    # floor) is what they were for, so the painted brushes inherit them.
+    "data:button:data-tool=valley": "data:button:data-tool=paint-sea",
+    "data:button:data-tool=ocean": "data:button:data-tool=lower",
+    # The server-rendered preview pair became the live view switch: the
+    # change over the map, the terrain itself, or the map alone (which is
+    # what unticking "Show footprints and terrain preview" gave).
+    "id:sculpt-preview-current": "id:sculpt-view-change",
+    "id:sculpt-preview-result": "id:sculpt-view-terrain",
+    "id:sculpt-preview-toggle": "id:sculpt-view-off",
     # v0.8.0: the panel now also holds the author's tongues, and the empty
     # count tells first-time authors this is where their empires go.
     "label:summary:Nations and cultures none described":
