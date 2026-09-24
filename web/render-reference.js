@@ -44,12 +44,49 @@
     for(const key of ['x','y'])if(result[key]>-1e-9&&result[key]<100+1e-9)result[key]=Math.max(0,Math.min(100,result[key]));
     try{return validate(result);}catch(error){throw Error('Alignment exceeds reference position or size limits. Choose different destination points. '+error.message);}
   }
-  function calibratedTransform(spec,calibration){
+  // Two control points place the image exactly; each one beyond is fitted by
+  // least squares and measured against the fit (mirrors world/map_reference.py).
+  const MAX_CONTROL_POINTS=12;
+  function controlPoints(calibration){
     if(!calibration||typeof calibration!=='object'||Array.isArray(calibration)||Object.keys(calibration).sort().join(',')!=='points,projection,version'||calibration.version!==1||calibration.projection!=='plate-carree')throw Error('Unsupported geographic reference calibration.');
     const points=calibration.points;
-    if(!Array.isArray(points)||points.length!==2)throw Error('Choose two geographic control points.');
+    if(!Array.isArray(points)||points.length<2||points.length>MAX_CONTROL_POINTS)throw Error(`Choose 2 to ${MAX_CONTROL_POINTS} geographic control points.`);
     for(const p of points){if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='lat,lon,u,v')throw Error('Invalid geographic control point.');for(const[k,lo,hi]of [['u',0,1],['v',0,1],['lat',-90,90],['lon',-180,180]])if(typeof p[k]!=='number'||!Number.isFinite(p[k])||p[k]<lo||p[k]>hi)throw Error('Invalid geographic '+k+'.');}
-    if(Math.abs(points[1].lon-points[0].lon)>180)throw Error('Control points cross the date line; choose points within one longitude span of 180 degrees.');
+    const lons=points.map(p=>p.lon);
+    if(Math.max(...lons)-Math.min(...lons)>180)throw Error('Control points cross the date line; choose points within one longitude span of 180 degrees.');
+    return points;
+  }
+  function sheetPairs(spec,points){const ratio=spec.height/spec.width;return points.map(p=>[[p.u*1000,p.v*1000*ratio],[(p.lon+180)/360*1000,(90-p.lat)/180*500]]);}
+  function leastSquares(spec,points){
+    const pairs=sheetPairs(spec,points),n=pairs.length;
+    let sx=0,sy=0,tx=0,ty=0;for(const[[x,y],[X,Y]]of pairs){sx+=x;sy+=y;tx+=X;ty+=Y;}
+    sx/=n;sy/=n;tx/=n;ty/=n;
+    let dot=0,cross=0,norm=0,spread=0;
+    for(const[[x0,y0],[X0,Y0]]of pairs){const x=x0-sx,y=y0-sy,X=X0-tx,Y=Y0-ty;dot+=x*X+y*Y;cross+=x*Y-y*X;norm+=x*x+y*y;spread+=X*X+Y*Y;}
+    if(norm<n||spread<n)throw Error('Choose control points spread at least 2 sheet units apart.');
+    return {scale:Math.hypot(dot,cross)/norm,angle:Math.atan2(cross,dot),sx,sy,tx,ty};
+  }
+  /* How far each control point lies from where the fitted image puts it, in km. */
+  function residuals(spec,calibration,radiusKm=6371){
+    const points=controlPoints(calibration);
+    if(points.length===2)return {points:[0,0],rms_km:0,max_km:0};
+    const {scale,angle,sx,sy,tx,ty}=leastSquares(spec,points),c=Math.cos(angle),s=Math.sin(angle),rad=Math.PI/180;
+    const out=sheetPairs(spec,points).map(([[x,y]],i)=>{
+      const X=tx+scale*(c*(x-sx)-s*(y-sy)),Y=ty+scale*(s*(x-sx)+c*(y-sy)),lat=90-Y/500*180,lon=X/1000*360-180,p=points[i];
+      const p1=lat*rad,p2=p.lat*rad,dl=(p.lon-lon)*rad,h=Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+      return 2*radiusKm*Math.asin(Math.min(1,Math.sqrt(h)));
+    });
+    return {points:out,rms_km:Math.sqrt(out.reduce((sum,d)=>sum+d*d,0)/out.length),max_km:Math.max(...out)};
+  }
+  function calibratedTransform(spec,calibration){
+    const points=controlPoints(calibration);
+    if(points.length>2){
+      const {scale,angle,sx,sy,tx,ty}=leastSquares(spec,points),c=Math.cos(angle),s=Math.sin(angle),cx=500-sx,cy=500*spec.height/spec.width-sy;
+      const result={x:(tx+scale*(c*cx-s*cy))/10,y:(ty+scale*(s*cx+c*cy))/5,width_percent:scale*100,rotation:(angle*180/Math.PI+540)%360-180};
+      for(const k of ['x','y'])if(result[k]>-1e-9&&result[k]<100+1e-9)result[k]=Math.max(0,Math.min(100,result[k]));
+      for(const[k,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400]])if(result[k]<lo||result[k]>hi)throw Error('Geographic calibration exceeds reference placement limits.');
+      return result;
+    }
     const[a,b]=points,ratio=spec.height/spec.width,ax=a.u*1000,ay=a.v*1000*ratio,dx=(b.u-a.u)*1000,dy=(b.v-a.v)*1000*ratio,ux=(a.lon+180)/360*1000,uy=(90-a.lat)/180*500,ex=(b.lon-a.lon)/360*1000,ey=(a.lat-b.lat)/180*500,before=Math.hypot(dx,dy),after=Math.hypot(ex,ey);
     if(before<2||after<2)throw Error('Choose distinct control points at least 2 sheet units apart.');
     const scale=after/before,angle=Math.atan2(ey,ex)-Math.atan2(dy,dx),c=Math.cos(angle),s=Math.sin(angle),cx=500-ax,cy=500*ratio-ay;
@@ -87,5 +124,5 @@
       return validate(spec);
     }finally{bitmap?.close();}
   }
-  return {calibrate,calibratedTransform,uncalibrated,validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
+  return {calibrate,calibratedTransform,residuals,MAX_CONTROL_POINTS,uncalibrated,validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
 }));

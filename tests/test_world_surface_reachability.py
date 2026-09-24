@@ -368,6 +368,7 @@ HOME = {
     "btn-reference-align": "NESTED:render-reference-controls",
     "btn-reference-align-apply": "NESTED:render-reference-controls",
     "btn-reference-align-back": "NESTED:render-reference-controls",
+    "btn-reference-align-add": "NESTED:render-reference-controls",
     "btn-reference-align-cancel": "NESTED:render-reference-controls",
     "btn-reference-left": "NESTED:render-reference-controls",
     "btn-reference-right": "NESTED:render-reference-controls",

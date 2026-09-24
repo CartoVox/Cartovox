@@ -299,6 +299,16 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Render Studio and scenes
 
+- **A reference image can be calibrated to more than two points.**
+  Calibrating a reference to the world took exactly two control points,
+  which place the image exactly and say nothing about how well it fits
+  anywhere else. After the first two, **Add another control point** takes
+  another landmark on the image and its place on the world, up to twelve.
+  With three or more the image is fitted to all of them by least squares
+  (still one uniform scale and turn), and the preview and the saved
+  calibration say how far each point misses the fit and the RMS, in
+  kilometres on this planet. A two-point calibration places the image
+  exactly as before.
 - **Colours by height.** *Map appearance* gains **Colours by height**: start
   from the palette in use and change the colour at any height, add a stop
   halfway up the widest gap, remove one, and see the ramp as a strip, for land

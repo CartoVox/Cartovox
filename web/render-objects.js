@@ -1537,34 +1537,81 @@
       if(geographic&&backgroundSettings!==JSON.stringify(backdropOptions()))loadBackground();
       syncReference();referenceAlignmentStatus();draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
     }
+    /* A session picks landmarks 1 and 2 on the image, then their destinations.
+       A geographic session may then add further landmark/destination pairs,
+       up to twelve; with three or more the image is fitted by least squares
+       and each point's miss is reported. */
+    const isSourcePick=index=>index<2||(index>=4&&index%2===0);
+    function alignmentStep(session){
+      const n=session.points.length,destination=session.geographic?'world destination (click the map or enter coordinates)':'canvas destination';
+      if(n<2)return `Choose landmark ${n+1} on the reference image.`;
+      if(n<4)return `Choose the ${destination} for landmark ${n-1}.`;
+      if(n%2)return `Choose the ${destination} for landmark ${(n-5)/2+3}.`;
+      return session.adding?`Choose landmark ${n/2+1} on the reference image.`:'';
+    }
+    function controlPairs(session){
+      const p=session.points,pairs=p.length>=4?[[p[0],p[2]],[p[1],p[3]]]:[];
+      for(let i=4;i+1<p.length;i+=2)pairs.push([p[i],p[i+1]]);
+      return pairs;
+    }
+    function previewAlignment(session){
+      session.preview=null;
+      if(session.points.length<4||session.points.length%2)return '';
+      try{session.preview=session.geographic?referenceTools.calibrate(session.original,controlPairs(session).map(([source,dest])=>{const q=referenceTools.imagePoint(session.original,500,source);return {u:q.x,v:q.y,lat:90-dest.y/500*180,lon:dest.x/1000*360-180};})):referenceTools.align(session.original,canvasHeight(),session.points);return '';}
+      catch(e){return e.message;}
+    }
+    function planetRadiusKm(){
+      const world=globalThis.state?.activeWorldData||{};
+      return [world.planet_radius_km,world.manifest?.resolved_config?.radius_km,world.summary?.planet?.radius_km].map(Number).find(v=>Number.isFinite(v)&&v>0)||6371;
+    }
+    const kmText=km=>km<10?`${km.toFixed(1)} km`:`${Math.round(km).toLocaleString()} km`;
+    function calibrationText(spec){
+      const points=spec.calibration.points,coords=points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}° latitude, ${p.lon.toFixed(4)}° longitude`).join('; ');
+      if(points.length===2)return `Plate Carrée controls: ${coords}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.`;
+      const fit=referenceTools.residuals(spec,spec.calibration,planetRadiusKm());
+      return `Plate Carrée controls: ${coords}. Fitted to ${points.length} points by least squares (uniform scale); they miss the fit by ${fit.points.map((d,i)=>`${i+1}: ${kmText(d)}`).join(', ')} — ${kmText(fit.rms_km)} RMS.`;
+    }
     function referenceAlignmentStatus(error=''){
       if(!referenceAlignment)return;
-      const {points,preview,cursor}=referenceAlignment;
-      const destination=referenceAlignment.geographic?'world destination (click the map or enter coordinates)':'canvas destination';
-      const steps=['Choose landmark 1 on the reference image.','Choose landmark 2 on the reference image.',`Choose the ${destination} for landmark 1.`,`Choose the ${destination} for landmark 2.`];
-      node('render-reference-geographic-inputs').hidden=!referenceAlignment.geographic||points.length<2||points.length>3;
-      node('render-reference-alignment-status').textContent=error||(preview?`Preview: ${preview.rotation.toFixed(2)}° clockwise, width ${preview.width_percent.toFixed(2)}% of sheet. Apply to keep this alignment.${preview.calibration?' Plate Carrée controls: '+preview.calibration.points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}° latitude, ${p.lon.toFixed(4)}° longitude`).join('; ')+'. Uniform scale; accuracy elsewhere is not measured.':''}`:steps[points.length]||'Go back and choose different destination points.');
+      const session=referenceAlignment,{points,preview,cursor}=session,step=alignmentStep(session),pairs=controlPairs(session).length;
+      node('render-reference-geographic-inputs').hidden=!session.geographic||isSourcePick(points.length)||(points.length>=4&&!(points.length%2));
+      node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`Preview: ${preview.rotation.toFixed(2)}° clockwise, width ${preview.width_percent.toFixed(2)}% of sheet. Apply to keep this alignment.${preview.calibration?' '+calibrationText(preview):''}`:step||'Go back and choose different destination points.');
       node('btn-reference-align-back').disabled=!points.length;
-      node('btn-reference-align-apply').disabled=!preview;
-      canvas().setAttribute('aria-description',`Reference alignment. ${steps[points.length]||'Preview ready.'} Crosshair ${ (cursor.x/10).toFixed(1)}% from left, ${(cursor.y/yScale()).toFixed(1)}% from top.`);
+      node('btn-reference-align-apply').disabled=!preview||session.adding;
+      const add=node('btn-reference-align-add');
+      if(add){add.hidden=!session.geographic;add.disabled=!preview||session.adding||pairs>=referenceTools.MAX_CONTROL_POINTS;}
+      canvas().setAttribute('aria-description',`Reference alignment. ${step||'Preview ready.'} Crosshair ${ (cursor.x/10).toFixed(1)}% from left, ${(cursor.y/yScale()).toFixed(1)}% from top.`);
+    }
+    function addReferencePoint(){
+      const session=referenceAlignment;if(!session?.geographic||!session.preview||controlPairs(session).length>=referenceTools.MAX_CONTROL_POINTS)return;
+      session.adding=true;draw();referenceAlignmentStatus();canvas().focus({preventScroll:true});
     }
     function chooseReferencePoint(point){
-      if(!referenceAlignment||referenceAlignment.points.length===4)return;
-      const session=referenceAlignment;
+      const session=referenceAlignment;if(!session)return;
+      const n=session.points.length;
+      if(!(n<4||(session.geographic&&session.adding&&n<2*referenceTools.MAX_CONTROL_POINTS)))return;
       if(point.x<0||point.x>1000||point.y<0||point.y>canvasHeight()){referenceAlignmentStatus('Choose a point inside the canvas.');return;}
-      if(session.points.length<2){const local=referenceTools.imagePoint(session.original,canvasHeight(),point);if(local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus('Choose a landmark inside the reference image.');return;}}
-      if(session.points.length===1&&Math.hypot(point.x-session.points[0].x,point.y-session.points[0].y)<2){referenceAlignmentStatus('Choose a different second landmark, at least 2 canvas units away.');return;}
+      if(isSourcePick(n)){const local=referenceTools.imagePoint(session.original,canvasHeight(),point);if(local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus('Choose a landmark inside the reference image.');return;}}
+      if(n===1&&Math.hypot(point.x-session.points[0].x,point.y-session.points[0].y)<2){referenceAlignmentStatus('Choose a different second landmark, at least 2 canvas units away.');return;}
       session.points.push({...point});session.cursor={...point};
-      let error='';if(session.points.length===4){try{session.preview=session.geographic?referenceTools.calibrate(session.original,session.points.slice(0,2).map((p,i)=>{const q=referenceTools.imagePoint(session.original,500,p),dest=session.points[i+2];return {u:q.x,v:q.y,lat:90-dest.y/500*180,lon:dest.x/1000*360-180};})):referenceTools.align(session.original,canvasHeight(),session.points);}catch(e){error=e.message;}}
+      if(session.points.length>4&&!(session.points.length%2))session.adding=false;
+      const error=previewAlignment(session);
       draw();referenceAlignmentStatus(error);
     }
     function geographicPoint(){
-      if(!referenceAlignment?.geographic||referenceAlignment.points.length<2||referenceAlignment.points.length>3)return;
+      const session=referenceAlignment,n=session?.points.length;
+      if(!session?.geographic||isSourcePick(n)||(n>=4&&!(n%2)))return;
       const latText=node('render-reference-latitude').value,lonText=node('render-reference-longitude').value,lat=Number(latText),lon=Number(lonText);
       if(!latText.trim()||!lonText.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -90||lat>90||lon< -180||lon>180){referenceAlignmentStatus('Enter latitude from −90 to 90 and longitude from −180 to 180.');return;}
       chooseReferencePoint({x:(lon+180)/360*1000,y:(90-lat)/180*500});
     }
-    function backReferencePoint(){if(!referenceAlignment)return;referenceAlignment.points.pop();referenceAlignment.preview=null;draw();referenceAlignmentStatus();canvas().focus({preventScroll:true});}
+    function backReferencePoint(){
+      const session=referenceAlignment;if(!session)return;
+      // Asked for another point but not chosen one yet: stop asking.
+      if(session.adding&&!(session.points.length%2))session.adding=false;
+      else{session.points.pop();session.adding=session.points.length>4&&session.points.length%2===1;}
+      const error=previewAlignment(session);draw();referenceAlignmentStatus(error);canvas().focus({preventScroll:true});
+    }
     function applyReferenceAlignment(){
       const session=referenceAlignment;if(!session?.preview)return;
       if(session.original!==studio.appearance.reference){cancelReferenceAlignment();referenceStatus('Reference changed. Start alignment again.');return;}
@@ -1575,7 +1622,7 @@
     function drawReferenceAlignment(stage,pixelScale){
       if(!referenceAlignment){stage.removeAttribute('aria-description');return;}
       const group=svg('g',{'data-reference-alignment-guide':'','pointer-events':'none'},stage);
-      referenceAlignment.points.forEach((p,i)=>{const colour=i<2?'#2680bc':'#c44722';svg('circle',{cx:p.x,cy:p.y,r:5/pixelScale,fill:'#fff',stroke:colour,'stroke-width':2/pixelScale},group);const label=svg('text',{x:p.x,y:clamp(p.y+(i<2?-12:20)/pixelScale,14/pixelScale,canvasHeight()-4/pixelScale),fill:colour,'text-anchor':'middle','font-size':12/pixelScale,'font-weight':'bold','paint-order':'stroke',stroke:'#fff','stroke-width':2/pixelScale},group);label.textContent=String(i%2+1);});
+      referenceAlignment.points.forEach((p,i)=>{const source=isSourcePick(i),colour=source?'#2680bc':'#c44722';svg('circle',{cx:p.x,cy:p.y,r:5/pixelScale,fill:'#fff',stroke:colour,'stroke-width':2/pixelScale},group);const label=svg('text',{x:p.x,y:clamp(p.y+(source?-12:20)/pixelScale,14/pixelScale,canvasHeight()-4/pixelScale),fill:colour,'text-anchor':'middle','font-size':12/pixelScale,'font-weight':'bold','paint-order':'stroke',stroke:'#fff','stroke-width':2/pixelScale},group);label.textContent=String(i<4?i%2+1:Math.floor((i-4)/2)+3);});
       const p=referenceAlignment.cursor;svg('path',{d:`M ${p.x-8/pixelScale} ${p.y} H ${p.x+8/pixelScale} M ${p.x} ${p.y-8/pixelScale} V ${p.y+8/pixelScale}`,stroke:'#a32323','stroke-width':1.5/pixelScale},group);
       referenceAlignmentStatus();
     }
@@ -1587,7 +1634,7 @@
       node('render-reference-alignment').hidden=!referenceAlignment;
       node('btn-reference-geographic').disabled=!!referenceAlignment||!ref||!geographicSheet();
       node('btn-reference-clear-geographic').disabled=!!referenceAlignment||!ref?.calibration;
-      node('render-reference-geographic-info').textContent=ref?.calibration?`Saved Plate Carrée calibration: ${ref.calibration.points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}°, ${p.lon.toFixed(4)}°`).join('; ')}.${geographicSheet()?'':' Geographic calibration is inactive on this local sheet.'}`:geographicSheet()?'No geographic control points saved.':'Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.';
+      node('render-reference-geographic-info').textContent=ref?.calibration?`Saved Plate Carrée calibration: ${ref.calibration.points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}°, ${p.lon.toFixed(4)}°`).join('; ')}.${ref.calibration.points.length>2?(()=>{try{const fit=referenceTools.residuals(ref,ref.calibration,planetRadiusKm());return ` Fitted to ${ref.calibration.points.length} points; ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`;}catch(_){return '';}})():''}${geographicSheet()?'':' Geographic calibration is inactive on this local sheet.'}`:geographicSheet()?'No geographic control points saved.':'Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.';
       node('render-reference-info').textContent=ref?`${ref.name} · ${ref.width} × ${ref.height} pixels retained. Normalized to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.`:'No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.';
       if(!ref){placingReference=false;referenceAlignment=null;return;}
       for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']])node('render-reference-'+id).value=ref[key]??0;
@@ -2651,6 +2698,7 @@
       listen('btn-reference-geographic-point','click',geographicPoint);
       listen('btn-reference-clear-geographic','click',()=>{if(studio.appearance.reference?.calibration&&change(()=>{studio.appearance.reference=referenceTools.uncalibrated(studio.appearance.reference);}))referenceStatus('Geographic control points cleared. Image placement unchanged; Undo restores calibration.');});
       listen('btn-reference-align-back','click',backReferencePoint);
+      listen('btn-reference-align-add','click',addReferencePoint);
       listen('btn-reference-align-apply','click',applyReferenceAlignment);
       listen('btn-reference-align-cancel','click',()=>cancelReferenceAlignment());
       listen('render-reference-alignment','keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelReferenceAlignment();canvas().focus({preventScroll:true});}});

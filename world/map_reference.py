@@ -52,17 +52,70 @@ def clean(value):
     return result
 
 
-def calibrated_transform(spec, calibration):
+#: Control points one calibration may hold. Two place the image exactly; each
+#: one beyond that is fitted by least squares and measured against the fit.
+MAX_CONTROL_POINTS = 12
+
+
+def _control_points(calibration):
     if not isinstance(calibration,dict) or set(calibration)!={'version','projection','points'} or type(calibration['version']) is not int or calibration['version']!=1 or calibration['projection']!='plate-carree':
         raise ValueError('Unsupported geographic reference calibration')
     points=calibration['points']
-    if not isinstance(points,list) or len(points)!=2: raise ValueError('Choose two geographic control points')
+    if not isinstance(points,list) or not 2<=len(points)<=MAX_CONTROL_POINTS: raise ValueError(f'Choose 2 to {MAX_CONTROL_POINTS} geographic control points')
     for p in points:
         if not isinstance(p,dict) or set(p)!={'u','v','lat','lon'}: raise ValueError('Invalid geographic control point')
         for key,lo,hi in [('u',0,1),('v',0,1),('lat',-90,90),('lon',-180,180)]:
             if type(p[key]) not in (int,float) or not math.isfinite(p[key]) or not lo<=p[key]<=hi: raise ValueError('Invalid geographic '+key)
     # A single unwrapped Plate Carree sheet: do not silently span the date line.
-    if abs(points[1]['lon']-points[0]['lon'])>180: raise ValueError('Control points cross the date line; choose points within one longitude span of 180 degrees')
+    if max(p['lon'] for p in points)-min(p['lon'] for p in points)>180: raise ValueError('Control points cross the date line; choose points within one longitude span of 180 degrees')
+    return points
+
+
+def _sheet_pairs(spec, points):
+    """Each control point on the image (reference units) and on the world sheet (1000 × 500)."""
+    ratio=spec['height']/spec['width']
+    return [((p['u']*1000,p['v']*1000*ratio),((p['lon']+180)/360*1000,(90-p['lat'])/180*500)) for p in points]
+
+
+def _least_squares(spec, points):
+    """The similarity (scale, turn, shift) that best carries the image points onto the world's."""
+    pairs=_sheet_pairs(spec,points);n=len(pairs)
+    sx=sum(a[0] for a,_ in pairs)/n;sy=sum(a[1] for a,_ in pairs)/n
+    tx=sum(b[0] for _,b in pairs)/n;ty=sum(b[1] for _,b in pairs)/n
+    dot=cross=norm=spread=0.0
+    for (x,y),(X,Y) in pairs:
+        x,y,X,Y=x-sx,y-sy,X-tx,Y-ty
+        dot+=x*X+y*Y;cross+=x*Y-y*X;norm+=x*x+y*y;spread+=X*X+Y*Y
+    if norm<n or spread<n: raise ValueError('Choose control points spread at least 2 sheet units apart')
+    return math.hypot(dot,cross)/norm,math.atan2(cross,dot),(sx,sy),(tx,ty)
+
+
+def residuals(spec, calibration, radius_km=6371.0):
+    """How far each control point lies from where the fitted image puts it, in km."""
+    points=_control_points(calibration)
+    if len(points)==2: return dict(points=[0.0,0.0],rms_km=0.0,max_km=0.0)
+    scale,angle,(sx,sy),(tx,ty)=_least_squares(spec,points);c,s=math.cos(angle),math.sin(angle)
+    out=[]
+    for ((x,y),_),p in zip(_sheet_pairs(spec,points),points):
+        X=tx+scale*(c*(x-sx)-s*(y-sy));Y=ty+scale*(s*(x-sx)+c*(y-sy))
+        lat,lon=90-Y/500*180,X/1000*360-180
+        p1,p2=math.radians(lat),math.radians(p['lat']);dl=math.radians(p['lon']-lon)
+        h=math.sin((p2-p1)/2)**2+math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
+        out.append(2*radius_km*math.asin(min(1.0,math.sqrt(h))))
+    return dict(points=out,rms_km=math.sqrt(sum(d*d for d in out)/len(out)),max_km=max(out))
+
+
+def calibrated_transform(spec, calibration):
+    points=_control_points(calibration)
+    if len(points)>2:
+        scale,angle,(sx,sy),(tx,ty)=_least_squares(spec,points);c,s=math.cos(angle),math.sin(angle)
+        cx,cy=500-sx,500*spec['height']/spec['width']-sy
+        result=dict(x=(tx+scale*(c*cx-s*cy))/10,y=(ty+scale*(s*cx+c*cy))/5,width_percent=scale*100,rotation=(math.degrees(angle)+540)%360-180)
+        for k in ('x','y'):
+            if -1e-9<result[k]<100+1e-9: result[k]=max(0,min(100,result[k]))
+        for k,lo,hi in [('x',0,100),('y',0,100),('width_percent',.001,400)]:
+            if not lo<=result[k]<=hi: raise ValueError('Geographic calibration exceeds reference placement limits')
+        return result
     a,b=points;ratio=spec['height']/spec['width']
     ax,ay=a['u']*1000,a['v']*1000*ratio
     dx,dy=(b['u']-a['u'])*1000,(b['v']-a['v'])*1000*ratio

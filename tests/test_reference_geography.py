@@ -97,3 +97,56 @@ def test_world_backup_and_render_manifest_retain_geographic_controls(project,tmp
     archive=project_backup.export_project_backup(str(project));imports=tmp_path/'imports';imports.mkdir();restored=imports/project_backup.import_project_backup(archive,str(imports))['world_id']
     assert docs.read_document(restored,'composition')['settings']['appearance']['reference']==reference
     assert hashlib.sha256(source.read_bytes()).hexdigest()==before==hashlib.sha256((restored/'world_data.npz').read_bytes()).hexdigest()
+
+
+def _known(n, scale=.8, angle=20, shift=(510, 240), noise=0.0):
+    """Control points an exact similarity puts in place, optionally nudged."""
+    import math
+    value=sample();ratio=value['height']/value['width'];a=math.radians(angle);c,s=math.cos(a),math.sin(a)
+    points=[]
+    for i in range(n):
+        u,v=.15+.7*((i*37)%10)/10,.15+.7*((i*53)%10)/10
+        x,y=(u-.5)*1000,(v-.5)*1000*ratio
+        X,Y=shift[0]+scale*(c*x-s*y)+(noise if i==0 else 0),shift[1]+scale*(s*x+c*y)
+        points.append(dict(u=u,v=v,lat=90-Y/500*180,lon=X/1000*360-180))
+    return value,dict(version=1,projection='plate-carree',points=points)
+
+
+@pytest.mark.parametrize('n',[3,5,12])
+def test_more_control_points_are_fitted_by_least_squares_in_both_runtimes(n):
+    value,calibration=_known(n)
+    placed=ref.calibrated_transform(value,calibration)
+    # Consistent points recover the similarity that placed them, and miss by nothing.
+    assert placed['width_percent']==pytest.approx(80) and placed['rotation']==pytest.approx(20)
+    assert (placed['x'],placed['y'])==(pytest.approx(51),pytest.approx(48))
+    assert ref.residuals(value,calibration)['max_km']==pytest.approx(0,abs=1e-6)
+    value.update(placed,calibration=calibration);assert ref.clean(value)==value
+    result=js("""assert.deepEqual(api.validate(value),value);
+    process.stdout.write(JSON.stringify({placed:api.calibratedTransform(value,value.calibration),
+      fit:api.residuals(value,value.calibration,6371)}));""",value)
+    for key in placed:assert result['placed'][key]==pytest.approx(placed[key],abs=1e-9)
+    assert result['fit']['max_km']==pytest.approx(0,abs=1e-6)
+
+
+def test_a_point_that_disagrees_is_measured_the_same_in_both_runtimes():
+    value,calibration=_known(4,noise=25)
+    fit=ref.residuals(value,calibration,radius_km=3000)
+    assert fit['max_km']>100 and fit['rms_km']<fit['max_km'] and len(fit['points'])==4
+    value.update(ref.calibrated_transform(value,calibration),calibration=calibration)
+    result=js("process.stdout.write(JSON.stringify(api.residuals(value,value.calibration,3000)));",value)
+    assert result['points']==pytest.approx(fit['points'],rel=1e-9)
+    # Two points still place the image exactly, as they always did.
+    two=dict(calibration,points=calibration['points'][:2])
+    assert ref.residuals(value,two)=={'points':[0.0,0.0],'rms_km':0.0,'max_km':0.0}
+
+
+@pytest.mark.parametrize('kind',['too_many','same_image_point','date_line'])
+def test_bad_multi_point_calibrations_are_refused_in_both_runtimes(kind):
+    value,calibration=_known(12 if kind=='too_many' else 3)
+    points=calibration['points']
+    if kind=='too_many':points.append(dict(points[0]))
+    elif kind=='same_image_point':
+        for p in points:p.update(u=.5,v=.5)
+    else:points[0]['lon']=-170;points[1]['lon']=100;points[2]['lon']=20
+    with pytest.raises(ValueError):ref.calibrated_transform(value,calibration)
+    js('assert.throws(()=>api.calibratedTransform(value,value.calibration));',dict(value,calibration=calibration))

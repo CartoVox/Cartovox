@@ -49,6 +49,31 @@ def test_calibrate_review_apply_history_export_and_reopen(atlas_page,tmp_path):
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'restored.json')['reference']['calibration']==saved['calibration']
 
 
+def test_more_control_points_fit_the_image_and_say_how_well(atlas_page,tmp_path):
+    page=prepare(atlas_page,tmp_path);begin(page);coordinate(page,0,-45);coordinate(page,0,45)
+    status=page.locator('#render-reference-alignment-status')
+    expect(status).to_contain_text('add a third control point')
+    add=page.get_by_role('button',name='Add another control point',exact=True)
+    reveal(page,'#btn-reference-align-add');add.click()
+    expect(status).to_contain_text('Choose landmark 3 on the reference image')
+    expect(page.get_by_role('button',name='Apply reference alignment',exact=True)).to_be_disabled()
+    # Changing one's mind before choosing it keeps the two-point preview.
+    reveal(page,'#btn-reference-align-back');page.get_by_role('button',name='Back one alignment point',exact=True).click()
+    expect(status).to_contain_text('add a third control point')
+    reveal(page,'#btn-reference-align-add');add.click()
+    pick(page,.5,.3);expect(status).to_contain_text('for landmark 3')
+    coordinate(page,25,5)
+    expect(status).to_contain_text('Fitted to 3 points by least squares')
+    expect(status).to_contain_text('RMS')
+    expect(page.locator('[data-reference-alignment-guide] text')).to_have_count(6)
+    page.locator('#render-reference-alignment').screenshot(path=str(tmp_path/'three-points.png'))
+    reveal(page,'#btn-reference-align-apply');page.get_by_role('button',name='Apply reference alignment',exact=True).click()
+    expect(page.locator('#render-reference-status')).to_contain_text('geographically calibrated')
+    saved=read_recipe(page,tmp_path,'three.json')['reference']
+    assert len(saved['calibration']['points'])==3 and saved['calibration']['points'][2]['lat']==pytest.approx(25)
+    expect(page.locator('#render-reference-geographic-info')).to_contain_text('Fitted to 3 points')
+
+
 def test_coordinate_validation_date_line_cancel_and_map_switch(atlas_page,tmp_path):
     page=prepare(atlas_page,tmp_path);original=read_recipe(page,tmp_path)['reference'];begin(page)
     coordinate(page,91,0);expect(page.locator('#render-reference-alignment-status')).to_contain_text('Enter latitude')
