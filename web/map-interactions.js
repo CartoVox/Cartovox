@@ -630,6 +630,10 @@
           return;
         }
         if (!currentMapIsInspectable() || !point) return;
+        if (context.hotspotsArmed?.()) {
+          context.placeHotspot?.(point.lat, point.lon);
+          return;
+        }
         if (state.regionLensArmed) {
           context.setRegionLensArmed?.(false);
           context.loadRegionAt?.(point.lat, point.lon);

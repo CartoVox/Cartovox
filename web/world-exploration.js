@@ -101,7 +101,8 @@
       syncLoreOverlay();
       const canPlace = Boolean(
         view && view.layout === 'world-map' && view.inspectable !== false);
-      const visible = state.loreOverlayEnabled && canPlace && state.loreMapData;
+      const hotspots = (state.loreMapData?.features || []).some(row => row.category === 'hotspots');
+      const visible = (state.loreOverlayEnabled || hotspots) && canPlace && state.loreMapData;
       elements.loreMapOverlay?.classList.toggle('hidden', !visible);
       elements.loreOverlayPanel?.classList.toggle(
         'hidden', !state.loreOverlayEnabled);
@@ -127,7 +128,8 @@
       if (!data || !svg || !choices) return;
       const colour = new Map(
         (data.categories || []).map(row => [row.id, row.colour]));
-      choices.innerHTML = (data.categories || []).map(category => `
+      const always = new Set((data.categories || []).filter(row => row.always).map(row => row.id));
+      choices.innerHTML = (data.categories || []).filter(category => !category.always).map(category => `
         <label>
           <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
                  ${state.loreOverlayCategories.has(category.id) ? 'checked' : ''}
@@ -137,10 +139,12 @@
           <span>${escapeHtml(category.label)}</span>
           <em>${Number(category.count || 0).toLocaleString()}</em>
         </label>`).join('');
-      const visible = (data.features || []).filter(feature =>
-        state.loreOverlayCategories.has(feature.category));
-      const visibleRoutes = (data.routes || []).filter(route =>
-        state.loreOverlayCategories.has(route.category));
+      // Hotspots are the author's navigation and show with or without the
+      // Landmarks overlay; everything else follows it and its filters.
+      const visible = (data.features || []).filter(feature => always.has(feature.category)
+        || (state.loreOverlayEnabled && state.loreOverlayCategories.has(feature.category)));
+      const visibleRoutes = state.loreOverlayEnabled ? (data.routes || []).filter(route =>
+        state.loreOverlayCategories.has(route.category)) : [];
       const routeMarkup = visibleRoutes.flatMap(route =>
         (route.segments || []).map((_segment, index) =>
           `<polyline class="lore-route is-${escapeHtml(route.category)}"
@@ -241,6 +245,21 @@
         feature.realm, feature.culture, feature.canon_status,
         `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`,
       ].filter(Boolean);
+      if (feature.category === 'hotspots') {
+        const opens = { scene: 'Open scene', article: 'Open article', chapter: 'Open chapter' }[feature.target?.kind] || 'Open';
+        doc.getElementById('lore-feature-body').innerHTML = `
+          <div class="lore-feature-meta"><span>${escapeHtml(meta[meta.length - 1])}</span></div>
+          <p>${escapeHtml(feature.summary || '')}</p>
+          ${feature.available === false ? '<p class="hotspot-gone">Its destination has gone. Edit the hotspot to choose another.</p>' : ''}
+          <div class="lore-feature-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-lore-action="hotspot-open"${feature.available === false ? ' disabled' : ''}>${opens}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lore-action="hotspot-edit">Edit hotspot</button>
+          </div>`;
+        claimWorldPanel('lore-feature-card');
+        elements.cellInspector?.classList.add('hidden');
+        elements.loreFeatureCard.classList.remove('hidden');
+        return;
+      }
       const hooks = feature.story_hooks?.length
         ? `<p><strong>Story hooks:</strong> ${feature.story_hooks.map(
           escapeHtml).join(' · ')}</p>` : '';
@@ -522,6 +541,8 @@
         const feature = state.loreMapData?.features?.find(
           row => row.id === state.activeLoreFeatureId);
         if (!action || !feature) return;
+        if (action === 'hotspot-open') { context.openHotspot?.(feature.target, feature.available !== false); return; }
+        if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
         if (action === 'region') {
           loadRegionAt(feature.lat, feature.lon, 900, feature.name);
         }

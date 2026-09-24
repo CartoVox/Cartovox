@@ -19,6 +19,10 @@ LORE_OVERLAY_SCHEMA_VERSION = 2
 CATEGORIES = (
     {"id": "imported_notes", "label": "Imported lore notes", "colour": "#77caba",
      "default": True, "geometry": "point"},
+    # The author's own navigation: always drawn on a world map, with or
+    # without the Landmarks overlay, so it is not a filter.
+    {"id": "hotspots", "label": "Hotspots", "colour": "#f2c14e",
+     "default": True, "geometry": "point", "always": True},
     {"id": "roads", "label": "Roads", "colour": "#c0956d",
      "default": True, "geometry": "line"},
     {"id": "sea_lanes", "label": "Sea lanes", "colour": "#58aeca",
@@ -448,6 +452,23 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                   'canon_status': 'author_canon', 'codex_view': 'lore_import'})
         row.update(batch_id=note['batch_id'], page_id=note['page_id'])
         # Imported pages keep separate identities even at the same named location.
+        features.append(row)
+
+    # The author's hotspots: a place on the map that opens a scene, an
+    # article or a chapter.
+    try:
+        from .world_hotspots import read_file, describe
+        hotspots = describe(world_dir, read_file(world_dir), choices=False)["pins"]
+    except (OSError, ValueError, KeyError):
+        hotspots = []
+    for pin in hotspots:
+        target = pin["target"]
+        opens = (target.get("name") or target.get("title") or "")
+        row = _feature(f"hotspot_{pin['id']}", pin["label"], "hotspots", pin["lat"], pin["lon"],
+                       source="hotspot", properties={"kind": f"hotspot → {target['kind']}"},
+                       lore={"summary": pin.get("note") or f"Opens {opens}.",
+                             "canon_status": "author_canon"})
+        row.update(hotspot_id=pin["id"], target=target, available=pin["available"])
         features.append(row)
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}

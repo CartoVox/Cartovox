@@ -1,5 +1,6 @@
 """Scene context selection, hierarchy navigation and portable links."""
 import json
+from pathlib import Path
 import shutil
 import zipfile
 
@@ -198,3 +199,43 @@ def test_link_scene_to_a_codex_article_and_come_back_from_its_dossier(atlas_page
         page.wait_for_url('**/scene-studio.html?world_id=*&article_id=*')
     page.get_by_text('Showing scenes linked to this codex article.', exact=True).wait_for()
     page.get_by_role('button', name='Open Council hall', exact=True).wait_for()
+
+
+def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):
+    world = atlas_page.server.world_dir
+    (world / 'codex').mkdir(exist_ok=True)
+    (world / 'codex' / 'The Salt Archive.md').write_text('# The Salt Archive\n\nKept under the harbour.\n', encoding='utf-8')
+    atlas_page.open_fixture_world()
+    page = atlas_page.page
+    button = atlas_page.open_world_tool('#btn-add-hotspot')
+    page.wait_for_function('document.querySelector("#btn-add-hotspot")?.getAttribute("aria-pressed")==="true"')
+    image = page.locator('#active-map-img')
+    image.scroll_into_view_if_needed()
+    box = image.bounding_box()
+    page.mouse.click(box['x'] + box['width'] * .62, box['y'] + box['height'] * .5)
+    page.locator('#hotspot-editor').wait_for()
+    page.locator('#hotspot-label').fill('Salt stairs')
+    page.locator('#hotspot-kind').select_option('article')
+    page.locator('#hotspot-target').select_option(label='The Salt Archive')
+    page.locator('#hotspot-note').fill('Down the stairs behind the customs house.')
+    artifact = Path('out/test-artifacts/hotspots'); artifact.mkdir(parents=True, exist_ok=True)
+    page.locator('#lore-feature-card').screenshot(path=str(artifact / f'editor-{atlas_page.viewport["name"]}.png'))
+    page.get_by_role('button', name='Save hotspot', exact=True).click()
+    marker = page.locator('.lore-marker[aria-label="Salt stairs"]')
+    marker.wait_for()
+    saved = json.loads((world / 'world_hotspots.json').read_text())
+    assert saved['pins'][0]['target'] == {'kind': 'article', 'title': 'The Salt Archive',
+                                          'path': 'codex/The Salt Archive.md'}
+    marker.click()
+    card = page.locator('#lore-feature-card')
+    card.get_by_text('Down the stairs behind the customs house.').wait_for()
+    page.locator('#map-container').screenshot(path=str(artifact / f'card-{atlas_page.viewport["name"]}.png'))
+    card.get_by_role('button', name='Open article', exact=True).click()
+    page.get_by_text('Kept under the harbour.').first.wait_for()
+    # Back on the map, the hotspot can be taken away again.
+    atlas_page.open_workspace('world', 'studio')
+    page.locator('.lore-marker[aria-label="Salt stairs"]').click()
+    page.locator('#lore-feature-card').get_by_role('button', name='Edit hotspot', exact=True).click()
+    page.get_by_role('button', name='Remove hotspot', exact=True).click()
+    page.locator('.lore-marker[aria-label="Salt stairs"]').wait_for(state='detached')
+    assert json.loads((world / 'world_hotspots.json').read_text())['pins'] == []

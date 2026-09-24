@@ -171,6 +171,19 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## The World map
 
+- **Hotspots on the World map.** A scene could link to another scene and
+  back out to the world, but the World map linked nowhere. **Hotspot** (in
+  Tools) puts one on the map where you click: give it a label, choose what
+  it opens — a scene, a Codex page or a manuscript chapter — and add a note
+  if you like. Hotspots always show on world maps, with or without
+  Landmarks; clicking one opens its card, whose button takes you there
+  (a scene in the scene studio, a Codex page or chapter in Write). A
+  destination that is deleted leaves the hotspot marked as gone rather than
+  pointing somewhere else, and **Edit hotspot** chooses another or removes
+  it. They are kept with the world (`world_hotspots.json`), in its
+  revisions and backups, and two windows editing them at once cannot
+  overwrite each other.
+
 - **A distance scale.** The coordinate line under the World map now ends in
   a scale bar — "1,000 km at 47° N" — that is re-measured as you zoom, pan,
   turn or change projection, on the world's own radius, so a small planet's

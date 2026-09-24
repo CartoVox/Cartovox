@@ -9698,6 +9698,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-import-view button { margin: 4px 6px 4px 0; white-space: normal; }
 .lore-import-view input[type=file] { display: block; max-width: 100%; margin-top: 8px; }
 .lore-import-rows { max-height: 55vh; overflow-y: auto; }
+.hotspot-editor label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.hotspot-editor input, .hotspot-editor select, .hotspot-editor textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.hotspot-gone { color: var(--warning); }
 .lore-import-columns { border: 1px solid var(--line); border-radius: 0; padding: 12px; margin: 10px 0; min-width: 0;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 6px 12px; }
 .lore-import-columns legend, .lore-import-columns p { grid-column: 1 / -1; }

@@ -1483,6 +1483,8 @@ const mapInteractionsDomain = window.AtlasMapInteractions.create({
   addMapMeasurePoint,
   setRegionLensArmed,
   setClimateExplainArmed,
+  hotspotsArmed: () => worldHotspotsDomain.isArmed(),
+  placeHotspot: (lat, lon) => worldHotspotsDomain.placeAt(lat, lon),
   loadRegionAt,
   inspectMapCell,
   syncMapOverlays,
@@ -1624,6 +1626,8 @@ const worldPanelDomain = window.AtlasWorldPanelManager.create({
 
 const worldExplorationDomain = window.AtlasWorldExploration.create({
   openImportedNote: (batch,page) => loreImportDomain.openMappedNote(batch,page),
+  openHotspot: (target, available) => worldHotspotsDomain.open(target, available),
+  editHotspot: id => worldHotspotsDomain.edit(id),
   document,
   state,
   elements,
@@ -1648,6 +1652,38 @@ const worldExplorationDomain = window.AtlasWorldExploration.create({
   createOption: (text, value) => new Option(text, value),
   logWarn: (...args) => console.warn(...args),
 });
+
+// Places on the World map that open a scene, an article or a chapter.
+const worldHotspotsDomain = window.AtlasWorldHotspots.create({
+  document,
+  state,
+  refreshOverlay: async () => {
+    await worldExplorationDomain.load({ force: true });
+    worldExplorationDomain.render();
+    worldExplorationDomain.refreshVisibility();
+  },
+  showCard: () => {
+    claimWorldPanel('lore-feature-card');
+    elements.cellInspector?.classList.add('hidden');
+    elements.loreFeatureCard?.classList.remove('hidden');
+  },
+  closeCard: () => worldExplorationDomain.closeFeature(),
+  announce: (kind, text) => announceInteraction(kind, text),
+  hint: text => {
+    if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = text || defaultMapMouseHint();
+  },
+  navigate: url => window.location.assign(url),
+  // A Codex page opens where pages are read: the Write workspace's world panel.
+  openArticle: target => {
+    switchTab('manuscript');
+    return manuscriptDomain.openLinkTarget(target.path || target.title, { reveal: true });
+  },
+  openChapter: (book, chapter) => {
+    switchTab('manuscript');
+    return manuscriptDomain.openChapter(book, chapter);
+  },
+});
+worldHotspotsDomain.init();
 
 const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({
   document,

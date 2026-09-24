@@ -77,6 +77,20 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def patch_hotspots(_world_id: str, world_dir: str, body: Body,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    from world.world_hotspots import HotspotConflict, save
+    from world.manager import invalidate_search_index
+    try:
+        result = save(world_dir, body)
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+        return JsonResponse(result)
+    except HotspotConflict as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def patch_names_batch(_world_id: str, world_dir: str, body: Body,
                       _params: Mapping[str, str]) -> JsonResponse:
     selections = body.get("selections") or []
@@ -271,6 +285,7 @@ WORLD_MUTATION_ROUTES = (
                  "regional-projects", patch_regional_projects),
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  patch_campaigns),
+    _world_route("/api/worlds/{world_id}/hotspots", "hotspots", patch_hotspots),
     _world_route("/api/worlds/{world_id}/names/batch", "names/batch",
                  patch_names_batch),
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),

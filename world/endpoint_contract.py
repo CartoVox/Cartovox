@@ -201,6 +201,7 @@ SERVICE_OWNER_RULES = (
     ("/geologic-histor", "world.geologic_history"),
     ("/travel/", "world.travel"),
     ("/campaigns", "world.campaign"),
+    ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
     ("/historical-map", "world.historical_maps"),
     ("/climate-", "world.climate_lab"),

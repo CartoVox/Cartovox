@@ -446,6 +446,16 @@ def get_campaigns(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_hotspots(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    from world.world_hotspots import read
+
+    try:
+        return JsonResponse(read(world_dir))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_campaign_snapshot_diff(_world_id: str, world_dir: str, query: Query,
                                _params: Mapping[str, str]) -> JsonResponse:
     from world.campaign import compare_snapshots
@@ -1423,6 +1433,7 @@ WORLD_READ_ROUTES = (
                  "campaigns/snapshot-diff", get_campaign_snapshot_diff),
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  get_campaigns),
+    _world_route("/api/worlds/{world_id}/hotspots", "hotspots", get_hotspots),
     _world_route("/api/worlds/{world_id}/regional-projects",
                  "regional-projects", get_regional_projects),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",

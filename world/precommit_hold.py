@@ -32,7 +32,7 @@ HELD_SUFFIXES = (".json", ".md", ".geojson")
 #: commits; left as they are when a rebuild is abandoned.
 NOT_RESTORED = frozenset({
     "world.json", "world_config.json", "overrides.json", "lore_overrides.json",
-    "world_brief.json", "nation_brief.json", "name_choices.json", "campaigns.json",
+    "world_brief.json", "nation_brief.json", "name_choices.json", "campaigns.json", "world_hotspots.json",
     "regional_projects.json", "lineage.json", "world_name_reconciliation.json",
     "world_summary.json", "world_lore.json", "city_plans.json", "render_manifest.json",
     "terrain_import_recipe.json", "tectonic_intent.json", "history.json",
