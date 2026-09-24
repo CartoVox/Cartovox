@@ -260,11 +260,13 @@
     },
     region: {
       name: 'Describe a region', kind: 'region', controls: ['region'],
-      description: 'Drag out a circle or rectangle and say what belongs there. '
-        + 'Words CartoVox knows place a region on the map and can move the '
-        + 'ground under it (you see that live); the rest is kept as your own words.',
+      description: 'Drag out a circle or rectangle, or click the corners of any shape, and '
+        + 'say what belongs there. Words CartoVox knows place a region on the map and can '
+        + 'move the ground under it (you see that live); the rest is kept as your own words. '
+        + '"Keep this ground as it is" over a drawn shape keeps exactly that shape.',
       instruction: 'Press where it goes and drag to size it — "this island is volcanic", "there '
-        + 'needs to be a cave system here". A plain click uses the Size slider.',
+        + 'needs to be a cave system here". A plain click uses the Size slider. For a polygon, '
+        + 'click each corner and close it on the first.',
     },
     settlement: {
       name: 'Place settlement', kind: 'place', controls: ['settlement'],
@@ -353,6 +355,9 @@
         + `${invert} · Space-drag pans`;
     }
     if (gesture.region) {
+      if (globalThis.document?.getElementById?.('editor-region-shape')?.value === 'polygon') {
+        return 'Click each corner · click the first or press Enter to close · Backspace undoes a corner · Esc cancels';
+      }
       return 'Press and drag to size the area · release to describe it · Esc cancels';
     }
     if (!gesture.size && !gesture.height && !gesture.path) return '';
@@ -500,9 +505,48 @@
     return points;
   }
 
+  /* A drawn area's outline: its edges are straight in latitude and
+     longitude (the rule world/terrain_protection.py keeps cells by), traced
+     from the first corner with longitudes unwrapped, so a shape over the
+     date line is drawn as one shape split at the seam. */
+  function polygonRing(points) {
+    if (!Array.isArray(points) || points.length < 3) return [];
+    const corners = [];
+    for (const point of points) {
+      const lat = Number(point?.lat);
+      let lon = Number(point?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+      if (corners.length) {
+        const previous = corners[corners.length - 1].lon;
+        while (lon - previous > 180) lon -= 360;
+        while (lon - previous < -180) lon += 360;
+      }
+      corners.push({ lat, lon });
+    }
+    const ring = [];
+    const steps = 12;
+    for (let i = 0; i < corners.length; i += 1) {
+      const a = corners[i];
+      const b = i + 1 < corners.length ? corners[i + 1] : { lat: corners[0].lat, lon: corners[0].lon };
+      if (i + 1 >= corners.length) {
+        while (b.lon - a.lon > 180) b.lon -= 360;
+        while (b.lon - a.lon < -180) b.lon += 360;
+      }
+      for (let k = 0; k < steps; k += 1) {
+        ring.push({ lat: a.lat + (b.lat - a.lat) * k / steps, lon: a.lon + (b.lon - a.lon) * k / steps });
+      }
+    }
+    ring.push({ ...ring[0] });
+    return ring.map(point => ({
+      lat: Math.max(-90, Math.min(90, point.lat)),
+      lon: ((point.lon + 180) % 360 + 360) % 360 - 180,
+    }));
+  }
+
   function footprintSegments(operation, planetRadiusKm, multiplier) {
-    return geometry.splitAtAntimeridian(
-      ellipsePoints(operation, planetRadiusKm, multiplier))
+    const points = Array.isArray(operation?.polygon) ? polygonRing(operation.polygon)
+      : ellipsePoints(operation, planetRadiusKm, multiplier);
+    return geometry.splitAtAntimeridian(points)
       .filter(segment => segment.length > 1);
   }
 
@@ -726,6 +770,7 @@
     irregularBoundaryFactor,
     ellipsePoints,
     footprintSegments,
+    polygonRing,
     axisSegments,
     RANGE_MIN_NODES,
     RANGE_MAX_NODES,

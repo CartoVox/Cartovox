@@ -143,7 +143,11 @@ def test_a_shape_that_is_not_a_shape_is_refused():
                             "radius_km": 10}) is None
     assert normalise_brief({"shape": "rect", "lat": 0, "lon": 0,
                             "lat_span_deg": 4, "lon_span_deg": 0}) is None
-    assert set(SHAPES) == {"circle", "rect"}
+    corners = [{"lat": 0, "lon": 0}, {"lat": 5, "lon": 0}]
+    assert normalise_brief({"shape": "polygon", "lat": 0, "lon": 0, "points": corners}) is None
+    round_a_pole = [{"lat": 80, "lon": lon} for lon in (0, 120, -120)]
+    assert normalise_brief({"shape": "polygon", "lat": 0, "lon": 0, "points": round_a_pole}) is None
+    assert set(SHAPES) == {"circle", "rect", "polygon"}
 
 
 # --------------------------------------------------------------------------

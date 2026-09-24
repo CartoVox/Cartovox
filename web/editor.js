@@ -193,6 +193,21 @@ class MapEditor {
       });
     });
 
+    // The region's shape says how it is drawn.
+    const regionShape = document.getElementById('editor-region-shape');
+    const regionHint = () => {
+      const hint = document.getElementById('editor-region-hint');
+      if (hint) hint.textContent = regionShape?.value === 'polygon'
+        ? 'Click each corner; click the first again or press Enter to close'
+        : 'Drag on the map to size it';
+    };
+    regionShape?.addEventListener('change', () => {
+      if (this.gesture?.phase === 'polygon') this.cancelGesture('Cancelled the region');
+      regionHint();
+      this.updateToolControls();
+    });
+    regionHint();
+
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
     document.getElementById('editor-radius-slider')?.addEventListener(
@@ -1162,6 +1177,59 @@ class MapEditor {
 
   /* ----- describing a region: press, drag out its extent, say what it is */
 
+  /* A polygon is drawn corner by corner: click each corner, then click the
+     first corner again or press Enter to close it. Backspace takes back the
+     last corner; Escape abandons the shape. */
+  addPolygonCorner(event, point) {
+    const corner = { lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) };
+    // Enter and Backspace belong to the shape now, not the control last used.
+    const focused = document.activeElement;
+    if (focused?.closest?.('input, textarea, select')) focused.blur();
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'polygon') {
+      this.gesture = { tool: 'region', phase: 'polygon', shape: 'polygon',
+        points: [corner], current: corner, firstClient: { x: event.clientX, y: event.clientY } };
+    } else {
+      const near = Math.hypot(event.clientX - gesture.firstClient.x, event.clientY - gesture.firstClient.y) <= 12;
+      if (near && gesture.points.length >= 3) { this.finishPolygon(); return; }
+      if (gesture.points.length >= 64) { this.flashFeedback('A drawn region holds at most 64 corners — press Enter to close it'); return; }
+      gesture.points.push(corner);
+      gesture.current = corner;
+    }
+    this.pointerCoordinate = point;
+    this.flashFeedback(this.gestureNarration());
+    this.refreshImmediatePreview();
+  }
+
+  finishPolygon() {
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'polygon') return;
+    if (gesture.points.length < 3) { this.flashFeedback('A drawn region needs at least three corners'); return; }
+    const region = { shape: 'polygon', points: gesture.points.map(p => ({ ...p })), ...this.polygonCentre(gesture.points) };
+    this.gesture = null;
+    this.refreshImmediatePreview();
+    this.promptRegionBrief(region);
+  }
+
+  /** The middle of a polygon's bounding box and its spans, longitudes unwrapped. */
+  polygonCentre(points) {
+    if (!points?.length) return { lat: 0, lon: 0, lat_span_deg: 0, lon_span_deg: 0 };
+    const lons = [points[0].lon];
+    for (const point of points.slice(1)) {
+      let lon = point.lon;
+      const previous = lons[lons.length - 1];
+      while (lon - previous > 180) lon -= 360;
+      while (lon - previous < -180) lon += 360;
+      lons.push(lon);
+    }
+    const lats = points.map(p => p.lat);
+    const lon = (Math.min(...lons) + Math.max(...lons)) / 2;
+    return { lat: (Math.min(...lats) + Math.max(...lats)) / 2,
+      lon: ((lon + 180) % 360 + 360) % 360 - 180,
+      lat_span_deg: Math.max(...lats) - Math.min(...lats),
+      lon_span_deg: Math.max(...lons) - Math.min(...lons) };
+  }
+
   beginRegionDrag(event, point) {
     const shape = document.getElementById('editor-region-shape')?.value === 'rect'
       ? 'rect' : 'circle';
@@ -1179,6 +1247,10 @@ class MapEditor {
   /** The region the drag describes, in the brief's own terms. */
   regionFromGesture(gesture = this.gesture) {
     if (!gesture) return null;
+    if (gesture.phase === 'polygon') {
+      const points = [...gesture.points, ...(gesture.current ? [gesture.current] : [])];
+      return { shape: 'polygon', points, ...this.polygonCentre(gesture.points) };
+    }
     const planet = this.currentPlanetRadiusKm() || 6371;
     if (!gesture.dragged) {
       const radiusKm = Math.max(10, Number(this.brushRadiusKm) || 250);
@@ -1256,6 +1328,11 @@ class MapEditor {
       if (!point) return;
       event.preventDefault();
       event.stopPropagation();
+      if (document.getElementById('editor-region-shape')?.value === 'polygon') {
+        this.capturePointer(event);
+        this.addPolygonCorner(event, point);
+        return;
+      }
       this.capturePointer(event);
       this.beginRegionDrag(event, point);
       return;
@@ -1402,6 +1479,15 @@ class MapEditor {
       this.setBrushRadiusKm(gesture.baseRadiusKm * Math.pow(2, dx / 140));
       return;
     }
+    if (gesture.phase === 'polygon') {
+      const point = this.mapCoordinate(event, true);
+      if (point) {
+        gesture.current = { lat: point.lat, lon: point.lon };
+        this.pointerCoordinate = point;
+        this.refreshImmediatePreview();
+      }
+      return;
+    }
     if (gesture.phase === 'region') {
       const point = this.mapCoordinate(event, true);
       if (point) {
@@ -1476,6 +1562,11 @@ class MapEditor {
       this.flashFeedback(`Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`);
       this.updateToolControls();
       this.scheduleBrushCursor();
+      return;
+    }
+    if (gesture.phase === 'polygon') {
+      // Each corner is its own click; the shape stays open until it is closed.
+      this.suppressNextMapClick();
       return;
     }
     if (gesture.phase === 'region') {
@@ -1556,12 +1647,18 @@ class MapEditor {
         this.flashFeedback('Cancelled the stroke');
         return;
       }
-      this.cancelGesture(this.gesture.phase === 'region'
+      this.cancelGesture(this.gesture.phase === 'region' || this.gesture.phase === 'polygon'
         ? 'Cancelled the region' : 'Cancelled the placement');
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (this.gesture.phase === 'path') this.finishGesturePath();
+      if (this.gesture.phase === 'polygon') this.finishPolygon();
+      else if (this.gesture.phase === 'path') this.finishGesturePath();
       else if (this.gesture.phase === 'height') this.commitGesture();
+    } else if (event.key === 'Backspace' && this.gesture.phase === 'polygon') {
+      event.preventDefault();
+      this.gesture.points.pop();
+      if (!this.gesture.points.length) this.cancelGesture('Cancelled the region');
+      else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
     } else if (event.key === 'Backspace' && this.gesture.phase === 'path') {
       event.preventDefault();
       this.gesture.nodes.pop();
@@ -1746,6 +1843,12 @@ class MapEditor {
     if (gesture.phase === 'resize') {
       return `Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`
         + ' — drag left or right, release to keep it';
+    }
+    if (gesture.phase === 'polygon') {
+      const count = gesture.points.length;
+      return `${count} corner${count === 1 ? '' : 's'} — `
+        + (count >= 3 ? 'click the first corner or press Enter to close the shape'
+          : 'click the next corner');
     }
     if (gesture.phase === 'region') {
       const region = this.regionFromGesture(gesture);
@@ -3411,7 +3514,13 @@ class MapEditor {
     const planet = this.currentPlanetRadiusKm() || this.live?.grid?.radiusKm;
     if (!region || !preview || !planet) return '';
     let segments;
-    if (region.shape === 'circle') {
+    if (region.shape === 'polygon') {
+      segments = preview.footprintSegments({ polygon: region.points || [] }, planet, 1);
+      if (options.open && (region.points || []).length < 3) {
+        segments = window.AtlasMapGeometry.splitAtAntimeridian(region.points || [])
+          .filter(segment => segment.length > 1);
+      }
+    } else if (region.shape === 'circle') {
       segments = preview.footprintSegments(
         { lat: region.lat, lon: region.lon, radius_km: region.radius_km }, planet, 1);
     } else {
@@ -3568,8 +3677,8 @@ class MapEditor {
     const regions = this.previewVisible
       ? (this.pendingEdits.region_briefs || []).map(brief =>
         this.regionMarkup(brief, plate, { label: brief.name || '' })).join('') : '';
-    const dragging = this.gesture?.phase === 'region'
-      ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true })
+    const dragging = this.gesture?.phase === 'region' || this.gesture?.phase === 'polygon'
+      ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true, open: true })
         + this.gestureReadoutMarkup(plate)
       : this.pendingRegion
         ? this.regionMarkup(this.pendingRegion, plate, { prospective: true })
@@ -3900,7 +4009,9 @@ class MapEditor {
     const lon = parseFloat(Number(region.lon).toFixed(2));
     const shapeText = region.shape === 'circle'
       ? `A circle ${editorDisplayUnit('distance-km', region.radius_km * 2, 0)} across`
-      : `A rectangle ${Number(region.lat_span_deg).toFixed(1)}° by ${Number(region.lon_span_deg).toFixed(1)}°`;
+      : region.shape === 'polygon'
+        ? `A shape with ${region.points.length} corners, ${Number(region.lat_span_deg).toFixed(1)}° by ${Number(region.lon_span_deg).toFixed(1)}° across`
+        : `A rectangle ${Number(region.lat_span_deg).toFixed(1)}° by ${Number(region.lon_span_deg).toFixed(1)}°`;
     this.pendingRegion = { ...region, lat, lon };
     this.refreshImmediatePreview();
     try {
@@ -3931,6 +4042,8 @@ class MapEditor {
       };
       if (region.shape === 'circle') {
         brief.radius_km = Math.round(region.radius_km);
+      } else if (region.shape === 'polygon') {
+        brief.points = region.points.map(p => ({ lat: p.lat, lon: p.lon }));
       } else {
         brief.lat_span_deg = Number(Number(region.lat_span_deg).toFixed(3));
         brief.lon_span_deg = Number(Number(region.lon_span_deg).toFixed(3));

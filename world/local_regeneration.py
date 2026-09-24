@@ -69,7 +69,7 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
                         ) -> tuple[np.ndarray, str, bool]:
     """Return a conservative saved-grid footprint and its evidence quality."""
     if (str(operation.get("action") or "") == "describe"
-            and operation.get("shape") in {"circle", "rect"}):
+            and operation.get("shape") in {"circle", "rect", "polygon"}):
         # A terrain-producing brief uses the sculpt engine's falloff, which
         # can extend beyond the author's nominal shape. Non-terrain prose
         # affects exactly the region the author drew.
@@ -119,6 +119,11 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
     if str(operation.get("mode") or "") == "range":
         # A drawn crest reaches along its whole run, not around one centre.
         return (range_mask(grid, operation), "drawn range corridor", False)
+
+    if str(operation.get("mode") or "") == "protect" and operation.get("polygon") is not None:
+        # A drawn kept area is exactly its corners.
+        from .terrain_protection import sculpt_protection_mask
+        return (sculpt_protection_mask(grid, operation), "drawn kept area", True)
 
     if str(operation.get("mode") or "") == "stroke":
         # A painted stroke touches exactly the capsule its path swept.

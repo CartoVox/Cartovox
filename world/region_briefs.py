@@ -44,9 +44,12 @@ from .fantasy import FANTASY_INDEX
 SCHEMA_VERSION = 1
 
 #: Shapes an author can draw. A circle is a centre and a radius; a rectangle
-#: is a pair of corners. Nothing else is accepted, because a shape the
-#: renderer cannot draw is a region nobody can find again.
-SHAPES = ("circle", "rect")
+#: is a pair of corners; a polygon is the corners clicked round an area.
+#: Nothing else is accepted, because a shape the renderer cannot draw is a
+#: region nobody can find again.
+SHAPES = ("circle", "rect", "polygon")
+#: Corners a drawn polygon may have.
+MAX_POLYGON_POINTS = 64
 
 
 def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
@@ -376,6 +379,26 @@ def normalise_brief(brief: Mapping[str, Any], index: int = 0) -> Optional[Dict[s
         if not math.isfinite(radius) or radius <= 0:
             return None
         out["radius_km"] = radius
+    elif shape == "polygon":
+        # The corners are the shape; its centre and spans are its bounding
+        # box, which is what every word that is not "keep this ground" reads.
+        from .terrain_protection import protection_polygon
+        points = brief.get("points")
+        if not isinstance(points, list) or not 3 <= len(points) <= MAX_POLYGON_POINTS:
+            return None
+        try:
+            corners = protection_polygon({"polygon": points})
+        except ValueError:
+            return None
+        lats = [lat for lat, _ in corners]
+        lons = [lon for _, lon in corners]
+        out["points"] = [{"lat": round(float(p["lat"]), 6), "lon": round(float(p["lon"]), 6)} for p in points]
+        out["lat"] = (min(lats) + max(lats)) / 2.0
+        out["lon"] = _wrap((min(lons) + max(lons)) / 2.0)
+        out["lat_span_deg"] = max(lats) - min(lats)
+        out["lon_span_deg"] = max(lons) - min(lons)
+        if out["lat_span_deg"] <= 0 or out["lon_span_deg"] <= 0:
+            return None
     else:
         try:
             out["lat_span_deg"] = abs(float(brief.get("lat_span_deg") or 0.0))
@@ -401,6 +424,10 @@ def region_mask(grid, brief: Mapping[str, Any]) -> np.ndarray:
         raise ValueError("grid has no degree coordinates")
     lat = float(brief["lat"])
     lon = float(brief["lon"])
+
+    if brief.get("shape") == "polygon":
+        from .terrain_protection import polygon_mask, protection_polygon
+        return polygon_mask(grid, protection_polygon({"polygon": brief["points"]}))
 
     if brief.get("shape") == "rect":
         half_lat = float(brief["lat_span_deg"]) / 2.0
@@ -518,7 +545,7 @@ def _axis(brief: Mapping[str, Any], bearing: Optional[float],
     ``width_share`` of its radius wide; without one it is the whole disc.
     """
     lat, lon = float(brief["lat"]), float(brief["lon"])
-    if brief.get("shape") == "rect":
+    if brief.get("shape") in ("rect", "polygon"):
         lat_km = float(brief["lat_span_deg"]) * KM_PER_DEGREE
         lon_km = (float(brief["lon_span_deg"]) * KM_PER_DEGREE
                   * max(0.08, math.cos(math.radians(lat))))
@@ -552,6 +579,11 @@ def _shaped_operations(brief: Mapping[str, Any],
     terrain = reading["terrain"]
     base = {"enabled": True, "domain": "terrain", "action": "reshape",
             "from_region_brief": brief["id"]}
+    if terrain == "protect" and brief.get("shape") == "polygon":
+        # A drawn area is kept exactly as drawn: one protection, its corners.
+        return [dict(base, id=f"edit_region_{brief['id']}", mode="protect",
+                     protection_scope="terrain", polygon=[dict(p) for p in brief["points"]],
+                     lat=brief["lat"], lon=brief["lon"])]
     if terrain == "protect":
         path, half_width = _axis(brief, None, 1.0)
         radius = max(10.0, min(800.0, half_width))

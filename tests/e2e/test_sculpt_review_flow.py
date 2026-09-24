@@ -241,3 +241,43 @@ def test_confirm_submits_exactly_the_reviewed_revision_and_overrides(atlas_page)
     assert captured[0]['overrides']==expected['overrides']
     assert captured[0]['active_revision']==expected['active_revision']
     assert captured[0]['override_strategy']==expected['override_strategy']
+
+
+def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page):
+    page = open_sculpt(atlas_page)
+    page.locator('[data-tool="region"]').click()
+    page.locator('#editor-region-shape').select_option('polygon')
+    assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
+    target = page.locator('#active-map-img')
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    at = lambda fx, fy: (box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
+    for fx, fy in [(.40, .40), (.60, .38), (.62, .55), (.50, .52)]:
+        page.mouse.click(*at(fx, fy))
+    assert page.evaluate('window.mapEditor.gesture.points.length') == 4
+    # Backspace takes back a corner; the outline follows the pointer meanwhile.
+    page.keyboard.press('Backspace')
+    assert page.evaluate('window.mapEditor.gesture.points.length') == 3
+    page.mouse.click(*at(.47, .58))
+    page.locator('.sculpt-region.is-prospective .sculpt-region-outline').first.wait_for()
+    # Clicking the first corner again closes the shape and asks what is there.
+    page.mouse.click(*at(.40, .40))
+    page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
+    assert 'A shape with 4 corners' in page.locator('#text-input-description').inner_text()
+    page.locator('#text-input-textarea').fill('keep this ground as it is')
+    page.locator('#text-input-submit').click()
+    page.wait_for_function(
+        "document.getElementById('text-input-title').textContent === 'Name this region'")
+    page.locator('#text-input-submit').click()
+    page.wait_for_function("window.mapEditor.pendingEdits.region_briefs?.length === 1")
+    brief = page.evaluate('window.mapEditor.pendingEdits.region_briefs[0]')
+    assert brief['shape'] == 'polygon' and len(brief['points']) == 4
+    derived = page.evaluate(
+        "[...window.mapEditor.regionTerrain.values()].flat()")
+    assert len(derived) == 1 and derived[0]['mode'] == 'protect'
+    assert derived[0]['polygon'] == brief['points']
+    page.locator('.sculpt-region:not(.is-prospective) .sculpt-region-outline').first.wait_for()
+    artifact = Path('out/test-artifacts/sculpt-review')
+    artifact.mkdir(parents=True, exist_ok=True)
+    page.locator('#map-container').screenshot(
+        path=str(artifact / f'polygon-region-{atlas_page.viewport["name"]}.png'))

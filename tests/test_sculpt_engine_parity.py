@@ -313,3 +313,51 @@ def test_a_kept_coast_holds_in_both_engines():
     assert len(kept) > 1
     _assert_same(kept + [{"lat": 10.0, "lon": 0.0, "radius_km": 1800.0,
                           "mode": "delta", "delta_m": 1200.0, "strength": 0.9}])
+
+
+POLYGONS = {
+    "concave": [{"lat": 30, "lon": -40}, {"lat": 30, "lon": 20}, {"lat": 0, "lon": 20},
+                {"lat": 10, "lon": -5}, {"lat": -20, "lon": -10}, {"lat": -25, "lon": -45}],
+    "over the date line": [{"lat": 15, "lon": 160}, {"lat": 20, "lon": -165},
+                           {"lat": -10, "lon": -170}, {"lat": -15, "lon": 170}],
+    "near a pole": [{"lat": 70, "lon": -60}, {"lat": 85, "lon": 0}, {"lat": 72, "lon": 70}],
+    "on cell edges": [{"lat": 10, "lon": 10}, {"lat": 10, "lon": 20}, {"lat": 0, "lon": 20},
+                      {"lat": 0, "lon": 10}],
+}
+
+
+@pytest.mark.parametrize("name", POLYGONS)
+@pytest.mark.parametrize("size", [(180, 90), (1024, 512)])
+def test_a_drawn_area_keeps_the_same_cells_in_both_engines(name, size):
+    from world.terrain_protection import polygon_mask, protection_polygon
+    grid = Grid(*size, 6371.0)
+    points = POLYGONS[name]
+    expected = np.flatnonzero(polygon_mask(grid, protection_polygon({"polygon": points})))
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps(ENGINE.as_posix())});
+        const grid = engine.createGrid({grid.w}, {grid.h}, 6371);
+        process.stdout.write(JSON.stringify(engine.capCells(grid, {{polygon: {json.dumps(points)}}})));
+    """)
+    process = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=120)
+    assert process.returncode == 0, process.stderr
+    assert expected.size and sorted(json.loads(process.stdout)) == expected.tolist()
+
+
+@pytest.mark.parametrize("scope", ["sculpt", "terrain"])
+def test_a_drawn_kept_area_holds_in_both_engines(scope):
+    _assert_same([
+        {"mode": "protect", "protection_scope": scope, "polygon": POLYGONS["concave"],
+         "lat": 2.5, "lon": -12.5},
+        {"mode": "delta", "lat": 5, "lon": -10, "radius_km": 1500, "delta_m": 1800},
+    ])
+
+
+def test_a_polygon_described_as_kept_ground_is_one_exact_protection():
+    from world.region_briefs import terrain_operations
+    kept = terrain_operations([{"id": "p", "shape": "polygon", "lat": 0, "lon": 0,
+                                "points": POLYGONS["concave"], "enabled": True,
+                                "text": "keep this ground as it is"}])
+    assert len(kept) == 1 and kept[0]["polygon"] == POLYGONS["concave"]
+    assert kept[0]["mode"] == "protect" and kept[0]["protection_scope"] == "terrain"
+    _assert_same(kept + [{"lat": 5.0, "lon": -10.0, "radius_km": 1800.0,
+                          "mode": "delta", "delta_m": 1200.0, "strength": 0.9}])

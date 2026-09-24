@@ -940,7 +940,77 @@
 
   /* ---------------------------------------------------------------------
      Protected areas. */
+  /* A drawn kept area: its corners as [lat, lon], longitudes unwrapped from
+     the first, or null when it is not a shape (mirrors protection_polygon
+     in world/terrain_protection.py). */
+  function polygonCorners(points) {
+    if (!Array.isArray(points) || points.length < 3 || points.length > 200) return null;
+    const corners = [];
+    for (const point of points) {
+      const lat = Number(point && point.lat);
+      const lon = Number(point && point.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)
+        || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+      corners.push([lat, lon]);
+    }
+    const out = [corners[0]];
+    for (const [lat, lon] of corners.slice(1)) {
+      let step = lon - out[out.length - 1][1];
+      while (step > 180) step -= 360;
+      while (step < -180) step += 360;
+      out.push([lat, out[out.length - 1][1] + step]);
+    }
+    let closing = corners[0][1] - out[out.length - 1][1];
+    while (closing > 180) closing -= 360;
+    while (closing < -180) closing += 360;
+    if (Math.abs(out[out.length - 1][1] + closing - out[0][1]) > 1e-9) return null;
+    return out;
+  }
+
+  function lowerBound(values, target) {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (values[mid] < target) low = mid + 1; else high = mid;
+    }
+    return low;
+  }
+
+  /* Cells whose centres are inside the shape, by the even-odd rule, row by
+     row; the same arithmetic as polygon_mask, so both keep the same cells. */
+  function polygonCells(grid, points) {
+    const corners = polygonCorners(points);
+    const cells = [];
+    if (!corners) return cells;
+    const count = corners.length;
+    let low = Infinity;
+    let high = -Infinity;
+    for (const [lat] of corners) { low = Math.min(low, lat); high = Math.max(high, lat); }
+    for (let row = 0; row < grid.h; row += 1) {
+      const y = grid.latDeg[row];
+      if (y < low || y > high) continue;
+      const crossings = [];
+      for (let i = 0, j = count - 1; i < count; j = i, i += 1) {
+        const [yi, xi] = corners[i];
+        const [yj, xj] = corners[j];
+        if ((yi > y) !== (yj > y)) crossings.push((xj - xi) * (y - yi) / (yj - yi) + xi);
+      }
+      crossings.sort((a, b) => a - b);
+      const inside = new Set();
+      for (let k = 0; k + 1 < crossings.length; k += 2) {
+        for (const turn of [-360, 0, 360]) {
+          const last = lowerBound(grid.lonDeg, crossings[k + 1] - turn);
+          for (let c = lowerBound(grid.lonDeg, crossings[k] - turn); c < last; c += 1) inside.add(c);
+        }
+      }
+      for (const c of [...inside].sort((a, b) => a - b)) cells.push(row * grid.w + c);
+    }
+    return cells;
+  }
+
   function capCells(grid, op) {
+    if (op.polygon != null) return polygonCells(grid, op.polygon);
     const lat = Number(op.lat);
     const lon = Number(op.lon);
     const radius = Number(op.radius_km);
