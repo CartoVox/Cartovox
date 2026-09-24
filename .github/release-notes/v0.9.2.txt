@@ -4,6 +4,19 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Imported-map generation
 
+- **An import report before you commit.** The import workshop gains an
+  **Import report** in four lists. Preserved: the coastline with its landmass
+  count and land share, your elevations, rivers traced from the map.
+  Transformed: heights mapped from tones or colours, colours read as land
+  cover, where the sheet is placed on the globe, proportions, trimmed ocean,
+  removed specks, clean-up steps. Uncertain: a map kind read with less than
+  85% confidence, a sea level taken from the tones, coastline warnings, a
+  surface where almost no water drains, colours guessed with low confidence,
+  requests the importer does not know. Not carried: names, borders, lettering
+  and symbols, relief a flat mask cannot hold, and every layer re-simulated
+  rather than read. Each line gives the measured number, and **Download
+  report** saves it as Markdown to keep beside the source file. Nothing about
+  the import itself changes.
 - A drawn realm border can cover land that remains entirely wilderness. The
   post-generation border report now records that result without crashing while
   choosing a dominant realm. This report step no longer stops generation.
@@ -114,6 +127,24 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   shown. The shelf is marked busy while it is read.
 - Generated dates on smaller world cards now use the full card width and wrap
   when the local date and time is long, so the time remains visible.
+- **The maps you viewed in another projection are counted as cache.** A sheet
+  shown in Equal Earth, Robinson or Mercator is warped once and kept, which on
+  a well-used world came to 104 MB. Storage listed those copies as simulation
+  and saved maps, the cache cleaner never removed them, and every project
+  backup carried them. They are now display cache: shown as such, reclaimable,
+  left out of backups and redrawn when next viewed. The largest world in a
+  test library backs up at 470 MB instead of 590 MB. Maps you exported in a
+  projection are unchanged.
+- **Those copies no longer appear as maps.** After viewing a world in another
+  projection, the Maps list gained entries such as "Projection Sources: 01
+  Relief@4X". Only projections you exported are listed now.
+- **The Obsidian vault is zipped when you download it.** Each world kept a
+  zipped second copy of its vault (16 MB on a Full world), made at the last
+  build, so notes written since were missing from the download. The download
+  is now packed from the vault as it is, and the stored copy is removed the
+  next time the world's lore is rebuilt; until then storage counts it as
+  reclaimable. Exported atlases, hexcrawl sheets and print files in a world's
+  `exports` folder are now counted as exports rather than as simulation.
 
 ## The World map
 
@@ -148,6 +179,16 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   name, what it is and its CartoVox id. Google Earth, QGIS and Marble open
   it; the file says that its coordinates are the world's own degrees, so a
   distance such a tool measures assumes Earth's radius.
+- **An interactive map to hand to players.** The Export menu adds
+  **Interactive map with clickable places (HTML)**: one file holding the world
+  sheet and every settlement, realm, range, river, lake, sea, desert, place of
+  power and continent as a pin. It opens in any browser with no internet
+  connection. Drag to pan, scroll to zoom, click a pin for its name, kind,
+  summary and position, search by name, and tick which kinds show (towns start
+  hidden). It uses the sharpest copy of the relief sheet the world has saved,
+  up to 4,096 px wide. A Sketch world's page is 190–320 KB, depending on how
+  sharp a copy it has, and builds in under a tenth of a second. It lists everything the gazetteer lists, so it is not yet
+  a player-safe copy with secrets removed.
 - **Sculpting, rebuilt.** Brushes paint terrain live on the map as you move,
   through any projection, with a brush ring, hardness, pen pressure and
   filters for land only, sea only or keep coastline. Tools: raise, lower,
@@ -164,6 +205,21 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   and terrain live. Words like desert, steppe, jungle or tundra set its
   climate. "Manmade city" or "paved" marks built-over ground where no river
   rises and no lake forms.
+- **A strait, a lowland, or a coast left alone.** A described region now
+  understands three more requests. "A strait" cuts sea to shelf depth along
+  the drawn rectangle's long side, end to end. On a circle it follows "north
+  to south" or "east to west"; without a direction it says it cut a round
+  sound and how to get a channel. "A lowland" brings the ground down to a
+  plain that stays land and leaves the sea alone. "Keep this coastline as it
+  is" (or "protect this coast", "don't touch this") keeps the ground exactly
+  as saved through every rebuild, glaciation and river cutting included, as a
+  Preserve brush does. The Sculptor shows all three live. On a test world, a
+  rebuild cut a land neck through to the sea, brought 6,265 m mountains down
+  to 401 m, and kept a coast unchanged under a brush that lowered the
+  unprotected ground beside it by 1,152 m. "A fortress to protect the pass"
+  is still read as a stronghold and moves no ground. When two phrases in one
+  description ask for the same thing, the second is no longer reported as
+  unread.
 - **Edits show up at once.** After a re-simulation the open world reloads
   and every map is asked for fresh. Maps used to change piece by piece for
   minutes, and edits could flicker in and out while panning.
@@ -345,6 +401,14 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Saved work stays whole
 
+- **A world backup keeps the scenes inside its scenes.** A backup carried
+  only scenes explicitly linked to the world, so a tavern nested inside a
+  linked village was left out unless it had been linked separately. Every
+  scene beneath a linked scene that belongs to no world now travels with it
+  and comes back nested where it was, still unlinked. A scene linked to a
+  different world stays in that world's backup, and a backup whose inventory
+  was altered to slip an unlinked scene in is refused, with nothing
+  imported.
 - **Deep Time saves can no longer leave a truncated history.** Its history,
   selected era and foundation archives were written straight onto the files
   they replaced, so running out of memory part-way through left a short
@@ -494,6 +558,19 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Lore
 
+- **Names let go in a rebuild can be given back.** Adopting a rebuilt copy
+  can release one of your settlement names when its settlement had no
+  destination. The name was recorded and then shown nowhere. The Naming
+  studio now opens with **Released in a rebuild**: each name, the settlement
+  it came from and whether any settlement carries it again. One click gives
+  it back to that settlement or to one of the three nearest (with distances).
+  **Give to another settlement…** takes a name you type. Giving a name back
+  locks it like any name you write. Replacing a name you chose asks first,
+  and a typed name that two settlements share is refused with the reason.
+- **Sea and ocean dossiers open again.** A sea lane that crosses the date line
+  is saved in parts, and the gazetteer read its middle as a point. On a world
+  with such a lane every sea, bay and ocean dossier failed to open. On a test
+  world that was all sixteen.
 - **Canon edits can be undone.** The Lore editor gains Undo and Redo. Every
   rename, realm detail, event, hook, note and JSON edit is one step, named in
   the button's description ("Undo renaming the world to …"), and an undo is
@@ -584,6 +661,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Engineering
 
+- **The Debian package states its real size.** The package declared 1.34 GB
+  installed for an 854 MB install: 165 Qt libraries are symlinks, and the
+  size count followed each link to the file it points at and counted that
+  file a second time. The count now skips links. The README gives each
+  installer's download and installed size, measured from the 0.9.1 files.
 - **Each reference page says which version it describes.** The manual,
   settings, outputs and the other reference pages now end their top line
   with "Describes CartoVox 0.9.2", and a test fails when the app's version

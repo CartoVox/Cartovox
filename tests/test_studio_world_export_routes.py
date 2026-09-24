@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,8 +32,8 @@ def _dispatch(root: Path, suffix: str, query=None):
 def test_export_registry_is_unique_governed_and_matches_examples():
     patterns = [route.pattern for route in WORLD_EXPORT_ROUTES]
     # 14 before the bound PDF atlas added its file and its plan; 17 with KML,
-    # 18 with the hexcrawl sheet.
-    assert len(patterns) == len(set(patterns)) == 18
+    # 18 with the hexcrawl sheet, 19 with the offline interactive map.
+    assert len(patterns) == len(set(patterns)) == 19
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -67,9 +68,6 @@ def test_static_exports_keep_download_names_and_content_types(tmp_path):
         "handbooks/zip": (
             "realm_handbooks.zip", f"{WORLD_ID}_realm_handbooks.zip",
             "application/zip"),
-        "codex/zip": (
-            "codex_vault.zip", f"{WORLD_ID}_obsidian_vault.zip",
-            "application/zip"),
     }
     for suffix, (filename, download_name, content_type) in fixtures.items():
         (world / filename).write_bytes(b"fixture")
@@ -82,6 +80,27 @@ def test_static_exports_keep_download_names_and_content_types(tmp_path):
     (world / "world_features.geojson").unlink()
     missing = _dispatch(tmp_path, "export/geojson")
     assert missing.status == 404 and missing.body == {"error": "GeoJSON not found"}
+
+
+def test_obsidian_vault_is_packed_from_the_codex_folder_as_it_is_now(tmp_path):
+    world = _world(tmp_path)
+    missing = _dispatch(tmp_path, "codex/zip")
+    assert missing.status == 404
+    (world / "codex" / "_generated").mkdir(parents=True)
+    (world / "codex" / "_generated" / "Realm.md").write_text("# Realm", encoding="utf-8")
+    (world / "codex_vault.zip").write_bytes(b"a stale copy from an older build")
+    first = _dispatch(tmp_path, "codex/zip")
+    assert isinstance(first, FileResponse)
+    assert first.download_name == f"{WORLD_ID}_obsidian_vault.zip"
+    assert first.content_type == "application/zip"
+    assert first.path == str(world / ".export-cache" / "obsidian_vault.zip")
+    with zipfile.ZipFile(first.path) as archive:
+        assert archive.namelist() == ["codex/_generated/Realm.md"]
+    # A note written after the build is in the next download.
+    (world / "codex" / "My notes.md").write_text("mine", encoding="utf-8")
+    second = _dispatch(tmp_path, "codex/zip")
+    with zipfile.ZipFile(second.path) as archive:
+        assert archive.read("codex/My notes.md") == b"mine"
 
 
 def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path):
@@ -203,3 +222,16 @@ def test_generated_scientific_and_writing_exports_keep_contracts(tmp_path):
             side_effect=FileNotFoundError("fields missing")):
         missing = _dispatch(tmp_path, "export/scientific_zip")
     assert missing.status == 404 and missing.body == {"error": "fields missing"}
+
+
+def test_the_interactive_map_is_a_download_named_for_the_world(tmp_path):
+    world = _world(tmp_path)
+    with patch("world.interactive_map.build", return_value={"html": "<!doctype html>"}) as build:
+        response = _dispatch(tmp_path, "export/interactive", {"source": ["biomes"]})
+    build.assert_called_once_with(str(world), "biomes")
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f"{WORLD_ID}_interactive_map.html"
+    assert response.path == str(world / "exports" / "interactive-map-biomes.html")
+    with patch("world.interactive_map.build", side_effect=FileNotFoundError("no sheet")):
+        missing = _dispatch(tmp_path, "export/interactive")
+    assert missing.status == 404

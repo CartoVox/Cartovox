@@ -217,7 +217,7 @@ def export_folder(folder):
 
 
 @documents.synchronized
-def import_backup(encoded, *, destination_root=None, world_rebind=None):
+def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=False):
     destination_root = Path(destination_root) if destination_root is not None else root()
     if destination_root.is_symlink() or len(list(destination_root.glob('scene_*'))) >= 100:
         raise ValueError('The scene library is unavailable or already holds 100 projects')
@@ -270,7 +270,9 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None):
                 item['link'].update(world_id=manifest['id'], world_name=str(manifest.get('name') or '')[:120])
             else:
                 item['source_link'] = item.pop('link')
-        elif world_rebind:
+        elif world_rebind and not nested:
+            # ``nested``: a world backup vouches that this unlinked scene sits
+            # under one of its linked scenes, and travels with it unlinked.
             raise ValueError('The embedded scene has no world link')
         if item.get('parent'):
             item['source_parent'] = item.pop('parent')

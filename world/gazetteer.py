@@ -2277,6 +2277,11 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         near = []
         for lane in lanes:
             coords = (lane.get("geometry") or {}).get("coordinates") or []
+            # A lane that crosses the seam is saved as a MultiLineString: a
+            # list of lines, not of points.
+            if coords and isinstance(coords[0], (list, tuple)) and coords[0] \
+                    and isinstance(coords[0][0], (list, tuple)):
+                coords = [point for part in coords for point in part]
             if not coords:
                 continue
             mid = coords[len(coords) // 2]
@@ -2515,9 +2520,14 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
-def build_gazetteer_entry(world_dir: str, entry_id: str) -> Dict[str, Any]:
-    """The dossier for one gazetteer id, or KeyError when nothing answers to it."""
-    world = _World(world_dir)
+def build_gazetteer_entry(world_dir: str, entry_id: str, *,
+                          world: Optional["_World"] = None) -> Dict[str, Any]:
+    """The dossier for one gazetteer id, or KeyError when nothing answers to it.
+
+    Pass ``world`` (a ``_World`` for the same folder) to build many dossiers
+    from one reading of the saved files instead of one reading each.
+    """
+    world = world if world is not None else _World(world_dir)
     kind, fid = _resolve_entry(world, entry_id)
     if kind == "world":
         return _world_dossier(world)

@@ -57,6 +57,12 @@ the next 0.9.2 installers; they are not downloads yet.
 | Debian / Ubuntu x64 | `CartoVox-0.9.2-Linux-x64.deb` (upcoming) |
 | Other glibc 2.28 x86-64 | `CartoVox-0.9.2-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
 
+For scale, the 0.9.1 installers measured: the macOS disk image 101 MB (the
+app takes 198 MB once copied to Applications), the Windows setup 68 MB, the
+Debian package 256 MB (854 MB installed) and the portable Linux archive
+331 MB (861 MB unpacked). The Linux builds are larger because they carry
+their own Qt web engine.
+
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
 publishes checksums so you can verify the file you downloaded, and you should
@@ -86,8 +92,9 @@ workflow.
   modern glibc Linux desktop.
 - **Memory** — 8 GB minimum. A full build with publication plates peaks around
   9 GiB on macOS; keep 16 GB for comfortable work.
-- **Disk** — budget 500 MiB per finished world, more with a full plate set. The
-  preflight tells you the exact estimate for your settings before it starts.
+- **Disk** — about 200 MB for the app on macOS and 860 MB on Linux, then
+  500 MiB per finished world, more with a full plate set. The preflight tells
+  you the exact estimate for your settings before it starts.
 - **Everything else** — no account, no internet connection, no external service.
   Every script, style, and font is bundled with the application.
 

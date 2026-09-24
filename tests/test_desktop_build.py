@@ -1100,3 +1100,28 @@ def test_the_spec_declares_the_floor_from_the_version_source():
     from desktop.version import MACOS_MINIMUM_VERSION
     major = MACOS_MINIMUM_VERSION.split(".")[0]
     assert f"macOS {major} or later" in readme
+
+
+def test_linux_package_counts_a_symlinked_library_once(tmp_path, monkeypatch):
+    # PyInstaller links Qt libraries in _internal to their copies under
+    # PySide6/Qt/lib. Following the links declared 1.34 GB for 0.9.1's
+    # 854 MB install.
+    source = tmp_path / APP_DISPLAY_NAME
+    (source / "_internal" / "lib").mkdir(parents=True)
+    executable = source / APP_DISPLAY_NAME
+    executable.write_text("#!/bin/sh\n", encoding="utf-8")
+    executable.chmod(0o755)
+    library = source / "_internal" / "lib" / "libQt6Core.so.6"
+    library.write_bytes(b"q" * 4 * 1024 * 1024)
+    (source / "_internal" / "libQt6Core.so.6").symlink_to("lib/libQt6Core.so.6")
+    monkeypatch.setattr(desktop_build, "BUILD_ROOT", tmp_path / "build")
+
+    staging = stage_linux_package(source, tmp_path / "package", "amd64")
+
+    control = (staging / "DEBIAN" / "control").read_text(encoding="utf-8")
+    declared = int(next(line.split(":", 1)[1] for line in control.splitlines()
+                        if line.startswith("Installed-Size:")))
+    library_kib = 4 * 1024
+    # The library once, plus the launcher, icon and licence: well short of
+    # the second 4 MiB a followed link would add.
+    assert library_kib <= declared < library_kib + 1024

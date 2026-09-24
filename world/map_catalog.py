@@ -1992,7 +1992,11 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
 
     projection_dir = os.path.join(world_dir, "projections")
     if os.path.isdir(projection_dir):
-        for root, _dirs, files in os.walk(projection_dir):
+        for root, dirs, files in os.walk(projection_dir):
+            # ``presentation*`` folders are the viewer's warped copies of
+            # saved sheets (see ``presentation.projected_cache_path``), not
+            # maps an author made. They are served in place of their source.
+            dirs[:] = [name for name in dirs if not name.startswith("presentation")]
             for filename in sorted(files):
                 if not filename.lower().endswith(".png"):
                     continue

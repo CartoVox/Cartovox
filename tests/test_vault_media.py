@@ -10,7 +10,7 @@ from urllib.parse import unquote
 from PIL import Image
 
 from tests.professionalization_world import build_professionalization_world
-from world.codex import build_codex_vault, _write_author_notes
+from world.codex import build_codex_vault, pack_codex_vault, _write_author_notes
 
 
 def test_vault_bundles_referenced_images_with_valid_manifest_and_keeps_author_files(tmp_path):
@@ -24,7 +24,8 @@ def test_vault_bundles_referenced_images_with_valid_manifest_and_keeps_author_fi
     author = world / 'codex' / 'My manuscript.md'
     author.parent.mkdir(exist_ok=True)
     author.write_text('My words remain my words.')
-    archive = build_codex_vault(str(world), lore, stats)
+    build_codex_vault(str(world), lore, stats)
+    archive = pack_codex_vault(str(world))
     assert author.read_text() == 'My words remain my words.'
     with zipfile.ZipFile(archive) as vault:
         files = set(vault.namelist())
@@ -45,7 +46,8 @@ def test_vault_bundles_referenced_images_with_valid_manifest_and_keeps_author_fi
         assert images >= 1
     # Removed/deferred media must not leave a dead image link on a later export.
     plan_path.unlink()
-    archive = build_codex_vault(str(world), lore, stats)
+    build_codex_vault(str(world), lore, stats)
+    archive = pack_codex_vault(str(world))
     with zipfile.ZipFile(archive) as vault:
         manifest = json.loads(vault.read('codex/_generated/media-manifest.json'))
         assert 'city_plans/C1-city (north).png' in manifest['not_included']

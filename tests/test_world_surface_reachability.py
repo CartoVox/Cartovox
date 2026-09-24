@@ -581,6 +581,7 @@ HOME = {
     "btn-dl-geojson": "MODE:export",
     "btn-dl-kml": "MODE:export",
     "btn-dl-hexcrawl": "MODE:export",
+    "btn-dl-interactive": "MODE:export",
     "btn-dl-stl": "MODE:export",
     "btn-dl-obj": "MODE:export",
     "btn-dl-print-stl": "MODE:export",

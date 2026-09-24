@@ -96,12 +96,17 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             if op.get("mode") == "protect" and op.get("protection_scope", "sculpt") == scope:
                 mask |= sculpt_protection_mask(grid, op)
         return mask
-    kept = coverage(desired, "terrain")
-    released = coverage(previous, "terrain") & ~kept
+    # Regions that say "keep this coastline" preserve ground as a Preserve
+    # brush does, and the rebuild counts them in the same protection.
+    def region_kept(briefs):
+        return [op for op in terrain_operations(briefs) if op.get("mode") == "protect"]
+    kept = coverage(desired + region_kept(desired_regions), "terrain")
+    released = coverage(previous + region_kept(previous_regions), "terrain") & ~kept
     sculpt = coverage(desired, "sculpt")
     # Validate the saved preservation snapshot without writing it. In particular,
     # historical snapshots need not use the current archive's protected heights.
-    preservation = TerrainProtection.from_world(grid, world_dir, desired)
+    preservation = TerrainProtection.from_world(
+        grid, world_dir, desired + region_kept(desired_regions))
     snapshot_differs = preservation is not None and not np.array_equal(
         preservation.values, elevation[preservation.mask])
     replay = replay or snapshot_differs

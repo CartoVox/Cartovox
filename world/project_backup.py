@@ -84,9 +84,13 @@ def export_project_backup(world_dir: str, *,
                        "import; it is omitted unless requested."),
     }
     # Scenes remain independent projects on disk, but a world backup includes
-    # every active scene explicitly linked to this exact world identity.
+    # every active scene explicitly linked to this exact world identity, and
+    # every scene nested beneath one of those that is linked to no world at
+    # all: a tavern inside a linked village travels with the village. A child
+    # linked to another world belongs to that world's backup instead.
     from . import scene_projects as scenes
     linked = []
+    descendants = []
     world_path = Path(world_dir).resolve()
     scene_root = world_path.parent.parent / 'scenes'
     if world_path.parent.name == 'worlds' and scene_root.is_dir():
@@ -94,12 +98,31 @@ def export_project_backup(world_dir: str, *,
             raise ValueError('Scene library must not be a symbolic link')
         from .world_scene_import import recover
         recover(scene_root)
+        rows = {}
         for folder in sorted(scene_root.glob('scene_*')):
-            item = scenes.metadata(folder)
+            rows[folder.name] = (folder, scenes.metadata(folder))
+        included = set()
+        for name, (_folder, item) in rows.items():
             link = item.get('link') or {}
             if link.get('world_id') == metadata['source_world_id'] and link.get('world_created_at') == manifest.get('created_at'):
-                linked.append((folder, folder.name + '.atlas-scene'))
+                included.add(name)
+        from .scene_hierarchy import parent_of
+        items = {name: item for name, (_folder, item) in rows.items()}
+        grew = True
+        while grew:
+            grew = False
+            for name, item in items.items():
+                if name in included or item.get('link'):
+                    continue
+                # parent_of checks the reference's creation time as well as
+                # its id; metadata carries no id of its own (the folder is it).
+                if parent_of(item, items) is not None and item['parent']['id'] in included:
+                    included.add(name)
+                    descendants.append(name + '.atlas-scene')
+                    grew = True
+        linked = [(rows[name][0], name + '.atlas-scene') for name in sorted(included)]
     metadata['linked_scenes'] = [name for _, name in linked]
+    metadata['descendant_scenes'] = sorted(descendants)
     try:
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED,
                              compresslevel=6, allowZip64=True) as archive:
@@ -212,6 +235,12 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
             actual = {relative for _, relative in members if relative.startswith('linked_scenes/')}
             if actual != {'linked_scenes/' + name for name in linked}:
                 raise ValueError('Linked scene backup inventory is incomplete')
+            descendants = metadata.get('descendant_scenes', [])
+            if (not isinstance(descendants, list)
+                    or any(not isinstance(name, str) or name not in linked for name in descendants)
+                    or len(set(descendants)) != len(descendants)):
+                raise ValueError('Invalid nested scene inventory')
+            nested = {name.removesuffix('.atlas-scene') for name in descendants}
             from . import scene_projects as scenes
             expanded = total
             for name in linked:
@@ -234,8 +263,14 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
                     scene_hierarchy.reference(original)
                     original['parent']=scene_hierarchy.clean(original.get('parent'))
                     originals[identifier]=original;payloads[identifier]=packed
+                for identifier in nested:
+                    # Only an unlinked scene under a scene in this same backup
+                    # may come in without a link of its own.
+                    if (originals[identifier].get('link')
+                            or scene_hierarchy.parent_of(originals[identifier], originals) is None):
+                        raise ValueError('A nested scene must sit under a scene in the same backup')
                 ready, imported_scene_ids=world_scene_import.prepare(scene_root,Path(temporary),manifest,
-                    metadata.get('source_world_id'),payloads,originals)
+                    metadata.get('source_world_id'),payloads,originals,nested=nested)
                 shutil.rmtree(Path(temporary)/'linked_scenes')
                 world_scene_import.publish(ready,scene_root,imported_scene_ids)
             os.replace(temporary, destination)

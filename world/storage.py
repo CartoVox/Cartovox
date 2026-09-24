@@ -8,9 +8,10 @@ them so the app can show where disk goes and reclaim only what is safe:
 * ``authored`` — Lore edits, Campaign, Chronicle, regional projects, Codex
   notes, tester reports, and anything else an author typed.  Never cache.
 * ``atlas_plates`` — illustrated plates; expensive to redraw but rebuildable.
-* ``derived_cache`` — scaled display sheets, derived style images, generated
-  Codex pages, job checkpoints, and render previews.  Rebuilt automatically
-  when a view asks for them; the only category the cleaner may remove.
+* ``derived_cache`` — scaled display sheets, sheets warped into another
+  projection, derived style images, generated Codex pages, job checkpoints,
+  render previews and bundles packed on request.  Rebuilt automatically when
+  a view asks for them; the only category the cleaner may remove.
 * ``exports`` — bundles and Render Studio sheets the author asked for.  They
   may be the only copy of that export, so they are shown, never auto-removed.
 * ``revisions`` — revision snapshots, world diffs, and migration backups.
@@ -69,14 +70,22 @@ AUTHORED_FILES = frozenset({
 AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
-    "codex_vault.zip", "realm_handbooks.zip", "vectors_bundle.zip",
-    "scientific_data.zip",
+    "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",
 })
-EXPORT_DIRS = frozenset({"renders", "handbooks", "vectors"})
+EXPORT_DIRS = frozenset({"renders", "handbooks", "vectors", "exports"})
 REVISION_DIRS = frozenset({"revisions", "snapshots", ".migration-backup"})
 BACKUP_FILES = frozenset({"project_backup.cartovox"})
-CACHE_DIRS = frozenset({".atlas-jobs", "previews"})
+# ``.export-cache`` holds bundles packed on request from files the world
+# already keeps (the Obsidian vault is zipped from ``codex/`` when asked for).
+CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
+# Worlds built before the vault was packed on request kept a second copy of
+# ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.
+CACHE_FILES = frozenset({"codex_vault.zip"})
+# A saved sheet shown in another projection is warped once and kept under
+# ``projections/<projection>/presentation-v<N>/``; older builds used a bare
+# ``presentation`` folder. Both are rebuilt from the saved sheet on request.
+PROJECTION_CACHE_RE = re.compile(r"^projections/[a-z0-9_-]+/presentation(-v[0-9]+)?/")
 STYLE_CACHE_RE = re.compile(r"^styles/(style_[a-z0-9_]+\.png|\.style_[a-z0-9_]+\.version)$")
 RENDER_PREVIEW = "renders/_preview.png"
 TEMP_PREFIXES = (".tmp", ".upload-")
@@ -99,7 +108,9 @@ def classify_path(relative: str) -> str:
 
     relative = relative.replace(os.sep, "/")
     top = relative.split("/", 1)[0]
-    if relative == RENDER_PREVIEW or top in CACHE_DIRS:
+    if relative == RENDER_PREVIEW or top in CACHE_DIRS or relative in CACHE_FILES:
+        return "derived_cache"
+    if PROJECTION_CACHE_RE.match(relative):
         return "derived_cache"
     if any(relative.startswith(prefix) for prefix in CACHE_PREFIXES):
         return "derived_cache"

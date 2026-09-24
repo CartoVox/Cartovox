@@ -194,3 +194,40 @@ def test_invalid_recovery_records_cannot_touch_other_paths(linked_world,field,va
     record[field]=value;atomic_write_json(str(staged/'transaction.json'),record)
     with pytest.raises(ValueError,match='record'):scenes.listing()
     assert scenes.resolve(parent['id']).is_dir() and linked_world.is_dir()
+
+
+def test_an_unlinked_scene_nested_in_a_linked_one_travels_with_the_world(linked_world):
+    village=scenes.create('Village');connect(village,linked_world)
+    tavern=scenes.create('Tavern',parent_id=village['id'])
+    cellar=scenes.create('Cellar',parent_id=tavern['id'])
+    loose=scenes.create('Loose sketch')
+    exported=backup.export_project_backup(str(linked_world))
+    with zipfile.ZipFile(exported) as archive:
+        meta=json.loads(archive.read('atlas-project.json'))
+    assert sorted(meta['linked_scenes'])==sorted(row['id']+'.atlas-scene' for row in [village,tavern,cellar])
+    assert meta['descendant_scenes']==sorted(row['id']+'.atlas-scene' for row in [tavern,cellar])
+    result=backup.import_project_backup(exported,str(linked_world.parent))
+    a,b,c=[imported(result,name) for name in ['Village','Tavern','Cellar']]
+    assert b['parent']==hierarchy.reference(a) and c['parent']==hierarchy.reference(b)
+    # Nested scenes come back as they left: under their parent, linked to nothing.
+    assert a.get('link') and not b.get('link') and not c.get('link')
+    assert loose['id']+'.atlas-scene' not in meta['linked_scenes']
+
+
+@pytest.mark.parametrize('tamper,message',[
+    (lambda meta,top,child: meta.update(descendant_scenes=[]),'has no world link'),
+    (lambda meta,top,child: meta.update(descendant_scenes=[top,child]),'must sit under a scene'),
+    (lambda meta,top,child: meta.update(descendant_scenes=['scene_'+'0'*32+'.atlas-scene']),'Invalid nested scene inventory'),
+])
+def test_a_backup_cannot_smuggle_an_unlinked_scene(linked_world,tmp_path,tamper,message):
+    village=scenes.create('Village');connect(village,linked_world)
+    tavern=scenes.create('Tavern',parent_id=village['id'])
+    top,child=village['id']+'.atlas-scene',tavern['id']+'.atlas-scene'
+    def change(files):
+        meta=json.loads(files['atlas-project.json']);tamper(meta,top,child)
+        files['atlas-project.json']=json.dumps(meta).encode()
+    source=change_archive(backup.export_project_backup(str(linked_world)),tmp_path/'forged.cartovox',change)
+    before=len(scenes.listing()['scenes'])
+    with pytest.raises(ValueError,match=message):
+        backup.import_project_backup(source,str(linked_world.parent))
+    assert len(scenes.listing()['scenes'])==before

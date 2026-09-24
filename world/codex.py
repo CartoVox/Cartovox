@@ -2,7 +2,9 @@
 Obsidian-Ready World Codex & Vault Generator.
 
 Takes structured lore from the Lore Forge and builds an interconnected
-markdown wiki folder and downloadable zip bundle.
+markdown wiki folder. The downloadable zip is packed from that folder when it
+is asked for (``pack_codex_vault``), so it always carries the author's latest
+notes and a world does not keep a second copy of its vault on disk.
 """
 
 import json
@@ -29,7 +31,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     every rebuild.  Older versions deleted the complete vault here, which made
     the advertised writing workflow unsafe.
 
-    Returns the path to the generated zip bundle.
+    Returns the path to the vault folder (``codex/``).
     """
     lore = ensure_lore_field_status(lore)
     presentation = resolve_political_presentation(out_dir, lore, stats)
@@ -143,16 +145,66 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(lore, f, indent=2)
 
-    # 11. Create Zip bundle
-    zip_path = os.path.join(out_dir, "codex_vault.zip")
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
-        for root, _, files in os.walk(codex_dir):
-            for file in files:
-                file_full = os.path.join(root, file)
-                rel_path = os.path.relpath(file_full, out_dir)
-                zipf.write(file_full, rel_path)
+    # 11. Worlds built before the vault was packed on request kept a zipped
+    #     second copy beside the folder. It is stale from here on.
+    legacy_zip = os.path.join(out_dir, LEGACY_VAULT_ZIP)
+    if os.path.isfile(legacy_zip):
+        os.remove(legacy_zip)
 
-    return zip_path
+    return codex_dir
+
+
+LEGACY_VAULT_ZIP = "codex_vault.zip"
+VAULT_CACHE = os.path.join(".export-cache", "obsidian_vault.zip")
+
+
+def _rebuild_generated_pages(world_dir: str) -> None:
+    """Redraw ``codex/_generated`` from the saved lore when it is missing.
+
+    The generated namespace is display cache (the storage cleaner may remove
+    it); the applied lore and the world summary it was drawn from are kept.
+    """
+    def _read(name: str) -> Dict[str, Any]:
+        try:
+            with open(os.path.join(world_dir, name), encoding="utf-8") as handle:
+                value = json.load(handle)
+        except (OSError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    lore = _read("world_lore.json")
+    if not lore:
+        raise FileNotFoundError("This world has no saved lore to build a vault from.")
+    build_codex_vault(world_dir, lore, _read("world_summary.json"))
+
+
+def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
+    """Zip ``codex/`` as it is now and return the archive's path.
+
+    Paths inside the archive start with ``codex/``, as the stored bundle's
+    did. Files are added in sorted order so two packs of the same folder list
+    their pages the same way.
+    """
+    codex_dir = os.path.join(world_dir, "codex")
+    if not os.path.isdir(os.path.join(codex_dir, "_generated")):
+        _rebuild_generated_pages(world_dir)
+    target = target or os.path.join(world_dir, VAULT_CACHE)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    temporary = f"{target}.{os.getpid()}.tmp"
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as zipf:
+            for root, dirs, files in os.walk(codex_dir):
+                dirs.sort()
+                for name in sorted(files):
+                    full = os.path.join(root, name)
+                    if os.path.islink(full):
+                        continue
+                    zipf.write(full, os.path.relpath(full, world_dir))
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+    return target
 
 
 def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:

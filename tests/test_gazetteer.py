@@ -584,3 +584,16 @@ def test_gazetteer_routes_are_governed_read_only_contracts():
                      "GET /api/worlds/{world_id}/gazetteer/entry"):
         assert rows[identity]["owner"]["service"] == "world.gazetteer"
         assert rows[identity]["side_effect"] in ("none", "read-only", "local-read")
+
+
+def test_a_sea_crossed_by_a_lane_saved_in_parts_still_opens(world: Path):
+    # A lane that crosses the seam is saved as a MultiLineString. Its middle
+    # used to be read as a point, and every sea dossier on such a world failed.
+    path = world / "world_features.geojson"
+    features = json.loads(path.read_text(encoding="utf-8"))
+    lane = next(f for f in features["features"] if f["properties"]["type"] == "Sea Lane")
+    points = lane["geometry"]["coordinates"]
+    lane["geometry"] = {"type": "MultiLineString", "coordinates": [points[:2], points[1:]]}
+    path.write_text(json.dumps(features), encoding="utf-8")
+    sea = build_gazetteer_entry(str(world), "waters:W1")
+    assert _facts(sea, "sea")["Sea lanes"]["value"] == "The Grey Passage"

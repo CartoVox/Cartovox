@@ -9,7 +9,7 @@ import zipfile
 
 import numpy as np
 
-from world.codex import build_codex_vault
+from world.codex import build_codex_vault, pack_codex_vault
 from world.handbook import (measure_natural_region_links,
                             measure_realm_geography)
 from world.sphere import Grid
@@ -143,8 +143,9 @@ def test_codex_writes_a_bidirectional_lands_graph_and_preserves_author_notes(
         },
     }
 
-    zip_path = Path(build_codex_vault(str(tmp_path), _lore(), stats))
     build_codex_vault(str(tmp_path), _lore(), stats)
+    build_codex_vault(str(tmp_path), _lore(), stats)
+    zip_path = Path(pack_codex_vault(str(tmp_path)))
 
     lands = tmp_path / "codex" / "_generated" / "lands"
     pages = sorted(lands.glob("*.md"))

@@ -76,8 +76,15 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         from .region_briefs import region_mask, terrain_operations
         derived = terrain_operations([operation])
         if derived:
+            # Kept ground along a long coast is a row of protections; the
+            # footprint is all of them.
             mask, evidence, exact = _mask_for_operation(
                 world_dir, grid, derived[0])
+            for extra in derived[1:]:
+                more, _evidence, more_exact = _mask_for_operation(
+                    world_dir, grid, extra)
+                mask = mask | more
+                exact = exact and more_exact
             return mask, f"described region; {evidence}", exact
         return region_mask(grid, operation), "authored region shape", True
     footprint = operation.get("footprint")

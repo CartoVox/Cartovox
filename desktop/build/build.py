@@ -710,8 +710,12 @@ def stage_linux_package(source: Path, staging: Path, architecture: str) -> Path:
         generated_icon = generate_icons(BUILD_ROOT / "icons", platform="linux")
     shutil.copy2(generated_icon, icon)
 
+    # Symlinks are copied as links (PyInstaller points 165 Qt libraries in
+    # _internal at the copies under PySide6/Qt/lib); following them counted
+    # those files twice and declared 1.34 GB for an 854 MB install in 0.9.1.
     installed_bytes = sum(
-        path.stat().st_size for path in staging.rglob("*") if path.is_file()
+        path.stat().st_size for path in staging.rglob("*")
+        if path.is_file() and not path.is_symlink()
     )
     control = (LINUX_INSTALLER / "control.in").read_text(encoding="utf-8")
     control = (

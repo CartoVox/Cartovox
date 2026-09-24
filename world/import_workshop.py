@@ -1508,7 +1508,180 @@ def inspect(data: bytes, filename: str = "",
         resolved, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
                          if isinstance(c, str)])
+    result["report"] = import_report(result)
     return result
+
+
+#: What an import reading is called in its report.
+KIND_LABELS = {
+    "colour-map": "a finished colour map", "land-water": "a land and water mask",
+    "heightfield": "a greyscale heightmap", "elevation-metres": "elevations in metres",
+    "transparent-mask": "a transparent land silhouette",
+    "hypsometric-map": "a hypsometric (physical relief) map",
+    "contour-map": "a scanned contour map",
+}
+#: Below this the reader says how sure it was, and the report lists it.
+SURE_ENOUGH = 0.85
+
+
+def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
+    """Everything this import will do, sorted into four lists.
+
+    *Preserved* is carried into the world as read. *Transformed* is carried
+    but changed on the way (placed, resized, cleaned, mapped onto a height
+    range). *Uncertain* is where CartoVox guessed and the author should look.
+    *Not carried* is what the file holds, or what the author asked for, that
+    the world will not get from it. Built only from the readings already
+    made, so the report and the preview can never disagree.
+    """
+    def row(what: str, detail: str) -> Dict[str, str]:
+        return {"what": what, "detail": detail}
+
+    preserved: List[Dict[str, str]] = []
+    transformed: List[Dict[str, str]] = []
+    uncertain: List[Dict[str, str]] = []
+    dropped: List[Dict[str, str]] = []
+    kind = str(result.get("using_kind") or "")
+    after = result.get("after") or {}
+    landmasses = int(after.get("landmasses") or 0)
+    preserved.append(row("Coastline", (
+        f"{landmasses} landmass{'' if landmasses == 1 else 'es'}, land "
+        f"{float(after.get('land_share') or 0):.1%} of the sheet, protected "
+        "through every later stage.")))
+    if kind == "elevation-metres":
+        preserved.append(row("Elevations", "Your heights in metres, as supplied."))
+    elif kind in ("heightfield", "hypsometric-map"):
+        transformed.append(row("Heights", (
+            "Read from the sheet's " + ("tones" if kind == "heightfield" else "colours")
+            + " and mapped onto CartoVox's height range; the interview's peak "
+            "height and sea depth set the scale.")))
+    else:
+        dropped.append(row("Relief", (
+            "The file has no surface to read, so mountains, valleys and sea "
+            "depths are generated inside your coastline.")))
+    rivers = result.get("map_rivers") or {}
+    if rivers.get("enabled") and int(rivers.get("count") or 0):
+        count = int(rivers["count"])
+        preserved.append(row("Rivers drawn on the map", (
+            f"{count} river{'' if count == 1 else 's'} traced from the sheet "
+            + ("become channels the simulated rivers follow."
+               if rivers.get("mode") != "generated" else
+               "are kept as a record; the simulation decides where water runs."))))
+    # The coastline and the heights have their own rows above, measured.
+    for intent in (result.get("intents") or {}).get("honoured") or []:
+        if intent.get("intent") not in ("coastline", "elevation"):
+            preserved.append(row(str(intent.get("label")), str(intent.get("note"))))
+
+    reading = result.get("reading") or {}
+    if reading.get("readable") and reading.get("summary"):
+        transformed.append(row("Colours read as land cover", (
+            f"{reading['summary']} These steer the simulated climate and cover "
+            "toward what you drew; the biomes themselves are re-simulated.")))
+    placement = result.get("placement") or {}
+    extent = result.get("world_extent") or {}
+    if placement.get("enabled"):
+        south, north = (placement.get("placed_latitudes") or [0.0, 0.0])[:2]
+        fill = ("generated continents and oceans"
+                if placement.get("fill") == "generated" else "open ocean")
+        transformed.append(row("Placement", (
+            f"The sheet is placed as a region between {abs(float(south)):.0f}°"
+            f"{'S' if float(south) < 0 else 'N'} and {abs(float(north)):.0f}°"
+            f"{'S' if float(north) < 0 else 'N'}, "
+            f"{float(placement.get('imported_canvas_share') or 0):.0%} of the "
+            f"world map; the rest of the planet is {fill}.")))
+        trim = placement.get("ocean_trim") or {}
+        if trim.get("applied"):
+            transformed.append(row("Ocean trimmed", (
+                f"{float(trim.get('water_removed') or 0):.0%} of the sheet's own "
+                "water was cut away before placing it.")))
+    else:
+        transformed.append(row("Placement", (
+            "The sheet becomes the whole planet: its left and right edges meet "
+            "and its top and bottom are the poles.")))
+    aspect = extent.get("aspect") or {}
+    if aspect.get("distorted") and aspect.get("note"):
+        transformed.append(row("Proportions", str(aspect["note"])))
+    specks = int(after.get("specks_removed") or 0)
+    if specks:
+        transformed.append(row("Small marks removed", (
+            f"{specks} speck{'' if specks == 1 else 's'} too small to be islands "
+            "were dropped.")))
+    applied = [str(step.get("op")) for step in result.get("applied") or []
+               if isinstance(step, Mapping) and step.get("op")]
+    if applied:
+        transformed.append(row("Clean-up", "Applied: " + ", ".join(applied) + "."))
+    frame = (result.get("source") or {}).get("frame") or {}
+    if frame.get("applied"):
+        transformed.append(row("Frame", "The border around the map area was cropped away."))
+
+    detected = result.get("detected") or {}
+    confidence = float(detected.get("confidence") or 0.0)
+    if detected.get("kind") == kind and confidence < SURE_ENOUGH:
+        uncertain.append(row("What kind of map this is", (
+            f"Read as {KIND_LABELS.get(kind, kind)}, {confidence:.0%} sure. "
+            f"{detected.get('reason') or ''}").strip()))
+    sea = result.get("sea_level_source") or {}
+    if kind in TONE_KINDS and sea.get("method") not in ("author", None):
+        uncertain.append(row("Sea level", (
+            f"Cut at {float(result.get('sea_level') or 0):.0%} of the tone range: "
+            f"{sea.get('detail') or 'read from the sheet'}.")))
+    for warning in (result.get("interpretation") or {}).get("warnings") or []:
+        if not (aspect.get("note") and warning == aspect.get("note")):
+            uncertain.append(row("Coastline", str(warning)))
+    drainage = result.get("drainage") or {}
+    if drainage.get("available") and float(drainage.get("channel_share_of_land") or 0) < 0.01:
+        uncertain.append(row("Drainage", (
+            "Almost no water gathers into channels on this surface. An inverted "
+            "heightmap drains just as well as a correct one, so check that land "
+            "and sea are the right way round.")))
+    guessed = [cluster for cluster in reading.get("clusters") or []
+               if float(cluster.get("land_share") or 0) > 0.5
+               and not cluster.get("from_legend")
+               and float(cluster.get("confidence") or 0) < 0.5
+               and float(cluster.get("share") or 0) >= 0.01]
+    if guessed:
+        uncertain.append(row("Colours guessed", "; ".join(
+            f"{cluster.get('hex')} as {cluster.get('class')} ({float(cluster.get('share') or 0):.0%} "
+            "of the sheet)" for cluster in guessed[:6]) + ". Correct them in the reading table."))
+    intents = result.get("intents") or {}
+    for key in intents.get("unknown") or []:
+        uncertain.append(row(str(key), "Not something an import knows how to carry."))
+
+    for intent in intents.get("unavailable") or []:
+        dropped.append(row(str(intent.get("label")), str(intent.get("note"))))
+    if kind in COLOUR_KINDS:
+        dropped.append(row("Lettering, borders, roads and symbols", (
+            "Drawn marks are not read as names, realms or routes; CartoVox "
+            "grows its own and you can rename them.")))
+    stages = [str(stage.get("stage")) for stage in (result.get("plan") or {}).get("rebuilt") or []
+              if isinstance(stage, Mapping)]
+    if stages:
+        dropped.append(row("Re-simulated, not read", (
+            "Solved on your terrain rather than taken from the file: "
+            + ", ".join(stages) + ".")))
+
+    report = {"schema_version": 1, "preserved": preserved, "transformed": transformed,
+              "uncertain": uncertain, "not_carried": dropped}
+    report["markdown"] = import_report_markdown(report, result)
+    return report
+
+
+def import_report_markdown(report: Mapping[str, Any], result: Mapping[str, Any]) -> str:
+    """The report as a page an author can keep beside the source file."""
+    source = result.get("source") or {}
+    shape = source.get("shape") or ["?", "?"]
+    lines = ["# CartoVox import report", "",
+             f"Source: {source.get('filename') or 'unnamed file'} "
+             f"({shape[1]} × {shape[0]} px), read as "
+             f"{KIND_LABELS.get(str(result.get('using_kind')), result.get('using_kind'))}.", ""]
+    for key, title in (("preserved", "Preserved"), ("transformed", "Transformed"),
+                       ("uncertain", "Uncertain: check these"),
+                       ("not_carried", "Not carried")):
+        rows = report.get(key) or []
+        lines += [f"## {title}", ""]
+        lines += [f"- **{item['what']}.** {item['detail']}" for item in rows] or ["- Nothing."]
+        lines.append("")
+    return "\n".join(lines)
 
 
 def _preview_image(result: Mapping[str, Any]) -> Image.Image:

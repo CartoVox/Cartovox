@@ -473,6 +473,7 @@ const codexContentDomain = window.AtlasCodexContent.create({
   renderWorldDashboard,
   announceInteraction,
   requestTextInput,
+  requestConfirmation,
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),
 });
 
@@ -2051,6 +2052,10 @@ function setupDelegatedActions() {
         break;
       case 'apply-name-batch':
         applySuggestedNameBatch();
+        break;
+      case 'restore-name':
+        codexContentDomain.restoreReleasedName(
+          control.dataset.nameSuggestion, control.dataset.entityId);
         break;
       case 'open-world':
         loadWorldIntoStudio(control.dataset.worldId);

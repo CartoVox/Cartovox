@@ -285,3 +285,31 @@ def test_appending_preserve_reaches_back_over_earlier_brushes():
     assert float(np.abs(expected - live).max()) < TOLERANCE_M
     alone = _python(grid, elevation, [peak])
     assert float(np.abs(alone - expected).max()) > 1.0, "preserve changed nothing"
+
+
+@pytest.mark.parametrize("text, shape", [
+    ("a strait", {"shape": "rect", "lat": 5.0, "lon": 45.0,
+                  "lat_span_deg": 40.0, "lon_span_deg": 5.0}),
+    ("a strait running east to west", {"shape": "circle", "lat": 10.0,
+                                       "lon": 45.0, "radius_km": 1400.0}),
+    ("reserve a lowland", {"shape": "circle", "lat": 20.0, "lon": 40.0,
+                           "radius_km": 900.0}),
+])
+def test_a_described_strait_or_lowland_is_the_same_ground_in_both_engines(text, shape):
+    # A drawn region's words compile to ordinary stroke records, so the
+    # Sculptor's live view of "a strait" is the ground the rebuild cuts.
+    from world.region_briefs import terrain_operations
+    operations = terrain_operations([dict(shape, id="r", text=text, enabled=True)])
+    assert operations and operations[0]["mode"] == "stroke"
+    _assert_same(operations)
+
+
+def test_a_kept_coast_holds_in_both_engines():
+    from world.region_briefs import terrain_operations
+    kept = terrain_operations([{"id": "k", "shape": "rect", "lat": 10.0,
+                                "lon": 0.0, "lat_span_deg": 3.0,
+                                "lon_span_deg": 30.0, "enabled": True,
+                                "text": "keep this coastline"}])
+    assert len(kept) > 1
+    _assert_same(kept + [{"lat": 10.0, "lon": 0.0, "radius_km": 1800.0,
+                          "mode": "delta", "delta_m": 1200.0, "strength": 0.9}])

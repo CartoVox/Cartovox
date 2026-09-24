@@ -487,8 +487,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     migration: Dict[str, Any] = {}
     cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    # A drawn region that says "keep this coastline" preserves the saved
+    # ground under it exactly as a Preserve brush does, so it joins the same
+    # protection the author's own edits build.
+    from .region_briefs import terrain_operations as _region_terrain
     terrain_protection = TerrainProtection.from_world(
-        grid, out_dir, overrides_data.get("elevation_nudges", []))
+        grid, out_dir, list(overrides_data.get("elevation_nudges", []))
+        + [op for op in _region_terrain(overrides_data.get("region_briefs", []))
+           if op.get("mode") == "protect"])
 
     # The edit list and the preserved-terrain snapshot are part of the world
     # this rebuild replaces, so they are written at the commit point below,
@@ -579,7 +585,6 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # not a second way of moving terrain -- so it re-applies on every
     # regeneration and an author sees what their sentence did beside the
     # edits they made by hand.
-    from .region_briefs import terrain_operations as _region_terrain
     region_briefs = overrides_data.get("region_briefs", [])
     region_terrain = _region_terrain(region_briefs)
     if region_terrain:

@@ -244,6 +244,34 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
                         content_type="application/vnd.google-earth.kml+xml")
 
 
+def get_interactive(world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """The world map as one offline HTML page whose places can be clicked."""
+    import tempfile
+    from world.interactive_map import build
+    source = _query_value(query, "source", "relief")
+    try:
+        page = build(world_dir, source)["html"]
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"interactive-map-{source}.html")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(page)
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not build the interactive map: {exc}"}, 400)
+    # Sent as a download (attachment), never shown inside the app's origin.
+    return FileResponse(target, download_name=f"{world_id}_interactive_map.html",
+                        content_type="text/html; charset=utf-8")
+
+
 def get_hexcrawl(world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
     """A region as a hexcrawl sheet: a table, a hex map and a note, zipped."""
@@ -413,11 +441,19 @@ def get_ellipsus(world_id: str, world_dir: str, _query: Query,
 
 def get_codex_zip(world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> RouteResponse:
-    return _saved_file(
-        world_id, world_dir, "codex_vault.zip",
-        download_name=f"{world_id}_obsidian_vault.zip",
-        content_type="application/zip",
-        missing_message="Codex vault zip not found")
+    """The Obsidian vault, zipped from ``codex/`` as it is at this moment."""
+    if not os.path.isdir(os.path.join(world_dir, "codex")):
+        return JsonResponse({"error": "This world has no codex vault yet."}, 404)
+    try:
+        from world.codex import pack_codex_vault
+        path = pack_codex_vault(world_dir)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        path, download_name=f"{world_id}_obsidian_vault.zip",
+        content_type="application/zip")
 
 
 WORLD_EXPORT_ROUTES = (
@@ -432,6 +468,8 @@ WORLD_EXPORT_ROUTES = (
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),
     _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
+    _world_route("/api/worlds/{world_id}/export/interactive", "export/interactive",
+                 get_interactive),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",

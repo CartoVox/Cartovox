@@ -128,6 +128,7 @@
         listen(node('btn-dl-svg'), 'click', exportSvg);
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
         listen(node('btn-dl-kml'), 'click', exportKml);
+        listen(node('btn-dl-interactive'), 'click', exportInteractive);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
         listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
@@ -541,6 +542,14 @@
           'KML export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (worldId) openExternal(`/api/worlds/${worldId}/export/kml`, '_blank');
+      }
+
+      function exportInteractive(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'The interactive map needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) openExternal(`/api/worlds/${worldId}/export/interactive?source=relief`, '_blank');
       }
 
       function exportGeoJson(event) {

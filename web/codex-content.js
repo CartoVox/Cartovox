@@ -30,6 +30,7 @@
     const renderWorldDashboard = context.renderWorldDashboard || (() => {});
     const announceInteraction = context.announceInteraction || (() => {});
     const requestTextInput = context.requestTextInput || (() => null);
+    const requestConfirmation = context.requestConfirmation || (async () => true);
     const scheduleFrame = context.requestAnimationFrame
       || (callback => globalThis.requestAnimationFrame?.(callback));
     let initialized = false;
@@ -749,9 +750,10 @@ ${trustedActionLink(actionTargets, {
 <div class="name-studio-grid">${group.records.slice(0, 40).map(recordCard).join('')}</div>
 ${group.records.length > 40 ? `<p class="name-review-overflow">Showing the first 40 of ${group.records.length}; resolve these and the next group will surface automatically.</p>` : ''}
 </details>`).join('');
+  const released = releasedNamesSection(world, actionTargets);
   return `# Naming studio
 
-> Names are decisions independent of terrain. Locking one records it by stable
+${released}> Names are decisions independent of terrain. Locking one records it by stable
 > feature identity, so later regeneration cannot silently replace it.
 
 ${kv([
@@ -780,6 +782,99 @@ ${groupedReview ? `<section class="name-review-dashboard">
 <div class="name-studio-grid">
 ${important.slice(0, 60).map(recordCard).join('')}
 </div>`;
+}
+
+// Names an author let go when a rebuilt copy was adopted. The server lists
+// them (world.released_names) with the settlement each came from and the
+// nearest others; giving one back is an ordinary locked name choice.
+function releasedNamesSection(world, actionTargets) {
+  const rows = Array.isArray(world?.released_names) ? world.released_names : [];
+  if (!rows.length) return '';
+  const target = (row, place, detail) => trustedActionLink(actionTargets, {
+    uiAction: 'restore-name', entityId: `cities:${place}`, nameSuggestion: row.name,
+  }, `<strong>${escapeHtml(detail.label)}</strong><span>${escapeHtml(detail.note)}</span>`);
+  const card = row => {
+    const from = row.released_from_name
+      ? `${row.released_from_name} · ${row.released_from}` : row.released_from;
+    if (row.held_by) {
+      return `<article class="name-record released-name">
+<span class="eyebrow">released · from ${escapeHtml(from)}</span>
+<h3>${escapeHtml(row.name)}</h3>
+<p>Given back: ${escapeHtml(row.held_by_name)} carries this name now.</p>
+</article>`;
+    }
+    const options = [];
+    if (row.released_from_name) {
+      options.push(target(row, row.released_from, {
+        label: `Give back to ${row.released_from_name}`,
+        note: row.released_from_authored ? 'replaces a name you chose' : 'where it was released from',
+      }));
+    }
+    (row.nearby || []).forEach(place => options.push(target(row, place.id, {
+      label: `Give to ${place.name}`,
+      note: `${Number(place.km).toLocaleString()} km away${place.authored ? ' · replaces a name you chose' : ''}`,
+    })));
+    return `<article class="name-record released-name has-conflict">
+<span class="eyebrow">released · from ${escapeHtml(from)}</span>
+<h3>${escapeHtml(row.name)}</h3>
+<p>No settlement carries this name. It was let go when this world was adopted from a rebuilt copy.</p>
+<div class="name-alternatives">${options.join('')}</div>
+${trustedActionLink(actionTargets, {
+    uiAction: 'restore-name', nameSuggestion: row.name,
+  }, 'Give to another settlement…', 'btn btn-ghost btn-sm')}
+</article>`;
+  };
+  const waiting = rows.filter(row => !row.held_by).length;
+  return `<section class="name-review-dashboard released-names">
+  <div class="name-review-heading">
+    <div><span class="eyebrow">Released in a rebuild</span><h2>${waiting
+      ? `${waiting} of your names ${waiting === 1 ? 'has' : 'have'} no settlement`
+      : 'Every released name has been given back'}</h2></div>
+  </div>
+  <p>Giving a name back locks it on the settlement you pick, the same as writing it yourself; the settlement's current name stays in saved history.</p>
+  <div class="name-studio-grid">${rows.map(card).join('')}</div>
+</section>
+
+`;
+}
+
+async function restoreReleasedName(name, entityId) {
+  if (!state.activeWorldId || !name) return null;
+  const world = state.activeWorldData || {};
+  const cities = world?.summary?.names?.cities || {};
+  const fold = value => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  let place = String(entityId || '').replace(/^cities:/, '');
+  if (!place) {
+    const typed = await requestTextInput({
+      title: `Give ${name} to a settlement`,
+      description: 'Type the settlement’s current name, as the map shows it.',
+      confirmLabel: 'Find settlement',
+    });
+    if (!typed) return null;
+    const matches = Object.keys(cities).filter(id => fold(cities[id]) === fold(typed));
+    if (matches.length !== 1) {
+      announceInteraction('failed', `${name} was not given back`,
+        matches.length
+          ? `${matches.length} settlements are called ${typed}. Pick one of the nearby settlements, or rename one of them first.`
+          : `No settlement is called ${typed}.`,
+        'Nothing changed.');
+      return null;
+    }
+    place = matches[0];
+  }
+  const current = cities[place] || place;
+  const records = world?.summary?.name_registry?.records || [];
+  const record = records.find(item => item.id === `cities:${place}`);
+  if (record?.status === 'locked' && fold(current) !== fold(name)) {
+    const confirmed = await requestConfirmation({
+      eyebrow: 'Give a name back',
+      title: `Replace ${current}?`,
+      description: `${current} is a name you chose. Giving this settlement ${name} replaces it; ${current} stays in saved history.`,
+      confirmLabel: `Give it ${name}`,
+    });
+    if (!confirmed) return null;
+  }
+  return lockName(`cities:${place}`, name);
 }
 
 function generateNamingDocument(world) {
@@ -889,6 +984,7 @@ async function lockName(entityId, suggested, options = {}) {
       handleInlineAnswer,
       applySuggestedNameBatch,
       lockName,
+      restoreReleasedName,
       loreFieldValue,
       politicalPresentation,
       isInitialized: () => initialized,

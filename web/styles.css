@@ -7066,6 +7066,14 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .import-generation-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .import-generation-buttons .btn { white-space: normal; }
 .import-corrections { margin: 16px 0; }
+/* The four-list import report: folded by default, one short list each. */
+.import-report { margin: 12px 0; }
+.import-report summary { cursor: pointer; font-weight: 600; }
+.import-report summary small { margin-left: 6px; font-weight: 400; color: var(--ink-3); }
+.import-report h6 { margin: 12px 0 4px; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.import-report ul { margin: 0; padding-left: 18px; }
+.import-report li { margin: 4px 0; line-height: 1.4; }
+.import-report [data-import-report-download] { margin-top: 10px; }
 .import-visuals .import-reading-figure { max-width: 480px; }
 .import-visuals .import-reading-block { margin-top: 20px; }
 #tab-settings > .import-workshop {

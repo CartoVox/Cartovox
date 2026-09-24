@@ -145,7 +145,7 @@ def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     restated in the browser: two copies of a word list drift, and the half
     that drifts is always the half nobody tested.
     """
-    from world.region_briefs import VOCABULARY, explain, read_brief
+    from world.region_briefs import VOCABULARY, explain, normalise_brief, read_brief
 
     text = body.get("text")
     if text is not None and not isinstance(text, str):
@@ -154,13 +154,15 @@ def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
         return JsonResponse(
             {"error": "A region description is at most 4000 characters"}, 400)
     reading = read_brief(text or "")
-    reading["reading"] = explain(reading)
+    shape = body.get("region")
+    drawn = (normalise_brief(dict(shape, text=text or ""))
+             if isinstance(shape, Mapping) else None)
+    reading["reading"] = explain(reading, drawn)
     reading["vocabulary"] = sorted(
         {term["kind"] for term in VOCABULARY if term["kind"]})
     # With the drawn shape attached, answer with the ground edits the
     # sentence will make, so the Sculptor can show them live before the
     # region is even saved -- the same records the rebuild derives.
-    shape = body.get("region")
     if isinstance(shape, Mapping):
         from world.region_briefs import terrain_operations
         try:

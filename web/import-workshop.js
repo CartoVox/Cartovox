@@ -655,6 +655,7 @@
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
+          ${renderImportReport(data.report, data.source)}
           ${renderMapRivers(data.map_rivers)}
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
@@ -751,6 +752,32 @@
             || state.terrainImportOriginal?.data_url || upload.source_data_url || upload.data_url;
           original.src = /^data:image\//i.test(source) ? source : (upload.preview_data_url || '');
         }
+      }
+
+      /* Everything the import will do, in the four lists the server sorted
+         it into. The same page downloads as Markdown to keep beside the
+         source file. */
+      function renderImportReport(report, source) {
+        if (!report) return '';
+        const sections = [
+          ['preserved', 'Preserved'], ['transformed', 'Transformed'],
+          ['uncertain', 'Uncertain: check these'], ['not_carried', 'Not carried'],
+        ];
+        const uncertain = (report.uncertain || []).length;
+        const stem = String(source?.filename || 'import').replace(/\.[^.]+$/, '') || 'import';
+        const href = `data:text/markdown;charset=utf-8,${encodeURIComponent(report.markdown || '')}`;
+        return `<details class="import-report" data-import-report>
+          <summary>Import report <small>${uncertain
+            ? `${uncertain} thing${uncertain === 1 ? '' : 's'} to check` : 'nothing uncertain'}</small></summary>
+          ${sections.map(([key, title]) => {
+            const rows = report[key] || [];
+            return `<h6>${title}</h6>${rows.length ? `<ul>${rows.map(row =>
+              `<li><strong>${escapeHtml(row.what)}.</strong> ${escapeHtml(row.detail)}</li>`).join('')}</ul>`
+              : '<p class="side-note">Nothing.</p>'}`;
+          }).join('')}
+          <a class="btn btn-ghost btn-sm" data-import-report-download
+             download="${escapeHtml(stem)}-import-report.md" href="${href}">Download report</a>
+        </details>`;
       }
 
       const CLASS_LABELS = {

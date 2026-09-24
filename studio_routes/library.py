@@ -261,6 +261,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     if not world:
         return JsonResponse({"error": "World not found"}, 404)
     world["config_migration"] = _config_migration_note(world_dir)
+    # Names let go when a rebuilt copy was adopted; the naming studio offers
+    # them back (empty for every world that was never adopted from a draft).
+    from world.name_reconciliation import released_names
+    world["released_names"] = released_names(world_dir)
     return JsonResponse(world)
 
 

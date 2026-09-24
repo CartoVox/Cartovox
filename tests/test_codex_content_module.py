@@ -253,3 +253,53 @@ def test_inline_answer_awaits_save_keeps_failed_draft_and_can_retry():
     assert "Disk write failed" in result["failed"]["message"]
     assert result["failed"]["text"] == "The water wardens answer to the pilgrims."
     assert result["answered"] is True and result["saved"].startswith("Saved with the world")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_released_names_offer_one_click_targets_and_confirm_a_replacement():
+    result = _run("""
+      const calls = [], state = {activeWorldId:'w', nameBatchSuggestions:[]};
+      const world = {summary:{names:{cities:{C1:'Ashford', t4:'Millbrook', t9:'Millbrook'}},
+        name_registry:{records:[
+          {id:'cities:C1', type:'cities', scope:'major', feature_id:'C1', canonical:'Ashford', status:'locked'},
+          {id:'cities:t4', type:'cities', scope:'local', feature_id:'t4', canonical:'Millbrook', status:'generated'}],
+          audit:{total:2}}},
+        released_names:[
+          {name:'Eldmere', released_from:'t4', released_from_name:'Millbrook',
+           released_from_authored:false, held_by:null, held_by_name:'',
+           nearby:[{id:'C1', name:'Ashford', km:1234, authored:true}]},
+          {name:'Kestrel', released_from:'t9', released_from_name:'Millbrook',
+           held_by:'C1', held_by_name:'Ashford', nearby:[]}]};
+      state.activeWorldData = world;
+      const confirmations = [];
+      const controller = content.create({document:{}, state,
+        async fetch(url, options) { calls.push(JSON.parse(options.body)); return {ok:true, async json(){return {};}}; },
+        async requestConfirmation(options) { confirmations.push(options.title); return false; },
+        async requestTextInput() { return 'millbrook'; },
+        announceInteraction(kind, title, detail) { calls.push(['announce', detail]); },
+      });
+      const doc = controller.namesDocument(world);
+      return (async () => {
+        await controller.restoreReleasedName('Eldmere', 'cities:t4');
+        await controller.restoreReleasedName('Eldmere', 'cities:C1');
+        await controller.restoreReleasedName('Eldmere');
+        return {markdown: doc.markdown, actions: doc.actions, calls, confirmations};
+      })();
+    """)
+    markdown = result["markdown"]
+    assert "1 of your names has no settlement" in markdown
+    assert "Give back to Millbrook" in markdown
+    assert "Give to Ashford" in markdown and "1,234 km away" in markdown
+    assert "Given back: Ashford carries this name now." in markdown
+    assert {"uiAction": "restore-name", "entityId": "cities:t4",
+            "nameSuggestion": "Eldmere"} in result["actions"]
+    assert {"uiAction": "restore-name", "nameSuggestion": "Eldmere"} in result["actions"]
+    # Back to where it came from: an ordinary locked name choice.
+    assert result["calls"][0] == {"entity_id": "cities:t4", "selected": "Eldmere",
+                                  "locked": True}
+    # Onto a name the author chose: asked first, and declining changes nothing.
+    assert result["confirmations"] == ["Replace Ashford?"]
+    # Typed target that two settlements share: refused, with the reason.
+    assert result["calls"][-1][0] == "announce"
+    assert "2 settlements are called millbrook" in result["calls"][-1][1]
+    assert len([call for call in result["calls"] if isinstance(call, dict)]) == 1

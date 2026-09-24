@@ -223,7 +223,8 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         "has_atlas": (os.path.isdir(os.path.join(world_dir, "plates")) or
                       os.path.exists(os.path.join(world_dir, "16_atlas_world.png"))),
         "has_codex": os.path.isdir(os.path.join(world_dir, "codex")),
-        "has_vault_zip": os.path.exists(os.path.join(world_dir, "codex_vault.zip")),
+        # The vault is zipped from ``codex/`` when it is asked for.
+        "has_vault_zip": os.path.isdir(os.path.join(world_dir, "codex")),
         # Whether illustrated plates can be drawn later from the finished
         # world, or whether that needs one re-simulation first. Known here so
         # the answer can be given before an author commits to adopting a world,

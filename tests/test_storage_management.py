@@ -56,6 +56,11 @@ def _world(root: Path, world_id: str = "world_store") -> Path:
     (world / "revisions" / "r0001").mkdir(parents=True)
     (world / "revisions" / "r0001" / "world.json").write_text("{}")
     (world / "codex_vault.zip").write_bytes(b"z" * 400)
+    cached = world / "projections" / "equal-earth" / "presentation-v6" / "projection_sources"
+    cached.mkdir(parents=True)
+    (cached / "01_relief.png").write_bytes(b"q" * 300)
+    (world / "exports").mkdir()
+    (world / "exports" / "hexcrawl-100km.zip").write_bytes(b"h" * 70)
     (world / "project_backup.cartovox").write_bytes(b"b" * 600)
     (world / ".atlas-jobs").mkdir()
     (world / ".atlas-jobs" / "checkpoint.json").write_text("{}")
@@ -78,7 +83,17 @@ def test_classification_never_treats_project_or_authored_files_as_cache():
     assert storage.classify_path(".atlas-jobs/checkpoint.json") == "derived_cache"
     assert storage.classify_path("renders/_preview.png") == "derived_cache"
     assert storage.classify_path("renders/full-4096/sheet.png") == "exports"
-    assert storage.classify_path("codex_vault.zip") == "exports"
+    assert storage.classify_path("exports/hexcrawl-100km.zip") == "exports"
+    # The vault is packed from codex/ on request; a stored copy is leftover.
+    assert storage.classify_path("codex_vault.zip") == "derived_cache"
+    assert storage.classify_path(".export-cache/obsidian_vault.zip") == "derived_cache"
+    # Sheets warped for the viewer are cache; an exported projection is not.
+    assert storage.classify_path(
+        "projections/mercator/presentation-v6/01_relief.png") == "derived_cache"
+    assert storage.classify_path(
+        "projections/equal-earth/presentation/projection_sources/01_relief.png"
+    ) == "derived_cache"
+    assert storage.classify_path("projections/mercator/01_relief_mercator.png") == "canonical"
     assert storage.classify_path("revisions/r0001/world.json") == "revisions"
     assert storage.classify_path(".migration-backup/x/world.json") == "revisions"
     assert storage.classify_path("project_backup.cartovox") == "backups"
@@ -99,8 +114,8 @@ def test_report_breaks_down_worlds_categories_and_owned_folders(tmp_path):
     assert categories["authored"]["bytes"] == 2 + 2 + 4
     assert categories["atlas_plates"]["bytes"] == 900
     assert categories["derived_cache"]["bytes"] == 1200 + len(
-        '{"fingerprint": "abc"}') + 700 + 50 + 100 + 2
-    assert categories["exports"]["bytes"] == 2500 + 400
+        '{"fingerprint": "abc"}') + 700 + 50 + 100 + 2 + 400 + 300
+    assert categories["exports"]["bytes"] == 2500 + 70
     assert categories["backups"]["bytes"] == 600
     assert world["evictable_bytes"] == categories["derived_cache"]["bytes"]
     assert report["owned"]["trash"]["bytes"] == 50
@@ -125,6 +140,8 @@ def test_preview_lists_only_rebuildable_files_and_apply_refuses_stale_plans(
         "projection_sources/01_relief@2x.png.cache.json",
         "styles/style_ink.png", "codex/_generated/lands.md",
         "renders/_preview.png", ".atlas-jobs/checkpoint.json",
+        "codex_vault.zip",
+        "projections/equal-earth/presentation-v6/projection_sources/01_relief.png",
     }
     assert all(row["rebuildable"] for row in plan["entries"])
     assert all(row["content_key"] for row in plan["entries"])
@@ -137,7 +154,7 @@ def test_preview_lists_only_rebuildable_files_and_apply_refuses_stale_plans(
         storage.apply_cleanup(plan, str(worlds))
     fresh = storage.plan_cleanup(str(worlds))
     result = storage.apply_cleanup(fresh, str(worlds))
-    assert result["removed_files"] == 7
+    assert result["removed_files"] == 9
     assert result["failed_files"] == 0
     assert not (world / "styles").exists()
     assert not (world / "projection_sources" / "01_relief@2x.png").exists()
@@ -232,7 +249,7 @@ def test_storage_routes_are_governed_and_preview_gates_cleanup(tmp_path):
         assert bad.status == 400 and "never" in bad.body["error"]
         preview = dispatch_exact_route(
             "POST", "/api/storage/cleanup/preview", body={})
-        assert preview.body["entry_count"] == 6
+        assert preview.body["entry_count"] == 8
         stale = dispatch_exact_route(
             "POST", "/api/storage/cleanup",
             body={"plan_token": "nope", "categories": ["derived_cache"]})
@@ -241,7 +258,7 @@ def test_storage_routes_are_governed_and_preview_gates_cleanup(tmp_path):
             "POST", "/api/storage/cleanup",
             body={"plan_token": preview.body["plan_token"],
                   "categories": ["derived_cache"]})
-        assert done.body["removed_files"] == 6
+        assert done.body["removed_files"] == 8
         saved = dispatch_exact_route(
             "POST", "/api/storage/policy",
             body={"cache_max_bytes": 256 * 1024 ** 2, "auto_evict": False})

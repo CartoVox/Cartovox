@@ -84,7 +84,8 @@ def recover(folder):
         shutil.rmtree(staged)
 
 
-def prepare(folder, world_stage, manifest, source_world_id, payloads, originals):
+def prepare(folder, world_stage, manifest, source_world_id, payloads, originals,
+            nested=frozenset()):
     """Validate every scene and graph before publishing any new scene."""
     folder=Path(folder);world_stage=Path(world_stage)
     folder.mkdir(parents=True,exist_ok=True)
@@ -103,7 +104,7 @@ def prepare(folder, world_stage, manifest, source_world_id, payloads, originals)
     try:
         for old_id,packed in payloads.items():
             item=scenes.import_backup(base64.b64encode(packed.read_bytes()).decode(),destination_root=ready,
-                world_rebind=(source_world_id,manifest))
+                world_rebind=(source_world_id,manifest),nested=old_id in nested)
             imported[old_id]=item
         for old_id,item in imported.items():
             parent=hierarchy.parent_of(originals[old_id],originals)

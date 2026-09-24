@@ -142,6 +142,30 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("canyon", "gorge", "ravine", "chasm", "rift"),
           kind="Canyon", terrain="lower",
           says="a cut in the ground"),
+    _term(("strait", "straits", "sea channel", "narrows", "seaway",
+           "sea passage", "passage to the sea"),
+          kind="Strait", terrain="strait",
+          says="a strait, with the sea cut through along the shape"),
+    _term(("lowland", "lowlands", "low country", "low ground", "low-lying",
+           "low lying", "flatland", "flatlands", "floodplain", "flood plain",
+           "plain", "plains"),
+          kind="Lowland", terrain="lowland",
+          says="lowland, with the ground brought down to a plain that "
+               "stays land"),
+    _term(("protect this coast", "protect this coastline", "protect the coast",
+           "protect the coastline", "protect this shore", "protect this shoreline",
+           "protect this ground", "protect this land", "protect this area",
+           "protect this region", "protect it", "preserve this coast",
+           "preserve this coastline", "preserve the coast", "preserve the coastline",
+           "preserve this ground", "keep this coast", "keep this coastline",
+           "keep the coast", "keep the coastline", "keep this shore",
+           "keep this shoreline", "keep this ground", "keep as it is",
+           "keep it as it is", "keep as is", "leave as it is", "leave it as it is",
+           "leave as is", "leave alone", "leave it alone", "untouched",
+           "unchanged", "do not change", "don't change", "do not touch",
+           "don't touch"),
+          kind="Protected ground", terrain="protect",
+          says="ground kept exactly as it is now, through every rebuild"),
     _term(("shrine", "temple", "monastery", "sanctum", "holy site"),
           kind="Holy site", says="a holy site"),
     _term(("tomb", "tombs", "barrow", "barrows", "crypt", "necropolis"),
@@ -156,8 +180,25 @@ _STOPWORDS = frozenset("""
 a an and are as at be been but by for from has have here in into is it its
 my of on or our some that the their there these they this those to was were
 what where which will with you your need needs needed should must put place
-placed be_there something area region spot
+placed be_there something area region spot reserve make cut running runs
 """.split())
+
+#: Which way a channel runs, read only when the words asked for a strait or a
+#: lowland on a circle: a circle has no long side to follow. Elsewhere these
+#: phrases are left unread, because nothing would act on them.
+DIRECTIONS: Tuple[Tuple[Tuple[str, ...], float, str], ...] = (
+    (("north to south", "south to north", "north-south", "north\u2013south"),
+     0.0, "running north to south"),
+    (("east to west", "west to east", "east-west", "east\u2013west"),
+     90.0, "running east to west"),
+    (("northeast to southwest", "north-east to south-west",
+      "southwest to northeast", "south-west to north-east"),
+     45.0, "running north-east to south-west"),
+    (("northwest to southeast", "north-west to south-east",
+      "southeast to northwest", "south-east to north-west"),
+     135.0, "running north-west to south-east"),
+)
+_DIRECTED = frozenset({"strait"})
 
 _WORD = re.compile(r"[a-z][a-z'-]*")
 
@@ -173,7 +214,19 @@ _TERRAIN_OPERATIONS = {
 
 
 def _normalise(text: Any) -> str:
-    return re.sub(r"\s+", " ", str(text or "")).strip().lower()
+    # A typographic apostrophe is the same word ("don\u2019t touch").
+    text = str(text or "").replace("\u2019", "'")
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def _find(word: str, lowered: str, consumed: List[Tuple[int, int]]):
+    """The first free occurrence of ``word``, or None."""
+    for found in re.finditer(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])",
+                             lowered):
+        span = found.span()
+        if not any(start < span[1] and span[0] < end for start, end in consumed):
+            return span
+    return None
 
 
 def read_brief(text: Any) -> Dict[str, Any]:
@@ -192,18 +245,32 @@ def read_brief(text: Any) -> Dict[str, Any]:
         ((term, word) for term in VOCABULARY for word in term["words"]),
         key=lambda pair: len(pair[1]), reverse=True)
     for term, word in terms:
-        if any(term is row["term"] for row in matched):
+        span = _find(word, lowered, consumed)
+        if span is None:
             continue
-        for found in re.finditer(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])",
-                                 lowered):
-            span = found.span()
-            if any(start < span[1] and span[0] < end for start, end in consumed):
-                continue
-            consumed.append(span)
+        consumed.append(span)
+        # A second phrase for an instruction already read ("don't touch
+        # this, keep it as it is") is understood, not unread; it is not a
+        # second instruction.
+        if not any(term is row["term"] for row in matched):
             matched.append({"term": term, "word": word, "at": span[0]})
-            break
 
     matched.sort(key=lambda row: row["at"])
+    terrain = next((row["term"]["terrain"] for row in matched
+                    if row["term"]["terrain"]), "")
+    bearing: Optional[float] = None
+    if terrain in _DIRECTED:
+        phrases = sorted(((word, degrees, says) for words, degrees, says in DIRECTIONS
+                          for word in words), key=lambda row: len(row[0]), reverse=True)
+        for word, degrees, says in phrases:
+            span = _find(word, lowered, consumed)
+            if span is not None:
+                consumed.append(span)
+                matched.append({"term": _term((word,), says=says), "word": word,
+                                "at": span[0]})
+                matched.sort(key=lambda row: row["at"])
+                bearing = degrees
+                break
     covered = set()
     for start, end in consumed:
         covered.update(range(start, end))
@@ -237,8 +304,10 @@ def read_brief(text: Any) -> Dict[str, Any]:
                       if row["term"]["kind"]), ""),
         "fantasy": next((row["term"]["fantasy"] for row in matched
                          if row["term"]["fantasy"]), ""),
-        "terrain": next((row["term"]["terrain"] for row in matched
-                         if row["term"]["terrain"]), ""),
+        "terrain": terrain,
+        # Which way a strait or lowland drawn as a circle runs; None when the
+        # words did not say (a rectangle follows its own long side).
+        "bearing_deg": bearing,
         "climate": next((row["term"]["climate"] for row in matched
                          if row["term"]["climate"]), ""),
         "hydrology": next((row["term"]["hydrology"] for row in matched
@@ -246,8 +315,13 @@ def read_brief(text: Any) -> Dict[str, Any]:
     }
 
 
-def explain(reading: Mapping[str, Any]) -> str:
-    """One sentence an author can check the reading against."""
+def explain(reading: Mapping[str, Any],
+            brief: Optional[Mapping[str, Any]] = None) -> str:
+    """One sentence an author can check the reading against.
+
+    With the drawn shape, it also says when the shape changes what the words
+    can do: a strait needs a direction, and a circle has no long side.
+    """
     understood = list(reading.get("understood") or [])
     unread = list(reading.get("unread") or [])
     if not understood:
@@ -256,6 +330,12 @@ def explain(reading: Mapping[str, Any]) -> str:
     else:
         parts = [row["says"] for row in understood if row.get("says")]
         said = "Read as " + "; ".join(dict.fromkeys(parts)) + "."
+    if (brief is not None and brief.get("shape", "circle") == "circle"
+            and reading.get("terrain") == "strait"
+            and reading.get("bearing_deg") is None):
+        said += (" A circle has no long side to follow, so the sea is cut as a "
+                 "round sound. Say which way it runs (north to south, east to "
+                 "west) or draw a long rectangle to cut a channel.")
     if unread:
         shown = ", ".join(unread[:8])
         more = "" if len(unread) <= 8 else f", and {len(unread) - 8} more"
@@ -360,6 +440,9 @@ def terrain_operations(briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, An
         if brief is None or not brief["enabled"]:
             continue
         reading = read_brief(brief["text"])
+        if reading["terrain"] in _SHAPED:
+            out.extend(_shaped_operations(brief, reading))
+            continue
         recipe = _TERRAIN_OPERATIONS.get(reading["terrain"])
         if not recipe:
             continue
@@ -384,6 +467,145 @@ def terrain_operations(briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, An
         operation.update(recipe)
         out.append(operation)
     return out
+
+
+#: Terrain words that follow the drawn shape rather than a round brush. A
+#: strait and a lowland are painted strokes (``world.sculpt_stroke``) along
+#: the shape's long side, so a thin rectangle over an isthmus cuts a channel
+#: the length of the rectangle instead of a round hole in its middle. Kept
+#: ground is a row of terrain-scope protections covering the shape: what is
+#: there now is restored after every edit and through glaciation and rivers.
+_SHAPED = frozenset({"strait", "lowland", "protect"})
+#: Ground distance per degree of latitude, as the rest of this module reads
+#: a rectangle drawn in degrees.
+KM_PER_DEGREE = 111.0
+#: A strait is sea at shelf depth: navigable, and no deeper than the shelf
+#: around most coasts, so it does not read as an ocean trench.
+STRAIT_FLOOR_M = -200.0
+#: A lowland is brought down toward this height and never below sea level.
+LOWLAND_M = 80.0
+#: Protection discs are 10-800 km across (``terrain_protection``); a long
+#: thin coast is covered by a row of them, at most this many.
+MAX_PROTECTION_DISCS = 24
+#: Segments in a derived stroke's path (the engine takes up to 1,500 points).
+STROKE_NODES = 400
+
+
+def _wrap(lon: float) -> float:
+    return ((lon + 180.0) % 360.0) - 180.0
+
+
+def _destination(lat: float, lon: float, bearing_deg: float,
+                 distance_km: float) -> Tuple[float, float]:
+    """The point ``distance_km`` along ``bearing_deg`` on a sphere."""
+    radius = KM_PER_DEGREE * 180.0 / math.pi
+    angle = distance_km / radius
+    phi, lam, theta = math.radians(lat), math.radians(lon), math.radians(bearing_deg)
+    phi2 = math.asin(max(-1.0, min(1.0, math.sin(phi) * math.cos(angle)
+                                   + math.cos(phi) * math.sin(angle) * math.cos(theta))))
+    lam2 = lam + math.atan2(math.sin(theta) * math.sin(angle) * math.cos(phi),
+                            math.cos(angle) - math.sin(phi) * math.sin(phi2))
+    return math.degrees(phi2), _wrap(math.degrees(lam2))
+
+
+def _axis(brief: Mapping[str, Any], bearing: Optional[float],
+          width_share: float) -> Tuple[List[Tuple[float, float]], float]:
+    """A path along the shape's long side and the half-width around it.
+
+    A rectangle runs along its longer side, with the ends pulled in by the
+    half-width so the stroke's rounded caps stay inside what was drawn. A
+    circle runs along ``bearing`` when the words gave one, as a band
+    ``width_share`` of its radius wide; without one it is the whole disc.
+    """
+    lat, lon = float(brief["lat"]), float(brief["lon"])
+    if brief.get("shape") == "rect":
+        lat_km = float(brief["lat_span_deg"]) * KM_PER_DEGREE
+        lon_km = (float(brief["lon_span_deg"]) * KM_PER_DEGREE
+                  * max(0.08, math.cos(math.radians(lat))))
+        along, across = (lat_km, lon_km) if lat_km >= lon_km else (lon_km, lat_km)
+        heading = 0.0 if lat_km >= lon_km else 90.0
+        half_width = across / 2.0
+        reach = along / 2.0 - half_width
+    else:
+        radius = float(brief["radius_km"])
+        if bearing is None:
+            return [(lat, _wrap(lon))], radius
+        heading = bearing
+        half_width = radius * width_share
+        reach = radius - half_width
+    if reach <= 0.0:
+        return [(lat, _wrap(lon))], half_width
+    start = _destination(lat, lon, heading + 180.0, reach)
+    end = _destination(lat, lon, heading, reach)
+    # The stroke engine measures each segment against its chord, which is
+    # exact only for the short segments a hand draws; a long two-point path
+    # bows the band off its line by degrees. Sample it the way a hand would.
+    length = 2.0 * reach
+    count = min(STROKE_NODES, max(1, math.ceil(length / max(10.0, half_width * 0.5))))
+    bearing = _bearing(*start, *end)
+    return ([_destination(*start, bearing, length * i / count)
+             for i in range(count + 1)], half_width)
+
+
+def _shaped_operations(brief: Mapping[str, Any],
+                       reading: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    terrain = reading["terrain"]
+    base = {"enabled": True, "domain": "terrain", "action": "reshape",
+            "from_region_brief": brief["id"]}
+    if terrain == "protect":
+        path, half_width = _axis(brief, None, 1.0)
+        radius = max(10.0, min(800.0, half_width))
+        if len(path) >= 2:
+            (lat0, lon0), (lat1, lon1) = path[0], path[-1]
+            length = _ground_km(lat0, lon0, lat1, lon1)
+            count = min(MAX_PROTECTION_DISCS, max(2, math.ceil(length / radius) + 1))
+            bearing = _bearing(lat0, lon0, lat1, lon1)
+            centres = [_destination(lat0, lon0, bearing, length * i / (count - 1))
+                       for i in range(count)]
+        else:
+            centres = path
+        return [dict(base, id=f"edit_region_{brief['id']}" + (f"_{i + 1}" if i else ""),
+                     mode="protect", protection_scope="terrain",
+                     lat=c_lat, lon=c_lon, radius_km=radius)
+                for i, (c_lat, c_lon) in enumerate(centres)]
+
+    strait = terrain == "strait"
+    path, half_width = _axis(brief, reading.get("bearing_deg"), 0.3 if strait else 1.0)
+    radius = max(5.0, min(1500.0, half_width))
+    centre_lat = sum(point[0] for point in path) / len(path)
+    reach = max([_ground_km(centre_lat, float(brief["lon"]), p_lat, p_lon)
+                 for p_lat, p_lon in path] + [0.0])
+    stroke = dict(
+        base, id=f"edit_region_{brief['id']}", mode="stroke",
+        path=[{"lat": round(p_lat, 6), "lon": round(p_lon, 6)} for p_lat, p_lon in path],
+        radius_km=radius, hardness=0.6, strength=1.0,
+        # A footprint for the tools that read one: the stroke's centre and a
+        # radius that encloses the whole capsule.
+        lat=float(brief["lat"]), lon=_wrap(float(brief["lon"])))
+    stroke["footprint_radius_km"] = reach + radius
+    if strait:
+        stroke.update(tool="sea", target_m=STRAIT_FLOOR_M, affect="all")
+    else:
+        stroke.update(tool="flatten", target_m=LOWLAND_M, affect="land",
+                      keep_coast=True, strength=0.95)
+    return [stroke]
+
+
+def _ground_km(lat0: float, lon0: float, lat1: float, lon1: float) -> float:
+    radius = KM_PER_DEGREE * 180.0 / math.pi
+    phi0, phi1 = math.radians(lat0), math.radians(lat1)
+    dphi = phi1 - phi0
+    dlam = math.radians(_wrap(lon1 - lon0))
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi0) * math.cos(phi1) * math.sin(dlam / 2) ** 2
+    return 2.0 * radius * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _bearing(lat0: float, lon0: float, lat1: float, lon1: float) -> float:
+    phi0, phi1 = math.radians(lat0), math.radians(lat1)
+    dlam = math.radians(_wrap(lon1 - lon0))
+    return math.degrees(math.atan2(
+        math.sin(dlam) * math.cos(phi1),
+        math.cos(phi0) * math.sin(phi1) - math.sin(phi0) * math.cos(phi1) * math.cos(dlam)))
 
 
 def _enabled(briefs: Iterable[Mapping[str, Any]]):
@@ -446,7 +668,7 @@ def describe_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str
                 "shape": brief["shape"],
                 "understood": reading["understood"],
                 "unread": reading["unread"],
-                "reading": explain(reading),
+                "reading": explain(reading, brief),
             },
         }
         fantasy = reading["fantasy"]
@@ -502,7 +724,7 @@ def report(briefs: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
             "id": brief["id"], "enabled": brief["enabled"],
             "shape": brief["shape"], "text": brief["text"],
             "kind": reading["kind"], "understood": reading["understood"],
-            "unread": reading["unread"], "reading": explain(reading),
+            "unread": reading["unread"], "reading": explain(reading, brief),
         })
     return {"schema_version": SCHEMA_VERSION, "regions": rows,
             "acted_on": sum(1 for row in rows
