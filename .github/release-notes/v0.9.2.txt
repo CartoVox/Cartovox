@@ -264,6 +264,16 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   cells inside it exactly as saved while the ground around it rose 300 m on
   average. Every other word reads a polygon by its bounding box, as it reads
   a rectangle.
+- **Kept ground can have a soft edge.** Kept ground holds its saved heights
+  exactly, so an edit beside it ended in a step. **Preserve** gains **Soft
+  edge** (up to 500 km), and a described region reads "with a soft edge",
+  "blend it over 200 km" or "a 300 km soft edge": the ground around the kept
+  area is blended into it across that band — all the way at the edge, not at
+  all past the band — while the kept ground itself still does not move. The
+  Sculptor's live view and the rebuild blend the same cells, the map draws
+  where a preserved circle's band ends, and the edit list gives its width.
+  On the test world above, a 300 km soft edge brought the median step across
+  the kept edge from 453 m to 75 m.
 - **Edits show up at once.** After a re-simulation the open world reloads
   and every map is asked for fresh. Maps used to change piece by piece for
   minutes, and edits could flicker in and out while panning.

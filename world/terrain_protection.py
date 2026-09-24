@@ -101,6 +101,7 @@ def validate_sculpt_protection(operation: Mapping[str, Any]) -> tuple[float, flo
     A disc gives its centre and radius; a drawn area its bounding centre and
     how far its farthest corner lies from it.
     """
+    _validate_blend(operation)
     if operation.get("polygon") is not None:
         if operation.get("protection_scope", "sculpt") not in {"sculpt", "terrain"}:
             raise ValueError("Protection scope must be sculpt or terrain")
@@ -117,6 +118,83 @@ def validate_sculpt_protection(operation: Mapping[str, Any]) -> tuple[float, flo
     if operation.get("protection_scope", "sculpt") not in {"sculpt", "terrain"}:
         raise ValueError("Protection scope must be sculpt or terrain")
     return lat, lon, radius
+
+
+#: How wide a kept area's soft edge may be.
+MAX_BLEND_KM = 500.0
+#: The band is at most this many grid steps wide, whatever the resolution.
+MAX_BLEND_STEPS = 64
+#: Neighbour order for growing the band: edges first, then corners. Both
+#: engines take a new cell's edge height from the first of these that
+#: reaches it, so they agree cell for cell.
+BLEND_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
+
+
+def _validate_blend(operation: Mapping[str, Any]) -> float:
+    value = operation.get("blend_km")
+    if value in (None, 0, 0.0):
+        return 0.0
+    try:
+        blend = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("A soft edge needs a width in kilometres") from exc
+    if not (math.isfinite(blend) and 0.0 <= blend <= MAX_BLEND_KM):
+        raise ValueError(f"A soft edge is 0 to {MAX_BLEND_KM:.0f} km wide")
+    if blend and operation.get("protection_scope") != "terrain":
+        raise ValueError("Only preserved terrain has a soft edge")
+    return blend
+
+
+def blend_steps(grid: Grid, blend_km: float) -> int:
+    """The band's width in grid steps: a step is one cell north to south."""
+    # floor(x + 0.5), not round(): the browser rounds halves up, Python to even.
+    return max(1, min(MAX_BLEND_STEPS, int(math.floor(float(blend_km) / (math.pi * grid.radius_km / grid.h) + 0.5))))
+
+
+def soften_kept_edges(grid: Grid, out: np.ndarray, operations, kept: np.ndarray) -> None:
+    """Fade the ground around each softened kept area toward its edge, in place.
+
+    A kept area holds its saved ground exactly, so an edit beside it ends in
+    a step. With a soft edge, the band outside it -- grown one grid step at a
+    time, each new cell taking the height of the kept cell it grew from --
+    is pulled toward that height: all the way at the edge, not at all past
+    the band. Kept cells, this area's and every other's, never move.
+    """
+    h, w = out.shape
+    for operation in enabled_operations(operations):
+        if not (operation.get("mode") == "protect" and operation.get("protection_scope") == "terrain"):
+            continue
+        blend = _validate_blend(operation)
+        if not blend:
+            continue
+        steps = blend_steps(grid, blend)
+        source = sculpt_protection_mask(grid, operation)
+        if not source.any():
+            continue
+        value = np.where(source, out, 0.0)
+        reached = kept | source
+        distance = np.zeros(out.shape, dtype=np.int32)
+        frontier = source
+        for step in range(1, steps + 1):
+            new = np.zeros(out.shape, dtype=bool)
+            for dr, dc in BLEND_OFFSETS:
+                moved = np.zeros(out.shape, dtype=bool)
+                taken = np.zeros(out.shape, dtype=np.float64)
+                rows = slice(max(0, dr), h + min(0, dr))
+                src_rows = slice(max(0, -dr), h - max(0, dr))
+                moved[rows] = np.roll(frontier[src_rows], dc, axis=1)
+                taken[rows] = np.roll(value[src_rows], dc, axis=1)
+                claim = moved & ~reached & ~new
+                value[claim] = taken[claim]
+                new |= claim
+            if not new.any():
+                break
+            distance[new] = step
+            reached |= new
+            frontier = new
+        band = distance > 0
+        weight = distance[band] / float(steps + 1)
+        out[band] = value[band] + (out[band] - value[band]) * weight
 
 
 def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarray:

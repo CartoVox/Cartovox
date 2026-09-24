@@ -403,6 +403,11 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         if terrain_protection is not None:
             terrain_protection.restore(out)
 
+    if terrain_protection is not None:
+        # A kept area with a soft edge blends the ground around it into its
+        # own, once every edit has been made.
+        from .terrain_protection import soften_kept_edges
+        soften_kept_edges(grid, out, nudges, terrain_protection.mask)
     return out
 
 

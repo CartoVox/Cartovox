@@ -1114,6 +1114,57 @@
     return span;
   }
 
+  /* A kept area's soft edge (world/terrain_protection.soften_kept_edges):
+     the band outside it grows one grid step at a time, edges before
+     corners, each new cell taking the height of the kept cell it grew from,
+     and is pulled toward that height -- fully at the edge, not at all past
+     the band. Kept cells never move. */
+  const BLEND_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+  function blendSteps(grid, blendKm) {
+    return Math.max(1, Math.min(64, Math.floor(Number(blendKm) / (Math.PI * grid.radiusKm / grid.h) + 0.5)));
+  }
+  function hasSoftEdge(operations) {
+    return (operations || []).some(op => enabled(op) && op.mode === 'protect'
+      && op.protection_scope === 'terrain' && Number(op.blend_km) > 0);
+  }
+  function softenKeptEdges(grid, out, operations, sequence) {
+    const kept = new Uint8Array(grid.size);
+    for (const i of sequence.preserveIndex) kept[i] = 1;
+    for (const op of operations) {
+      if (!(enabled(op) && op.mode === 'protect' && op.protection_scope === 'terrain')) continue;
+      const blend = Number(op.blend_km);
+      if (!(blend > 0)) continue;
+      const steps = blendSteps(grid, blend);
+      const source = capCells(grid, op);
+      if (!source.length) continue;
+      const value = new Float64Array(grid.size);
+      const reached = Uint8Array.from(kept);
+      const distance = new Int32Array(grid.size);
+      for (const i of source) { value[i] = out[i]; reached[i] = 1; }
+      let frontier = source;
+      for (let step = 1; step <= steps && frontier.length; step += 1) {
+        const next = [];
+        for (const [dr, dc] of BLEND_OFFSETS) {
+          for (const from of frontier) {
+            const row = Math.floor(from / grid.w) + dr;
+            if (row < 0 || row >= grid.h) continue;
+            const col = ((from % grid.w) + dc + grid.w) % grid.w;
+            const to = row * grid.w + col;
+            if (reached[to]) continue;
+            reached[to] = 1;
+            value[to] = value[from];
+            distance[to] = step;
+            next.push(to);
+          }
+        }
+        frontier = next;
+      }
+      for (let i = 0; i < grid.size; i += 1) {
+        if (distance[i] > 0) out[i] = value[i] + (out[i] - value[i]) * (distance[i] / (steps + 1));
+      }
+    }
+  }
+
   function applyOperations(grid, elevation, operations) {
     const out = Float64Array.from(elevation);
     const list = (operations || []).filter(enabled);
@@ -1124,6 +1175,11 @@
     for (const op of list) {
       const span = applyOperation(sequence, out, op);
       if (span) { r0 = Math.min(r0, span[0]); r1 = Math.max(r1, span[1]); }
+    }
+    if (hasSoftEdge(list)) {
+      softenKeptEdges(grid, out, list, sequence);
+      r0 = 0;
+      r1 = grid.h - 1;
     }
     return { field: out, sequence, span: Number.isFinite(r0) ? [r0, r1] : null };
   }
@@ -1187,6 +1243,8 @@
     applyBrush,
     applyFootprint,
     capCells,
+    hasSoftEdge,
+    softenKeptEdges,
     smoothKm,
     smoothPasses,
     makeNoise,

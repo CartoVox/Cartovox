@@ -203,9 +203,11 @@
       // Preserve (terrain-scope protection) restores the saved ground over
       // every brush, earlier ones included -- the rebuild gathers all of its
       // caps first -- so appending one is not an append: replay.
+      // A soft edge is blended once every edit is made, so with one anywhere
+      // in the list every change replays.
       const reachesBack = list.slice(this.opKeys.length).some(op =>
         op.mode === 'protect' && op.protection_scope === 'terrain'
-        && op.enabled !== false);
+        && op.enabled !== false) || this.engine.hasSoftEdge(list);
       if (prefix && !reachesBack) {
         for (let index = this.opKeys.length; index < list.length; index += 1) {
           const span = this.engine.applyOperation(this.sequence, this.committed, list[index]);

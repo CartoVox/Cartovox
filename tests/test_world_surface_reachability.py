@@ -156,6 +156,7 @@ HOME = {
     "btn-sculpt-eyedropper": "MODE:sculpt",
     "editor-step-slider": "MODE:sculpt",
     "editor-scale-slider": "MODE:sculpt",
+    "editor-blend-slider": "MODE:sculpt",
     "sculpt-affect-all": "MODE:sculpt",
     "sculpt-affect-land": "MODE:sculpt",
     "sculpt-affect-sea": "MODE:sculpt",

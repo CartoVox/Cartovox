@@ -361,3 +361,58 @@ def test_a_polygon_described_as_kept_ground_is_one_exact_protection():
     assert kept[0]["mode"] == "protect" and kept[0]["protection_scope"] == "terrain"
     _assert_same(kept + [{"lat": 5.0, "lon": -10.0, "radius_km": 1800.0,
                           "mode": "delta", "delta_m": 1200.0, "strength": 0.9}])
+
+
+@pytest.mark.parametrize("keep", [
+    {"lat": 0, "lon": 20, "radius_km": 700},
+    {"polygon": POLYGONS["concave"], "lat": 2.5, "lon": -12.5},
+    {"polygon": POLYGONS["over the date line"], "lat": 5, "lon": 177.5},
+])
+@pytest.mark.parametrize("blend_km", [150, 480])
+def test_a_soft_edge_blends_the_same_ground_in_both_engines(keep, blend_km):
+    operations = [
+        dict(keep, mode="protect", protection_scope="terrain", blend_km=blend_km),
+        {"mode": "delta", "lat": keep["lat"], "lon": keep["lon"] + 10, "radius_km": 2200,
+         "delta_m": 2500},
+        dict(STROKE, tool="raise", delta_m=1500),
+    ]
+    _assert_same(operations)
+    _assert_same(operations, width=360, height=180)
+
+
+def test_a_soft_edge_eases_the_step_and_leaves_the_kept_ground_alone():
+    from world.terrain_protection import polygon_mask, protection_polygon
+    grid, elevation = _world(360, 180)
+    keep = {"mode": "protect", "protection_scope": "terrain", "polygon": POLYGONS["concave"],
+            "lat": 2.5, "lon": -12.5}
+    lift = {"mode": "delta", "lat": 2.5, "lon": -12.5, "radius_km": 3000, "delta_m": 2500}
+    hard = _python(grid, elevation, [keep, lift])
+    soft = _python(grid, elevation, [dict(keep, blend_km=300), lift])
+    inside = polygon_mask(grid, protection_polygon(keep))
+    assert np.array_equal(hard[inside], elevation[inside]) and np.array_equal(soft[inside], elevation[inside])
+    # The step across the edge: the biggest jump between a kept cell and its neighbour.
+    def step(field):
+        east = np.roll(field, -1, axis=1); east_inside = np.roll(inside, -1, axis=1)
+        edge = inside & ~east_inside
+        return float(np.abs(east[edge] - field[edge]).max())
+    assert step(soft) < step(hard) / 3
+    # Far from the edge the lift is untouched.
+    near = inside.copy()
+    for _ in range(5):          # the band is 3 steps at this size; stay clear of it
+        grown = near.copy()
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+            grown |= np.roll(np.roll(near, dr, axis=0), dc, axis=1)
+        near = grown
+    assert np.array_equal(soft[~near], hard[~near])
+    assert not np.array_equal(soft[near & ~inside], hard[near & ~inside])
+
+
+@pytest.mark.parametrize("bad", [
+    {"mode": "protect", "protection_scope": "terrain", "lat": 0, "lon": 0, "radius_km": 200, "blend_km": 900},
+    {"mode": "protect", "protection_scope": "terrain", "lat": 0, "lon": 0, "radius_km": 200, "blend_km": "wide"},
+    {"mode": "protect", "lat": 0, "lon": 0, "radius_km": 200, "blend_km": 100},
+])
+def test_a_soft_edge_is_checked(bad):
+    from world.terrain_protection import validate_sculpt_protection
+    with pytest.raises(ValueError):
+        validate_sculpt_protection(bad)

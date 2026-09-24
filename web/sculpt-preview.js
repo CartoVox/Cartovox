@@ -244,8 +244,8 @@
       defaults: { intensity: 1200 },
     },
     preserve: {
-      name: 'Preserve saved terrain', kind: 'shape', controls: ['radius'],
-      description: 'Keeps the saved elevation inside this boundary through sculpting, glaciation and erosion. Rivers, climate and settlements still rebuild across the whole world.',
+      name: 'Preserve saved terrain', kind: 'shape', controls: ['radius', 'blend'],
+      description: 'Keeps the saved elevation inside this boundary through sculpting, glaciation and erosion. Rivers, climate and settlements still rebuild across the whole world. A soft edge blends the ground around it into it instead of leaving a step.',
       instruction: 'Click a boundary to preserve the last saved terrain, including against earlier pending brushes. Apply starts a full rebuild. Disable or remove it in Applied edits to release the area.',
     },
     protect: {
@@ -388,7 +388,7 @@
   }
 
   function operationForTool(tool, radiusKm, intensityM, bearingDeg, strengthValue,
-                            aspectValue, irregularityValue) {
+                            aspectValue, irregularityValue, extra = {}) {
     const radius = Number(radiusKm);
     const intensity = Number(intensityM);
     const bearing = Number(bearingDeg);
@@ -399,8 +399,11 @@
       ? Math.max(0.05, Math.min(1, suppliedStrength)) : fallback;
     const common = { radius_km: radius };
     switch (tool) {
-      case 'preserve':
-        return { ...common, mode: 'protect', protection_scope: 'terrain', label: 'preserved terrain' };
+      case 'preserve': {
+        const blend = Number(extra && extra.blend_km);
+        return { ...common, mode: 'protect', protection_scope: 'terrain', label: 'preserved terrain',
+          ...(blend > 0 ? { blend_km: Math.round(Math.min(500, blend)) } : {}) };
+      }
       case 'protect':
         return { ...common, mode: 'protect', label: 'protected sculpt area' };
       case 'mountain':

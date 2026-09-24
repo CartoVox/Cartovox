@@ -189,3 +189,24 @@ def test_closing_the_sculptor_puts_the_brush_down(atlas_page):
     raise_sculptor(page)
     assert page.locator('#editor-toolbar .editor-tool-btn.active').get_attribute(
         'data-tool') == 'view'
+
+
+def test_a_preserved_area_can_have_a_soft_edge(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.locator('[data-tool="preserve"]').click()
+    page.locator('#editor-radius-slider').fill('800')
+    blend = page.locator('#editor-blend-slider')
+    blend.wait_for(state='visible')
+    assert page.locator('#editor-blend-val').inner_text() == 'Hard edge'
+    blend.fill('700')
+    assert 'km' in page.locator('#editor-blend-val').inner_text()
+    place(page)
+    page.wait_for_function('window.mapEditor.pendingEdits.elevation_nudges.length === 1')
+    edit = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges[0]')
+    assert edit['mode'] == 'protect' and edit['protection_scope'] == 'terrain'
+    assert 10 <= edit['blend_km'] <= 500
+    assert 'soft edge' in page.locator('#sculpt-pending-list').text_content()
+    # The band's outer ring is drawn beside the preserved disc.
+    page.locator('.sculpt-operation .sculpt-footprint.is-affected').first.wait_for(state='attached')

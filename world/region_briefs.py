@@ -232,6 +232,15 @@ def _find(word: str, lowered: str, consumed: List[Tuple[int, int]]):
     return None
 
 
+#: A kept area's soft edge when the words ask for one without a width.
+SOFT_EDGE_KM = 150.0
+#: "with a soft edge", "blend it over 200 km", "a 300 km soft edge".
+_SOFT_EDGE = re.compile(
+    r"(?:(?P<before>\d+(?:\.\d+)?)\s*km\s+)?(?:soft|softened|gentle|blended|feathered)\s+edges?"
+    r"(?:\s+(?:of|over)\s+(?P<after>\d+(?:\.\d+)?)\s*km)?"
+    r"|blend(?:ed|ing)?\s+(?:it\s+|the\s+edges?\s+|in\s+)?over\s+(?P<over>\d+(?:\.\d+)?)\s*km")
+
+
 def read_brief(text: Any) -> Dict[str, Any]:
     """What a description asks for, and what of it went unread.
 
@@ -274,6 +283,19 @@ def read_brief(text: Any) -> Dict[str, Any]:
                 matched.sort(key=lambda row: row["at"])
                 bearing = degrees
                 break
+    blend_km: Optional[float] = None
+    if terrain == "protect":
+        for found in _SOFT_EDGE.finditer(lowered):
+            span = found.span()
+            if any(start < span[1] and span[0] < end for start, end in consumed):
+                continue
+            width = found.group("before") or found.group("after") or found.group("over")
+            blend_km = max(10.0, min(500.0, float(width))) if width else SOFT_EDGE_KM
+            consumed.append(span)
+            matched.append({"term": _term((found.group(0),), says=f"with a soft edge {blend_km:.0f} km wide"),
+                            "word": found.group(0), "at": span[0]})
+            matched.sort(key=lambda row: row["at"])
+            break
     covered = set()
     for start, end in consumed:
         covered.update(range(start, end))
@@ -311,6 +333,8 @@ def read_brief(text: Any) -> Dict[str, Any]:
         # Which way a strait or lowland drawn as a circle runs; None when the
         # words did not say (a rectangle follows its own long side).
         "bearing_deg": bearing,
+        # How wide a kept area's soft edge is; None for a hard edge.
+        "blend_km": blend_km,
         "climate": next((row["term"]["climate"] for row in matched
                          if row["term"]["climate"]), ""),
         "hydrology": next((row["term"]["hydrology"] for row in matched
@@ -579,6 +603,8 @@ def _shaped_operations(brief: Mapping[str, Any],
     terrain = reading["terrain"]
     base = {"enabled": True, "domain": "terrain", "action": "reshape",
             "from_region_brief": brief["id"]}
+    if terrain == "protect" and reading.get("blend_km"):
+        base = dict(base, blend_km=float(reading["blend_km"]))
     if terrain == "protect" and brief.get("shape") == "polygon":
         # A drawn area is kept exactly as drawn: one protection, its corners.
         return [dict(base, id=f"edit_region_{brief['id']}", mode="protect",

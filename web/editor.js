@@ -54,6 +54,8 @@ class MapEditor {
     this.brushTargetAuto = true;
     this.brushStepM = 300;
     this.brushScaleKm = 0;
+    // Preserve's soft edge: 0 keeps a hard edge.
+    this.brushBlendKm = 0;
     this.brushAffect = 'all';
     this.brushKeepCoast = false;
     this.brushPressure = 'strength';
@@ -222,6 +224,8 @@ class MapEditor {
       'input', event => this.setBrushHardness(event.target.value));
     document.getElementById('editor-step-slider')?.addEventListener(
       'input', event => this.setBrushStepM(event.target.value));
+    document.getElementById('editor-blend-slider')?.addEventListener(
+      'input', event => this.setBrushBlendKm(this.sliderValue(event.target), { fromSlider: true }));
     document.getElementById('editor-scale-slider')?.addEventListener(
       'input', event => this.setBrushScaleKm(
         this.sliderValue(event.target), { fromSlider: true }));
@@ -768,7 +772,7 @@ class MapEditor {
     return window.AtlasSculptPreview?.operationForTool(
       this.activeTool, this.brushRadiusKm, this.brushIntensityM,
       this.brushBearingDeg, this.brushStrength, this.brushAspect,
-      this.brushIrregularity) || null;
+      this.brushIrregularity, { blend_km: this.brushBlendKm }) || null;
   }
 
   /* ----- one brush, several ways to set it ------------------------------ */
@@ -874,6 +878,19 @@ class MapEditor {
     if (readout) readout.textContent = editorDisplayUnit('length-m', this.brushStepM, 0);
     this.brushChanged();
     return this.brushStepM;
+  }
+
+  setBrushBlendKm(value, options = {}) {
+    const number = Math.max(0, Math.min(500, Number(value) || 0));
+    this.brushBlendKm = number >= 10 ? Math.round(number / 10) * 10 : 0;
+    if (!options.fromSlider) this.syncSlider('editor-blend-slider', this.brushBlendKm, 0);
+    const readout = document.getElementById('editor-blend-val');
+    if (readout) {
+      readout.textContent = this.brushBlendKm > 0
+        ? editorDisplayUnit('distance-km', this.brushBlendKm, 0) : 'Hard edge';
+    }
+    this.brushChanged();
+    return this.brushBlendKm;
   }
 
   setBrushScaleKm(value) {
@@ -3384,8 +3401,11 @@ class MapEditor {
           ? ` · summit ${editorDisplayUnit('length-m', delta, 0)}`
           : delta ? ` · ${editorDisplayUnit(
             'length-m', delta, 0, { sign: true })}` : '';
+        const blend = Number(operation.blend_km || 0);
         button.textContent = `${index + 1} · ${kind} · `
-          + editorDisplayUnit('distance-km', operation.radius_km || 0, 0)
+          + (Array.isArray(operation.polygon) ? `${operation.polygon.length}-corner shape`
+            : editorDisplayUnit('distance-km', operation.radius_km || 0, 0))
+          + (blend > 0 ? ` · soft edge ${editorDisplayUnit('distance-km', blend, 0)}` : '')
           + `${aspect > 1 || irregularity > 0
             ? ` · ${aspect.toFixed(2)}× @ ${Math.round(bearing)}°` : ''}`
           + `${irregularity > 0
@@ -3568,7 +3588,13 @@ class MapEditor {
     const nominal = isExactFeature ? '' : this.pathMarkup(
       preview.footprintSegments(operation, radius, 1), plate,
       'sculpt-footprint is-nominal');
-    const affected = isExactFeature || operation.mode === 'protect' ? '' : this.pathMarkup(
+    // A preserved disc with a soft edge shows where its blend band ends.
+    const band = operation.mode === 'protect' && Number(operation.blend_km) > 0
+      && !Array.isArray(operation.polygon)
+      ? this.pathMarkup(preview.footprintSegments({ ...operation,
+        radius_km: Number(operation.radius_km) + Number(operation.blend_km) }, radius, 1),
+      plate, 'sculpt-footprint is-affected') : '';
+    const affected = isExactFeature || operation.mode === 'protect' ? band : this.pathMarkup(
       preview.footprintSegments(operation, radius, 2), plate,
       'sculpt-footprint is-affected');
     const axis = !isExactFeature && Number(operation.aspect || 1) > 1
