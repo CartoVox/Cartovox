@@ -23,7 +23,18 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 512 * 1024
 MAX_PAGES = 200
 MAX_BATCHES = 100
-MAX_STORE = 64 * 1024 * 1024
+MAX_STORE = 256 * 1024 * 1024
+#: Images a batch may carry for its pages' embeds (``![[map.png]]``). Stored
+#: beside the pages under ``attachments/``, so they travel with the Obsidian
+#: vault, which resolves an embed by its file name anywhere in the vault.
+#: Checked by their own signature, not their extension.
+ATTACHMENT_SIGNATURES = {'.png': (b'\x89PNG\r\n\x1a\n',), '.jpg': (b'\xff\xd8\xff',),
+                         '.jpeg': (b'\xff\xd8\xff',), '.gif': (b'GIF87a', b'GIF89a'),
+                         '.webp': (b'RIFF',)}
+MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+MAX_ATTACHMENTS_BYTES = 16 * 1024 * 1024
+ATTACHMENTS = 'attachments'
+EMBED_RE = re.compile(r'!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]|!\[[^\]\n]*\]\(<?([^)>\s]+)>?\)')
 ACTIVE = 'codex/Imported lore'
 TRASH = 'writing_imports/lore-trash'
 
@@ -230,7 +241,7 @@ def _front_page(name, text):
 def decode_files(files):
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
         raise ValueError('Choose 1–50 CSV, Markdown or exported lore record files')
-    result, total = [], 0
+    result, total, attachments = [], 0, 0
     for item in files:
         if not isinstance(item, dict) or set(item) != {'name', 'data'}:
             raise ValueError('Invalid source file')
@@ -238,9 +249,25 @@ def decode_files(files):
         if not isinstance(name, str) or not name.strip() or len(name) > 180 or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
             raise ValueError('Use a plain source filename up to 180 characters')
         extension = Path(name).suffix.lower()
-        if extension not in ('.csv', '.md', '.markdown', '.json', '.geojson'):
-            raise ValueError('Choose UTF-8 CSV, Markdown, GeoJSON or exported lore record (JSON) files')
         data = item['data']
+        if extension in ATTACHMENT_SIGNATURES:
+            if not isinstance(data, str) or len(data) > 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3):
+                raise ValueError(f'{name}: an image attachment is at most 8 MiB')
+            try:
+                raw = base64.b64decode(data, validate=True)
+            except ValueError as error:
+                raise ValueError(f'{name}: not valid file data') from error
+            if not raw.startswith(ATTACHMENT_SIGNATURES[extension]):
+                raise ValueError(f'{name}: the file is not the image its name says')
+            attachments += len(raw)
+            if len(raw) > MAX_ATTACHMENT_BYTES or attachments > MAX_ATTACHMENTS_BYTES:
+                raise ValueError('Image attachments are at most 8 MiB each and 16 MiB per batch')
+            result.append(dict(name=name, data=data, raw=raw, text='', extension=extension,
+                               attachment=True))
+            continue
+        if extension not in ('.csv', '.md', '.markdown', '.json', '.geojson'):
+            raise ValueError('Choose UTF-8 CSV, Markdown, GeoJSON or exported lore record (JSON) files, '
+                             'and PNG, JPEG, WebP or GIF images their pages embed')
         # A records export or a GeoJSON file carries a whole batch, so it may
         # use the batch's limit.
         limit = MAX_BYTES if extension in ('.json', '.geojson') else MAX_FILE_BYTES
@@ -279,7 +306,19 @@ def markdown_text(value):
 
 def wiki_targets(text):
     # Reports are advisory: preserve source Markdown without rewriting its links.
-    return list(dict.fromkeys(re.findall(r'\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
+    # An embed (``![[map.png]]``) is an attachment, not a link to a page.
+    return list(dict.fromkeys(re.findall(r'(?<!!)\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
+
+
+def embeds(text):
+    """File names a page embeds, in order: ``![[a.png]]`` and ``![alt](a.png)``."""
+    names = []
+    for match in EMBED_RE.finditer(text):
+        name = (match.group(1) or match.group(2) or '').strip()
+        name = name.replace('%20', ' ').rsplit('/', 1)[-1]
+        if name and name not in names:
+            names.append(name)
+    return names[:100]
 
 ENTITY_TYPES = ('note', 'place', 'character', 'faction', 'event', 'item', 'creature')
 #: Custom fields a record carries beside its page: a CSV's extra columns, a
@@ -528,6 +567,8 @@ def prepare(root, files, conversion=None):
     pages = []
     for index, source in enumerate(decoded):
         name, text = source['name'], source['text']
+        if source.get('attachment'):
+            continue
         if source['extension'] in ('.json', '.geojson'):
             pages.extend(geojson_pages(index, name, text) if _is_geojson(text) else record_pages(index, name, text))
             if len(pages) > MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
@@ -606,6 +647,7 @@ def prepare(root, files, conversion=None):
             for alias in set([page['title'], *page['aliases']]):
                 names.setdefault(alias.casefold(), []).append(page['id'])
     conversion = clean_conversion(conversion, {page['id'] for page in pages})
+    attachment_names = {s['name'] for s in decoded if s.get('attachment')}
     for page in pages:
         choice = conversion.get(page['id'], dict(type='note', coordinates=False))
         page['entity_type'] = choice['type']
@@ -632,9 +674,18 @@ def prepare(root, files, conversion=None):
                                       status='unique' if count==1 else 'ambiguous' if count else 'unresolved'))
         if any(link['status']!='unique' for link in page['links']):
             page['warnings'].append('Some wiki links are unresolved or ambiguous; original link text is preserved.')
+        page['embeds'] = embeds(page['markdown'])
+        missing = [name for name in page['embeds'] if name not in attachment_names]
+        if missing:
+            page['warnings'].append('Embeds '+', '.join(missing[:5])+(' and more' if len(missing) > 5 else '')
+                                    +', which this import does not include; the embed stays as written.')
+    attachment_rows = [dict(name=s['name'], bytes=len(s['raw']), sha256=digest(s['raw']),
+                            pages=[page['id'] for page in pages if s['name'] in page['embeds']])
+                       for s in decoded if s.get('attachment')]
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
                   pages=pages, conversion=conversion, search_truncated=truncated,
+                  attachments=attachment_rows,
                   note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. Attachments and native app semantics are not imported.')
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
@@ -693,7 +744,9 @@ def commit(root, files, token, selected, conversion=None):
               if page.get('import_point') and page.get('import_extras')}
     location_data = encoded(dict(version=2, points=points, extras=extras,
                                  undo=[dict(points={}, extras={})] if points else [], redo=[]))
-    size = len(location_data)+len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
+    images = [s for s in decoded if s.get('attachment')]
+    size = (len(location_data)+len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
+            + sum(len(image['raw']) for image in images))
     if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 64 MiB storage budget')
     target.parent.mkdir(parents=True,exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix='.tmp-lore-',dir=root))
@@ -703,6 +756,9 @@ def commit(root, files, token, selected, conversion=None):
         (temporary/'.import/originals.json').write_bytes(originals)
         if points: (temporary/'.import/locations.json').write_bytes(location_data)
         for page in written: (temporary/page['file']).write_bytes(page['markdown'].encode('utf-8'))
+        if images:
+            (temporary/ATTACHMENTS).mkdir()
+            for image in images: (temporary/ATTACHMENTS/image['name']).write_bytes(image['raw'])
         os.rename(temporary,target)
     finally:
         if temporary.exists(): shutil.rmtree(temporary)

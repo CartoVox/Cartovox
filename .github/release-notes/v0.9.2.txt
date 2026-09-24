@@ -490,6 +490,23 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   If the rebuild is cancelled or fails before it writes the world, the
   previous erosion settings are put back; after that point the world is
   reported incomplete rather than finished.
+- **Names stay put when you sculpt.** Naming runs as one pass that refuses a
+  name too like one already given, so a single change early in the pass
+  changed which names passed for everything after it. On a test world one
+  deep cut at one capital took 277 of 441 settlement names off the map,
+  with every continent's name and 44 of 56 realms'. Re-simulating after a sculpt, or accepting erosion
+  settings, now keeps the generated name of everything that is still the same
+  place: a settlement on the same cell, a realm while its capital or seat
+  stands where it stood, and a continent, range, river, lake, sea, desert or
+  place of power still close to where it was. The world keeps its name. On
+  the same test, 421 of 441 settlement names survived (the other 20 had
+  moved), as did 53 of 56 realms and every continent, range, river, sea and
+  desert. Places the cut moved get new names, redrawn where a new name would
+  repeat a kept one. Names you chose or locked were always yours and still
+  are. A fresh build, a reseed, a restore and a change of story seed draw
+  names as before. Where each name stood is saved beside the names
+  (`name_sites.json`); an older world uses its gazetteer's positions the
+  first time.
 
 ## Writing
 
@@ -612,6 +629,13 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   the motto and the ruler; it now includes the government's type and
   description and the realm's strategic strength and vulnerability, the
   other prose a realm carries.
+- **Images come in with their pages.** Import lore now takes PNG, JPEG, GIF
+  and WebP files beside the notes that embed them, as `![[map.png]]` or
+  `![](map.png)`. Each image is checked to be the kind its name says (at
+  most 8 MiB each, 16 MiB per import), saved in the import's own
+  `attachments` folder, and shown in its page once the import is saved; the
+  review lists every image with the pages that use it, and warns about an
+  embed whose image was not included.
 - **Front matter is read.** A Markdown page's front matter now gives its
   title, aliases, kind and coordinates (`location: [lat, lon]` or `latitude`
   and `longitude`), in the forms note apps write. The page is still saved

@@ -557,6 +557,9 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             _choices["entities"].update(_resolved["entities"])
             _save_choices(cfg.out_dir, _choices)
             step(f"  brief names locked: {len(_resolved['entities'])} on the map")
+    # Where each name stood, so a later re-simulation can keep it there.
+    from world.name_continuity import current_sites, write_sites
+    write_sites(cfg.out_dir, current_sites(grid, _pre, civ, named, fant, settle), story_seed)
     from world.naming import (write_name_registry, load_name_choices,
                               apply_name_choices)
     name_registry = write_name_registry(cfg.out_dir, named, story_seed)

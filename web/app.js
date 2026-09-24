@@ -500,7 +500,10 @@ const loreImportDomain = window.AtlasLoreImport.create({
     focusWorldMapCoordinate(point.lat,point.lon,'relief',false);
     openLoreFeature(featureId);
   },
-  renderMarkdown: (host, text) => codexBrowserDomain.renderMarkdown(host, text),
+  // Imported pages may embed their batch's image attachments, restored as
+  // trusted figures from this world's own files.
+  renderMarkdown: (host, text, actions, figures) =>
+    codexBrowserDomain.renderMarkdown(host, text, actions, figures),
 });
 
 /* Every name at once, beside the Naming studio's review queue. It renders

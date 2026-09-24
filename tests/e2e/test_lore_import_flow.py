@@ -196,3 +196,21 @@ def test_a_note_is_pinned_in_several_places_and_each_pin_is_shown(atlas_page,tmp
     expect(section).to_contain_text('40.0000°, -100.0000°')
     page.get_by_role('button',name='Undo note location change',exact=True).click()
     expect(section).to_contain_text('Also pinned in 2 more places')
+
+
+def test_an_embedded_image_travels_with_its_page_and_shows_after_import(atlas_page,tmp_path):
+    from PIL import Image
+    page=open_import(atlas_page)
+    note=tmp_path/'harbour.md';note.write_text('# The Harbour\n\n![[harbour map.png]]\n\nThe quay.\n',encoding='utf-8')
+    image=tmp_path/'harbour map.png';Image.new('RGB',(40,30),(180,60,40)).save(image)
+    page.get_by_label('Choose lore files').set_input_files([note,image])
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    expect(page.get_by_role('region',name='Lore import review')).to_contain_text('harbour map.png (embedded by 1 page)')
+    page.get_by_role('button',name='Preview row 1',exact=True).click()
+    expect(page.locator('#lore-import-page')).to_contain_text('shown here after import')
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read The Harbour',exact=True).click()
+    figure=page.locator('#lore-import-page figure.codex-figure img')
+    expect(figure).to_have_count(1)
+    page.wait_for_function("() => { const img = document.querySelector('#lore-import-page figure.codex-figure img'); return img && img.complete && img.naturalWidth === 40; }")

@@ -589,7 +589,8 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel, commit_callback=_commit)
+            cancel_callback=handle.cancel, commit_callback=_commit,
+            name_continuity=True)
         record_revision(
             world_dir, kind="erosion", label=spec.label,
             resolved_config=_saved_config(world_dir),
@@ -747,7 +748,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel,
             commit_callback=_commit,
-            merge_existing=(spec.override_strategy == "append"))
+            merge_existing=(spec.override_strategy == "append"),
+            name_continuity=True)
         manifest = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="sculpt", label="Terrain sculpt",

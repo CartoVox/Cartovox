@@ -400,3 +400,47 @@ def test_front_matter_that_is_not_the_simple_kind_is_kept_not_guessed():
     assert fields['plain']=='yes' and body=='Body'
     assert li.front_matter('No front matter')==({},'No front matter')
     assert li.front_matter('---\nunterminated: true\nBody')[0]=={}
+
+
+def _png_bytes(colour=(200, 40, 40)):
+    import io
+    from PIL import Image
+    stream = io.BytesIO(); Image.new('RGB', (8, 6), colour).save(stream, format='PNG')
+    return stream.getvalue()
+
+
+def test_images_a_page_embeds_are_kept_beside_it_and_travel_with_the_vault(tmp_path):
+    from world.codex import pack_codex_vault
+    page = '# The Harbour\n\n![[harbour map.png]]\n\nSee [[Old Quay]] and ![[missing.png]].\n'
+    files = [source('harbour.md', page), source('harbour map.png', _png_bytes()),
+             source('spare.png', _png_bytes((10, 10, 200)))]
+    report, _ = li.prepare(tmp_path, files)
+    assert len(report['pages']) == 1
+    page_row = report['pages'][0]
+    assert page_row['embeds'] == ['harbour map.png', 'missing.png']
+    assert [link['target'] for link in page_row['links']] == ['Old Quay']
+    assert any('missing.png' in warning for warning in page_row['warnings'])
+    rows = {row['name']: row for row in report['attachments']}
+    assert rows['harbour map.png']['pages'] == ['1'] and rows['spare.png']['pages'] == []
+    result = li.commit(tmp_path, files, report['token'], ['1'])
+    stored = li.batch_folder(tmp_path, result['id']) / 'attachments' / 'harbour map.png'
+    assert stored.read_bytes() == _png_bytes()
+    assert li.read(tmp_path, result['id'])['report']['attachments'][0]['name'] == 'harbour map.png'
+    (tmp_path / 'codex' / '_generated').mkdir(parents=True, exist_ok=True)
+    import zipfile
+    with zipfile.ZipFile(pack_codex_vault(str(tmp_path))) as vault:
+        assert any(name.endswith('attachments/harbour map.png') for name in vault.namelist())
+
+
+@pytest.mark.parametrize('name,data,message', [
+    ('fake.png', b'not a png', 'not the image its name says'),
+    ('huge.png', b'\x89PNG\r\n\x1a\n' + b'0' * (8 * 1024 * 1024), 'at most 8 MiB'),
+])
+def test_an_attachment_is_checked_by_its_own_bytes_and_size(tmp_path, name, data, message):
+    with pytest.raises(ValueError, match=message):
+        li.prepare(tmp_path, [source('page.md', '# Page\n'), source(name, data)])
+
+
+def test_a_batch_of_only_images_has_no_pages_to_import(tmp_path):
+    with pytest.raises(ValueError):
+        li.prepare(tmp_path, [source('lonely.png', _png_bytes())])

@@ -415,13 +415,19 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               merge_existing: bool = True,
                               output_dir: str | None = None,
                               register: bool = True,
-                              commit_callback=None) -> Dict[str, Any]:
+                              commit_callback=None,
+                              name_continuity: bool = False) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
     leaves the world exactly as it was: after every simulation phase and
     before the first file is rewritten.  The Studio uses it to withdraw the
     cancel offer.
+
+    ``name_continuity`` keeps the generated names of everything that is still
+    the same place (see :mod:`world.name_continuity`). An ordinary
+    re-simulation of an existing world asks for it; restores and drafts,
+    which rebuild a world as it was, do not.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -432,7 +438,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             world_id, seed, preset, overrides_data, log_callback=log_callback,
             progress_callback=progress_callback, cancel_callback=cancel_callback,
             merge_existing=merge_existing, output_dir=output_dir,
-            register=register, commit_callback=commit_callback)
+            register=register, commit_callback=commit_callback,
+            name_continuity=name_continuity)
 
 
 def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
@@ -443,7 +450,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                merge_existing: bool = True,
                                output_dir: str | None = None,
                                register: bool = True,
-                               commit_callback=None) -> Dict[str, Any]:
+                               commit_callback=None,
+                               name_continuity: bool = False) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -457,6 +465,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     invalidate_scaled_cache(out_dir)
     previous_summary = read_json(
         os.path.join(out_dir, "world_summary.json"), {}) or {}
+    from . import name_continuity as _continuity
+    names_before = _continuity.previous(out_dir) if name_continuity else None
     previous_health = read_json(
         os.path.join(out_dir, "simulation_health.json"), {}) or {}
     submitted_edits = (
@@ -841,6 +851,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                    (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    name_sites = _continuity.current_sites(grid, _pre, civ, named, fant, settle)
+    if _continuity.applies(names_before, story_seed):
+        reserve, redraw = _continuity.forge_hands(forge)
+        kept = _continuity.carry(names_before, named, name_sites, radius_km=float(cfg.radius_km),
+                                 redraw=redraw, reserve=reserve)
+        held, total = sum(kept["carried"].values()), sum(kept["of"].values())
+        step(f"  names kept where their places stayed: {held} of {total}"
+             + (f"; {kept['redrawn']} redrawn to avoid a repeat" if kept["redrawn"] else ""))
     if nation_brief.get("realms"):
         try:
             from .nation_brief import resolve_name_locks
@@ -856,6 +874,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 _save_choices(out_dir, choices)
         except Exception as exc:  # a lock must never fail a rebuild
             print(f"Warning: brief names were not locked: {exc}")
+    _continuity.write_sites(out_dir, name_sites, story_seed)
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
     name_registry = write_name_registry(out_dir, named, story_seed)

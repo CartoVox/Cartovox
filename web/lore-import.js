@@ -29,7 +29,10 @@
     async function choose(event){
       const input=event.target,chosen=Array.from(input.files||[]);input.value='';if(!chosen.length)return;
       await run(async world=>{
-        if(chosen.length>50||chosen.some(f=>f.size>(/\.json$/i.test(f.name)?2:0.5)*1024*1024)||chosen.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB total.');
+        // Images the pages embed have their own allowance: 8 MiB each, 16 MiB a batch.
+        const image=f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name),texts=chosen.filter(f=>!image(f)),images=chosen.filter(image);
+        if(chosen.length>50||texts.some(f=>f.size>(/\.(geo)?json$/i.test(f.name)?2:0.5)*1024*1024)||texts.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB of text in total.');
+        if(images.some(f=>f.size>8*1024*1024)||images.reduce((sum,f)=>sum+f.size,0)>16*1024*1024)throw Error('Images the pages embed are at most 8 MiB each and 16 MiB per batch.');
         const payload=[];
         for(const file of chosen){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));payload.push({name:file.name,data:btoa(binary)});}
         let data=await api({action:'preview',files:payload},world);
@@ -98,6 +101,24 @@
       const sources=element('ul',null);for(const file of report.files)sources.append(element('li',`${file.name} · ${file.bytes.toLocaleString()} bytes`));target.append(sources);
       const details=element('details',null);details.append(element('summary','What is preserved and what is not'),element('p',report.note));target.append(details);
     }
+    /* An embed of one of the batch's own images becomes a trusted figure
+       served from the world's files once the batch is imported; before
+       that, the review says where it will appear. Other embeds stay as
+       written. */
+    function withFigures(page,report){
+      const names=new Set((report.attachments||[]).map(row=>row.name));
+      const imported=opened?.report===report&&!opened.trash&&report.selected?.includes(page.id);
+      const figures=[];
+      const text=String(page.markdown||'').replace(/!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g,(match,raw)=>{
+        const name=raw.trim();
+        if(!names.has(name))return match;
+        if(!imported)return `*(image ${name}: shown here after import)*`;
+        const path=['codex','Imported lore',report.id,'attachments',name].map(encodeURIComponent).join('/');
+        const index=figures.push({src:`/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${path}`,alt:name})-1;
+        return `[${name}](#atlas-figure-${index})`;
+      });
+      return {text,figures};
+    }
     function showPage(page,report){
       pageView={id:page.id,report};
       const target=doc.getElementById('lore-import-page');target.replaceChildren();
@@ -110,7 +131,8 @@
           showMap:(point,pin=1)=>context.showNoteMap?.(point,'imported_'+report.id+'_'+page.id+(pin>1?'_pin'+pin:''))});
       }
       if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),previewMentions:reviewMentions,relateMentions:value=>saveRelationship(page.id,{operation:'add-links',source:value.source.id,token:value.token}),open:openRelated,refresh:refreshRelationships});
-      const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,page.markdown);target.append(body);
+      const shown=withFigures(page,report);
+      const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,shown.text,[],shown.figures);target.append(body);
       const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
       body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
       const related=element('div',null);related.append(element('h4','Wiki-link review'));
@@ -129,6 +151,8 @@
       panel.append(element('p','Choose a record type for each row. Note keeps a page only. Place, character, faction, event, item and creature create separate authored records with stable IDs and structured export. Title becomes name; aliases become a list; text stays Markdown; extra CSV columns and front matter keys become the record’s custom fields. Source kind is advisory. Relationships and dates stay text. Generated canon is not changed.'));
       panel.append(element('p','CSV columns: title (required), kind, body, aliases (semicolon-separated), links (wiki syntax). Extra columns are retained as text metadata and as a record’s custom fields. Markdown front matter can give the title, aliases, kind and coordinates. Choose the pages to keep. Invalid rows remain in the report and originals.'));
       const counts=element('p',`${selected.size} selected of ${review.pages.length} pages`,{role:'status'});panel.append(counts);
+      const images=review.attachments||[];
+      if(images.length)panel.append(element('p',`${images.length} image${images.length===1?'':'s'} to keep beside the pages: ${images.slice(0,6).map(row=>`${row.name}${row.pages.length?` (embedded by ${row.pages.length} page${row.pages.length===1?'':'s'})`:' (no page embeds it)'}`).join('; ')}${images.length>6?`; and ${images.length-6} more`:''}.`));
       const commitButton=button('Import selected lore pages',commit,!selected.size);panel.append(commitButton,button('Discard review',()=>{review=null;files=[];selected.clear();pageView=null;message='Review discarded. No pages saved.';render();}));
       const list=element('div',null,{class:'lore-import-rows'});
       for(const page of review.pages){
@@ -162,7 +186,7 @@
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
       if(!owner){main.append(element('p','Open a saved world to import lore into its Codex.'));return;}
       main.append(element('p','Bring CSV notes, Markdown pages or typed lore records exported from CartoVox into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
-      const label=element('label','Choose CSV, Markdown, GeoJSON or exported lore records (JSON) '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown,.json,.geojson','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      const label=element('label','Choose CSV, Markdown, GeoJSON or exported lore records (JSON), with any images the pages embed '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
       main.append(element('p','UTF-8 text only. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB total and 200 pages per import. No archives or attachments. Up to 100 batches / 64 MiB per world, including trash.'));
       main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
