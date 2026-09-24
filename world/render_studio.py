@@ -1159,7 +1159,8 @@ def _layer_ocean(window: _Window) -> np.ndarray:
                               window.size[::-1] + (3,)).copy()
     else:
         from .map_appearance import ramp, ramp_stops
-        stops = ramp_stops(window.plan.get("map_style"))[1]
+        stops = ramp_stops(window.plan.get("map_style"),
+                           window.plan.get("appearance", {}).get("custom_ramp"))[1]
         depths = np.minimum(window.elevation, 0.0)
         bands = window.plan.get("appearance", {}).get("ocean_bands", 0)
         if bands:
@@ -1184,7 +1185,8 @@ def _layer_land(window: _Window) -> np.ndarray:
                               window.size[::-1] + (3,)).copy()
     else:
         from .map_appearance import ramp, ramp_stops
-        stops = ramp_stops(window.plan.get("map_style"))[0]
+        stops = ramp_stops(window.plan.get("map_style"),
+                           window.plan.get("appearance", {}).get("custom_ramp"))[0]
         rgb = ramp(np.maximum(window.elevation, 0.0), stops)
         if window.noise is not None:
             grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]

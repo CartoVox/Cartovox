@@ -209,3 +209,41 @@ def test_geojson_features_come_in_as_pinned_records(tmp_path):
     assert by_name['Greenfold']['location'] == {'lat': 1.0, 'lon': 2.0}
     # A MultiPoint keeps every part as a pin once it is a place.
     assert [pin['lon'] for pin in by_name['The Wardens']['locations']] == [1.0, 2.0, 3.0]
+
+
+def test_custom_fields_travel_from_columns_and_front_matter_to_the_record(tmp_path):
+    import base64, json
+    from world import lore_import as li
+    def source(name, text):
+        return dict(name=name, data=base64.b64encode(text.encode()).decode())
+    files = [source('things.csv', 'title,kind,body,rarity,weight,latitude,longitude\n'
+                                  'Sunblade,item,A sword.,legendary,3 kg,,\n'),
+             source('wyrm.md', '---\ntitle: The Ash Wyrm\nhabitat: [caldera, ash plain]\n---\nIt sleeps.\n')]
+    conversion = {'1': {'type': 'item', 'coordinates': False},
+                  '2': {'type': 'creature', 'coordinates': False}}
+    report, _ = li.prepare(tmp_path, files, conversion)
+    assert report['pages'][0]['fields'] == {'rarity': 'legendary', 'weight': '3 kg'}
+    assert report['pages'][1]['fields'] == {'habitat': 'caldera; ash plain'}
+    result = li.commit(tmp_path, files, report['token'], ['1', '2'], conversion)
+    records = {row['name']: row for row in li.read(tmp_path, result['id'])['entities']}
+    assert records['Sunblade']['type'] == 'item' and records['Sunblade']['fields']['rarity'] == 'legendary'
+    assert records['The Ash Wyrm']['type'] == 'creature'
+    # An exported record comes back with its fields.
+    export = json.dumps({'format': 'atlas-authored-lore-records', 'version': 1,
+                         'records': [records['Sunblade']]})
+    again, _ = li.prepare(tmp_path, [source('records.json', export)])
+    assert again['pages'][0]['fields'] == {'rarity': 'legendary', 'weight': '3 kg'}
+    assert again['pages'][0]['suggested']['type'] == 'item'
+
+
+def test_custom_fields_are_bounded_by_name():
+    from world import lore_import as li
+    assert li.clean_fields({'a' * 61: 'x'})[1]
+    assert li.clean_fields({str(i): 'x' for i in range(41)})[1]
+    assert li.clean_fields({'empty': '', 'list': ['a', ' ', 'b']}) == ({'list': 'a; b'}, '')
+
+
+def test_a_character_or_faction_owns_an_item():
+    from world.lore_relationships import TYPES
+    label, sources, targets = TYPES['owns']
+    assert label == 'Owns' and sources == {'character', 'faction'} and targets == {'item'}

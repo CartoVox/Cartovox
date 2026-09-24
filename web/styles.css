@@ -9596,6 +9596,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-caption-heading strong { min-width: 0; overflow-wrap: anywhere; }
 .render-caption-core, .render-caption-fine-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 8px; }
 .render-caption-align { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
+/* Colours by height: a strip of the ramp over its own height range, then a row per stop. */
+.render-custom-ramp-panel { margin-top: 10px; }
+.render-ramp { border: 1px solid var(--line); padding: 8px 10px; margin: 8px 0; }
+.render-ramp-strip { height: 12px; margin: 4px 0 8px; border: 1px solid var(--line); }
+.render-ramp-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.render-ramp-row input[type="number"] { width: 7em; }
+.render-ramp-row input[type="color"] { width: 42px; height: 26px; padding: 0; }
 .render-caption-align label { display: grid; gap: 4px; flex: 1 1 160px; }
 .render-caption-row label { display: grid; gap: 4px; min-width: 0; font-size: .78rem; }
 .render-caption-row input, .render-caption-row select, .render-position-control select { width: 100%; min-width: 0; }

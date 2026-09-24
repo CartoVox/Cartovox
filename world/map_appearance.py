@@ -116,12 +116,52 @@ def normalise_map_style(value):
     return key if key in MAP_STYLES else DEFAULT_MAP_STYLE
 
 
-def ramp_stops(style=DEFAULT_MAP_STYLE):
+def ramp_stops(style=DEFAULT_MAP_STYLE, custom=None):
+    """Land and sea colour stops: the style's, or the author's own ramp."""
+    if custom:
+        return (tuple((float(h), ImageColor.getrgb(c)) for h, c in custom["land"]),
+                tuple((float(d), ImageColor.getrgb(c)) for d, c in custom["sea"]))
     spec = MAP_STYLES[normalise_map_style(style)]
     def rgb(value):
         return ImageColor.getrgb(value) if isinstance(value, str) else value
     return (tuple(zip(_LAND_HEIGHTS, map(rgb, spec["land"]))),
             tuple(zip(_SEA_DEPTHS, map(rgb, spec["sea"]))))
+
+
+#: An author's own colours by height (Render Studio): each ramp is 2-16 stops,
+#: heights strictly rising, land 0 to 9,000 m and sea -11,000 to 0 m. Beyond
+#: the first and last stop the end colour holds, as every style's ramp does.
+#: ``web/render-ramp.js`` applies the same rules.
+RAMP_LIMITS = {"land": (0.0, 9000.0), "sea": (-11000.0, 0.0)}
+MAX_RAMP_STOPS = 16
+
+
+def clean_custom_ramp(value):
+    import math
+    import re
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"land", "sea"}:
+        raise ValueError("colours by height need a land ramp and a sea ramp")
+    out = {}
+    for key, (low, high) in RAMP_LIMITS.items():
+        stops = value[key]
+        if not isinstance(stops, list) or not 2 <= len(stops) <= MAX_RAMP_STOPS:
+            raise ValueError(f"the {key} ramp needs 2 to {MAX_RAMP_STOPS} stops")
+        clean = []
+        for stop in stops:
+            if (not isinstance(stop, list) or len(stop) != 2 or isinstance(stop[0], bool)
+                    or not isinstance(stop[0], (int, float)) or not math.isfinite(stop[0])
+                    or not isinstance(stop[1], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", stop[1])):
+                raise ValueError(f"each {key} stop is a height in metres and a six-digit colour")
+            height = float(stop[0])
+            if not low <= height <= high:
+                raise ValueError(f"{key} stops lie between {low:,.0f} and {high:,.0f} m")
+            if clean and height <= clean[-1][0]:
+                raise ValueError(f"{key} stops must rise in height, each above the one before")
+            clean.append([height, stop[1].lower()])
+        out[key] = clean
+    return out
 
 
 def ramp(values, stops):
@@ -165,8 +205,12 @@ def grade_hex(color, style):
 
 
 def style_options():
+    def stops(rows):
+        return [[height, "#%02x%02x%02x" % tuple(color)] for height, color in rows]
     return [{"id": key, "label": spec["label"], "note": spec["note"],
              "swatches": ["#%02x%02x%02x" % tuple(color)
                           for _, color in (ramp_stops(key)[1][2:6:2]
-                                           + ramp_stops(key)[0][::3])]}
+                                           + ramp_stops(key)[0][::3])],
+             # The whole ramp, so colours by height can start from this style.
+             "ramp": {"land": stops(ramp_stops(key)[0]), "sea": stops(ramp_stops(key)[1])}}
             for key, spec in MAP_STYLES.items()]

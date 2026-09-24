@@ -343,3 +343,60 @@ def test_the_geographic_export_carries_every_pin():
     assert.equal(api.MAX_PINS,8);
     """
     subprocess.run([node,'-e',script],cwd=Path(__file__).resolve().parents[1],check=True)
+
+
+FRONT='''---
+title: "Ashford"
+aliases: [the Ford, Ash Ford]
+type: place
+location: [12.5, -40.25]
+tags:
+  - town
+  - river
+founded: Year 312
+---
+# A heading that is not the title
+
+A river town on [[the Ford]].
+'''
+
+
+def test_front_matter_names_the_page_and_the_page_keeps_it(tmp_path):
+    files=[source('ashford.md',FRONT)]
+    report,_=li.prepare(tmp_path,files)
+    page=report['pages'][0]
+    assert page['title']=='Ashford' and page['kind']=='place'
+    assert page['aliases']==['the Ford','Ash Ford']
+    assert page['source_coordinates']=={'latitude':'12.5','longitude':'-40.25'}
+    assert page['unknown']==['tags','founded']
+    assert 'Front matter read: aliases, location, title, type' in page['warnings'][0]
+    # Its own alias resolves the link inside it.
+    assert page['links'][0]['target']=='the Ford' and page['links'][0]['status']=='unique'
+    result=li.commit(tmp_path,files,report['token'],['1'])
+    stored=li.read(tmp_path,result['id'])['report']['pages'][0]
+    assert (li.batch_folder(tmp_path,result['id'])/stored['file']).read_text()==FRONT
+
+
+def test_front_matter_coordinates_place_a_record_when_asked(tmp_path):
+    files=[source('ashford.md',FRONT)]
+    report,_=li.prepare(tmp_path,files,{'1':{'type':'place','coordinates':True}})
+    assert report['pages'][0]['import_point']=={'lat':12.5,'lon':-40.25}
+    assert not report['pages'][0]['error']
+
+
+def test_an_earlier_imports_aliases_resolve_links_in_a_later_one(tmp_path):
+    imported(tmp_path,[source('ashford.md',FRONT)])
+    assert ('Ash Ford',) == tuple(alias for alias, _ in li.alias_registry(tmp_path) if alias=='Ash Ford')
+    later=[source('road.md','# The North Road\n\nIt ends at [[Ash Ford]] and [[Nowhere]].\n')]
+    report,_=li.prepare(tmp_path,later)
+    links={row['target']:row for row in report['pages'][0]['links']}
+    assert links['Ash Ford']['status']=='unique'
+    assert links['Ash Ford']['existing'][0].endswith('.md')
+    assert links['Nowhere']['status']=='unresolved'
+
+
+def test_front_matter_that_is_not_the_simple_kind_is_kept_not_guessed():
+    fields,body=li.front_matter('---\nmeta:\n  nested: {a: 1}\nplain: yes\n---\nBody')
+    assert fields['plain']=='yes' and body=='Body'
+    assert li.front_matter('No front matter')==({},'No front matter')
+    assert li.front_matter('---\nunterminated: true\nBody')[0]=={}

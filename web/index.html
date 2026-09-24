@@ -2833,6 +2833,10 @@
                     <label>Scale bar units <select id="render-scale-unit"><option value="km">Kilometres</option><option value="mi">Miles</option><option value="nmi">Nautical miles</option></select></label>
                     <label>Settlement density <input id="render-settlement-density" type="number" min="0.25" max="2" step="0.25" value="1"></label>
                   </div>
+                  <details class="render-custom-ramp-panel">
+                    <summary>Colours by height</summary>
+                    <div id="render-custom-ramp"></div>
+                  </details>
                 </details>
 
                 <h5>Included export layers</h5>
@@ -6427,6 +6431,7 @@
   <script src="render-feature-lettering.js" defer></script>
   <script src="render-art-directions.js" defer></script>
   <script src="render-showcase-review.js" defer></script>
+  <script src="render-ramp.js" defer></script>
   <script src="render-recipes.js" defer></script>
   <script src="map-documents.js" defer></script>
   <script src="render-studio.js" defer></script>

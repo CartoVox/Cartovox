@@ -8,7 +8,7 @@
     const locationEditor=globalThis.AtlasLoreLocation.create(context);
     const relationshipEditor=globalThis.AtlasLoreRelationships.create(context);
     let pageView=null,reviewFocus='',entityFilter='all',relationshipFocus=false;
-    const recordTypes=['note','place','character','faction','event'];
+    const recordTypes=['note','place','character','faction','event','item','creature'];
     let owner=null,sequence=0,files=[],review=null,selected=new Set(),batches=[],opened=null,message='',busy=false;
     const host=()=>doc.getElementById('dossier-content');
     const active=()=>state.activeCodexView==='lore_import';
@@ -126,8 +126,8 @@
     function renderReview(parent){
       const panel=element('section',null,{'aria-label':'Lore import review'});panel.append(element('h3','Review pages before import'));
       summary(review,panel);
-      panel.append(element('p','Choose a record type for each row. Note keeps a page only. Place, character, faction and event create separate authored records with stable IDs and structured export. Title becomes name; aliases become a list; text stays Markdown. Source kind is advisory. Relationships, dates and extra fields stay text. Generated canon is not changed.'));
-      panel.append(element('p','CSV columns: title (required), kind, body, aliases (semicolon-separated), links (wiki syntax). Extra columns are retained as text metadata. Choose the pages to keep. Invalid rows remain in the report and originals.'));
+      panel.append(element('p','Choose a record type for each row. Note keeps a page only. Place, character, faction, event, item and creature create separate authored records with stable IDs and structured export. Title becomes name; aliases become a list; text stays Markdown; extra CSV columns and front matter keys become the record’s custom fields. Source kind is advisory. Relationships and dates stay text. Generated canon is not changed.'));
+      panel.append(element('p','CSV columns: title (required), kind, body, aliases (semicolon-separated), links (wiki syntax). Extra columns are retained as text metadata and as a record’s custom fields. Markdown front matter can give the title, aliases, kind and coordinates. Choose the pages to keep. Invalid rows remain in the report and originals.'));
       const counts=element('p',`${selected.size} selected of ${review.pages.length} pages`,{role:'status'});panel.append(counts);
       const commitButton=button('Import selected lore pages',commit,!selected.size);panel.append(commitButton,button('Discard review',()=>{review=null;files=[];selected.clear();pageView=null;message='Review discarded. No pages saved.';render();}));
       const list=element('div',null,{class:'lore-import-rows'});
@@ -146,6 +146,9 @@
         }
         if(page.entity_type==='place'&&!page.import_point)item.append(element('p','No location will be copied. Place it on the world map after import.'));
         if(page.import_point)item.append(element('p',`Place location to import: ${page.import_point.lat}° latitude, ${page.import_point.lon}° longitude.`));
+        const fields=Object.entries(page.fields||{});
+        if(fields.length&&page.entity_type&&page.entity_type!=='note')
+          item.append(element('p',`Custom fields kept on the record: ${fields.slice(0,6).map(([key,value])=>`${key}: ${value}`).join('; ')}${fields.length>6?`; and ${fields.length-6} more`:''}.`));
         if(page.error)item.append(element('p',page.error,{class:'error'}));
         for(const warning of page.warnings)item.append(element('p',warning));
         item.append(button('Preview row '+page.id,()=>showPage(page,review)));list.append(item);

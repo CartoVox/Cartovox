@@ -16,6 +16,7 @@
   const historyTools = typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
   const directionTools = typeof module !== 'undefined' && module.exports ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
   const showcaseTools = typeof module !== 'undefined' && module.exports ? require('./render-showcase-review.js') : globalThis.AtlasRenderShowcaseReview;
+  const rampTools = typeof module !== 'undefined' && module.exports ? require('./render-ramp.js') : globalThis.AtlasRenderRamp;
   const STORAGE_KEY = 'cartovox.renderRecipes.v1';
   //: Embedded PNG stamps, stored once by content hash and referenced from
   //: every recipe and recent composition that uses them.
@@ -125,6 +126,7 @@
         ? 1 : appearance.relief_depth_strength, 0, 1);
     appearance.graticule_step = number(appearance.graticule_step, 5, 90);
     appearance.settlement_density = number(appearance.settlement_density, .25, 2);
+    appearance.custom_ramp = rampTools.validate(appearance.custom_ramp ?? null);
     const styles = appearance.layer_styles;
     if (!styles || Array.isArray(styles) || typeof styles !== 'object') throw new Error('Invalid layer styles.');
     appearance.layer_styles = {};
@@ -235,6 +237,14 @@
       ownerKind: () => sceneOnly ? 'scene' : 'world',
       isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
         || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
+    // Colours by height: one undo step per change, like any appearance edit.
+    const rampEditor = rampTools.create({document: doc, studio, message,
+      commit(label, value) {
+        const before = settings();
+        studio.appearance.custom_ramp = value; update();
+        history.record(label, before, settings());
+        rampEditor.render();
+      }});
     if (!featureLetteringTools?.create && !sceneOnly) {
       throw Error('Feature lettering tools are unavailable. Reload the world editor.');
     }
@@ -367,7 +377,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
+      directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -514,7 +524,7 @@
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
     function init() {
-      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init(); featureLetteringEditor.init();
+      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init(); featureLetteringEditor.init(); rampEditor.init();
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
@@ -620,6 +630,7 @@
           const before = settings();
           studio.appearance[key] = e.target.type === 'number' ? Number(e.target.value) : e.target.value; update();
           history.record('change map appearance',before,settings());
+          if (key === 'map_style') rampEditor.render();
         });
       }
       listen(node('render-layers'), 'click', e => {

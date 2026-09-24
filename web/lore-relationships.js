@@ -18,6 +18,7 @@
     rules:['Rules',PEOPLE,['place','faction']],
     founded:['Founded',PEOPLE,['place','faction']],
     caused:['Caused',['character','faction','event'],['event']],
+    owns:['Owns',PEOPLE,['item']],
   });
   const kinds=Object.fromEntries(Object.entries(KINDS).map(([key,[label]])=>[key,label]));
   function supports(source,target,kind){

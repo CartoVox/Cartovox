@@ -264,6 +264,8 @@ DEFAULTS = {
     # because the renderer learned something new.
     "relief_depth": "off", "relief_depth_strength": 1.0,
     "settlement_density": 1,
+    # The author's own land and sea colours by height; None uses the palette.
+    "custom_ramp": None,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
     "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
     "reference": None, "showcase_review": None,
@@ -408,6 +410,8 @@ def clean_appearance(value, layer_ids):
         result[key] = _number(result[key], low, high, key)
     if result["ocean_bands"] != int(result["ocean_bands"]):
         raise ValueError("ocean_bands must be a whole number")
+    from .map_appearance import clean_custom_ramp
+    result["custom_ramp"] = clean_custom_ramp(result["custom_ramp"])
     styles = result["layer_styles"]
     if not isinstance(styles, dict) or set(styles) - set(layer_ids):
         raise ValueError("layer_styles must name known layers")

@@ -1,0 +1,163 @@
+/*
+ * CartoVox Render Studio: colours by height.
+ *
+ * A composition may carry its own land and sea ramps -- a colour at each
+ * height the author chooses -- in place of the palette's. `validate` applies
+ * the rules `world.map_appearance.clean_custom_ramp` applies on the server:
+ * 2-16 stops a ramp, heights strictly rising, land 0 to 9,000 m, sea -11,000
+ * to 0 m, six-digit colours. The editor starts from the palette in use, so a
+ * change begins from what the author was already looking at.
+ */
+(function attachRenderRamp(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasRenderRamp = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function renderRampModule() {
+  'use strict';
+  const LIMITS = Object.freeze({land: [0, 9000], sea: [-11000, 0]});
+  const MAX = 16;
+  const LABELS = {land: 'Land, by height above the sea', sea: 'Sea, by depth below it'};
+
+  function validate(value) {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'object' || Array.isArray(value)
+      || Object.keys(value).sort().join() !== 'land,sea') throw new Error('Colours by height need a land ramp and a sea ramp.');
+    const out = {};
+    for (const [key, [low, high]] of Object.entries(LIMITS)) {
+      const stops = value[key];
+      if (!Array.isArray(stops) || stops.length < 2 || stops.length > MAX) throw new Error(`The ${key} ramp needs 2 to ${MAX} stops.`);
+      const clean = [];
+      for (const stop of stops) {
+        if (!Array.isArray(stop) || stop.length !== 2 || typeof stop[0] !== 'number' || !Number.isFinite(stop[0])
+          || typeof stop[1] !== 'string' || !/^#[0-9a-f]{6}$/i.test(stop[1])) throw new Error(`Each ${key} stop is a height in metres and a six-digit colour.`);
+        if (stop[0] < low || stop[0] > high) throw new Error(`${key[0].toUpperCase() + key.slice(1)} stops lie between ${low.toLocaleString()} and ${high.toLocaleString()} m.`);
+        if (clean.length && stop[0] <= clean[clean.length - 1][0]) throw new Error(`${key[0].toUpperCase() + key.slice(1)} stops must rise in height, each above the one before.`);
+        clean.push([stop[0], stop[1].toLowerCase()]);
+      }
+      out[key] = clean;
+    }
+    return out;
+  }
+
+  function fromStyle(style) {
+    const ramp = style?.ramp;
+    if (!ramp) return null;
+    return validate({land: ramp.land.map(([h, c]) => [h, c]), sea: ramp.sea.map(([h, c]) => [h, c])});
+  }
+
+  /* A CSS gradient over the ramp's own height range, for the preview strip. */
+  function gradient(stops) {
+    const low = stops[0][0], high = stops[stops.length - 1][0], span = high - low || 1;
+    return `linear-gradient(to right, ${stops.map(([h, c]) => `${c} ${((h - low) / span * 100).toFixed(1)}%`).join(', ')})`;
+  }
+
+  /* A new stop halfway up the widest gap, in the colour of the stop below. */
+  function withStop(stops) {
+    if (stops.length >= MAX) return stops;
+    let at = 0;
+    for (let i = 1; i < stops.length - 1; i++) if (stops[i + 1][0] - stops[i][0] > stops[at + 1][0] - stops[at][0]) at = i;
+    const height = Math.round((stops[at][0] + stops[at + 1][0]) / 2);
+    return [...stops.slice(0, at + 1), [height, stops[at][1]], ...stops.slice(at + 1)];
+  }
+
+  function create(context = {}) {
+    const doc = context.document;
+    const studio = context.studio;
+    const node = id => doc.getElementById(id);
+    const commit = context.commit || (() => {});
+    const message = context.message || (() => {});
+    const element = (tag, attributes = {}, text = '') => {
+      const item = doc.createElement(tag);
+      for (const [key, value] of Object.entries(attributes)) item.setAttribute(key, value);
+      if (text) item.textContent = text;
+      return item;
+    };
+    function palette() {
+      const styles = studio.catalog?.map_styles || [];
+      return styles.find(style => style.id === studio.appearance?.map_style) || styles.find(style => style.id === 'natural') || styles[0];
+    }
+    function apply(next, label) {
+      try {
+        const clean = validate(next);
+        commit(label, clean);
+      } catch (error) { message(error.message); render(); }
+    }
+    function render() {
+      const host = node('render-custom-ramp');
+      if (!host || !studio.appearance) return;
+      host.replaceChildren();
+      const ramp = studio.appearance.custom_ramp;
+      if (!ramp) {
+        host.append(element('p', {class: 'side-note'}, `Using the ${palette()?.label || 'palette'} colours. Edit them height by height to make this composition’s own.`));
+        const start = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-start': ''}, 'Edit colours by height');
+        start.disabled = !palette()?.ramp;
+        host.append(start);
+        return;
+      }
+      for (const key of ['land', 'sea']) {
+        const group = element('fieldset', {class: 'render-ramp', 'data-ramp': key});
+        group.append(element('legend', {}, LABELS[key]));
+        const strip = element('div', {class: 'render-ramp-strip', 'aria-hidden': 'true'});
+        strip.style.background = gradient(ramp[key]);
+        group.append(strip);
+        ramp[key].forEach(([height, colour], index) => {
+          const row = element('div', {class: 'render-ramp-row'});
+          const heightInput = element('input', {type: 'number', step: '1', min: String(LIMITS[key][0]), max: String(LIMITS[key][1]),
+            'data-ramp-height': `${key}:${index}`, 'aria-label': `${key === 'land' ? 'Land' : 'Sea'} stop ${index + 1} height (m)`});
+          heightInput.value = String(height);
+          const colourInput = element('input', {type: 'color', 'data-ramp-colour': `${key}:${index}`,
+            'aria-label': `${key === 'land' ? 'Land' : 'Sea'} stop ${index + 1} colour`});
+          colourInput.value = colour;
+          const remove = element('button', {type: 'button', class: 'text-btn', 'data-ramp-remove': `${key}:${index}`,
+            'aria-label': `Remove ${key} stop ${index + 1}`}, 'Remove');
+          remove.disabled = ramp[key].length <= 2;
+          row.append(heightInput, element('span', {}, 'm'), colourInput, remove);
+          group.append(row);
+        });
+        const add = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-add': key}, 'Add a stop');
+        add.disabled = ramp[key].length >= MAX;
+        group.append(add);
+        host.append(group);
+      }
+      host.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-clear': ''}, 'Use the palette’s colours'));
+    }
+    function copy() {
+      const ramp = studio.appearance.custom_ramp;
+      return {land: ramp.land.map(stop => [...stop]), sea: ramp.sea.map(stop => [...stop])};
+    }
+    function onClick(event) {
+      const target = event.target;
+      if (target.closest('[data-ramp-start]')) { apply(fromStyle(palette()), 'edit colours by height'); return; }
+      if (target.closest('[data-ramp-clear]')) { commit('use the palette colours', null); return; }
+      const add = target.closest('[data-ramp-add]');
+      if (add) { const next = copy(); next[add.dataset.rampAdd] = withStop(next[add.dataset.rampAdd]); apply(next, 'add a colour stop'); return; }
+      const remove = target.closest('[data-ramp-remove]');
+      if (remove) {
+        const [key, index] = remove.dataset.rampRemove.split(':');
+        const next = copy(); next[key].splice(Number(index), 1); apply(next, 'remove a colour stop');
+      }
+    }
+    function onChange(event) {
+      const target = event.target;
+      const field = target.dataset.rampHeight || target.dataset.rampColour;
+      if (!field || !studio.appearance.custom_ramp) return;
+      const [key, index] = field.split(':');
+      const next = copy();
+      if (target.dataset.rampHeight) next[key][Number(index)][0] = Number(target.value);
+      else next[key][Number(index)][1] = target.value;
+      apply(next, 'change a colour stop');
+    }
+    let attached = null;
+    function init() {
+      const host = node('render-custom-ramp');
+      if (!host || attached === host) return;
+      host.addEventListener('click', onClick);
+      host.addEventListener('change', onChange);
+      attached = host;
+    }
+    return {init, render};
+  }
+
+  return {LIMITS, MAX, validate, fromStyle, gradient, withStop, create};
+}));

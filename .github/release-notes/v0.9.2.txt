@@ -278,6 +278,13 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Render Studio and scenes
 
+- **Colours by height.** *Map appearance* gains **Colours by height**: start
+  from the palette in use and change the colour at any height, add a stop
+  halfway up the widest gap, remove one, and see the ramp as a strip, for land
+  above the sea and for the sea below it (2 to 16 stops each). The composition
+  keeps the ramp in its recipes, bundles and undo history; **Use the
+  palette's colours** goes back. Every palette's full ramp is now available
+  to start from, not only its swatches.
 - **Save an artwork style by name and use it anywhere.** *Copy artwork style*
   used to hold one copied style only until the editor closed. A copied style
   can now be named, tagged and saved to a shared style library that every
@@ -579,6 +586,18 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Lore
 
+- **Front matter is read.** A Markdown page's front matter now gives its
+  title, aliases, kind and coordinates (`location: [lat, lon]` or `latitude`
+  and `longitude`), in the forms note apps write. The page is still saved
+  exactly as written, front matter included, and its other keys become custom
+  fields. Aliases of pages imported earlier now resolve wiki links in later
+  imports, so `[[the Ford]]` finds the page imported as Ashford.
+- **Items, creatures and custom fields.** Imported records can be items and
+  creatures as well as places, characters, factions and events, and a
+  character or faction can **own** an item. A record keeps its custom fields:
+  a CSV's extra columns, its page's other front matter keys, or a re-imported
+  record's own fields (up to 40, shown in the review and carried through
+  export and re-import).
 - **Names let go in a rebuild can be given back.** Adopting a rebuilt copy
   can release one of your settlement names when its settlement had no
   destination. The name was recorded and then shown nowhere. The Naming

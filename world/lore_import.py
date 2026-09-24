@@ -86,13 +86,146 @@ def report_at(folder):
     return report
 
 def existing_names(root):
+    """Every name a wiki link may already mean: page titles and imported aliases.
+
+    Titles come from the vault's files. Aliases come from the saved reports of
+    imported batches (not trash): a page imported as "Ashford" with the alias
+    "the Ford" answers `[[the Ford]]` in a later import too.
+    """
     from .manuscript import list_link_targets
     safe_folder(root, 'codex')
     targets = list_link_targets(str(root))
     names = {}
     for row in targets['targets']:
         names.setdefault(row['title'].casefold(), []).append(row['path'])
+    for alias, path in alias_registry(root):
+        paths = names.setdefault(alias.casefold(), [])
+        if path not in paths:
+            paths.append(path)
     return names, targets['truncated']
+
+
+def alias_registry(root):
+    """(alias, page path) for every alias of every imported page still in use."""
+    folder = safe_folder(root, ACTIVE)
+    if not folder.exists():
+        return []
+    rows = []
+    for path in sorted(folder.iterdir()):
+        if not re.fullmatch(r'lore-[a-f0-9]{32}', path.name):
+            continue
+        try:
+            report = report_at(path)
+        except (OSError, ValueError, KeyError):
+            continue
+        selected = set(report.get('selected') or [])
+        for page in report['pages']:
+            if page.get('id') not in selected or page.get('error'):
+                continue
+            for alias in page.get('aliases') or []:
+                if isinstance(alias, str) and alias.strip():
+                    rows.append((alias.strip(), f"{ACTIVE}/{path.name}/{page['file']}"))
+    return rows
+
+
+#: Front matter keys an import acts on. Everything else is kept, as text, in
+#: the page's "Additional fields" -- the same as a CSV's extra columns.
+FRONT_TITLE = ('title', 'name')
+FRONT_ALIASES = ('aliases', 'alias')
+FRONT_KIND = ('kind', 'type', 'category')
+FRONT_LAT = ('latitude', 'lat')
+FRONT_LON = ('longitude', 'lon', 'lng')
+FRONT_POINT = ('location', 'coordinates', 'coords')
+
+
+def _scalar(value):
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+        return value[1:-1]
+    return value
+
+
+def front_matter(text):
+    """A leading YAML front matter block, read as plain keys, scalars and lists.
+
+    Note apps (Obsidian, Logseq, static-site tools) write a small, regular
+    subset: `key: value`, `key: [a, b]` and `key:` followed by `- item` lines.
+    That subset is read; anything else (nested maps, multi-line strings) is
+    kept verbatim as text rather than guessed at. Returns (fields, body); a
+    page without front matter comes back unchanged with no fields.
+    """
+    match = re.match(r'\A\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)', text, re.S)
+    if not match:
+        return {}, text
+    fields, key = {}, None
+    for raw in match.group(1).splitlines():
+        if not raw.strip() or raw.lstrip().startswith('#'):
+            continue
+        item = re.match(r'^\s+-\s*(.*)$', raw)
+        if item and key is not None:
+            current = fields.get(key)
+            if not isinstance(current, list):
+                current = [] if current in ('', None) else [str(current)]
+            current.append(_scalar(item.group(1)))
+            fields[key] = current
+            continue
+        pair = re.match(r'^([A-Za-z0-9_][A-Za-z0-9_ .-]{0,59}):(?:\s+(.*))?$', raw)
+        if not pair:
+            if key is not None and isinstance(fields.get(key), str):
+                fields[key] = (fields[key] + ' ' + raw.strip()).strip()
+            continue
+        key, value = pair.group(1).strip(), (pair.group(2) or '').strip()
+        if value.startswith('[') and value.endswith(']'):
+            fields[key] = [_scalar(part) for part in value[1:-1].split(',') if part.strip()]
+        else:
+            fields[key] = _scalar(value)
+        if len(fields) > 60:
+            break
+    return fields, text[match.end():]
+
+
+def _first(fields, keys):
+    for key in fields:
+        if key.casefold() in keys:
+            return key, fields[key]
+    return None, None
+
+
+def _front_page(name, text):
+    """Title, kind, aliases, coordinates and extra fields from a Markdown page."""
+    fields, body = front_matter(text)
+    used = set()
+    key, title = _first(fields, FRONT_TITLE)
+    if key and isinstance(title, str) and title.strip():
+        used.add(key)
+    else:
+        heading = re.search(r'^# +(.+?)\s*#*\s*$', body, re.M)
+        title = heading.group(1).strip() if heading else Path(name).stem
+    key, raw_aliases = _first(fields, FRONT_ALIASES)
+    aliases = []
+    if key:
+        used.add(key)
+        values = raw_aliases if isinstance(raw_aliases, list) else str(raw_aliases).split(',')
+        aliases = list(dict.fromkeys(str(value).strip() for value in values if str(value).strip()))
+    key, kind = _first(fields, FRONT_KIND)
+    if key and isinstance(kind, str) and kind.strip():
+        used.add(key)
+        kind = kind.strip()
+    else:
+        kind = 'note'
+    coordinates = {'latitude': '', 'longitude': ''}
+    lat_key, lat = _first(fields, FRONT_LAT)
+    lon_key, lon = _first(fields, FRONT_LON)
+    point_key, point = _first(fields, FRONT_POINT)
+    if lat_key and lon_key:
+        coordinates = {'latitude': str(lat), 'longitude': str(lon)}
+        used.update((lat_key, lon_key))
+    elif point_key and isinstance(point, list) and len(point) == 2:
+        coordinates = {'latitude': str(point[0]), 'longitude': str(point[1])}
+        used.add(point_key)
+    extra = {key: value for key, value in fields.items() if key not in used}
+    return dict(title=title, kind=kind, aliases=aliases, body=body, fields=fields,
+                extra=extra, coordinates=coordinates)
 
 def decode_files(files):
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
@@ -148,7 +281,33 @@ def wiki_targets(text):
     # Reports are advisory: preserve source Markdown without rewriting its links.
     return list(dict.fromkeys(re.findall(r'\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
 
-ENTITY_TYPES = ('note', 'place', 'character', 'faction', 'event')
+ENTITY_TYPES = ('note', 'place', 'character', 'faction', 'event', 'item', 'creature')
+#: Custom fields a record carries beside its page: a CSV's extra columns, a
+#: page's other front matter keys, or a re-imported record's own fields.
+MAX_FIELDS = 40
+MAX_FIELD_NAME = 60
+MAX_FIELD_VALUE = 2000
+
+
+def clean_fields(values):
+    """A record's custom fields, as short text: lists joined, empty dropped."""
+    if not isinstance(values, dict):
+        return {}, ''
+    out = {}
+    for key, value in values.items():
+        name = str(key).strip()
+        if isinstance(value, list):
+            value = '; '.join(str(item).strip() for item in value if str(item).strip())
+        text = '' if value is None else str(value).strip()
+        if not name or not text:
+            continue
+        if len(name) > MAX_FIELD_NAME or len(text) > MAX_FIELD_VALUE:
+            return {}, (f'Custom field names are at most {MAX_FIELD_NAME} characters and '
+                        f'values at most {MAX_FIELD_VALUE}.')
+        out[name] = text
+    if len(out) > MAX_FIELDS:
+        return {}, f'Use at most {MAX_FIELDS} custom fields per record.'
+    return out, ''
 
 
 def clean_conversion(value, page_ids):
@@ -172,7 +331,8 @@ def typed_records(report, locations):
     """Stable authored records derived from the batch, with one location authority."""
     return [dict(id='imported_'+report['id']+'_'+page['id'],
                  type=page['entity_type'], name=page['title'], aliases=page['aliases'],
-                 markdown=page['markdown'], location=locations['points'].get(page['id']),
+                 markdown=page['markdown'], fields=page.get('fields') or {},
+                 location=locations['points'].get(page['id']),
                  locations=pins(locations, page['id']),
                  source=dict(batch_id=report['id'], page_id=page['id'],
                      file=report['files'][page['source']]['name'], row=page['row'],
@@ -347,8 +507,10 @@ def record_pages(index, name, text):
         if related.get(record.get('id')):
             warnings.append('Relationships in the export are not re-created; link them again after import: '
                             + '; '.join(related[record['id']][:10]) + '.')
+        fields, problem = clean_fields(record.get('fields'))
+        error = error or problem
         page = dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
-                    unknown=[], error=error, warnings=warnings,
+                    unknown=list(fields), fields=fields, error=error, warnings=warnings,
                     suggested=dict(type=kind, coordinates=coordinates is not None and kind == 'place'))
         if coordinates:
             page['source_coordinates'] = coordinates
@@ -370,11 +532,28 @@ def prepare(root, files, conversion=None):
             pages.extend(geojson_pages(index, name, text) if _is_geojson(text) else record_pages(index, name, text))
             if len(pages) > MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
         elif source['extension'] != '.csv':
-            heading = re.search(r'^# +(.+?)\s*#*\s*$', text, re.M)
-            title = heading.group(1).strip() if heading else Path(name).stem
-            pages.append(dict(source=index, row=1, title=title, kind='note', aliases=[], markdown=text,
-                              unknown=[], error=title_error(title) or ('' if text.strip() else 'The page is empty.'),
-                              warnings=['Markdown is retained as text; front matter, embeds and plugin syntax are not interpreted.']))
+            # The page is stored exactly as written, front matter included: a
+            # vault page's properties belong to it. What the front matter says
+            # feeds the review -- title, kind, aliases, coordinates -- instead
+            # of being ignored.
+            page = _front_page(name, text)
+            title, aliases = page['title'], page['aliases']
+            error = title_error(title) or ('' if page['body'].strip() or page['fields'] else 'The page is empty.')
+            if len(aliases) > 30 or any(len(a) > 120 for a in aliases):
+                error = error or 'Use at most 30 aliases, each up to 120 characters.'
+            if len(page['kind']) > 120:
+                error = error or 'Kind exceeds 120 characters.'
+            if page['fields']:
+                read_keys = sorted(set(page['fields']) - set(page['extra']))
+                warnings = ['Front matter read: ' + (', '.join(read_keys) or 'none of its keys')
+                            + ('; its other keys stay in the page as written' if page['extra'] else '')
+                            + '. Embeds and plugin syntax are not interpreted.']
+            else:
+                warnings = ['Markdown is retained as text; embeds and plugin syntax are not interpreted.']
+            fields, problem = clean_fields(page['extra'])
+            pages.append(dict(source=index, row=1, title=title, kind=page['kind'], aliases=aliases, markdown=text,
+                              unknown=list(page['extra']), fields=fields, error=error or problem,
+                              source_coordinates=page['coordinates'], warnings=warnings))
         else:
             try:
                 reader = csv.reader(io.StringIO(text, newline=''), strict=True)
@@ -404,8 +583,10 @@ def prepare(root, files, conversion=None):
                         for key in unknown:
                             markdown += '**'+markdown_text(key)+':** '+markdown_text(row.get(key,''))+'\n\n'
                     if row.get('links'): markdown += '\nRelated names: '+row['links']+'\n'
+                    fields, problem = clean_fields({key: row.get(key, '') for key in unknown
+                                                    if key not in ('latitude', 'longitude')})
                     pages.append(dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
-                                      unknown=unknown, error=error, source_coordinates={key: row.get(key, '') for key in ('latitude', 'longitude')},
+                                      unknown=unknown, fields=fields, error=error or problem, source_coordinates={key: row.get(key, '') for key in ('latitude', 'longitude')},
                                       warnings=['Extra columns retained as page metadata, not interpreted.'] if unknown else []))
             except (csv.Error, StopIteration) as error:
                 raise ValueError(f'{name}: malformed or empty CSV') from error
@@ -454,7 +635,7 @@ def prepare(root, files, conversion=None):
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
                   pages=pages, conversion=conversion, search_truncated=truncated,
-                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Attachments, front matter and native app semantics are not imported.')
+                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. Attachments and native app semantics are not imported.')
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
     report['token'] = digest(serialized)

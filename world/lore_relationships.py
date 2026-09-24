@@ -21,6 +21,7 @@ TYPES = {
     'rules': ('Rules', _PEOPLE, {'place', 'faction'}),
     'founded': ('Founded', _PEOPLE, {'place', 'faction'}),
     'caused': ('Caused', {'character', 'faction', 'event'}, {'event'}),
+    'owns': ('Owns', _PEOPLE, {'item'}),
 }
 MAX_LINKS = 500
 MAX_BYTES = 512 * 1024
