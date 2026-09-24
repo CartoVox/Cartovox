@@ -112,9 +112,9 @@ def test_custom_pivot_preview_cancel_and_invalid_values(atlas_page,tmp_path):
     page.keyboard.press('Escape');page.mouse.up();status(page,'Transform cancelled')
     assert read_recipe(page,tmp_path,'cancel.json')['objects']==original
     reveal(page,'#render-pivot-x')
-    page.get_by_label('Pivot from left (%)',exact=True).fill('101')
+    page.get_by_label('Pivot from left (%)',exact=True).fill('201')
     reveal(page,'#btn-pivot-apply');page.get_by_role('button',name='Apply pivot',exact=True).click()
-    expect(page.locator('#render-pivot-status')).to_contain_text('inside the canvas')
+    expect(page.locator('#render-pivot-status')).to_contain_text('within one sheet of the canvas')
     page.get_by_label('Pivot from left (%)',exact=True).fill('')
     reveal(page,'#btn-pivot-apply');page.get_by_role('button',name='Apply pivot',exact=True).click()
     expect(page.locator('#render-pivot-status')).to_contain_text('Enter both')
@@ -122,3 +122,25 @@ def test_custom_pivot_preview_cancel_and_invalid_values(atlas_page,tmp_path):
     grip(page,'rotate').press('ArrowUp')
     assert read_recipe(page,tmp_path,'rotated.json')['objects'][0]['angle']==5
     page.locator('#render-object-canvas').screenshot(path=str(tmp_path/'custom-pivot.png'))
+
+
+
+def test_a_pivot_off_the_canvas_can_be_kept_across_selections(atlas_page,tmp_path):
+    objects=[item(id='a',kind='rectangle',x=60,y=50,size=6),item(id='b',kind='rectangle',x=80,y=50,size=6)]
+    page,_=setup(atlas_page,tmp_path,objects,'square')
+    exact(page,-50,50)
+    expect(page.locator('#render-pivot-status')).to_contain_text('off the canvas')
+    assert page.locator('[data-transform-pivot][data-off-canvas]').count()==1
+    grip(page,'rotate').press('ArrowUp')
+    turned=read_recipe(page,tmp_path,'turned.json')['objects']
+    # Turned about a point a sheet-width to the left, the stall moves, not only spins.
+    assert turned[0]['angle']==5 and turned[0]['y']!=pytest.approx(50)
+    controls(page);reveal(page,'#render-pivot-keep');page.get_by_label('Keep this pivot when the selection changes',exact=True).check()
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('b')
+    expect(page.locator('[data-transform-pivot]')).to_have_count(1)
+    grip(page,'rotate').press('ArrowUp')
+    again=read_recipe(page,tmp_path,'again.json')['objects']
+    assert again[1]['angle']==5 and again[1]['y']!=pytest.approx(50)
+    controls(page);page.get_by_label('Keep this pivot when the selection changes',exact=True).uncheck()
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('a')
+    expect(page.locator('[data-transform-pivot]')).to_have_count(0)

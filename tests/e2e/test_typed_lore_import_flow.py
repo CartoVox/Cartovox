@@ -103,7 +103,7 @@ def test_exported_records_come_back_with_their_types_chosen(atlas_page,tmp_path)
     first=download(page,'Export typed lore records (JSON)',exported)['records']
 
     page.get_by_label('Choose lore files').set_input_files(exported)
-    expect(page.locator('#lore-import-status')).to_contain_text('Record types and locations from the export are chosen')
+    expect(page.locator('#lore-import-status')).to_contain_text('Record types and locations from the file are chosen')
     expect(page.get_by_label('Record type for row 1',exact=True)).to_have_value('place')
     expect(page.get_by_label('Record type for row 2',exact=True)).to_have_value('faction')
     expect(page.get_by_label('Use source coordinates for row 1',exact=True)).to_be_checked()
@@ -114,3 +114,21 @@ def test_exported_records_come_back_with_their_types_chosen(atlas_page,tmp_path)
     assert [(r['type'],r['name'],r['aliases'],r['location']) for r in second]==\
         [(r['type'],r['name'],r['aliases'],r['location']) for r in first]
     assert {r['id'] for r in second}.isdisjoint({r['id'] for r in first})
+
+
+def test_geojson_features_come_in_as_places_with_their_pins(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    file=tmp_path/'places.geojson';file.write_text(json.dumps({'type':'FeatureCollection','features':[
+        {'type':'Feature','geometry':{'type':'Point','coordinates':[20,10]},'properties':{'name':'Lighthouse','description':'On the point.'}},
+        {'type':'Feature','geometry':{'type':'MultiPoint','coordinates':[[1,1],[3,3]]},'properties':{'name':'Twin fords'}}]}))
+    page.get_by_label('Choose lore files').set_input_files(file)
+    expect(page.locator('#lore-import-status')).to_contain_text('Record types and locations from the file are chosen')
+    expect(page.get_by_label('Record type for row 1',exact=True)).to_have_value('place')
+    expect(page.get_by_label('Use source coordinates for row 2',exact=True)).to_be_checked()
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    records=download(page,'Export typed lore records (JSON)',tmp_path/'geo.json')['records']
+    assert records[0]['location']=={'lat':10,'lon':20}
+    assert [pin['lon'] for pin in records[1]['locations']]==[1,3]
+    page.get_by_role('button',name='Read Twin fords',exact=True).click()
+    expect(page.get_by_role('region',name='Imported note location')).to_contain_text('Also pinned in 1 more place')

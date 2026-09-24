@@ -2855,6 +2855,11 @@
                   <details><summary>Curve and point editing</summary>
                     <p class="side-note">Choose Edit drawing points to move anchors and their curve handles. Smoothing replaces handles; straightening keeps anchors. Split adds an anchor without changing a curve's shape. Removing an anchor reconnects its neighbors.</p>
                     <label>Active anchor <select id="render-curve-anchor"></select></label>
+                    <div class="render-row">
+                      <label>Anchor from left (%) <input id="render-anchor-x" type="number" min="0" max="100" step="any"></label>
+                      <label>Anchor from top (%) <input id="render-anchor-y" type="number" min="0" max="100" step="any"></label>
+                      <button id="btn-anchor-move" type="button" class="btn btn-ghost btn-sm">Move anchor</button>
+                    </div>
                     <div class="btn-row">
                       <button id="btn-curve-smooth" type="button" class="btn btn-ghost btn-sm">Smooth drawing</button>
                       <button id="btn-curve-straight" type="button" class="btn btn-ghost btn-sm">Straighten drawing</button>
@@ -3187,7 +3192,7 @@
                     <p>Select a row to select all its descendants, including hidden or locked objects. Edit selected group enters its contents. Names can be changed while locked; locks continue to protect artwork. Blank names use numbered defaults. Search shows matching parent paths even inside collapsed branches; clear it to restore the tree. Up to 100 shown groups appear per page. Collapse state is temporary for this open map and does not affect artwork, Undo, saves or exports.</p>
                   </details>
                   <details id="render-pivot-controls"><summary>Transform pivot</summary>
-                    <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection, map or canvas shape resets it.</p>
+                    <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection resets it unless you keep it, and changing the map or canvas shape always does. It may sit off the canvas, up to one sheet beyond any edge (−100% to 200%).</p>
                     <div class="render-row">
                       <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm">Pick pivot on canvas</button>
                       <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm">Use selection center</button>
@@ -3195,10 +3200,11 @@
                       <button id="btn-pivot-reset" type="button" class="btn btn-ghost btn-sm">Reset pivot</button>
                     </div>
                     <details><summary>Exact pivot position (optional)</summary><div class="render-row">
-                      <label>Pivot from left (%) <input id="render-pivot-x" type="number" min="0" max="100" step="any" value="50"></label>
-                      <label>Pivot from top (%) <input id="render-pivot-y" type="number" min="0" max="100" step="any" value="50"></label>
+                      <label>Pivot from left (%) <input id="render-pivot-x" type="number" min="-100" max="200" step="any" value="50"></label>
+                      <label>Pivot from top (%) <input id="render-pivot-y" type="number" min="-100" max="200" step="any" value="50"></label>
                       <button id="btn-pivot-apply" type="button" class="btn btn-ghost btn-sm">Apply pivot</button>
                     </div></details>
+                    <label><input id="render-pivot-keep" type="checkbox"> Keep this pivot when the selection changes</label>
                     <p id="render-pivot-status" role="status">Automatic origins: opposite edges for pointer resize, selection center for rotation.</p>
                     <p>The pivot is an editor guide, excluded from saved artwork and exports. Focus its crosshair and use arrow keys to move it; Shift moves farther. Escape cancels canvas placement. Object Undo restores transformed artwork.</p>
                   </details>
@@ -3717,6 +3723,7 @@
                       <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
                       <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
                       <a href="#" id="btn-dl-kml">Named places for globe tools (KML)</a>
+                      <a href="#" id="btn-dl-hexcrawl">Hexcrawl sheet (CSV and hex map)…</a>
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
                       <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
                       <a href="#" id="btn-dl-print-stl">Printable terrain, solid (STL)…</a>
@@ -5274,6 +5281,41 @@
         <div class="modal-foot">
           <button type="button" id="btn-print-stl-cancel" class="btn btn-ghost">Close</button>
           <button type="button" id="btn-print-stl-export" class="btn btn-primary">Download STL</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="hexcrawl-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="hexcrawl-title">
+      <div class="modal-content atlas-pdf-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Map deliverable</span>
+            <h2 id="hexcrawl-title">Hexcrawl sheet</h2>
+          </div>
+          <button type="button" id="btn-hexcrawl-close" class="close-modal"
+                  aria-label="Close hexcrawl setup">&times;</button>
+        </div>
+        <div class="modal-body atlas-pdf-body">
+          <p class="side-note">Numbered pointy-top hexes over a region, each read from the world: its
+            terrain, land, height, river, lake, coast, realm and settlements. The download is a
+            spreadsheet, the same rows as JSON, a hex map and a note on how they were read.</p>
+          <div class="atlas-pdf-fields">
+            <label><span>Hex width, km (flat side to flat side)</span>
+              <input id="hexcrawl-size" type="number" min="1" max="2000" step="1" value="100"
+                     aria-describedby="hexcrawl-plan"></label>
+            <label><span>Region</span>
+              <select id="hexcrawl-region">
+                <option value="view" selected>What the map shows now</option>
+                <option value="world">The whole world</option>
+              </select>
+            </label>
+          </div>
+          <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-hexcrawl-cancel" class="btn btn-ghost">Close</button>
+          <button type="button" id="btn-hexcrawl-export" class="btn btn-primary">Download hexcrawl</button>
         </div>
       </div>
     </div>

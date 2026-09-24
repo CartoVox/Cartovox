@@ -74,6 +74,11 @@ FORGE_LIGHT_COLOR = "ffb06a40"
 
 MAX_FEATURES = 50_000
 
+#: A scene shape at least this tall, in metres, blocks sight: eye height. A
+#: lower one (a table, a low wall, a hedge) blocks a body and not a view, so it
+#: goes with the tabletop's objects, like a settlement's fences.
+EYE_LEVEL_M = 1.5
+
 
 def _rings(geometry: Dict[str, Any]) -> List[List[Sequence[float]]]:
     """Every point run in a feature, whatever shape it was stored as."""
@@ -226,13 +231,19 @@ def _image_width(image_png: bytes) -> int:
 
 def universal_vtt(geojson: Dict[str, Any], *, grid: Any = DEFAULT_GRID,
                   pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID,
-                  image_png: bytes | None = None) -> Dict[str, Any]:
-    """A Universal VTT (`.dd2vtt`) document, coordinates in grid squares."""
+                  image_png: bytes | None = None, extent=None,
+                  lights_m: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
+    """A Universal VTT (`.dd2vtt`) document, coordinates in grid squares.
+
+    ``extent`` fixes the map to a sheet rather than to the geometry's own
+    bounds (a scene is its whole canvas, walls or not); ``lights_m`` are lights
+    the caller knows, in metres, beside the forges a settlement carries.
+    """
     features = _features(geojson)
     metres = _grid_metres(grid)
     if not 20 <= int(pixels_per_grid) <= 512:
         raise ValueError("Pixels per grid square must be between 20 and 512")
-    min_x, min_y, max_x, max_y = _extent(features)
+    min_x, min_y, max_x, max_y = extent if extent is not None else _extent(features)
     convert = _shift(features, metres, min_x, min_y)
 
     walls: List[List[Dict[str, float]]] = []
@@ -276,6 +287,16 @@ def universal_vtt(geojson: Dict[str, Any], *, grid: Any = DEFAULT_GRID,
                     "color": FORGE_LIGHT_COLOR,
                     "shadows": True,
                 })
+    for light in lights_m:
+        x, y = convert((light["x"], light["y"]))
+        lights.append({
+            "position": {"x": x, "y": y},
+            "range": float(light["radius_m"]) / metres,
+            "intensity": float(light.get("intensity", 1.0)),
+            # Universal VTT writes colours alpha first.
+            "color": "ff" + str(light["color"]).lstrip("#").lower(),
+            "shadows": True,
+        })
 
     squares_x = math.ceil((max_x - min_x) / metres)
     squares_y = math.ceil((max_y - min_y) / metres)
@@ -318,10 +339,12 @@ def _centroid(geometry: Dict[str, Any]) -> Tuple[float, float] | None:
 def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
                   grid: Any = DEFAULT_GRID,
                   pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID,
-                  background: str = "") -> Dict[str, Any]:
+                  background: str = "", extent=None,
+                  lights_m: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
     """A Foundry VTT scene, coordinates in pixels, readable with no module."""
     document = universal_vtt(geojson, grid=grid,
-                             pixels_per_grid=pixels_per_grid)
+                             pixels_per_grid=pixels_per_grid, extent=extent,
+                             lights_m=lights_m)
     scale = int(pixels_per_grid)
     squares = document["resolution"]["map_size"]
     metres = _grid_metres(grid)
@@ -360,7 +383,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
                 "dim": round(light["range"] * (metres if metric else feet), 2),
                 "bright": round(
                     light["range"] * (metres if metric else feet) / 2, 2),
-                "color": "#" + FORGE_LIGHT_COLOR[:6],
+                # The Universal VTT colour is alpha first; Foundry wants RGB.
+                "color": "#" + light["color"][2:8],
                 "alpha": 0.4,
             },
         })
@@ -379,6 +403,81 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "tokenVision": True,
         "globalLight": False,
         "flags": {"cartovox": {"generator": "cartovox-vtt", "version": 1}},
+    }
+
+
+def scene_features(appearance: Dict[str, Any]):
+    """A scene's walls, low obstacles and lights, in metres from its top left.
+
+    A scene says nothing about walls, but it does say how tall its shapes are
+    (the heights its sun casts shadows from). A shape at least eye height
+    blocks sight; a lower one blocks movement only; a flat one is floor and is
+    not exported. Paths are walls along their line, polygons along their
+    outline, and anything else along its footprint. Lights are the scene's own
+    lamps, when its lighting is on. Returns the features, the sheet's extent,
+    one grid square in metres, and the lights.
+    """
+    from .map_objects import effective, geometry, transform_points
+    from .map_scene import ratio
+    from .scene_height import metres_per_unit
+
+    scene = appearance["scene"]
+    across, down = ratio(scene["canvas"])
+    unit_m = metres_per_unit(scene)
+    square_m = float(scene["cell_size"]) * unit_m
+    width_m = float(scene["columns"]) * square_m
+    height_m = width_m * down / across
+    width, height = 1000.0, 1000.0 * down / across
+
+    def metres(points):
+        return [[float(px) / width * width_m, float(py) / height * height_m] for px, py in points]
+
+    features: List[Dict[str, Any]] = []
+    for raw in appearance.get("objects") or []:
+        item = effective(raw, appearance)
+        tall_m = float(item.get("height") or 0.0) * unit_m
+        if not item["visible"] or tall_m <= 0:
+            continue
+        kind = "wall" if tall_m >= EYE_LEVEL_M else "fence"
+        if item["kind"] in ("path", "polygon") and item.get("points"):
+            runs = []
+            for points, spec in geometry(item, width, height):
+                ring = metres(points)
+                if spec.get("closed") and ring:
+                    ring.append(ring[0])
+                runs.append(ring)
+        else:
+            corners = metres(transform_points(item, [[-1, -1], [1, -1], [1, 1], [-1, 1]], width, height))
+            runs = [corners + [corners[0]]]
+        for ring in runs:
+            if len(ring) >= 2:
+                features.append({"type": "Feature",
+                                 "geometry": {"type": "LineString", "coordinates": ring},
+                                 "properties": {"kind": kind, "name": item.get("name", ""),
+                                                "height_m": round(tall_m, 2)}})
+    lights = []
+    lighting = appearance.get("lighting") or {}
+    if lighting.get("enabled"):
+        for light in lighting.get("lights") or []:
+            lights.append({"x": float(light["x"]) / 100 * width_m, "y": float(light["y"]) / 100 * height_m,
+                           "radius_m": float(light["radius"]) / 100 * width_m,
+                           "color": light["color"], "intensity": float(light.get("intensity", 1.0))})
+    return ({"type": "FeatureCollection", "features": features},
+            (0.0, 0.0, width_m, height_m), square_m, lights)
+
+
+def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
+    """What a tabletop would receive from a scene, counted before it is written."""
+    geojson, extent, square_m, lights = scene_features(appearance)
+    kinds = [feature["properties"]["kind"] for feature in geojson["features"]]
+    return {
+        "grid_metres": round(square_m, 4),
+        "squares": [math.ceil(round(extent[2] / square_m, 6)), math.ceil(round(extent[3] / square_m, 6))],
+        "counts": {"walls": kinds.count("wall"), "objects": kinds.count("fence"),
+                   "doors": 0, "lights": len(lights)},
+        "note": ("Shapes with a height of at least 1.5 m block sight; lower ones block movement "
+                 "only; flat shapes are floor. Give a shape a height in the scene editor to make "
+                 "it a wall. Doors are not exported: a scene does not say which gaps are doors."),
     }
 
 

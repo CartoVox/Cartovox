@@ -56,7 +56,7 @@ window.AtlasSceneWorkspace = {init() {
   const previewButton = node('btn-render-preview');
   const outputControls = node('render-resolution').closest('.render-row');
   const exportPanel = group('scene-export', 'Export and backups', [outputControls, editor.querySelector('.render-recipes'),
-    node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), editor.querySelector('.scene-backup-help')],
+    node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), node('scene-vtt'), editor.querySelector('.scene-backup-help')],
     'Create a render bundle for finished images and editable layers. Export a scene backup to keep an editable project, or a scene tree to include its children.');
   const recipes = exportPanel.querySelector('.render-recipes');
   wrap('scene-reusable-recipes', 'Reusable scene recipes', [recipes]);

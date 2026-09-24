@@ -25,13 +25,14 @@
     return (!row[1]||row[1].includes(source))&&(!row[2]||row[2].includes(target));
   }
   function create({document:doc}){
-    let key='',draft={type:'related_to',target:'',query:'',batch:'',since:'',until:'',note:''},review=null,describing='';
-    function clear(){key='';review=null;describing='';draft={type:'related_to',target:'',query:'',batch:'',since:'',until:'',note:''};}
+    let key='',draft={type:'related_to',target:'',query:'',batch:'',since:'',until:'',note:''},review=null,describing='',mentions=null;
+    function clear(){key='';review=null;describing='';mentions=null;draft={type:'related_to',target:'',query:'',batch:'',since:'',until:'',note:''};}
+    function acceptMentions(value){mentions=value;}
     /* Optional words on a link, mirroring DETAILS in world/lore_relationships.py. */
     const WORDS=[['since','Since',60],['until','Until',60],['note','Note',500]];
     const wording=link=>[link.since&&`since ${link.since}`,link.until&&`until ${link.until}`].filter(Boolean).join(', ');
     function accept(value){review=value;}
-    function mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh}){
+    function mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh,previewMentions,relateMentions}){
       if(!record.report.selected.includes(page.id)||(page.entity_type||'note')==='note')return;
       const next=record.report.id+'/'+page.id;if(next!==key){clear();key=next;}
       if(review?.revision!==record.revision)review=null;
@@ -61,10 +62,10 @@
             const form=el('div',null,{class:'lore-relationship-words'}),inputs={};
             for(const[name,label,limit]of WORDS){const field=el('label',label+' ');const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`${label} of this relationship`});input.value=link[name]||'';input.disabled=disabled;field.append(input);form.append(field);inputs[name]=input;}
             form.append(button('Save dates and note',()=>{describing='';change('describe',link.id,Object.fromEntries(WORDS.map(([name])=>[name,inputs[name].value])));}),
-              button('Cancel',()=>{describing='';const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh});if(sibling)host.insertBefore(host.lastElementChild,sibling);}));
+              button('Cancel',()=>{describing='';const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh,previewMentions,relateMentions});if(sibling)host.insertBefore(host.lastElementChild,sibling);}));
             row.append(form);
           } else {
-            row.append(button('Dates and note for '+a.id+' → '+b.id,()=>{describing=link.id;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('.lore-relationship-words input')?.focus();}));
+            row.append(button('Dates and note for '+a.id+' → '+b.id,()=>{describing=link.id;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh,previewMentions,relateMentions});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('.lore-relationship-words input')?.focus();}));
           }
         }
         else if(link.owner!==record.report.id)row.append(el('p','This incoming link is owned by its source batch. Open the source record to remove it or use its Undo/Redo history.'));
@@ -76,7 +77,7 @@
       const batchLabel=el('label','Target import batch '),batchPicker=el('select',null,{'aria-label':'Target import batch'});
       for(const batch of available)batchPicker.append(el('option',`${batch.id===record.report.id?'This batch: ':''}${batch.title} · ${batch.id}`,{value:batch.id}));
       batchPicker.value=draft.batch;batchPicker.disabled=disabled;batchLabel.append(batchPicker);panel.append(batchLabel);
-      batchPicker.addEventListener('change',()=>{draft.batch=batchPicker.value;draft.target='';draft.query='';review=null;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('[aria-label="Target import batch"]')?.focus();});
+      batchPicker.addEventListener('change',()=>{draft.batch=batchPicker.value;draft.target='';draft.query='';review=null;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh,previewMentions,relateMentions});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('[aria-label="Target import batch"]')?.focus();});
       const typeLabel=el('label','Relationship type '),type=el('select',null,{'aria-label':'Relationship type'});
       for(const[value,label]of Object.entries(kinds)){const option=el('option',label,{value});option.disabled=!records.some(p=>(draft.batch!==record.report.id||p.id!==page.id)&&supports(page.entity_type,p.entity_type,value));type.append(option);}
       type.value=draft.type;type.disabled=disabled;typeLabel.append(type);panel.append(typeLabel);
@@ -104,10 +105,21 @@
       search.addEventListener('input',()=>{draft.query=search.value;review=null;options();});
       type.addEventListener('change',()=>{draft.type=type.value;draft.target='';review=null;options();});
       target.addEventListener('change',()=>{draft.target=target.value;review=null;reviewButton.disabled=disabled||!draft.target;drawReview();});
-      const mentions=page.links||[];if(mentions.length){const suggestions=el('details',null);suggestions.append(el('summary','Find targets mentioned in source wiki links'));for(const mention of mentions)suggestions.append(button('Find target '+mention.target,()=>{draft.query=mention.target;search.value=draft.query;draft.target='';review=null;options();search.focus();}));panel.append(suggestions);}
+      const cited=page.links||[];if(cited.length){const suggestions=el('details',null);suggestions.append(el('summary','Find targets mentioned in source wiki links'));for(const mention of cited)suggestions.append(button('Find target '+mention.target,()=>{draft.query=mention.target;search.value=draft.query;draft.target='';review=null;options();search.focus();}));panel.append(suggestions);}
+      // Every record this page's wiki links name uniquely, related in one reviewed step.
+      if(cited.some(link=>link.status==='unique')&&previewMentions){
+        const area=el('div',null,{'aria-live':'polite','data-mentions-review':''});
+        panel.append(button('Relate the records this page mentions',()=>previewMentions(page.id)),area);
+        if(mentions&&mentions.revision===record.revision&&mentions.source.id===page.id){
+          const names=mentions.targets.map(row=>`${row.name} (${row.type}, record ${row.id})`).join(', ');
+          area.append(el('p',mentions.targets.length?`Review: ${mentions.source.name} — related to → ${names}. No link has been saved by this review.`:'No mentioned record is left to relate.'));
+          if(mentions.skipped.length)area.append(el('p','Not related: '+mentions.skipped.map(row=>`${row.target} (${row.reason})`).join('; ')+'.'));
+          if(mentions.targets.length)area.append(button(`Save ${mentions.targets.length} relationship${mentions.targets.length===1?'':'s'}`,()=>relateMentions(mentions)));
+        }
+      }
       options();
     }
-    return {mount,clear,accept};
+    return {mount,clear,accept,acceptMentions};
   }
   return {create,supports,KINDS};
 }));

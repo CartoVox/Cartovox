@@ -105,11 +105,12 @@ def decode_files(files):
         if not isinstance(name, str) or not name.strip() or len(name) > 180 or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
             raise ValueError('Use a plain source filename up to 180 characters')
         extension = Path(name).suffix.lower()
-        if extension not in ('.csv', '.md', '.markdown', '.json'):
-            raise ValueError('Choose UTF-8 CSV, Markdown or exported lore record (JSON) files')
+        if extension not in ('.csv', '.md', '.markdown', '.json', '.geojson'):
+            raise ValueError('Choose UTF-8 CSV, Markdown, GeoJSON or exported lore record (JSON) files')
         data = item['data']
-        # A records export carries a whole batch, so it may use the batch's limit.
-        limit = MAX_BYTES if extension == '.json' else MAX_FILE_BYTES
+        # A records export or a GeoJSON file carries a whole batch, so it may
+        # use the batch's limit.
+        limit = MAX_BYTES if extension in ('.json', '.geojson') else MAX_FILE_BYTES
         if not isinstance(data, str) or len(data) > 4 * ((limit + 2) // 3):
             raise ValueError('Each source must be at most 512 KiB (2 MiB for exported lore records)')
         try:
@@ -182,6 +183,106 @@ def typed_records(report, locations):
 
 
 RECORDS_FORMAT = 'atlas-authored-lore-records'
+
+#: Property names read as a feature's title, kind, text and aliases, in order.
+GEOJSON_TITLE = ('name', 'title', 'Name', 'Title', 'label', 'Label')
+GEOJSON_KIND = ('kind', 'type', 'category', 'Type', 'Category')
+GEOJSON_TEXT = ('description', 'notes', 'body', 'summary', 'Description', 'Notes')
+
+
+def _is_geojson(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get('type') in ('FeatureCollection', 'Feature')
+
+
+def _parts(geometry):
+    """A geometry's pins: its points, or the middle of each line or area."""
+    kind = geometry.get('type') if isinstance(geometry, dict) else None
+    coords = geometry.get('coordinates') if isinstance(geometry, dict) else None
+    def middle(run):
+        run = [pair for pair in run if isinstance(pair, (list, tuple)) and len(pair) >= 2]
+        if not run: return None
+        if len(run) > 1 and run[0] == run[-1]: run = run[:-1]
+        return [sum(float(p[0]) for p in run) / len(run), sum(float(p[1]) for p in run) / len(run)]
+    if kind == 'Point': return [coords], False
+    if kind == 'MultiPoint': return list(coords or []), False
+    if kind == 'LineString': return [middle(coords or [])], True
+    if kind == 'MultiLineString': return [middle(run) for run in coords or []], True
+    if kind == 'Polygon': return [middle((coords or [[]])[0])], True
+    if kind == 'MultiPolygon': return [middle((polygon or [[]])[0]) for polygon in coords or []], True
+    if kind == 'GeometryCollection':
+        pins, shaped = [], False
+        for part in geometry.get('geometries') or []:
+            more, drawn = _parts(part)
+            pins += more; shaped = shaped or drawn
+        return pins, shaped
+    return [], False
+
+
+def geojson_pages(index, name, text):
+    """Pages from a GeoJSON file: each named feature a record, pinned where it is.
+
+    Points are pins; a line or an area is pinned at its middle, because a note
+    is pinned rather than drawn -- its shape is not kept, and the page says so.
+    A feature with several parts (a MultiPoint, a MultiPolygon) gets a pin for
+    each, up to a note's limit. Coordinates must be longitude and latitude in
+    degrees, as CartoVox writes them and as GIS tools do for world maps. The
+    rest of a feature's properties become the page's text.
+    """
+    data = json.loads(text)
+    features = [data] if data.get('type') == 'Feature' else data.get('features')
+    if not isinstance(features, list) or not features:
+        raise ValueError(f'{name}: the GeoJSON holds no features')
+    if len(features) > MAX_PAGES:
+        raise ValueError(f'{name}: {len(features)} features; use at most 200 pages per batch')
+    pages = []
+    for number, feature in enumerate(features, 1):
+        feature = feature if isinstance(feature, dict) else {}
+        props = feature.get('properties') if isinstance(feature.get('properties'), dict) else {}
+        pick = lambda keys: next((str(props[key]).strip() for key in keys
+                                  if isinstance(props.get(key), (str, int, float)) and str(props[key]).strip()), '')
+        title = pick(GEOJSON_TITLE)
+        kind_text = pick(GEOJSON_KIND).lower()
+        kind = kind_text if kind_text in ENTITY_TYPES else 'place'
+        raw_aliases = props.get('aliases')
+        aliases = ([alias.strip() for alias in raw_aliases.split(',')] if isinstance(raw_aliases, str)
+                   else [str(alias).strip() for alias in raw_aliases] if isinstance(raw_aliases, list) else [])
+        aliases = [alias for alias in aliases if alias][:30]
+        body = pick(GEOJSON_TEXT)
+        used = set(GEOJSON_TITLE) | set(GEOJSON_TEXT) | {'aliases'}
+        rest = [f'- **{key}**: {value}' for key, value in props.items()
+                if key not in used and isinstance(value, (str, int, float, bool)) and str(value).strip()]
+        markdown = f'# {title}\n\n' + (body + '\n\n' if body else '') + ('\n'.join(rest) + '\n' if rest else '')
+        error = title_error(title) if title else 'The feature has no name, title or label property.'
+        warnings = [f'From GeoJSON feature {number}; its other properties are kept as page text.']
+        pins, shaped = _parts(feature.get('geometry'))
+        points = []
+        try:
+            for pin in pins[:MAX_PINS]:
+                if not isinstance(pin, (list, tuple)) or len(pin) < 2:
+                    raise ValueError
+                points.append(clean_point(dict(lat=float(pin[1]), lon=float(pin[0]))))
+        except (ValueError, TypeError):
+            points = []
+            error = error or 'The feature is not in longitude and latitude degrees on this world.'
+        if shaped and points:
+            warnings.append('A line or area is pinned at its middle; its shape is not kept.')
+        if len(pins) > MAX_PINS:
+            warnings.append(f'Only the first {MAX_PINS} of its {len(pins)} parts are pinned.')
+        if points and kind != 'place':
+            warnings.append('Pins are kept for places; choose Place for this row to keep its location.')
+        page = dict(source=index, row=number, title=title, kind=kind_text or 'place', aliases=aliases,
+                    markdown=markdown, unknown=[], error=error, warnings=warnings,
+                    suggested=dict(type=kind, coordinates=bool(points) and kind == 'place'))
+        if points:
+            page['source_coordinates'] = dict(latitude=repr(points[0]['lat']), longitude=repr(points[0]['lon']))
+            if points[1:]:
+                page['source_extras'] = points[1:]
+        pages.append(page)
+    return pages
 
 
 def record_pages(index, name, text):
@@ -265,8 +366,8 @@ def prepare(root, files, conversion=None):
     pages = []
     for index, source in enumerate(decoded):
         name, text = source['name'], source['text']
-        if source['extension'] == '.json':
-            pages.extend(record_pages(index, name, text))
+        if source['extension'] in ('.json', '.geojson'):
+            pages.extend(geojson_pages(index, name, text) if _is_geojson(text) else record_pages(index, name, text))
             if len(pages) > MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
         elif source['extension'] != '.csv':
             heading = re.search(r'^# +(.+?)\s*#*\s*$', text, re.M)

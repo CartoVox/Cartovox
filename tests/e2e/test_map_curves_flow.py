@@ -89,3 +89,28 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     atlas_page.open_world_tool('#btn-open-render')
     if not canvas.is_visible():open_object_panel(page)
     canvas.screenshot(path=str(artifact/'canvas.png'))
+
+
+def test_an_anchor_moves_to_an_exact_place_on_the_sheet(atlas_page,tmp_path):
+    from test_transform_handles_flow import setup
+    from test_map_structures_flow import read_recipe
+    from test_map_objects import item
+    objects=[item(id='line',kind='path',points=[[-1,0],[0,0.5],[1,0]],x=50,y=50,size=20,angle=30)]
+    page,_=setup(atlas_page,tmp_path,objects,'square')
+    reveal(page,'#render-curve-anchor')
+    summary=page.locator('summary').filter(has_text='Curve and point editing')
+    if not summary.evaluate('el=>el.parentElement.open'):summary.click()
+    page.locator('#render-curve-anchor').select_option('1')
+    x=float(page.locator('#render-anchor-x').input_value());y=float(page.locator('#render-anchor-y').input_value())
+    # The middle anchor of a rotated path, read back through the same transform the map draws with.
+    assert 0<x<100 and 0<y<100
+    page.locator('#render-anchor-x').fill('55');page.locator('#render-anchor-y').fill('45')
+    page.locator('#btn-anchor-move').click()
+    page.locator('#render-curve-status').get_by_text('Anchor 2 moved',exact=False).wait_for()
+    assert float(page.locator('#render-anchor-x').input_value())==pytest.approx(55,abs=.01)
+    assert float(page.locator('#render-anchor-y').input_value())==pytest.approx(45,abs=.01)
+    moved=read_recipe(page,tmp_path)['objects'][0]['points']
+    assert moved[0]==[-1,0] and moved[2]==[1,0] and moved[1]!=[0,0.5]
+    page.locator('#render-anchor-x').fill('99');page.locator('#render-anchor-y').fill('1')
+    page.locator('#btn-anchor-move').click()
+    page.locator('#render-curve-status').get_by_text('as far as the drawing',exact=False).wait_for()

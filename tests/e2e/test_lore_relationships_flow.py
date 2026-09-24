@@ -139,3 +139,21 @@ def test_a_relationship_keeps_its_dates_and_note_and_they_can_be_changed(atlas_p
     expect(region).not_to_contain_text('until the Long Winter')
     page.get_by_role('button',name='Undo relationship change',exact=True).click()
     expect(region).to_contain_text('since Year 312, until the Long Winter')
+
+
+def test_the_records_a_page_mentions_are_related_in_one_step(atlas_page,tmp_path):
+    page=open_import(atlas_page);file=tmp_path/'mentions.csv'
+    file.write_text('title,kind,body\nMira,character,"Sworn to [[Watch]] at [[Harbor]], rival of [[Nobody]]."\nWatch,faction,\nHarbor,place,\n')
+    page.get_by_label('Choose lore files').set_input_files(file);expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    for i,kind in enumerate(['character','faction','place'],1):convert(page,i,kind)
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read Mira',exact=True).click()
+    page.get_by_role('button',name='Relate the records this page mentions',exact=True).click()
+    region=page.get_by_role('region',name='Typed record relationships')
+    expect(region).to_contain_text('Mira — related to → Watch (faction, record 2), Harbor (place, record 3)')
+    expect(region).to_contain_text('Nobody (unresolved)')
+    page.get_by_role('button',name='Save 2 relationships',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    records=download(page,'Export typed lore records (JSON)',tmp_path/'mentions.json')['relationships']
+    assert [r['type'] for r in records]==['related_to','related_to']
+    page.get_by_role('button',name='Undo relationship change',exact=True).click()
+    expect(page.get_by_role('button',name='Remove relationship 1 → 2 (Related to)',exact=True)).to_have_count(0)

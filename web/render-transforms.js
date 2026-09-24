@@ -90,8 +90,10 @@
     });
     return {objects,scale,limited:Math.abs(scale-factor)>1e-8,axis:horizontal?'Width':'Height'};
   }
+  /* A pivot may sit off the sheet -- turning a row of stalls about the well
+     round the corner -- but within one sheet's width and height of it. */
   function checkPivot(point,height){
-    if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x<0 || point.x>1000 || point.y<0 || point.y>height)throw Error('Choose a pivot inside the canvas.');
+    if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x<-1000 || point.x>2000 || point.y<-height || point.y>2*height)throw Error('Choose a pivot within one sheet of the canvas (−100% to 200%).');
     return point;
   }
   function gesture(items,frame,handle,start,point,height,snap=false,origin=null){

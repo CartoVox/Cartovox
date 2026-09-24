@@ -244,6 +244,36 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
                         content_type="application/vnd.google-earth.kml+xml")
 
 
+def get_hexcrawl(world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> RouteResponse:
+    """A region as a hexcrawl sheet: a table, a hex map and a note, zipped."""
+    import tempfile
+    from world.hexcrawl import archive
+    try:
+        size = float(_query_value(query, "size_km", "100"))
+        keys = ("north", "south", "west", "east")
+        bounds = ({key: float(_query_value(query, key)) for key in keys}
+                  if all(_query_value(query, key) for key in keys) else None)
+        data, _sheet = archive(world_dir, size, bounds)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"hexcrawl-{size:g}km.zip")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(target, download_name=f"{world_id}_hexcrawl_{size:g}km.zip",
+                        content_type="application/zip")
+
+
 def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
                   _params: Mapping[str, str]) -> RouteResponse:
     """Bind the rendered plates into one print-ready PDF and return it.
@@ -401,6 +431,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),
+    _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",

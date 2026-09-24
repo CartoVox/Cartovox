@@ -56,6 +56,9 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         elif action == 'relationship-preview':
             from world.lore_relationships import preview
             result = preview(world_dir, body.get('id'), body.get('revision'), body.get('source'), body.get('target'), body.get('type'), body.get('target_batch'), extra=body.get('details'))
+        elif action == 'relationship-links-preview':
+            from world.lore_relationships import preview_links
+            result = preview_links(world_dir, body.get('id'), body.get('revision'), body.get('source'))
         elif action == 'relationship':
             from world.lore_relationships import change
             result = change(world_dir, body.get('id'), body.get('revision'), operation=body.get('operation','add'), source=body.get('source'), target=body.get('target'), kind=body.get('type'), token=body.get('token'), relationship_id=body.get('relationship_id'), target_batch=body.get('target_batch'), target_revision=body.get('target_revision'), extra=body.get('details'))

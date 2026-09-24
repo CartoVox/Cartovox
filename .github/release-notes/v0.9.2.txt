@@ -67,6 +67,14 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   world 200 mm across is about 300× — because true scale would be a
   twentieth of a millimetre. The existing STL and OBJ files are unchanged,
   byte for byte.
+- **A hexcrawl sheet.** The Export menu adds **Hexcrawl sheet (CSV and hex
+  map)…**: numbered pointy-top hexes of the width you choose over what the
+  map shows (or the whole world), each read from the world — its terrain,
+  how much is land, its heights, any river, lake or coast, the realm most of
+  it belongs to and the settlements in it. The download is a spreadsheet,
+  the same rows as JSON, a coloured hex map and a note saying the hexes are
+  their stated size along the region's middle latitude. The setup counts
+  the hexes first and refuses more than 20,000.
 - **Named places for globe tools.** The Export menu adds **Named places for
   globe tools (KML)**: every settlement, realm, range, river, lake, sea and
   other named place that has a position, one folder per kind, each with its
@@ -76,6 +84,18 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Scenes
 
+- **Scenes go to virtual tabletops.** Beside a scene's backups,
+  **Export for a virtual tabletop** writes a Universal VTT file (Foundry through the
+  Universal Battlemap Importer, Roll20, Fantasy Grounds, Arkenforge) carrying
+  a picture of the scene, or a Foundry scene. One tabletop square is one cell
+  of the scene's grid and the map is the whole canvas. A scene does not say
+  which shapes are walls, but it does say how tall they are: a shape at
+  least 1.5 m tall blocks sight, a lower one blocks movement only, and a flat
+  one is floor. Hidden shapes and groups stay out, the scene's lights come
+  along when its lighting is on, and the section counts what a tabletop will
+  receive before anything is written. Doors are not exported. Settlement
+  exports to Foundry now give a forge its own firelight colour; they used to
+  pass the alpha byte along as part of the colour.
 - **A scene can link to a codex article.** Beside its world, regional map
   and mapped place, a scene's link can now name any dossier in the world's
   codex — a realm, a people, a tongue, a river — mapped or not, each listed
@@ -106,6 +126,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   **Import saved styles** move the whole library as one file, adding every
   style in the file or none of them. Choosing a new save folder carries the
   style library along with worlds, scenes, structures and artwork.
+- **A pivot can sit off the canvas and stay put.** *Transform pivot* now
+  accepts a point up to a sheet beyond any edge (−100% to 200%) — turn a row
+  of stalls about a well round the corner — with its marker waiting at the
+  nearest edge, and **Keep this pivot when the selection changes** keeps it
+  for the next selection too, until it is reset or the canvas changes shape.
+- **Put a drawing point exactly where it belongs.** *Curve and point
+  editing* shows the active anchor's place on the sheet, in percent across
+  and down, and **Move anchor** puts it at the numbers you type, rotated and
+  scaled drawings included; its curve handles travel with it and Undo takes
+  it back. A point cannot leave its drawing's own frame, and the editor says
+  so when it stops at the edge.
 - **Hide or lock a whole group.** In *Nested groups*, the selected group
   gains **Hide this group** and **Lock this group**. They cover every object
   in the group and in the groups inside it, in the editor, previews and
@@ -363,6 +394,13 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   rename, realm detail, event, hook, note and JSON edit is one step, named in
   the button's description ("Undo renaming the world to …"), and an undo is
   saved the same way the edit was, so it survives regeneration too.
+- **GeoJSON comes in as lore.** Import lore now reads GeoJSON: every named
+  feature becomes a record, suggested as a place with its location, and its
+  other properties are kept as the page's text. Points are pins, a feature
+  of several parts gets a pin for each (up to eight), and a line or area is
+  pinned at its middle, which the review says. Coordinates must be degrees
+  of longitude and latitude, as CartoVox and GIS tools write them for world
+  maps; a feature in pixels is shown as an error rather than misplaced.
 - **A note can be pinned in several places.** An imported lore note can hold
   up to eight pins — a road through three towns, a people in two valleys.
   **Pin this note in another place** adds one; each is its own marker in the
@@ -370,6 +408,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   is one Undo step. The first pin stays the note's location, so everything
   that reads one location reads it as before; the GeoJSON and typed records
   exports carry them all, and importing that file again brings them back.
+- **A page's wiki links become relationships in one step.** On a typed
+  record, **Relate the records this page mentions** reviews a *Related to*
+  link to every record its `[[wiki links]]` name, uniquely, in the same
+  batch; links that are ambiguous, unresolved, point at a note or are
+  already related are listed with the reason and left alone. Saving adds
+  them all as one step, and one Undo takes them all back.
 - **A relationship can say when.** A link between two lore records can now
   carry when it began and when it ended, in the world's own dating ("Year
   312", "the Long Winter"), and a note. They are part of the review before

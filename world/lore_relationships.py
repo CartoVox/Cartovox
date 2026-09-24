@@ -155,6 +155,52 @@ def reviewed_proposal(root, report, revision, source, target, kind, target_batch
                 type=kind,label=TYPES[kind][0],current_target_revision=current,details=extra)
 
 
+def link_proposal(report, state, revision, source):
+    """`Related to` for every record the page's own wiki links name, uniquely.
+
+    Only a link that resolved to exactly one typed record in this batch counts;
+    an ambiguous or unresolved one, a note, the page itself and a record it is
+    already related to are listed as skipped with the reason, never guessed.
+    """
+    rows = typed_rows(report)
+    if not isinstance(source, str) or source not in rows:
+        raise ValueError('Choose a saved typed record in this batch')
+    page = rows[source]
+    targets, skipped, seen = [], [], set()
+    existing = {(link['source'], link['target']) for link in state['links'] if 'target_batch' not in link}
+    for link in page.get('links') or []:
+        name = link.get('target')
+        pages = link.get('pages') or []
+        if link.get('status') != 'unique' or len(pages) != 1:
+            skipped.append(dict(target=name, reason='unresolved' if link.get('status') == 'unresolved'
+                                else 'ambiguous or outside this batch'))
+            continue
+        target = pages[0]
+        if target == source or target in seen:
+            continue
+        if target not in rows:
+            skipped.append(dict(target=name, reason='not a typed record'))
+            continue
+        if (source, target) in existing:
+            skipped.append(dict(target=name, reason='already related'))
+            continue
+        seen.add(target)
+        targets.append(dict(id=target, name=rows[target]['title'], type=rows[target]['entity_type']))
+    token = li.digest(li.encoded([report['id'], revision, source, 'related_to', [row['id'] for row in targets]]))
+    return dict(token=token, revision=revision, type='related_to', label=TYPES['related_to'][0],
+                source=dict(id=source, name=page['title'], type=page['entity_type']),
+                targets=targets, skipped=skipped)
+
+
+@synchronized
+def preview_links(root, identifier, expected, source):
+    folder = li.batch_folder(root, identifier)
+    revision = li.revision(folder)
+    if revision != expected: raise li.Conflict('This batch changed. Reopen it before reviewing relationships.')
+    report = li.report_at(folder)
+    return link_proposal(report, read_state(folder, report), revision, source)
+
+
 @synchronized
 def preview(root, identifier, expected, source, target, kind, target_batch=None, extra=None):
     folder = li.batch_folder(root, identifier)
@@ -182,11 +228,21 @@ def change(root, identifier, expected, *, operation='add', source=None, target=N
         if any(saved['id']==link['id'] for saved in state['links']): return dict(**li.read(root,identifier), already_saved=True)
         if foreign and reviewed['current_target_revision'] != target_revision:
             raise li.Conflict('Target batch changed. Refresh relationship targets and review again.')
+    if operation == 'add-links':
+        proposal = link_proposal(report, state, expected, source)
+        if not isinstance(token, str) or token != proposal['token']:
+            raise li.Conflict('Review these relationships again before saving them.')
+        if not proposal['targets']: raise ValueError('No mentioned records to relate')
     if revision != expected: raise li.Conflict('This batch changed. Reopen it before changing relationships.')
     before = copy.deepcopy(state['links'])
     if operation == 'add':
         if len(before) >= MAX_LINKS: raise ValueError('Use at most 500 relationships per batch')
         state['links'].append(link)
+    elif operation == 'add-links':
+        # One step: every reviewed link, or none if the batch has no room.
+        if len(before) + len(proposal['targets']) > MAX_LINKS: raise ValueError('Use at most 500 relationships per batch')
+        state['links'] = before + [dict(id=link_id(source, row['id'], 'related_to'), source=source,
+                                        target=row['id'], type='related_to') for row in proposal['targets']]
     elif operation == 'remove':
         if not isinstance(relationship_id,str) or not any(x['id']==relationship_id for x in before): raise ValueError('Choose a saved relationship to remove')
         state['links'] = [x for x in before if x['id'] != relationship_id]
@@ -202,7 +258,7 @@ def change(root, identifier, expected, *, operation='add', source=None, target=N
         state['redo' if operation=='undo' else 'undo'].append(before)
         state['links'] = state[operation].pop()
     else: raise ValueError('Unknown relationship operation')
-    if operation in ('add','remove','describe'):
+    if operation in ('add','add-links','remove','describe'):
         state['undo'] = (state['undo']+[before])[-HISTORY:];state['redo'] = []
     if operation == 'add' and foreign: state['version'] = 2
     path = folder / '.import' / 'relationships.json'

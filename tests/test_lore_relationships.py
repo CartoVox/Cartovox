@@ -156,3 +156,23 @@ def test_relationship_words_are_bounded_and_named(tmp_path,words,message):
     saved=batch(tmp_path)
     with pytest.raises(ValueError,match=message):
         lr.preview(tmp_path,saved['report']['id'],saved['revision'],'1','2','member_of',extra=words)
+
+
+def test_a_records_wiki_links_become_related_to_links_in_one_reviewed_step(tmp_path):
+    saved=save(tmp_path,[source('linked.csv','title,kind,body\nMira,character,"She knows [[Watch]], [[Tide]], [[Port]] and [[Nowhere]]."\nWatch,faction,\nPort,place,\nPort,place,\nTide,event,\nNote,note,[[Mira]]\n')],
+               {str(i):choice(kind) for i,kind in enumerate(['character','faction','place','place','event'],1)})
+    identifier=saved['report']['id']
+    review=lr.preview_links(tmp_path,identifier,saved['revision'],'1')
+    assert [row['name'] for row in review['targets']]==['Watch','Tide']
+    reasons={row['target']:row['reason'] for row in review['skipped']}
+    assert reasons=={'Port':'ambiguous or outside this batch','Nowhere':'unresolved'}
+    with pytest.raises(li.Conflict):
+        lr.change(tmp_path,identifier,saved['revision'],operation='add-links',source='1',token='stale')
+    result=lr.change(tmp_path,identifier,saved['revision'],operation='add-links',source='1',token=review['token'])
+    links=result['relationships']['links']
+    assert [(l['source'],l['target'],l['type']) for l in links]==[('1','2','related_to'),('1','5','related_to')]
+    # Already related now, so a second review offers nothing; one Undo takes both back.
+    again=lr.preview_links(tmp_path,identifier,result['revision'],'1')
+    assert again['targets']==[] and {row['reason'] for row in again['skipped']}>={'already related'}
+    undone=lr.change(tmp_path,identifier,result['revision'],operation='undo')
+    assert undone['relationships']['links']==[]

@@ -389,6 +389,47 @@ let renderStudioDomain;
         download(await response.blob(), identifier + '.atlas-scene');
       } catch (e) { status(e.message); }
     });
+    /* A virtual-tabletop copy of the saved scene. The walls come from the
+       server's reading of the saved shapes; the picture is the scene preview. */
+    const vttStatus = text => { node('scene-vtt-status').textContent = text; };
+    async function vttPlan() {
+      const identifier = state.activeWorldId;
+      try {
+        if (!await renderStudioDomain.flush()) throw Error('Save the scene to count what a tabletop would receive.');
+        const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
+        if (identifier !== state.activeWorldId) return;
+        const c = plan.counts;
+        node('scene-vtt-plan').textContent = `${plan.squares[0]} × ${plan.squares[1]} squares · ${c.walls} wall${c.walls === 1 ? '' : 's'} · ${c.objects} low obstacle${c.objects === 1 ? '' : 's'} · ${c.lights} light${c.lights === 1 ? '' : 's'}.`;
+      } catch (e) { node('scene-vtt-plan').textContent = e.message; }
+    }
+    async function previewDataUrl() {
+      await renderStudioDomain.preview();
+      const image = node('render-preview-img');
+      const url = image?.dataset?.objectUrl || image?.src;
+      if (!url || image.classList.contains('hidden')) return '';
+      const blob = await (await fetch(url)).blob();
+      return await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(blob); });
+    }
+    async function exportTabletop(format) {
+      const identifier = state.activeWorldId;
+      for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry']) node(id).disabled = true;
+      vttStatus('Preparing the tabletop map…');
+      try {
+        if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
+        const body = {format, scene_id: identifier, name: node('scene-title').textContent || ''};
+        if (format === 'dd2vtt') { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
+        const data = await json('/api/vtt-export', body);
+        const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
+        download(new Blob([bytes], {type: 'application/json'}), data.name);
+        vttStatus(format === 'dd2vtt'
+          ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
+          : 'Foundry scene downloaded. Import it as a scene, then set its background to a render of this scene.');
+      } catch (e) { vttStatus(e.message); }
+      finally { for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry']) node(id).disabled = false; }
+    }
+    node('scene-vtt').addEventListener('toggle', () => { if (node('scene-vtt').open) vttPlan(); });
+    node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
+    node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     const transferStatus=text=>{node('scene-transfer-status').textContent=text;};
     function transferControls(disabled){node('scene-tree-backup').disabled=disabled;node('scene-tree-import').disabled=disabled;}
     node('scene-tree-backup').addEventListener('click',async()=>{

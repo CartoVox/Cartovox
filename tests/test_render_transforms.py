@@ -174,8 +174,9 @@ def test_custom_pivot_rotation_corner_and_side_geometry(height):
 def test_custom_pivot_rejects_invalid_or_singular_gestures():
     run("""
       const frame=api.frame(items,1000),pivot={x:500,y:500};
-      for(const invalid of [{x:-1,y:500},{x:0,y:1001},{x:NaN,y:1},{x:1,y:Infinity}]){
-        assert.throws(()=>api.gesture(items,frame,'se',{x:600,y:600},{x:700,y:700},1000,false,invalid),/inside/);
+      // A pivot may sit up to one sheet off the canvas; beyond that, or not a number, it is refused.
+      for(const invalid of [{x:-1001,y:500},{x:0,y:2001},{x:NaN,y:1},{x:1,y:Infinity}]){
+        assert.throws(()=>api.gesture(items,frame,'se',{x:600,y:600},{x:700,y:700},1000,false,invalid),/within one sheet/);
       }
       assert.throws(()=>api.gesture(items,frame,'se',pivot,{x:700,y:700},1000,false,pivot),/on the pivot/);
       assert.throws(()=>api.gesture(items,frame,'rotate',pivot,{x:700,y:700},1000,false,pivot),/on the pivot/);
@@ -245,3 +246,16 @@ def test_a_side_handle_settles_on_a_neighbours_edge_and_corners_stay_free():
       assert.deepEqual(api.snapHandle(frame,'e',grip,{x:303,y:140},[target],0).guides,[]);
       assert.deepEqual(api.snapHandle(frame,'e',grip,{x:320,y:140},[target],6).point,{x:320,y:140});
     """,[])
+
+
+def test_a_pivot_may_sit_off_the_sheet_but_not_far_off_it():
+    run("""
+      assert.deepEqual(api.checkPivot({x:-1000,y:-500},500),{x:-1000,y:-500});
+      assert.deepEqual(api.checkPivot({x:2000,y:1000},500),{x:2000,y:1000});
+      assert.throws(()=>api.checkPivot({x:-1001,y:0},500),/within one sheet/);
+      assert.throws(()=>api.checkPivot({x:0,y:1001},500),/within one sheet/);
+      assert.throws(()=>api.checkPivot({x:NaN,y:0},500),/within one sheet/);
+      // Rotating about a point off the sheet moves an object as well as turning it.
+      const [turned]=api.rotate(items,{x:-500,y:250},10,500);
+      assert.ok(Math.abs(turned.y-items[0].y)>1);
+    """,[item(id='a',x=60,y=50,size=6)])

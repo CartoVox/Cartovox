@@ -177,3 +177,35 @@ def test_a_records_export_may_use_the_whole_batch_limit(tmp_path):
     preview,_=li.prepare(tmp_path,[source('big.json',text)])
     assert len(preview['pages'])==3 and not any(p['error'] for p in preview['pages'])
     with pytest.raises(ValueError,match='512 KiB'):li.prepare(tmp_path,[source('big.md',text)])
+
+
+def test_geojson_features_come_in_as_pinned_records(tmp_path):
+    collection = {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [12.5, -4.25]},
+         'properties': {'name': 'Saltmere', 'description': 'A harbour town.', 'population': 4200, 'aliases': 'Salt, Mere'}},
+        {'type': 'Feature', 'geometry': {'type': 'MultiPoint', 'coordinates': [[1, 1], [2, 2], [3, 3]]},
+         'properties': {'title': 'The Wardens', 'kind': 'faction'}},
+        {'type': 'Feature', 'geometry': {'type': 'Polygon', 'coordinates': [[[0, 0], [4, 0], [4, 2], [0, 2], [0, 0]]]},
+         'properties': {'label': 'Greenfold'}},
+        {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [900, 500]}, 'properties': {'name': 'Pixel town'}},
+        {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [0, 0]}, 'properties': {'id': 7}},
+    ]}
+    package = [source('places.geojson', json.dumps(collection))]
+    preview, _ = li.prepare(tmp_path, package)
+    pages = {page['row']: page for page in preview['pages']}
+    assert pages[1]['title'] == 'Saltmere' and pages[1]['aliases'] == ['Salt', 'Mere']
+    assert 'A harbour town.' in pages[1]['markdown'] and '**population**: 4200' in pages[1]['markdown']
+    assert pages[1]['suggested'] == choice('place', True)
+    assert pages[2]['suggested'] == choice('faction') and any('choose Place' in w for w in pages[2]['warnings'])
+    assert pages[3]['suggested'] == choice('place', True) and any('pinned at its middle' in w for w in pages[3]['warnings'])
+    assert pages[4]['error'].startswith('The feature is not in longitude and latitude')
+    assert pages[5]['error'] == 'The feature has no name, title or label property.'
+    # Import the good rows with the suggestions; the area is pinned at its middle.
+    chosen = {str(n): pages[n]['suggested'] for n in (1, 3)}
+    chosen['2'] = choice('place', True)
+    saved = save(tmp_path, package, {**chosen})
+    by_name = {record['name']: record for record in saved['entities']}
+    assert by_name['Saltmere']['location'] == {'lat': -4.25, 'lon': 12.5}
+    assert by_name['Greenfold']['location'] == {'lat': 1.0, 'lon': 2.0}
+    # A MultiPoint keeps every part as a pin once it is a place.
+    assert [pin['lon'] for pin in by_name['The Wardens']['locations']] == [1.0, 2.0, 3.0]

@@ -37,7 +37,7 @@
         // pin; the review starts with them chosen, still changeable per row.
         const suggested=suggestedConversion(data.pages);
         if(suggested)data=await api({action:'preview',files:payload,conversion:suggested},world);
-        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;pageView=null;message=suggested?'Review ready. Record types and locations from the export are chosen; change any before importing. No pages have been saved.':'Review ready. No pages have been saved.';};
+        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;pageView=null;message=suggested?'Review ready. Record types and locations from the file are chosen; change any before importing. No pages have been saved.':'Review ready. No pages have been saved.';};
       });
     }
     function suggestedConversion(pages){
@@ -62,6 +62,10 @@
     function reviewRelationship(source,target,type,target_batch,details){const saved=opened;return run(async world=>{
       const value=await api({action:'relationship-preview',id:saved.report.id,revision:saved.revision,source,target,type,target_batch,details},world);
       return()=>{relationshipEditor.accept(value);relationshipFocus=true;message='Relationship review ready. No link saved.';};
+    });}
+    function reviewMentions(source){const saved=opened;return run(async world=>{
+      const value=await api({action:'relationship-links-preview',id:saved.report.id,revision:saved.revision,source},world);
+      return()=>{relationshipEditor.acceptMentions(value);message=value.targets.length?'Relationship review ready. No link saved.':'No mentioned record is left to relate.';};
     });}
     function openRelated(other){return run(async world=>{
       const data=await api({action:'read',id:other.batch_id,trash:other.status==='trashed'},world);
@@ -105,7 +109,7 @@
           save:(operation,point,index)=>saveLocation(page.id,operation,point,index),
           showMap:(point,pin=1)=>context.showNoteMap?.(point,'imported_'+report.id+'_'+page.id+(pin>1?'_pin'+pin:''))});
       }
-      if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),open:openRelated,refresh:refreshRelationships});
+      if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),previewMentions:reviewMentions,relateMentions:value=>saveRelationship(page.id,{operation:'add-links',source:value.source.id,token:value.token}),open:openRelated,refresh:refreshRelationships});
       const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,page.markdown);target.append(body);
       const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
       body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
@@ -155,7 +159,7 @@
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
       if(!owner){main.append(element('p','Open a saved world to import lore into its Codex.'));return;}
       main.append(element('p','Bring CSV notes, Markdown pages or typed lore records exported from CartoVox into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
-      const label=element('label','Choose CSV, Markdown or exported lore records (JSON) '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown,.json','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      const label=element('label','Choose CSV, Markdown, GeoJSON or exported lore records (JSON) '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown,.json,.geojson','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
       main.append(element('p','UTF-8 text only. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB total and 200 pages per import. No archives or attachments. Up to 100 batches / 64 MiB per world, including trash.'));
       main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));

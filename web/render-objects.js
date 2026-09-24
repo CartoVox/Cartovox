@@ -392,6 +392,41 @@
         'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit));
     }
 
+    /* A drawing point in the object's own frame to and from percent of the
+       sheet, the same transform the renderer and a pointer drag use. */
+    function anchorOnSheet(item, point) {
+      const a = item.angle * Math.PI / 180, scale = item.size * 5;
+      const dx = point[0] * scale * item.aspect * (item.flip ? -1 : 1), dy = point[1] * scale;
+      return {x: (item.x * 10 + dx * Math.cos(a) - dy * Math.sin(a)) / 10,
+              y: (item.y * yScale() + dx * Math.sin(a) + dy * Math.cos(a)) / yScale()};
+    }
+    function anchorFromSheet(item, x, y) {
+      const a = -item.angle * Math.PI / 180, scale = item.size * 5, dx = (x - item.x) * 10, dy = (y - item.y) * yScale();
+      return [(dx * Math.cos(a) - dy * Math.sin(a)) / (scale * item.aspect * (item.flip ? -1 : 1)),
+              (dx * Math.sin(a) + dy * Math.cos(a)) / scale];
+    }
+    function moveAnchorTo() {
+      const item = current(), x = Number(node('render-anchor-x').value), y = Number(node('render-anchor-y').value);
+      if (!item || locked(item) || !DRAWING_KINDS.includes(item.kind) || !item.points[activeVertex]) return;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
+        node('render-curve-status').textContent = 'Give the anchor a place from 0 to 100% across and down the sheet.';
+        return;
+      }
+      const wanted = anchorFromSheet(item, x, y), target = wanted.map(clampUnit);
+      const kept = wanted.some((v, k) => Math.abs(v - target[k]) > 1e-9);
+      const index = activeVertex;
+      if (change(() => {
+        const delta = target.map((v, k) => v - item.points[index][k]);
+        item.points[index] = target;
+        if (item.handles.length) item.handles[index] = item.handles[index].map(pair => pair.map((v, k) => clampUnit(v + delta[k])));
+      }, 'move drawing point')) {
+        fields(); draw();
+        node('render-curve-status').textContent = kept
+          ? 'Anchor moved as far as the drawing’s own frame allows. Resize the drawing to reach farther.'
+          : `Anchor ${index + 1} moved. Undo puts it back.`;
+      }
+    }
+
     function cancelFrame() {
       if (frame !== null) view?.cancelAnimationFrame(frame);
       frame = null;
@@ -680,7 +715,9 @@
     }
     function pivotStatus(text){if(node('render-pivot-status'))node('render-pivot-status').textContent=text;}
     function syncPivot(){
-      const key=JSON.stringify([state.activeWorldId,[...selection].sort(),groupScope,canvasHeight()]);
+      // Kept, the pivot outlives the selection; it still goes with the map or canvas shape.
+      const keep=!!node('render-pivot-keep')?.checked&&!!customPivot;
+      const key=JSON.stringify([state.activeWorldId,keep?'kept':[...selection].sort(),keep?'':groupScope,canvasHeight()]);
       if(key!==pivotScope || pivotOwner!==studio.appearance){
         customPivot=null;pickingPivot=false;pivotScope=key;pivotOwner=studio.appearance;
         pivotStatus('Automatic origins. Choose a complete visible, unlocked selection to set a pivot.');
@@ -699,7 +736,9 @@
       if(transformDrag)finishTransform(true);
       customPivot={...point};pickingPivot=false;
       node('render-pivot-x').value=point.x;node('render-pivot-y').value=point.y;
-      pivotStatus(`Fixed pivot: ${point.x.toFixed(2)}% from left, ${point.y.toFixed(2)}% from top. Reset pivot restores automatic origins.`);
+      const off=point.x<0||point.x>100||point.y<0||point.y>100;
+      pivotStatus(`Fixed pivot: ${point.x.toFixed(2)}% from left, ${point.y.toFixed(2)}% from top${off?', off the canvas (its marker waits at the nearest edge)':''}. Reset pivot restores automatic origins.`);
+      pivotScope=JSON.stringify([state.activeWorldId,node('render-pivot-keep')?.checked?'kept':[...selection].sort(),node('render-pivot-keep')?.checked?'':groupScope,canvasHeight()]);
       draw();
     }
     function pickPivot(){
@@ -747,8 +786,10 @@
         grip.dataset.frame=JSON.stringify(['n','s','e','w'].includes(handle)?geometry:frame);
       }
       if(customPivot){
-        const point=pivotPoint(),marker=svg('g',{'data-transform-pivot':'',transform:`translate(${fitX(point.x)} ${fitY(point.y)})`,
-          role:'button',tabindex:'0','aria-label':'Custom transform pivot','pointer-events':'all',style:'cursor:crosshair'},stage);
+        const point=pivotPoint(),outside=point.x<0||point.x>1000||point.y<0||point.y>canvasHeight();
+        const marker=svg('g',{'data-transform-pivot':'',transform:`translate(${fitX(point.x)} ${fitY(point.y)})`,
+          role:'button',tabindex:'0','aria-label':outside?'Custom transform pivot, off the canvas':'Custom transform pivot','pointer-events':'all',style:'cursor:crosshair'},stage);
+        if(outside)marker.setAttribute('data-off-canvas','');
         svg('circle',{r:12/pixelScale,fill:'#ffcc66',stroke:'#332b20','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},marker);
         svg('path',{d:`M ${-8/pixelScale} 0 H ${8/pixelScale} M 0 ${-8/pixelScale} V ${8/pixelScale}`,stroke:'#332b20','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},marker);
       }
@@ -823,6 +864,14 @@
       }
       anchors.value = activeVertex;
       anchors.disabled = !isDrawing || locked(item);
+      // The active anchor's place on the sheet, exactly.
+      const at = isDrawing ? anchorOnSheet(item, item.points[activeVertex]) : null;
+      for (const [id, value] of [['render-anchor-x', at?.x], ['render-anchor-y', at?.y]]) {
+        const input = node(id); if (!input) continue;
+        input.value = Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '';
+        input.disabled = !isDrawing || locked(item);
+      }
+      if (node('btn-anchor-move')) node('btn-anchor-move').disabled = !isDrawing || locked(item);
       node('btn-curve-smooth').disabled = !isDrawing || locked(item) || item.points.length > 64;
       node('btn-curve-straight').disabled = !isDrawing || locked(item) || !item.handles.length;
       node('btn-curve-split').disabled = !isDrawing || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
@@ -2014,7 +2063,7 @@
       if(pickingPivot&&event.key==='Escape'){pickingPivot=false;draw();pivotStatus('Pivot placement cancelled. Current origin unchanged.');event.preventDefault();event.stopPropagation();return;}
       if(event.target.closest('[data-transform-pivot]')){
         const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
-        if(delta&&customPivot){const step=event.shiftKey?20:5;setPivot({x:clamp(customPivot.x+delta[0]*step/10,0,100),y:clamp(customPivot.y+delta[1]*step/yScale(),0,100)});canvas().querySelector('[data-transform-pivot]')?.focus();}
+        if(delta&&customPivot){const step=event.shiftKey?20:5;setPivot({x:clamp(customPivot.x+delta[0]*step/10,-100,200),y:clamp(customPivot.y+delta[1]*step/yScale(),-100,200)});canvas().querySelector('[data-transform-pivot]')?.focus();}
         else if(event.key==='Enter'||event.key===' ')pickPivot();
         if(event.key!=='Tab'){event.preventDefault();event.stopPropagation();}return;
       }
@@ -2480,6 +2529,7 @@
       });
       listen('render-object-snap', 'change', draw);
       listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); });
+      listen('btn-anchor-move', 'click', moveAnchorTo);
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);
         fields();
@@ -2522,6 +2572,7 @@
       listen('btn-pivot-canvas','click',()=>setPivot({x:50,y:50}));
       listen('btn-pivot-apply','click',()=>{const x=node('render-pivot-x').value,y=node('render-pivot-y').value;if(!x.trim()||!y.trim()){pivotStatus('Enter both pivot percentages.');return;}setPivot({x:Number(x),y:Number(y)});});
       listen('btn-pivot-reset','click',()=>{if(transformDrag)finishTransform(true);customPivot=null;pickingPivot=false;draw();pivotStatus('Automatic origins restored.');});
+      listen('render-pivot-keep','change',event=>{if(customPivot)pivotScope=JSON.stringify([state.activeWorldId,event.target.checked?'kept':[...selection].sort(),event.target.checked?'':groupScope,canvasHeight()]);pivotStatus(event.target.checked?'The pivot stays put when the selection changes, until you reset it or change the canvas.':'The pivot resets when the selection changes.');});
       listen('btn-selection-transform', 'click', transformSelection);
       listen('render-arrange-target','change',syncArrangement);
       for(const action of ARRANGE_ACTIONS)listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));

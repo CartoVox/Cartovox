@@ -294,3 +294,80 @@ def test_the_route_offers_both_formats_and_a_plan():
               / "actions.py").read_text(encoding="utf-8")
     assert '"/api/vtt-export", post_vtt_export' in source
     assert '{"dd2vtt", "foundry", "plan"}' in source
+
+
+def _scene_appearance(objects, lights=(), lighting=False, **scene):
+    from world.cartography import DEFAULTS
+    from world.map_scene import clean
+    appearance = {**DEFAULTS, "objects": list(objects)}
+    appearance["scene"] = clean({"columns": 20, "cell_size": 5, "unit": "ft", "canvas": "wide", **scene})
+    appearance["lighting"] = {**DEFAULTS["lighting"], "enabled": lighting, "lights": list(lights)}
+    return appearance
+
+
+def _shape(**values):
+    from world.map_objects import DEFAULT
+    return {**DEFAULT, "id": values.pop("id", "shape"), **values}
+
+
+def test_a_scene_exports_its_tall_shapes_as_walls_low_ones_as_objects_and_its_lamps():
+    from world.vtt_export import scene_features, scene_plan
+    wall = _shape(id="wall", kind="path", points=[[-1, 0], [1, 0]], x=50, y=50, size=20, height=10)   # 10 ft
+    table = _shape(id="table", kind="rectangle", x=25, y=25, size=4, height=3)                          # 3 ft
+    rug = _shape(id="rug", kind="rectangle", x=75, y=75, size=6, height=0)
+    lamp = {"id": "lamp", "name": "Brazier", "x": 50, "y": 25, "radius": 10, "intensity": .8,
+            "softness": .7, "color": "#ffaa33"}
+    appearance = _scene_appearance([wall, table, rug], [lamp], lighting=True)
+    geojson, extent, square, lights = scene_features(appearance)
+    kinds = sorted(feature["properties"]["kind"] for feature in geojson["features"])
+    assert kinds == ["fence", "wall"]
+    # 20 squares of 5 ft across a 2:1 sheet.
+    assert square == pytest.approx(1.524) and extent == pytest.approx((0, 0, 20 * 1.524, 10 * 1.524))
+    document = universal_vtt(geojson, grid=square, extent=extent, lights_m=lights)
+    assert document["resolution"]["map_size"] == {"x": 20, "y": 10}
+    # The wall runs across the middle of the sheet, a tenth of its width each way.
+    (line,) = document["line_of_sight"]
+    assert [round(point["x"], 3) for point in line] == [8.0, 12.0]
+    assert all(point["y"] == pytest.approx(5.0) for point in line)
+    assert len(document["objects_line_of_sight"]) == 1
+    (light,) = document["lights"]
+    assert light["position"] == pytest.approx({"x": 10.0, "y": 2.5})
+    assert light["range"] == pytest.approx(2.0) and light["color"] == "ffffaa33"
+    foundry = foundry_scene(geojson, name="Hall", grid=square, extent=extent, lights_m=lights)
+    assert foundry["grid"]["units"] == "ft" and foundry["grid"]["distance"] == pytest.approx(5.0)
+    assert foundry["lights"][0]["config"]["color"] == "#ffaa33"
+    assert scene_plan(appearance)["counts"] == {"walls": 1, "objects": 1, "doors": 0, "lights": 1}
+
+
+def test_hidden_shapes_and_lights_that_are_off_are_left_out():
+    from world.vtt_export import scene_features
+    hidden = _shape(id="gone", kind="rectangle", height=12, visible=False)
+    grouped = _shape(id="grouped", kind="rectangle", height=12, group="annex")
+    lamp = {"id": "lamp", "name": "Lamp", "x": 10, "y": 10, "radius": 5, "intensity": 1,
+            "softness": .5, "color": "#ffffff"}
+    appearance = _scene_appearance([hidden, grouped], [lamp], lighting=False)
+    appearance["object_groups"] = {"annex": {"visible": False, "locked": False}}
+    geojson, _extent, _square, lights = scene_features(appearance)
+    assert geojson["features"] == [] and lights == []
+
+
+def test_the_route_reads_a_saved_scene(tmp_path, monkeypatch):
+    import base64
+    import json as jsonlib
+    from studio_routes.actions import post_vtt_export
+    from world import map_documents as docs, scene_projects as scenes
+    monkeypatch.setattr(scenes, "data_root", lambda: tmp_path)
+    scene = scenes.create("Guard room")
+    folder = scenes.resolve(scene["id"])
+    value = docs.read_document(folder, "composition")
+    value["settings"]["appearance"]["objects"] = [
+        _shape(id="wall", kind="path", points=[[-1, 0], [1, 0]], x=50, y=50, size=20, height=10)]
+    docs.save_document(folder, value)
+    planned = post_vtt_export({"format": "plan", "scene_id": scene["id"]}, {}, {})
+    assert planned.status == 200 and planned.body["counts"]["walls"] == 1
+    result = post_vtt_export({"format": "dd2vtt", "scene_id": scene["id"]}, {}, {})
+    assert result.status == 200 and result.body["name"] == "guard-room.dd2vtt"
+    document = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
+    assert len(document["line_of_sight"]) == 1
+    missing = post_vtt_export({"format": "dd2vtt", "scene_id": "scene_" + "0" * 32}, {}, {})
+    assert missing.status in (400, 404)

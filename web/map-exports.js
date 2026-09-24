@@ -56,6 +56,21 @@
       return plan;
     }
 
+    /* A hexcrawl's size, mirrored from world/hexcrawl.py plan(). */
+    const MAX_HEXES = 20000;
+    function hexPlan(radiusKm, sizeKm, bounds) {
+      const size = Number(sizeKm);
+      if (!(size >= 1 && size <= 2000)) return { error: 'A hex must be 1 to 2,000 km across' };
+      const b = bounds || { north: 90, south: -90, west: -180, east: 180 };
+      const kmPerDegree = 2 * Math.PI * (Number(radiusKm) || 6371) / 360;
+      const middle = (b.north + b.south) / 2 * Math.PI / 180;
+      const widthKm = (b.east - b.west) * kmPerDegree * Math.max(Math.cos(middle), 0.05);
+      const heightKm = (b.north - b.south) * kmPerDegree;
+      const columns = Math.ceil(widthKm / size) + 1;
+      const rows = Math.ceil(heightKm / (size * Math.sqrt(3) / 2)) + 1;
+      return { columns, rows, hexes: columns * rows, within_limit: columns * rows <= MAX_HEXES };
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -116,6 +131,14 @@
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
         listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
+        listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
+        for (const id of ['hexcrawl-size', 'hexcrawl-region']) {
+          listen(node(id), 'input', renderHexPlan);
+          listen(node(id), 'change', renderHexPlan);
+        }
+        listen(node('btn-hexcrawl-export'), 'click', startHexDownload);
+        listen(node('btn-hexcrawl-close'), 'click', closeHexSetup);
+        listen(node('btn-hexcrawl-cancel'), 'click', closeHexSetup);
         for (const id of ['print-stl-width', 'print-stl-relief', 'print-stl-base', 'print-stl-sea', 'print-stl-detail']) {
           listen(node(id), 'input', renderPrintPlan);
           listen(node(id), 'change', renderPrintPlan);
@@ -450,6 +473,68 @@
         return true;
       }
 
+      /* The region: what is on screen when the map is zoomed in, or the
+         whole world. */
+      function hexRegion() {
+        if (node('hexcrawl-region')?.value !== 'view') return null;
+        const bounds = context.visibleBounds?.();
+        // A view across the date line or off the sheet is not a region.
+        if (!bounds || !(bounds.west < bounds.east && bounds.south < bounds.north)) return null;
+        const round = value => Math.round(value * 100) / 100;
+        return { north: round(Math.min(90, bounds.north)), south: round(Math.max(-90, bounds.south)),
+                 west: round(Math.max(-180, bounds.west)), east: round(Math.min(180, bounds.east)) };
+      }
+
+      function renderHexPlan() {
+        const world = state.activeWorldData || {};
+        const region = hexRegion();
+        const plan = hexPlan(world.planet_radius_km || world.summary?.planet?.radius_km,
+          node('hexcrawl-size')?.value, region);
+        const summary = node('hexcrawl-plan');
+        const ok = !plan.error && plan.within_limit;
+        if (summary) {
+          summary.textContent = plan.error ? plan.error
+            : `${plan.hexes.toLocaleString('en-US')} hexes, ${plan.columns} across and ${plan.rows} down, over `
+              + (region ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.` : 'the whole world.')
+              + (plan.within_limit ? '' : ` That is more than ${MAX_HEXES.toLocaleString('en-US')}; choose a larger hex or zoom in first.`)
+              + (node('hexcrawl-region')?.value === 'view' && !region ? ' The map shows most of the world, so the whole world is used; zoom in to choose a region.' : '');
+          summary.classList?.toggle('is-error', !ok);
+        }
+        const button = node('btn-hexcrawl-export');
+        if (button) button.disabled = !ok;
+        return { plan, region };
+      }
+
+      function showHexSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('A hexcrawl needs a saved world',
+          'Open or generate a committed world before exporting a hexcrawl.');
+        if (!worldId) return null;
+        const modal = node('hexcrawl-modal');
+        if (!modal) return null;
+        modal.dataset.worldId = worldId;
+        modal.classList.remove('hidden');
+        closeMenu();
+        return renderHexPlan();
+      }
+
+      function closeHexSetup() {
+        node('hexcrawl-modal')?.classList?.add('hidden');
+      }
+
+      function startHexDownload(event) {
+        event?.preventDefault?.();
+        const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
+        const { plan, region } = renderHexPlan();
+        if (!worldId || plan.error || !plan.within_limit) return false;
+        const size = encodeURIComponent(node('hexcrawl-size').value);
+        const where = region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '';
+        openExternal(`/api/worlds/${worldId}/export/hexcrawl?size_km=${size}${where}`, '_blank');
+        announce('completed', 'Hexcrawl requested', `${plan.hexes.toLocaleString('en-US')} hexes as a table, a hex map and a note on how they were read.`);
+        closeHexSetup();
+        return true;
+      }
+
       function exportKml(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -770,6 +855,9 @@
         exportSvg,
         exportGeoJson,
         exportKml,
+        showHexSetup,
+        renderHexPlan,
+        startHexDownload,
         showPrintSetup,
         renderPrintPlan,
         startPrintDownload,
@@ -787,5 +875,5 @@
       return controller;
     }
 
-    return { create, printPlan, PRINT_LIMITS };
+    return { create, printPlan, PRINT_LIMITS, hexPlan };
   }));

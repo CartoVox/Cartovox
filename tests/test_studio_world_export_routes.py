@@ -30,8 +30,9 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_export_registry_is_unique_governed_and_matches_examples():
     patterns = [route.pattern for route in WORLD_EXPORT_ROUTES]
-    # 14 before the bound PDF atlas added its file and its plan; 17 with KML.
-    assert len(patterns) == len(set(patterns)) == 17
+    # 14 before the bound PDF atlas added its file and its plan; 17 with KML,
+    # 18 with the hexcrawl sheet.
+    assert len(patterns) == len(set(patterns)) == 18
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

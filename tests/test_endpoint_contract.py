@@ -193,8 +193,8 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # the reader can be held to. 167 before the direct quick-A4 atlas export
     # exposed its bound endpoint to the same inventory. 168 before saved artwork
     # styles gained their shared library's GET and POST. 170 before the named
-    # places gained their KML download.
-    assert len(actions) == 171
+    # places gained their KML download, 171 before the hexcrawl sheet.
+    assert len(actions) == 172
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

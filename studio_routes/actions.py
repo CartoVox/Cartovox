@@ -219,11 +219,12 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
 
 def post_vtt_export(body: Body, _params: Mapping[str, str],
                     _context: Context) -> JsonResponse:
-    """Turn settlement geometry into a virtual-tabletop map.
+    """Turn settlement geometry, or a saved scene, into a virtual-tabletop map.
 
-    The geometry arrives from the caller rather than being read from a saved
-    scene, because the settlement studio is where an encounter map is made and
-    its geometry is live there. It is the same shape the scene file stores.
+    Settlement geometry arrives from the caller rather than being read from a
+    saved scene, because the settlement studio is where an encounter map is
+    made and its geometry is live there. A scene is read from its saved
+    composition by ``scene_id``; save before exporting.
     """
     import json
 
@@ -253,9 +254,31 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                 400)
 
     try:
-        if kind == "plan":
+        if body.get("scene_id") is not None:
+            # A saved scene: its own grid square is the tabletop's, its whole
+            # canvas is the map, and its walls are the shapes tall enough.
+            from world import map_documents, scene_projects
+            from world.cartography import DEFAULTS
+            from world.map_scene import clean as clean_scene
+            from world.vtt_export import scene_features, scene_plan
+            folder = scene_projects.resolve(str(body.get("scene_id")))
+            settings = map_documents.read_document(folder, "composition")["settings"]
+            appearance = {**DEFAULTS, **(settings.get("appearance") or {})}
+            appearance["scene"] = clean_scene(appearance["scene"])
+            if kind == "plan":
+                return JsonResponse(scene_plan(appearance))
+            geojson, extent, grid, lights = scene_features(appearance)
+            name = str(body.get("name") or scene_projects.metadata(folder).get("name") or "scene")
+            if kind == "dd2vtt":
+                document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
+                                         image_png=image, extent=extent, lights_m=lights)
+            else:
+                document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
+                                         extent=extent, lights_m=lights)
+            mime = "application/json"
+        elif kind == "plan":
             return JsonResponse(plan(geojson, grid=grid))
-        if kind == "dd2vtt":
+        elif kind == "dd2vtt":
             document = universal_vtt(geojson, grid=grid,
                                      pixels_per_grid=int(pixels),
                                      image_png=image)
@@ -264,7 +287,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             document = foundry_scene(geojson, name=name, grid=grid,
                                      pixels_per_grid=int(pixels))
             mime = "application/json"
-    except (TypeError, ValueError) as exc:
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc) or "That scene is not in the library"}, 404)
+    except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
     data = json.dumps(document, ensure_ascii=False, allow_nan=False).encode()

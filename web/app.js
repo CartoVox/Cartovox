@@ -1373,6 +1373,7 @@ const mapExportsDomain = window.AtlasMapExports.create({
   announce: announceInteraction,
   loadArchive,
   loadWorld: worldId => loadWorldIntoStudio(worldId),
+  visibleBounds: () => window.AtlasMapExtras?.instance?.visibleBounds?.() || null,
 });
 
 const mapMeasurementDomain = window.AtlasMapMeasurement.create({

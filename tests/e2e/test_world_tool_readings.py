@@ -265,3 +265,35 @@ def test_printable_terrain_setup_downloads_a_closed_solid(atlas_page):
         directed.update(((a, b), (b, c), (c, a)))
     assert all(value == 1 for value in directed.values())
     assert all((b, a) in directed for a, b in directed)
+
+
+def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
+    import io
+    import zipfile
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("""() => {
+      window.__opened = [];
+      window.open = (url, target) => { window.__opened.push(url); return null; };
+    }""")
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#btn-dl-hexcrawl").click()
+    page.locator("#hexcrawl-modal").wait_for(state="visible")
+    plan = page.locator("#hexcrawl-plan")
+    assert "the whole world" in plan.inner_text()   # the fixture map shows all of it
+    page.locator("#hexcrawl-size").fill("0")
+    assert plan.inner_text() == "A hex must be 1 to 2,000 km across"
+    assert page.locator("#btn-hexcrawl-export").is_disabled()
+    page.locator("#hexcrawl-size").fill("800")
+    page.locator("#hexcrawl-region").select_option("world")
+    page.locator("#btn-hexcrawl-export").click()
+    page.locator("#hexcrawl-modal").wait_for(state="hidden")
+    url = page.evaluate("window.__opened.at(-1)")
+    assert "/export/hexcrawl?size_km=800" in url
+    response = page.request.get(atlas_page.server.url + url)
+    assert response.ok, response.text()
+    with zipfile.ZipFile(io.BytesIO(response.body())) as bundle:
+        assert "hexmap.svg" in bundle.namelist()
+        rows = bundle.read("hexes.csv").decode().splitlines()
+    assert rows[0].startswith("hex,column,row,latitude,longitude,terrain") and len(rows) > 10
