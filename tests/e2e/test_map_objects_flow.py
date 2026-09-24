@@ -275,3 +275,57 @@ def test_keyboard_edits_the_decoration_canvas(atlas_page):
     page.keyboard.press('Escape')
     page.keyboard.press('Enter')
     assert page.locator('#render-object-list option').count()==2
+
+
+def test_a_vertex_lands_on_another_shapes_vertex_and_a_caption_sits_above_artwork(atlas_page):
+    page=_open_render(atlas_page)
+    page.locator('#render-recipe').select_option('landmass')
+    open_object_panel(page)
+    canvas=page.locator('#render-object-canvas')
+    def at(x,y):
+        canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+        box=canvas.bounding_box();return box['x']+box['width']*x,box['y']+box['height']*y
+    page.locator('#render-object-mode').select_option('polygon')
+    for shape in ([(.15,.2),(.3,.2),(.3,.4)],[(.5,.5),(.65,.5),(.65,.7)]):
+        for x,y in shape:
+            px,py=at(x,y);page.mouse.click(px,py)
+        page.locator('#btn-object-finish').click()
+    second=page.locator('#render-object-list').input_value()
+    first=page.locator('#render-object-list option').first.get_attribute('value')
+    def vertex(index):
+        # The handle's centre in sheet units: its own frame, through the screen, back to the sheet.
+        return canvas.locator(f'[data-vertex="{index}"]').evaluate(
+            "el => { const svg = el.ownerSVGElement, p = svg.createSVGPoint();"
+            " p.x = +el.getAttribute('cx'); p.y = +el.getAttribute('cy');"
+            " const s = p.matrixTransform(el.getScreenCTM()).matrixTransform(svg.getScreenCTM().inverse());"
+            " return [s.x, s.y]; }")
+    def screen(x,y):
+        return canvas.evaluate(
+            "(el, [x, y]) => { const p = el.createSVGPoint(); p.x = x; p.y = y;"
+            " const s = p.matrixTransform(el.getScreenCTM()); return [s.x, s.y]; }",[x,y])
+    page.locator('#render-object-mode').select_option('vertices')
+    page.locator('#render-object-list').select_option(first)
+    target=vertex(1)
+    page.locator('#render-object-list').select_option(second)
+    reveal(page,'#render-object-art-snap')
+    if not page.locator('#render-object-art-snap').is_checked():page.locator('#render-object-art-snap').check()
+    handle=canvas.locator('[data-vertex="0"]');canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    box=handle.bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
+    tx,ty=screen(target[0]+3,target[1]+2)
+    page.mouse.move(tx,ty,steps=6)
+    assert 'On another vertex' in page.locator('#render-art-snap-status').inner_text()
+    page.mouse.up()
+    moved=vertex(0)
+    assert abs(moved[0]-target[0])<0.05 and abs(moved[1]-target[1])<0.05, (moved,target)
+    # A caption placed above the first shape, from the caption row.
+    page.locator('summary').filter(has_text='Titles and captions').click()
+    page.locator('#btn-render-add-caption').click()
+    page.locator('[data-caption-align-object="0"]').select_option(first)
+    page.locator('[data-caption-align-placement="0"]').select_option('above')
+    page.locator('[data-caption-align="0"]').click()
+    x=float(page.locator('input[data-caption-index="0"][data-caption-key="x"]').input_value())
+    y=float(page.locator('input[data-caption-index="0"][data-caption-key="y"]').input_value())
+    page.locator('#render-object-list').select_option(first)
+    ox=float(page.locator('#render-object-x').input_value());oy=float(page.locator('#render-object-y').input_value())
+    # Centred across the artwork and above it.
+    assert abs(x-ox)<6 and y<oy-3, (x,y,ox,oy)

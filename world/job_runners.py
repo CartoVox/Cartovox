@@ -353,6 +353,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         atomic_write_json(
             os.path.join(out_dir, "terrain_import_recipe.json"),
             terrain_preparation["report"])
+        from .import_workshop import write_import_report
+        write_import_report(out_dir, terrain_preparation["report"])
     if spec.lineage:
         os.makedirs(out_dir, exist_ok=True)
         atomic_write_json(os.path.join(out_dir, "lineage.json"),

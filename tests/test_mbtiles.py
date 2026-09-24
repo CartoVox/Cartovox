@@ -1,0 +1,64 @@
+"""A saved sheet as an MBTiles pyramid: the right tiles in the right places."""
+
+from __future__ import annotations
+
+import io
+import sqlite3
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import mbtiles
+
+
+def _world(tmp_path, width=1024):
+    folder = tmp_path / "projection_sources"
+    folder.mkdir()
+    # North half red, south half blue, the western half of the north green:
+    # every tile's colour says where it came from.
+    sheet = np.zeros((width // 2, width, 3), dtype=np.uint8)
+    sheet[: width // 4] = (220, 30, 30)
+    sheet[width // 4:] = (30, 30, 220)
+    sheet[: width // 4, : width // 2] = (30, 200, 30)
+    Image.fromarray(sheet).save(folder / "01_relief.png")
+    return tmp_path
+
+
+def _tile(path, zoom, column, row):
+    with sqlite3.connect(path) as db:
+        data = db.execute("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? "
+                          "AND tile_row=?", (zoom, column, row)).fetchone()[0]
+    return np.asarray(Image.open(io.BytesIO(data)).convert("RGB")).reshape(-1, 3).mean(axis=0)
+
+
+def test_the_pyramid_stops_where_the_sheet_stops(tmp_path):
+    assert mbtiles.plan(255) == {"min_zoom": 0, "max_zoom": 0, "tiles": 1}
+    assert mbtiles.plan(1024) == {"min_zoom": 0, "max_zoom": 2, "tiles": 21}
+    assert mbtiles.plan(10 ** 6)["max_zoom"] == mbtiles.MAX_ZOOM
+    result = mbtiles.build(str(_world(tmp_path)), str(tmp_path / "w.mbtiles"), world_name="Dulbar")
+    assert result["max_zoom"] == 2 and result["tiles"] == 21
+    with sqlite3.connect(tmp_path / "w.mbtiles") as db:
+        meta = dict(db.execute("SELECT name, value FROM metadata"))
+        levels = dict(db.execute("SELECT zoom_level, COUNT(*) FROM tiles GROUP BY zoom_level"))
+    assert levels == {0: 1, 1: 4, 2: 16}
+    assert meta["format"] == "jpg" and meta["minzoom"] == "0" and meta["maxzoom"] == "2"
+    assert meta["bounds"].startswith("-180,-85.05") and "Dulbar" in meta["name"]
+    assert "this world's own degrees" in meta["description"]
+
+
+def test_rows_count_from_the_south_as_mbtiles_requires(tmp_path):
+    path = tmp_path / "w.mbtiles"
+    mbtiles.build(str(_world(tmp_path)), str(path))
+    # Zoom 1: XYZ (0, 0) is the north-west quarter, stored as TMS row 1.
+    north_west, south_west = _tile(path, 1, 0, 1), _tile(path, 1, 0, 0)
+    north_east = _tile(path, 1, 1, 1)
+    assert north_west[1] > 150 and north_west[0] < 80           # green
+    assert south_west[2] > 150 and south_west[0] < 80           # blue
+    assert north_east[0] > 150 and north_east[2] < 80           # red
+
+
+def test_an_unknown_sheet_is_refused(tmp_path):
+    with pytest.raises(ValueError):
+        mbtiles.build(str(_world(tmp_path)), str(tmp_path / "x.mbtiles"), "political")
+    assert not (tmp_path / "x.mbtiles").exists()

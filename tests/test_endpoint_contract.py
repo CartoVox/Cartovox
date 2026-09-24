@@ -195,8 +195,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # styles gained their shared library's GET and POST. 170 before the named
     # places gained their KML download, 171 before the hexcrawl sheet, 172
     # before the Sculptor's quick look (climate, rivers and biomes solved
-    # coarsely over pending edits), 173 before the offline interactive map.
-    assert len(actions) == 174
+    # coarsely over pending edits), 173 before the offline interactive map,
+    # 174 before the MBTiles pyramid.
+    assert len(actions) == 175
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

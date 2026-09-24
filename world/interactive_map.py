@@ -56,7 +56,8 @@ MAX_WIDTH = 4096
 JPEG_QUALITY = 85
 
 
-def _sheet(world_dir: str, source: str) -> Tuple[Image.Image, str]:
+def _sheet(world_dir: str, source: str,
+           max_width: int = MAX_WIDTH) -> Tuple[Image.Image, str]:
     """The sharpest clean copy of the sheet this world has saved."""
     if source not in SOURCES:
         raise ValueError(f"Choose a map for the page: {', '.join(SOURCES)}")
@@ -73,8 +74,8 @@ def _sheet(world_dir: str, source: str) -> Tuple[Image.Image, str]:
     with Image.open(path) as image:
         image.load()
         sheet = image.convert("RGB")
-    if sheet.width > MAX_WIDTH:
-        sheet = sheet.resize((MAX_WIDTH, round(sheet.height * MAX_WIDTH / sheet.width)),
+    if sheet.width > max_width:
+        sheet = sheet.resize((max_width, round(sheet.height * max_width / sheet.width)),
                              Image.Resampling.LANCZOS)
     return sheet, os.path.relpath(path, world_dir)
 

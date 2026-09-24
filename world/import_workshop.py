@@ -1564,9 +1564,11 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         count = int(rivers["count"])
         preserved.append(row("Rivers drawn on the map", (
             f"{count} river{'' if count == 1 else 's'} traced from the sheet "
-            + ("become channels the simulated rivers follow."
+            + (("becomes a channel" if count == 1 else "become channels")
+               + " the simulated rivers follow."
                if rivers.get("mode") != "generated" else
-               "are kept as a record; the simulation decides where water runs."))))
+               ("is" if count == 1 else "are")
+               + " kept as a record; the simulation decides where water runs."))))
     # The coastline and the heights have their own rows above, measured.
     for intent in (result.get("intents") or {}).get("honoured") or []:
         if intent.get("intent") not in ("coastline", "elevation"):
@@ -1664,6 +1666,25 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
               "uncertain": uncertain, "not_carried": dropped}
     report["markdown"] = import_report_markdown(report, result)
     return report
+
+
+IMPORT_REPORT_FILE = "import_report.md"
+
+
+def write_import_report(world_dir: str, recipe_report: Mapping[str, Any]) -> Optional[str]:
+    """Keep the workshop's import report beside the source it describes.
+
+    Written from the prepared foundation's report, so it says what generation
+    actually received. Returns the path, or None for a recipe without one.
+    """
+    page = ((recipe_report or {}).get("import_report") or {}).get("markdown")
+    if not page:
+        return None
+    path = os.path.join(world_dir, IMPORT_REPORT_FILE)
+    with open(path + ".tmp", "w", encoding="utf-8") as stream:
+        stream.write(page)
+    os.replace(path + ".tmp", path)
+    return path
 
 
 def import_report_markdown(report: Mapping[str, Any], result: Mapping[str, Any]) -> str:
@@ -2069,6 +2090,10 @@ def prepare_generation(data: bytes, filename: str = "",
         raise ValueError(
             f"The confirmed import reads as {land_share:.1%} land. Adjust the "
             "interpretation until the preview contains both land and water.")
+    # The sheet as the author confirmed it, before it is placed on a globe.
+    sheet_after = {"land_share": round(land_share, 4),
+                   "landmasses": _landmass_count(land),
+                   "specks_removed": int(specks_removed)}
 
     # The map's meaning at working resolution, kept as provenance and, for
     # colour maps, as the class raster generation will honour.
@@ -2205,6 +2230,20 @@ def prepare_generation(data: bytes, filename: str = "",
             "note": ("This prepared foundation is the exact mask or surface "
                      "used by generation. The untouched upload is archived "
                      "beside it for recovery."),
+            # The same four lists the workshop showed, from what generation
+            # actually received; saved with the world as import_report.md.
+            "import_report": import_report({
+                "using_kind": resolved, "detected": detected,
+                "sea_level": sea_level, "sea_level_source": sea_level_source,
+                "interpretation": interpretation, "applied": cleaned["applied"],
+                "after": sheet_after, "reading": reading, "map_rivers": river_reading,
+                "placement": ({"enabled": True, "fill": completion_fill,
+                               **(completion or {}), "ocean_trim": trim_report or {}}
+                              if complete_world else {"enabled": False}),
+                "plan": rebuild_plan(resolved),
+                "source": {"filename": str(filename or ""), "shape": source["shape"],
+                           "frame": source.get("frame")},
+            }),
         },
     }
 

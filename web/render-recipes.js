@@ -472,6 +472,19 @@
         const font=doc.createElement('select');font.dataset.captionIndex=index;font.dataset.captionKey='font';font.setAttribute('aria-label',`Caption ${index+1} typeface`);
         for(const [id,name]of [['layer','Use caption layer'],['serif','Serif'],['italic','Italic'],['display','Display']])option(font,id,name);
         font.value=values.font;fontLabel.append(font);core.append(fontLabel);row.append(core);
+        // Sit the caption with a piece of artwork: its name above a castle,
+        // a note centred on a region, without reading percentages off a frame.
+        const align=doc.createElement('div');align.className='render-caption-align';
+        const alignLabel=doc.createElement('label');alignLabel.textContent='Align to artwork';
+        const alignObject=doc.createElement('select');alignObject.dataset.captionAlignObject=index;alignObject.setAttribute('aria-label',`Caption ${index+1} artwork to align to`);
+        option(alignObject,'','Choose artwork');
+        for(const object of studio.appearance.objects||[])if(object.blend!=='erase')option(alignObject,object.id,object.name);
+        alignLabel.append(alignObject);align.append(alignLabel);
+        const where=doc.createElement('select');where.dataset.captionAlignPlacement=index;where.setAttribute('aria-label',`Caption ${index+1} placement beside the artwork`);
+        for(const [id,label]of Object.entries(lettering.ALIGNMENTS))option(where,id,label);where.value='above';align.append(where);
+        const alignButton=doc.createElement('button');alignButton.type='button';alignButton.className='btn btn-ghost btn-sm';alignButton.dataset.captionAlign=index;alignButton.textContent='Align';
+        alignButton.setAttribute('aria-label',`Caption ${index+1} align to the chosen artwork`);alignButton.disabled=alignObject.options.length<2;align.append(alignButton);
+        row.append(align);
         const roleHelp=doc.createElement('p');roleHelp.className='side-note';roleHelp.textContent=lettering.ROLES[values.role]?.description||'';row.append(roleHelp);
         const recommended=doc.createElement('button');recommended.type='button';recommended.className='btn btn-ghost btn-sm';recommended.dataset.captionStyle=index;recommended.textContent='Apply recommended lettering';recommended.setAttribute('aria-label',`Caption ${index+1} apply recommended lettering`);row.append(recommended);
         const advanced=doc.createElement('details');advanced.className='render-caption-advanced';advanced.open=values.role==='caption'&&Boolean(values.angle||values.curve||values.spacing||values.path.length||values.path_shift||!values.upright);
@@ -527,6 +540,21 @@
         const style=e.target.closest('[data-caption-style]');
         if(style){const index=Number(style.dataset.captionStyle),caption=studio.appearance.page_labels[index];if(!caption)return;
           try{rememberCaptions();Object.assign(caption,lettering.preset(caption));captionsChanged('apply recommended lettering');renderCaptions();update();message('Recommended lettering applied. Position, wording and any attached feature path were preserved.');}catch(error){message(error.message);}return;}
+        const alignButton=e.target.closest('[data-caption-align]');
+        if(alignButton){
+          const index=Number(alignButton.dataset.captionAlign),caption=studio.appearance.page_labels[index];if(!caption)return;
+          const host=node('render-captions'),id=host.querySelector(`[data-caption-align-object="${index}"]`)?.value;
+          const placement=host.querySelector(`[data-caption-align-placement="${index}"]`)?.value;
+          const object=(studio.appearance.objects||[]).find(item=>item.id===id);
+          try{
+            if(!object)throw Error('Choose the artwork to align the caption to.');
+            if(caption.path?.length)throw Error('This caption follows a path. Detach the path first to place it beside artwork.');
+            const at=lettering.alignTo(objectEditor.frameOf(object.id),placement,caption.size);
+            const clean=lettering.validate([{...lettering.DEFAULT,...caption,...at}])[0];
+            rememberCaptions();Object.assign(caption,clean);captionsChanged('align caption to artwork');renderCaptions();update();
+            message(`Caption placed ${lettering.ALIGNMENTS[placement].toLowerCase().replace(' it','')} ${object.name}. Undo takes it back.`);
+          }catch(error){message(error.message);}return;
+        }
         const pathAction=e.target.closest('[data-caption-path-action]');
         if(pathAction){
           const index=Number(pathAction.dataset.captionPathIndex),caption=studio.appearance.page_labels[index];if(!caption)return;

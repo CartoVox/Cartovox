@@ -15,6 +15,17 @@ from source_helpers import code_between, strip_comments
 __all__ = ("code_between", "strip_comments")
 
 
+# The optional native allocator, when `scripts/build_native.py` has built it
+# for this interpreter. Only the tests look here; without it they skip.
+import sys as _sys
+from pathlib import Path as _Path
+
+_NATIVE = (_Path(__file__).resolve().parents[1] / "native" / "atlas_alloc"
+           / "build" / _sys.implementation.cache_tag)
+if _NATIVE.is_dir() and str(_NATIVE) not in _sys.path:
+    _sys.path.insert(0, str(_NATIVE))
+
+
 # ---------------------------------------------------------------------------
 # The real library is not a fixture.
 #

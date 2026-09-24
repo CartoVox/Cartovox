@@ -3,10 +3,21 @@
 A rich synthetic plate exercises every render stage (painted base, terrain
 wash, coast and sea, realms, rivers, deltas, lakes, salt pans, roads, sea
 lanes, forests, mountains, volcanoes, fantasy ground, settlements, forts,
-leylines, labels, legend, cartouche, and the no-label companion).  The PNG
-bytes are hashed against a fixture recorded before the stages were split out
-of ``render_atlas``.  Set ``ATLAS_WRITE_PARITY=1`` to re-record after a
-*deliberate* cartographic change; never to make a structural refactor pass.
+leylines, labels, legend, cartouche, and the no-label companion).  The
+decoded pixels -- mode, size and every byte of the image -- are hashed against
+a fixture recorded before the stages were split out of ``render_atlas``.  Set
+``ATLAS_WRITE_PARITY=1`` to re-record after a *deliberate* cartographic
+change; never to make a structural refactor pass.
+
+Plates are recorded per imaging environment (Pillow, NumPy and FreeType
+versions). The same code draws measurably different pixels under different
+versions -- 4% of the labelled world plate between Pillow 12.2/NumPy 2.4 and
+Pillow 12.3/NumPy 2.5 -- so one recording can only ever be right on one
+machine. The test used to hash PNG file bytes against a single recording and
+failed from the commit that made it. Re-recorded 2026-09-23 for the gate's
+interpreter and the 3.12 release interpreter; the only pixel change since the
+old recording was the world plate setting "Far Isle" on two lines instead of
+dropping it (0b39af2, long labels line-break).
 """
 
 from __future__ import annotations
@@ -149,10 +160,20 @@ def _render(path: Path, *, mode: str, companion: Path | None, region=None):
         names=names, region=region, width_px=480, title="Parity plate",
         seed=23, mode=mode, label_mode="full",
         companion_path=str(companion) if companion else None)
-    digests = {"named": hashlib.sha256(path.read_bytes()).hexdigest()}
+    digests = {"named": _pixels(path)}
     if companion:
-        digests["companion"] = hashlib.sha256(companion.read_bytes()).hexdigest()
+        digests["companion"] = _pixels(companion)
     return digests
+
+
+def _pixels(path: Path) -> str:
+    """What the plate shows, independent of how the PNG was encoded."""
+    from PIL import Image
+    with Image.open(path) as image:
+        image.load()
+        digest = hashlib.sha256(f"{image.mode} {image.size}".encode("ascii"))
+        digest.update(image.tobytes())
+    return digest.hexdigest()
 
 
 CASES = {
@@ -169,12 +190,26 @@ def test_every_stage_renders_pixel_identical_to_the_recorded_plates(tmp_path):
             tmp_path / f"{name}.png", mode=case["mode"],
             companion=tmp_path / f"{name}-unlabelled.png",
             region=case["region"])
+    environments = json.loads(FIXTURE.read_text(encoding="utf-8")).get("environments", {})
+    key = _environment()
     if os.environ.get("ATLAS_WRITE_PARITY") == "1":
-        FIXTURE.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n",
-                           encoding="utf-8")
-    expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        environments[key] = results
+        FIXTURE.write_text(json.dumps({"environments": environments}, indent=2,
+                                      sort_keys=True) + "\n", encoding="utf-8")
+    expected = environments.get(key)
+    assert expected is not None, (
+        f"No parity plates are recorded for {key}. Imaging libraries draw "
+        "different pixels from version to version; record this environment "
+        "with ATLAS_WRITE_PARITY=1 at a commit whose plates you trust.")
     assert results == expected, (
         "atlas plates changed; a structural refactor must be pixel-identical")
+
+
+def _environment() -> str:
+    import PIL
+    from PIL import features
+    return (f"Pillow {PIL.__version__}, NumPy {np.__version__}, "
+            f"FreeType {features.version('freetype2')}")
 
 
 def test_stage_diagnostics_are_recorded_beside_the_label_audit(tmp_path):

@@ -32,8 +32,9 @@ def _dispatch(root: Path, suffix: str, query=None):
 def test_export_registry_is_unique_governed_and_matches_examples():
     patterns = [route.pattern for route in WORLD_EXPORT_ROUTES]
     # 14 before the bound PDF atlas added its file and its plan; 17 with KML,
-    # 18 with the hexcrawl sheet, 19 with the offline interactive map.
-    assert len(patterns) == len(set(patterns)) == 19
+    # 18 with the hexcrawl sheet, 19 with the offline interactive map, 20
+    # with the MBTiles pyramid.
+    assert len(patterns) == len(set(patterns)) == 20
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -235,3 +236,14 @@ def test_the_interactive_map_is_a_download_named_for_the_world(tmp_path):
     with patch("world.interactive_map.build", side_effect=FileNotFoundError("no sheet")):
         missing = _dispatch(tmp_path, "export/interactive")
     assert missing.status == 404
+
+
+def test_map_tiles_are_a_download_named_for_the_world_and_sheet(tmp_path):
+    world = _world(tmp_path)
+    with patch("world.mbtiles.build") as build:
+        response = _dispatch(tmp_path, "export/mbtiles", {"source": ["biomes"]})
+    target = str(world / "exports" / "biomes.mbtiles")
+    assert build.call_args.args[:3] == (str(world), target, "biomes")
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f"{WORLD_ID}_biomes.mbtiles"
+    assert response.path == target

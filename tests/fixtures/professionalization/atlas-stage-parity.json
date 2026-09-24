@@ -1,14 +1,32 @@
 {
-  "continent": {
-    "companion": "a414ccf20d616bc615b0f1a1339e46098cfae7d4fa203ea8c852253c87f44160",
-    "named": "7bd44913b5be873a43cebdab9932fc4132da2ffb412da6fc05a817296992ae82"
-  },
-  "region": {
-    "companion": "725c102682ff71206f72c22fbf69b39d883d96ae91a96926e39c42f57cf62bdd",
-    "named": "84c62ecca1005a4c5b345b6f0ccffd68259770989467e69dc52db0a6b355e03a"
-  },
-  "world": {
-    "companion": "d7360dffae947ed665ac9732b2092e264b204b26f6a49711ef80c08b5e13e5ef",
-    "named": "7488f53610632791937087d6fdf0a253b6fdbf7f28d7b682fb95c586c30b28cc"
+  "environments": {
+    "Pillow 12.2.0, NumPy 2.4.4, FreeType 2.14.3": {
+      "continent": {
+        "companion": "20bb6e4ddf65d5238f6bd7609ad8a02a1ebff02daae425b1cee66748f6bd0ba0",
+        "named": "209e3a6008380045c166b161622b27fc4e9f141f8b1272157a797a48d2db1b2e"
+      },
+      "region": {
+        "companion": "9754eed81150284956466194f80944badf1a41ba68b8f0476a501f5b60748581",
+        "named": "08e9ed9443a01ebc51ae00efa309b6e60aaeb3c690aa994a91f09c4dcec1d05f"
+      },
+      "world": {
+        "companion": "113878317e213e1fd4f82a3847891a48d2bd6d8bba4ab1fd03227d1de99ca233",
+        "named": "e56e265228183286225500afd041450bed3fc12e90e6b03bc03195281ae1cbaf"
+      }
+    },
+    "Pillow 12.3.0, NumPy 2.5.2, FreeType 2.14.3": {
+      "continent": {
+        "companion": "bd84372d74543771eb1c1a6e5bdff0cd57da138ccbe5bdbd37e457e8b6be5a0e",
+        "named": "d9ede5ab79b6344076b9174877ff59453089e5fdbf4d871444b549db867e54ff"
+      },
+      "region": {
+        "companion": "9754eed81150284956466194f80944badf1a41ba68b8f0476a501f5b60748581",
+        "named": "7dec24f185fe609b213a68d9857874b431f730c8ae03396dacf2deeb756250ea"
+      },
+      "world": {
+        "companion": "002d06e5f01d1e2cb977c86d95b0b429ae336c843d1bfb06a7909c35b70454f0",
+        "named": "2c8a1d3455e6f034b79b66b86e09d72f5d4f2add299ba027ee994d95adb94339"
+      }
+    }
   }
 }

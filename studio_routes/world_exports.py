@@ -272,6 +272,32 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
                         content_type="text/html; charset=utf-8")
 
 
+def get_mbtiles(world_id: str, world_dir: str, query: Query,
+                _params: Mapping[str, str]) -> RouteResponse:
+    """A saved whole-world sheet as an MBTiles pyramid for GIS and map apps."""
+    from world.mbtiles import build
+    source = _query_value(query, "source", "relief")
+    manifest = load_manifest(world_dir) or {}
+    summary_path = os.path.join(world_dir, "world_summary.json")
+    radius = None
+    try:
+        with open(summary_path, encoding="utf-8") as stream:
+            radius = float(((json.load(stream).get("planet") or {}).get("radius_km")) or 0) or None
+    except (OSError, ValueError, TypeError):
+        radius = None
+    try:
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"{source}.mbtiles")
+        build(world_dir, target, source, str(manifest.get("name") or world_id), radius)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not build the tiles: {exc}"}, 400)
+    return FileResponse(target, download_name=f"{world_id}_{source}.mbtiles",
+                        content_type="application/x-sqlite3")
+
+
 def get_hexcrawl(world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
     """A region as a hexcrawl sheet: a table, a hex map and a note, zipped."""
@@ -470,6 +496,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
     _world_route("/api/worlds/{world_id}/export/interactive", "export/interactive",
                  get_interactive),
+    _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",

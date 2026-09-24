@@ -259,3 +259,33 @@ def test_a_pivot_may_sit_off_the_sheet_but_not_far_off_it():
       const [turned]=api.rotate(items,{x:-500,y:250},10,500);
       assert.ok(Math.abs(turned.y-items[0].y)>1);
     """,[item(id='a',x=60,y=50,size=6)])
+
+
+def test_a_dragged_vertex_settles_on_a_vertex_first_then_on_frame_edges():
+    run("""
+      const targets={points:[{x:300,y:200},{x:305,y:260}],frames:[{left:600,right:700,cx:650,top:100,bottom:180,cy:140}]};
+      let r=api.snapPoint({x:303,y:204},targets,6);
+      assert.deepEqual(r.point,{x:300,y:200});assert.equal(r.vertex,true);assert.equal(r.guides[0].kind,'point');
+      r=api.snapPoint({x:648,y:400},targets,6);
+      assert.deepEqual(r.point,{x:650,y:400});assert.equal(r.vertex,undefined);
+      assert.equal(r.guides.length,1);assert.equal(r.guides[0].axis,'x');assert.equal(r.guides[0].at,650);
+      r=api.snapPoint({x:403,y:178},targets,6);
+      assert.deepEqual(r.point,{x:403,y:180});
+      r=api.snapPoint({x:303,y:204},targets,0);
+      assert.deepEqual(r.point,{x:303,y:204});assert.equal(r.guides.length,0);
+    """,[])
+
+
+def test_a_caption_aligns_above_below_or_on_artwork_and_stays_on_the_sheet():
+    script = """
+      const api=require(process.argv[1]),assert=require('node:assert/strict');
+      const frame={left:40,right:60,cx:50,top:30,bottom:50,cy:40};
+      assert.deepEqual(api.alignTo(frame,'center'),{x:50,y:40});
+      assert.deepEqual(api.alignTo(frame,'above',1),{x:50,y:27});
+      assert.deepEqual(api.alignTo(frame,'below',2),{x:50,y:56});
+      assert.deepEqual(api.alignTo({...frame,top:1},'above',1),{x:50,y:0});
+      assert.throws(()=>api.alignTo(frame,'left'));assert.throws(()=>api.alignTo(null,'above'));
+      assert.deepEqual(Object.keys(api.ALIGNMENTS),['center','above','below']);
+    """
+    subprocess.run([NODE, '-e', script, str(Path(__file__).parents[1] / 'web/render-lettering.js')],
+                   capture_output=True, text=True, check=True)

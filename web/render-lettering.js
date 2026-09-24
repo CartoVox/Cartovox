@@ -47,5 +47,17 @@
     const transformed=points.map(([x,y])=>{x*=scale*object.aspect*(object.flip?-1:1);y*=scale;return [x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)];});
     return validate([{text:'Path caption',x:object.x,y:object.y,path:transformed}])[0].path;
   }
-  return {DEFAULT,ROLES,validate,preset,copyPath};
+  /* Where a caption goes to sit with a piece of artwork. `frame` is the
+     artwork's frame in sheet percentages (left/right/cx across, top/bottom/cy
+     down). A caption is centred on its x, so only placements that keep it
+     centred across are offered; above and below leave a gap of about one
+     line of the caption's own size. */
+  const ALIGNMENTS={center:'Centred on it',above:'Above it',below:'Below it'};
+  function alignTo(frame,placement,size=1){
+    if(!frame||!Object.hasOwn(ALIGNMENTS,placement))throw Error('Choose artwork and where the caption sits.');
+    const gap=3*Math.max(.25,Math.min(4,Number(size)||1)),clamp=v=>Math.round(Math.max(0,Math.min(100,v))*100)/100;
+    const y=placement==='center'?frame.cy:placement==='above'?frame.top-gap:frame.bottom+gap;
+    return {x:clamp(frame.cx),y:clamp(y)};
+  }
+  return {DEFAULT,ROLES,ALIGNMENTS,validate,preset,copyPath,alignTo};
 }));

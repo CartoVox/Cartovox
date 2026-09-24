@@ -16,7 +16,9 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   and symbols, relief a flat mask cannot hold, and every layer re-simulated
   rather than read. Each line gives the measured number, and **Download
   report** saves it as Markdown to keep beside the source file. Nothing about
-  the import itself changes.
+  the import itself changes. The world keeps the report too: generation writes
+  `import_report.md` beside the source file it already kept, built from what
+  generation actually received rather than from the last preview.
 - A drawn realm border can cover land that remains entirely wilderness. The
   post-generation border report now records that result without crashing while
   choosing a dominant realm. This report step no longer stops generation.
@@ -187,8 +189,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   summary and position, search by name, and tick which kinds show (towns start
   hidden). It uses the sharpest copy of the relief sheet the world has saved,
   up to 4,096 px wide. A Sketch world's page is 190–320 KB, depending on how
-  sharp a copy it has, and builds in under a tenth of a second. It lists everything the gazetteer lists, so it is not yet
-  a player-safe copy with secrets removed.
+  sharp a copy it has, and builds in under a tenth of a second. It lists
+  everything the gazetteer lists, so it is not yet a player-safe copy with
+  secrets removed.
+- **Map tiles for GIS and map apps.** The Export menu adds **Map tiles for GIS
+  and map apps (MBTiles)**: the relief sheet as one MBTiles file of 256-pixel
+  Web Mercator tiles, zoom level by zoom level, which QGIS, tile servers and
+  offline map apps open directly. The pyramid stops at the zoom the saved
+  sheet can fill, so no tile is enlarged; a Sketch world gives zoom 0–2 (21
+  tiles, about 230 KB). The file's description says that the tiles lay this
+  world's own degrees on the Mercator square, and that nothing beyond 85°
+  of latitude is in Mercator.
 - **Sculpting, rebuilt.** Brushes paint terrain live on the map as you move,
   through any projection, with a brush ring, hardness, pen pressure and
   filters for land only, sea only or keep coastline. Tools: raise, lower,
@@ -308,6 +319,16 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   dragging a side handle settles the edge on a neighbour's edge or centre,
   and dragging an item between two others settles it at equal gaps, with a
   marker drawn in each gap. Alt still bypasses snapping.
+- **Vertices snap too.** Dragging a vertex of a path or polygon settles it on
+  another drawing's vertex, or on another vertex of the same shape so a
+  polygon closes exactly, with a ring drawn where it lands. Failing that it
+  settles on another item's edge or centre, as a moved item does. Alt places
+  it freely.
+- **A caption beside its artwork.** Each caption gains **Align to artwork**:
+  choose a piece of artwork and **Centred on it**, **Above it** or **Below
+  it**, and the caption moves there, a line of its own size clear of the
+  frame. One step to undo. A caption that follows a path says to detach the
+  path first.
 - **Spread overlapping items apart.** *Align and space selection* adds
   **Spread overlapping items apart**: every pair of selected items that
   overlap is moved the shortest way apart, half each, until they are at
@@ -661,6 +682,22 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Engineering
 
+- **The atlas pixel test is green, and says what it tests.** The test that
+  plates stay pixel-identical through refactors had failed on this machine
+  since before 0.9.2 work began, including at the commit that recorded it. It
+  hashed PNG file bytes, which change with the encoder, and one recording
+  cannot hold for every imaging library: Pillow 12.2 with NumPy 2.4 and
+  Pillow 12.3 with NumPy 2.5 draw 4% of the labelled world plate differently.
+  It now hashes decoded pixels and keeps a recording per Pillow, NumPy and
+  FreeType version, with both interpreters on the release machine recorded.
+  An unrecorded one fails with instructions, not with "plates changed".
+  Checking every commit since the old recording found one real pixel change,
+  and it was deliberate: long labels set on two lines.
+- **The allocator's tests run.** Eight tests of the optional native allocator
+  were skipped on every local run because building it needs setuptools.
+  `scripts/build_native.py` compiles it for the running interpreter from its
+  own compiler settings, without downloading anything, and the local release
+  gate builds it before the unit suite.
 - **The Debian package states its real size.** The package declared 1.34 GB
   installed for an 854 MB install: 165 Qt libraries are symlinks, and the
   size count followed each link to the file it points at and counted that

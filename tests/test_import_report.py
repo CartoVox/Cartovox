@@ -84,3 +84,18 @@ def test_the_report_is_built_only_from_what_was_read():
                                                                   "land_share": 0.3}})
     assert report["preserved"][0]["detail"].startswith("2 landmasses, land 30.0%")
     assert report["uncertain"] == []
+
+
+def test_generation_keeps_the_report_of_what_it_received(tmp_path):
+    from world.import_workshop import prepare_generation, write_import_report
+    prepared = prepare_generation(_mask(), "My Sheet.png", kind="land-water",
+                                  complete_world=True, coverage_fraction=0.4)
+    report = prepared["report"]["import_report"]
+    assert _titles(report, "preserved")[0] == "Coastline"
+    placement = next(row for row in report["transformed"] if row["what"] == "Placement")
+    assert "placed as a region" in placement["detail"]
+    path = write_import_report(str(tmp_path), prepared["report"])
+    page = (tmp_path / "import_report.md").read_text(encoding="utf-8")
+    assert path.endswith("import_report.md") and page == report["markdown"]
+    assert "My Sheet.png" in page
+    assert write_import_report(str(tmp_path / "none"), {}) is None

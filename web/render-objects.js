@@ -458,7 +458,26 @@
       stage.querySelector('[data-snap-guides]')?.remove();
       const guides=drag?.guides||transformDrag?.guides||[];if(!guides.length)return;
       const overlay=svg('g',{'data-snap-guides':'','pointer-events':'none','aria-hidden':'true'},stage);
-      for(const guide of guides){const vertical=guide.axis==='x';svg('line',{x1:vertical?guide.at:guide.from,y1:vertical?guide.from:guide.at,x2:vertical?guide.at:guide.to,y2:vertical?guide.to:guide.at,stroke:'#b33fa6','stroke-width':1.5,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},overlay);}
+      for(const guide of guides){
+        if(guide.kind==='point'){svg('circle',{cx:guide.x,cy:guide.y,r:7,fill:'none',stroke:'#b33fa6','stroke-width':2,'vector-effect':'non-scaling-stroke'},overlay);continue;}
+        const vertical=guide.axis==='x';svg('line',{x1:vertical?guide.at:guide.from,y1:vertical?guide.from:guide.at,x2:vertical?guide.at:guide.to,y2:vertical?guide.to:guide.at,stroke:'#b33fa6','stroke-width':1.5,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},overlay);}
+    }
+    /* A vertex's position on the sheet (1000 units wide): the inverse of the
+       local mapping a vertex drag uses. */
+    function sheetVertex(item,local){
+      const a=item.angle*Math.PI/180,s=item.size*5,rx=local[0]*s*item.aspect*(item.flip?-1:1),ry=local[1]*s;
+      return {x:item.x*10+rx*Math.cos(a)-ry*Math.sin(a),y:item.y*yScale()+rx*Math.sin(a)+ry*Math.cos(a)};
+    }
+    /* What a dragged vertex may settle on: every visible vertex of every other
+       drawn shape, the shape's own other vertices (so a polygon can close on
+       its first point), and other items' frames. */
+    function vertexTargets(item,index){
+      const points=[];
+      for(const other of objects()){
+        if(!visible(other)||other.blend==='erase'||!Array.isArray(other.points))continue;
+        other.points.forEach((local,k)=>{if(other.id!==item.id||k!==index)points.push(sheetVertex(other,local));});
+      }
+      return {points,frames:snapTargets()};
     }
     function snapTargets(){
       const groups=new Map();
@@ -1940,6 +1959,7 @@
         vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null,
         items: new Map(chosen().map(o => [o.id, onVertex?o:{...o}])),
         guides: [], targets: snapTargets(), source: chosen().map(o=>({...o})),
+        vertexTargets: onVertex && handle === null ? vertexTargets(item, Number(vertex ?? anchor)) : null,
         originals: objects().filter(o => selection.has(o.id)).map(o => ({id: o.id, x: o.x, y: o.y})),
         translateOnly: !onVertex && chosen().every(o => !o.masks.length && o.blend !== 'erase')};
       canvas().setPointerCapture(event.pointerId);
@@ -1967,7 +1987,16 @@
       }
       if (!drag || drag.id !== event.pointerId) return;
       if (drag.vertex !== null) {
-        const item = current(), a = -item.angle * Math.PI / 180, dx = (p.x - item.x) * 10, dy = (p.y - item.y) * yScale(), scale = item.size * 5;
+        const item = current(), a = -item.angle * Math.PI / 180, scale = item.size * 5;
+        let at = {x: p.x * 10, y: p.y * yScale()};
+        drag.guides = [];
+        if (drag.vertexTargets && node('render-object-art-snap').checked && !event.altKey) {
+          const snapped = transforms.snapPoint(at, drag.vertexTargets, 6000 / canvas().getBoundingClientRect().width);
+          at = snapped.point; drag.guides = snapped.guides;
+          node('render-art-snap-status').textContent = snapped.vertex ? 'On another vertex. Release to apply; hold Alt to place freely.'
+            : snapped.guides.length ? 'Aligned to artwork ' + snapped.guides.map(g => g.axis === 'x' ? 'vertically' : 'horizontally').join(' and ') + '. Hold Alt to place freely.' : '';
+        }
+        const dx = at.x - item.x * 10, dy = at.y - item.y * yScale();
         const target = [
           clampUnit((dx * Math.cos(a) - dy * Math.sin(a)) / (scale * item.aspect * (item.flip ? -1 : 1))),
           clampUnit((dx * Math.sin(a) + dy * Math.cos(a)) / scale),
@@ -2690,7 +2719,17 @@
       background = null;
     }
 
-    return {init, render, refresh: render, retainHistoryContext,
+    /* An object's frame in sheet percentages, for lettering placed beside
+       it: the same rotated authoring frame snapping and alignment use. */
+    function frameOf(id) {
+      const item = (studio.appearance?.objects || []).find(o => o.id === id);
+      if (!item) return null;
+      const box = transforms.bounds([item], canvasHeight()), h = canvasHeight();
+      return {left: box.left / 10, right: box.right / 10, cx: box.cx / 10,
+        top: box.top / h * 100, bottom: box.bottom / h * 100, cy: box.cy / h * 100};
+    }
+
+    return {init, render, refresh: render, retainHistoryContext, frameOf,
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 

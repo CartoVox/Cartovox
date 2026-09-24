@@ -260,5 +260,31 @@
       :{axis:'y',at:best.at,from:Math.min(frame.left,best.target.left),to:Math.max(frame.right,best.target.right)};
     return {point:snapped,guides:[guide]};
   }
-  return {snapTranslation,snapHandle,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
+  /* A dragged vertex or caption settles on a point first: another vertex
+     within reach, drawn as a ring. Otherwise each axis settles on the
+     nearest edge or centre of another item's frame, as a translation does.
+     `point` and every target are sheet units (1000 wide). */
+  function snapPoint(point,targets,tolerance=0){
+    if(!(tolerance>0))return {point,guides:[]};
+    let best=null;
+    for(const target of targets.points||[]){
+      const distance=Math.hypot(target.x-point.x,target.y-point.y);
+      if(distance<=tolerance&&(!best||distance<best.distance-1e-9))best={x:target.x,y:target.y,distance};
+    }
+    if(best)return {point:{x:best.x,y:best.y},guides:[{kind:'point',x:best.x,y:best.y}],vertex:true};
+    const snapped={...point},guides=[];
+    for(const [axis,keys,across]of [['x',['left','cx','right'],['top','bottom']],['y',['top','cy','bottom'],['left','right']]]){
+      let hit=null;
+      for(const frame of targets.frames||[])for(const key of keys){
+        const distance=Math.abs(frame[key]-point[axis]);
+        if(distance<=tolerance&&(!hit||distance<hit.distance-1e-9))hit={at:frame[key],distance,frame};
+      }
+      if(!hit)continue;
+      snapped[axis]=hit.at;
+      const along=axis==='x'?point.y:point.x;
+      guides.push({axis,at:hit.at,from:Math.min(along,hit.frame[across[0]]),to:Math.max(along,hit.frame[across[1]])});
+    }
+    return {point:snapped,guides};
+  }
+  return {snapTranslation,snapHandle,snapPoint,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
 }));

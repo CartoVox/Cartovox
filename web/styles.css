@@ -9595,6 +9595,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-caption-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .render-caption-heading strong { min-width: 0; overflow-wrap: anywhere; }
 .render-caption-core, .render-caption-fine-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 8px; }
+.render-caption-align { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
+.render-caption-align label { display: grid; gap: 4px; flex: 1 1 160px; }
 .render-caption-row label { display: grid; gap: 4px; min-width: 0; font-size: .78rem; }
 .render-caption-row input, .render-caption-row select, .render-position-control select { width: 100%; min-width: 0; }
 .render-caption-advanced { min-width: 0; border: 1px solid var(--line); border-radius: 0; padding: 7px 9px; }
