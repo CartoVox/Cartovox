@@ -681,6 +681,18 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Travel and settlements
 
+- **The settlement editor says what an edit cut off.** A generated town
+  fronts every lot on a street, but a hand edit could undo that unnoticed: a
+  street deleted in the middle of a quarter left its houses facing nothing.
+  After every edit and undo the editor now checks that each house, hall,
+  temple, chapel, forge, granary and the citadel can be reached from the
+  town's streets — the roads that reach a gate, an approach road or a main
+  road, joined wherever they cross or one ends on another — and says how
+  many cannot: with no road beside them, or beside a road cut off from the
+  rest. They are outlined in red, and **Unreachable buildings** in Find any
+  feature lists them. Freshly generated towns come out as one network; the
+  check takes 22 ms on a town of 60,000 people.
+
 - **Three more ways to travel.** The journey planner adds an ox wagon, a
   relay courier and a marching column beside walkers, riders, caravans and
   ships. Each meets slopes, bog, cold, mud and borders in its own way and
