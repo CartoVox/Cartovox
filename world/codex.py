@@ -980,6 +980,8 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
                                  else "no living hearth — the old tongue"),
             f"**Stress**: {meta.get('stress', 'penultimate')}",
         ]
+        if meta.get("sounds"):
+            lines.append(f"**Sounds**: {meta['sounds']}")
         if meta.get("loans"):
             lines.append("**Loanwords from**: " + ", ".join(meta["loans"]))
         lines += ["", f"{len(rows)} names on the map.", ""]

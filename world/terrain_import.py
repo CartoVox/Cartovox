@@ -180,6 +180,108 @@ def complete_terrain(elevation: np.ndarray, coverage: np.ndarray,
                     "protected_cells_unchanged": True}
 
 
+#: A side of a picture carries no heights when its tones span less than this
+#: (about eight of 256 grey levels), or when all but ``1 - FLAT_TONE_SHARE``
+#: of it sits within ``FLAT_TONE_BAND`` of its own median: a fill, give or
+#: take labels and rivers. A drawn range covering a few percent of the land
+#: is heights, and must not be mistaken for a label and thrown away.
+MIN_TONE_SPREAD = 0.03
+FLAT_TONE_BAND = 0.01
+FLAT_TONE_SHARE = 0.97
+#: The band along the coast left out of that judgement, as a share of the
+#: sheet's width: anti-aliasing, a feathered brush edge or a drawn shelf say
+#: where the coast is, not how high or deep the ground beyond it stands.
+SHORE_BAND_SHARE = 1.0 / 128.0
+HEIGHT_SOURCES = ("auto", "picture", "generated")
+
+
+def tone_evidence(field: np.ndarray, mask: np.ndarray) -> dict[str, Any]:
+    """Whether the tones inside ``mask`` say anything about height."""
+    values = np.asarray(field, dtype=np.float64)[np.asarray(mask, dtype=bool)]
+    if values.size == 0:
+        return {"one_flat_tone": True, "tone_spread": 0.0, "flat_share": 1.0}
+    low, high = np.percentile(values, [2.0, 98.0])
+    spread = float(high - low)
+    share = float(np.mean(np.abs(values - np.median(values)) <= FLAT_TONE_BAND))
+    return {"one_flat_tone": bool(spread < MIN_TONE_SPREAD or share >= FLAT_TONE_SHARE),
+            "tone_spread": round(spread, 4), "flat_share": round(share, 4)}
+
+
+def side_evidence(field: np.ndarray, land: np.ndarray,
+                  within: np.ndarray | None = None) -> dict[str, dict[str, Any]]:
+    """:func:`tone_evidence` for each side of the coast, away from the shore."""
+    land = np.asarray(land, dtype=bool)
+    band = max(2, int(round(land.shape[1] * SHORE_BAND_SHARE)))
+    out: dict[str, dict[str, Any]] = {}
+    for side, mask in (("land", land), ("sea", ~land)):
+        if within is not None:
+            mask = mask & np.asarray(within, dtype=bool)
+        interior = mask & (coast_distance_cells(mask, band + 1) > band)
+        # A coast of islets has no interior; judge the whole side then.
+        out[side] = tone_evidence(field, interior if interior.sum() >= 64 else mask)
+    return out
+
+
+def side_sources(cfg, field: np.ndarray, land: np.ndarray,
+                 within: np.ndarray | None = None) -> dict[str, dict[str, Any]]:
+    """Where each side of the coastline takes its heights from, and why."""
+    evidence = side_evidence(field, land, within)
+    out: dict[str, dict[str, Any]] = {}
+    for side, setting in (("land", getattr(cfg, "terrain_land_heights", "auto")),
+                          ("sea", getattr(cfg, "terrain_sea_floor", "auto"))):
+        choice = str(setting or "auto")
+        if choice not in HEIGHT_SOURCES:
+            raise ValueError(f"terrain_{'land_heights' if side == 'land' else 'sea_floor'} "
+                             "must be auto, picture or generated")
+        generated = choice == "generated" or (choice == "auto" and evidence[side]["one_flat_tone"])
+        out[side] = {"source": "generated" if generated else "picture",
+                     "setting": choice, **evidence[side]}
+    return out
+
+
+def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
+                  ) -> tuple[np.ndarray, dict[str, Any]]:
+    """The generated relief as one 0..1 tone field inside the author's coast.
+
+    Bright is high ground and bright water is shallow water, each side ranked
+    on its own so the coastline cannot move; low shores and shallow shelves
+    lead into it, and the land's relief gathers where the author asked.
+    """
+    reference = np.asarray(reference_elevation, dtype=np.float64)
+    if reference.shape != land.shape:
+        reference = _resize_float(reference, grid.w, grid.h)
+
+    def scaled(values, mask, reverse=False):
+        sample = values[mask]
+        # Wide percentiles: the calibration reads this field by rank, so
+        # clipping a twentieth of the land to one value at each end would
+        # only tie its peaks to a single height.
+        lo, hi = (np.percentile(sample, [0.2, 99.8])
+                  if sample.size else (float(values.min()), float(values.max())))
+        unit = np.clip((values - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0)
+        return 1.0 - unit if reverse else unit
+
+    land_shape = scaled(reference, land)
+    # Where that borrowed relief gathers is the author's to say: a
+    # silhouette cannot, and the interview asks.
+    land_shape, placement_report = place_relief(
+        land_shape, land,
+        str(getattr(cfg, "terrain_relief_placement", "tectonic")),
+        km_per_cell=2.0 * np.pi * float(grid.radius_km) / float(grid.w))
+    ocean_shape = scaled(reference, ~land, reverse=True)
+    # A silhouette supplies no coastal heights. Build low shores and shallow
+    # shelves before rising into the borrowed tectonic relief.
+    shore_cells = max(2, int(round(grid.w / 180)))
+    inland = np.clip(coast_distance_cells(land, shore_cells) / shore_cells, 0, 1)
+    offshore = np.clip(coast_distance_cells(~land, shore_cells * 2) / (shore_cells * 2), 0, 1)
+    land_shape *= inland * inland * (3 - 2 * inland)
+    ocean_shape *= offshore * offshore * (3 - 2 * offshore)
+    # One tone field for both sides of the shore, so the calibration reads a
+    # mask exactly the way it reads a heightfield.
+    tone = np.where(land, 0.5 + 0.5 * land_shape, 0.5 - 0.5 * ocean_shape)
+    return tone, placement_report
+
+
 def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     source = _resolve_source(cfg)
@@ -254,6 +356,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             and float(whiteness.mean()) > 0.03
             and float(blue_water.mean()) > 0.03)
         interpretation = None
+        height_sources = None
         if transparent_mask:
             categorical_land = coverage.copy()
             normalized = np.where(
@@ -317,39 +420,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             # across. Reuse the generated tectonic relief *inside* the supplied
             # masks, rescaled separately for land and sea, so rivers have real
             # gradients without moving the author's coastline.
-            reference = np.asarray(reference_elevation, dtype=np.float64)
-            if reference.shape != normalized.shape:
-                reference = _resize_float(reference, grid.w, grid.h)
-
-            def scaled(values, mask, reverse=False):
-                sample = values[mask]
-                # Wide percentiles: the calibration below reads this field by
-                # rank, so clipping a twentieth of the land to one value at
-                # each end would only tie its peaks to a single height.
-                lo, hi = (np.percentile(sample, [0.2, 99.8])
-                          if sample.size else (float(values.min()), float(values.max())))
-                unit = np.clip((values - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0)
-                return 1.0 - unit if reverse else unit
-
-            land_shape = scaled(reference, land)
-            # Where that borrowed relief gathers is the author's to say: a
-            # silhouette cannot, and the interview asks.
-            land_shape, placement_report = place_relief(
-                land_shape, land,
-                str(getattr(cfg, "terrain_relief_placement", "tectonic")),
-                km_per_cell=2.0 * np.pi * float(grid.radius_km) / float(grid.w))
-            ocean_shape = scaled(reference, ~land, reverse=True)
-            # A silhouette supplies no coastal heights. Build low shores and
-            # shallow shelves before rising into the borrowed tectonic relief.
-            shore_cells = max(2, int(round(grid.w / 180)))
-            inland = np.clip(coast_distance_cells(land, shore_cells) / shore_cells, 0, 1)
-            offshore = np.clip(coast_distance_cells(~land, shore_cells * 2) / (shore_cells * 2), 0, 1)
-            land_shape *= inland * inland * (3 - 2 * inland)
-            ocean_shape *= offshore * offshore * (3 - 2 * offshore)
-            # One tone field for both sides of the shore, bright for high
-            # ground and bright for shallow water, so the calibration below
-            # reads a mask exactly the way it reads a heightfield.
-            tone = np.where(land, 0.5 + 0.5 * land_shape, 0.5 - 0.5 * ocean_shape)
+            tone, placement_report = borrowed_tone(
+                cfg, grid, land, reference_elevation)
             elevation, calibration = elevation_from_tone(
                 tone, land, summit_m=summit_m,
                 trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
@@ -372,6 +444,43 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 correction=("always" if applied_mode == "hypsometric-map"
                             else "as needed"))
             relief_basis = "author image luminance"
+            # A side of the picture that is one flat tone carries no heights:
+            # land coloured in rather than shaded, or a sea left one blue.
+            # Read as it stands it is one flat height -- "it made beautifully
+            # sculpted ocean depths, but the land stayed flat". That side is
+            # given the relief a mask gets instead; the other keeps the
+            # picture's own shading.
+            sources = (side_sources(cfg, normalized, land, coverage)
+                       if not categorical else None)
+            generated = [side for side, row in (sources or {}).items()
+                         if row["source"] == "generated"]
+            if generated and reference_elevation is not None:
+                tone, placement_report = borrowed_tone(
+                    cfg, grid, land, reference_elevation)
+                borrowed, borrowed_calibration = elevation_from_tone(
+                    tone, land, summit_m=summit_m,
+                    trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
+                    within=coverage, correction="always")
+                for side in generated:
+                    mask = land if side == "land" else ~land
+                    elevation = np.where(mask, borrowed, elevation).astype(np.float32)
+                    if side in borrowed_calibration:
+                        calibration[side] = borrowed_calibration[side]
+                if "land" in generated:
+                    relief_basis = (
+                        "author coastline with generated tectonic relief raised on "
+                        "land" + (", and the sea floor shaped too" if "sea" in generated
+                                  else ", sea depths read from the image"))
+                    if placement_report["placement"] != "tectonic":
+                        relief_basis += f", gathered {placement_report['placement']}"
+                else:
+                    relief_basis = ("author image luminance on land, sea floor "
+                                    "shaped from generated tectonic relief")
+            elif generated:
+                for side in generated:
+                    sources[side]["source"] = "picture"
+                    sources[side]["note"] = "no generated relief was available to borrow"
+            height_sources = sources
         mapping = {
             "kind": "image tone placed on a hypsometric curve by area rank",
             "requested_image_mode": requested_mode,
@@ -387,6 +496,11 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             mapping["water_line"] = water_line
         if categorical and reference_elevation is not None:
             mapping["relief_placement"] = placement_report
+        if height_sources is not None:
+            mapping["height_sources"] = height_sources
+            if (height_sources["land"]["source"] == "generated"
+                    and reference_elevation is not None):
+                mapping["relief_placement"] = placement_report
         if detected:
             mapping["detected_image_kind"] = detected
         if interpretation:
@@ -433,7 +547,9 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         classes = resize_classes(sidecar["class_index"], grid.w, grid.h)
         intent = intent_fields(classes, land, grid, sidecar["class_ids"])
         elevation = np.asarray(elevation, dtype=np.float32).copy()
-        if not categorical and reference_elevation is not None:
+        land_borrowed = bool(
+            (mapping.get("height_sources") or {}).get("land", {}).get("source") == "generated")
+        if not categorical and reference_elevation is not None and not land_borrowed:
             # A surface read from a map's colours is broad ramp and painted
             # range; it has no valleys, so water runs down its flanks in
             # parallel lines. The generated tectonic relief has the

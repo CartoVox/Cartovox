@@ -230,6 +230,14 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             tec.map_temperature_confidence = terrain_import.intent["temperature_confidence"]
         step(f"  imported author heightfield: {terrain_import.report['realized_land_fraction']:.1%} land")
 
+    # Flat land, for an author who will sculpt every range themselves.
+    from world.flat_land import apply_land_relief
+    elev, levelled = apply_land_relief(cfg, grid, elev)
+    if levelled:
+        tec.elevation = elev
+        step(f"  land levelled to a plain to sculpt: highest ground "
+             f"{levelled['highest_before_m']:.0f} m became {levelled['highest_after_m']:.0f} m")
+
     # Put the map seam in open water so continents are drawn whole rather than
     # sliced in half across the left and right edges.
     # An author who pinned coordinates gets those coordinates: recentering

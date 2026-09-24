@@ -208,6 +208,45 @@ def test_two_custom_tongues_survive_reload_and_the_next_brief_collection(atlas_p
         "el => Array.from(el.selectedOptions, option => option.value)") == selected
 
 
+def test_a_tongue_spelled_in_its_own_sounds_previews_names_in_them(atlas_page):
+    """"Specify the letters used and syllable construction; 'str' would be
+    one consonant and 'ei' one vowel." The card takes the letters and shapes
+    as typed, says what it cannot use, and names places in nothing else."""
+    import re
+    page = atlas_page.page
+    page.evaluate("switchTab('explorer')")
+    page.locator('#tab-explorer.active').wait_for(state='visible')
+    page.evaluate("tonguesDomain.add({name: 'Strakish', flavours: {norse: 2}})")
+    card = page.locator('.tongue-card').last
+    card.scroll_into_view_if_needed()
+    sounds = card.locator('details.tongue-sounds')
+    if not sounds.evaluate('el => el.open'):
+        sounds.locator('summary').click()
+    card.locator('[data-tongue-sound="consonants"]').fill('k t str sh r l v n')
+    card.locator('[data-tongue-sound="vowels"]').fill('a e i o ei')
+    card.locator('[data-tongue-sound="groups"]').fill('N = m n')
+    card.locator('[data-tongue-sound="syllables"]').fill('CV CVC (C)V(N) CVQ')
+    card.locator('.tongue-warnings em').filter(has_text='uses Q').wait_for()
+    page.wait_for_function("""() => {
+      const card = [...document.querySelectorAll('.tongue-card')].at(-1);
+      return card.querySelectorAll('.tongue-names strong').length >= 6;
+    }""")
+    from world import names, tongues
+    scaffolding = {word.lower() for words in list(tongues._GENERIC_DEFAULT.values())
+                   + list(names.Language.POSSESSIVE_HEADS.values()) for word in words}
+    scaffolding |= {"the", "of", "s"}
+    spelled = re.compile(r'^(str|sh|ei|[ktrlvnmaeio])+$')
+    for name in card.locator('.tongue-names strong').all_inner_texts():
+        invented = [word for word in re.findall(r"[A-Za-z]+", name)
+                    if word.lower() not in scaffolding]
+        assert invented, name
+        for word in invented:
+            assert spelled.match(word.lower()), name
+    stored = page.evaluate(
+        "JSON.parse(localStorage.getItem('fantasymap.worldBrief')).naming.tongues.at(-1).sounds")
+    assert stored['consonants'] == 'k t str sh r l v n'
+
+
 def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     """An imported map cannot strand an author who wants an ordinary world.
 

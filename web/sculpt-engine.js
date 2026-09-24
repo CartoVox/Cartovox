@@ -1026,6 +1026,84 @@
     return cells;
   }
 
+  /* ---------------------------------------------------------------------
+     world/flat_land.level_land: every land cell levelled to a plain that
+     rises from the shore to the chosen height about 800 km inland, keeping
+     2% of the relief it replaces so water still drains. Sea is untouched. */
+  const LEVEL_SHORE_M = 10.0;
+  const LEVEL_REACH_KM = 800.0;
+  const LEVEL_TRACE = 0.02;
+  const LEVEL_DEFAULT_M = 200.0;
+
+  function levelHeight(op) {
+    const raw = op?.target_m;
+    const value = Number(raw === undefined || raw === null ? LEVEL_DEFAULT_M : raw);
+    if (!Number.isFinite(value) || value < 20 || value > 3000) {
+      throw new Error('Levelled land stands 20 to 3000 m above the sea');
+    }
+    return value;
+  }
+
+  /* world/terrain_import.coast_distance_cells: steps from the nearest water
+     through land, four neighbours, wrapping east-west but not over a pole;
+     water reads 0 and land past the cap reads the cap. */
+  function coastDistance(grid, land, limit) {
+    const { w, h } = grid;
+    const distance = new Int32Array(w * h);
+    let frontier = [];
+    for (let i = 0; i < w * h; i += 1) {
+      if (!land[i]) continue;
+      distance[i] = limit;
+      const row = Math.floor(i / w);
+      const col = i - row * w;
+      if (!land[row * w + (col + 1) % w] || !land[row * w + (col + w - 1) % w]
+          || (row > 0 && !land[i - w]) || (row < h - 1 && !land[i + w])) {
+        frontier.push(i);
+      }
+    }
+    for (const i of frontier) distance[i] = 1;
+    let step = 1;
+    while (frontier.length && step < limit - 1) {
+      const next = [];
+      for (const i of frontier) {
+        const row = Math.floor(i / w);
+        const col = i - row * w;
+        const around = [row * w + (col + 1) % w, row * w + (col + w - 1) % w];
+        if (row > 0) around.push(i - w);
+        if (row < h - 1) around.push(i + w);
+        for (const j of around) {
+          if (land[j] && distance[j] === limit) {
+            distance[j] = step + 1;
+            next.push(j);
+          }
+        }
+      }
+      frontier = next;
+      step += 1;
+    }
+    return distance;
+  }
+
+  function levelLand(grid, out, op) {
+    const height = levelHeight(op);
+    const land = new Uint8Array(grid.size);
+    let any = false;
+    for (let i = 0; i < grid.size; i += 1) {
+      if (out[i] > 0.0) { land[i] = 1; any = true; }
+    }
+    if (!any) return null;
+    const cellKm = Math.PI * grid.radiusKm / grid.h;
+    const limit = Math.ceil(LEVEL_REACH_KM / cellKm) + 2;
+    const distance = coastDistance(grid, land, limit);
+    for (let i = 0; i < grid.size; i += 1) {
+      if (!land[i]) continue;
+      const reach = clip((distance[i] - 1) * cellKm / LEVEL_REACH_KM, 0.0, 1.0);
+      const rise = reach * reach * (3.0 - 2.0 * reach);
+      out[i] = (LEVEL_SHORE_M + (height - LEVEL_SHORE_M) * rise) + LEVEL_TRACE * out[i];
+    }
+    return [0, grid.h - 1];
+  }
+
   function enabled(op) { return op && op.enabled !== false; }
 
   /* ---------------------------------------------------------------------
@@ -1078,7 +1156,9 @@
       return null;
     }
     let span = null;
-    if (mode === 'stroke') {
+    if (mode === 'level') {
+      span = levelLand(grid, out, op);
+    } else if (mode === 'stroke') {
       span = applyStroke(grid, out, op);
     } else if (mode === 'range') {
       const result = rangeChange(grid, op);
@@ -1242,6 +1322,8 @@
     rangeChange,
     applyBrush,
     applyFootprint,
+    levelLand,
+    levelHeight,
     capCells,
     hasSoftEdge,
     softenKeptEdges,

@@ -155,6 +155,7 @@ HOME = {
     "editor-target-input": "MODE:sculpt",
     "editor-target-auto": "MODE:sculpt",
     "btn-sculpt-eyedropper": "MODE:sculpt",
+    "btn-sculpt-level": "MODE:sculpt",
     "editor-step-slider": "MODE:sculpt",
     "editor-scale-slider": "MODE:sculpt",
     "editor-blend-slider": "MODE:sculpt",

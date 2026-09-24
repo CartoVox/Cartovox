@@ -1419,6 +1419,24 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
     }
 
 
+def height_evidence(cleaned: Mapping[str, Any], land: np.ndarray,
+                    kind: str) -> Optional[Dict[str, Any]]:
+    """Whether each side of a shaded picture's coastline carries heights.
+
+    The same test generation applies (terrain_import.side_sources): a side
+    that is one flat tone has nothing to read, and the interview says so.
+    """
+    if kind not in ("heightfield", "hypsometric-map") or cleaned.get("field") is None:
+        return None
+    land = np.asarray(land, dtype=bool)
+    field = (_hypsometric_field(cleaned.get("rgb"), land) if kind == "hypsometric-map"
+             else np.asarray(cleaned["field"], dtype=np.float64))
+    if field is None or np.shape(field) != land.shape:
+        return None
+    from .terrain_import import side_evidence
+    return side_evidence(field, land)
+
+
 def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: Optional[float] = None,
@@ -1504,10 +1522,12 @@ def inspect(data: bytes, filename: str = "",
     # What the map cannot say, asked as questions whose answers are plain
     # settings; a drawing's painted cover counts like a colour map's classes.
     from .import_interview import build_interview
+    result["height_evidence"] = height_evidence(cleaned, trace_land, resolved)
     result["interview"] = build_interview(
         resolved, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
-                         if isinstance(c, str)])
+                         if isinstance(c, str)],
+        evidence=result["height_evidence"])
     result["geojson_geometry"] = _geojson_summary(data, filename)
     result["report"] = import_report(result)
     return result
@@ -1566,10 +1586,37 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if kind == "elevation-metres":
         preserved.append(row("Elevations", "Your heights in metres, as supplied."))
     elif kind in ("heightfield", "hypsometric-map"):
-        transformed.append(row("Heights", (
-            "Read from the sheet's " + ("tones" if kind == "heightfield" else "colours")
-            + " and mapped onto CartoVox's height range; the interview's peak "
-            "height and sea depth set the scale.")))
+        source = "tones" if kind == "heightfield" else "colours"
+        evidence = result.get("height_evidence") or {}
+        # The answers, once they are given (a prepared import); while the
+        # author is still reading the sheet, the questions are still open.
+        answers = result.get("height_answers")
+        fields = {"land": "terrain_land_heights", "sea": "terrain_sea_floor"}
+        flat = [side for side in ("land", "sea")
+                if (evidence.get(side) or {}).get("one_flat_tone")
+                and (answers or {}).get(fields[side]) != "picture"]
+        if not flat:
+            transformed.append(row("Heights", (
+                f"Read from the sheet's {source} and mapped onto CartoVox's height "
+                "range; the interview's peak height and sea depth set the scale.")))
+        else:
+            shaded = [side for side in ("land", "sea") if side not in flat]
+            words = {"land": "land", "sea": "sea floor"}
+            if shaded:
+                transformed.append(row("Heights", (
+                    f"The {words[shaded[0]]} is read from the sheet's {source} and "
+                    "mapped onto CartoVox's height range.")))
+            uncertain.append(row("Flat " + " and ".join(words[side] for side in flat), (
+                f"The {' and the '.join(words[side] for side in flat)} "
+                f"{'is' if len(flat) == 1 else 'are'} one flat colour on your sheet, "
+                "so there is nothing there to read as height. "
+                + ("Unless you answer otherwise in the questions below, "
+                   if answers is None else "")
+                + "CartoVox raises "
+                + ("hills and ranges" if "land" in flat else "")
+                + (" and " if len(flat) == 2 else "")
+                + ("shelves, basins and trenches" if "sea" in flat else "")
+                + " of its own inside your coastline.")))
     else:
         dropped.append(row("Relief", (
             "The file has no surface to read, so mountains, valleys and sea "
@@ -2138,10 +2185,12 @@ def prepare_generation(data: bytes, filename: str = "",
     # The interview's answers, resolved against the questions this map was
     # actually asked, so the record says what was chosen and what was left.
     from .import_interview import build_interview, resolve_answers
+    evidence = height_evidence(cleaned, land, resolved)
     interview = resolve_answers(answers or {}, build_interview(
         resolved, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
-                         if isinstance(c, str)]))
+                         if isinstance(c, str)],
+        evidence=evidence))
 
     output = io.BytesIO()
     completion = None
@@ -2276,6 +2325,8 @@ def prepare_generation(data: bytes, filename: str = "",
                                **(completion or {}), "ocean_trim": trim_report or {}}
                               if complete_world else {"enabled": False}),
                 "plan": rebuild_plan(resolved),
+                "height_evidence": evidence,
+                "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame")},
                 "geojson_geometry": _geojson_summary(data, filename),

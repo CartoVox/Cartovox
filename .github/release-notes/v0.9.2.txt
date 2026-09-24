@@ -71,6 +71,20 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   the whole way round at its own proportions, covering a band of latitudes
   with the polar caps generated. A sheet taller than 2:1 kept as a planet is
   warned about too.
+- **A coloured-in map gets mountains.** A tester imported a map whose land
+  was one flat colour: "it made beautifully sculpted ocean depths, but the
+  land stayed flat", whatever height the import questions were given. One
+  tone was read as one height. Now a side of the coast that is one flat
+  colour, away from the shore, is known to carry no heights: its land gets
+  hills and ranges raised inside your coastline (placed where the "Where
+  should the mountains rise?" question says, to the peak height asked), and
+  a sea left one colour gets shelves, basins and trenches, while the side you
+  shaded keeps your shading. That is also the answer to "keep the mountains I
+  drew but have the app generate the ocean depths". The import questions now
+  ask where each side's heights come from — your picture, or CartoVox — and
+  the import report says which side was flat. On a coloured-in copy of a test
+  world asked for towering peaks, the land went from a 575 m table (0 ranges)
+  to peaks of 8,700 m with 16 named ranges, the coastline unchanged.
 
 ## Create
 
@@ -114,6 +128,23 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 - **Place plates in Deep Time.** The drawing editor's **Place plates** tool
   puts a plate where you click. The boundaries between plates move with it.
   Dragging from a plate sets the direction it sets off in.
+- **Start with flat land.** Mountains in the World Brief gains **None: flat
+  land to sculpt** (and a thesis that says "a completely flat world" sets
+  it): the world is built as usual, then its land is levelled to a low plain
+  rising from 10 m at the shore to 200 m inland, keeping the coastline, the
+  sea and a 2% trace of the relief it replaced so rivers still drain. Every
+  rebuild levels it the same way, so what you sculpt stands on the plain. On
+  a test world the highest land went from 7,138 m to 342 m, with the
+  coastline and the sea untouched.
+- **Tongues in your own sounds.** A tongue's card gains **Sounds**: the
+  consonants and vowels it uses — a letter may be a cluster, so `str` is one
+  consonant and `ei` one vowel — its syllable shapes (`CV CVC (C)V(N)`, with
+  groups you name such as `N = m n`), syllables per root and stress. Every
+  root is then spelled in those sounds, with the same word for the same
+  meaning wherever it appears, and roots join whole, with no linking vowel
+  or dropped letter; letters listed first are used most. The preview says
+  which shapes cannot be spelled yet, the codex's Tongues page lists the
+  sounds, and pronunciation guides split syllables by your letters.
 
 ## Draw your own world
 
@@ -297,6 +328,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   where a preserved circle's band ends, and the edit list gives its width.
   On the test world above, a 300 km soft edge brought the median step across
   the kept edge from 453 m to 75 m.
+- **Flatten brings raised ground down.** "I apply flattening to a raised area
+  and it doesn't change": Flatten levelled to the height where each stroke
+  began, so a stroke begun on a range kept the range at its own height. It
+  now levels to its Target height — 200 m, at full strength, unless you type
+  another, pick one from the map, or tick **From stroke start**.
+- **Level land.** A new Sculptor tool levels every piece of land to a low
+  plain rising to the height you choose (20–3,000 m), keeping the coastline,
+  the sea and a faint trace of the old relief. It is one edit — shown live,
+  listed, undone and re-simulated like any other — and edits after it build
+  on the plain. On a test world the rebuild kept every coastal cell and
+  brought the highest land from 7,037 m to 343 m.
 - **Edits show up at once.** After a re-simulation the open world reloads
   and every map is asked for fresh. Maps used to change piece by piece for
   minutes, and edits could flicker in and out while panning.
@@ -992,6 +1034,10 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   writes.
 - Config schema 18 adds `civilisation`. Its default, "full", places hearths
   exactly as before.
+- Config schema 19 adds `land_relief` ("generated" builds relief as before),
+  `terrain_land_heights` and `terrain_sea_floor` (each "auto", "picture" or
+  "generated"). "auto" changes only an imported picture with a side that is
+  one flat tone.
 - Long loops reach the run's cancel probe through a thread-local
   (`world.progress.checkpoint`) rather than through every signature.
 

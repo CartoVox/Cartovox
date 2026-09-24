@@ -144,6 +144,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "geologic_history": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
+    # Levels the land the tectonics (or an import) raised.
+    "flat_land": "tectonics",
     "map_intent": "climate",
     "orbit": "orbit",
     "climate": "climate",
@@ -888,6 +890,24 @@ DEFINITIONS: Dict[str, str] = {
                                 "seed put it, in a belt behind the coasts, "
                                 "deep inland, or kept low and rolling. Read "
                                 "only for silhouette and colour-map imports.",
+    "terrain_land_heights": "Where an imported picture's land heights come "
+                            "from. Auto reads its shading, unless the land "
+                            "is one flat tone -- a map coloured in rather "
+                            "than shaded -- and then CartoVox raises its own "
+                            "relief inside your coastline, placed as the "
+                            "relief placement says. Picture always reads "
+                            "the tones; Raised by CartoVox keeps only the "
+                            "coastline.",
+    "terrain_sea_floor": "Where an imported picture's sea depths come from. "
+                         "Auto reads its shading unless the sea is one flat "
+                         "tone, and then CartoVox shapes shelves, basins "
+                         "and trenches under it; Picture always reads the "
+                         "tones; Shaped by CartoVox keeps only the coastline.",
+    "land_relief": "Flat levels all land to a low plain once the ground is "
+                   "built, rising from 10 m at the shore to 200 m inland with "
+                   "a faint trace of the relief it replaced so rivers still "
+                   "drain. The coastline and the sea stay as they were. "
+                   "Choose it to sculpt every hill and range yourself.",
     "terrain_range_height_m": "How far the ranges painted on a colour map, "
                               "or drawn on the canvas, rise above the land "
                               "around them. A map with no painted mountains "
@@ -1457,6 +1477,9 @@ LABEL_WORDS = {
 LABEL_OVERRIDES = {
     "story_seed": "Story seed",
     "terrain_relief_placement": "Borrowed relief placement",
+    "terrain_land_heights": "Land heights from the picture",
+    "terrain_sea_floor": "Sea floor from the picture",
+    "land_relief": "Land relief",
     "terrain_range_height_m": "Painted range height",
     "terrain_class_steer": "Climate follows painted classes",
     "name_family_min": "Minimum language families",
@@ -1531,6 +1554,9 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "coast_raggedness": 17,
     "coast_margin_typing": 17,
     "civilisation": 18,
+    "land_relief": 19,
+    "terrain_land_heights": 19,
+    "terrain_sea_floor": 19,
 }
 
 RETIRED_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {

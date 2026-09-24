@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
@@ -124,6 +125,12 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         # A drawn kept area is exactly its corners.
         from .terrain_protection import sculpt_protection_mask
         return (sculpt_protection_mask(grid, operation), "drawn kept area", True)
+
+    if str(operation.get("mode") or "") == "level":
+        # Levelling reaches every piece of land the world has.
+        from .flat_land import land_mask
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+            return (land_mask(saved["elevation"]), "all land", True)
 
     if str(operation.get("mode") or "") == "stroke":
         # A painted stroke touches exactly the capsule its path swept.

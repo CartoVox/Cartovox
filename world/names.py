@@ -35,6 +35,8 @@ import re
 
 import numpy as np
 
+from .tongue_sounds import describe as _describe_sounds
+
 
 _HEARTH_ID = re.compile(r"^C(\d+)$")
 
@@ -516,6 +518,12 @@ def _glue(rng, forms, spec):
         # `mor` + `mor` is not a name, it is a stutter.
         if out.lower().endswith(piece.lower()):
             continue
+        if spec.get("sounds"):
+            # A tongue spelled in the author's own sounds joins whole
+            # syllables to whole syllables; a linking vowel or an elided
+            # letter would put a sound in the name that is not theirs.
+            out += piece
+            continue
         if apos_budget > 0 and (spec.get("apostrophe", 0.0) >= 0.3 or _chance(rng, 0.85)):
             out += ("" if out.endswith("'") else "'") + piece
             apos_budget -= 1
@@ -581,6 +589,12 @@ def _is_ugly(name, spec):
     letters = _letters(core)
     if not (int(spec.get("min_len", 5)) <= len(letters) <= int(spec.get("max_len", 12))):
         return True
+    if spec.get("sounds"):
+        # The author's letters and syllable shapes already decide what can
+        # be said; the vowel and cluster tests below are English ones and
+        # would throw away the very clusters the author asked for.
+        return bool(re.search(r"(.)\1\1", core, re.I) or core.count("-") > 1
+                    or re.search(r"(.{3,})\1", letters) or letters in _BANNED)
     if re.search(r"[aeiouy]{4,}", letters):
         return True
     if re.search(r"(.)\1\1", core, re.I):
@@ -757,9 +771,13 @@ def _to_ipa(syl):
     return out
 
 
-def pronounce(name, stress="penultimate"):
-    """Readable stress plus IPA. The stressed syllable is upper-cased."""
-    syls = _syllables(name)
+def pronounce(name, stress="penultimate", syllables=None):
+    """Readable stress plus IPA. The stressed syllable is upper-cased.
+
+    ``syllables`` is the name already split, for a tongue whose own letters
+    say where its syllables fall (world/tongue_sounds.split_syllables).
+    """
+    syls = list(syllables) if syllables else _syllables(name)
     n = len(syls)
     if n <= 1:
         idx = 0
@@ -1518,6 +1536,24 @@ class Language:
         self.generic = spec["generic"]
         self.stress = spec.get("stress", "penultimate")
 
+    # -- sound ---------------------------------------------------------
+
+    def syllables(self, stem):
+        """The stem's syllables, by the tongue's own letters when it has them."""
+        sounds = self.spec.get("sounds")
+        if sounds:
+            from .tongue_sounds import split_syllables
+            parts = []
+            for chunk in re.split(r"[\s\-']+", str(stem)):
+                parts.extend(split_syllables(chunk, sounds))
+            return parts or [str(stem).lower()]
+        return _syllables(stem)
+
+    def say(self, stem):
+        if self.spec.get("sounds"):
+            return pronounce(stem, self.stress, syllables=self.syllables(stem))
+        return pronounce(stem, self.stress)
+
     # -- assembly ------------------------------------------------------
 
     def _bank(self, slot):
@@ -1585,7 +1621,8 @@ class Language:
             parts = self._assemble(rng, kind)
             if not parts:
                 continue
-            raw = _tidy(_glue(rng, [p["form"] for p in parts], self.spec))
+            raw = _glue(rng, [p["form"] for p in parts], self.spec)
+            raw = raw.strip("'-") if self.spec.get("sounds") else _tidy(raw)
             name = _title(raw)
             if first is None:
                 first = (name, parts)
@@ -1636,7 +1673,7 @@ class Language:
         name = self._decorate(rng, stem, gloss, kind)
         # Say the name, not the English scaffolding around it: the reader needs
         # `STAYN-borg`, not `BUL-wark-of-stayn-borg`.
-        readable, ipa = pronounce(stem, self.stress)
+        readable, ipa = self.say(stem)
         return {
             "name": name,
             # The bare name under the English scaffolding. The forge dedupes on
@@ -1677,7 +1714,9 @@ class Language:
             if len(_letters(stem)) <= 7:
                 if roll < 0.10:
                     return f"{self._possessive(stem)} {_pick(rng, heads)}"
-                if roll < 0.17:
+                # Glued into one word, an English head would put letters
+                # in the name that a tongue with its own sounds never has.
+                if roll < 0.17 and not self.spec.get("sounds"):
                     return _title(_tidy(stem + str(_pick(rng, heads)).lower()))
             return stem
 
@@ -2130,14 +2169,16 @@ class NameForge:
             best = dict(best)
             max_syllables = max(2, int(getattr(self.cfg, "name_max_syllables", 4)))
             old_stem = str(best.get("stem") or "")
-            stem_syllables = _syllables(old_stem)
+            stem_syllables = (lang.syllables(old_stem) if hasattr(lang, "syllables")
+                              else _syllables(old_stem))
             if old_stem and len(stem_syllables) > max_syllables:
                 short_stem = _title("".join(stem_syllables[:max_syllables]))
                 best["name"] = str(best.get("name") or old_stem).replace(
                     old_stem, short_stem)
                 best["stem"] = short_stem
-                best["say"], best["ipa"] = pronounce(
-                    short_stem, getattr(lang, "stress", "penultimate"))
+                best["say"], best["ipa"] = (
+                    lang.say(short_stem) if hasattr(lang, "say") else pronounce(
+                        short_stem, getattr(lang, "stress", "penultimate")))
                 best["exonym"] = exonym(short_stem)
             apostrophe_policy = str(getattr(
                 self.cfg, "name_apostrophe_policy", "rare")).lower()
@@ -2162,8 +2203,9 @@ class NameForge:
                         best["roots"] = ([{"form": qualifier,
                                           "meaning": qualifier.lower()}]
                                          + list(best.get("roots") or []))
-                        best["say"], best["ipa"] = pronounce(
-                            best["stem"], getattr(lang, "stress", "penultimate"))
+                        best["say"], best["ipa"] = (
+                            lang.say(best["stem"]) if hasattr(lang, "say") else pronounce(
+                                best["stem"], getattr(lang, "stress", "penultimate")))
                         break
             spine, opening = self._shape(best)
             self._names.add(best["name"])
@@ -2427,6 +2469,8 @@ class NameForge:
                 "blurb": specs[k]["blurb"],
                 "stress": specs[k].get("stress", "penultimate"),
                 "custom": k not in FAMILIES,
+                **({"sounds": _describe_sounds(specs[k]["sounds"])}
+                   if specs[k].get("sounds") else {}),
                 # IDs remain useful provenance, but prose consumes the
                 # separately stored names through resolve_hearth_display_names.
                 "hearth_ids": hearth_ids,

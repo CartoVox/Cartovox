@@ -1642,7 +1642,7 @@
                   <select id="brief-land"><option value="low">Oceanic</option><option value="balanced" selected>Balanced</option><option value="high">Land-rich</option></select>
                 </label>
                 <label class="brief-field"><span>Mountains</span>
-                  <select id="brief-mountains"><option value="subtle">Old and subtle</option><option value="prominent" selected>Prominent</option><option value="towering">Towering</option></select>
+                  <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="prominent" selected>Prominent</option><option value="towering">Towering</option></select>
                 </label>
               </div>
             </details>
@@ -2368,6 +2368,7 @@
                         <button class="editor-tool-btn" data-tool="plateau" title="A broad highland"><svg class="icon"><use href="#i-sc-plateau"/></svg><span>Plateau</span></button>
                         <button class="editor-tool-btn" data-tool="basin" title="A structural depression"><svg class="icon"><use href="#i-sc-basin"/></svg><span>Basin</span></button>
                         <button class="editor-tool-btn" data-tool="land" title="A shaped island, even over deep sea (I)"><svg class="icon"><use href="#i-sc-island"/></svg><span>Island</span></button>
+                        <button class="editor-tool-btn" data-tool="level" title="Level every piece of land to a low plain to sculpt on"><svg class="icon"><use href="#i-sc-flatten"/></svg><span>Level land</span></button>
                       </div>
                     </div>
                     <div class="sculpt-tool-group" data-tool-group="draw">
@@ -2439,13 +2440,17 @@
                       </label>
                       <div class="slider sculpt-target-control" data-sculpt-control="target" hidden>
                         <label for="editor-target-input" title="The height this brush moves the ground toward">Target</label>
-                        <input type="number" id="editor-target-input" step="10" min="-11000" max="9000" value="0">
+                        <input type="number" id="editor-target-input" step="10" min="-11000" max="9000" value="200">
                         <span class="sculpt-target-unit">m</span>
                         <button type="button" id="btn-sculpt-eyedropper" class="btn btn-ghost btn-sm"
                                 aria-pressed="false" title="Pick the height from the map (or Ctrl-click with the brush)">Pick</button>
-                        <label class="sculpt-inline-check" title="Flatten to the height where each stroke starts">
-                          <input type="checkbox" id="editor-target-auto" checked> <span>From stroke start</span>
+                        <label class="sculpt-inline-check" title="Flatten to the height where each stroke starts instead of the Target">
+                          <input type="checkbox" id="editor-target-auto"> <span>From stroke start</span>
                         </label>
+                      </div>
+                      <div class="slider sculpt-level-control" data-sculpt-control="level" hidden>
+                        <button type="button" id="btn-sculpt-level" class="btn btn-secondary btn-sm"
+                                title="Add one edit that levels all land to the Target height">Level all land</button>
                       </div>
                       <label class="slider" data-sculpt-control="step" hidden>
                         <span title="Height of each terrace step">Step</span>

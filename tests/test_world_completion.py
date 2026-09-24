@@ -52,12 +52,20 @@ def test_coastline_gets_relief_but_keep_elevations_is_exact(mode, tmp_path):
     result = import_heightfield(cfg, grid, reference)
     expected = np.asarray(Image.open(io.BytesIO(drawing()))) > 127
     assert np.array_equal(result.land, expected)
-    if mode == "land-water":
-        assert np.std(result.elevation[expected]) > 300
-        assert np.std(result.elevation[~expected]) > 300
-    else:
-        assert np.ptp(result.elevation[expected]) < 0.01
-        assert np.ptp(result.elevation[~expected]) < 0.01
+    # Both sides of this heightfield are one flat tone, so neither has
+    # heights to read: like the mask, it gains relief on each side ("it made
+    # beautifully sculpted ocean depths, but the land stayed flat").
+    assert np.std(result.elevation[expected]) > 300
+    assert np.std(result.elevation[~expected]) > 300
+    if mode == "heightfield":
+        sources = result.report["mapping"]["height_sources"]
+        assert {side: row["source"] for side, row in sources.items()} == {
+            "land": "generated", "sea": "generated"}
+        # An author who wants the picture's tones read as they stand is obeyed.
+        exact = import_heightfield(replace(cfg, terrain_land_heights="picture",
+                                           terrain_sea_floor="picture"), grid, reference)
+        assert np.ptp(exact.elevation[expected]) < 0.01
+        assert np.ptp(exact.elevation[~expected]) < 0.01
 
 
 def test_size_preview_matches_prepared_mask_and_ocean_only_has_no_extra_land(tmp_path):

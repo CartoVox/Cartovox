@@ -238,6 +238,10 @@ THESIS_CUES = (
     (r"\b(low hills?|rolling hills?|gentle uplands?|no mountains|"
      r"hills? rather than mountains|worn hills?|subtle relief)\b",
      "geology.mountains", "subtle", "old, subtle relief"),
+    (r"\b(completely flat|totally flat|entirely flat|perfectly flat|flat everywhere|"
+     r"flat (?:world|planet|terrain|continents?)|no relief|without (?:any )?relief|"
+     r"blank terrain)\b",
+     "geology.mountains", "flat", "flat land to sculpt yourself"),
     (r"\b(fjords?|fjorded|sea ?lochs?|glacial inlets?)\b",
      "geology.coasts", "fjorded", "fjorded coasts"),
     (r"\b(drowned coasts?|sunken coasts?|flooded coasts?|drowned valleys?|"
@@ -1421,7 +1425,11 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
         overrides.update(relief_scale=0.74, erosion_strength=1.35, erosion_passes=3,
                          volcanism=0.65)
     mountains = geology.get("mountains")
-    if mountains == "subtle":
+    if mountains == "flat":
+        # No mountains at all: the land is levelled to a low plain once it
+        # is built, for an author who sculpts every range themselves.
+        overrides["land_relief"] = "flat"
+    elif mountains == "subtle":
         overrides["relief_scale"] = min(overrides.get("relief_scale", 1.0), 0.78)
     elif mountains == "towering":
         overrides["relief_scale"] = max(overrides.get("relief_scale", 1.0), 1.45)

@@ -239,6 +239,8 @@ class MapEditor {
       });
     document.getElementById('btn-sculpt-eyedropper')?.addEventListener(
       'click', () => this.setEyedropper(!this.eyedropperArmed));
+    document.getElementById('btn-sculpt-level')?.addEventListener(
+      'click', () => this.levelAllLand());
     document.querySelectorAll('input[name="sculpt-affect"]').forEach(input => {
       input.addEventListener('change', () => {
         if (input.checked) this.setBrushAffect(input.value);
@@ -549,7 +551,18 @@ class MapEditor {
   isTerrainTool(tool = this.activeTool) {
     const kind = window.AtlasSculptPreview?.toolKind?.(tool);
     return kind === 'paint' || kind === 'shape' || kind === 'path'
-      || kind === 'region';
+      || kind === 'region' || kind === 'world';
+  }
+
+  /** One record that levels every piece of land to a plain
+      (world/flat_land.py); edits after it build on the plain. */
+  levelAllLand() {
+    const height = Math.max(20, Math.min(3000, Math.round(Number(this.brushTargetM) || 200)));
+    if (height !== this.brushTargetM) this.setBrushTargetM(height, { quiet: true });
+    this.ensureLive();
+    this.recordOperation('elevation_nudges', { mode: 'level', target_m: height });
+    this.flashFeedback(`Levelled all land to a plain rising to ${editorDisplayUnit('length-m', height, 0)} inland`
+      + ' — raise your own ranges on it, or Undo');
   }
 
   /** Choose a tool: the one place the toolbar, the keys and guided repairs
@@ -600,7 +613,11 @@ class MapEditor {
     if (intensity !== undefined) this.setBrushIntensityM(intensity, { quiet: true });
     if (strength !== undefined) this.setBrushStrength(strength, { quiet: true });
     if (target !== undefined) this.setBrushTargetM(target, { quiet: true });
-    this.brushTargetAuto = tool === 'flatten' ? (memory.targetAuto ?? true) : false;
+    // Flatten levels to the Target height unless the author asks for the
+    // height where each stroke starts. Defaulting to the start height meant
+    // a stroke begun on a range flattened the range to its own height -- a
+    // tester's "I flatten a raised area and nothing changes".
+    this.brushTargetAuto = tool === 'flatten' ? (memory.targetAuto ?? false) : false;
     const auto = document.getElementById('editor-target-auto');
     if (auto) auto.checked = this.brushTargetAuto;
   }
@@ -3080,7 +3097,8 @@ class MapEditor {
         : (operation.feature_action_label
           || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
             ? 'Preserved terrain' : 'Protected sculpt area')
-            : operation.mode === 'island' ? 'Island' : 'Terrain edit'));
+            : operation.mode === 'island' ? 'Island'
+              : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
       title.type = 'button';
@@ -3359,6 +3377,10 @@ class MapEditor {
       if (operation.source_feature_id) {
         button.textContent = `${index + 1} · ${operation.feature_action_label || 'Reshape feature'} · exact ${operation.feature_type || 'terrain'} footprint`;
         button.title = 'Highlight this feature-shaped terrain edit';
+      } else if (operation.mode === 'level') {
+        button.textContent = `${index + 1} · Level all land · plain rising to `
+          + editorDisplayUnit('length-m', Number(operation.target_m || 200), 0);
+        button.title = 'Every piece of land levelled; the coast and the sea stay';
       } else if (operation.mode === 'stroke') {
         const toolName = this.strokeToolName(operation.tool);
         const length = planet && operation.path?.length > 1
@@ -3580,6 +3602,8 @@ class MapEditor {
       return options.prospective || options.applied ? ''
         : this.strokeMarkup(operation, index, plate);
     }
+    // Levelling has no place on the map: it is all of the land.
+    if (operation.mode === 'level') return '';
     if (preview.isRange(operation)) {
       return this.rangeMarkup(operation, index, plate, options);
     }

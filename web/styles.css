@@ -7246,6 +7246,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .tongue-chip.level-1, .tongue-chip.level-2, .tongue-chip.level-3 { color: var(--ink); border-color: var(--accent); }
 .tongue-chip.level-2 { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .tongue-chip.level-3 { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.tongue-sounds { margin: 0 0 8px; }
+.tongue-sounds summary { cursor: pointer; font-size: 0.78rem; color: var(--ink); }
+.tongue-sounds summary .side-note { margin-left: 4px; }
+.tongue-sounds-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 10px; margin: 6px 0 4px; }
+.tongue-sound-field { display: grid; gap: 2px; font-size: 0.72rem; color: var(--ink-3); }
+.tongue-sound-field input, .tongue-sound-field select { min-width: 0; font-family: var(--mono); }
+.tongue-sounds > .side-note { margin: 2px 0 0; font-size: 0.7rem; }
 .tongue-preview { border-top: 1px dashed var(--line); padding-top: 6px; }
 .tongue-preview-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .tongue-preview em { display: block; font-size: 0.72rem; color: var(--warning, var(--ink-3)); margin: 2px 0; }

@@ -148,9 +148,9 @@
     flatten: {
       name: 'Flatten', kind: 'paint', stroke: 'flatten',
       controls: ['radius', 'strength', 'target', ...PAINT_CONTROLS.slice(1)],
-      description: 'Moves the ground toward one height: the height where the stroke starts, or one you pick.',
-      instruction: 'Drag across the area. Ctrl-click (or Pick) to take a height from the map.',
-      defaults: { strength: 0.8, target: 0 },
+      description: 'Levels the ground under the brush to the Target height: low plains by default, or a height you type, pick from the map, or take from where each stroke starts.',
+      instruction: 'Drag across the area. Ctrl-click (or Pick) to take a height from the map. To clear every range at once, use Level land.',
+      defaults: { strength: 1, target: 200 },
     },
     mountains: {
       name: 'Mountains', kind: 'paint', stroke: 'mountains',
@@ -242,6 +242,12 @@
       instruction: 'Set the coast detail, then click to place — or hold and drag to lay out the island along the direction you drag.',
       intensityLabel: 'Summit',
       defaults: { intensity: 1200 },
+    },
+    level: {
+      name: 'Level all land', kind: 'world', controls: ['target', 'level'],
+      description: 'Levels every piece of land to a low plain that rises from the shore to the Target height inland, so you can raise your own hills and ranges on it. The coastline and the sea stay, and a faint trace of the old relief keeps rivers draining.',
+      instruction: 'Set the plain\'s height (20 to 3,000 m), then press Level all land. It is one edit: Undo, Hide or remove it like any other. Edits after it build on the plain.',
+      defaults: { target: 200 },
     },
     preserve: {
       name: 'Preserve saved terrain', kind: 'shape', controls: ['radius', 'blend'],
@@ -444,6 +450,7 @@
       ? 'raise' : 'lower';
     if (mode === 'footprint_smooth') return 'smooth';
     if (mode === 'protect') return 'protect';
+    if (mode === 'level') return 'level';
     if (mode === 'plateau') return 'raise';
     if (mode === 'basin') return 'lower';
     if (mode === 'delta' || mode === 'range') {
@@ -455,7 +462,7 @@
 
   function operationGlyph(operation) {
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
-      smooth: 'S', roughen: 'R', protect: 'P' })[operationKind(operation)];
+      smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
   }
 
   function derivedDetailSeed(operation) {

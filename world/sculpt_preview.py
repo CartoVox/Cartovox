@@ -89,6 +89,12 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
                 validate_stroke(operation)
             except ValueError as exc:
                 raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
+        elif operation.get("mode") == "level":
+            from .flat_land import level_height
+            try:
+                level_height(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         operations.append(operation)
     # Prove the response can be keyed deterministically before doing the
     # expensive terrain pass. This also rejects values JSON cannot represent.

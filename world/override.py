@@ -24,6 +24,7 @@ from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
                                  sculpt_protection_mask)
 from .range_brush import range_delta, validate_range_path
 from .sculpt_stroke import PortableNoise, apply_stroke
+from .flat_land import level_height, level_land
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
@@ -274,6 +275,16 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                                   + softened[footprint] * strength)
             else:
                 raise ValueError(f"Unsupported footprint mode: {mode}")
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
+        if mode == "level":
+            # All the land levelled to a low plain (world/flat_land), in its
+            # place in the history: later edits build on the plain.
+            out[...] = level_land(grid, out, level_height(nudge))
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -598,6 +609,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             tec.map_moisture_confidence = terrain_import.intent["moisture_confidence"]
             tec.map_temperature_intent = terrain_import.intent["temperature"]
             tec.map_temperature_confidence = terrain_import.intent["temperature_confidence"]
+
+    # Flat land stands under the author's edits in every rebuild, exactly as
+    # it stood when the world was first built.
+    from .flat_land import apply_land_relief
+    elev, levelled = apply_land_relief(cfg, grid, elev)
+    if levelled:
+        tec.elevation = elev
+        step("  land levelled to a plain to sculpt", phase="tectonics")
 
     # The frame the author drew every edit on must survive the rebuild: an
     # author-pinned intent holds it, and an ordinary world reuses the shift it

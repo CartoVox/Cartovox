@@ -85,6 +85,12 @@ class PlanetConfig:
     terrain_complete_world: bool = False      # generated terrain outside placed import
     terrain_completion_fill: str = "generated"  # generated terrain or ocean around a region
     terrain_relief_placement: str = "tectonic"  # where borrowed relief gathers in a mask
+    # Where a picture's heights come from, side by side of its coastline.
+    # "auto" reads the picture where it has shading and raises (or shapes)
+    # its own relief where one side is a single flat tone; "picture" always
+    # reads it; "generated" keeps only the coastline on that side.
+    terrain_land_heights: str = "auto"
+    terrain_sea_floor: str = "auto"
     terrain_range_height_m: float = 2000.0    # painted or drawn ranges rise this far
     terrain_class_steer: float = 1.0          # how far climate follows painted classes
 
@@ -272,6 +278,10 @@ class PlanetConfig:
     # re-tuning a dozen separate numbers.
     relief_scale: float = 1.0                  # 2.0 = towering, 0.5 = worn down
     volcanism: float = 1.0                     # scales hotspots and arc volcanoes
+    # "flat" levels all land to a low plain once the ground is built -- the
+    # coastline and the sea stay -- for an author who sculpts every range
+    # themselves (world/flat_land.py).
+    land_relief: str = "generated"
 
     # Fractal detail
     noise_octaves: int = 8
@@ -666,6 +676,20 @@ CONFIG = PlanetConfig()
 # the same control and prevents a spelling mistake from silently becoming a
 # different simulation mode.
 SETTING_CHOICES = {
+    "land_relief": (
+        ("generated", "Raised by the simulation"),
+        ("flat", "Flat: a low plain to sculpt"),
+    ),
+    "terrain_land_heights": (
+        ("auto", "From the picture where it has shading"),
+        ("picture", "Always from the picture"),
+        ("generated", "Raised by CartoVox inside the coastline"),
+    ),
+    "terrain_sea_floor": (
+        ("auto", "From the picture where it has shading"),
+        ("picture", "Always from the picture"),
+        ("generated", "Shaped by CartoVox"),
+    ),
     "terrain_relief_placement": (
         ("tectonic", "Wherever the seed puts it"),
         ("coastal", "Along the coasts"),
@@ -1135,7 +1159,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    coasts every world was already built with.
 #: 18 adds civilisation ("full" places hearths exactly as before; "authored"
 #:    keeps only the author's places; "none" places nobody).
-CONFIG_SCHEMA_VERSION = 18
+#: 19 adds land_relief ("flat" levels the land to a plain to sculpt) and
+#:    terrain_land_heights / terrain_sea_floor (a picture side that is one
+#:    flat tone gets relief CartoVox raises instead of one flat height).
+CONFIG_SCHEMA_VERSION = 19
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

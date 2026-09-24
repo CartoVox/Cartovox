@@ -24,6 +24,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 import numpy as np
 
 from .names import _parse_lex
+from .tongue_sounds import (describe as describe_sounds, normalise_sounds,
+                            readiness_notes, ready as sounds_ready, respell)
 
 #: A tongue's key in the family tables. Keys are ``tongue:<slug>`` so they
 #: can never collide with an installed family.
@@ -756,13 +758,19 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
             samples.append(word)
         if len(samples) >= MAX_SAMPLES:
             break
-    return {
+    out = {
         "id": tongue_id,
         "name": name or tongue_id.replace("-", " ").title(),
         "flavours": flavours,
         "samples": samples,
         "notes": str(raw.get("notes") or "").strip()[:200],
     }
+    # The author's own letters and syllable shapes (world/tongue_sounds.py),
+    # kept even half-finished so typing them is never lost on save.
+    sounds, _notes = normalise_sounds(raw.get("sounds"))
+    if sounds:
+        out["sounds"] = sounds
+    return out
 
 
 def normalise_tongues(raw: Any) -> List[Dict[str, Any]]:
@@ -893,7 +901,44 @@ def build_family(tongue: Mapping[str, Any]) -> Dict[str, Any]:
     if "article" in FLAVOURS[dominant]:
         spec["article"] = FLAVOURS[dominant]["article"]
         spec["article_chance"] = FLAVOURS[dominant]["article_chance"]
+    sounds = tongue.get("sounds")
+    if sounds_ready(sounds):
+        _spell_in_sounds(spec, tongue, sounds)
     return spec
+
+
+def _spell_in_sounds(spec: Dict[str, Any], tongue: Mapping[str, Any],
+                     sounds: Mapping[str, Any]) -> None:
+    """Respell every flavour root in the author's letters and syllables.
+
+    The meanings stay -- they are what makes a river's name about water --
+    but every spelling becomes a string of the tongue's own syllables, and
+    the author's sample words keep exactly the letters they were typed in.
+    Roots join whole: no linking vowel, no elided letter, no apostrophe or
+    article, since none of those is in the author's inventory.
+    """
+    authored = {m["form"] for bank in _sample_morphemes(tongue["samples"]).values()
+                for m in bank}
+    taken: Dict[str, str] = {}
+    for bank in ("prefixes", "stems", "suffixes"):
+        kept = [m for m in spec[bank] if m["form"] in authored]
+        flavoured = [m for m in spec[bank] if m["form"] not in authored]
+        spec[bank] = respell(flavoured, sounds, tongue["id"], bank, taken) + kept
+    spec["sounds"] = dict(sounds)
+    # A flavour's own words for sea and river ("Hav", "Elv") are not in the
+    # author's letters either; the scaffolding stays plain English.
+    spec["generic"] = dict(_GENERIC_DEFAULT)
+    spec["joiners"] = ("",)
+    spec["apostrophe"] = 0.0
+    spec["fill_vowels"] = ()
+    spec.pop("open_syllable", None)
+    spec.pop("article", None)
+    spec.pop("article_chance", None)
+    spec["min_len"] = 3
+    spec["max_len"] = 18
+    if sounds.get("stress"):
+        spec["stress"] = sounds["stress"]
+    spec["blurb"] += " Spelled in its own sounds: " + describe_sounds(sounds) + "."
 
 
 def family_specs_for(tongues: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -934,8 +979,13 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
     key = key_for(normalised["id"])
     spec = build_family(normalised)
     warnings: List[str] = []
+    raw_sounds = tongue.get("sounds") if isinstance(tongue, Mapping) else None
+    warnings.extend(normalise_sounds(raw_sounds)[1])
+    warnings.extend(readiness_notes(normalised.get("sounds")))
     if not normalised["flavours"]:
-        warnings.append("No flavour chosen; Latin stands in until one is.")
+        warnings.append("No flavour chosen; Latin supplies the meanings until one is."
+                        if sounds_ready(normalised.get("sounds"))
+                        else "No flavour chosen; Latin stands in until one is.")
     names: List[Dict[str, Any]] = []
     with installed_tongues({key: spec}):
         language = Language(key, int(seed) * 7919 + 11)
@@ -964,6 +1014,7 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
             "blurb": spec["blurb"],
             "stress": spec["stress"],
             "morphemes": sum(len(spec[b]) for b in ("prefixes", "stems", "suffixes")),
+            "sounds": describe_sounds(spec.get("sounds")),
         },
         "warnings": warnings,
     }

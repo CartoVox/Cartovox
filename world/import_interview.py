@@ -31,6 +31,9 @@ CATEGORICAL_KINDS = ("land-water", "transparent-mask", "contour-map",
                      "colour-map")
 #: Kinds already carrying heights in metres; peak height is not a question.
 METRIC_KINDS = ("elevation-metres",)
+#: Kinds whose heights are read from the picture's own shading, side by side
+#: of the coastline (world/terrain_import.side_sources).
+SHADED_KINDS = ("heightfield", "hypsometric-map")
 #: Classes whose reading leans the climate one way or another.
 CLIMATE_CLASSES = ("forest", "desert", "wetland", "tundra", "ice",
                    "grassland")
@@ -58,8 +61,16 @@ def _question(question_id: str, title: str, why: str,
             "default": "keep", "options": options}
 
 
+def _flat(evidence: Optional[Mapping[str, Any]], side: str) -> Optional[bool]:
+    row = (evidence or {}).get(side) if isinstance(evidence, Mapping) else None
+    if not isinstance(row, Mapping) or "one_flat_tone" not in row:
+        return None
+    return bool(row["one_flat_tone"])
+
+
 def _context(kind: str, reading: Optional[Mapping[str, Any]], *,
-             drawn: bool, painted_classes: Iterable[str]) -> Dict[str, Any]:
+             drawn: bool, painted_classes: Iterable[str],
+             evidence: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     kind = str(kind or "")
     classes: List[str] = []
     if isinstance(reading, Mapping) and reading.get("readable"):
@@ -81,18 +92,26 @@ def _context(kind: str, reading: Optional[Mapping[str, Any]], *,
         "painted_classes": sorted(set(painted)),
         "painted_mountains": "mountains" in everything,
         "climate_classes": sorted(everything & set(CLIMATE_CLASSES)),
+        # Whether each side of a shaded picture is one flat tone: no heights
+        # to read there. None when the map was not read that way.
+        "land_flat": _flat(evidence, "land") if kind in SHADED_KINDS else None,
+        "sea_flat": _flat(evidence, "sea") if kind in SHADED_KINDS else None,
     }
 
 
 def _relief_placement(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
-    if ctx["kind"] not in CATEGORICAL_KINDS or ctx["painted_mountains"]:
+    silhouette = ctx["kind"] in CATEGORICAL_KINDS
+    coloured_in = ctx["kind"] in SHADED_KINDS and ctx.get("land_flat")
+    if not (silhouette or coloured_in) or ctx["painted_mountains"]:
         return None
     return _question(
         "relief_placement",
         "Where should the mountains rise?",
-        "Your map draws a coastline but no heights. CartoVox borrows the relief "
-        "a tectonic seed would have raised inside that coastline; this "
-        "decides where that relief gathers.",
+        ("Your map draws a coastline but no heights. " if silhouette else
+         "The land on your map is one flat colour, so it has no heights to read. ")
+        + "CartoVox borrows the relief a tectonic seed would have raised inside "
+        "that coastline; this decides where that relief gathers -- or leaves "
+        "the land flat for you to sculpt.",
         [
             _keep("The borrowed relief stays wherever the seed put it."),
             _option("coastal", "Along the coasts",
@@ -107,6 +126,62 @@ def _relief_placement(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                     "No great ranges: hills at most, wide plains, and "
                     "rivers that wander.",
                     terrain_relief_placement="lowland"),
+            _option("flat", "Nowhere: flat land I will sculpt",
+                    "The land is levelled to a low plain once it is built. "
+                    "Raise every hill and range yourself in the Sculptor.",
+                    land_relief="flat"),
+        ])
+
+
+def _land_heights(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    if ctx["kind"] not in SHADED_KINDS or ctx.get("land_flat") is None:
+        return None
+    flat = ctx["land_flat"]
+    return _question(
+        "land_heights",
+        "Where do the land's heights come from?",
+        ("Your land is one flat colour: read as it stands it would be one flat "
+         "height, with no hills or ranges anywhere." if flat else
+         "Your land is shaded, and CartoVox reads lighter as higher.")
+        + " This decides whether the picture or the simulation shapes it.",
+        [
+            _keep("CartoVox raises its own relief inside your coastline, since "
+                  "the land has no shading to read." if flat else
+                  "Your shading becomes the land's heights."),
+            _option("picture", "From my picture",
+                    "Read the land's tones as heights"
+                    + (", even though that leaves it flat." if flat else "."),
+                    terrain_land_heights="picture"),
+            _option("generated", "Raised by CartoVox",
+                    "Keep only your coastline; hills and ranges come from a "
+                    "tectonic seed.",
+                    terrain_land_heights="generated"),
+        ])
+
+
+def _sea_floor(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    if ctx["kind"] not in SHADED_KINDS or ctx.get("sea_flat") is None:
+        return None
+    flat = ctx["sea_flat"]
+    return _question(
+        "sea_floor",
+        "Where do the sea's depths come from?",
+        ("Your sea is one flat colour, so the picture says nothing about how "
+         "deep it is." if flat else
+         "Your sea is shaded, and CartoVox reads darker as deeper.")
+        + " This decides whether the picture or the simulation shapes the sea floor.",
+        [
+            _keep("CartoVox shapes shelves, basins and trenches under your sea, "
+                  "since it has no shading to read." if flat else
+                  "Your shading becomes the sea's depths."),
+            _option("picture", "From my picture",
+                    "Read the sea's tones as depths"
+                    + (", even though that leaves one flat sea floor." if flat else "."),
+                    terrain_sea_floor="picture"),
+            _option("generated", "Shaped by CartoVox",
+                    "Keep your coastline and let a tectonic seed shape the "
+                    "shelves, ridges and trenches.",
+                    terrain_sea_floor="generated"),
         ])
 
 
@@ -288,8 +363,8 @@ def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         ])
 
 
-BUILDERS = (_relief_placement, _peak_height, _relief_character, _sea_depth,
-            _wetness, _warmth, _class_steer, _settlement_fill)
+BUILDERS = (_land_heights, _relief_placement, _peak_height, _relief_character,
+            _sea_floor, _sea_depth, _wetness, _warmth, _class_steer, _settlement_fill)
 
 
 # ---------------------------------------------------------------------------
@@ -423,10 +498,15 @@ def _measurements(ctx: Mapping[str, Any]) -> List[Dict[str, Any]]:
 
 def build_interview(kind: str, reading: Optional[Mapping[str, Any]] = None,
                     *, drawn: bool = False,
-                    painted_classes: Iterable[str] = ()) -> Dict[str, Any]:
-    """The questions this map leaves open, in the order to ask them."""
+                    painted_classes: Iterable[str] = (),
+                    evidence: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The questions this map leaves open, in the order to ask them.
+
+    ``evidence`` is what the picture's shading says on each side of its
+    coastline (world/import_workshop.height_evidence), for shaded kinds.
+    """
     ctx = _context(kind, reading, drawn=drawn,
-                   painted_classes=painted_classes)
+                   painted_classes=painted_classes, evidence=evidence)
     questions = [q for q in (build(ctx) for build in BUILDERS) if q]
     measurements = _measurements(ctx)
     fields = sorted({field for question in questions

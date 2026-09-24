@@ -168,6 +168,42 @@ def test_protection_holds_in_both_engines():
     ])
 
 
+@pytest.mark.parametrize("height", [200.0, 1500.0])
+def test_levelled_land_is_the_same_plain_in_both_engines(height):
+    """"Flatten my generated map so I can add my own elevations": the whole
+    of the land levelled, then edits made on the plain, then a kept area
+    that holds its saved ground through the levelling."""
+    _assert_same([{"mode": "level", "target_m": height}])
+    _assert_same([
+        {"mode": "protect", "protection_scope": "terrain", "lat": -20,
+         "lon": 60, "radius_km": 700},
+        dict(STROKE, tool="raise", delta_m=600),
+        {"mode": "level", "target_m": height},
+        {"mode": "range", "radius_km": 200, "delta_m": 2400,
+         "path": [{"lat": 30, "lon": 20}, {"lat": 40, "lon": 50}]},
+        dict(STROKE, tool="lower", delta_m=300),
+    ], width=360, height=180)
+
+
+def test_levelling_keeps_the_coast_and_the_sea_and_drains():
+    grid, elevation = _world()
+    levelled = _python(grid, elevation, [{"mode": "level", "target_m": 200.0}])
+    land = elevation > 0.0
+    assert np.array_equal(levelled > 0.0, land), "the coastline stays"
+    assert np.array_equal(levelled[~land], elevation[~land]), "the sea stays"
+    assert float(levelled[land].max()) < 200.0 + 0.02 * float(elevation[land].max()) + 1e-6
+    assert float(levelled[land].min()) >= 10.0
+    # The plain rises inland, so it is not one height water cannot leave.
+    assert float(np.ptp(levelled[land])) > 50.0
+
+
+@pytest.mark.parametrize("bad", [5.0, 3500.0, "high", float("nan")])
+def test_a_level_height_out_of_range_is_refused(bad):
+    grid, elevation = _world()
+    with pytest.raises(ValueError):
+        _python(grid, elevation, [{"mode": "level", "target_m": bad}])
+
+
 def test_a_long_mixed_sequence_agrees_on_a_finer_grid():
     _assert_same([
         # A shaped Detail brush first: it once clobbered the whole-grid

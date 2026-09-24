@@ -53,6 +53,36 @@
       .slice(0, 24);
   }
 
+  /* A tongue's own sounds (world/tongue_sounds.py). The server stores
+     letters as lists and extra groups as { N: [...] }; the card edits them
+     as text, which is also what the server accepts. */
+  const ROOT_CHOICES = Object.freeze([['1-1', '1'], ['1-2', '1 or 2'], ['2-2', '2'],
+    ['1-3', '1 to 3'], ['2-3', '2 or 3']]);
+  const STRESS_CHOICES = Object.freeze([['', 'As the flavours have it'],
+    ['initial', 'First syllable'], ['penultimate', 'Second to last'], ['final', 'Last syllable']]);
+
+  function soundText(sounds, field) {
+    const value = (sounds || {})[field];
+    if (value == null) return '';
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) return value.join(' ');
+    if (field === 'groups' && typeof value === 'object') {
+      return Object.entries(value)
+        .map(([name, units]) => `${name} = ${Array.isArray(units) ? units.join(' ') : units}`).join('; ');
+    }
+    return '';
+  }
+
+  function rootsKey(sounds) {
+    const roots = Array.isArray(sounds?.roots) ? sounds.roots : [1, 2];
+    return `${roots[0] ?? 1}-${roots[1] ?? roots[0] ?? 2}`;
+  }
+
+  function hasSounds(tongue) {
+    return ['consonants', 'vowels', 'syllables', 'groups']
+      .some(field => soundText(tongue?.sounds, field).trim());
+  }
+
   function describeWeights(tongue, flavours) {
     const rows = Object.entries(tongue.flavours || {})
       .filter(([, weight]) => Number(weight) > 0)
@@ -146,6 +176,16 @@
         <li title="${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
           <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('');
       const warnings = (preview.warnings || []).map(row => `<em>${escapeHtml(row)}</em>`).join('');
+      const sounds = tongue.sounds || {};
+      const soundField = (field, label, placeholder, hint) => `
+            <label class="tongue-sound-field"><span title="${escapeHtml(hint)}">${label}</span>
+              <input data-tongue-sound="${field}" value="${escapeHtml(soundText(sounds, field))}"
+                     placeholder="${escapeHtml(placeholder)}" maxlength="400" autocomplete="off" spellcheck="false"
+                     aria-label="${label} of this tongue"></label>`;
+      const choice = (field, label, options, current) => `
+            <label class="tongue-sound-field"><span>${label}</span>
+              <select data-tongue-sound="${field}" aria-label="${label} of this tongue">${options.map(([value, text]) =>
+                `<option value="${value}"${value === current ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
       return `
         <div class="tongue-card" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
           <div class="tongue-row">
@@ -162,12 +202,24 @@
             <input data-tongue-field="samples" placeholder="Words or names you like, comma-separated (optional)"
                    value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words">
           </div>
+          <details class="tongue-sounds"${hasSounds(tongue) ? ' open' : ''}>
+            <summary>Sounds <span class="side-note">your own letters and syllables (optional)</span></summary>
+            <div class="tongue-sounds-grid">
+              ${soundField('consonants', 'Consonants', 'k t str sh r l n m', 'Separate letters with spaces; a letter may be several characters, like str')}
+              ${soundField('vowels', 'Vowels', 'a e i o ei', 'Separate letters with spaces; ei can be one vowel')}
+              ${soundField('syllables', 'Syllable shapes', 'CV CVC (C)V(N)', 'C is a consonant, V a vowel, any other capital a group below; brackets make a part optional')}
+              ${soundField('groups', 'More groups', 'N = m n; L = l r', 'Name a group with one capital letter, then its letters; separate groups with ;')}
+              ${choice('roots', 'Syllables per root', ROOT_CHOICES, rootsKey(sounds))}
+              ${choice('stress', 'Stress', STRESS_CHOICES, sounds.stress || '')}
+            </div>
+            <p class="side-note">Every name is spelled from these letters in these shapes; letters listed first are used most. The flavours above still decide what names mean.</p>
+          </details>
           <div class="tongue-preview">
             <div class="tongue-preview-head">
               <span class="side-note">${escapeHtml(describeWeights(tongue, flavours))}</span>
               <button type="button" class="text-btn" data-tongue-reroll>More names</button>
             </div>
-            ${warnings}
+            <div class="tongue-warnings">${warnings}</div>
             <ul class="tongue-names">${names || '<li class="side-note">Names appear here as you choose flavours.</li>'}</ul>
           </div>
         </div>`;
@@ -220,7 +272,7 @@
     async function fetchPreview(tongue, entry) {
       const version = ++entry.version;
       const hasFlavour = Object.values(tongue.flavours || {}).some(weight => Number(weight) > 0);
-      if (!hasFlavour && !(tongue.notes || '').trim()) {
+      if (!hasFlavour && !(tongue.notes || '').trim() && !hasSounds(tongue)) {
         entry.names = [];
         entry.warnings = [];
         paintPreview(tongue.id);
@@ -254,6 +306,10 @@
           <li title="${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
             <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('')
           || '<li class="side-note">Names appear here as you choose flavours.</li>';
+      }
+      const warnings = host.querySelector('.tongue-warnings');
+      if (warnings) {
+        warnings.innerHTML = (entry.warnings || []).map(row => `<em>${escapeHtml(row)}</em>`).join('');
       }
       const head = host.querySelector('.tongue-preview-head .side-note');
       const tongue = tongueById(id);
@@ -317,8 +373,23 @@
       Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
     }
 
+    function onSoundInput(target) {
+      const tongue = tongueById(target.closest('.tongue-card')?.dataset.tongueId);
+      if (!tongue) return;
+      const field = target.dataset.tongueSound;
+      const sounds = { ...(tongue.sounds || {}) };
+      if (field === 'roots') {
+        sounds.roots = String(target.value).split('-').map(Number);
+      } else {
+        sounds[field] = target.value;
+      }
+      tongue.sounds = sounds;
+      commit(tongue);
+    }
+
     function onInput(event) {
       const target = event.target;
+      if (target?.dataset?.tongueSound) { onSoundInput(target); return; }
       const field = target?.dataset?.tongueField;
       if (!field) return;
       const tongue = tongueById(target.closest('.tongue-card')?.dataset.tongueId);
@@ -389,6 +460,9 @@
       listen(host, 'click', onClick);
       listen(host, 'mousedown', onChipTouch);
       listen(host, 'input', onInput);
+      listen(host, 'change', (event) => {
+        if (event.target?.tagName === 'SELECT' && event.target.dataset.tongueSound) onSoundInput(event.target);
+      });
       listen(doc.getElementById?.('btn-add-tongue'), 'click', () => add());
       listen(doc.getElementById?.('btn-define-tongue'), 'click', () => add());
       load();
@@ -408,5 +482,6 @@
     return controller;
   }
 
-  return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, MAX_TONGUES, MAX_WEIGHT, LEVELS };
+  return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, soundText,
+    hasSounds, MAX_TONGUES, MAX_WEIGHT, LEVELS };
 }));
