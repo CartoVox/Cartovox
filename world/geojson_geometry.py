@@ -1,0 +1,196 @@
+"""Rivers, roads, places and realm borders from an imported GeoJSON file.
+
+A GeoJSON coastline import has always read only its polygons, as land; every
+line and point in the file was ignored. A GIS author's file usually holds far
+more than a coastline: named rivers, roads, towns and the borders of realms.
+This reads them into exactly the records a blank-canvas drawing produces
+(``world.drawn_rivers``), so generation carves the rivers, pins the towns,
+seeds realms inside their borders and letters the labels without knowing the
+geometry came from a file rather than a pen.
+
+What a feature is comes from its properties, the way GIS files and
+OpenStreetMap exports say it: ``kind``, ``type``, ``category``, ``class``,
+``waterway``, ``highway``, ``place`` or ``natural``, and its name from
+``name``, ``title`` or ``label``. A line that says neither river nor road, or
+a point with no name, is counted and left out rather than guessed at.
+Coordinates are GeoJSON's own ``[longitude, latitude]``, which is what the
+drawn records hold.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+
+from .drawn_rivers import (normalise_cities, normalise_labels, normalise_realms,
+                           normalise_rivers, normalise_roads)
+
+KIND_KEYS = ("kind", "type", "category", "class", "feature", "waterway", "highway",
+             "place", "natural", "boundary")
+NAME_KEYS = ("name", "title", "label", "Name", "NAME", "Title")
+COLOUR_KEYS = ("colour", "color", "fill", "stroke")
+
+RIVER_WORDS = ("river", "stream", "creek", "brook", "waterway", "canal", "tributary", "rill", "burn")
+ROAD_WORDS = ("road", "route", "highway", "path", "track", "trail", "street", "causeway",
+              "motorway", "trunk", "primary", "secondary", "tertiary")
+CAPITAL_WORDS = ("capital",)
+TOWN_WORDS = ("city", "town", "village", "hamlet", "settlement", "port", "harbour", "harbor",
+              "fort", "fortress", "castle", "keep", "citadel", "outpost")
+REALM_WORDS = ("realm", "kingdom", "empire", "state", "nation", "country", "province", "duchy",
+               "county", "territory", "principality", "dominion", "republic", "administrative")
+LABEL_WORDS = {
+    "range": ("mountain", "mountains", "range", "peak", "summit", "volcano", "hill", "hills"),
+    "water": ("sea", "lake", "ocean", "bay", "gulf", "strait", "lagoon", "sound"),
+    "river": RIVER_WORDS,
+    "region": ("region", "area", "forest", "desert", "plain", "plains", "valley", "island",
+               "peninsula", "wood", "marsh", "swamp"),
+    "landmark": ("landmark", "ruin", "ruins", "temple", "tower", "monument", "shrine",
+                 "tomb", "cave", "mine", "bridge"),
+}
+MAX_FEATURES = 20_000
+
+
+def _words(value: Any) -> str:
+    return re.sub(r"[_\-]+", " ", str(value or "")).strip().lower()
+
+
+def _kind(properties: Mapping[str, Any]) -> str:
+    """Every kind-like property, lowercased, as one string to search."""
+    parts = [_words(properties.get(key)) for key in KIND_KEYS if properties.get(key)]
+    if properties.get("capital") in (True, "yes", "true", 1, "1"):
+        parts.append("capital")
+    return " ".join(parts)
+
+
+def _has(text: str, words: Iterable[str]) -> bool:
+    return any(re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", text) for word in words)
+
+
+def _name(properties: Mapping[str, Any]) -> str:
+    for key in NAME_KEYS:
+        value = properties.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _colour(properties: Mapping[str, Any]) -> Optional[str]:
+    for key in COLOUR_KEYS:
+        value = properties.get(key)
+        if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value.strip()):
+            return value.strip().lower()
+    return None
+
+
+def _features(document: Any) -> Iterable[Tuple[Mapping[str, Any], Mapping[str, Any]]]:
+    """(properties, geometry) for every feature, however the file nests them."""
+    stack = [(document, {})]
+    seen = 0
+    while stack:
+        item, inherited = stack.pop()
+        if not isinstance(item, Mapping):
+            continue
+        kind = item.get("type")
+        if kind == "FeatureCollection":
+            stack.extend((child, {}) for child in reversed(item.get("features") or []))
+        elif kind == "Feature":
+            properties = item.get("properties") if isinstance(item.get("properties"), Mapping) else {}
+            if isinstance(item.get("geometry"), Mapping):
+                stack.append((item["geometry"], properties))
+        elif kind == "GeometryCollection":
+            stack.extend((child, inherited) for child in reversed(item.get("geometries") or []))
+        else:
+            seen += 1
+            if seen > MAX_FEATURES:
+                raise ValueError("The GeoJSON holds too many features to read")
+            yield inherited, item
+
+
+def _lines(geometry: Mapping[str, Any]) -> List[List[Any]]:
+    if geometry.get("type") == "LineString":
+        return [geometry.get("coordinates") or []]
+    if geometry.get("type") == "MultiLineString":
+        return list(geometry.get("coordinates") or [])
+    return []
+
+
+def _points(geometry: Mapping[str, Any]) -> List[Any]:
+    if geometry.get("type") == "Point":
+        return [geometry.get("coordinates")]
+    if geometry.get("type") == "MultiPoint":
+        return list(geometry.get("coordinates") or [])
+    return []
+
+
+def _outer_ring(geometry: Mapping[str, Any]) -> List[Any]:
+    """The largest exterior ring of a polygon or multipolygon."""
+    polygons = ([geometry.get("coordinates") or []] if geometry.get("type") == "Polygon"
+                else list(geometry.get("coordinates") or []) if geometry.get("type") == "MultiPolygon"
+                else [])
+    rings = [polygon[0] for polygon in polygons if polygon]
+    return max(rings, key=len) if rings else []
+
+
+def read(document: Any) -> Dict[str, Any]:
+    """Drawn-canvas geometry from a parsed GeoJSON document, with counts."""
+    rivers, roads, cities, labels, realms = [], [], [], [], []
+    skipped = {"lines": 0, "points": 0}
+    for properties, geometry in _features(document):
+        kind, name = _kind(properties), _name(properties)
+        lines = _lines(geometry)
+        if lines:
+            target = (rivers if _has(kind, RIVER_WORDS) else roads if _has(kind, ROAD_WORDS) else None)
+            if target is None:
+                skipped["lines"] += 1
+                continue
+            target.extend({"points": line} for line in lines)
+            if target is rivers and name:
+                # A named river keeps its name on the map, at its middle.
+                middle = lines[0][len(lines[0]) // 2] if lines[0] else None
+                if isinstance(middle, (list, tuple)) and len(middle) >= 2:
+                    labels.append({"text": name, "kind": "river", "lon": middle[0], "lat": middle[1]})
+            continue
+        points = _points(geometry)
+        if points:
+            if not name:
+                skipped["points"] += 1
+                continue
+            for point in points:
+                if not isinstance(point, (list, tuple)) or len(point) < 2:
+                    continue
+                if _has(kind, CAPITAL_WORDS) or _has(kind, TOWN_WORDS):
+                    cities.append({"name": name, "kind": "capital" if _has(kind, CAPITAL_WORDS) else "town",
+                                   "realm": str(properties.get("realm") or ""),
+                                   "lon": point[0], "lat": point[1]})
+                else:
+                    label_kind = next((label for label, words in LABEL_WORDS.items()
+                                       if _has(kind, words)), "place")
+                    labels.append({"text": name, "kind": label_kind, "lon": point[0], "lat": point[1]})
+            continue
+        if geometry.get("type") in ("Polygon", "MultiPolygon") and name and _has(kind, REALM_WORDS):
+            ring = _outer_ring(geometry)
+            if ring:
+                realms.append({"name": name, "colour": _colour(properties), "points": ring})
+    geometry = {"rivers": normalise_rivers(rivers), "roads": normalise_roads(roads),
+                "cities": normalise_cities(cities), "labels": normalise_labels(labels),
+                "realms": normalise_realms(realms)}
+    geometry["skipped"] = skipped
+    return geometry
+
+
+def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
+    """The geometry of a GeoJSON upload, or None when it is not GeoJSON."""
+    try:
+        document = json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(document, Mapping) or document.get("type") not in (
+            "FeatureCollection", "Feature", "GeometryCollection"):
+        return None
+    return read(document)
+
+
+def carried(geometry: Mapping[str, Any]) -> Dict[str, int]:
+    """How many of each record the file gives the world."""
+    return {key: len(geometry.get(key) or []) for key in ("rivers", "roads", "cities", "labels", "realms")}

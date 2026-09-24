@@ -1508,8 +1508,23 @@ def inspect(data: bytes, filename: str = "",
         resolved, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
                          if isinstance(c, str)])
+    result["geojson_geometry"] = _geojson_summary(data, filename)
     result["report"] = import_report(result)
     return result
+
+
+def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
+    """What a GeoJSON upload carries beyond its coastline, or None."""
+    if not str(filename or "").lower().endswith((".geojson", ".json")):
+        return None
+    from .geojson_geometry import carried, read_bytes
+    try:
+        geometry = read_bytes(data)
+    except ValueError:
+        return None
+    if geometry is None:
+        return None
+    return {"carried": carried(geometry), "skipped": geometry["skipped"]}
 
 
 #: What an import reading is called in its report.
@@ -1569,6 +1584,26 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                if rivers.get("mode") != "generated" else
                ("is" if count == 1 else "are")
                + " kept as a record; the simulation decides where water runs."))))
+    geo = result.get("geojson_geometry") or {}
+    def counted(count, one, many):
+        return f"{count} {one if count == 1 else many}"
+    carried_rows = [(key, one, many) for key, one, many in (
+        ("rivers", "river", "rivers"), ("roads", "road", "roads"),
+        ("cities", "settlement", "settlements"), ("labels", "named place", "named places"),
+        ("realms", "realm border", "realm borders")) if (geo.get("carried") or {}).get(key)]
+    if carried_rows:
+        preserved.append(row("Features in the file", "; ".join(
+            counted(geo["carried"][key], one, many) for key, one, many in carried_rows)
+            + ". Rivers are cut into the ground, settlements are seated where they "
+              "stand, realms are seeded inside their borders, and names are lettered."))
+    skipped = geo.get("skipped") or {}
+    if skipped.get("lines") or skipped.get("points"):
+        lines, points = int(skipped.get("lines") or 0), int(skipped.get("points") or 0)
+        parts = ([counted(lines, "line that says", "lines that say") + " neither river nor road"]
+                 if lines else []) + ([counted(points, "point", "points") + " without a name"]
+                                      if points else [])
+        dropped.append(row("Unlabelled features", " and ".join(parts)
+                           + "; give them a kind or a name property to bring them in."))
     # The coastline and the heights have their own rows above, measured.
     for intent in (result.get("intents") or {}).get("honoured") or []:
         if intent.get("intent") not in ("coastline", "elevation"):
@@ -2243,6 +2278,7 @@ def prepare_generation(data: bytes, filename: str = "",
                 "plan": rebuild_plan(resolved),
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame")},
+                "geojson_geometry": _geojson_summary(data, filename),
             }),
         },
     }

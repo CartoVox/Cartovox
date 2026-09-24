@@ -1132,6 +1132,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     os.makedirs(projection_sources, exist_ok=True)
     relief.save(os.path.join(projection_sources, "01_relief.png"))
     biome_img.save(os.path.join(projection_sources, "02_biomes.png"))
+    # The author's imported picture over the re-simulated surroundings.
+    try:
+        from .imported_map import write as write_imported_map
+        write_imported_map(o)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        step(f"  the imported map was not kept as a sheet: {exc}")
     render.render_globes(grid, relief, f"{o}/03_globes.png")
     render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
     render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")

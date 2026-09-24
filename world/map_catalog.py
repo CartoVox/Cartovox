@@ -1607,6 +1607,9 @@ def _evidence_classes_for_view(view: dict) -> tuple[str, ...]:
                             or view_id.startswith("projection_")
                             or view_id == "vector_sheet"):
         primary = "render_only_detail"
+    if primary is None and view_id == "imported_map":
+        # The author's own picture, placed over the simulated surroundings.
+        primary = "authored_override"
     if primary is None:
         raise KeyError(f"map has no evidence classification: {view_id}")
     classes = [primary]
@@ -1835,6 +1838,22 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "download_name": f"style_{key}.png",
             "_source_file": filename if os.path.isfile(
                 os.path.join(world_dir, filename)) else None,
+        })
+
+    # The picture an author imported, placed where the import put it, so the
+    # map they brought stays a map of this world (world.imported_map).
+    if os.path.isfile(os.path.join(world_dir, "imported_map.png")):
+        views.append({
+            "id": "imported_map",
+            "group": "cartography",
+            "title": "Your map, as imported",
+            "description": "The picture you imported, placed where its coastline was read. Around a regional map the simulated world is shown lightly washed. Pins, journeys and places line up over it.",
+            "available": True,
+            "inspectable": True,
+            "layout": "world-map",
+            "url": _file_url(world_id, "imported_map.png"),
+            "download_name": "imported_map.png",
+            "_source_file": "imported_map.png",
         })
 
     # The vector sheet is the one view that never blurs at any zoom, because

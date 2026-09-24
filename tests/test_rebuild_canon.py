@@ -11,8 +11,8 @@ from world.lore_override import save_generated_names,save_generated_lore,reapply
 LOCATION='lore_overrides.json#/realms/realm_1'
 
 
-def fixture(source,monkeypatch,occupied=False):
-    overrides={'realms':{'realm_1':{'motto':'We endure','ruler':{'name':'Queen Author'},'custom_lore':'Keep this separate.'}},'notes':{'history':'Keep realm_1 and Alpha as written.'}}
+def fixture(source,monkeypatch,occupied=False,realm_extra=None):
+    overrides={'realms':{'realm_1':{'motto':'We endure','ruler':{'name':'Queen Author'},'custom_lore':'Keep this separate.',**(realm_extra or {})}},'notes':{'history':'Keep realm_1 and Alpha as written.'}}
     if occupied:overrides['realms']['realm_3']={'motto':'Already authored'}
     atomic_write_json(str(source/'lore_overrides.json'),overrides)
     folder,state=prepared(source,monkeypatch);target=folder/'world'
@@ -346,3 +346,19 @@ def test_no_selection_keeps_copied_canon(source,monkeypatch):
     folder,state=fixture(source,monkeypatch);before=(folder/'world'/'lore_overrides.json').read_bytes()
     drafts.act(source,state['id'],'accept');target=source.parent/state['target_id']
     assert (target/'lore_overrides.json').read_bytes()==before and not (target/canon.FILE).exists()
+
+
+def test_a_realms_authored_government_and_strengths_move_with_it(source,monkeypatch):
+    extra={'government_desc':'A council of river wardens rules by the flood calendar.',
+           'strategic_strength':'The only fords for a hundred miles.'}
+    folder,state=fixture(source,monkeypatch,realm_extra=extra)
+    row=next(r for r in impact(source,state)['rows'] if r['location']==LOCATION)
+    assert row['canon_review']['fields']['government_desc']==extra['government_desc']
+    assert row['canon_review']['remaining_fields']==['custom_lore']
+    choose(source,state);drafts.act(source,state['id'],'accept')
+    target=source.parent/state['target_id']
+    moved=read_json(str(target/'lore_overrides.json'))['realms']['realm_3']
+    assert moved=={'motto':'We endure','ruler':{'name':'Queen Author'},**extra}
+    lore=reapply_to_world(str(target),strict=True)
+    assert lore['realms'][2]['government_desc']==extra['government_desc']
+    assert lore['realms'][0].get('government_desc')!=extra['government_desc']

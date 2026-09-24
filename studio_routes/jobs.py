@@ -446,6 +446,30 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 as_geometry(preparation["report"]["map_rivers"]))},
             preparation)["rivers"]
     drawn = terrain_upload.get("drawn")
+    if not isinstance(drawn, dict) and supplied_name.lower().endswith((".geojson", ".json")):
+        # A GeoJSON file's rivers, roads, towns, labels and realm borders take
+        # the path a drawing's do, marked as coming from the file.
+        from world.geojson_geometry import carried, read_bytes
+        geometry = read_bytes(source_bytes)
+        if geometry and any(carried(geometry).values()):
+            source_geometry = {key: geometry[key] for key in
+                               ("rivers", "labels", "realms", "cities", "roads")}
+            placed = _place_drawn_geometry(source_geometry, preparation)
+            counts = carried(placed)
+            preparation["report"]["drawn_canvas"] = {
+                **({"source_geometry": source_geometry}
+                   if preparation["report"]["world_completion"]["enabled"] else {}),
+                "source": "geojson",
+                "rivers": placed["rivers"], "rivers_mode": "author",
+                "labels": placed["labels"], "realms": placed["realms"],
+                "cities": placed["cities"], "roads": placed["roads"], "cover": None,
+                "river_count": counts["rivers"], "label_count": counts["labels"],
+                "realm_count": counts["realms"], "city_count": counts["cities"],
+                "road_count": counts["roads"],
+                "skipped_features": geometry["skipped"],
+                "canvas_width": 0, "canvas_height": 0, "strokes": 0, "tools_used": [],
+                "starter_seed": None, "land_share": 0.0,
+            }
     if isinstance(drawn, dict):
         from world.drawn_rivers import (normalise_cities, normalise_labels,
                                         normalise_realms, normalise_rivers,

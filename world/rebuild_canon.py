@@ -8,7 +8,10 @@ from .manifest import read_json, atomic_write_json
 SCHEMAS = {
     'realms': {
         'label': 'Realm', 'singular': 'realm',
-        'paths': (('motto',), ('ruler',)),
+        # Every realm field an author writes as prose: the JSON editor can set
+        # any of them, and a rebuild used to carry only the motto and ruler.
+        'paths': (('motto',), ('ruler',), ('government_type',), ('government_desc',),
+                  ('strategic_strength',), ('strategic_vulnerability',)),
         'context': (('Capital', 'capital'),),
     },
     'cultures': {

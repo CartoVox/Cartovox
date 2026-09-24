@@ -4,6 +4,27 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Imported-map generation
 
+- **A GeoJSON file brings its rivers, towns and borders.** Importing a GeoJSON
+  coastline used to read only its polygons; every line and point was ignored.
+  Now a line marked as a river (`waterway`, `kind: river`, …) is cut into the
+  world as the author's river, a road is kept as a road, a named point marked
+  as a city, town, village or capital is seated as a settlement (a capital
+  inside a realm's border becomes that realm's capital), other named points
+  are lettered as places, mountains or seas, and a named polygon marked as a
+  kingdom, realm, state or province seeds its realm inside that border. It is
+  the same path a drawing on the blank canvas takes; the world's lore says
+  the geometry came from the file. On a test file a river was cut and 77%
+  followed, the Kingdom of Ash held all of its border, and its capital was
+  seated half a degree from the file's point. The import report lists what
+  the file carried and what it left: lines that say neither river nor road,
+  and points with no name.
+- **Your map stays a map.** A world imported from a picture now keeps that
+  picture as one of its maps, **Your map, as imported**, placed exactly where
+  the import put it (frame cropped, ocean trimmed, sized and centred as you
+  chose) with the simulated world lightly washed around a regional map. Pins,
+  journeys and places line up over it: on a test import the picture's land
+  and the world's land overlap by 98%. It is redrawn when the world is
+  re-simulated.
 - **An import report before you commit.** The import workshop gains an
   **Import report** in four lists. Preserved: the coastline with its landmass
   count and land share, your elevations, rivers traced from the map.
@@ -586,6 +607,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Lore
 
+- **More realm canon survives a rebuild.** When a rebuilt copy is adopted, the
+  canon an author wrote for a realm can be moved to its new match. That was
+  the motto and the ruler; it now includes the government's type and
+  description and the realm's strategic strength and vulnerability, the
+  other prose a realm carries.
 - **Front matter is read.** A Markdown page's front matter now gives its
   title, aliases, kind and coordinates (`location: [lat, lon]` or `latitude`
   and `longitude`), in the forms note apps write. The page is still saved

@@ -334,15 +334,20 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
     if isinstance(drawn, Mapping):
         from .drawn_rivers import LABEL_KINDS, normalise_labels, normalise_rivers
+        # A GeoJSON import's lines and points take the same path a drawing's
+        # do; say which the author used.
+        from_file = drawn.get("source") == "geojson"
+        origin = "geojson" if from_file else "blank_canvas"
+        where = "in the imported GeoJSON" if from_file else "on the blank canvas"
         for index, item in enumerate(normalise_labels(drawn.get("labels")), 1):
             kind_label = LABEL_KINDS.get(item["kind"], "Place")
             add(_feature(
                 f"drawn_label_{index}", item["text"], "author_labels",
-                item["lat"], item["lon"], source="blank_canvas",
+                item["lat"], item["lon"], source=origin,
                 properties={"kind": f"{kind_label} label",
                             "label_kind": item["kind"]},
                 lore={"summary": (
-                    f"Written on the blank canvas as a {kind_label.lower()} "
+                    f"Written {where} as a {kind_label.lower()} "
                     "label. The simulation did not read it; it is the "
                     "author's name for this place."),
                       "codex_view": "overview",
@@ -363,11 +368,11 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
             verdict = verdicts.get(index) or {}
             routes.append({
                 "id": f"drawn_river_{index}",
-                "name": f"Drawn river {index}",
+                "name": f"{'River' if from_file else 'Drawn river'} {index}",
                 "category": "drawn_rivers",
                 "kind": "hand-drawn river",
                 "segments": segments,
-                "source": "blank_canvas",
+                "source": origin,
                 "followed_share": verdict.get("followed_share"),
                 "followed": verdict.get("followed"),
             })
@@ -397,24 +402,24 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "kind": "drawn border",
                 "colour": item.get("colour"),
                 "segments": segments,
-                "source": "blank_canvas",
+                "source": origin,
                 "coverage_share": share,
                 "honoured": verdict.get("honoured"),
                 "dominant": verdict.get("dominant"),
                 "summary": (
                     f"The realm {item['name']} holds {share:.0%} of the ground inside "
                     "this drawn border." if isinstance(share, (int, float))
-                    else "A border drawn on the blank canvas; its realm was seeded inside it."),
+                    else f"A border {where}; its realm was seeded inside it."),
             })
         for index, item in enumerate(normalise_cities(drawn.get("cities")), 1):
             kind_label = CITY_KINDS.get(item["kind"], "Town")
             add(_feature(
                 f"drawn_city_{index}", item["name"], "drawn_cities",
-                item["lat"], item["lon"], source="blank_canvas",
+                item["lat"], item["lon"], source=origin,
                 properties={"kind": f"Placed {kind_label.lower()}",
                             "city_kind": item["kind"], "realm": item.get("realm")},
                 lore={"summary": (
-                    f"Placed on the blank canvas as a {kind_label.lower()}"
+                    f"Placed {where} as a {kind_label.lower()}"
                     + (f" of {item['realm']}" if item.get("realm") else "")
                     + ". Its name went into the nation brief, so the settlement "
                       "model was asked to seat it here."),
@@ -427,11 +432,11 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 continue
             routes.append({
                 "id": f"drawn_road_{index}",
-                "name": f"Drawn road {index}",
+                "name": f"{'Road' if from_file else 'Drawn road'} {index}",
                 "category": "drawn_roads",
                 "kind": "hand-drawn road",
                 "segments": segments,
-                "source": "blank_canvas",
+                "source": origin,
             })
 
     from .lore_import import mapped_pages

@@ -443,6 +443,14 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                        terrain_preparation["report"]
                        if terrain_preparation else None)},
         )
+        # An imported picture stays one of the world's maps, placed where the
+        # import put it. Never a reason to fail a finished world.
+        if terrain_preparation is not None:
+            try:
+                from .imported_map import write as write_imported_map
+                write_imported_map(out_dir)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                handle.log(f"[import] the imported map was not kept as a sheet: {exc}")
         update_manifest(out_dir, {"project_status": "completed"})
         # The world's own recipe: what it was built from, in one readable
         # file, so it can be shared and rebuilt without digging through the
