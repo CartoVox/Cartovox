@@ -692,6 +692,14 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   rest. They are outlined in red, and **Unreachable buildings** in Find any
   feature lists them. Freshly generated towns come out as one network; the
   check takes 22 ms on a town of 60,000 people.
+- **Reconnect cut-off streets.** When the editor finds buildings cut off,
+  **Reconnect cut-off streets** lays the shortest lane from each cut-off
+  street, and from each building with no road beside it, to the town's
+  streets — never through a building, a wall or water — as one step that
+  one Undo takes back. What cannot be joined that way is left for you and
+  said so. In a town of 4,000 where fourteen streets around one house were
+  deleted, cutting off thirteen buildings, ten lanes brought back all but
+  one.
 
 - **Three more ways to travel.** The journey planner adds an ox wagon, a
   relay courier and a marching column beside walkers, riders, caravans and

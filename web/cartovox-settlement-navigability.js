@@ -31,21 +31,11 @@ function binSegments(segments,pad){
 }
 const near=(bins,p)=>bins.get(`${Math.floor(p[0]/CELL)},${Math.floor(p[1]/CELL)}`)||[];
 
-/**
- * The report for a scene: `unreachable` lists `{id, kind, reason}` with
- * reason `'no-street'` (no road within reach) or `'cut-off'` (only roads cut
- * off from the town's streets); `components` and `anchored` count the road
- * network's separate parts and how many of them reach the town.
- *
- * Two roads are joined where they cross or where one ends on the other
- * (within `eps` metres) -- a farm track starts partway along its lane.
- */
-export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
+/** The visible road network: segments binned, road groups joined, the anchored ones marked. */
+function network(scene,eps){
  const features=scene?.features||[];
  const roads=features.filter(f=>f.properties?.kind==='road'&&!f.properties.hidden&&f.geometry?.type==='LineString'&&f.geometry.coordinates.length>=2);
  const gates=features.filter(f=>f.properties?.kind==='gate'&&!f.properties.hidden&&f.geometry?.type==='Polygon');
- const buildings=features.filter(f=>CHECKED_KINDS.has(f.properties?.kind)&&!f.properties.hidden&&f.geometry?.type==='Polygon');
- if(!roads.length)return {unreachable:buildings.map(f=>({id:f.id,kind:f.properties.kind,reason:'no-street'})),components:0,anchored:0,checked:buildings.length};
  const segments=[];
  roads.forEach((road,index)=>{const c=road.geometry.coordinates;for(let i=1;i<c.length;i++)segments.push({a:c[i-1],b:c[i],road:index,half:(Number(road.properties.width)||4)/2});});
  const bins=binSegments(segments,eps);
@@ -63,29 +53,129 @@ export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
    if(find(t.road)!==find(s.road)&&segmentIntersect(s.a,s.b,t.a,t.b).kind!=='none')join(s.road,t.road);
   }
  }
- const anchoredRoot=new Set();
+ const anchored=new Set();
  roads.forEach((road,index)=>{
   const p=road.properties;
   if(ANCHOR_CLASSES.has(p.class)||ANCHOR_ROLES.has(p.role)
-     ||gates.some(gate=>road.geometry.coordinates.some(q=>inside(q,points(gate)))))anchoredRoot.add(find(index));
+     ||gates.some(gate=>road.geometry.coordinates.some(q=>inside(q,points(gate)))))anchored.add(find(index));
  });
- const roots=new Set(roads.map((_,i)=>find(i)));
  // A settlement with no gate, approach or main road -- a hamlet on its own --
  // is anchored by its longest network.
- if(!anchoredRoot.size){const length=new Map();for(const s of segments){const r=find(s.road);length.set(r,(length.get(r)||0)+Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1]));}
-  anchoredRoot.add([...length].sort((x,y)=>y[1]-x[1])[0][0]);}
+ if(!anchored.size&&segments.length){const length=new Map();for(const s of segments){const r=find(s.road);length.set(r,(length.get(r)||0)+Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1]));}
+  anchored.add([...length].sort((x,y)=>y[1]-x[1])[0][0]);}
+ return {features,roads,segments,bins,find,join,anchored};
+}
+
+/**
+ * The report for a scene: `unreachable` lists `{id, kind, reason}` with
+ * reason `'no-street'` (no road within reach) or `'cut-off'` (only roads cut
+ * off from the town's streets); `components` and `anchored` count the road
+ * network's separate parts and how many of them reach the town.
+ *
+ * Two roads are joined where they cross or where one ends on the other
+ * (within `eps` metres) -- a farm track starts partway along its lane.
+ */
+export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
+ const net=network(scene,eps),{roads,bins,find,anchored}=net;
+ const buildings=net.features.filter(f=>CHECKED_KINDS.has(f.properties?.kind)&&!f.properties.hidden&&f.geometry?.type==='Polygon');
+ if(!roads.length)return {unreachable:buildings.map(f=>({id:f.id,kind:f.properties.kind,reason:'no-street'})),components:0,anchored:0,checked:buildings.length};
  const unreachable=[];
  for(const building of buildings){
-  let close=false,linked=false;
+  let close=false,linked=false,group=null;
   for(const p of points(building)){
    for(let dx=-1;dx<=1&&!linked;dx++)for(let dy=-1;dy<=1&&!linked;dy++){
     for(const s of near(bins,[p[0]+dx*CELL,p[1]+dy*CELL])){
-     if(distToSegment(p,s.a,s.b)<=s.half+reach){close=true;if(anchoredRoot.has(find(s.road))){linked=true;break;}}
+     if(distToSegment(p,s.a,s.b)<=s.half+reach){close=true;group=find(s.road);if(anchored.has(group)){linked=true;break;}}
     }
    }
    if(linked)break;
   }
-  if(!linked)unreachable.push({id:building.id,kind:building.properties.kind,reason:close?'cut-off':'no-street'});
+  if(!linked)unreachable.push({id:building.id,kind:building.properties.kind,reason:close?'cut-off':'no-street',...(close?{group:roads[group].id}:{})});
  }
- return {unreachable,components:roots.size,anchored:[...anchoredRoot].length,checked:buildings.length};
+ return {unreachable,components:new Set(roads.map((_,i)=>find(i))).size,anchored:anchored.size,checked:buildings.length};
+}
+
+/** What a new lane may not pass through. */
+const BLOCKING_AREAS=new Set([...CHECKED_KINDS,'windmill','watermill','tower','gatehouse','water','dock']);
+const BLOCKING_LINES=new Set(['wall']);
+export const MAX_LINK_M=400;
+export const MAX_LINKS=200;
+
+function closestOn(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return [a[0]+dx*t,a[1]+dy*t];}
+
+/**
+ * Lanes that would join what an edit cut off back to the town's streets:
+ * one for each road group that cut-off buildings stand beside, and one for
+ * each building with no road beside it. Each is the shortest link, at most
+ * `maxLink` metres, that passes through no building, wall or water; a group
+ * joined early is part of the network for the next. Returns the new road
+ * features, ready to add in one step, and what could not be joined.
+ */
+export function reconnectLanes(scene,{reach=12,eps=1.5,maxLink=MAX_LINK_M,limit=MAX_LINKS,idPrefix='author:reconnect'}={}){
+ const report=navigabilityReport(scene,{reach,eps});
+ if(!report.unreachable.length)return {features:[],unjoined:[]};
+ const net=network(scene,eps),{roads,segments,bins,find,anchored}=net;
+ const byId=new Map(net.features.map(f=>[f.id,f]));
+ // Obstacles, binned by their bounding boxes.
+ const obstacles=[],obstacleBins=new Map();
+ for(const f of net.features){
+  const kind=f.properties?.kind;if(f.properties?.hidden)continue;
+  const area=BLOCKING_AREAS.has(kind)&&f.geometry?.type==='Polygon',line=BLOCKING_LINES.has(kind)&&f.geometry?.type==='LineString';
+  if(!area&&!line)continue;
+  const pts=points(f),o={id:f.id,pts,area};obstacles.push(o);
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+  for(let x=Math.floor(Math.min(...xs)/CELL);x<=Math.floor(Math.max(...xs)/CELL);x++)for(let y=Math.floor(Math.min(...ys)/CELL);y<=Math.floor(Math.max(...ys)/CELL);y++){const k=x+','+y;if(!obstacleBins.has(k))obstacleBins.set(k,[]);obstacleBins.get(k).push(o);}
+ }
+ const clear=(a,b,own)=>{
+  const seen=new Set();
+  const x0=Math.floor(Math.min(a[0],b[0])/CELL),x1=Math.floor(Math.max(a[0],b[0])/CELL),y0=Math.floor(Math.min(a[1],b[1])/CELL),y1=Math.floor(Math.max(a[1],b[1])/CELL);
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(const o of obstacleBins.get(x+','+y)||[]){
+   if(seen.has(o)||o.id===own)continue;seen.add(o);
+   const n=o.pts.length,edges=o.area?n:n-1;
+   for(let i=0;i<edges;i++)if(segmentIntersect(a,b,o.pts[i],o.pts[(i+1)%n]).kind!=='none')return false;
+   if(o.area&&(inside([(a[0]+b[0])/2,(a[1]+b[1])/2],o.pts)))return false;
+  }
+  return true;
+ };
+ // Nearest points on the anchored network, nearest first, out to `maxLink`.
+ const targets=p=>{
+  const out=[],seen=new Set(),rings=Math.ceil(maxLink/CELL)+1,cx=Math.floor(p[0]/CELL),cy=Math.floor(p[1]/CELL);
+  for(let r=0;r<=rings;r++)for(let x=cx-r;x<=cx+r;x++)for(let y=cy-r;y<=cy+r;y++){
+   if(Math.max(Math.abs(x-cx),Math.abs(y-cy))!==r)continue;
+   for(const s of bins.get(x+','+y)||[]){if(seen.has(s)||!anchored.has(find(s.road)))continue;seen.add(s);
+    const q=closestOn(p,s.a,s.b),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<=maxLink)out.push({q,d,s});}
+  }
+  return out.sort((u,v)=>u.d-v.d);
+ };
+ const features=[],unjoined=[];let serial=0;
+ const round=v=>Math.round(v*1000)/1000;
+ const lay=(from,to,s)=>{
+  features.push({type:'Feature',id:`${idPrefix}:${Date.now().toString(36)}:${serial++}`,
+   properties:{kind:'road',class:'local',role:'lane',width:3.5,name:'Reconnecting lane'},
+   geometry:{type:'LineString',coordinates:[from.map(round),to.map(round)]}});
+ };
+ // Cut-off road groups, nearest to the network first.
+ const groups=[...new Set(report.unreachable.filter(row=>row.reason==='cut-off').map(row=>find(roads.findIndex(r=>r.id===row.group))))];
+ const options=groups.map(root=>{
+  const ends=segments.filter(s=>find(s.road)===root).flatMap(s=>[s.a,s.b]);
+  const tries=[];for(const p of ends)for(const t of targets(p).slice(0,6))tries.push({p,...t});
+  tries.sort((u,v)=>u.d-v.d);return {root,tries};
+ }).sort((u,v)=>(u.tries[0]?.d??Infinity)-(v.tries[0]?.d??Infinity));
+ for(const {root,tries} of options){
+  if(features.length>=limit)break;
+  const pick=tries.find(t=>clear(t.p,t.q,null));
+  if(!pick){unjoined.push({group:roads[root].id});continue;}
+  lay(pick.p,pick.q,pick.s);anchored.add(root);
+ }
+ // Buildings with no road beside them: a lane from their nearest corner.
+ for(const row of report.unreachable){
+  if(row.reason!=='no-street')continue;
+  if(features.length>=limit){unjoined.push({building:row.id});continue;}
+  const building=byId.get(row.id),tries=[];
+  for(const p of points(building))for(const t of targets(p).slice(0,4))tries.push({p,...t});
+  tries.sort((u,v)=>u.d-v.d);
+  const pick=tries.find(t=>clear(t.p,t.q,building.id));
+  if(pick)lay(pick.p,pick.q,pick.s);else unjoined.push({building:row.id});
+ }
+ return {features,unjoined};
 }

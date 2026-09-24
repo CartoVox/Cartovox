@@ -59,6 +59,58 @@ const scene={format:'cartovox-settlement-scene',version:1,name:'T',seed:1,popula
 ]};
 console.log(JSON.stringify(navigabilityReport(scene)));
 """)
-    assert result["unreachable"] == [{"id": "h2", "kind": "house", "reason": "cut-off"},
+    assert result["unreachable"] == [{"id": "h2", "kind": "house", "reason": "cut-off", "group": "r2"},
                                      {"id": "h3", "kind": "house", "reason": "no-street"}]
     assert (result["components"], result["anchored"], result["checked"]) == (2, 1, 3)
+
+
+def test_reconnecting_joins_what_was_cut_off_without_crossing_a_building():
+    result = worker("""
+import {navigabilityReport,reconnectLanes} from './web/cartovox-settlement-navigability.js';
+const road=(id,coordinates,extra={})=>({type:'Feature',id,properties:{kind:'road',class:'local',width:4,...extra},geometry:{type:'LineString',coordinates}});
+const box=(id,x,y,s=10,kind='house')=>({type:'Feature',id,properties:{kind},geometry:{type:'Polygon',coordinates:[[[x,y],[x+s,y],[x+s,y+s],[x,y+s],[x,y]]]}});
+const scene={format:'cartovox-settlement-scene',version:1,name:'T',seed:1,population:10,bounds:{x:-500,y:-500,width:1000,height:1000},recipe:{},features:[
+ road('main',[[-400,0],[400,0]],{class:'main',width:8}),
+ road('lane',[[0,100],[120,100]]),box('h1',30,106),
+ // A mill sits squarely between the lane's west end and the main road.
+ box('mill',-8,40,20,'windmill'),
+ box('lonely',300,200),
+]};
+const before=navigabilityReport(scene);
+const repair=reconnectLanes(scene);
+const after=navigabilityReport({...scene,features:[...scene.features,...repair.features]});
+console.log(JSON.stringify({before:before.unreachable.map(r=>r.id),links:repair.features.map(f=>f.geometry.coordinates),
+  unjoined:repair.unjoined,after:after.unreachable.map(r=>r.id),kinds:repair.features.map(f=>f.properties.kind+'/'+f.properties.role)}));
+""")
+    assert result["before"] == ["h1", "lonely"]
+    assert result["after"] == [] and result["unjoined"] == []
+    assert result["kinds"] == ["road/lane", "road/lane"]
+    # The lane's link does not run straight down through the mill.
+    lane_link = result["links"][0]
+    for (x0, y0), (x1, y1) in [lane_link]:
+        for t in [i / 20 for i in range(21)]:
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            assert not (-8 < x < 12 and 40 < y < 60), (x, y)
+
+
+def test_a_deleted_quarter_is_reconnected_in_a_real_town():
+    result = worker("""
+import {navigabilityReport,reconnectLanes} from './web/cartovox-settlement-navigability.js';
+import {SettlementEdits} from './web/cartovox-settlement-edit.js';
+const town=structuredClone(recipe);town.settlement.population=4000;
+const model=new SettlementEdits((await generate(town)).semantic);
+const house=model.scene.features.find(f=>f.properties.kind==='house'&&f.properties.frontage!==false);
+const [hx,hy]=house.geometry.coordinates[0][0];
+const near=model.scene.features.filter(f=>f.properties.kind==='road'&&f.geometry.coordinates.some(([x,y])=>Math.hypot(x-hx,y-hy)<60)).map(f=>f.id);
+model.proposeMany({action:'delete-many',ids:near}).commit();
+const cut=navigabilityReport(model.scene).unreachable.length;
+const repair=reconnectLanes(model.scene);
+model.propose({action:'add-many',features:repair.features}).commit();
+const left=navigabilityReport(model.scene).unreachable.length;
+model.undo().commit();
+console.log(JSON.stringify({cut,links:repair.features.length,left,unjoined:repair.unjoined.length,
+  back:navigabilityReport(model.scene).unreachable.length}));
+""")
+    assert result["cut"] > 0 and result["links"] > 0
+    assert result["left"] < result["cut"]
+    assert result["back"] == result["cut"]
