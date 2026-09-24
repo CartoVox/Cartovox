@@ -1393,11 +1393,15 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
     return image
 
 
+def coast_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
+    """The coastline in (column, row) cell units, traced once per sheet."""
+    if cache.get("coast") is None:
+        cache["coast"] = contour_polylines(source.elevation, 0.0)
+    return cache["coast"]
+
+
 def _layer_coastline(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
-    polylines = cache.get("coast")
-    if polylines is None:
-        polylines = contour_polylines(window.source.elevation, 0.0)
-        cache["coast"] = polylines
+    polylines = coast_polylines(window.source, cache)
     weight = stroke_weight(window.plan["resolution"]["width"])
     colour = INK + (255,) if window.plan["base"] != "mono" else (0, 0, 0, 255)
     image = _draw_polylines(window, polylines, colour, weight * 1.4 * cartography.style(window.plan, "coastline").get("width", 1))
@@ -1423,13 +1427,14 @@ def _split_on_mask(points: np.ndarray, keep: np.ndarray) -> List[np.ndarray]:
     return pieces
 
 
-def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+def border_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
+    """Realm frontiers over land in (column, row) cell units, traced once per sheet."""
     polylines = cache.get("borders")
     if polylines is None:
         from .render import _chaikin
 
-        realm = np.asarray(window.source.realm, dtype=np.int64)
-        land = window.source.elevation > 0.0
+        realm = np.asarray(source.realm, dtype=np.int64)
+        land = source.elevation > 0.0
         # A realm's outline runs partly along its coast, and a coast is not a
         # border — drawing it there claims a frontier between a country and
         # the sea. Only the stretches with land and a different realm on the
@@ -1454,6 +1459,11 @@ def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                     # the boundary itself carries.
                     polylines.append(_chaikin(piece, rounds=2))
         cache["borders"] = polylines
+    return polylines
+
+
+def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    polylines = border_polylines(window.source, cache)
     weight = stroke_weight(window.plan["resolution"]["width"])
     image = _draw_polylines(window, polylines, (168, 74, 62, 220), weight * 1.2 * cartography.style(window.plan, "borders").get("width", 1))
     return np.asarray(image)
@@ -1617,22 +1627,29 @@ def _channel_runs(chain: Dict[str, Any], threshold_km2: float, weight: float
     return runs
 
 
-def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+def river_buckets(source: "Source", plan_data: Dict[str, Any],
+                  cache: Dict[str, Any]) -> Dict[float, List[np.ndarray]]:
+    """River runs in cell units, grouped by their stroke width in sheet pixels."""
     buckets = cache.get("river_buckets")
     if buckets is None:
         # Pixels per source cell, which on a regional sheet is far more than
         # the whole-world figure -- and is why a window used to arrive with
         # every river thinned away as too small to draw.
         chains, _dropped = visible_channels(
-            trace_channels(window.source), sheet_factors(window.plan)[0])
-        weight = stroke_weight(window.plan["resolution"]["width"]) * cartography.style(window.plan, "rivers").get("width", 1)
+            trace_channels(source), sheet_factors(plan_data)[0])
+        weight = stroke_weight(plan_data["resolution"]["width"]) * cartography.style(plan_data, "rivers").get("width", 1)
         threshold = float(getattr(
-            window.source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
+            source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
         buckets = {}
         for chain in chains:
             for width_px, piece in _channel_runs(chain, threshold, weight):
                 buckets.setdefault(width_px, []).append(piece)
         cache["river_buckets"] = buckets
+    return buckets
+
+
+def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    buckets = river_buckets(window.source, window.plan, cache)
     if not buckets:
         return _river_raster(window)
 
@@ -2227,6 +2244,13 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
         manifest["lighting_svg"] = "lighting.svg"
+    if source is not None:
+        from . import render_vectors
+        drawn = render_vectors.geography_svg(source, plan_data, layer_ids, cache)
+        if drawn is not None:
+            with open(os.path.join(out_dir, "geography.svg"), "w", encoding="utf-8") as handle:
+                handle.write(drawn)
+            manifest["geography_svg"] = "geography.svg"
     from .manifest import atomic_write_json
     atomic_write_json(os.path.join(out_dir, "render_manifest.json"), manifest)
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as handle:
@@ -2258,6 +2282,8 @@ def readme(manifest: Dict[str, Any]) -> str:
         "When included, objects.svg is the editable Stamps and shapes layer only.",
         "When included, lighting.svg is the editable lighting overlay only.",
         "When included, labels.svg contains editable geographic place names at their resolved positions.",
+        "When included, geography.svg holds the coastline, lakes, rivers, realm borders, contours and graticule",
+        "the sheet shows as editable vector lines in its pixel space, one group per layer, to lay over the PNGs.",
         "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
         "",
         "How each field was resampled",

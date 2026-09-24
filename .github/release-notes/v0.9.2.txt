@@ -321,6 +321,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Render Studio and scenes
 
+- **The geography comes out as vectors too.** A render bundle carried its
+  stamps, captions, labels and lighting as SVG and its terrain and water
+  only as pictures, so a sheet taken into a vector editor for finishing had
+  a coastline nobody could restyle. Bundles now include `geography.svg`: the
+  coastline, lakes and salt pans, rivers (casing and channel, tapering as
+  they do on the sheet), realm borders, elevation contours and graticule
+  that the sheet shows, one group per layer in the sheet's own order, in its
+  pixel space. They are the lines the pictures draw, traced once and used
+  for both, so each vector sits on its line in the PNG (within a pixel). A
+  regional sheet keeps only what reaches it. A whole Sketch world at 4096 px
+  gives a 2.2 MB file.
 - **A reference image can be calibrated to more than two points.**
   Calibrating a reference to the world took exactly two control points,
   which place the image exactly and say nothing about how well it fits

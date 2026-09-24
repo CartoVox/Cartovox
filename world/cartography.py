@@ -522,16 +522,26 @@ def realm_pixels(window):
     return _rgba(rgb, alpha.astype(float))
 
 
-def contours(window, cache):
-    from .render_studio import contour_polylines, _draw_polylines, stroke_weight
-    interval = window.plan["appearance"]["contour_interval"]
+#: Contour ink, shared by the raster layer and the vector export.
+CONTOUR_INK = (105, 80, 49, 150)
+
+
+def contour_lines(source, interval, cache):
+    """Elevation contours at every ``interval`` metres, in cell units, traced once."""
+    from .render_studio import contour_polylines
     key = ("contours", interval)
     if key not in cache:
-        ceiling = min(float(np.max(window.source.elevation)), 20000)
+        ceiling = min(float(np.max(source.elevation)), 20000)
         cache[key] = [points for level in np.arange(interval, ceiling + 1, interval)
-                      for points in contour_polylines(window.source.elevation, level)]
+                      for points in contour_polylines(source.elevation, level)]
+    return cache[key]
+
+
+def contours(window, cache):
+    from .render_studio import _draw_polylines, stroke_weight
+    lines = contour_lines(window.source, window.plan["appearance"]["contour_interval"], cache)
     weight = stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, "contours").get("width", 1)
-    return np.asarray(_draw_polylines(window, cache[key], (105, 80, 49, 150), weight))
+    return np.asarray(_draw_polylines(window, lines, CONTOUR_INK, weight))
 
 
 def settlement_records(source, width, density=1, size=1):
