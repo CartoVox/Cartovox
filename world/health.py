@@ -1478,6 +1478,21 @@ def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, *,
                                 Sequence[Mapping[str, Any]]] = None,
                             **kwargs: Any) -> Dict[str, Any]:
     report = build_simulation_health(grid, cfg, **kwargs)
+    return finish_simulation_health(out_dir, report, previous_report=previous_report,
+                                    repair_attempts=repair_attempts)
+
+
+def finish_simulation_health(out_dir: str, report: Dict[str, Any], *,
+                             previous_report: Optional[Mapping[str, Any]] = None,
+                             repair_attempts: Optional[
+                                 Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """Compare a built report with the one it replaces, and save it.
+
+    The comparison is the only part that reads the world as it stood before
+    the rebuild, so a rebuild that resumes from a saved simulation reuses the
+    built report and still compares it with the report it replaces.
+    """
+    report = dict(report)
     previous = (normalize_simulation_health(previous_report)
                 if isinstance(previous_report, Mapping) else None)
     if previous is not None:

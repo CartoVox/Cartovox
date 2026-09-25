@@ -77,7 +77,9 @@ REVISION_DIRS = frozenset({"revisions", "snapshots", ".migration-backup"})
 BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # ``.export-cache`` holds bundles packed on request from files the world
 # already keeps (the Obsidian vault is zipped from ``codex/`` when asked for).
-CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache"})
+# ``.stage-cache`` holds the simulated world a story-only rebuild resumes from
+# (world/stage_checkpoint.py); without it the next rebuild simulates in full.
+CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.

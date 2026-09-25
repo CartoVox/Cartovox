@@ -24,7 +24,7 @@
   function localRegenerationReview(card, boundary, draftId) {
     if(!boundary)return;
     const details=document.createElement('details');details.className='local-regeneration-review';
-    const summary=document.createElement('summary');summary.textContent=boundary.execution?.selective_available?'Local rebuild boundary · ready':'Local rebuild boundary · full-world rebuild required';details.append(summary);
+    const summary=document.createElement('summary');summary.textContent=boundary.execution?.selective_available?'Local rebuild boundary · starts at the names':'Local rebuild boundary · full-world rebuild required';details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
     paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}°; longitude ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
     paragraph(details,boundary.dependency_boundary?.statement||'');

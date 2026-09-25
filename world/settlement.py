@@ -149,6 +149,7 @@ class Settlements:
         # realm that is still the same place keeps its number (and with it the
         # name and canon keyed to it). Set by the re-simulation only.
         self.previous_seats = None
+        self.seat_renumbering = None
 
     @staticmethod
     def _place_roles(civilization):
@@ -817,8 +818,13 @@ class Settlements:
     def _keep_seat_numbers(self, realm, seeds, absorbed, cradles):
         """Renumber the minor realms so each still-same seat has its old number."""
         from .name_continuity import seat_order
-        order = seat_order([seat for seat, _ in seeds], cradles,
+        natural = [seat for seat, _ in seeds]
+        order = seat_order(natural, cradles,
                            self.previous_seats, self.g, float(self.g.radius_km))
+        # Kept so a finished rebuild can ask whether the next one, reading the
+        # seats this one saves, would number them the same way
+        # (world.stage_checkpoint).
+        self.seat_renumbering = {"natural": natural, "order": order}
         if order is None:
             return realm, seeds, absorbed
         renumber = np.empty(len(order), dtype=np.int16)

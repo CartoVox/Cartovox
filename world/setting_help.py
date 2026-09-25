@@ -278,9 +278,12 @@ def _source_files() -> List[Tuple[str, str]]:
         # setting_preview only describe them. A read in a describer is not
         # reach — setting_preview calls orbit and sphere, and it is those two
         # modules' own reads that say what the setting touches.
+        # stage_checkpoint reads settings to key a saved simulation, which
+        # shapes nothing either.
         if name.endswith(".py") and name not in ("__init__.py", "config.py",
                                                  "presets.py", "setting_help.py",
-                                                 "setting_preview.py"):
+                                                 "setting_preview.py",
+                                                 "stage_checkpoint.py"):
             out.append((name[:-3], os.path.join(_HERE, name)))
     return out
 

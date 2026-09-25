@@ -1,6 +1,7 @@
-"""Versioned boundaries and provenance for a future selective world rebuild.
+"""Versioned boundaries and provenance for selective world rebuilds.
 
-This module does not run a partial simulation.  It records the geographic
+This module does not run a partial simulation (a rebuild that changes only the
+story starts at the names by itself: :mod:`world.stage_checkpoint`).  It records the geographic
 footprint the author actually changed, the pipeline dependencies which can
 escape that footprint, and the boundary conditions Atlas would have to carry
 before a partial solve could be trusted.  Keeping those three ideas separate
@@ -214,8 +215,8 @@ def _blockers(earliest: str | None, operation_rows: Sequence[Mapping[str, Any]],
     stage = order.get(earliest or "", 10_000)
     blockers: list[dict[str, Any]] = [{
         "code": "partial_pipeline_runner",
-        "title": "Checkpointed partial pipeline is not available",
-        "detail": "Atlas cannot yet restart at the required stage and publish only its verified derived files.",
+        "title": "This rebuild cannot start partway through",
+        "detail": "A rebuild starts at the names only when nothing the simulation reads has changed since the last one. This batch changes what the simulation reads, or the world has no saved simulation to start from yet: its first rebuild, or the one after a change the simulation reads back.",
     }]
     if stage <= order["climate"]:
         blockers.append({
@@ -308,6 +309,7 @@ def review_boundary(world_dir: str, world_id: str, grid,
         request |= exact_delta
 
     needs = dependency_plan.get("needs") or {}
+    resumes = dependency_plan.get("applied_via") == "resume"
     required = [dict(row) for row in (needs.get("rebuilds") or [])]
     earliest = needs.get("stage")
     unresolved = [row["id"] for row in operations if not row["cells"]]
@@ -349,7 +351,7 @@ def review_boundary(world_dir: str, world_id: str, grid,
             "statement": (
                 "The required stages contain connected world systems whose effects can cross the authored footprint."
                 if dependency_scope == "connected_world_systems" else
-                "The edit reaches derived names, maps, atlas plates or lore; those outputs still need a targeted publication path."),
+                "The edit reaches only derived names, maps, atlas plates or lore."),
         },
         "protections": {
             "terrain": _mask_summary(grid, terrain_protection, request),
@@ -358,12 +360,17 @@ def review_boundary(world_dir: str, world_id: str, grid,
             "sculpt_only": _mask_summary(grid, sculpt_protection, request),
             "statement": "Terrain protection preserves saved elevation. It does not freeze downstream rivers, climate, biomes, settlements, routes, names or lore.",
         },
-        "execution": {
+        "execution": ({
+            "selective_available": True,
+            "current_mode": "resume_after_simulation",
+            "blockers": [],
+            "statement": "Apply starts at the names. Terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, which read exactly what this one would; names, lore and maps are drawn again.",
+        } if resumes else {
             "selective_available": False,
             "current_mode": "full_world",
             "blockers": blockers,
-            "statement": "Apply still uses the full-world rebuild. The local boundary is review evidence for a future partial runner, not a speed promise.",
-        },
+            "statement": "Apply uses the full-world rebuild. The local boundary is review evidence, not a speed promise.",
+        }),
         "provenance": {
             "algorithm": ALGORITHM,
             "active_revision": str(active_revision),

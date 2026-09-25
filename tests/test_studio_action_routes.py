@@ -96,7 +96,10 @@ def test_edit_plan_validates_shapes_and_import_inspect_uses_limits(tmp_path):
     with patch("world.edit_plan.plan", return_value={"plan": True}) as plan, \
             patch("world.build_history.load", return_value=[]):
         response = _action("/api/edit-plan", {"tier": "quick", "atlas": True})
-    assert response.body == {"plan": True}
+    # Without a world to price against, nothing can resume.
+    assert response.body == {"plan": True,
+                             "resume": {"available": False, "reason": "no world was named"}}
+    assert plan.call_args.kwargs["resumes"] is False
     assert plan.call_args.kwargs["tier"] == "quick"
     assert plan.call_args.kwargs["width"] == 720
 

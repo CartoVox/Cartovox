@@ -95,6 +95,34 @@ yet.
 
 ## Sculpting and rebuilds
 
+- **A story pin no longer simulates the planet again.** Placing a pin used
+  to run the whole world again, from tectonics through climate, rivers,
+  biomes, towns and roads, before drawing one new place into the names,
+  lore and maps. A rebuild now keeps the simulated world it made, and the
+  next one starts at the names when nothing the simulation reads has
+  changed: the same edits apart from story pins, the same settings, briefs
+  and preserved terrain, and every town still where the last rebuild put it.
+  Renamed places and edited lore ride along. The result matches a full
+  rebuild file for file; that was checked on worlds with atlas plates, with
+  the fantasy layer off, with drawn regions, a nation brief and a locked
+  rename, straight after a sculpt that renumbered towns, and on a freshly
+  generated world. On a Sketch world a pin took 7 seconds instead of 16;
+  with atlas plates, drawing the plates again is still most of the time.
+  The rebuild plan and review say **Starts at the names** when this
+  applies. The first rebuild of a new world, and any rebuild that changes
+  terrain, a setting or a brief, still simulate the whole world. What is
+  kept (about half a megabyte on a Sketch world) is a cache: it never
+  leaves the world folder, is left out of backups and drafts, and is
+  refused unless this installation wrote it.
+- **A city plan drawn in a rebuild is the plan a redraw gives.** A rebuild
+  drew the names, lore and maps from the terrain at full working precision,
+  while anything drawn later from the saved world reads the float32 values
+  the world saves. On a test world 7 of 21 city plans came out differently
+  depending on when they were drawn. The names, lore and maps of a rebuild
+  now read those fields at the precision the world saves, so a redraw
+  agrees with the rebuild. Worlds rebuilt in Delta V2 may see some city
+  plans change once; on the test world no name or lore changed and one
+  summary figure moved in its eighth digit.
 - **Replace a world with its rebuilt draft.** A comparison draft could only
   be saved as a separate world. **Replace this world** now puts the rebuilt
   version in the world's own place: same name, same place in the Library,
@@ -135,6 +163,27 @@ yet.
 
 ## Engineering
 
+- The rebuild is split in two: `_simulate_world` (tectonics through
+  settlements, natural regions, aquifers, and the reports that describe
+  them, health included) and `_publish_world` (story pins onwards). The
+  split alone changed no output: 410 of 410 files identical on a Sketch
+  world. `world/stage_checkpoint.py` keeps what the second half reads: the
+  stage objects cut to the attributes it was measured reading, arrays
+  already in `world_data.npz` read from there, the rest stored compactly,
+  signed with a key kept outside every world folder and loaded by an
+  unpickler that builds only the classes a checkpoint holds. Reading
+  anything it left out raises a `BaseException` that no `except Exception`
+  can swallow, and the rebuild starts again from tectonics. The key covers
+  the code, the resolved settings, every edit but story pins, the preserved
+  terrain, the briefs and import recipe, the files the settings name, and
+  what the simulation reads back from its own last output (where each town
+  and realm seat stood, and the map seam); a checkpoint is only written
+  after checking that reading those back would give the same simulation.
+- A rebuild of a world with realms traced on the canvas now writes the
+  drawn-borders report again. The rebuild named the world's folder by a
+  variable it had not set yet at that point, and the error was swallowed.
+- `fantasy_intensity` is saved as float32, like every other float field in
+  `world_data.npz`.
 - The Delta service trims the admin password and its secret before
   comparing them, and answers "not set on this service" when no admin
   password exists instead of "Not authorised". Both reached cartovox.org on

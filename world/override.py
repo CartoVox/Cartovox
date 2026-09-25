@@ -10,6 +10,7 @@ import json
 import math
 import os
 import time
+from types import SimpleNamespace
 from typing import Dict, Any, List, Mapping, Optional
 import numpy as np
 
@@ -557,19 +558,66 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 os.unlink(snapshot)
         save_world_overrides(out_dir, overrides_data)
 
+    ctx = SimpleNamespace(
+        world_id=world_id, seed=seed, preset=preset, out_dir=out_dir, cfg=cfg,
+        grid=grid, overrides_data=overrides_data,
+        terrain_protection=terrain_protection,
+        previous_summary=previous_summary, previous_health=previous_health,
+        names_before=names_before, name_continuity=name_continuity,
+        repair_attempts=repair_attempts, register=register, t_start=t_start,
+        cancel_callback=cancel_callback, commit_callback=commit_callback,
+        precommit_hold=precommit_hold, write_author_edits=_write_author_edits)
+    from .generation_policy import story_config
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = int(ctx.story_cfg.seed)
+
+    # A rebuild whose simulation reads exactly what the last one's did -- a
+    # story pin, a rename, a lore edit -- starts at the names.
+    from . import stage_checkpoint
+    resumed, reason = stage_checkpoint.resume(ctx)
+
     prog = Progress(RESIM_PIPELINE, progress_callback,
+                    skip=stage_checkpoint.SKIPPED_PHASES if resumed is not None else (),
                     cancel_check=cancel_callback)
 
     step, build_timings = build_reporters(prog, t_start, log_callback)
+    ctx.prog, ctx.step, ctx.build_timings = prog, step, build_timings
 
     step(f"Re-simulating {world_id} with author edits & story seeds...")
 
-    from .generation_policy import story_config
-    story_cfg = story_config(cfg)
-    story_seed = int(story_cfg.seed)
     note = describe_config_migration(migration)
     if note:
         step(note)
+
+    if resumed is not None:
+        step("  nothing the simulation reads has changed since the last rebuild, "
+             "so this one starts at the names")
+        try:
+            return _publish_world(ctx, resumed)
+        except stage_checkpoint.CheckpointMiss as exc:
+            stage_checkpoint.discard(out_dir)
+            step(f"  the saved simulation did not hold {exc}; simulating the whole world")
+    elif reason:
+        step(f"  simulating the whole world: {reason}")
+    return _publish_world(ctx, _simulate_world(ctx))
+
+
+def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
+    """Tectonics through settlements, natural regions and aquifers.
+
+    Nothing here reads a story pin, a name or the written world: a pin is
+    added to the magical regions only after settlements are decided (see
+    :mod:`world.edit_plan`), and naming, lore and every file come after it in
+    :func:`_publish_world`.
+    """
+    from . import name_continuity as _continuity
+    from .region_briefs import terrain_operations as _region_terrain
+    cfg, grid, out_dir, seed = ctx.cfg, ctx.grid, ctx.out_dir, ctx.seed
+    step, prog = ctx.step, ctx.prog
+    overrides_data = ctx.overrides_data
+    terrain_protection = ctx.terrain_protection
+    previous_summary, names_before = ctx.previous_summary, ctx.names_before
+    story_cfg, story_seed = ctx.story_cfg, ctx.story_seed
 
     rng = np.random.default_rng(seed)
 
@@ -803,6 +851,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         anchors=brief_anchors).run()
     feature_edit_report["civilization"] = apply_civilization_feature_changes(
         grid, civ, feature_removals)
+    # The placement's own order, before keep_places renumbers it: what a later
+    # rebuild of the same ground would start from.
+    placed_order = {attribute: list(getattr(civ, attribute, None) or [])
+                    for _prefix, attribute in _continuity.SETTLEMENT_LISTS}
     # A settlement that is still the same place keeps its number, so what
     # the author keyed by id stays on it (world/name_continuity.py).
     continuing = _continuity.applies(names_before, story_seed)
@@ -832,6 +884,121 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         report_route_feature_changes(settle, feature_removals)
         + apply_realm_feature_changes(
             grid, land, settle, feature_removals))
+
+    step("physiography: rebuilding the world's natural regions")
+    from world.physiography import build_physiography, name_regions
+    physiography = build_physiography(
+        grid, elev, land,
+        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
+        bedrock_id=getattr(surface, "bedrock_id", None),
+        drainage_km2=getattr(hyd, "drainage_km2", None),
+        is_river=getattr(hyd, "is_river", None))
+
+    step("aquifers: rebuilding water-bearing bodies")
+    from world.aquifers import build_aquifers
+    from world.surface import BEDROCK_INDEX
+    aquifers = build_aquifers(
+        grid, elev, land,
+        permeability=getattr(hyd, "substrate_permeability", None),
+        storage_mm=getattr(hyd, "groundwater_storage_mm", None),
+        bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
+        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
+                     if getattr(hyd, "runoff_annual_mm", None) is not None
+                     else None),
+        moisture=aridity,
+        surface_water=(np.asarray(hyd.is_river, dtype=bool)
+                       | np.asarray(hyd.lake, dtype=bool)))
+
+    # What the rebuild reports about the simulated world. None of it reads a
+    # story pin, a name or the written world, so it is measured here, beside
+    # the world it describes.
+    published: Dict[str, Any] = {
+        "climate_zones": climate_zone_report,
+        "ridge_skeleton": ridge_analysis["report"],
+        "surface_geology": surface.summary,
+        "glacial_history": glacial.summary,
+        "terrain_protection": (terrain_protection.report(grid)
+                               if terrain_protection is not None else None),
+        "geological_resources": resources.summary,
+    }
+    from .tectonic_provenance import write_tectonic_provenance
+    published["tectonic_provenance"] = write_tectonic_provenance(
+        out_dir, grid, tec, elev, land)
+    published["terrain_import"] = (terrain_import.report
+                                   if terrain_import is not None else None)
+    from .orbit import write_orbital_provenance
+    published["orbital_forcing"] = write_orbital_provenance(
+        out_dir, clim, hyd.tides)
+    from .moisture import write_moisture_provenance
+    published["moisture_provenance"] = write_moisture_provenance(out_dir, clim)
+    if tec.foundation is not None:
+        published["geologic_foundation"] = {
+            "selected_age_myr": tec.foundation_selected_age_myr,
+            "source_seed": tec.foundation.manifest.get("seed"),
+            "phase": tec.foundation.manifest.get("phase"),
+            "plate_count": len(tec.plates),
+            "sutured_plate_group_count": int(len(np.unique(
+                tec.foundation_plate_group_id))),
+            "manifest": "geologic_foundation.json",
+            "data": "geologic_foundation.npz",
+        }
+    from .health import build_simulation_health
+    health = build_simulation_health(
+        grid, cfg, elevation=elev, land=land, climate=clim,
+        hydrology=hyd, civilization=civ, settlement=settle,
+        biome_id=biome_id, tectonics=tec,
+        tectonic_provenance=published["tectonic_provenance"])
+
+    return SimpleNamespace(
+        resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
+        elev=elev, land=land, biome_id=biome_id, canopy=canopy,
+        aridity=aridity, surface=surface, resources=resources,
+        domestication=domestication, civ=civ, fant=fant, settle=settle,
+        nation_brief=nation_brief, physiography=physiography,
+        aquifers=aquifers, ridge_analysis=ridge_analysis,
+        frame_record=frame_record, seam_shift=seam_shift,
+        feature_edit_report=feature_edit_report, continuing=continuing,
+        settlement_order=settlement_order, placed_order=placed_order,
+        published=published, health=health)
+
+
+def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
+    """Story pins, names, lore and every file the rebuild writes.
+
+    ``sim`` is the simulated world, straight from :func:`_simulate_world`.
+    """
+    from . import name_continuity as _continuity
+    resumed = bool(sim.resumed)
+    out_dir = o = ctx.out_dir
+    world_id, seed, preset = ctx.world_id, ctx.seed, ctx.preset
+    cfg, grid, t_start = ctx.cfg, ctx.grid, ctx.t_start
+    step, prog, build_timings = ctx.step, ctx.prog, ctx.build_timings
+    overrides_data, previous_summary = ctx.overrides_data, ctx.previous_summary
+    names_before = ctx.names_before
+    story_cfg, story_seed = ctx.story_cfg, ctx.story_seed
+    precommit_hold, register = ctx.precommit_hold, ctx.register
+    cancel_callback, commit_callback = ctx.cancel_callback, ctx.commit_callback
+    _write_author_edits = ctx.write_author_edits
+    tec, clim, glacial, hyd = sim.tec, sim.clim, sim.glacial, sim.hyd
+    elev, land, biome_id = sim.elev, sim.land, sim.biome_id
+    canopy, aridity = sim.canopy, sim.aridity
+    surface, resources = sim.surface, sim.resources
+    civ, fant, settle = sim.civ, sim.fant, sim.settle
+    nation_brief, physiography = sim.nation_brief, sim.physiography
+    continuing, settlement_order = sim.continuing, sim.settlement_order
+    frame_record, published = sim.frame_record, sim.published
+    feature_edit_report = sim.feature_edit_report
+    region_briefs = overrides_data.get("region_briefs", [])
+    from . import stage_checkpoint
+    # The simulated world, held for the next rebuild. From here on the float
+    # fields this function reads are at the archive's precision, so a rebuild
+    # that resumes from the saved world draws exactly what this one does.
+    simulation_kept = None
+    if not resumed:
+        try:
+            simulation_kept = stage_checkpoint.capture(ctx, sim)
+        except Exception as exc:  # a cache must never cost a rebuild
+            step(f"  the simulated world was not kept for the next rebuild: {exc}")
 
     # Inject custom Story Pins into fantasy regions
     custom_pois = overrides_data.get("custom_pois", [])
@@ -870,34 +1037,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 "Magical anomalies are switched off for this world, so drawn "
                 "regions are kept as written but not placed on the map.")
 
-    step("physiography: rebuilding the world's natural regions")
-    from world.physiography import build_physiography, name_regions
-    physiography = build_physiography(
-        grid, elev, land,
-        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
-        bedrock_id=getattr(surface, "bedrock_id", None),
-        drainage_km2=getattr(hyd, "drainage_km2", None),
-        is_river=getattr(hyd, "is_river", None))
-
-    step("aquifers: rebuilding water-bearing bodies")
-    from world.aquifers import build_aquifers
-    from world.surface import BEDROCK_INDEX
-    aquifers = build_aquifers(
-        grid, elev, land,
-        permeability=getattr(hyd, "substrate_permeability", None),
-        storage_mm=getattr(hyd, "groundwater_storage_mm", None),
-        bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
-        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
-                     if getattr(hyd, "runoff_annual_mm", None) is not None
-                     else None),
-        moisture=aridity,
-        surface_water=(np.asarray(hyd.is_river, dtype=bool)
-                       | np.asarray(hyd.lake, dtype=bool)))
-
     # 8. Naming & Lore Forge
     step("naming & lore: forging updated chronicles and Obsidian vault...",
          phase="names")
     forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief)
+    from world.physiography import name_regions
     # The natural regions are named in the language spoken where they sit, the
     # same way the build names them.
     name_regions(forge, physiography["regions"], grid)
@@ -968,9 +1112,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
     stats["region_briefs"] = region_report
-    if climate_zone_report:
-        stats["climate_zones"] = climate_zone_report
-    stats["ridge_skeleton"] = ridge_analysis["report"]
+    if published["climate_zones"]:
+        stats["climate_zones"] = published["climate_zones"]
+    stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named
     stats["name_registry"] = name_registry
@@ -981,48 +1125,29 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
         "language_families": named.get("language_intent"),
     }
-    stats["surface_geology"] = surface.summary
-    stats["glacial_history"] = glacial.summary
-    if terrain_protection is not None:
-        stats["terrain_protection"] = terrain_protection.report(grid)
-    stats["geological_resources"] = resources.summary
+    stats["surface_geology"] = published["surface_geology"]
+    stats["glacial_history"] = published["glacial_history"]
+    if published["terrain_protection"] is not None:
+        stats["terrain_protection"] = published["terrain_protection"]
+    stats["geological_resources"] = published["geological_resources"]
     stats["feature_edits"] = feature_edit_report
     # Nation Briefs are author input, not a one-shot generation option.  The
     # terrain cascade currently rebuilds their placements, but LoreForge also
     # needs the described-realm count so those deliberately specified realms
     # keep their long-form presentation after a sculpt/re-simulation.
     _carry_nation_brief_presentation(out_dir, stats, previous_summary)
-    from .tectonic_provenance import write_tectonic_provenance
-    stats["tectonic_provenance"] = write_tectonic_provenance(
-        out_dir, grid, tec, elev, land)
-    if terrain_import is not None:
-        stats["terrain_import"] = terrain_import.report
-    from .orbit import write_orbital_provenance
-    stats["orbital_forcing"] = write_orbital_provenance(
-        out_dir, clim, hyd.tides)
-    from .moisture import write_moisture_provenance
-    stats["moisture_provenance"] = write_moisture_provenance(out_dir, clim)
-    if tec.foundation is not None:
-        stats["geologic_foundation"] = {
-            "selected_age_myr": tec.foundation_selected_age_myr,
-            "source_seed": tec.foundation.manifest.get("seed"),
-            "phase": tec.foundation.manifest.get("phase"),
-            "plate_count": len(tec.plates),
-            "sutured_plate_group_count": int(len(np.unique(
-                tec.foundation_plate_group_id))),
-            "manifest": "geologic_foundation.json",
-            "data": "geologic_foundation.npz",
-        }
+    stats["tectonic_provenance"] = published["tectonic_provenance"]
+    if published["terrain_import"] is not None:
+        stats["terrain_import"] = published["terrain_import"]
+    stats["orbital_forcing"] = published["orbital_forcing"]
+    stats["moisture_provenance"] = published["moisture_provenance"]
+    if "geologic_foundation" in published:
+        stats["geologic_foundation"] = published["geologic_foundation"]
 
-    from .health import write_simulation_health
-    stats["simulation_health"] = write_simulation_health(
-        out_dir, grid, cfg, elevation=elev, land=land, climate=clim,
-        hydrology=hyd, civilization=civ, settlement=settle,
-        biome_id=biome_id, tectonics=tec,
-        tectonic_provenance=stats["tectonic_provenance"],
-        previous_report=previous_health,
-        repair_attempts=repair_attempts,
-    )
+    from .health import finish_simulation_health
+    stats["simulation_health"] = finish_simulation_health(
+        out_dir, sim.health, previous_report=ctx.previous_health,
+        repair_attempts=ctx.repair_attempts)
 
     from .handbook import (build_handbooks, measure_natural_region_links,
                            measure_realm_geography)
@@ -1055,6 +1180,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     if commit_callback is not None:
         commit_callback()
     _write_author_edits()
+    if not resumed:
+        # The world's files are about to be replaced; so is its checkpoint.
+        stage_checkpoint.discard(out_dir)
     # The numerical archive goes first, before a single map is drawn from it.
     # Every archive-backed request the studio makes while the rest of this
     # rebuild runs -- the relief it redraws at any scale, the dynamic maps,
@@ -1063,130 +1191,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # from before the sculpt, and even overwrote the fresh relief with it:
     # a tester saw edits take five minutes to appear and "flicker in and out
     # of existence" as they panned.
-    o = out_dir
-    if cfg.save_npz:
-        from .moisture import moisture_export_fields
-        from .ridge_skeleton import ridge_export_fields
-        geologic_arrays = {}
-        if tec.foundation is not None:
-            geologic_arrays = {
-                "geologic_terrane_id": tec.foundation_terrane_id,
-                "geologic_crust_age_myr": tec.foundation_crust_age_myr,
-                "geologic_crust_thickness_km": tec.foundation_crust_thickness_km,
-                "geologic_foundation_age_myr": np.array(
-                    [tec.foundation_selected_age_myr], dtype=np.float32),
-            }
-        atomic_savez_compressed(
-            f"{o}/world_data.npz",
-            elevation=elev.astype(np.float32),
-            land=land,
-            plate_id=tec.plate_id.astype(np.int16),
-            boundary_type=tec.btype,
-            boundary_intensity=tec.b_intensity.astype(np.float32),
-            plate_velocity_east=tec.vel_e.astype(np.float32),
-            plate_velocity_north=tec.vel_n.astype(np.float32),
-            continental_crust=tec.continental_mask,
-            temp_annual=clim.temp_annual.astype(np.float32),
-            temp_warmest=clim.temp_warmest.astype(np.float32),
-            temp_coldest=clim.temp_coldest.astype(np.float32),
-            precip_annual=clim.precip_annual.astype(np.float32),
-            **moisture_export_fields(clim),
-            **ridge_export_fields(ridge_analysis),
-            wind_u=clim.wind_u_annual.astype(np.float32),
-            wind_v=clim.wind_v_annual.astype(np.float32),
-            current_u=clim.current_u.astype(np.float32),
-            current_v=clim.current_v.astype(np.float32),
-            sst_anomaly=clim.sst_anomaly.astype(np.float32),
-            **hyd.export_fields(),
-            tidal_range_m=hyd.tides.tidal_range_m,
-            coastal_tidal_range_m=hyd.tides.coastal_range_m,
-            intertidal_fraction=hyd.tides.intertidal_fraction,
-            orbital_obliquity_deg=np.array(
-                [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
-            orbital_eccentricity=np.array(
-                [clim.orbital_state["eccentricity"]], dtype=np.float32),
-            orbital_precession_deg=np.array(
-                [clim.orbital_state["precession_deg"]], dtype=np.float32),
-            orbital_distance_au=np.array(
-                [clim.orbital_state["semi_major_axis_au"]], dtype=np.float32),
-            annual_mean_stellar_flux_wm2=np.array([
-                clim.orbital_state["annual_mean_stellar_flux_wm2"]],
-                dtype=np.float32),
-            ice_fraction=clim.ice_fraction.astype(np.float32),
-            biome_id=biome_id,
-            canopy=canopy.astype(np.float32),
-            aridity=aridity.astype(np.float32),
-            # The same fields the build writes. Without these a re-simulated
-            # world lost its seasonal frames — which is what the Climate Lab
-            # scrubber reads — along with its aquifers, natural regions,
-            # farming layer and flood-basalt intensity.
-            **_seasonal_climate_frames(clim),
-            physiographic_region=physiography["region_map"].astype(np.int16),
-            aquifer_id=aquifers["aquifer_map"].astype(np.int16),
-            depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),
-            aquifer_thickness_m=aquifers["saturated_thickness_m"].astype(np.float32),
-            farming_potential=domestication["farming_potential"].astype(np.float32),
-            farming_origin=domestication["farming_origin"].astype(np.int16),
-            wild_crop_count=domestication["stand_count"].astype(np.int16),
-            igneous_province_intensity=np.asarray(
-                getattr(tec, "igneous_province_intensity",
-                        np.zeros_like(elev)), dtype=np.float32),
-            bedrock_id=surface.bedrock_id,
-            soil_id=surface.soil_id,
-            soil_depth_m=surface.soil_depth_m.astype(np.float32),
-            soil_fertility=surface.fertility.astype(np.float32),
-            soil_rockiness=surface.rockiness.astype(np.float32),
-            soil_drainage=surface.drainage.astype(np.float32),
-            soil_organic_carbon=surface.organic_carbon.astype(np.float32),
-            surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
-            glacial_intensity=glacial.intensity.astype(np.float32),
-            glacial_maximum_ice_thickness_m=(
-                glacial.maximum_ice_thickness_m.astype(np.float32)),
-            glacial_ice_flux=glacial.ice_flux.astype(np.float32),
-            glacial_erosion_m=glacial.erosion_m.astype(np.float32),
-            glacial_deposition_m=glacial.deposition_m.astype(np.float32),
-            glacial_lake_potential=glacial.lake_potential.astype(np.float32),
-            glacial_lake_density_per_10000_km2=(
-                glacial.lake_density_per_10000_km2.astype(np.float32)),
-            resource_primary_id=resources.primary_id.astype(np.int16),
-            resource_prospectivity=resources.prospectivity.astype(np.float32),
-            resource_diversity=resources.diversity.astype(np.int16),
-            resource_development_potential=(
-                resources.development_potential.astype(np.float32)),
-            resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
-            resource_coal=resources.coal_potential.astype(np.float32),
-            resource_iron=resources.iron_potential.astype(np.float32),
-            resource_banded_iron=resources.banded_iron_potential.astype(np.float32),
-            resource_copper=resources.copper_potential.astype(np.float32),
-            resource_precious=resources.precious_potential.astype(np.float32),
-            resource_evaporites=resources.evaporites_potential.astype(np.float32),
-            resource_strategic=resources.strategic_potential.astype(np.float32),
-            resource_geothermal=resources.geothermal_potential.astype(np.float32),
-            suitability=civ.suitability.astype(np.float32),
-            realm=settle.realm,
-            fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
-            fantasy_intensity=(fant.intensity if fant is not None
-                               else np.zeros(biome_id.shape, np.float32)),
-            **geologic_arrays,
-        )
+    if not resumed:
+        _write_simulation_record(ctx, sim)
 
-    # The three reports the endpoints serve. Left unwritten they did not
-    # disappear — they stayed on disk describing the terrain the author had
-    # just changed, so the aquifer view went on answering, about a world that
-    # no longer existed.
-    atomic_write_json(f"{o}/physiography.json",
-                      {key: value for key, value in physiography.items()
-                       if key != "region_map"})
-    atomic_write_json(f"{o}/aquifers.json",
-                      {key: value for key, value in aquifers.items()
-                       if key not in ("aquifer_map", "depth_to_water_m",
-                                      "saturated_thickness_m",
-                                      "productivity_field")})
-    from .domestication import summarise as _summarise_domestication
-    _domestication_report = _summarise_domestication(domestication)
-    _domestication_report["influenced_hearths"] = bool(
-        cfg.use_domestication_hearths)
-    atomic_write_json(f"{o}/domestication.json", _domestication_report)
 
     step("drawing city plans")
     from .city_plans import build_city_plans, fields_from_objects
@@ -1210,13 +1217,15 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                   title="Physical relief, rivers and lakes",
                                   names=named, biome_id=biome_id,
                                   canopy=canopy)
-    biome_img = render.render_biomes(
-        grid, cfg, elev, land, hyd, biome_id, canopy,
-        f"{o}/02_biomes.png", title="Biomes and vegetation")
+    if not resumed:
+        biome_img = render.render_biomes(
+            grid, cfg, elev, land, hyd, biome_id, canopy,
+            f"{o}/02_biomes.png", title="Biomes and vegetation")
     projection_sources = os.path.join(o, "projection_sources")
     os.makedirs(projection_sources, exist_ok=True)
     relief.save(os.path.join(projection_sources, "01_relief.png"))
-    biome_img.save(os.path.join(projection_sources, "02_biomes.png"))
+    if not resumed:
+        biome_img.save(os.path.join(projection_sources, "02_biomes.png"))
     # The author's imported picture over the re-simulated surroundings.
     try:
         from .imported_map import write as write_imported_map
@@ -1224,57 +1233,59 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     except (OSError, ValueError, KeyError, TypeError) as exc:
         step(f"  the imported map was not kept as a sheet: {exc}")
     render.render_globes(grid, relief, f"{o}/03_globes.png")
-    render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
-    render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")
+    if not resumed:
+        render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
+        render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")
 
-    render.render_scalar(grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
-                         "Mean annual surface temperature", "RdYlBu_r", "°C",
-                         vmin=-45, vmax=35)
-    render.render_precipitation_products(
-        grid, land, clim.precip_annual, o)
-    render.render_scalar(grid, land, clim.temp_warmest - clim.temp_coldest,
-                         f"{o}/08_seasonal_range.png",
-                         "Seasonal temperature range (continentality)", "magma",
-                         "°C between coldest and warmest season", vmin=0, vmax=55)
-    render.render_scalar(grid, land, aridity, f"{o}/09_aridity.png",
-                         "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
-                         "BrBG", "index", vmin=0, vmax=3, mask_ocean=True)
-    render.render_scalar(grid, land, hyd.drainage_km2, f"{o}/10_drainage.png",
-                         "Drainage area (log scale)", "Blues", "log10 km²",
-                         mask_ocean=True, log=True, vmin=2, vmax=7)
+        render.render_scalar(grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
+                             "Mean annual surface temperature", "RdYlBu_r", "°C",
+                             vmin=-45, vmax=35)
+        render.render_precipitation_products(
+            grid, land, clim.precip_annual, o)
+        render.render_scalar(grid, land, clim.temp_warmest - clim.temp_coldest,
+                             f"{o}/08_seasonal_range.png",
+                             "Seasonal temperature range (continentality)", "magma",
+                             "°C between coldest and warmest season", vmin=0, vmax=55)
+        render.render_scalar(grid, land, aridity, f"{o}/09_aridity.png",
+                             "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
+                             "BrBG", "index", vmin=0, vmax=3, mask_ocean=True)
+        render.render_scalar(grid, land, hyd.drainage_km2, f"{o}/10_drainage.png",
+                             "Drainage area (log scale)", "Blues", "log10 km²",
+                             mask_ocean=True, log=True, vmin=2, vmax=7)
 
-    render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
+        render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
     render.render_civilization(grid, land, civ, hyd,
                                 f"{o}/12_civilisation.png", names=named,
                                 settlement=settle)
 
-    render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
-                               "temperature", "Seasonal surface temperature",
-                               "RdYlBu_r", "°C", -50, 40)
-    render.render_season_panel(grid, land, clim, f"{o}/14_seasonal_precipitation.png",
-                               "precip_mm", "Seasonal precipitation",
-                               "YlGnBu", "mm / year rate", 0, 4000)
-    for i, (name, data) in enumerate(clim.seasons.items(), 1):
-        render.render_winds(grid, land, name, data, f"{o}/15_winds_{i}_{name}.png")
-    tidal_values = hyd.tides.coastal_range_m[
-        hyd.tides.coastal_range_m > 0]
-    tidal_vmax = max(4.0, float(np.percentile(
-        tidal_values, 99))) if tidal_values.size else 4.0
-    render.render_scalar(
-        grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
-        "Typical coastal tidal range", "viridis", "metres, low to high tide",
-        vmin=0, vmax=tidal_vmax)
-    render.render_soils(
-        grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
-        title="Surface geology and soils")
-    render.render_scalar(
-        grid, land, glacial.intensity, f"{o}/18_glacial_legacy.png",
-        "Cold-phase glacial legacy", "Blues",
-        "maximum reconstructed ice influence (0 to 1)",
-        vmin=0, vmax=1, mask_ocean=True)
-    render.render_resources(
-        grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
-        title="Geological resource prospectivity")
+    if not resumed:
+        render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
+                                   "temperature", "Seasonal surface temperature",
+                                   "RdYlBu_r", "°C", -50, 40)
+        render.render_season_panel(grid, land, clim, f"{o}/14_seasonal_precipitation.png",
+                                   "precip_mm", "Seasonal precipitation",
+                                   "YlGnBu", "mm / year rate", 0, 4000)
+        for i, (name, data) in enumerate(clim.seasons.items(), 1):
+            render.render_winds(grid, land, name, data, f"{o}/15_winds_{i}_{name}.png")
+        tidal_values = hyd.tides.coastal_range_m[
+            hyd.tides.coastal_range_m > 0]
+        tidal_vmax = max(4.0, float(np.percentile(
+            tidal_values, 99))) if tidal_values.size else 4.0
+        render.render_scalar(
+            grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
+            "Typical coastal tidal range", "viridis", "metres, low to high tide",
+            vmin=0, vmax=tidal_vmax)
+        render.render_soils(
+            grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
+            title="Surface geology and soils")
+        render.render_scalar(
+            grid, land, glacial.intensity, f"{o}/18_glacial_legacy.png",
+            "Cold-phase glacial legacy", "Blues",
+            "maximum reconstructed ice influence (0 to 1)",
+            vmin=0, vmax=1, mask_ocean=True)
+        render.render_resources(
+            grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
+            title="Geological resource prospectivity")
     render.render_landmarks_routes(
         grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
         names=named, settlement=settle, fantasy=fant)
@@ -1427,16 +1438,17 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     os.makedirs(styles_dir, exist_ok=True)
     prepared_styles = PreparedStyleFields()
     for skey, (sname, renderer) in STYLE_RENDERERS.items():
-        sim = renderer(grid, elev, land, hyd, names=named, width_px=1440,
-                       biome_id=biome_id, canopy=canopy, fantasy=fant,
-                       settle=settle, _prepared=prepared_styles)
-        sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
+        sheet = renderer(grid, elev, land, hyd, names=named, width_px=1440,
+                         biome_id=biome_id, canopy=canopy, fantasy=fant,
+                         settle=settle, _prepared=prepared_styles)
+        sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))
 
     del prepared_styles
     # Render Vector & GIS Bundle
     export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
                          elevation=elev)
-    write_hydrology_graph(o, hyd)
+    if not resumed:
+        write_hydrology_graph(o, hyd)
 
     # Save summary json
     stats["build_timings"] = build_timings(cfg.width, cfg.height)
@@ -1465,6 +1477,150 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
 
+    if simulation_kept is not None:
+        try:
+            why_not = stage_checkpoint.save(ctx, sim, simulation_kept)
+        except Exception as exc:  # a cache must never cost a rebuild
+            why_not = f"{type(exc).__name__}: {exc}"
+        step("  kept the simulated world: a rebuild that changes only story pins, "
+             "names or lore will start at the names" if not why_not else
+             f"  the next rebuild will simulate the whole world: {why_not}")
+
     prog.finish()
     step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
     return stats
+
+
+def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None:
+    """The numerical archive and the three reports that describe the simulation."""
+    o, cfg = ctx.out_dir, ctx.cfg
+    tec, clim, glacial, hyd = sim.tec, sim.clim, sim.glacial, sim.hyd
+    elev, land, biome_id = sim.elev, sim.land, sim.biome_id
+    canopy, aridity = sim.canopy, sim.aridity
+    surface, resources, domestication = sim.surface, sim.resources, sim.domestication
+    civ, fant, settle = sim.civ, sim.fant, sim.settle
+    physiography, aquifers = sim.physiography, sim.aquifers
+    ridge_analysis = sim.ridge_analysis
+    if cfg.save_npz:
+        from .moisture import moisture_export_fields
+        from .ridge_skeleton import ridge_export_fields
+        geologic_arrays = {}
+        if tec.foundation is not None:
+            geologic_arrays = {
+                "geologic_terrane_id": tec.foundation_terrane_id,
+                "geologic_crust_age_myr": tec.foundation_crust_age_myr,
+                "geologic_crust_thickness_km": tec.foundation_crust_thickness_km,
+                "geologic_foundation_age_myr": np.array(
+                    [tec.foundation_selected_age_myr], dtype=np.float32),
+            }
+        atomic_savez_compressed(
+            f"{o}/world_data.npz",
+            elevation=elev.astype(np.float32),
+            land=land,
+            plate_id=tec.plate_id.astype(np.int16),
+            boundary_type=tec.btype,
+            boundary_intensity=tec.b_intensity.astype(np.float32),
+            plate_velocity_east=tec.vel_e.astype(np.float32),
+            plate_velocity_north=tec.vel_n.astype(np.float32),
+            continental_crust=tec.continental_mask,
+            temp_annual=clim.temp_annual.astype(np.float32),
+            temp_warmest=clim.temp_warmest.astype(np.float32),
+            temp_coldest=clim.temp_coldest.astype(np.float32),
+            precip_annual=clim.precip_annual.astype(np.float32),
+            **moisture_export_fields(clim),
+            **ridge_export_fields(ridge_analysis),
+            wind_u=clim.wind_u_annual.astype(np.float32),
+            wind_v=clim.wind_v_annual.astype(np.float32),
+            current_u=clim.current_u.astype(np.float32),
+            current_v=clim.current_v.astype(np.float32),
+            sst_anomaly=clim.sst_anomaly.astype(np.float32),
+            **hyd.export_fields(),
+            tidal_range_m=hyd.tides.tidal_range_m,
+            coastal_tidal_range_m=hyd.tides.coastal_range_m,
+            intertidal_fraction=hyd.tides.intertidal_fraction,
+            orbital_obliquity_deg=np.array(
+                [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
+            orbital_eccentricity=np.array(
+                [clim.orbital_state["eccentricity"]], dtype=np.float32),
+            orbital_precession_deg=np.array(
+                [clim.orbital_state["precession_deg"]], dtype=np.float32),
+            orbital_distance_au=np.array(
+                [clim.orbital_state["semi_major_axis_au"]], dtype=np.float32),
+            annual_mean_stellar_flux_wm2=np.array([
+                clim.orbital_state["annual_mean_stellar_flux_wm2"]],
+                dtype=np.float32),
+            ice_fraction=clim.ice_fraction.astype(np.float32),
+            biome_id=biome_id,
+            canopy=canopy.astype(np.float32),
+            aridity=aridity.astype(np.float32),
+            # The same fields the build writes. Without these a re-simulated
+            # world lost its seasonal frames — which is what the Climate Lab
+            # scrubber reads — along with its aquifers, natural regions,
+            # farming layer and flood-basalt intensity.
+            **_seasonal_climate_frames(clim),
+            physiographic_region=physiography["region_map"].astype(np.int16),
+            aquifer_id=aquifers["aquifer_map"].astype(np.int16),
+            depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),
+            aquifer_thickness_m=aquifers["saturated_thickness_m"].astype(np.float32),
+            farming_potential=domestication["farming_potential"].astype(np.float32),
+            farming_origin=domestication["farming_origin"].astype(np.int16),
+            wild_crop_count=domestication["stand_count"].astype(np.int16),
+            igneous_province_intensity=np.asarray(
+                getattr(tec, "igneous_province_intensity",
+                        np.zeros_like(elev)), dtype=np.float32),
+            bedrock_id=surface.bedrock_id,
+            soil_id=surface.soil_id,
+            soil_depth_m=surface.soil_depth_m.astype(np.float32),
+            soil_fertility=surface.fertility.astype(np.float32),
+            soil_rockiness=surface.rockiness.astype(np.float32),
+            soil_drainage=surface.drainage.astype(np.float32),
+            soil_organic_carbon=surface.organic_carbon.astype(np.float32),
+            surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
+            glacial_intensity=glacial.intensity.astype(np.float32),
+            glacial_maximum_ice_thickness_m=(
+                glacial.maximum_ice_thickness_m.astype(np.float32)),
+            glacial_ice_flux=glacial.ice_flux.astype(np.float32),
+            glacial_erosion_m=glacial.erosion_m.astype(np.float32),
+            glacial_deposition_m=glacial.deposition_m.astype(np.float32),
+            glacial_lake_potential=glacial.lake_potential.astype(np.float32),
+            glacial_lake_density_per_10000_km2=(
+                glacial.lake_density_per_10000_km2.astype(np.float32)),
+            resource_primary_id=resources.primary_id.astype(np.int16),
+            resource_prospectivity=resources.prospectivity.astype(np.float32),
+            resource_diversity=resources.diversity.astype(np.int16),
+            resource_development_potential=(
+                resources.development_potential.astype(np.float32)),
+            resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
+            resource_coal=resources.coal_potential.astype(np.float32),
+            resource_iron=resources.iron_potential.astype(np.float32),
+            resource_banded_iron=resources.banded_iron_potential.astype(np.float32),
+            resource_copper=resources.copper_potential.astype(np.float32),
+            resource_precious=resources.precious_potential.astype(np.float32),
+            resource_evaporites=resources.evaporites_potential.astype(np.float32),
+            resource_strategic=resources.strategic_potential.astype(np.float32),
+            resource_geothermal=resources.geothermal_potential.astype(np.float32),
+            suitability=civ.suitability.astype(np.float32),
+            realm=settle.realm,
+            fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
+            fantasy_intensity=(fant.intensity.astype(np.float32) if fant is not None
+                               else np.zeros(biome_id.shape, np.float32)),
+            **geologic_arrays,
+        )
+
+    # The three reports the endpoints serve. Left unwritten they did not
+    # disappear — they stayed on disk describing the terrain the author had
+    # just changed, so the aquifer view went on answering, about a world that
+    # no longer existed.
+    atomic_write_json(f"{o}/physiography.json",
+                      {key: value for key, value in physiography.items()
+                       if key != "region_map"})
+    atomic_write_json(f"{o}/aquifers.json",
+                      {key: value for key, value in aquifers.items()
+                       if key not in ("aquifer_map", "depth_to_water_m",
+                                      "saturated_thickness_m",
+                                      "productivity_field")})
+    from .domestication import summarise as _summarise_domestication
+    _domestication_report = _summarise_domestication(domestication)
+    _domestication_report["influenced_hearths"] = bool(
+        cfg.use_domestication_hearths)
+    atomic_write_json(f"{o}/domestication.json", _domestication_report)

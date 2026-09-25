@@ -1,0 +1,265 @@
+"""A rebuild that changes only the story starts at the names, and draws what a full one draws."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import pickle
+import shutil
+import zipfile
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import stage_checkpoint as checkpoint
+
+
+# ---------------------------------------------------------------------------
+# What the checkpoint leaves out is refused, never guessed
+# ---------------------------------------------------------------------------
+
+class Stage:
+    default = "a class-level default"
+
+    def __init__(self):
+        self.kept = 1
+        self.default = "the instance's own"
+        self.field = np.zeros(4096)
+
+
+def test_a_dropped_attribute_is_refused_even_where_a_default_would_answer():
+    shell = checkpoint._shell(Stage, ("default", "field"))
+    stage = object.__new__(shell)
+    stage.__dict__.update({"kept": 1})
+    assert isinstance(stage, Stage) and stage.kept == 1
+    for read in (lambda: stage.field, lambda: getattr(stage, "field", None),
+                 lambda: hasattr(stage, "field"), lambda: stage.default):
+        with pytest.raises(checkpoint.CheckpointMiss):
+            read()
+    with pytest.raises(AttributeError):
+        stage.never_there
+    assert getattr(stage, "never_there", "fallback") == "fallback"
+
+
+def test_a_miss_cannot_become_a_quietly_deferred_plate():
+    # Plates, maps and lore catch Exception so one failure does not sink a rebuild.
+    assert not issubclass(checkpoint.CheckpointMiss, Exception)
+
+
+def test_the_seasons_keep_their_count_and_refuse_their_values():
+    seasons = checkpoint._KeysOnly.of({"winter": object(), "summer": object()})
+    assert len(seasons) == 2 and "winter" in seasons and list(seasons) == ["winter", "summer"]
+    for read in (lambda: seasons["winter"], lambda: seasons.get("winter"),
+                 lambda: list(seasons.values()), lambda: list(seasons.items())):
+        with pytest.raises(checkpoint.CheckpointMiss):
+            read()
+    again = checkpoint._Unpickler(io.BytesIO(pickle.dumps(seasons, protocol=5)),
+                                  SimpleNamespace(), []).load()
+    assert list(again) == ["winter", "summer"]
+
+
+def test_the_loader_builds_nothing_but_a_saved_world():
+    for payload in (pickle.dumps(os.system), pickle.dumps(eval),
+                    pickle.dumps(checkpoint.discard)):
+        with pytest.raises(pickle.UnpicklingError):
+            checkpoint._Unpickler(io.BytesIO(payload), SimpleNamespace(), []).load()
+
+
+def test_float_fields_are_read_at_the_archive_precision():
+    values = np.array([1 / 3, 2 / 3, 1e-3])
+    checkpoint._round_to_archive(values)
+    assert values.dtype == np.float64
+    assert np.array_equal(values, values.astype(np.float32).astype(np.float64))
+    whole = np.array([1, 2], dtype=np.int64)
+    checkpoint._round_to_archive(whole)
+    assert whole.tolist() == [1, 2]
+
+
+def test_the_checkpoint_is_a_cache_that_never_leaves_its_world():
+    from world.storage import backup_excludes, classify_path
+    assert classify_path(".stage-cache/simulation.ckpt") == "derived_cache"
+    assert backup_excludes(".stage-cache/simulation.sig")
+    root = Path(__file__).resolve().parents[1]
+    for module in ("rebuild_drafts.py", "rebuild_name_apply.py"):
+        source = (root / "world" / module).read_text(encoding="utf-8")
+        assert "ignore_patterns(\".stage-cache\")" in source or "ignore_patterns('.stage-cache')" in source, module
+
+
+# ---------------------------------------------------------------------------
+# The plan says what applying will cost
+# ---------------------------------------------------------------------------
+
+def test_a_pin_on_a_world_that_kept_its_simulation_is_priced_as_story():
+    from world.edit_plan import plan
+    pin = {"custom_pois": [{"id": "pin_a", "name": "Ash Gate", "lat": 1, "lon": 2}]}
+    kept = plan(pin, resumes=True)
+    assert kept["applied_via"] == "resume" and kept["cost"]["id"] == "late"
+    assert kept["waste"] is None and kept["rebuilds"][0]["id"] == "names"
+    assert all(row["id"] != "names" for row in kept["untouched"])
+    assert "Starts at the names" in kept["estimate"]["text"]
+    full = plan(pin)
+    assert full["applied_via"] == "resimulation" and full["cost"]["id"] == "full"
+    assert "cannot start" not in full["waste"]["text"] and "last rebuild" in full["waste"]["text"]
+    # A changed setting reaches the simulation whatever the checkpoint says.
+    assert plan(pin, settings_fields=["axial_tilt_deg"], resumes=True)["applied_via"] == "resimulation"
+
+
+# ---------------------------------------------------------------------------
+# A real world: resumed and full rebuilds, file by file
+# ---------------------------------------------------------------------------
+
+PIN_A = {"custom_pois": [{"id": "pin_glass", "name": "The Glass Door", "kind": "Mystic Landmark",
+                          "lat": 12.5, "lon": 40.0, "description": "Open one night a year."}]}
+PIN_B = {"custom_pois": [{"id": "pin_bell", "name": "Bell of Tollmere", "kind": "Ruin",
+                          "lat": -20.0, "lon": -60.0, "description": "It rings at low tide."}]}
+TIMINGS = {"build_timings", "seconds"}
+
+
+def _strip(value):
+    if isinstance(value, dict):
+        return {key: _strip(item) for key, item in value.items() if key not in TIMINGS}
+    if isinstance(value, list):
+        return [_strip(item) for item in value]
+    return value
+
+
+def _files(root: Path):
+    return {path.relative_to(root).as_posix() for path in root.rglob("*")
+            if path.is_file() and path.relative_to(root).parts[0] not in {"snapshots", ".stage-cache"}}
+
+
+def _differences(a: Path, b: Path):
+    """Every output that is not the same in two world folders."""
+    left, right = _files(a), _files(b)
+    out = sorted(left ^ right)
+    for name in sorted(left & right):
+        first, second = (a / name).read_bytes(), (b / name).read_bytes()
+        if first == second:
+            continue
+        if name.endswith((".json", ".geojson")):
+            if _strip(json.loads(first)) == _strip(json.loads(second)):
+                continue
+        elif name.endswith(".npz"):
+            with np.load(a / name) as x, np.load(b / name) as y:
+                if set(x.files) == set(y.files) and all(
+                        x[key].dtype == y[key].dtype and x[key].tobytes() == y[key].tobytes()
+                        for key in x.files):
+                    continue
+        elif name.endswith(".png"):
+            if np.array_equal(np.asarray(Image.open(a / name).convert("RGBA")),
+                              np.asarray(Image.open(b / name).convert("RGBA"))):
+                continue
+        elif name.endswith(".zip"):
+            with zipfile.ZipFile(a / name) as x, zipfile.ZipFile(b / name) as y:
+                if sorted(x.namelist()) == sorted(y.namelist()) and all(
+                        x.read(member) == y.read(member) for member in x.namelist()):
+                    continue
+        out.append(name)
+    return out
+
+
+@pytest.fixture(scope="module")
+def library(tmp_path_factory):
+    """A small generated world, and a library folder to rebuild it in.
+
+    Every rebuild runs at the same path, as it does in a real library: the
+    world's folder is part of what a checkpoint answers for.
+    """
+    root = tmp_path_factory.mktemp("stage-checkpoint")
+    previous = os.environ.get("CARTOVOX_DATA_DIR")
+    os.environ["CARTOVOX_DATA_DIR"] = str(root / "data")
+    try:
+        from generate import build_world
+        from world.config import CONFIG
+        built = root / "built"
+        build_world(replace(CONFIG, seed=7, width=96, height=48, out_dir=str(built),
+                            moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                            n_cradles=4, n_secondary=6, n_towns=40), atlas_enabled=False)
+        library = SimpleNamespace(root=root, built=built, live=root / "live")
+
+        def rebuild(source: Path, edits, name: str, *, keep: bool = True):
+            from world.override import resimulate_with_overrides
+            shutil.rmtree(library.live, ignore_errors=True)
+            shutil.copytree(source, library.live)
+            if not keep:
+                shutil.rmtree(library.live / checkpoint.CACHE_DIR, ignore_errors=True)
+            seed = json.loads((library.live / "world_config.json").read_text())["seed"]
+            log = []
+            resimulate_with_overrides("probe", int(seed), "balanced", edits,
+                                      output_dir=str(library.live), register=False,
+                                      name_continuity=True, log_callback=log.append)
+            target = root / name
+            shutil.rmtree(target, ignore_errors=True)
+            os.rename(library.live, target)
+            return target, "\n".join(log)
+
+        def place(source: Path) -> Path:
+            shutil.rmtree(library.live, ignore_errors=True)
+            shutil.copytree(source, library.live)
+            return library.live
+
+        library.rebuild, library.place = rebuild, place
+        library.first, library.first_log = rebuild(built, PIN_A, "first")
+        yield library
+    finally:
+        if previous is None:
+            os.environ.pop("CARTOVOX_DATA_DIR", None)
+        else:
+            os.environ["CARTOVOX_DATA_DIR"] = previous
+
+
+def test_a_pin_starts_at_the_names_and_draws_what_a_full_rebuild_draws(library):
+    assert "kept the simulated world" in library.first_log
+    assert (library.first / checkpoint.CACHE_DIR / checkpoint.DATA_NAME).is_file()
+    resumed, resumed_log = library.rebuild(library.first, PIN_B, "resumed")
+    full, full_log = library.rebuild(library.first, PIN_B, "full", keep=False)
+    assert "starts at the names" in resumed_log
+    assert "settlements kept their numbers" not in resumed_log
+    assert "simulating the whole world" in full_log
+    assert _differences(full, resumed) == []
+    assert "Bell of Tollmere" in (resumed / "world_summary.json").read_text(encoding="utf-8")
+    # The world the resumed rebuild left still answers the next story edit.
+    world = library.place(resumed)
+    from world.override import get_world_overrides, _merge_overrides
+    assert checkpoint.would_resume(str(world), _merge_overrides(get_world_overrides(str(world)), PIN_A)) == (True, "")
+
+
+def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, monkeypatch):
+    from world.override import get_world_overrides, _merge_overrides
+
+    def answer(world: Path, edits=None):
+        return checkpoint.would_resume(
+            str(world), _merge_overrides(get_world_overrides(str(world)), edits or {}))
+
+    world = library.place(library.first)
+    assert answer(world, PIN_B) == (True, "")
+    nudge = {"elevation_nudges": [{"id": "sc", "lat": 0, "lon": 0, "radius_km": 300,
+                                   "mode": "delta", "delta_m": 400}]}
+    assert answer(world, nudge) == (False, "an edit other than a story pin changed")
+
+    brief = world / "world_brief.json"
+    brief.write_text(json.dumps({"climate_zones": []}), encoding="utf-8")
+    assert answer(world) == (False, "the world or nation brief changed")
+    brief.unlink()
+
+    config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
+    (world / "world_config.json").write_text(json.dumps(dict(config, axial_tilt_deg=31.0)), encoding="utf-8")
+    assert answer(world) == (False, "a setting changed")
+
+    world = library.place(library.first)
+    tectonics = world / "04_tectonics.png"
+    tectonics.write_bytes(tectonics.read_bytes())
+    assert answer(world) == (False, "a map or report of the simulation changed on disk")
+
+    world = library.place(library.first)
+    (world / checkpoint.CACHE_DIR / checkpoint.SIGNATURE_NAME).write_text("0" * 64)
+    assert answer(world) == (False, "the saved simulation was not written by this installation")
+
+    world = library.place(library.first)
+    monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda: "another build")
+    assert answer(world) == (False, "CartoVox itself changed")

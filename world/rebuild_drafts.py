@@ -359,7 +359,10 @@ def run(handle, source, identifier):
         def copy_file(src, dst):
             handle.cancel()
             return shutil.copy2(src, dst)
-        shutil.copytree(source, target, copy_function=copy_file)
+        # The source's saved simulation is keyed to its own folder and is
+        # never valid in the draft's.
+        shutil.copytree(source, target, copy_function=copy_file,
+                        ignore=shutil.ignore_patterns(".stage-cache"))
         if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise ValueError("The source changed while copying. Build a new draft.")
         _relocate_config(target, source, target)

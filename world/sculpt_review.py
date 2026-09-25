@@ -112,10 +112,15 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     replay = replay or snapshot_differs
     def area(mask):
         return {"cells": int(mask.sum()), "area_km2": float(grid.cell_area_km2[mask].sum())}
+    # A batch that leaves everything the simulation reads as it was starts at
+    # the names, and is priced and described that way.
+    from .stage_checkpoint import would_resume
+    resumes, _why = would_resume(world_dir, effective)
     estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
                          tier=tier_for_grid(grid.w),
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
-                         or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")))
+                         or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")),
+                         resumes=resumes)
     local_regeneration = review_boundary(
         world_dir, world_id, grid, changed_records, estimate_plan, effective,
         active_revision=revision, override_strategy=strategy,
@@ -139,5 +144,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             "preserved": area(kept), "released": area(released), "sculpt_only": area(sculpt),
             "local_regeneration": local_regeneration,
             "plan": estimate_plan,
-            "scope": "Apply runs the full world rebuild. Rivers, lakes, climate, biomes, settlements, routes, names, lore and maps can change outside and inside preservation boundaries.",
+            "scope": ("Apply starts at the names: terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, and names, lore and maps are drawn again."
+                      if estimate_plan["applied_via"] == "resume" else
+                      "Apply runs the full world rebuild. Rivers, lakes, climate, biomes, settlements, routes, names, lore and maps can change outside and inside preservation boundaries."),
             "recovery": "The current revision keeps its recorded inputs. A new revision is saved after a successful rebuild; restoring an earlier revision also rebuilds the world."}

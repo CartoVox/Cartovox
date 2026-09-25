@@ -4239,6 +4239,9 @@ class MapEditor {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             edits,
+            // Priced against this world, a story-only batch can start at the
+            // names when the world kept its simulation from the last rebuild.
+            world_id: this.currentWorldId || undefined,
             tier: (() => {
               const chosen = document.querySelector(
                 'input[name="header-tier"]:checked');
@@ -4251,6 +4254,7 @@ class MapEditor {
         if (!response.ok) return;
         const plan = await response.json();
         if (sequence !== this._planSequence) return;
+        this._lastEditPlan = plan;
         host.innerHTML = this.renderEditPlan(plan);
       } catch (error) {
         if (sequence === this._planSequence) host.innerHTML = '';
@@ -4336,7 +4340,7 @@ class MapEditor {
         ? `Bounds ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude and ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ', crossing the date line' : ''}.`
         : 'One or more changed edits have no recoverable saved-grid geometry.';
       const dependency = local.dependency_boundary || {};
-      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; full-world rebuild required. Boundary evidence ${local.review_id} remains below for blockers, protection overlap, provenance and download.`);
+      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${local.execution?.selective_available ? 'the rebuild starts at the names' : 'full-world rebuild required'}. Boundary evidence ${local.review_id} remains below for blockers, protection overlap, provenance and download.`);
     }
     lines.push(review.scope, review.plan.estimate.text, review.recovery);
     return lines.join('\n\n');
@@ -4347,7 +4351,7 @@ class MapEditor {
     details.className = 'local-regeneration-review';
     const summary = document.createElement('summary');
     summary.textContent = local.execution?.selective_available
-      ? 'Local rebuild boundary · ready'
+      ? 'Local rebuild boundary · starts at the names'
       : 'Local rebuild boundary · full-world rebuild required';
     details.appendChild(summary);
     const addText = (host, className, value) => {
@@ -4511,7 +4515,11 @@ class MapEditor {
       progressBar.classList.add('working');
       progressBar.classList.remove('failed');
     }
-    if (stepText) stepText.textContent = 'Cascading your edits through the whole world…';
+    if (stepText) {
+      stepText.textContent = this._lastEditPlan?.applied_via === 'resume'
+        ? 'Drawing names, lore and maps again from the kept simulation…'
+        : 'Cascading your edits through the whole world…';
+    }
     if (subtitle) {
       subtitle.textContent = `${worldId} · seed ${seed} · ${preset} · ` +
         `${nEdits} author edit${nEdits === 1 ? '' : 's'}`;

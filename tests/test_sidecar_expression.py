@@ -23,7 +23,8 @@ WRITER_SCOPES = (
     ("world/hydrology_export.py", "write_hydrology_graph"),
     ("world/orbit.py", "write_orbital_provenance"),
     ("world/tectonic_provenance.py", "write_tectonic_provenance"),
-    ("world/health.py", "write_simulation_health"),
+    # write_simulation_health builds and hands over; this one writes.
+    ("world/health.py", "finish_simulation_health"),
     ("world/naming.py", "write_name_registry"),
     # Every path that finishes a world writes its settings through this one.
     ("world/config.py", "write_world_config"),
@@ -131,7 +132,7 @@ PRODUCER_EVIDENCE = {
     "simulation_health.json": (
         ("world/health.py", "simulation_health.json"),
         ("generate.py", "write_simulation_health"),
-        ("world/override.py", "write_simulation_health")),
+        ("world/override.py", "finish_simulation_health")),
     "name_registry.json": (
         ("world/naming.py", "name_registry.json"),
         ("generate.py", "write_name_registry"),
@@ -222,7 +223,10 @@ def test_every_sidecar_is_written_by_build_and_resimulation():
         override = (ROOT / "world/override.py").read_text(encoding="utf-8")
         direct_or_helper = filename if filename in build else evidence[1][1]
         assert direct_or_helper in build, filename
-        assert direct_or_helper in override, filename
+        # The rebuild may call the helper's halves (health is built with the
+        # simulation and compared at publication); its own evidence names them.
+        in_rebuild = dict(evidence).get("world/override.py", direct_or_helper)
+        assert (direct_or_helper if filename in build else in_rebuild) in override, filename
 
 
 def test_every_sidecar_records_both_expression_facts():

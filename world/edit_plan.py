@@ -3,12 +3,15 @@
 A world takes thirty to seventy minutes to build. UX5's point is that it should
 then behave like a durable project rather than a disposable result — and the
 thing standing in the way is not that revision is slow, it is that **every edit
-is priced the same**. CartoVox re-runs the whole cascade from plate tectonics
+was priced the same**. CartoVox re-ran the whole cascade from plate tectonics
 whether the author raised a mountain or dropped a story pin, and the interface
-says the same sentence either way: *"will rebuild every dependent world layer"*.
+said the same sentence either way: *"will rebuild every dependent world layer"*.
 
 For a mountain that is true. For a pin it is not, and this module is where the
-difference is worked out.
+difference is worked out. Since Delta V2 a rebuild whose simulation inputs are
+unchanged starts at the names (:mod:`world.stage_checkpoint`), and the plan
+prices it that way when the caller says the world's saved simulation answers
+the batch.
 
 **The classification is read from the code, not asserted.** Each edit kind
 declares the stage it *enters* the pipeline at, and that was established by
@@ -123,7 +126,10 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
         "evidence": "override.py appends the pin to fant.regions after both "
                     "Fantasy.run() and Settlements.run() have returned. It "
                     "cannot move a settlement, realm or road, because those "
-                    "were already decided when it arrives.",
+                    "were already decided when it arrives. When nothing else "
+                    "the simulation reads has changed since the last rebuild, "
+                    "the rebuild resumes from that one's saved simulation and "
+                    "starts at the names (world/stage_checkpoint.py).",
     },
     {
         "id": "region_briefs",
@@ -243,6 +249,8 @@ COSTS: Dict[str, Dict[str, str]] = {
 
 #: The stage from which a rebuild is no longer about the planet or its people.
 _LATE_STAGE = 70
+#: Where a rebuild that resumes from the saved simulation starts.
+RESUME_STAGE = "names"
 
 
 def cost_for(stage_id: Optional[str], *, simulated: bool,
@@ -263,11 +271,15 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
          settings_fields: Sequence[str] = (),
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          width: int = 0, height: int = 0,
-         tier: str = "full", atlas: bool = False) -> Dict[str, Any]:
+         tier: str = "full", atlas: bool = False,
+         resumes: bool = False) -> Dict[str, Any]:
     """What applying this batch would rebuild, leave alone, and cost.
 
     ``edits`` is the pending batch in ``overrides.json`` shape — the same
     dictionary the editor already keeps — plus any settings the author changed.
+    ``resumes`` says the world's saved simulation answers this batch
+    (:func:`world.stage_checkpoint.would_resume`, which the caller asks,
+    because this module never reads a world): the rebuild starts at the names.
     """
     edits = dict(edits or {})
     unknown = sorted(
@@ -335,7 +347,12 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     # it needed, because that is the only path there is.
     resimulated = [row for row in entries
                    if row["applied_via"] == "resimulation"]
-    if resimulated:
+    resuming = bool(resimulated) and bool(resumes) and not settings_fields
+    if resuming:
+        cost = dict(COSTS["late"])
+        rebuilds = downstream_of(RESUME_STAGE)
+        untouched = upstream_of(RESUME_STAGE)
+    elif resimulated:
         cost = dict(COSTS["full"])
         rebuilds = _stages()
         untouched = []
@@ -351,7 +368,8 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         "schema_version": SCHEMA_VERSION,
         "edits": entries,
         "total": sum(row["count"] for row in entries),
-        "applied_via": "resimulation" if resimulated else "immediate",
+        "applied_via": ("resume" if resuming else
+                        "resimulation" if resimulated else "immediate"),
         "cost": cost,
         "rebuilds": rebuilds,
         "untouched": untouched,
@@ -366,9 +384,11 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
             "untouched": upstream_of(shallowest) if shallowest else [],
         },
         "checkpoint": _checkpoint_note(bool(resimulated)),
-        "estimate": _estimate(bool(resimulated), history, width=width,
-                              height=height, tier=tier, atlas=atlas),
-        "waste": _waste_note(entries, bool(resimulated), shallowest),
+        "estimate": (_resume_estimate(atlas) if resuming else
+                     _estimate(bool(resimulated), history, width=width,
+                               height=height, tier=tier, atlas=atlas)),
+        "waste": (None if resuming else
+                  _waste_note(entries, bool(resimulated), shallowest)),
         "browsing": "The map, the codex and every export stay usable while "
                     "edits are pending. Nothing is applied until you say so.",
         "unimplemented": list(UNIMPLEMENTED_EDITS),
@@ -420,15 +440,24 @@ def _estimate(resimulated: bool,
     return record
 
 
+def _resume_estimate(atlas: bool) -> Dict[str, Any]:
+    return {"known": False,
+            "text": ("Starts at the names: the simulated world is kept from the "
+                     "last rebuild, and only names, lore and maps are drawn again."
+                     + (" Redrawing the atlas plates is most of that time."
+                        if atlas else ""))}
+
+
 def _waste_note(entries: Sequence[Mapping[str, Any]], resimulated: bool,
                 shallowest: Optional[str]) -> Optional[Dict[str, Any]]:
     """What the rebuild redoes that this batch could not have changed.
 
-    Stated because it is true, and because it is the argument for the work that
-    is not done yet. A story pin arrives after the settlements have already
-    been placed, and CartoVox still re-solves the plates to apply it. Quoting the
-    cheap price this edit *deserves* would be a lie; saying nothing would hide
-    the finding. So it says both.
+    Stated because it is true. A story pin arrives after the settlements have
+    already been placed; when the world has no saved simulation it can start
+    from (its first rebuild, or one whose last rebuild changed what the
+    simulation reads back), CartoVox still re-solves the plates to apply it.
+    Quoting the cheap price this edit *deserves* would be a lie; saying nothing
+    would hide the finding. So it says both.
     """
     if not resimulated or not shallowest or not entries:
         return None
@@ -442,8 +471,10 @@ def _waste_note(entries: Sequence[Mapping[str, Any]], resimulated: bool,
                  f"{len(redone)} stages — everything from "
                  f"{redone[0]['name'].lower()} up to "
                  f"{redone[-1]['name'].lower()} comes out identical. CartoVox "
-                 f"re-solves them anyway, because rebuilding from partway "
-                 f"through is not built yet."),
+                 f"re-solves them anyway: a rebuild starts partway through only "
+                 f"when nothing the simulation reads has changed since the "
+                 f"last rebuild, and this world's last rebuild is not one it "
+                 f"can start from."),
     }
 
 

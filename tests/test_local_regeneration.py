@@ -111,3 +111,20 @@ def test_same_revision_and_batch_produce_same_provenance(tmp_path):
     assert first["review_id"] == second["review_id"]
     assert (first["provenance"]["edit_digest_sha256"]
             == second["provenance"]["edit_digest_sha256"])
+
+
+def test_a_pin_the_saved_simulation_answers_starts_at_the_names(tmp_path, monkeypatch):
+    # The world's checkpoint is judged by world.stage_checkpoint; here it says yes.
+    monkeypatch.setattr("world.stage_checkpoint.would_resume", lambda *_args: (True, ""))
+    world = _world(tmp_path)
+    before = _fingerprints(world)
+    review = review_world(str(world), world.name, {"custom_pois": [{
+        "id": "edit_boundary_story", "name": "Ash Gate", "lat": 12, "lon": 25}]},
+        "append", "r0003")
+    execution = review["local_regeneration"]["execution"]
+    assert execution["selective_available"] is True
+    assert execution["current_mode"] == "resume_after_simulation"
+    assert execution["blockers"] == []
+    assert review["plan"]["applied_via"] == "resume"
+    assert review["scope"].startswith("Apply starts at the names")
+    assert _fingerprints(world) == before

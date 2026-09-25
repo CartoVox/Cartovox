@@ -1106,7 +1106,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
-            fantasy_intensity=(fant.intensity if fant is not None
+            fantasy_intensity=(fant.intensity.astype(np.float32) if fant is not None
                                else np.zeros(biome_id.shape, np.float32)),
             **geologic_arrays,
         )
