@@ -1,4 +1,4 @@
-"""Keep a generated settlement in place, or a road on its line, through every rebuild.
+"""Keep a generated settlement in place, a road on its line or a river in its valley.
 
 A rebuild solves the world again, and a sculpt on one coast can move a town on
 another: of 441 settlements on a Sketch world, one broad sculpt disturbed 27.
@@ -21,10 +21,15 @@ A keep is an ordinary author edit in ``feature_removals`` with the action
 ``keep``: listed, disabled and removed like the others, and priced by the stage
 it enters (settlement suitability for a town, roads for a road).
 
-Rivers are not kept this way. Cutting a generated river's course into the
-ground, as a drawn river is cut, was measured to make it *less* of a river (84%
-of its course on a channel after a ridge was raised across it, 57% with the
-course cut), and a sculpt that moves its catchment takes the water with it.
+A kept **river** is not a ``feature_removals`` edit: a river cannot be kept apart
+from the ground it runs in. Cutting its old course into the ground, as a drawn
+river is cut, was measured to make it *less* of a river (84% of its course on a
+channel after a ridge was raised across it, 57% with the course cut). Instead
+its channel and one cell either side are kept as preserved terrain (a
+``protect`` edit in ``elevation_nudges`` with the valley's exact footprint,
+built by world/feature_terrain.py), so the valley keeps its saved heights while
+the world changes round it. A sculpt that moves its catchment can still take
+the water away, and nothing here pretends otherwise.
 """
 
 from __future__ import annotations
@@ -39,6 +44,20 @@ from .manifest import load_manifest
 
 #: A kept road's line is saved as at most this many points.
 MAX_ROAD_POINTS = 240
+
+
+def _river(world_dir: str, feature_id: str, shape: tuple[int, int],
+           revision: str) -> Dict[str, Any]:
+    """A kept river is its valley kept as preserved terrain (a terrain edit)."""
+    from .feature_selection import _overlay_data_url
+    from .feature_terrain import build_feature_terrain_operation
+    from .terrain_footprint import decode_mask
+    result = build_feature_terrain_operation(world_dir, feature_id, "keep",
+                                             expected_revision=revision)
+    result["bucket"] = "elevation_nudges"
+    result["preview_overlay"] = _overlay_data_url(
+        decode_mask(result["operation"]["footprint"], shape))
+    return result
 
 
 def _road(world_dir: str, feature_id: str, shape: tuple[int, int],
@@ -97,8 +116,10 @@ def build_keep_operation(world_dir: str, feature_id: str, *,
         shape = tuple(saved["elevation"].shape)
     if feature_id.startswith("settlement:road:"):
         return _road(world_dir, feature_id, shape, revision)
+    if feature_id.startswith("hydrology:river:"):
+        return _river(world_dir, feature_id, shape, revision)
     if not feature_id.startswith("civilization:settlement:"):
-        raise ValueError("Only a settlement or a road can be kept through rebuilds")
+        raise ValueError("Only a settlement, a road or a river can be kept through rebuilds")
     prefix, number, tier, record = settlement_reference(world_dir, feature_id)
     row, col = int(record.get("row", -1)), int(record.get("col", -1))
     if not (0 <= row < shape[0] and 0 <= col < shape[1]):

@@ -142,8 +142,7 @@ yet.
   cell, the rebuild says so instead. On a test world one broad sculpt
   moved four chosen settlements, a capital among them; kept, all four
   stood where they were. It is an ordinary edit: listed, disabled and
-  removed like the others. Rivers cannot be kept yet: cutting a river's
-  old course into the ground made it less of a river, not more.
+  removed like the others.
 - **Keep a road on its line.** Select a road in the Sculptor and choose
   **Keep on its line**. Every rebuild joins the same two places, even when
   they are no longer each other's nearest neighbours or are further apart
@@ -157,6 +156,17 @@ yet.
   came back within a cell of its old line for 80% of its length, the rest
   cutting corners on the coarse grid roads are solved on. Sea lanes cannot
   be kept.
+- **Keep a river in its valley.** Select a river and choose **Keep its
+  valley**. The river's channel and one cell either side of it keep their
+  saved heights through every rebuild while the world changes around
+  them, so the water that still reaches the valley runs where it ran. On a
+  test world a 2,000 m rise across the main stem of a large river cut it:
+  62% of its old course stayed a river and its mouth drained 30,000 km²
+  instead of 6.5 million. Kept, 84% stayed a river (as before the rise)
+  and the mouth drained what it did. Cutting the old course into the ground
+  was tried first and made the river less of a river, not more. The kept
+  valley is a terrain edit, listed with the others, and it does not keep
+  water that a sculpt upstream sends elsewhere.
 - **Removing or rerouting a road takes the road you chose.** A route edit
   named its two places by number, and a rebuild can renumber places: an
   edit that moves the hearths reorders them, and a kept town founded again

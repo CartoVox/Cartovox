@@ -9,7 +9,13 @@
 function keepableFeature(feature) {
   return Boolean(feature && (feature.actions || []).includes('keep')
     && ((feature.domain === 'civilization' && feature.type === 'settlement')
-      || (feature.domain === 'settlement' && feature.type === 'road')));
+      || (feature.domain === 'settlement' && feature.type === 'road')
+      || (feature.domain === 'hydrology' && feature.type === 'river')));
+}
+
+function keepButtonText(feature) {
+  return feature?.type === 'road' ? 'Keep on its line'
+    : feature?.type === 'river' ? 'Keep its valley' : 'Keep in place';
 }
 
 function editorAppBridge() {
@@ -2459,8 +2465,11 @@ class MapEditor {
       operation => operation.feature_id === this.selectedFeature?.id
         && operation.domain === 'settlement'
         && ['road', 'sea_lane'].includes(operation.feature_type));
+    const stagedKeptValley = (this.pendingEdits.elevation_nudges || []).find(
+      operation => operation.source_feature_id === this.selectedFeature?.id
+        && operation.mode === 'protect');
     const stagedPreviewOperation = stagedClassOperation
-      || stagedCivilizationOperation || stagedRouteOperation;
+      || stagedCivilizationOperation || stagedRouteOperation || stagedKeptValley;
     this.featureActionOverlay = stagedPreviewOperation
       ? (this.featurePreviewOverlays.get(stagedPreviewOperation.id) || null)
       : null;
@@ -2552,8 +2561,7 @@ class MapEditor {
     if (keepButton) {
       keepButton.disabled = staged || this.featureCivilizationPending
         || Boolean(this.relocatingFeature);
-      keepButton.textContent = staged ? 'Change staged'
-        : this.selectedFeature.type === 'road' ? 'Keep on its line' : 'Keep in place';
+      keepButton.textContent = staged ? 'Change staged' : keepButtonText(this.selectedFeature);
     }
     if (namingActions) namingActions.hidden = !canRename;
     reshapeButtons.forEach(button => {
@@ -2850,12 +2858,15 @@ class MapEditor {
   async stageKeepFeatureAction() {
     // A kept settlement stands on its cell through every rebuild (the same
     // kind nearby is moved back, or it is founded again); a kept road joins
-    // the same two places along its old line wherever the ground allows.
+    // the same two places along its old line; a kept river's valley keeps
+    // its saved heights, which is a terrain edit rather than a feature one.
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     if (this.featureCivilizationPending || !worldId || !keepableFeature(feature)) return;
     if ((this.pendingEdits.feature_removals || []).some(
-      operation => operation.feature_id === feature.id)) return;
+      operation => operation.feature_id === feature.id)
+      || (this.pendingEdits.elevation_nudges || []).some(
+        operation => operation.source_feature_id === feature.id)) return;
     const revision = String(
       editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
     const sequence = ++this._featureCivilizationSequence;
@@ -2874,7 +2885,11 @@ class MapEditor {
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
           || String(data.active_revision || 'legacy') !== revision) return;
-      const operation = this.recordOperation('feature_removals', data.operation);
+      const bucket = data.bucket === 'elevation_nudges' ? 'elevation_nudges' : 'feature_removals';
+      const operation = this.recordOperation(bucket, data.operation);
+      if (bucket === 'elevation_nudges') {
+        this.selectedOperationIndex = this.pendingEdits.elevation_nudges.length - 1;
+      }
       if (operation?.id && data.preview_overlay) {
         this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
         this.featureActionOverlay = data.preview_overlay;
@@ -3680,7 +3695,10 @@ class MapEditor {
       return this.rangeMarkup(operation, index, plate, options);
     }
     const kind = preview.operationKind(operation);
-    const isExactFeature = String(operation.mode || '').startsWith('footprint_');
+    // An exact footprint (a reshaped feature, or a kept river's valley) has
+    // no nominal disc to draw: its equivalent radius is not where it reaches.
+    const isExactFeature = String(operation.mode || '').startsWith('footprint_')
+      || Boolean(operation.footprint);
     const nominal = isExactFeature ? '' : this.pathMarkup(
       preview.footprintSegments(operation, radius, 1), plate,
       'sculpt-footprint is-nominal');

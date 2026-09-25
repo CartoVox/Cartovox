@@ -58,11 +58,11 @@ def test_a_rebuild_holds_each_kept_settlement_or_says_why_not(tmp_path):
     assert civilization.port_refreshes == 1
 
 
-def test_a_keep_is_offered_on_settlements_and_roads_and_reaches_settlement_suitability():
+def test_a_keep_is_offered_on_settlements_roads_and_rivers_and_reaches_settlement_suitability():
     from world.cell_inspector import FEATURE_EDIT_ACTIONS
     from world.edit_plan import plan
     assert {kind for kind, actions in FEATURE_EDIT_ACTIONS.items() if "keep" in actions} == {
-        "settlement", "route"}
+        "settlement", "route", "river"}
     priced = plan({"feature_removals": [dict(_keep("t1", 1, 6), id="edit_keep_t1")]})
     assert priced["edits"][0]["needs"] == "civilization"
 

@@ -156,7 +156,7 @@ def test_edit_capability_matrix_covers_every_generated_feature_family():
         # A road can be kept on its line through rebuilds.
         "route": ("select", "remove", "reshape", "keep"),
         "realm": ("select", "rename", "reshape"),
-        "river": ("select", "remove", "reshape"),
+        "river": ("select", "remove", "reshape", "keep"),
         "lake": ("select", "remove", "reshape"),
         "natural_region": ("select", "reshape"),
         "relief_region": ("select", "reshape", "remove"),

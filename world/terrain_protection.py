@@ -102,6 +102,24 @@ def validate_sculpt_protection(operation: Mapping[str, Any]) -> tuple[float, flo
     how far its farthest corner lies from it.
     """
     _validate_blend(operation)
+    if operation.get("footprint") is not None:
+        # An exact kept footprint: a selected feature's own cells, such as a
+        # kept river's valley (world/feature_terrain.py). Its centre and
+        # radius are the footprint's centroid and equivalent radius.
+        from .terrain_footprint import ENCODING
+        footprint = operation.get("footprint")
+        if not isinstance(footprint, Mapping) or footprint.get("encoding") != ENCODING:
+            raise ValueError("A kept footprint must be an encoded cell mask")
+        if operation.get("protection_scope", "sculpt") not in {"sculpt", "terrain"}:
+            raise ValueError("Protection scope must be sculpt or terrain")
+        try:
+            lat, lon, radius = (float(operation[key]) for key in ("lat", "lon", "radius_km"))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("A kept footprint needs its centre and equivalent radius") from exc
+        if not (math.isfinite(lat) and -90 <= lat <= 90 and math.isfinite(lon)
+                and -180 <= lon <= 180 and math.isfinite(radius) and radius > 0):
+            raise ValueError("A kept footprint needs a valid centre and radius")
+        return lat, lon, radius
     if operation.get("polygon") is not None:
         if operation.get("protection_scope", "sculpt") not in {"sculpt", "terrain"}:
             raise ValueError("Protection scope must be sculpt or terrain")
@@ -198,7 +216,12 @@ def soften_kept_edges(grid: Grid, out: np.ndarray, operations, kept: np.ndarray)
 
 
 def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarray:
-    """A bounded spherical area, including across the longitude seam/poles, or a drawn one."""
+    """A bounded spherical area, including across the longitude seam/poles, a
+    drawn one, or a selected feature's exact footprint."""
+    if operation.get("footprint") is not None:
+        from .terrain_footprint import decode_mask
+        validate_sculpt_protection(operation)
+        return decode_mask(operation["footprint"], (grid.h, grid.w))
     if operation.get("polygon") is not None:
         validate_sculpt_protection(operation)
         return polygon_mask(grid, protection_polygon(operation))

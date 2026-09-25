@@ -17,6 +17,26 @@ from .terrain_footprint import encode_mask
 
 MAX_ISLAND_AREA_KM2 = 2.0e6
 RESHAPE_ACTIONS = {"raise", "lower", "smooth"}
+#: How far either side of a kept river's channel its valley is preserved, in
+#: cells of the world's own grid. Measured on Sketch 991 with a 2,000 m rise
+#: across the Long River's main stem: unkept, 62% of the old course stayed
+#: on channel and the mouth drained 30,000 km² instead of 6.5 million; with
+#: the channel and one cell either side kept, 80% (84% before the rise) and
+#: the mouth drained what it did. Two cells kept 82%. Cutting the course
+#: into the ground instead made it less of a river (FUTURE-WORKS A-1c).
+KEEP_VALLEY_CELLS = 1
+
+
+def _grown(mask: np.ndarray, steps: int) -> np.ndarray:
+    """The mask and every cell within ``steps`` grid steps of it, round the seam."""
+    grown = np.asarray(mask, dtype=bool).copy()
+    for _ in range(max(0, int(steps))):
+        step = grown.copy()
+        step[1:] |= grown[:-1]
+        step[:-1] |= grown[1:]
+        step |= np.roll(step, 1, axis=1) | np.roll(step, -1, axis=1)
+        grown = step
+    return grown
 
 
 def _radius(world_dir: str, manifest: Mapping[str, Any]) -> float:
@@ -74,7 +94,7 @@ def build_feature_terrain_operation(
         raise RuntimeError(
             f"The active revision changed from {expected_revision} to {revision}")
     action = str(action or "").strip().lower()
-    if action not in RESHAPE_ACTIONS | {"remove"}:
+    if action not in RESHAPE_ACTIONS | {"remove", "keep"}:
         raise ValueError("Terrain feature action is unsupported")
     try:
         amount_m = float(amount_m)
@@ -103,6 +123,10 @@ def build_feature_terrain_operation(
     feature_type = parts[1]
     feature_name = selection_label.title()
     landform = None
+    if action == "keep":
+        if domain != "hydrology" or feature_type != "river":
+            raise ValueError("Only a river's valley can be kept through rebuilds")
+        return _kept_valley(grid, mask, land, feature_id, revision)
     if domain == "hydrology" and feature_type in {"river", "lake"}:
         if action == "remove":
             raise ValueError(
@@ -200,5 +224,53 @@ def build_feature_terrain_operation(
             "statement": (
                 "Exact selected footprint; terrain-only until Apply & "
                 "re-simulate rebuilds dependent systems."),
+        },
+    }
+
+
+def _kept_valley(grid: Grid, river: np.ndarray, land: np.ndarray, feature_id: str,
+                 revision: str) -> dict[str, Any]:
+    """Preserve a river's channel and the ground either side of it.
+
+    A river cannot be kept apart from the ground it runs in: a later edit that
+    raises ground across its course dams it, and cutting the old course back
+    into that ground was measured to make it less of a river, not more. Kept
+    as preserved terrain, the valley stays as it was saved through every
+    rebuild while the rest of the world changes around it, so the water that
+    still reaches it runs where it ran.
+    """
+    mask = _grown(river, KEEP_VALLEY_CELLS) & (land | river)
+    area_km2 = float(grid.cell_area_km2[mask].sum())
+    latitude, longitude = _centroid(grid, mask)
+    operation = {
+        "domain": "hydrology",
+        "action": "keep",
+        "mode": "protect",
+        "protection_scope": "terrain",
+        "lat": round(latitude, 6),
+        "lon": round(longitude, 6),
+        "radius_km": round(math.sqrt(max(area_km2, 1.0) / math.pi), 3),
+        "source_feature_id": feature_id,
+        "feature_type": "river",
+        "feature_name": "River course",
+        "feature_action_label": "Keep this river's valley",
+        "footprint": encode_mask(mask),
+    }
+    return {
+        "schema_version": 1,
+        "active_revision": revision,
+        "operation": operation,
+        "summary": {
+            "feature_id": feature_id,
+            "feature_name": "River course",
+            "feature_type": "river",
+            "action": "keep",
+            "area_km2": area_km2,
+            "cells": int(mask.sum()),
+            "statement": (
+                "The river's channel and the ground either side of it keep their "
+                "saved heights through every rebuild, so water that still reaches "
+                "the valley runs where it ran. Ground raised elsewhere can still "
+                "take water away from it."),
         },
     }

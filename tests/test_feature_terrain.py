@@ -174,3 +174,39 @@ def test_water_feature_remove_stays_a_hydrology_constraint(tmp_path):
     with pytest.raises(ValueError, match="generated-feature Remove"):
         build_feature_terrain_operation(
             str(tmp_path), "hydrology:river:9", "remove")
+
+
+def test_a_kept_river_is_its_valley_kept_as_preserved_terrain(tmp_path):
+    from world.feature_keeps import build_keep_operation
+    from world.terrain_protection import sculpt_protection_mask
+    elevation, land, _regions = _world(tmp_path)
+    result = build_keep_operation(str(tmp_path), "hydrology:river:9",
+                                  expected_revision="rev_test")
+    operation = result["operation"]
+    assert result["bucket"] == "elevation_nudges"
+    assert operation["mode"] == "protect" and operation["protection_scope"] == "terrain"
+    assert operation["source_feature_id"] == "hydrology:river:9"
+    assert operation["feature_action_label"] == "Keep this river's valley"
+    assert result["preview_overlay"].startswith("data:image/png;base64,")
+    grid = Grid(elevation.shape[1], elevation.shape[0], 1000.0)
+    kept = sculpt_protection_mask(grid, operation)
+    river = np.zeros(elevation.shape, dtype=bool)
+    river[1, 7:10] = True
+    # The channel and one cell either side of it, on land: never the sea.
+    assert kept[river].all()
+    assert kept[1:3, 7:11].all()                  # the banks, on land
+    assert not kept[0].any() and not kept[1, 6]   # the sea beside it is not kept
+    assert not kept[3:].any()
+    # A rise across it leaves the valley at its saved heights.
+    raised = apply_elevation_nudges(grid, elevation.astype(float).copy(), [
+        operation, {"mode": "delta", "lat": 45.0, "lon": 45.0, "radius_km": 3000.0,
+                    "delta_m": 1500.0}])
+    np.testing.assert_array_equal(raised[kept], elevation[kept])
+    assert (raised[land & ~kept] > elevation[land & ~kept]).any()
+
+
+def test_only_a_river_valley_can_be_kept_as_terrain(tmp_path):
+    _world(tmp_path)
+    with pytest.raises(ValueError, match="river's valley"):
+        build_feature_terrain_operation(str(tmp_path), "hydrology:lake:4", "keep",
+                                        expected_revision="rev_test")

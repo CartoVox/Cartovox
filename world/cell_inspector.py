@@ -36,7 +36,7 @@ FEATURE_EDIT_ACTIONS = {
     "settlement": ("select", "rename", "remove", "reshape", "keep"),
     "route": ("select", "remove", "reshape", "keep"),
     "realm": ("select", "rename", "reshape"),
-    "river": ("select", "remove", "reshape"),
+    "river": ("select", "remove", "reshape", "keep"),
     "lake": ("select", "remove", "reshape"),
     "natural_region": ("select", "reshape"),
     "relief_region": ("select", "reshape", "remove"),

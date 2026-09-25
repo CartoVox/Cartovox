@@ -1010,6 +1010,14 @@
   }
 
   function capCells(grid, op) {
+    // A selected feature's exact kept footprint, such as a kept river's
+    // valley (sculpt_protection_mask in world/terrain_protection.py).
+    if (op.footprint != null) {
+      const mask = decodeFootprint(grid, op.footprint);
+      const cells = [];
+      if (mask) for (let i = 0; i < grid.size; i += 1) if (mask[i]) cells.push(i);
+      return cells;
+    }
     if (op.polygon != null) return polygonCells(grid, op.polygon);
     const lat = Number(op.lat);
     const lon = Number(op.lon);

@@ -388,6 +388,30 @@ def test_a_drawn_kept_area_holds_in_both_engines(scope):
     ])
 
 
+def _valley_footprint(width=180, height=90):
+    """A winding channel two cells wide, crossing the seam, as a kept valley."""
+    from world.terrain_footprint import encode_mask
+    mask = np.zeros((height, width), dtype=bool)
+    for col in range(-20, 40):
+        row = int(height / 2 + 8 * np.sin(col / 6.0))
+        mask[row:row + 2, col % width] = True
+    return encode_mask(mask)
+
+
+@pytest.mark.parametrize("scope", ["sculpt", "terrain"])
+def test_a_kept_valley_footprint_holds_in_both_engines(scope):
+    keep = {"mode": "protect", "protection_scope": scope, "footprint": _valley_footprint(),
+            "lat": 0.0, "lon": 20.0, "radius_km": 900.0}
+    operations = [
+        keep,
+        {"mode": "delta", "lat": 2, "lon": 30, "radius_km": 1500, "delta_m": 2000},
+        dict(STROKE, tool="raise", delta_m=1500),
+    ]
+    _assert_same(operations)
+    # A footprint is span-encoded at its own resolution and scales to others.
+    _assert_same(operations, width=360, height=180)
+
+
 def test_a_polygon_described_as_kept_ground_is_one_exact_protection():
     from world.region_briefs import terrain_operations
     kept = terrain_operations([{"id": "p", "shape": "polygon", "lat": 0, "lon": 0,
@@ -401,6 +425,7 @@ def test_a_polygon_described_as_kept_ground_is_one_exact_protection():
 
 @pytest.mark.parametrize("keep", [
     {"lat": 0, "lon": 20, "radius_km": 700},
+    {"footprint": _valley_footprint(), "lat": 0.0, "lon": 20.0, "radius_km": 900.0},
     {"polygon": POLYGONS["concave"], "lat": 2.5, "lon": -12.5},
     {"polygon": POLYGONS["over the date line"], "lat": 5, "lon": 177.5},
 ])
