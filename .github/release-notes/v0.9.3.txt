@@ -1,0 +1,30 @@
+CartoVox Delta V2 — In development
+
+This is the next release after Delta V1. No Delta V2 installer is available
+yet.
+
+## Delta
+
+- **Unlocking opens the app.** After a first unlock, after accepting a new
+  licence, and after the 21-day check-in, the window said "CartoVox runs in
+  its own window" instead of opening, until CartoVox was quit and opened
+  again. The unlock screen is a page of its own, so the webview treated its
+  move to the app as coming from another site and withheld the cookie that
+  lets the window in. The cookie now travels with that move, and the app
+  opens straight after the code is accepted.
+- **Delta V2 is the version you see.** About, the release notes, the
+  reference pages, the page shown when the app cannot open, the copied
+  build details and Windows' list of installed apps name the release rather
+  than a number, and the installers are named for it:
+  `Cartovox-Delta-V2-macOS-arm64.dmg`, `Cartovox-Delta-V2-Windows-Setup.exe`,
+  `Cartovox-Delta-V2-Linux-x64.deb` and
+  `Cartovox-Delta-V2-Linux-x64-glibc2.28-portable.tar.gz`. The number stays
+  inside the packages, where macOS, Windows and Debian need one, and in what
+  a world records about the build that made it.
+
+## Engineering
+
+- The Delta service trims the admin password and its secret before
+  comparing them, and answers "not set on this service" when no admin
+  password exists instead of "Not authorised". Both reached cartovox.org on
+  24 September.

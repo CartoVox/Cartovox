@@ -80,8 +80,8 @@
         select.replaceChildren(...releases.map(note => {
           const option = doc.createElement('option');
           option.value = note.version;
-          option.textContent = `${note.version === 'unreleased' ? 'Upcoming'
-            : 'v' + note.version} — ${LABELS[note.status] || 'Release'}`;
+          option.textContent = `${note.label || (note.version === 'unreleased' ? 'Upcoming'
+            : 'v' + note.version)} — ${LABELS[note.status] || 'Release'}`;
           return option;
         }));
         select.disabled = !releases.length;

@@ -219,7 +219,7 @@ class _StartupProblemApi:
         self.relaunch = False
         self._log_path = log_path
         self._details = "\n".join(filter(None, (
-            f"{APP_TITLE} {APP_VERSION} could not open.",
+            f"{APP_TITLE} {RELEASE_NAME} could not open.",
             message,
             f"Diagnostic log: {log_path}" if log_path is not None else "",
             f"System: {platform.platform()}",

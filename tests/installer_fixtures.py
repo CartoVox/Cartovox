@@ -30,7 +30,7 @@ import subprocess
 
 from desktop.build.build import linux_architecture_tags
 from desktop.build.build_provenance import write_build_provenance
-from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION, installer_stem
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,11 +40,11 @@ _RELEASE_ARCH, _PACKAGE_ARCH = linux_architecture_tags()
 
 #: What each platform's build writes into `desktop/dist/installers`.
 ARTIFACT_NAMES = {
-    "macos": f"CartoVox-{APP_VERSION}-macOS-arm64.dmg",
-    "windows": f"CartoVox-{APP_VERSION}-Windows-Setup.exe",
-    "linux": f"CartoVox-{APP_VERSION}-Linux-{_RELEASE_ARCH}.deb",
+    "macos": f"{installer_stem()}-macOS-arm64.dmg",
+    "windows": f"{installer_stem()}-Windows-Setup.exe",
+    "linux": f"{installer_stem()}-Linux-{_RELEASE_ARCH}.deb",
     "portable": (
-        f"CartoVox-{APP_VERSION}-Linux-{_RELEASE_ARCH}-glibc2.28-portable.tar.gz"
+        f"{installer_stem()}-Linux-{_RELEASE_ARCH}-glibc2.28-portable.tar.gz"
     ),
 }
 PORTABLE_BUNDLE_NAME = ARTIFACT_NAMES["portable"].removesuffix(".tar.gz")

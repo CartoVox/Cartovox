@@ -94,7 +94,7 @@ from desktop.build.release_evidence import (
     file_sha256,
     source_snapshot,
 )
-from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION, installer_stem
 
 
 SMOKE = ROOT / "desktop" / "build" / "smoke_frozen_app.py"
@@ -247,18 +247,18 @@ def default_artifact(portable: bool = False) -> Path:
     if portable:
         architecture, _package = linux_architecture_tags()
         return INSTALLER_DIST / (
-            f"CartoVox-{APP_VERSION}-Linux-{architecture}-"
+            f"{installer_stem()}-Linux-{architecture}-"
             f"glibc{LINUX_PORTABLE_GLIBC}-portable.tar.gz"
         )
     if sys.platform == "darwin":
         return INSTALLER_DIST / (
-            f"CartoVox-{APP_VERSION}-macOS-{macos_architecture_tag()}.dmg"
+            f"{installer_stem()}-macOS-{macos_architecture_tag()}.dmg"
         )
     if sys.platform.startswith("win"):
-        return INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Windows-Setup.exe"
+        return INSTALLER_DIST / f"{installer_stem()}-Windows-Setup.exe"
     if sys.platform.startswith("linux"):
         architecture, _package = linux_architecture_tags()
-        return INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Linux-{architecture}.deb"
+        return INSTALLER_DIST / f"{installer_stem()}-Linux-{architecture}.deb"
     raise VerificationError(f"No CartoVox installer is built on {sys.platform}")
 
 

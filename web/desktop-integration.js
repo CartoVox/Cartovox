@@ -70,7 +70,7 @@
         const mode = info.packaged ? 'installed build' : 'source launcher';
         if (elements.desktopBuildSummary) {
           elements.desktopBuildSummary.textContent =
-            `${info.name || 'CartoVox'} ${info.version || ''} · ${info.platform || 'desktop'} ${info.architecture || ''} · ${mode}`;
+            `${info.name || 'CartoVox'} ${info.release || info.version || ''} · ${info.platform || 'desktop'} ${info.architecture || ''} · ${mode}`;
         }
         if (elements.desktopWorldCount) {
           const count = Number(info.world_count || 0);

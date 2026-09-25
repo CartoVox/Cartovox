@@ -222,17 +222,19 @@ def _node_version() -> str | None:
 
 
 def _artifact_names(version: str, system: str, machine: str) -> list[str]:
+    from desktop.version import installer_stem
+
     system_key = system.lower()
     machine_key = machine.lower()
     if system_key == "darwin":
         architecture = "arm64" if machine_key in {"arm64", "aarch64"} else "x64"
-        return [f"CartoVox-{version}-macOS-{architecture}.dmg"]
+        return [f"{installer_stem(version)}-macOS-{architecture}.dmg"]
     if system_key == "windows":
-        return [f"CartoVox-{version}-Windows-Setup.exe"]
+        return [f"{installer_stem(version)}-Windows-Setup.exe"]
     if system_key == "linux":
         return [
-            f"CartoVox-{version}-Linux-x64.deb",
-            f"CartoVox-{version}-Linux-x64-glibc2.28-portable.tar.gz",
+            f"{installer_stem(version)}-Linux-x64.deb",
+            f"{installer_stem(version)}-Linux-x64-glibc2.28-portable.tar.gz",
         ]
     return []
 

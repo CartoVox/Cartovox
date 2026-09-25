@@ -51,15 +51,16 @@ the installer asks for a Delta access code on first launch (it looks like
 `CVD-XXXX-XXXX-XXXX`), the project owner sends one to each invited tester, and
 the code is personal to you. Beta keys ended with the Delta release.
 
-The latest distributed version is **0.9.1**. These are the planned names for
-the next 0.9.2 installers; they are not downloads yet.
+The latest distributed version is **Delta V1** (0.9.2). These are the planned
+names for the Delta V2 installers; they are not downloads yet. From Delta V2 on,
+installers are named for the release rather than its number.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `CartoVox-0.9.2-macOS-arm64.dmg` (upcoming) |
-| Windows x64 | `CartoVox-0.9.2-Windows-Setup.exe` (upcoming) |
-| Debian / Ubuntu x64 | `CartoVox-0.9.2-Linux-x64.deb` (upcoming) |
-| Other glibc 2.28 x86-64 | `CartoVox-0.9.2-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
+| macOS (Apple Silicon) | `Cartovox-Delta-V2-macOS-arm64.dmg` (upcoming) |
+| Windows x64 | `Cartovox-Delta-V2-Windows-Setup.exe` (upcoming) |
+| Debian / Ubuntu x64 | `Cartovox-Delta-V2-Linux-x64.deb` (upcoming) |
+| Other glibc 2.28 x86-64 | `Cartovox-Delta-V2-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
 
 For scale, the 0.9.1 installers measured: the macOS disk image 101 MB (the
 app takes 198 MB once copied to Applications), the Windows setup 68 MB, the

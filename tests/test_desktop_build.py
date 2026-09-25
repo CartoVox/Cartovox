@@ -46,7 +46,8 @@ from desktop.build.release_checksums import (
     verify_manifest,
     write_manifest,
 )
-from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import (APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME,
+                             installer_stem)
 
 
 def test_icon_renderer_produces_scalable_rgba_artwork():
@@ -124,6 +125,9 @@ def test_windows_installer_fallback_matches_central_version():
         encoding="utf-8"
     )
     assert f'!define APP_VERSION "{APP_VERSION}"' in script
+    # Windows' installed-apps list shows the release name, not the number.
+    assert f'!define RELEASE_NAME "{RELEASE_NAME}"' in script
+    assert '"DisplayVersion" "${RELEASE_NAME}"' in script
     assert 'Icon "${ICON_FILE}"' in script
     assert 'UninstallIcon "${ICON_FILE}"' in script
     assert 'FindWindow $0 "" "CartoVox"' in script
@@ -602,13 +606,23 @@ def test_release_checksum_manifest_is_complete_sorted_and_verified(tmp_path):
     assert list(parse_manifest(manifest)) == names
 
 
+def test_installers_are_named_for_the_release_not_its_number():
+    """From Delta V2 on people see the release name; the number stays inside
+    the packages. Files from any other release keep the numbered form."""
+    stem = "Cartovox-" + "-".join(RELEASE_NAME.split())
+    names = desktop_matrix_names() | {portable_linux_name()}
+    assert all(name.startswith(stem + "-") for name in names), names
+    assert not any(APP_VERSION in name for name in names), names
+    assert installer_stem("0.9.2") == "CartoVox-0.9.2"
+
+
 def test_release_matrix_supports_apple_silicon_macos_only():
     names = desktop_matrix_names()
 
-    assert f"CartoVox-{APP_VERSION}-macOS-arm64.dmg" in names
-    assert f"CartoVox-{APP_VERSION}-macOS-x64.dmg" not in names
-    assert f"CartoVox-{APP_VERSION}-Windows-Setup.exe" in names
-    assert f"CartoVox-{APP_VERSION}-Linux-x64.deb" in names
+    assert f"{installer_stem()}-macOS-arm64.dmg" in names
+    assert f"{installer_stem()}-macOS-x64.dmg" not in names
+    assert f"{installer_stem()}-Windows-Setup.exe" in names
+    assert f"{installer_stem()}-Linux-x64.deb" in names
 
 
 def test_release_checksum_manifest_rejects_missing_stale_and_changed_assets(tmp_path):

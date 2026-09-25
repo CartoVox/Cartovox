@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
-from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from world.import_limits import import_limit
 from world.paths import (
     data_root, set_data_root_preference, user_data_root, worlds_root,
@@ -113,6 +113,7 @@ class DesktopApi:
             "ok": True,
             "name": APP_DISPLAY_NAME,
             "version": APP_VERSION,
+            "release": RELEASE_NAME,
             "packaged": bool(getattr(sys, "frozen", False)),
             "platform": platform.system() or sys.platform,
             "architecture": platform.machine() or "unknown",
@@ -252,6 +253,7 @@ class DesktopApi:
                 "application": {
                     "name": APP_DISPLAY_NAME,
                     "version": APP_VERSION,
+                    "release": RELEASE_NAME,
                     "packaged": bool(getattr(sys, "frozen", False)),
                 },
                 "system": {

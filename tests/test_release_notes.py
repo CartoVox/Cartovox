@@ -98,3 +98,25 @@ def test_actual_bundle_contains_every_version_and_uses_frozen_resource_root(tmp_
     assert any(note["status"] == "current" and note["body"] for note in history["releases"])
     spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text()
     assert '".github/release-notes"' in spec
+
+
+def test_delta_releases_are_called_by_their_name(tmp_path, monkeypatch):
+    """The reader lists Delta V1 and Delta V2, not v0.9.2 and v0.9.3; older
+    releases keep their numbers."""
+    directory = tmp_path / "bundle" / ".github" / "release-notes"
+    directory.mkdir(parents=True)
+    (directory / "v0.9.1.txt").write_text("CartoVox 0.9.1 — The workflows meet\n\n- a")
+    (directory / "v0.9.2.txt").write_text("CartoVox 0.9.2 — Delta V1\n\n- b")
+    (directory / "v0.9.3.txt").write_text("CartoVox Delta V2 — In development\n\n- c")
+    (directory / "unreleased.txt").write_text("CartoVox — in development\n\nNext.")
+    monkeypatch.setattr(notes, "APP_VERSION", "0.9.3")
+    monkeypatch.setattr(notes, "RELEASE_NAME", "Delta V2")
+    monkeypatch.setattr(notes, "resource_root", lambda: tmp_path / "bundle")
+    result = notes.release_history()
+    labels = {note["version"]: note["label"] for note in result["releases"]}
+    assert labels == {"0.9.3": "Delta V2", "0.9.2": "Delta V1", "0.9.1": "v0.9.1",
+                      "unreleased": "Upcoming"}
+    assert result["current_label"] == "Delta V2"
+    shipped = (ROOT / "web" / "release-notes.js").read_text(encoding="utf-8")
+    assert "note.label ||" in shipped
+

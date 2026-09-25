@@ -7,8 +7,21 @@ retired underneath it.
 
 from __future__ import annotations
 
-from desktop.version import APP_VERSION, version_tuple
+import re
+
+from desktop.version import APP_VERSION, RELEASE_NAME, version_tuple
 from world.paths import resource_root
+
+#: From Delta V1 on a release is known by its Delta name, not its number.
+DELTA_NAME = re.compile(r"\bDelta V\d+\b")
+
+
+def release_label(version: str, title: str) -> str:
+    """What the reader calls a release: its Delta name, else v-number."""
+    if version == "unreleased":
+        return "Upcoming"
+    match = DELTA_NAME.search(title)
+    return match.group(0) if match else f"v{version}"
 
 
 def release_history() -> dict:
@@ -25,6 +38,7 @@ def release_history() -> dict:
         if body:
             title, _, content = body.partition("\n")
             notes[version] = {"version": version, "title": title,
+                              "label": release_label(version, title),
                               "body": content.strip(), "published_at": "",
                               "prerelease": False}
 
@@ -37,4 +51,5 @@ def release_history() -> dict:
         note["version"] == "unreleased",
         version_tuple(note["version"]) if note["version"] != "unreleased" else (0, 0, 0),
     ), reverse=True)
-    return {"current_version": APP_VERSION, "releases": ordered}
+    return {"current_version": APP_VERSION, "current_label": RELEASE_NAME,
+            "releases": ordered}

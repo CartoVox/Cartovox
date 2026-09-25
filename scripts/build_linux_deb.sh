@@ -154,8 +154,8 @@ docker run --rm --platform linux/amd64 \
 # for it on an Apple Silicon Mac answers arm64 and names a file that does
 # not exist, because the container above is pinned to linux/amd64.
 DEB_NAME="$(python3 -c \
-  'from desktop.version import APP_VERSION
-print(f"CartoVox-{APP_VERSION}-Linux-x64.deb")')"
+  'from desktop.version import installer_stem
+print(f"{installer_stem()}-Linux-x64.deb")')"
 
 echo
 echo "==> Debian package ready:"

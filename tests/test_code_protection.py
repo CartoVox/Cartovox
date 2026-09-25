@@ -173,6 +173,10 @@ def test_a_browser_tab_gets_nothing_and_the_window_gets_the_interface(window_ser
     assert response.status == 302 and response.getheader("Location") == "/"
     cookie = response.getheader("Set-Cookie")
     assert "cvx_window=window-key-123" in cookie and "HttpOnly" in cookie
+    # Strict was withheld when the unlock screen (an HTML string, so another
+    # site to the webview) moved to the launch address: every first unlock
+    # landed on "runs in its own window".
+    assert "SameSite=Lax" in cookie
     response, body = _get(port, "/app.js", {"Cookie": "cvx_window=window-key-123"})
     assert response.status == 200
     assert body == minify_asset("app.js", (ROOT / "web" / "app.js").read_bytes())

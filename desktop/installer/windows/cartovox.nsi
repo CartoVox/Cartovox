@@ -2,7 +2,13 @@ Unicode True
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.9.2"
+  !define APP_VERSION "0.9.3"
+!endif
+; What Windows shows as the version in its installed-apps list. From
+; Delta V2 on people see the release name; the number stays in the
+; file-version fields, which Windows requires to be numeric.
+!ifndef RELEASE_NAME
+  !define RELEASE_NAME "Delta V2"
 !endif
 !ifndef SOURCE_DIR
   !error "SOURCE_DIR must point to the frozen CartoVox folder"
@@ -77,7 +83,7 @@ Section "CartoVox" SEC_MAIN
 
   WriteRegStr HKCU "Software\CartoVox" "InstallDirectory" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayName" "CartoVox"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayVersion" "${RELEASE_NAME}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "Publisher" "CartoVox Project"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "UninstallString" '"$INSTDIR\Uninstall CartoVox.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "NoModify" 1

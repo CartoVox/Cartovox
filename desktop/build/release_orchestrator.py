@@ -43,7 +43,7 @@ from desktop.build.release_evidence import (
     candidate_manifest_path,
     write_candidate_manifest,
 )
-from desktop.version import APP_VERSION
+from desktop.version import APP_VERSION, RELEASE_NAME, installer_stem
 
 
 RELEASE_ROOT = ROOT / "desktop" / "dist" / "releases"
@@ -211,9 +211,12 @@ def release_notes_source(context: ReleaseContext) -> Path:
     if not source.is_file():
         raise ReleaseError(f"Release notes are missing: {source}")
     text = source.read_text(encoding="utf-8")
-    if context.version not in text.splitlines()[0]:
+    first = text.splitlines()[0]
+    # From Delta V2 on the notes are titled by release name, not number.
+    names = {context.version} | ({RELEASE_NAME} if context.version == APP_VERSION else set())
+    if not any(name in first for name in names):
         raise ReleaseError(
-            f"The first release-notes line must identify CartoVox {context.version}"
+            f"The first release-notes line must identify CartoVox {' or '.join(sorted(names))}"
         )
     return source
 
@@ -414,17 +417,17 @@ def current_platform_asset_names(
     if system == "darwin":
         if machine not in {"arm64", "aarch64"}:
             raise ReleaseError("CartoVox releases support Apple Silicon macOS only")
-        return [f"CartoVox-{version}-macOS-arm64.dmg"]
+        return [f"{installer_stem(version)}-macOS-arm64.dmg"]
     if system == "windows":
         if machine not in {"amd64", "x86_64"}:
             raise ReleaseError("CartoVox Windows releases require x64 Windows")
-        return [f"CartoVox-{version}-Windows-Setup.exe"]
+        return [f"{installer_stem(version)}-Windows-Setup.exe"]
     if system == "linux":
         if machine not in {"amd64", "x86_64"}:
             raise ReleaseError("CartoVox Linux releases require x64 Linux")
         if portable:
             return [portable_linux_name(version)]
-        return [f"CartoVox-{version}-Linux-x64.deb"]
+        return [f"{installer_stem(version)}-Linux-x64.deb"]
     raise ReleaseError(f"Unsupported release platform: {system}")
 
 

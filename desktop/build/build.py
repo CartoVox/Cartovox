@@ -44,7 +44,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from desktop.legal import read_document
-from desktop.version import APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION
+from desktop.version import (APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
+                             RELEASE_NAME, installer_stem)
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
     SBOM_FILENAME,
@@ -649,7 +650,7 @@ def _macos_installer() -> Path:
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     architecture = macos_architecture_tag()
     destination = INSTALLER_DIST / (
-        f"CartoVox-{APP_VERSION}-macOS-{architecture}.dmg"
+        f"{installer_stem()}-macOS-{architecture}.dmg"
     )
     staging = BUILD_ROOT / "dmg-staging"
     if staging.exists():
@@ -704,13 +705,14 @@ def _windows_installer() -> Path:
     if not makensis:
         raise RuntimeError("NSIS makensis is required to build the Windows installer")
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
-    destination = INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Windows-Setup.exe"
+    destination = INSTALLER_DIST / f"{installer_stem()}-Windows-Setup.exe"
     icon = BUILD_ROOT / "icons" / "CartoVox.ico"
     if not icon.is_file():
         raise FileNotFoundError(f"Generate the application icon first: {icon}")
     run([
         makensis,
         f"/DAPP_VERSION={APP_VERSION}",
+        f"/DRELEASE_NAME={RELEASE_NAME}",
         f"/DSOURCE_DIR={source}",
         f"/DOUTPUT_FILE={destination}",
         f"/DICON_FILE={icon}",
@@ -811,7 +813,7 @@ def _linux_installer() -> Path:
     release_arch, package_arch = linux_architecture_tags()
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     destination = INSTALLER_DIST / (
-        f"CartoVox-{APP_VERSION}-Linux-{release_arch}.deb"
+        f"{installer_stem()}-Linux-{release_arch}.deb"
     )
     destination.unlink(missing_ok=True)
     staging = stage_linux_package(
@@ -864,7 +866,7 @@ def _linux_portable() -> Path:
     verify_frozen_linux_python(executable)
     release_arch, _package_arch = linux_architecture_tags()
     bundle_name = (
-        f"CartoVox-{APP_VERSION}-Linux-{release_arch}-"
+        f"{installer_stem()}-Linux-{release_arch}-"
         f"glibc{LINUX_PORTABLE_GLIBC}-portable"
     )
     staging = stage_linux_portable(

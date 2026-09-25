@@ -5,7 +5,7 @@ import pytest
 
 import desktop.build.build_provenance as provenance
 from desktop.build.build import verify_frozen_build_provenance
-from desktop.version import APP_VERSION
+from desktop.version import APP_VERSION, installer_stem
 
 
 class FakeFile:
@@ -114,7 +114,7 @@ def test_build_documents_are_deterministic_and_link_the_complete_sbom(monkeypatc
     }
     assert record["builder"]["node"] == "v24.0.0"
     assert record["expected_artifacts"] == [
-        f"CartoVox-{APP_VERSION}-Windows-Setup.exe"]
+        f"{installer_stem()}-Windows-Setup.exe"]
 
     encoded = (json.dumps(
         sbom, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()

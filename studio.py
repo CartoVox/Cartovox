@@ -488,7 +488,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             return False
         self.send_response(302)
         self.send_header("Location", path or "/")
-        self.send_header("Set-Cookie", f"{WINDOW_COOKIE}={key}; Path=/; HttpOnly; SameSite=Strict")
+        # Lax, not Strict: the Delta unlock screen is an HTML string, so its
+        # move to this address counts as cross-site, and a Strict cookie is
+        # withheld from the redirect it answers. The window then got "runs in
+        # its own window" until the app was reopened. The cookie lives only in
+        # the app's own webview, so Lax gives nothing to another browser.
+        self.send_header("Set-Cookie", f"{WINDOW_COOKIE}={key}; Path=/; HttpOnly; SameSite=Lax")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
         self.end_headers()

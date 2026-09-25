@@ -133,10 +133,14 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
             "Something created a world that outlived its own test, and this "
             "screen cannot be compared against a recorded baseline until the "
             "grid is back to a known size.")
-    if name == "home-library":
+    if (workspace, tab) == ("home", "archive"):
         # The world-card image is requested after the library response. A
         # screenshot must wait for that lazy preview rather than sometimes
         # recording its empty media background and sometimes its finished map.
+        # App settings photographs the same Library behind its dialog: the
+        # first map drawn in a session builds matplotlib's font cache in the
+        # suite's fresh MPLCONFIGDIR (about 8 s), so the first screen of a
+        # file run on its own caught the card still empty.
         page.locator("#archive-grid .card-media img").first.wait_for(
             state="visible")
         page.wait_for_function("""() => [...document.querySelectorAll(

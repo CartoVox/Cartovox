@@ -785,8 +785,9 @@
 
     function aboutRows() {
       if (!appInfo) return [];
-      const rows = [['Version', appInfo.release
-        ? `${appInfo.version} · ${appInfo.release}` : appInfo.version], ['Build', appInfo.mode]];
+      // From Delta V2 on the release name is the version people see; the
+      // number stays inside the installers, where operating systems need it.
+      const rows = [['Version', appInfo.release || appInfo.version], ['Build', appInfo.mode]];
       if (appInfo.platform) {
         rows.push(['Platform',
           [appInfo.platform, appInfo.architecture].filter(Boolean).join(' · ')]);
@@ -907,7 +908,7 @@
     function copyAppInfo() {
       // Exactly the allowlist in section 5.7: no paths, no beta key, no
       // environment, no world names, nothing authored.
-      const lines = [`${appInfo?.name || 'CartoVox'} ${appInfo?.version || ''}`.trim()];
+      const lines = [`${appInfo?.name || 'CartoVox'} ${appInfo?.release || appInfo?.version || ''}`.trim()];
       aboutRows().forEach(([label, value]) => {
         if (label === 'Version' || label === 'Tester ID') return;
         lines.push(`${label}: ${value}`);

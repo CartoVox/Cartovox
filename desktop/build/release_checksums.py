@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from desktop.version import APP_VERSION
+from desktop.version import APP_VERSION, installer_stem
 
 
 MANIFEST_NAME = "SHA256SUMS.txt"
@@ -23,14 +23,14 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 def desktop_matrix_names(version: str = APP_VERSION) -> set[str]:
     return {
-        f"CartoVox-{version}-macOS-arm64.dmg",
-        f"CartoVox-{version}-Windows-Setup.exe",
-        f"CartoVox-{version}-Linux-x64.deb",
+        f"{installer_stem(version)}-macOS-arm64.dmg",
+        f"{installer_stem(version)}-Windows-Setup.exe",
+        f"{installer_stem(version)}-Linux-x64.deb",
     }
 
 
 def portable_linux_name(version: str = APP_VERSION) -> str:
-    return f"CartoVox-{version}-Linux-x64-glibc2.28-portable.tar.gz"
+    return f"{installer_stem(version)}-Linux-x64-glibc2.28-portable.tar.gz"
 
 
 def _file_sha256(path: Path) -> str:
@@ -43,11 +43,12 @@ def _file_sha256(path: Path) -> str:
 
 def release_assets(asset_dir: Path, version: str = APP_VERSION) -> list[Path]:
     asset_dir = Path(asset_dir)
-    prefix = f"CartoVox-{version}-"
+    prefix = f"{installer_stem(version)}-"
     candidates = sorted(
         path
         for path in asset_dir.iterdir()
-        if path.name.startswith("CartoVox-")
+        # Numbered releases were "CartoVox-0.9.2-…"; Delta V2 on are "Cartovox-Delta-V2-…".
+        if path.name.lower().startswith("cartovox-")
     )
     invalid = [path.name for path in candidates if not path.name.startswith(prefix)]
     if invalid:
