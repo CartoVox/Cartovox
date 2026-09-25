@@ -165,8 +165,10 @@ class Settlements:
         return (getattr(self, "route_feature_changes", {}) or {}).get(
             self._route_key(kind, first, second))
 
-    def _edited_route_cost(self, base, change, k, start, goal):
-        """Add a local avoid zone while retaining the least-cost route solve."""
+    def _edited_route_cost(self, base, change, k, start, goal, land=None):
+        """Add a local avoid zone, or a kept road's old line, to one route's solve."""
+        if change and change.get("action") == "keep":
+            return self._kept_route_cost(base, change, land)
         if not change or change.get("action") != "reroute":
             return base
         row, col = change.get("anchor", (-1, -1))
@@ -189,6 +191,62 @@ class Settlements:
         result[start] = base[start]
         result[goal] = base[goal]
         return result
+
+    #: What a land cell on a kept road's old line costs: half the cheapest
+    #: open ground (which costs 1), so the solve takes the line over any way
+    #: round it. A kept road holds its line over whatever the author raised
+    #: across it (a road that was there becomes a pass); only where the line
+    #: now meets the sea does it bend, and the rebuild reports how much of the
+    #: line it kept.
+    KEPT_ROUTE_COST = 0.5
+
+    def _kept_route_cost(self, base, change, land=None):
+        """Make a kept road's old line the cheap way between its two places."""
+        from .drawn_rivers import river_cells
+        points = change.get("path") or []
+        if len(points) < 2:
+            return base
+        height, width = np.shape(base)
+        result = np.asarray(base, dtype=float).copy()
+        for row, col in river_cells(points, width, height):
+            if land is None or land[row, col]:
+                result[row, col] = self.KEPT_ROUTE_COST
+        return result
+
+    def _place_kept_roads(self, roles, pts, shape):
+        """Re-key each kept road by the places at the ends of its old line.
+
+        A kept road names its places by role, but a rebuild can renumber roles:
+        a kept town founded again on its cell joins the end of the list. The
+        road belongs to the places where its line ended, so an end is the place
+        standing within a coarse cell of it, and the role only when none does.
+        """
+        changes = getattr(self, "route_feature_changes", None) or {}
+        self.kept_road_ends = {}
+        height, width = shape
+        for key, change in list(changes.items()):
+            if change.get("action") != "keep" or change.get("feature_type") != "road":
+                continue
+            line = change.get("path") or []
+            if len(line) < 2:
+                continue
+            ends = []
+            for lon, lat in (line[0], line[-1]):
+                row = min(height - 1, max(0, int((90.0 - float(lat)) / 180.0 * self.g.h) // max(1, self.g.h // height)))
+                col = int(((float(lon) + 180.0) % 360.0) / 360.0 * self.g.w) // max(1, self.g.w // width)
+                near = [(max(abs(r - row), min(abs(c - col), width - abs(c - col))), i)
+                        for i, (r, c) in enumerate(pts)]
+                reach, index = min(near) if near else (2, None)
+                ends.append(roles[index] if reach <= 1 else None)
+            if None in ends or ends[0] == ends[1]:
+                continue
+            new_key = self._route_key("road", *ends)
+            if new_key != key and new_key in changes:
+                continue
+            changes.pop(key)
+            changes[new_key] = change
+            if change.get("id"):
+                self.kept_road_ends[str(change["id"])] = sorted(ends)
 
     def _record_route_edit(self, change):
         operation_id = change.get("id") if change else None
@@ -279,6 +337,7 @@ class Settlements:
         self.road_class = []
         self.road_ends = []
         seen_pairs = set()
+        self._place_kept_roads(roles, pts, cc.shape)
 
         for a in range(len(pts)):
             # Connect each settlement to its few nearest neighbours only, or the
@@ -304,7 +363,7 @@ class Settlements:
                     self._record_route_edit(change)
                     continue
                 edited_cost = self._edited_route_cost(
-                    cc, change, k, pts[a], pts[b])
+                    cc, change, k, pts[a], pts[b], land_c)
                 path = self._dijkstra(edited_cost, land_c, pts[a], pts[b])
                 if path:
                     self.roads.append(np.array(path) * k + k // 2)
@@ -317,6 +376,32 @@ class Settlements:
                     prime = (a < n_cradles) + (b < n_cradles)
                     self.road_class.append("trunk" if prime == 2
                                            else "spur" if prime == 1 else "track")
+        # A road the author kept joins its two places even when they are no
+        # longer among each other's nearest neighbours or within the usual
+        # reach: it was a road, and the author asked for it to stay one.
+        index = {role: position for position, role in enumerate(roles)}
+        for change in (getattr(self, "route_feature_changes", {}) or {}).values():
+            if change.get("action") != "keep" or change.get("feature_type") != "road":
+                continue
+            ends = [index.get(str(role)) for role in
+                    self.kept_road_ends.get(str(change.get("id")))
+                    or change.get("feature_roles") or []]
+            if len(ends) != 2 or None in ends or ends[0] == ends[1]:
+                continue
+            a, b = sorted(ends)
+            if (a, b) in seen_pairs:
+                continue
+            seen_pairs.add((a, b))
+            path = self._dijkstra(self._kept_route_cost(cc, change, land_c),
+                                  land_c, pts[a], pts[b])
+            if path:
+                self.roads.append(np.array(path) * k + k // 2)
+                self.road_ends.append([roles[a], roles[b]])
+                self._record_route_edit(change)
+                n_cradles = len(self.civ.cradles)
+                prime = (a < n_cradles) + (b < n_cradles)
+                self.road_class.append("trunk" if prime == 2
+                                       else "spur" if prime == 1 else "track")
         return self.roads
 
     def _dijkstra(self, cost, land_c, start, goal, max_expand=900000):

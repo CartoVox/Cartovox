@@ -153,7 +153,8 @@ def test_edit_capability_matrix_covers_every_generated_feature_family():
     assert FEATURE_EDIT_ACTIONS == {
         # A settlement can also be kept in place through rebuilds.
         "settlement": ("select", "rename", "remove", "reshape", "keep"),
-        "route": ("select", "remove", "reshape"),
+        # A road can be kept on its line through rebuilds.
+        "route": ("select", "remove", "reshape", "keep"),
         "realm": ("select", "rename", "reshape"),
         "river": ("select", "remove", "reshape"),
         "lake": ("select", "remove", "reshape"),

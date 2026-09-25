@@ -142,8 +142,21 @@ yet.
   cell, the rebuild says so instead. On a test world one broad sculpt
   moved four chosen settlements, a capital among them; kept, all four
   stood where they were. It is an ordinary edit: listed, disabled and
-  removed like the others. Rivers and roads cannot be kept yet: cutting a
-  river's old course into the ground made it less of a river, not more.
+  removed like the others. Rivers cannot be kept yet: cutting a river's
+  old course into the ground made it less of a river, not more.
+- **Keep a road on its line.** Select a road in the Sculptor and choose
+  **Keep on its line**. Every rebuild joins the same two places, even when
+  they are no longer each other's nearest neighbours or are further apart
+  than roads usually run, and follows the old line over any ground raised
+  across it: a road that was there becomes a pass. It bends only where the
+  line now runs into the sea, and the rebuild reports how much of the old
+  line it kept. The road belongs to the places at the ends of its line, so
+  a kept town that a rebuild had to found again keeps its road. On a test
+  world, with both towns kept and a 4,000 m range raised across the road
+  between them, nothing joined them without the keep; with it, the road
+  came back within a cell of its old line for 80% of its length, the rest
+  cutting corners on the coarse grid roads are solved on. Sea lanes cannot
+  be kept.
 - **Your drawn rivers survive a rebuild.** A world built from the canvas
   or an imported map cuts the author's rivers into the ground so the water
   runs where they were drawn, but only the first build did it. The first

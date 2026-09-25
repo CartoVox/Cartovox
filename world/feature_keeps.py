@@ -1,4 +1,4 @@
-"""Keep a generated settlement in place through every rebuild.
+"""Keep a generated settlement in place, or a road on its line, through every rebuild.
 
 A rebuild solves the world again, and a sculpt on one coast can move a town on
 another: of 441 settlements on a Sketch world, one broad sculpt disturbed 27.
@@ -10,15 +10,21 @@ two cells, founds it again when none is, and releases it -- and says so -- when
 the sea has taken the cell. Name continuity then gives it back its number and
 its name.
 
+A kept **road** joins its two places on every rebuild, even when they are no
+longer among each other's nearest neighbours, and its old line costs half what
+the cheapest open ground costs, so it holds its line over whatever the author
+raises across it; only where the line now meets the sea does it bend
+(world/settlement.py).
+The rebuild reports how much of the old line it kept.
+
 A keep is an ordinary author edit in ``feature_removals`` with the action
 ``keep``: listed, disabled and removed like the others, and priced by the stage
-it enters, settlement suitability.
+it enters (settlement suitability for a town, roads for a road).
 
-Rivers and roads are not kept this way. Cutting a generated river's course into
-the ground, as a drawn river is cut, was measured to make it *less* of a river
-(84% of its course on a channel after a ridge was raised across it, 57% with
-the course cut), and a road is solved only between each place's nearest
-neighbours, so keeping one needs its pair kept too.
+Rivers are not kept this way. Cutting a generated river's course into the
+ground, as a drawn river is cut, was measured to make it *less* of a river (84%
+of its course on a channel after a ridge was raised across it, 57% with the
+course cut), and a sculpt that moves its catchment takes the water with it.
 """
 
 from __future__ import annotations
@@ -31,9 +37,52 @@ import numpy as np
 from .manifest import load_manifest
 
 
+#: A kept road's line is saved as at most this many points.
+MAX_ROAD_POINTS = 240
+
+
+def _road(world_dir: str, feature_id: str, shape: tuple[int, int],
+          revision: str) -> Dict[str, Any]:
+    from .feature_routes import route_name, route_reference, route_selection_mask
+    from .feature_selection import _overlay_data_url
+    route = route_reference(world_dir, feature_id, shape)
+    if route["kind"] != "road":
+        raise ValueError("Only a road can be kept on its line; a sea lane follows the sea")
+    height, width = shape
+    cells = np.asarray(route["path"], dtype=int).reshape(-1, 2)
+    if len(cells) < 2:
+        raise ValueError("The selected road has no saved line to keep")
+    points = [[round(-180.0 + (int(col) + 0.5) * 360.0 / width, 4),
+               round(90.0 - (int(row) + 0.5) * 180.0 / height, 4)] for row, col in cells]
+    if len(points) > MAX_ROAD_POINTS:
+        step = (len(points) - 1) / (MAX_ROAD_POINTS - 1)
+        points = [points[round(index * step)] for index in range(MAX_ROAD_POINTS)]
+    longitude, latitude = points[len(points) // 2]
+    name = route_name(world_dir, route)
+    return {
+        "schema_version": 1,
+        "active_revision": revision,
+        "operation": {
+            "domain": "settlement", "action": "keep", "feature_type": "road",
+            "feature_id": feature_id, "feature_name": name,
+            "feature_action_label": f"Keep the {name} on its line",
+            "feature_roles": list(route["roles"]),
+            "lat": latitude, "lon": longitude, "path": points,
+        },
+        "preview_overlay": _overlay_data_url(route_selection_mask(world_dir, feature_id, shape)),
+        "summary": {
+            "feature_id": feature_id, "feature_name": name,
+            "statement": (f"The {name} joins the same two places on every rebuild and "
+                          "holds this line over any ground raised across it; only where "
+                          "the line meets the sea does it bend, and the rebuild says how "
+                          "much of the line it kept."),
+        },
+    }
+
+
 def build_keep_operation(world_dir: str, feature_id: str, *,
                          expected_revision: str | None = None) -> Dict[str, Any]:
-    """One durable keep edit for a selected settlement, with its preview."""
+    """One durable keep edit for a selected settlement or road, with its preview."""
     from .feature_civilization import _centre, _preview, settlement_reference
     manifest = load_manifest(world_dir) or {}
     revision = str(manifest.get("active_revision") or "legacy")
@@ -41,13 +90,15 @@ def build_keep_operation(world_dir: str, feature_id: str, *,
         raise RuntimeError(
             f"The active revision changed from {expected_revision} to {revision}")
     feature_id = str(feature_id or "")
-    if not feature_id.startswith("civilization:settlement:"):
-        raise ValueError("Only a settlement can be kept in place through rebuilds")
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError("This world has no saved cell data")
     with np.load(path, allow_pickle=False) as saved:
         shape = tuple(saved["elevation"].shape)
+    if feature_id.startswith("settlement:road:"):
+        return _road(world_dir, feature_id, shape, revision)
+    if not feature_id.startswith("civilization:settlement:"):
+        raise ValueError("Only a settlement or a road can be kept through rebuilds")
     prefix, number, tier, record = settlement_reference(world_dir, feature_id)
     row, col = int(record.get("row", -1)), int(record.get("col", -1))
     if not (0 <= row < shape[0] and 0 <= col < shape[1]):

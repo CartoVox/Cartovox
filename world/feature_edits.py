@@ -484,7 +484,7 @@ def configure_route_feature_changes(
             continue
         kind, first, second = route
         action = str(operation.get("action") or "remove")
-        if action not in {"remove", "reroute"}:
+        if action not in {"remove", "reroute", "keep"} or (action == "keep" and kind != "road"):
             errors[str(operation.get("id"))] = "unsupported"
             continue
         change = dict(operation)
@@ -520,10 +520,45 @@ def report_route_feature_changes(
             reports.append(_result(operation, error))
             continue
         matched = int(counts.get(operation_id, 0))
+        extra = {}
+        if operation.get("action") == "keep":
+            extra["followed_share"] = _kept_road_share(settlement, operation)
         reports.append(_result(
+            operation, "applied" if matched else "released", matched,
+            action=str(operation.get("action") or "remove"), **extra)
+            if operation.get("action") == "keep" else _result(
             operation, "applied" if matched else "unmatched", matched,
             action=str(operation.get("action") or "remove")))
     return reports
+
+
+def _kept_road_share(settlement, operation: Mapping[str, Any]) -> float | None:
+    """How much of a kept road's old line the rebuilt road runs within a cell of."""
+    from .drawn_rivers import river_cells
+    land = np.asarray(getattr(settlement, "land", None))
+    if land.ndim != 2:
+        return None
+    wanted = ((getattr(settlement, "kept_road_ends", None) or {}).get(str(operation.get("id")))
+              or sorted(map(str, operation.get("feature_roles") or [])))
+    for ends, path in zip(getattr(settlement, "road_ends", []) or [], getattr(settlement, "roads", []) or []):
+        if sorted(map(str, ends)) != wanted:
+            continue
+        height, width = land.shape
+        old = set(map(tuple, river_cells(operation.get("path") or [], width, height)))
+        # A road is saved as points a coarse step apart; both lines are drawn
+        # cell by cell before they are compared.
+        rows_cols = np.asarray(path, dtype=int).reshape(-1, 2)
+        new = river_cells([[-180.0 + (col + 0.5) * 360.0 / width, 90.0 - (row + 0.5) * 180.0 / height]
+                           for row, col in rows_cols.tolist()], width, height)
+        if not old or not new:
+            return None
+        near = set()
+        for row, col in new:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    near.add((min(height - 1, max(0, row + dy)), (col + dx) % width))
+        return round(len(old & near) / len(old), 3)
+    return None
 
 
 def plan_realm_feature_change(

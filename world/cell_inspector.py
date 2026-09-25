@@ -34,7 +34,7 @@ CELL_RESPONSE_SCHEMA_VERSION = 16
 # but uneditable dead end.
 FEATURE_EDIT_ACTIONS = {
     "settlement": ("select", "rename", "remove", "reshape", "keep"),
-    "route": ("select", "remove", "reshape"),
+    "route": ("select", "remove", "reshape", "keep"),
     "realm": ("select", "rename", "reshape"),
     "river": ("select", "remove", "reshape"),
     "lake": ("select", "remove", "reshape"),

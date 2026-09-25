@@ -4,6 +4,14 @@
 
 // app.js loads after this controller. Resolve its deliberately small
 // compatibility surface at interaction time, once both scripts are ready.
+// What "Keep through every rebuild" is offered for: a generated settlement,
+// or a road (a sea lane follows the sea and is not kept).
+function keepableFeature(feature) {
+  return Boolean(feature && (feature.actions || []).includes('keep')
+    && ((feature.domain === 'civilization' && feature.type === 'settlement')
+      || (feature.domain === 'settlement' && feature.type === 'road')));
+}
+
 function editorAppBridge() {
   return window.AtlasEditorBridge || {};
 }
@@ -2539,14 +2547,13 @@ class MapEditor {
     }
     const keepActions = document.getElementById('feature-selection-keep-actions');
     const keepButton = document.getElementById('feature-selection-keep');
-    const canKeep = (this.selectedFeature.actions || []).includes('keep')
-      && this.selectedFeature.domain === 'civilization'
-      && this.selectedFeature.type === 'settlement';
+    const canKeep = keepableFeature(this.selectedFeature);
     if (keepActions) keepActions.hidden = !canKeep;
     if (keepButton) {
       keepButton.disabled = staged || this.featureCivilizationPending
         || Boolean(this.relocatingFeature);
-      keepButton.textContent = staged ? 'Change staged' : 'Keep in place';
+      keepButton.textContent = staged ? 'Change staged'
+        : this.selectedFeature.type === 'road' ? 'Keep on its line' : 'Keep in place';
     }
     if (namingActions) namingActions.hidden = !canRename;
     reshapeButtons.forEach(button => {
@@ -2837,13 +2844,12 @@ class MapEditor {
   }
 
   async stageKeepFeatureAction() {
-    // A kept settlement stands on its cell through every rebuild: the same
-    // kind of settlement nearby is moved back, or it is founded again.
+    // A kept settlement stands on its cell through every rebuild (the same
+    // kind nearby is moved back, or it is founded again); a kept road joins
+    // the same two places along its old line wherever the ground allows.
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
-    if (this.featureCivilizationPending || !worldId
-        || feature?.domain !== 'civilization' || feature.type !== 'settlement'
-        || !(feature.actions || []).includes('keep')) return;
+    if (this.featureCivilizationPending || !worldId || !keepableFeature(feature)) return;
     if ((this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === feature.id)) return;
     const revision = String(
@@ -2873,7 +2879,7 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
       if (sequence === this._featureCivilizationSequence) {
-        this.flashFeedback(error.message || 'Could not keep that settlement');
+        this.flashFeedback(error.message || 'Could not keep that feature');
       }
     } finally {
       if (sequence === this._featureCivilizationSequence) {
