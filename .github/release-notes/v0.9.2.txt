@@ -1066,10 +1066,18 @@ Delta V1. No 0.9.2 installer is available yet.
   writes.
 - Config schema 18 adds `civilisation`. Its default, "full", places hearths
   exactly as before.
-- The Delta service is a Cloudflare Worker with a D1 database
-  (`services/delta-service/`); a release build refuses to start without
-  `CARTOVOX_DELTA_SERVICE_URL`. Access codes are issued and withdrawn with
+- The Delta service runs at cartovox.org, inside the website's Worker, over
+  a D1 database (`services/delta-service/` is its source and tests); release
+  builds report there. It creates its tables and loads the issued codes
+  itself. Access codes are issued and withdrawn with
   `python3 -m desktop.delta_access.issuer`.
+- HTTPS falls back to the operating system's certificate bundle when
+  Python's own points nowhere (a python.org Python on macOS, a Linux build
+  run on another distribution), where every request had failed certificate
+  verification.
+- The macOS build uses a standalone CPython 3.12 with a macOS 11 floor; the
+  Homebrew 3.12 it replaced was built for macOS 26, which the build's macOS
+  14 floor check rightly refused.
 - Config schema 19 adds `land_relief` ("generated" builds relief as before),
   `terrain_land_heights` and `terrain_sea_floor` (each "auto", "picture" or
   "generated"). "auto" changes only an imported picture with a side that is

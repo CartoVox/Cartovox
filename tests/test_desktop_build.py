@@ -430,9 +430,8 @@ def test_frozen_app_is_compiled_from_the_staged_copy_and_ships_no_source():
         assert shipped_source not in spec
 
 
-def test_a_release_build_needs_the_delta_service_address():
-    with pytest.raises(RuntimeError, match="CARTOVOX_DELTA_SERVICE_URL"):
-        delta_service_url({})
+def test_a_release_build_reports_to_the_delta_service():
+    assert delta_service_url({}) == "https://cartovox.org"
     with pytest.raises(RuntimeError, match="https"):
         delta_service_url({"CARTOVOX_DELTA_SERVICE_URL": "http://delta.example"})
     assert delta_service_url(

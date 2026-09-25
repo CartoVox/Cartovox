@@ -25,6 +25,9 @@ STAGE_DIR = BUILD_ROOT / "stage"
 WEB_PACK_BUILD_DIR = BUILD_ROOT / "web-pack"
 FACTS_BUILD_DIR = BUILD_ROOT / "source-facts"
 DELTA_SERVICE_ENV = "CARTOVOX_DELTA_SERVICE_URL"
+#: Where the Delta service runs: the cartovox.org Worker (the website
+#: repository's worker/, synced from services/delta-service).
+DEFAULT_DELTA_SERVICE_URL = "https://cartovox.org"
 #: A local test build may leave the service out; a release may not.
 ALLOW_NO_SERVICE_ENV = "CARTOVOX_BUILD_WITHOUT_DELTA_SERVICE"
 APP_DIST = DESKTOP / "dist" / "app"
@@ -554,16 +557,18 @@ def prepare_windows_build_output() -> None:
 
 
 def delta_service_url(environ=None) -> str:
-    """The Delta service this build reports to; refuse a release without one."""
+    """The Delta service this build reports to.
+
+    cartovox.org unless ``CARTOVOX_DELTA_SERVICE_URL`` names another; a local
+    test build that must never touch the network sets
+    ``CARTOVOX_BUILD_WITHOUT_DELTA_SERVICE=1``.
+    """
     environment = os.environ if environ is None else environ
-    url = str(environment.get(DELTA_SERVICE_ENV, "") or "").strip().rstrip("/")
-    if url and not url.startswith("https://"):
+    if str(environment.get(ALLOW_NO_SERVICE_ENV, "")).strip() == "1":
+        return ""
+    url = str(environment.get(DELTA_SERVICE_ENV, "") or DEFAULT_DELTA_SERVICE_URL).strip().rstrip("/")
+    if not url.startswith("https://"):
         raise RuntimeError(f"{DELTA_SERVICE_ENV} must be an https:// address")
-    if not url and str(environment.get(ALLOW_NO_SERVICE_ENV, "")).strip() != "1":
-        raise RuntimeError(
-            f"A Delta build reports usage to the Delta service: set {DELTA_SERVICE_ENV} "
-            "to its address (see services/delta-service/README.md). For a local test "
-            f"build only, set {ALLOW_NO_SERVICE_ENV}=1.")
     return url
 
 
