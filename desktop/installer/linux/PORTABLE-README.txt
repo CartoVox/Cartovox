@@ -34,9 +34,9 @@ What it changes
 ---------------
 
 Running the portable bundle does not install a system package and does not
-write into /usr. CartoVox stores its generated worlds, settings, beta key,
+write into /usr. CartoVox stores its generated worlds, settings, Delta access code,
 logs, and update downloads in ~/.local/share/cartovox unless you explicitly
 override the application data directory.
 
-The app is an unsigned invited-test build. Obtain installers and access keys
+The app is an unsigned invited-test build. Obtain installers and access codes
 only from the official CartoVox community and verify the release checksum.

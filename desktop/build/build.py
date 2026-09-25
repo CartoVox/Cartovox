@@ -19,6 +19,14 @@ ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "desktop"
 BUILD_ROOT = DESKTOP / ".build"
 PROVENANCE_BUILD_DIR = BUILD_ROOT / "provenance"
+#: The docstring-free copy of the application PyInstaller compiles, the
+#: sealed interface, and the facts that replace reading source at run time.
+STAGE_DIR = BUILD_ROOT / "stage"
+WEB_PACK_BUILD_DIR = BUILD_ROOT / "web-pack"
+FACTS_BUILD_DIR = BUILD_ROOT / "source-facts"
+DELTA_SERVICE_ENV = "CARTOVOX_DELTA_SERVICE_URL"
+#: A local test build may leave the service out; a release may not.
+ALLOW_NO_SERVICE_ENV = "CARTOVOX_BUILD_WITHOUT_DELTA_SERVICE"
 APP_DIST = DESKTOP / "dist" / "app"
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("cartovox.spec")
@@ -151,84 +159,107 @@ def verify_frozen_linux_python(output: Path) -> Path:
     return expected[0]
 
 
+def _bundle_root(output: Path) -> Path:
+    output = Path(output)
+    if output.suffix.lower() == ".app":
+        return output / "Contents" / "Resources"
+    return output.parent / "_internal"
+
+
 def verify_frozen_web_assets(
     output: Path, source_web: Path | None = None
 ) -> Path:
-    """Verify that PyInstaller preserved every dashboard asset byte-for-byte."""
-    output = Path(output)
-    source_web = Path(source_web) if source_web is not None else ROOT / "web"
-    if output.suffix.lower() == ".app":
-        bundled_web = output / "Contents" / "Resources" / "web"
-    else:
-        bundled_web = output.parent / "_internal" / "web"
+    """The interface is sealed, complete and exactly what the build packed.
 
+    Every packed file must be in ``web.pack`` as the comment-stripped form of
+    its source; ``web/vendor`` must be carried byte for byte; and nothing
+    else may sit loose in the bundle's ``web`` folder, where anyone could
+    read it.
+    """
+    from desktop.build.web_minify import minify_asset
+    from desktop.build.web_pack import UNPACKED_PREFIXES, packed_names
+    from world.web_assets import PACK_NAME, unseal
+    import io
+    import zipfile
+
+    source_web = Path(source_web) if source_web is not None else ROOT / "web"
+    bundle = _bundle_root(output)
+    pack = bundle / PACK_NAME
     missing: list[str] = []
     changed: list[str] = []
-    for source in source_web.rglob("*"):
-        if not source.is_file():
+    loose: list[str] = []
+    if not pack.is_file():
+        raise RuntimeError(f"Frozen dashboard asset verification failed (missing: {PACK_NAME})")
+    archive = zipfile.ZipFile(io.BytesIO(unseal(pack.read_bytes())))
+    members = set(archive.namelist())
+    for relative in packed_names(source_web):
+        if relative not in members:
+            missing.append(relative)
+        elif archive.read(relative) != minify_asset(
+                relative, (source_web / relative).read_bytes()):
+            changed.append(relative)
+    bundled_web = bundle / "web"
+    for source in sorted(source_web.rglob("*")):
+        relative = source.relative_to(source_web).as_posix()
+        if not source.is_file() or not relative.startswith(UNPACKED_PREFIXES):
             continue
-        relative = source.relative_to(source_web)
         bundled = bundled_web / relative
         if not bundled.is_file():
-            missing.append(relative.as_posix())
-            continue
-        source_digest = hashlib.sha256(source.read_bytes()).digest()
-        bundled_digest = hashlib.sha256(bundled.read_bytes()).digest()
-        if source_digest != bundled_digest:
-            changed.append(relative.as_posix())
-    if missing or changed:
+            missing.append(relative)
+        elif hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(
+                bundled.read_bytes()).digest():
+            changed.append(relative)
+    if bundled_web.is_dir():
+        for bundled in sorted(bundled_web.rglob("*")):
+            relative = bundled.relative_to(bundled_web).as_posix()
+            if bundled.is_file() and not relative.startswith(UNPACKED_PREFIXES):
+                loose.append(relative)
+    if missing or changed or loose:
         details = []
         if missing:
             details.append("missing: " + ", ".join(missing))
         if changed:
             details.append("changed: " + ", ".join(changed))
+        if loose:
+            details.append("readable outside the pack: " + ", ".join(loose))
         raise RuntimeError(
             "Frozen dashboard asset verification failed (" + "; ".join(details) + ")"
         )
-    return bundled_web
+    return pack
 
 
-def verify_frozen_analysis_sources(
-    output: Path, source_root: Path | None = None
+#: Nothing of CartoVox's own Python may ship as source.
+_PROTECTED_SOURCES = ("world", "studio_routes", "desktop")
+
+
+def verify_frozen_source_hidden(
+    output: Path, facts_path: Path | None = None
 ) -> Path:
-    """Verify the source inputs used by packaged setting-reach analysis.
+    """The build ships no CartoVox source, and the facts that replace it.
 
-    The modules themselves live in PyInstaller's bytecode archive, but
-    ``world.setting_help`` deliberately reads source to measure which systems
-    each setting reaches. Without these data files the installed setup guide
-    and settings help fail while a source checkout continues to work.
+    Setting help and the Advanced sheet read ``world/source_facts.json``
+    instead of the modules (world/source_facts.py); it must be the file this
+    build measured. And no ``.py`` of CartoVox's own may be anywhere in the
+    bundle: the code ships as bytecode compiled from the docstring-free
+    staging copy.
     """
-    output = Path(output)
-    source_root = Path(source_root) if source_root is not None else ROOT
-    if output.suffix.lower() == ".app":
-        bundled_root = output / "Contents" / "Resources"
-    else:
-        bundled_root = output.parent / "_internal"
+    from world.source_facts import FACTS_NAME
 
-    sources = [source_root / "generate.py", source_root / "studio.py"]
-    sources.extend(sorted((source_root / "world").glob("*.py")))
-    missing: list[str] = []
-    changed: list[str] = []
-    for source in sources:
-        relative = source.relative_to(source_root)
-        bundled = bundled_root / relative
-        if not bundled.is_file():
-            missing.append(relative.as_posix())
-            continue
-        if hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(
-                bundled.read_bytes()).digest():
-            changed.append(relative.as_posix())
-    if missing or changed:
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if changed:
-            details.append("changed: " + ", ".join(changed))
-        raise RuntimeError(
-            "Frozen setting-analysis source verification failed ("
-            + "; ".join(details) + ")"
-        )
-    return bundled_root
+    bundle = _bundle_root(output)
+    facts_path = Path(facts_path) if facts_path is not None else FACTS_BUILD_DIR / FACTS_NAME
+    bundled = bundle / "world" / FACTS_NAME
+    if not bundled.is_file():
+        raise RuntimeError(f"Frozen build is missing world/{FACTS_NAME}")
+    if facts_path.is_file() and bundled.read_bytes() != facts_path.read_bytes():
+        raise RuntimeError(f"Frozen world/{FACTS_NAME} is not the one this build measured")
+    shipped = sorted(
+        path.relative_to(bundle).as_posix() for path in bundle.rglob("*.py")
+        if path.relative_to(bundle).parts[0] in _PROTECTED_SOURCES)
+    from desktop.build.stage_sources import SCRIPTS
+    shipped += [name for name in SCRIPTS if (bundle / name).exists()]
+    if shipped:
+        raise RuntimeError("Frozen build ships CartoVox source: " + ", ".join(shipped[:12]))
+    return bundled
 
 
 def verify_frozen_licence_documents(
@@ -522,6 +553,41 @@ def prepare_windows_build_output() -> None:
         ) from error
 
 
+def delta_service_url(environ=None) -> str:
+    """The Delta service this build reports to; refuse a release without one."""
+    environment = os.environ if environ is None else environ
+    url = str(environment.get(DELTA_SERVICE_ENV, "") or "").strip().rstrip("/")
+    if url and not url.startswith("https://"):
+        raise RuntimeError(f"{DELTA_SERVICE_ENV} must be an https:// address")
+    if not url and str(environment.get(ALLOW_NO_SERVICE_ENV, "")).strip() != "1":
+        raise RuntimeError(
+            f"A Delta build reports usage to the Delta service: set {DELTA_SERVICE_ENV} "
+            "to its address (see services/delta-service/README.md). For a local test "
+            f"build only, set {ALLOW_NO_SERVICE_ENV}=1.")
+    return url
+
+
+def prepare_protected_inputs() -> dict:
+    """Stage docstring-free sources, seal the interface, measure the source."""
+    import json
+    from desktop.build.stage_sources import stage
+    from desktop.build.web_pack import build_pack
+    from world.source_facts import write_facts
+    from world.web_assets import PACK_NAME
+
+    url = delta_service_url()
+    staged = stage(ROOT, STAGE_DIR)
+    service = STAGE_DIR / "desktop" / "delta_access" / "service.json"
+    service.write_text(json.dumps({"url": url}) + "\n", encoding="utf-8")
+    pack = build_pack(ROOT / "web", WEB_PACK_BUILD_DIR / PACK_NAME)
+    facts = write_facts(FACTS_BUILD_DIR)
+    print(f"Staged {staged['python_files']} modules without "
+          f"{staged['docstrings_removed']} docstrings; sealed {pack['files']} "
+          f"interface files ({pack['pack_bytes']:,} bytes); wrote {facts.name}.")
+    return {"staged": staged, "pack": {k: v for k, v in pack.items() if k != "digests"},
+            "service_url": url}
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     prepare_windows_build_output()
@@ -536,6 +602,7 @@ def freeze() -> Path:
         validate_linux_build_python()
     write_build_provenance(
         PROVENANCE_BUILD_DIR, require_installed=True)
+    prepare_protected_inputs()
     generate_icons(BUILD_ROOT / "icons")
     write_windows_version_info()
     run([
@@ -559,7 +626,7 @@ def freeze() -> Path:
     if not output.exists():
         raise FileNotFoundError(f"PyInstaller did not create {output}")
     verify_frozen_web_assets(output)
-    verify_frozen_analysis_sources(output)
+    verify_frozen_source_hidden(output)
     verify_frozen_licence_documents(output)
     verify_frozen_qt_binding(output)
     verify_frozen_build_provenance(output)

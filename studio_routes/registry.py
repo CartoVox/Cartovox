@@ -20,6 +20,16 @@ from studio_routes.artwork import get_artwork, post_artwork, get_artwork_preview
 from studio_routes.structures import get_structures, post_structures, get_structure_preview
 from studio_routes.styles import get_styles, post_styles
 from studio_routes.parsers import JsonResponse
+
+
+def post_usage(body: Mapping[str, Any]) -> JsonResponse:
+    """The dashboard's usage batch for a Delta build (world/usage.py).
+
+    Answers the same whether or not this build reports usage, so the page
+    never has to know; outside a Delta desktop session nothing is kept.
+    """
+    from world import usage
+    return JsonResponse({"accepted": usage.client_events(body), "recording": usage.enabled()})
 from studio_routes.read import (
     get_app_info, get_app_state, get_build_history, get_erosion_lab_catalog,
     get_generation_activity, get_health, get_render_studio_catalog,
@@ -126,6 +136,7 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/storage/cleanup/preview",
                post_storage_cleanup_preview, "body"),
     ExactRoute("POST", "/api/storage/cleanup", post_storage_cleanup, "body"),
+    ExactRoute("POST", "/api/usage", post_usage, "body"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 

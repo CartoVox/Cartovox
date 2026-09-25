@@ -206,7 +206,7 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "seasonal_temperature" in map_catalog
     assert 'id="btn-desktop-feedback"' in html
     assert 'id="desktop-beta-id"' in html
-    assert "info.beta_access?.license_id" in js
+    assert "info.delta_access?.slot" in js
 
 
 def test_the_bridge_exposes_no_update_or_installer_action(tmp_path):

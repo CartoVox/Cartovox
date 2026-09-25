@@ -28,6 +28,8 @@ outputs/
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
 !/docs/terrain-interchange.md
+# How to set up, run and read the Delta service (installing.md links here).
+!/services/delta-service/README.md
 !/docs/tracing-drafts.md
 !/docs/manuscript-design.md
 !/docs/manuscript-insights.md
@@ -148,3 +150,7 @@ node_modules/
 !web/start-atlas.jpg
 !web/start-artwork.jpg
 !web/start-writing.jpg
+
+# Local state wrangler writes when the Delta service is deployed.
+services/delta-service/.wrangler/
+services/delta-service/node_modules/

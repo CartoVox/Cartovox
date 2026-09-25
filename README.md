@@ -11,7 +11,9 @@ the winner from plate tectonics upward: climate, ocean currents, rivers, biomes,
 soils, resources, settlement, realms, roads, and history. Every number in the
 dossier is measured from that simulation, not invented.
 
-It runs entirely on your own computer. No account, no cloud, no telemetry.
+It runs on your own computer, and your worlds never leave it. Delta builds, the
+current invite-only release, send a usage report tied to your access code; see
+[Getting CartoVox](#getting-cartovox).
 
 ![The Create workspace](docs/screenshots/dashboard-create.jpg)
 
@@ -44,8 +46,10 @@ what it costs you in time and disk, which most pages bury.
 Published builds are shared on the
 [CartoVox Discord](https://discord.gg/nGNatfuXe), where each release is
 announced with its supported operating systems and processor architecture.
-Controlled beta installers ask for an access key on first launch; the project
-owner sends one key to each invited tester, and the key is personal to you.
+The current release is **Delta V1** (version 0.9.2), an invite-only programme:
+the installer asks for a Delta access code on first launch (it looks like
+`CVD-XXXX-XXXX-XXXX`), the project owner sends one to each invited tester, and
+the code is personal to you. Beta keys ended with the Delta release.
 
 The latest distributed version is **0.9.1**. These are the planned names for
 the next 0.9.2 installers; they are not downloads yet.
@@ -68,13 +72,15 @@ so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
 publishes checksums so you can verify the file you downloaded, and you should
 never install CartoVox from a mirror or a third-party link.
 
-**CartoVox makes no network request of its own.** It does not check for
-updates: it used to poll a public repository once a day, that repository has
-been retired, and a check that can only fail is worse than none. New builds are
+**Delta builds send a usage report.** Taking part in Delta includes it:
+unlocking registers your computer with the Delta service once, and while you
+take part CartoVox reports sessions, the tools and exports you use, errors, and
+how long work takes, tied to your access code. It never sends your worlds,
+maps, lore or manuscripts; section 6 of the [licence](EULA.md) lists exactly
+what is sent. Apart from that report, CartoVox makes
+no network request of its own. It does not check for updates: new builds are
 announced in the Discord server, and **App settings → Updates & support** says
-so. The only address the application opens is the loopback dashboard it started
-itself, and installing a new version is what it always was — something you
-choose to do.
+so. Installing a new version is what it always was — something you choose to do.
 
 Running from source is also possible and is documented in
 [installing](docs/reference/installing.md), together with the native desktop
@@ -233,7 +239,7 @@ In short:
   no royalty and no attribution requirement.
 - **The application is not yours to give away.** You may not copy, share,
   resell, redistribute, bundle, or run it as a service for other people, and you
-  may not share your access key.
+  may not share your access code.
 - **Third-party components** remain under their own licences. See
   [third-party notices](THIRD-PARTY-NOTICES.md), which the EULA incorporates by
   reference and which ship in every installer.

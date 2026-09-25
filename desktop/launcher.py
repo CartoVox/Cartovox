@@ -20,7 +20,18 @@ from pathlib import Path
 from typing import Optional
 
 from desktop.api import DesktopApi, FEEDBACK_URL, _open_folder
-from desktop.beta_access import BetaLicenseManager, LicenseError, beta_gate_required
+from desktop.delta_access import (
+    AccessCodeError,
+    DeltaAccessManager,
+    Gate,
+    delta_gate_required,
+)
+from desktop.delta_access.service import (
+    DeltaService,
+    UsageUploader,
+    machine_facts,
+    service_url,
+)
 from desktop.lifecycle import (
     AlreadyRunningError,
     DesktopSession,
@@ -31,10 +42,16 @@ from desktop.lifecycle import (
     worker_command,
 )
 from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
-from desktop.version import APP_VERSION, EULA_EFFECTIVE_DATE, EULA_VERSION
+from desktop.version import (
+    APP_VERSION,
+    EULA_EFFECTIVE_DATE,
+    EULA_VERSION,
+    RELEASE_NAME,
+)
 
 
 APP_TITLE = "CartoVox"
+WINDOW_TITLE = f"{APP_TITLE} {RELEASE_NAME}"
 #: What ``main`` returns when the author pressed Try again on the startup
 #: problem page. The process relaunches itself only after ``main`` has
 #: stopped its session and released the single-instance lock.
@@ -339,8 +356,21 @@ def _clipboard_text() -> str:
     raise OSError("No clipboard reader is available on this computer.")
 
 
-def _activation_html(eula_text: str, stored_key: str = "") -> str:
-    """Return the self-contained first-launch gate for controlled beta builds.
+GATE_COPY = {
+    "unlock": ("Enter the Delta access code sent to you by the project owner, "
+               "then read and accept the licence below."),
+    "accept": ("Your access code is already filled in: read and accept the "
+               "updated licence below, then press Unlock."),
+    "connect": ("Delta builds report how they are used. This computer has not "
+                "reached the Delta service recently: connect to the internet "
+                "and press Unlock."),
+    "revoked": ("This computer's access code has been withdrawn. Enter a new "
+                "Delta access code from the project owner."),
+}
+
+
+def _activation_html(eula_text: str, gate: Optional[Gate] = None) -> str:
+    """Return the self-contained gate a Delta build shows before it starts.
 
     The licence is presented here, before the local server starts, because this
     is the only screen an installed build shows before it can be used.  The
@@ -348,18 +378,12 @@ def _activation_html(eula_text: str, stored_key: str = "") -> str:
     the licence version, and re-checked on every launch, so publishing a new
     agreement re-prompts rather than grandfathering testers in silently.
 
-    ``stored_key`` is the key already on this computer, when it still
-    verifies: a tester re-prompted by a new licence version has it filled in
-    and only has to accept the terms, never to find the key again.
+    ``gate`` says why the screen is up. A tester re-prompted by a new licence,
+    or asked to reconnect, finds their code already filled in.
     """
+    gate = gate or Gate("unlock")
     terms_available = eula_text != EULA_UNAVAILABLE
-    if stored_key:
-        key_note = ("Your beta key from the previous version is already filled "
-                    "in: read and accept the updated licence below, then press "
-                    "Unlock.")
-    else:
-        key_note = ("Read and accept the licence below, then paste the unique "
-                    "beta key sent to you by the project owner.")
+    key_note = GATE_COPY.get(gate.state, GATE_COPY["unlock"])
     page = _ACTIVATION_TEMPLATE
     for token, value in (
         # Already plain text: `desktop.legal.read_document` strips the markdown
@@ -369,7 +393,8 @@ def _activation_html(eula_text: str, stored_key: str = "") -> str:
         ("__EULA_EFFECTIVE__", html.escape(EULA_EFFECTIVE_DATE)),
         ("__EULA_DISABLED__", "" if terms_available else " disabled"),
         ("__KEY_NOTE__", html.escape(key_note)),
-        ("__STORED_KEY__", html.escape(stored_key)),
+        ("__STORED_KEY__", html.escape(gate.code)),
+        ("__RELEASE__", html.escape(RELEASE_NAME)),
         ("__TERMS_AVAILABLE__", "true" if terms_available else "false"),
     ):
         page = page.replace(token, value)
@@ -381,7 +406,7 @@ def _activation_html(eula_text: str, stored_key: str = "") -> str:
 _ACTIVATION_TEMPLATE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CartoVox beta access</title><style>
+<title>CartoVox __RELEASE__</title><style>
 :root { color-scheme:dark; --gold:#e9c46a; --ink:#111317; --panel:#191c22;
   --line:#343943; --copy:#e9e4da; --muted:#aeb5c1; --bad:#ef8f87; }
 * { box-sizing:border-box; }
@@ -396,10 +421,10 @@ h1 { margin:.35rem 0 .65rem; font:600 clamp(30px,5vw,44px) Georgia,serif; }
 h2 { margin:0 0 .3rem; font:600 17px system-ui,sans-serif; }
 p { color:var(--muted); }
 label { display:block; margin:26px 0 8px; font-weight:700; color:var(--copy); }
-textarea { width:100%; min-height:124px; resize:vertical; padding:14px 15px;
+input#key { width:100%; padding:14px 15px; letter-spacing:.08em; text-transform:uppercase;
   border:1px solid #464d59; border-radius:11px; background:#0e1014; color:var(--copy);
-  font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace; }
-textarea:focus { outline:2px solid #e9c46a77; border-color:var(--gold); }
+  font:18px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace; }
+input#key:focus { outline:2px solid #e9c46a77; border-color:var(--gold); }
 .actions { display:flex; align-items:center; gap:16px; margin-top:16px; }
 button { border:0; border-radius:10px; padding:12px 20px; color:#17140d;
   background:var(--gold); font:750 15px system-ui,sans-serif; cursor:pointer; }
@@ -437,10 +462,9 @@ button.ghost:hover { border-color:var(--gold); color:var(--gold); }
 #menu button:disabled { opacity:.4; cursor:default; background:transparent; color:var(--copy); }
 #menu kbd { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); }
 </style></head><body><main>
-<div class="eyebrow">Private technical alpha</div>
+<div class="eyebrow">__RELEASE__ &middot; invited testers only</div>
 <h1>Unlock CartoVox</h1>
-<p>This build is limited to invited testers. __KEY_NOTE__
-Both steps happen entirely on this computer.</p>
+<p>This build is limited to invited testers. __KEY_NOTE__</p>
 
 <section class="licence" aria-labelledby="licence-title">
   <div class="licence-head">
@@ -457,18 +481,21 @@ Both steps happen entirely on this computer.</p>
 </section>
 
 <form id="activation-form">
-  <div class="field-head"><label for="key">Beta access key</label>
+  <div class="field-head"><label for="key">Delta access code</label>
     <button id="paste" class="ghost" type="button"
-      title="Paste the key from the clipboard">Paste</button></div>
-  <textarea id="key" name="key" spellcheck="false" autocomplete="off"
-    placeholder="ATLAS-BETA-1.…" required>__STORED_KEY__</textarea>
+      title="Paste the code from the clipboard">Paste</button></div>
+  <input id="key" name="key" spellcheck="false" autocomplete="off" maxlength="40"
+    placeholder="CVD-XXXX-XXXX-XXXX" value="__STORED_KEY__" required>
   <div class="actions"><button id="activate" type="submit" disabled>Unlock CartoVox</button>
     <span id="status" role="status" aria-live="polite"></span></div>
 </form>
-<p class="privacy">No account, telemetry, or internet connection is required.
-The key is stored only in CartoVox's private application-data folder.</p>
+<p class="privacy">Unlocking registers this computer with the Delta service
+once, over the internet. While you take part, CartoVox sends a usage report:
+sessions, the tools and exports you use, errors, and how long work takes, tied
+to your access code. It never sends your worlds, maps, lore or manuscripts.
+Section 6 of the licence lists exactly what is sent.</p>
 </main>
-<ul id="menu" role="menu" aria-label="Key box" hidden>
+<ul id="menu" role="menu" aria-label="Code box" hidden>
   <li><button type="button" role="menuitem" data-command="paste">Paste <kbd>⌘/Ctrl+V</kbd></button></li>
   <li><button type="button" role="menuitem" data-command="cut">Cut <kbd>⌘/Ctrl+X</kbd></button></li>
   <li><button type="button" role="menuitem" data-command="copy">Copy <kbd>⌘/Ctrl+C</kbd></button></li>
@@ -575,68 +602,104 @@ form.addEventListener('submit', async event => {
     show('Accept the licence terms before unlocking CartoVox.', true);
     return;
   }
-  button.disabled = true; show('Checking key…');
+  button.disabled = true; show('Checking the code…');
   try {
     if (!window.pywebview?.api) throw new Error('The native bridge is not ready yet.');
-    const activation = await window.pywebview.api.activate_beta(
+    const activation = await window.pywebview.api.activate_access(
       document.getElementById('key').value
     );
-    if (!activation.ok) { show(activation.error || 'That key could not be used.', true); return; }
-    show('Key accepted. Starting CartoVox…');
-    const startup = await window.pywebview.api.start_beta();
+    if (!activation.ok) { show(activation.error || 'That code could not be used.', true); return; }
+    show('Code accepted. Starting CartoVox…');
+    const startup = await window.pywebview.api.start_app();
     if (!startup.ok) { show(startup.error || 'CartoVox could not start.', true); return; }
     window.location.replace(startup.url);
   } catch (error) {
-    show(error?.message || 'CartoVox could not verify that key.', true);
+    show(error?.message || 'CartoVox could not check that code.', true);
   } finally { syncAcceptance(); }
 });
 </script></body></html>"""
 
 
-class BetaDesktopApi(DesktopApi):
+class DeltaTelemetry:
+    """Usage reporting for one desktop run: queue, uploader, session events."""
+
+    def __init__(self, session: DesktopSession, access: DeltaAccessManager):
+        import uuid
+        self.session = session
+        self.access = access
+        self.queue_dir = session.app_data_dir / "usage"
+        self.session_id = uuid.uuid4().hex
+        self.started = time.monotonic()
+        self.uploader = UsageUploader(self.queue_dir, access.service,
+                                      access.credentials, access.note_reply)
+        self.running = False
+
+    def start(self) -> None:
+        """Switch usage on for this process and the server worker it spawns."""
+        if self.running:
+            return
+        from world import usage
+        os.environ[usage.QUEUE_ENV] = str(self.queue_dir)
+        os.environ[usage.SESSION_ENV] = self.session_id
+        facts = machine_facts(APP_VERSION, RELEASE_NAME)
+        usage.record("session", "start", slot=self.access.record().get("slot", ""), **facts)
+        self.uploader.start()
+        self.running = True
+
+    def stop(self) -> None:
+        if not self.running:
+            return
+        from world import usage
+        usage.record("session", "end", seconds=round(time.monotonic() - self.started, 1))
+        usage.flush_counts()
+        self.uploader.stop()
+        self.running = False
+
+
+class DeltaDesktopApi(DesktopApi):
     """Expose activation plus the existing allowlisted native bridge."""
 
-    def __init__(self, session: DesktopSession, licenses: BetaLicenseManager):
+    def __init__(self, session: DesktopSession, access: DeltaAccessManager,
+                 telemetry: Optional[DeltaTelemetry] = None):
         super().__init__(session)
-        self._licenses = licenses
+        self._access = access
+        self._telemetry = telemetry
 
     def _gate_is_up(self) -> bool:
         """True while the activation page, not the dashboard, should be shown."""
-        return (
-            self._licenses.current_license() is None
-            or not self._licenses.acceptance_is_current(EULA_VERSION)
-        )
+        return not self._access.gate(EULA_VERSION).open
 
-    def activate_beta(self, key: str, eula_version: str = "") -> dict:
-        """Record a verified key against the licence version being shipped.
+    def activate_access(self, code: str, eula_version: str = "") -> dict:
+        """Record a verified code against the licence version being shipped.
 
         The version is taken from this build rather than from the page, so a
         modified or replayed request cannot record acceptance of terms that
-        were never displayed.
+        were never displayed. A tester asked to reconnect presses the same
+        button; the service is reached again either way.
         """
         try:
-            claims = self._licenses.activate(key, eula_version=EULA_VERSION)
+            claims = self._access.activate(
+                code, eula_version=EULA_VERSION,
+                facts=machine_facts(APP_VERSION, RELEASE_NAME))
+            gate = self._access.gate(EULA_VERSION)
+            if not gate.open:
+                return {"ok": False, "error": gate.message}
             logging.getLogger(LOGGER_NAME).info(
-                "Accepted a valid beta access key under EULA %s", EULA_VERSION)
-            return {
-                "ok": True,
-                "license_id": claims["id"],
-                "cohort": claims["cohort"],
-                "eula_version": EULA_VERSION,
-            }
-        except LicenseError as exc:
+                "Accepted Delta access code %s under EULA %s", claims["slot"], EULA_VERSION)
+            return {"ok": True, "slot": claims["slot"], "eula_version": EULA_VERSION}
+        except AccessCodeError as exc:
             return {"ok": False, "error": str(exc)}
         except OSError:
-            logging.getLogger(LOGGER_NAME).exception("Could not store beta access")
+            logging.getLogger(LOGGER_NAME).exception("Could not store Delta access")
             return {
                 "ok": False,
-                "error": "The key is valid, but CartoVox could not save it on this computer.",
+                "error": "The code is valid, but CartoVox could not save it on this computer.",
             }
 
     def read_clipboard(self) -> dict:
         """Clipboard text for the activation page's Paste, and only for it.
 
-        Offered while the gate is up: once a key is stored and the current
+        Offered while the gate is up: once a code is stored and the current
         licence is accepted, the dashboard has no Paste of its own to serve, so
         the bridge stops answering.
         """
@@ -651,26 +714,29 @@ class BetaDesktopApi(DesktopApi):
             return {"ok": False, "error": "The clipboard could not be read."}
         return {"ok": True, "text": text[:MAX_CLIPBOARD_CHARS]}
 
-    def start_beta(self) -> dict:
+    def start_app(self) -> dict:
         if self._gate_is_up():
             return {"ok": False,
-                    "error": "A valid beta key and an accepted licence are required."}
+                    "error": "A valid Delta access code and an accepted licence are required."}
         try:
+            if self._telemetry is not None:
+                self._telemetry.start()
             self._session.start()
-            return {"ok": True, "url": self._session.url}
+            return {"ok": True, "url": self._session.window_url}
         except AlreadyRunningError as exc:
             return {"ok": False, "error": str(exc)}
         except BaseException as exc:
-            logging.getLogger(LOGGER_NAME).exception("Licensed beta startup failed")
+            logging.getLogger(LOGGER_NAME).exception("Delta startup failed")
             return {"ok": False, "error": f"CartoVox could not start: {exc}"}
 
     def get_app_info(self) -> dict:
         info = super().get_app_info()
-        license_claims = self._licenses.current_license()
-        info["beta_access"] = {
-            "active": license_claims is not None,
-            "license_id": license_claims.get("id") if license_claims else None,
-            "cohort": license_claims.get("cohort") if license_claims else None,
+        info["release"] = RELEASE_NAME
+        current = self._access.current()
+        info["delta_access"] = {
+            "active": current is not None,
+            "slot": current.get("slot") if current else None,
+            "usage_reporting": bool(self._telemetry and self._telemetry.running),
         }
         return info
 
@@ -799,17 +865,19 @@ def main() -> int:
         finally:
             session.stop()
 
-    licenses = BetaLicenseManager(session.app_data_dir)
-    # Two things can bring the gate up: no usable key, or a key whose recorded
-    # acceptance is not for the licence this build ships.  The second case is
-    # what makes a new EULA version a real re-prompt rather than a silent
-    # grandfather clause.
-    activation_required = beta_gate_required() and (
-        licenses.current_license() is None
-        or not licenses.acceptance_is_current(EULA_VERSION)
-    )
+    service = DeltaService(service_url(), user_agent=f"CartoVox/{APP_VERSION}")
+    access = DeltaAccessManager(session.app_data_dir, service=service)
+    gated = delta_gate_required()
+    # The gate comes up for no usable code, a code accepted under an older
+    # licence, a withdrawn code, or a computer that has not reached the Delta
+    # service within the grace period (desktop/delta_access/access.py).
+    gate = access.gate(EULA_VERSION) if gated else Gate("open")
+    activation_required = not gate.open
+    telemetry = DeltaTelemetry(session, access) if gated else None
     if not activation_required:
         try:
+            if telemetry is not None:
+                telemetry.start()
             session.start()
         except AlreadyRunningError as exc:
             return _show_error(str(exc))
@@ -820,6 +888,8 @@ def main() -> int:
             )
 
     atexit.register(session.stop)
+    if telemetry is not None:
+        atexit.register(telemetry.stop)
     try:
         try:
             import webview
@@ -833,7 +903,7 @@ def main() -> int:
         # CartoVox handles downloads itself through explicit API responses.
         webview.settings["ALLOW_DOWNLOADS"] = True
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
-        desktop_api = BetaDesktopApi(session, licenses)
+        desktop_api = DeltaDesktopApi(session, access, telemetry)
         window_options = {
             "js_api": desktop_api,
             "width": 1440,
@@ -843,18 +913,19 @@ def main() -> int:
             "text_select": True,
         }
         if activation_required:
-            window_options["html"] = _activation_html(
-                _eula_text(), stored_key=licenses.stored_token())
+            window_options["html"] = _activation_html(_eula_text(), gate)
         else:
-            window_options["url"] = session.url
-        window = webview.create_window(APP_TITLE, **window_options)
+            window_options["url"] = session.window_url
+        window = webview.create_window(WINDOW_TITLE, **window_options)
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
         window.events.closed += session.stop
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(
-            debug=_debug_enabled(),
+            # An installed build never opens the web inspector: it would
+            # show the interface's code to anyone who pressed a key.
+            debug=_debug_enabled() and not getattr(sys, "frozen", False),
             private_mode=False,
             storage_path=str(session.webview_storage_dir),
             **_webview_start_options(),
@@ -868,6 +939,9 @@ def main() -> int:
     finally:
         session.stop()
         atexit.unregister(session.stop)
+        if telemetry is not None:
+            telemetry.stop()
+            atexit.unregister(telemetry.stop)
 
 
 def run() -> int:

@@ -84,11 +84,11 @@
         }
         elements.desktopDataLocationActions?.classList.toggle(
           'hidden', !info.packaged);
-        const betaId = info.beta_access?.license_id;
-        if (elements.desktopBetaRow && elements.desktopBetaId && betaId) {
-          elements.desktopBetaId.textContent = betaId;
+        const slot = info.delta_access?.slot;
+        if (elements.desktopBetaRow && elements.desktopBetaId && slot) {
+          elements.desktopBetaId.textContent = slot;
           elements.desktopBetaId.title =
-            'Include this ID in invited-beta bug reports.';
+            'Your Delta tester slot. Include it in bug reports.';
           elements.desktopBetaRow.classList.remove('hidden');
         }
       }

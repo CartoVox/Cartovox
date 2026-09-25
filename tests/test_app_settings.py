@@ -816,8 +816,11 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
     def test_the_privacy_statement_claims_no_request_and_the_code_makes_none(self):
         panel = self.index[self.index.index('data-settings-panel="data"'):]
         panel = panel[:panel.index("</section>")]
-        self.assertIn("no telemetry", panel)
+        # Delta builds send a usage report; the panel says so, says what is
+        # in it, and still promises the author's work never leaves.
         self.assertIn("stays on this computer", panel)
+        self.assertIn("usage report", panel)
+        self.assertIn("never leave it", panel)
         self.assertIn("no network", panel)
         # A claim this strong is checked against the code, not trusted. The
         # daily update check was the last request CartoVox made on its own, so
@@ -838,6 +841,13 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
                 "url", argument,
                 f"{name} opens an address that is not the local session:"
                 f" {argument}")
+        # The one remote address is the Delta service, fixed per build and
+        # reached only from its own module.
+        remote = [path.relative_to(root).as_posix()
+                  for path in sorted(root.glob("desktop/**/*.py"))
+                  if not {"build", ".build", "dist"} & set(path.parts)
+                  and re.search(r"urllib\.request\.urlopen\(\s*request", path.read_text(encoding="utf-8"))]
+        self.assertEqual(remote, ["desktop/delta_access/service.py"])
 
 
 if __name__ == "__main__":

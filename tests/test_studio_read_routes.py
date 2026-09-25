@@ -18,6 +18,7 @@ def test_health_and_browser_identity_are_minimal_and_versioned():
     assert read.get_app_info() == JsonResponse({
         "name": read.APP_DISPLAY_NAME,
         "version": read.APP_VERSION,
+        "release": read.RELEASE_NAME,
         "mode": "browser",
     })
 

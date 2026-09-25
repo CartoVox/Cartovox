@@ -11,6 +11,7 @@ import io
 import json
 import logging
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -37,6 +38,9 @@ DESKTOP_PORT = 47138
 WORKER_ENV = "CARTOVOX_SERVER_WORKER"
 WORKER_PORT_ENV = "CARTOVOX_SERVER_WORKER_PORT"
 WORKER_LOG_DIR_ENV = "CARTOVOX_SERVER_WORKER_LOG_DIR"
+#: The per-launch key the server worker serves its interface to; only the
+#: native window is handed it (see ``studio.StudioHandler._window_allowed``).
+WINDOW_KEY_ENV = "CARTOVOX_WINDOW_KEY"
 WORKER_STOP_GRACE_SECONDS = 4.0
 
 
@@ -428,6 +432,10 @@ class DesktopSession:
         self.server_mode = server_mode
         self._worker_command = list(worker_command_override or worker_command())
         self._lock = SingleInstanceLock(self.app_data_dir / LOCK_FILENAME)
+        # A smoke test supplies its own key so it can fetch what the window
+        # fetches; otherwise every launch has a fresh one.
+        self.window_key = (os.environ.get(WINDOW_KEY_ENV, "").strip()
+                           or secrets.token_urlsafe(24))
         self._server: Optional[StudioServer] = None
         self._thread: Optional[threading.Thread] = None
         self._process: Optional[subprocess.Popen] = None
@@ -449,6 +457,13 @@ class DesktopSession:
         if self._port is None:
             raise RuntimeError("Desktop session has not started")
         return f"http://127.0.0.1:{self._port}"
+
+    @property
+    def window_url(self) -> str:
+        """The address the native window opens: it hands over the window key."""
+        if self.server_mode != "process":
+            return self.url
+        return f"{self.url}/?cvx-launch={self.window_key}"
 
     def start(self) -> "DesktopSession":
         if self.running:
@@ -495,6 +510,7 @@ class DesktopSession:
         env[WORKER_ENV] = "1"
         env[WORKER_PORT_ENV] = str(DESKTOP_PORT)
         env[WORKER_LOG_DIR_ENV] = str(self.app_data_dir / "logs")
+        env[WINDOW_KEY_ENV] = self.window_key
         # The frozen worker is the app binary itself; the source worker is
         # ``python -m desktop.launcher`` run from the project root.
         cwd = None if getattr(sys, "frozen", False) else str(

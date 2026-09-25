@@ -131,7 +131,6 @@ BUNDLED_FONTS = (
 #: Vendored libraries with no CDN fallback: the 3-D viewer and the Markdown
 #: renderer simply stop existing if the installer leaves them out.
 VENDORED_RUNTIME = (
-    "app.js",
     "vendor/three.min.js",
     "vendor/marked.min.js",
     "vendor/atlas-editor.min.js",
@@ -450,7 +449,7 @@ def verify_payload(report: Report, output: Path) -> Path:
 
     with _as_verification_failure():
         verify_frozen_web_assets(output)
-    report.passed("every dashboard asset matches the checkout byte for byte")
+    report.passed("the interface is sealed and matches the checkout; nothing readable is loose")
     return internal
 
 

@@ -4,6 +4,12 @@ import re
 
 APP_VERSION = "0.9.2"
 APP_DISPLAY_NAME = "CartoVox"
+# The programme a build is released under, shown beside the version. Delta
+# builds are gated to invited testers with a Delta access code and report
+# their usage (desktop/delta_access). The version stays a plain X.Y.Z because
+# installers and release notes are keyed by it; Delta V1 is 0.9.2.
+RELEASE_CHANNEL = "delta"
+RELEASE_NAME = "Delta V1"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
 
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
@@ -34,5 +40,5 @@ MACOS_MINIMUM_VERSION = "14.0"
 # re-prompts when the stored acceptance does not match, and the settings
 # surface reports which version is in force.  Keep it in step with the
 # "Version" and "Effective" lines at the top of EULA.md.
-EULA_VERSION = "1.0"
-EULA_EFFECTIVE_DATE = "11 September 2026"
+EULA_VERSION = "2.0"
+EULA_EFFECTIVE_DATE = "24 September 2026"

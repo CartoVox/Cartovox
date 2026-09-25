@@ -40,6 +40,20 @@ window.fetch = (input, init = {}) => {
   return atlasNativeFetch(input, init);
 };
 
+// A Delta build counts which controls are used and reports script errors;
+// the local server keeps them only in a Delta desktop session (world/usage.py).
+const usageDomain = window.AtlasUsage?.create({
+  window,
+  document,
+  send: (body, leaving) => window.fetch('/api/usage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    keepalive: Boolean(leaving),
+  }).catch(() => null),
+});
+usageDomain?.init();
+
 // Global State
 const state = {
   presets: [],

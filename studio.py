@@ -12,7 +12,9 @@ Usage:
 
 import argparse
 import hashlib
+import hmac
 import html
+from http.cookies import CookieError, SimpleCookie
 import json
 import mimetypes
 import os
@@ -57,10 +59,22 @@ from world.jobs import (
 from world.manager import delete_world, get_world, worlds_dir
 from world.manifest import json_safe, load_manifest, update_manifest
 from world.paths import resource_root, resource_path
+from world import usage
+from world.web_assets import WebAssets
 
 
 BASE_DIR = str(resource_root())
 WEB_DIR = str(resource_path("web"))
+# The dashboard's own files: the source folder, or the sealed pack an
+# installed build carries instead (world/web_assets.py).
+WEB_ASSETS = WebAssets.default()
+#: An installed build serves its interface only to its own window. The
+#: desktop shell hands the server a per-launch key, and the window's first
+#: request presents it once and gets it back as a cookie.
+WINDOW_KEY_ENV = "CARTOVOX_WINDOW_KEY"
+WINDOW_COOKIE = "cvx_window"
+WINDOW_HEADER = "X-CartoVox-Window"
+WINDOW_LAUNCH_QUERY = "cvx-launch"
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
 # scripts as text/plain. WebView2 correctly refuses that response because CartoVox
@@ -444,14 +458,48 @@ class StudioHandler(BaseHTTPRequestHandler):
             return None
         return candidate
 
+    def _window_allowed(self) -> bool:
+        """True unless this server serves one window and this is not it."""
+        key = str(getattr(self.server, "atlas_window_key", "") or "")
+        if not key:
+            return True
+        supplied = str(self.headers.get(WINDOW_HEADER, "") or "")
+        if not supplied:
+            try:
+                morsel = SimpleCookie(self.headers.get("Cookie", "") or "").get(WINDOW_COOKIE)
+            except CookieError:
+                morsel = None
+            supplied = morsel.value if morsel is not None else ""
+        return bool(supplied) and hmac.compare_digest(supplied, key)
+
+    def _send_window_only(self):
+        body = ("<!doctype html><meta charset='utf-8'><title>CartoVox</title>"
+                "<body style='font:16px system-ui;padding:40px;background:#111317;"
+                "color:#e9e4da'><h1>CartoVox runs in its own window</h1>"
+                "<p>Open CartoVox from its application icon.</p>").encode("utf-8")
+        return self._send_bytes(body, "text/html; charset=utf-8", 403,
+                                cache_control="no-store")
+
+    def _accept_window_launch(self, path: str, query) -> bool:
+        """Turn the window's one-time launch key into its session cookie."""
+        key = str(getattr(self.server, "atlas_window_key", "") or "")
+        offered = (query.get(WINDOW_LAUNCH_QUERY) or [""])[0]
+        if not key or not offered or not hmac.compare_digest(str(offered), key):
+            return False
+        self.send_response(302)
+        self.send_header("Location", path or "/")
+        self.send_header("Set-Cookie", f"{WINDOW_COOKIE}={key}; Path=/; HttpOnly; SameSite=Strict")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
     def _send_index(self, filename="index.html"):
         """Serve the dashboard with this process's unguessable write token."""
-        index_path = os.path.join(WEB_DIR, filename)
-        try:
-            with open(index_path, "r", encoding="utf-8") as handle:
-                source = handle.read()
-        except OSError:
+        asset = WEB_ASSETS.read(filename)
+        if asset is None:
             return self.send_error(404, "Dashboard not found")
+        source = asset[0].decode("utf-8")
         token = html.escape(
             str(getattr(self.server, "atlas_session_token", "")), quote=True
         )
@@ -524,8 +572,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return None
         except (TypeError, ValueError, KeyError) as exc:
             return self._send_json({"error": str(exc)}, 400)
-        except Exception:
+        except Exception as exc:
             traceback.print_exc()
+            usage.error(exc, "server", method=str(self.command or "")[:8])
             return self._send_json(
                 {"error": "The local CartoVox server could not complete that request."},
                 500)
@@ -548,6 +597,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
+        usage.request_seen("GET", path)
 
         # -------------------------------------------------------------
         # API Routes
@@ -603,24 +653,26 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         # Static Web UI Files
         # -------------------------------------------------------------
+        if self._accept_window_launch(path, query):
+            return None
+        if not self._window_allowed():
+            return self._send_window_only()
         if path == "/" or path == "/index.html":
             return self._send_index()
         elif path in ("/scene-studio.html", "/settlement-import.html"):
             return self._send_index(path[1:])
         elif path.startswith("/"):
-            web_root = os.path.realpath(WEB_DIR)
-            static_file = os.path.realpath(os.path.join(
-                web_root, urllib.parse.unquote(path).lstrip("/")
-            ))
-            if not static_file.startswith(web_root + os.sep):
+            relative = urllib.parse.unquote(path).lstrip("/")
+            if ".." in relative.replace("\\", "/").split("/"):
                 return self._send_json({"error": "Invalid static path"}, 400)
-            if os.path.exists(static_file) and os.path.isfile(static_file):
+            asset = WEB_ASSETS.read(relative)
+            if asset is not None:
                 # `no-cache` means "store, but revalidate": without a
                 # validator the browser had nothing to revalidate against and
                 # re-downloaded every script, style and font on every reload
                 # -- about 7 MB. With one, a warm reload is 304s.
-                return self._send_file(
-                    static_file, etag=self._file_etag(static_file))
+                return self._send_bytes(
+                    asset[0], static_content_type(relative), etag=asset[1])
 
         self.send_error(404, "Page Not Found")
 
@@ -779,6 +831,7 @@ def create_server(port=8080, host="127.0.0.1"):
         server_address = (host, port)
         httpd = ThreadingHTTPServer(server_address, StudioHandler)
     httpd.atlas_session_token = secrets.token_urlsafe(32)
+    httpd.atlas_window_key = os.environ.get(WINDOW_KEY_ENV, "").strip()
     return httpd, int(httpd.server_address[1])
 
 

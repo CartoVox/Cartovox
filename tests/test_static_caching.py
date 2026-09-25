@@ -50,12 +50,17 @@ def test_the_file_etag_follows_size_and_modification_time(tmp_path):
 
 def test_static_assets_are_served_with_their_validator():
     handler = _handler("/vendor/marked.min.js")
+    handler.byte_responses = []
+    handler._send_bytes = lambda body, content_type, *args, **kwargs: (
+        handler.byte_responses.append((body, content_type, kwargs)))
     with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
         handler.do_GET()
-    assert len(handler.file_responses) == 1
-    path, _args, kwargs = handler.file_responses[0]
-    assert path.endswith(os.path.join("web", "vendor", "marked.min.js"))
-    assert kwargs["etag"] == studio.StudioHandler._file_etag(path)
+    assert len(handler.byte_responses) == 1
+    body, content_type, kwargs = handler.byte_responses[0]
+    path = ROOT / "web" / "vendor" / "marked.min.js"
+    assert body == path.read_bytes()
+    assert content_type == "application/javascript; charset=utf-8"
+    assert kwargs["etag"] == studio.StudioHandler._file_etag(str(path))
 
 
 def test_a_matching_validator_answers_304_without_the_body(tmp_path):

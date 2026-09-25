@@ -84,9 +84,28 @@ def wait_for_start_url(
     raise TimeoutError(f"Frozen CartoVox did not start within {timeout:.1f}s")
 
 
+#: The window key the frozen app was started with. An installed build
+#: serves its interface only to its own window (studio.py), so the smoke
+#: test presents the key the window would.
+WINDOW_KEY = ""
+
+
 def fetch_asset(base_url: str, relative: str) -> tuple[bytes, str]:
-    with urlopen(f"{base_url}/{relative}", timeout=5) as response:
+    target = f"{base_url}/{relative}"
+    if WINDOW_KEY:
+        target = Request(target, headers={"X-CartoVox-Window": WINDOW_KEY})
+    with urlopen(target, timeout=5) as response:
         return response.read(), response.headers.get("Content-Type", "")
+
+
+def expected_asset(relative: str, source: bytes) -> tuple:
+    """What a runtime may serve for one file: the source, or -- from an
+    installed build's sealed pack -- its comment-stripped form."""
+    try:
+        from desktop.build.web_minify import minify_asset
+    except ImportError:
+        return (source,)
+    return (source, minify_asset(relative, source))
 
 
 def fetch_json(base_url: str, relative: str, *, token: str | None = None,
@@ -172,7 +191,7 @@ def verify_runtime_assets(base_url: str, source_web: Path) -> bytes:
                 f"Unexpected {relative} content type: {content_type!r}"
             )
         source = source_web / relative
-        if payload != source.read_bytes():
+        if payload not in expected_asset(relative, source.read_bytes()):
             raise RuntimeError(f"Frozen runtime changed {relative}")
 
     verify_checklist_endpoint(base_url, html)
@@ -384,10 +403,14 @@ def smoke_frozen_app(
         data_root = make_data_root(parent, long_path=long_path)
         world_dir = prepare_fixture_world(data_root)
         environment = os.environ.copy()
+        global WINDOW_KEY
+        import secrets
+        WINDOW_KEY = secrets.token_urlsafe(18)
         environment.update(
             {
+                "CARTOVOX_WINDOW_KEY": WINDOW_KEY,
                 "CARTOVOX_DATA_DIR": str(data_root),
-                "CARTOVOX_BETA_GATE": "0",
+                "CARTOVOX_DELTA_GATE": "0",
                 "CARTOVOX_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
                 "MPLCONFIGDIR": str(state / "matplotlib"),
             }

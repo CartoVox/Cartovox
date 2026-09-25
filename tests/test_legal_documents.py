@@ -136,10 +136,21 @@ def test_the_eula_prohibits_reuse_and_resale_explicitly():
         "sell, resell, rent, lease, lend, license, sublicense",
         "copy, publish, distribute, share, upload, transmit, mirror",
         "reverse engineer, decompile, disassemble",
-        "access key",
+        "access code",
         "training data",
     ):
         assert phrase in text, phrase
+
+
+def test_the_eula_says_what_the_delta_usage_report_sends():
+    """Delta builds report usage; the agreement must say exactly what, and
+    promise the author's content is not in it."""
+    text = collapsed(eula_markdown()).lower()
+    for phrase in ("usage report", "condition of the programme", "sessions",
+                   "feature use", "errors", "performance", "never contains your content",
+                   "cloudflare", "90 days after the delta programme ends"):
+        assert phrase in text, phrase
+    assert "no telemetry" not in text
 
 
 def test_the_eula_keeps_the_users_output_theirs():

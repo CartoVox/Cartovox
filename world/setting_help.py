@@ -296,10 +296,21 @@ def measure_reads(force: bool = False) -> Dict[str, Dict[str, Tuple[str, ...]]]:
     if _reach_cache is not None and not force:
         return _reach_cache
 
+    sources = [(module, path) for module, path in _source_files() if os.path.isfile(path)]
+    if not any(module not in DRIVERS for module, _path in sources):
+        # An installed build ships no source: the build measured it.
+        from .source_facts import load_facts
+        facts = load_facts()
+        if facts is not None:
+            _reach_cache = {name: {"modules": tuple(row["modules"]),
+                                   "drivers": tuple(row["drivers"])}
+                            for name, row in facts["reads"].items()}
+            return _reach_cache
+
     known = {f.name for f in dataclass_fields(PlanetConfig)}
     modules: Dict[str, set] = {}
     drivers: Dict[str, set] = {}
-    for module, path in _source_files():
+    for module, path in sources:
         try:
             with open(path, encoding="utf-8") as handle:
                 src = handle.read()

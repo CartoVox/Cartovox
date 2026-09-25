@@ -774,7 +774,8 @@
         try {
           const response = await context.fetch('/api/app-info');
           const data = await response.json();
-          appInfo = { name: data.name, version: data.version, mode: 'Browser' };
+          appInfo = { name: data.name, version: data.version, release: data.release,
+            mode: 'Browser' };
         } catch (_error) {
           appInfo = { name: 'CartoVox', version: 'unknown', mode: 'Browser' };
         }
@@ -784,12 +785,14 @@
 
     function aboutRows() {
       if (!appInfo) return [];
-      const rows = [['Version', appInfo.version], ['Build', appInfo.mode]];
+      const rows = [['Version', appInfo.release
+        ? `${appInfo.version} · ${appInfo.release}` : appInfo.version], ['Build', appInfo.mode]];
       if (appInfo.platform) {
         rows.push(['Platform',
           [appInfo.platform, appInfo.architecture].filter(Boolean).join(' · ')]);
       }
-      if (appInfo.testerId) rows.push(['Tester ID', appInfo.testerId]);
+      const testerId = appInfo.testerId || appInfo.delta_access?.slot;
+      if (testerId) rows.push(['Tester ID', testerId]);
       return rows;
     }
 

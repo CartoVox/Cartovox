@@ -54,7 +54,10 @@ PINNED_LINUX_RUNTIME = "libpython3.12.so.1.0"
 def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:
     """Everything an installed tree carries beside the executable."""
     internal.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(ROOT / "web", internal / "web", dirs_exist_ok=True)
+    # The interface ships sealed; only the third-party vendor folder is loose.
+    from desktop.build.web_pack import build_pack
+    build_pack(ROOT / "web", internal / "web.pack")
+    shutil.copytree(ROOT / "web" / "vendor", internal / "web" / "vendor", dirs_exist_ok=True)
     for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
         shutil.copy2(ROOT / name, internal / name)
     if linux_qt:

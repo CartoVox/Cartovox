@@ -23,7 +23,8 @@ from desktop.build.build import (
     stage_linux_portable,
     validate_linux_build_python,
     validate_release_tag,
-    verify_frozen_analysis_sources,
+    verify_frozen_source_hidden,
+    delta_service_url,
     verify_frozen_licence_documents,
     verify_frozen_linux_python,
     verify_frozen_qt_binding,
@@ -405,70 +406,82 @@ def test_frozen_app_collects_the_pdf_import_runtime():
     assert 'collect_submodules("pypdf")' in spec
 
 
-def test_frozen_app_bundles_the_beta_public_key():
+def test_frozen_app_bundles_the_delta_code_list_and_service_address():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
-    assert '"beta_access" / "public_key.json"' in spec
-    assert (root / "desktop" / "beta_access" / "public_key.json").is_file()
+    assert '"delta_access" / "registry.json"' in spec
+    assert '"delta_access" / "service.json"' in spec
+    assert (root / "desktop" / "delta_access" / "registry.json").is_file()
 
 
-def test_frozen_app_bundles_setting_analysis_sources():
+def test_frozen_app_is_compiled_from_the_staged_copy_and_ships_no_source():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
-    assert 'str(ROOT / "generate.py")' in spec
-    assert 'str(ROOT / "studio.py")' in spec
-    assert 'str(ROOT / "world" / "*.py")' in spec
+    assert 'pathex=[str(STAGE)]' in spec
+    assert 'str(STAGE / "desktop" / "launcher.py")' in spec
+    assert '(str(SOURCE_FACTS), "world")' in spec
+    assert '(str(WEB_PACK), ".")' in spec
+    for shipped_source in ('ROOT / "generate.py"', 'ROOT / "studio.py"',
+                           '"world" / "*.py"', '(str(ROOT / "web"), "web")'):
+        assert shipped_source not in spec
 
 
-def test_frozen_setting_analysis_source_verification_is_byte_exact(tmp_path):
-    source = tmp_path / "source"
-    (source / "world").mkdir(parents=True)
-    (source / "generate.py").write_text("generate = True\n", encoding="utf-8")
-    (source / "studio.py").write_text("studio = True\n", encoding="utf-8")
-    (source / "world" / "config.py").write_text(
-        "config = True\n", encoding="utf-8")
+def test_a_release_build_needs_the_delta_service_address():
+    with pytest.raises(RuntimeError, match="CARTOVOX_DELTA_SERVICE_URL"):
+        delta_service_url({})
+    with pytest.raises(RuntimeError, match="https"):
+        delta_service_url({"CARTOVOX_DELTA_SERVICE_URL": "http://delta.example"})
+    assert delta_service_url(
+        {"CARTOVOX_DELTA_SERVICE_URL": "https://delta.example/"}) == "https://delta.example"
+    assert delta_service_url({"CARTOVOX_BUILD_WITHOUT_DELTA_SERVICE": "1"}) == ""
 
+
+def _bundle(tmp_path):
     executable = tmp_path / "frozen" / "CartoVox" / "CartoVox.exe"
     executable.parent.mkdir(parents=True)
     executable.write_bytes(b"exe")
-    internal = executable.parent / "_internal"
-    for relative in ("generate.py", "studio.py", "world/config.py"):
-        target = internal / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes((source / relative).read_bytes())
-
-    assert verify_frozen_analysis_sources(executable, source) == internal
-    (internal / "world" / "config.py").write_text(
-        "config = False\n", encoding="utf-8")
-    with pytest.raises(RuntimeError, match="changed: world/config.py"):
-        verify_frozen_analysis_sources(executable, source)
+    return executable, executable.parent / "_internal"
 
 
-def test_frozen_web_asset_verification_catches_missing_vendor_files(tmp_path):
+def test_frozen_source_verification_refuses_any_shipped_source(tmp_path):
+    executable, internal = _bundle(tmp_path)
+    facts = tmp_path / "facts" / "source_facts.json"
+    facts.parent.mkdir()
+    facts.write_text('{"schema_version": 1}', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="missing world/source_facts.json"):
+        verify_frozen_source_hidden(executable, facts)
+    (internal / "world").mkdir(parents=True)
+    (internal / "world" / "source_facts.json").write_bytes(facts.read_bytes())
+    assert verify_frozen_source_hidden(executable, facts).name == "source_facts.json"
+    (internal / "world" / "config.py").write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="ships CartoVox source: world/config.py"):
+        verify_frozen_source_hidden(executable, facts)
+
+
+def test_frozen_web_verification_requires_the_sealed_pack(tmp_path):
+    from desktop.build.web_pack import build_pack
+
     source_web = tmp_path / "source-web"
     (source_web / "vendor").mkdir(parents=True)
-    (source_web / "index.html").write_text("dashboard", encoding="utf-8")
+    (source_web / "index.html").write_text(
+        "<!-- a note -->\n<title>CartoVox</title>\n", encoding="utf-8")
+    (source_web / "app.js").write_text("// explains\nconst a = 1;\n", encoding="utf-8")
     (source_web / "vendor" / "three.min.js").write_text("three", encoding="utf-8")
-    (source_web / "vendor" / "marked.min.js").write_text("marked", encoding="utf-8")
-
-    executable = tmp_path / "CartoVox" / "CartoVox.exe"
-    executable.parent.mkdir()
-    executable.write_bytes(b"exe")
-    bundled_web = executable.parent / "_internal" / "web"
-    bundled_web.mkdir(parents=True)
-    for source in source_web.rglob("*"):
-        if source.is_file():
-            target = bundled_web / source.relative_to(source_web)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read_bytes())
-
-    assert verify_frozen_web_assets(executable, source_web) == bundled_web
-    (bundled_web / "vendor" / "marked.min.js").unlink()
-    with pytest.raises(RuntimeError, match="missing: vendor/marked.min.js"):
+    executable, internal = _bundle(tmp_path)
+    with pytest.raises(RuntimeError, match="missing: web.pack"):
+        verify_frozen_web_assets(executable, source_web)
+    build_pack(source_web, internal / "web.pack")
+    with pytest.raises(RuntimeError, match="missing: vendor/three.min.js"):
+        verify_frozen_web_assets(executable, source_web)
+    (internal / "web" / "vendor").mkdir(parents=True)
+    (internal / "web" / "vendor" / "three.min.js").write_text("three", encoding="utf-8")
+    assert verify_frozen_web_assets(executable, source_web) == internal / "web.pack"
+    (internal / "web" / "app.js").write_text("// explains\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="readable outside the pack: app.js"):
         verify_frozen_web_assets(executable, source_web)
 
 

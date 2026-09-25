@@ -985,17 +985,22 @@ _HIDDEN_IN_STUDIO = {
 }
 
 
-def config_schema(cfg: PlanetConfig = None):
+def source_notes_and_groups():
+    """Each field's trailing comment and the section header it sits under.
+
+    Read from this file's own source. An installed build ships no source, so
+    there the same two tables come from ``world/source_facts.json``, which the
+    build writes from this function (world/source_facts.py).
     """
-    Grouped field list for the studio: name, type, value, note, group.
-    Notes come from the trailing comments in this file.
-    """
-    cfg = cfg or CONFIG
     src_path = os.path.join(os.path.dirname(__file__), "config.py")
     try:
         with open(src_path, encoding="utf-8") as handle:
             src = handle.read()
     except OSError:
+        from .source_facts import load_facts
+        facts = load_facts()
+        if facts is not None:
+            return dict(facts["config_notes"]), dict(facts["config_groups"])
         src = ""
 
     notes = {}
@@ -1027,6 +1032,17 @@ def config_schema(cfg: PlanetConfig = None):
                 if "#" in stripped:
                     notes[name] = stripped.split("#", 1)[1].strip()
         i += 1
+
+    return notes, groups_by_field
+
+
+def config_schema(cfg: PlanetConfig = None):
+    """
+    Grouped field list for the studio: name, type, value, note, group.
+    Notes come from the trailing comments in this file.
+    """
+    cfg = cfg or CONFIG
+    notes, groups_by_field = source_notes_and_groups()
 
     groups = []
     by_id = {}

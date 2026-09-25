@@ -10,7 +10,16 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 ROOT = Path(SPEC).resolve().parents[2]
 DESKTOP = ROOT / "desktop"
+# The application is compiled from the docstring-free staging copy that
+# desktop/build/build.py prepares; the checkout itself never goes in.
+STAGE = DESKTOP / ".build" / "stage"
+WEB_PACK = DESKTOP / ".build" / "web-pack" / "web.pack"
+SOURCE_FACTS = DESKTOP / ".build" / "source-facts" / "source_facts.json"
+for required in (STAGE / "desktop" / "launcher.py", WEB_PACK, SOURCE_FACTS):
+    if not required.is_file():
+        raise SystemExit(f"Run desktop/build/build.py: {required} has not been prepared")
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(STAGE))
 
 from desktop.version import (
     APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
@@ -53,11 +62,14 @@ EXECUTABLE_ICON = (
 )
 
 analysis = Analysis(
-    [str(DESKTOP / "launcher.py")],
-    pathex=[str(ROOT)],
+    [str(STAGE / "desktop" / "launcher.py")],
+    pathex=[str(STAGE)],
     binaries=[],
     datas=[
-        (str(ROOT / "web"), "web"),
+        # The interface, comment-stripped and sealed (world/web_assets.py);
+        # only the third-party libraries and fonts stay loose.
+        (str(WEB_PACK), "."),
+        (str(ROOT / "web" / "vendor"), "web/vendor"),
         (str(ROOT / ".github" / "release-notes" / "*.txt"), ".github/release-notes"),
         # The licence terms a tester accepts, and the third-party inventory
         # incorporated into them by reference.  `GET /api/legal` serves both,
@@ -66,28 +78,27 @@ analysis = Analysis(
         # `world.paths.resource_path`, which resolves to this bundle root.
         (str(ROOT / "EULA.md"), "."),
         (str(ROOT / "THIRD-PARTY-NOTICES.md"), "."),
-        # Setting reach, the Create setup guide and generation preflight read
-        # Atlas's own modules to explain which systems a control can affect.
-        # PyInstaller's PYZ contains bytecode, not readable source paths, so
-        # installed builds need the same analysis inputs as a source checkout.
-        (str(ROOT / "generate.py"), "."),
-        (str(ROOT / "studio.py"), "."),
-        (str(ROOT / "world" / "*.py"), "world"),
+        # What setting help and the Advanced sheet would otherwise read from
+        # the source, measured by the build (world/source_facts.py). No
+        # CartoVox source ships.
+        (str(SOURCE_FACTS), "world"),
         (
             str(DESKTOP / ".build" / "provenance" / "*.json"),
             "build-provenance",
         ),
-        (
-            str(DESKTOP / "beta_access" / "public_key.json"),
-            "desktop/beta_access",
-        ),
+        # Delta access: the digests of the issued codes and this build's
+        # service address (desktop/delta_access).
+        (str(STAGE / "desktop" / "delta_access" / "registry.json"),
+         "desktop/delta_access"),
+        (str(STAGE / "desktop" / "delta_access" / "service.json"),
+         "desktop/delta_access"),
     ] + PLATFORM_DATA,
     hiddenimports=(collect_submodules("world") + collect_submodules("pypdf")
                    + PLATFORM_IMPORTS),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest"],
+    excludes=["pytest", "desktop.build", "desktop.delta_access.issuer"],
     noarchive=False,
     optimize=1,
 )

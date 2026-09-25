@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from desktop.legal import payload as legal_payload
-from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from desktop.release_notes import release_history
 from world.build_history import summary as build_history_summary
 from world.erosion_lab import catalog as erosion_catalog
@@ -42,6 +42,7 @@ def get_app_info() -> JsonResponse:
     return JsonResponse({
         "name": APP_DISPLAY_NAME,
         "version": APP_VERSION,
+        "release": RELEASE_NAME,
         "mode": "browser",
     })
 

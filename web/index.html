@@ -868,10 +868,13 @@
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data">Data &amp; privacy</h3>
             <p class="settings-hint app-settings-callout">
-              <strong>Everything stays on this computer.</strong> CartoVox sends no telemetry.
-              Worlds and authored content stay here. It makes no network
-              request of its own at all: nothing is checked, fetched or
-              reported unless you ask for it.
+              <strong>Your work stays on this computer.</strong> Worlds, maps,
+              lore and manuscripts never leave it. As part of the Delta programme
+              the installed app sends a usage report tied to your access code:
+              sessions, the tools and exports you use, errors, and how long work
+              takes (section 6 of the licence lists all of it). Apart from that
+              report it makes no network request of its own: nothing else is
+              checked, fetched or sent.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
@@ -994,7 +997,7 @@
             <code id="desktop-worlds-path"></code>
           </div>
           <div id="desktop-beta-row" class="desktop-path-row hidden">
-            <span>Beta tester ID</span>
+            <span>Delta tester</span>
             <code id="desktop-beta-id"></code>
           </div>
           <!-- CartoVox does not poll for updates. New builds are announced and
@@ -6559,6 +6562,7 @@
   <script src="rebuild-continuity.js" defer></script>
   <script src="rebuild-drafts.js" defer></script>
   <script src="dashboard-shell.js" defer></script>
+  <script src="usage.js" defer></script>
   <script src="app.js" defer></script>
 
   <!-- The command surface: palette, world switcher, map keys, ambient desk.
