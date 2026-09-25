@@ -129,6 +129,34 @@ def test_numeric_inputs_clamp_and_gate_help_refresh_is_debounced():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_change_from_the_creation_checklist_is_recorded_without_a_settings_row():
+    # Delta V1 tester report, 2026-09-25: "Cannot read properties of null
+    # (reading 'classList')" at advanced-settings.js:665 of the shipped pack,
+    # which is onSettingChange's row lookup. creation-checklist.js hands its
+    # own fields (label.checklist-field, no .setting-row) to this handler.
+    result = _run("""
+      const controller=settingsModule.create(base);
+      state.settingsBaseline={rain:4,seed:1};state.settingsValues={rain:4,seed:1};
+      state.settingsHelp={};
+      const field={classList:classList()};
+      const checklistControl={type:'number',value:'7',dataset:{setting:'rain',type:'int'},
+        classList:classList(),
+        closest:selector=>selector.split(',').map(part=>part.trim())
+          .includes('.checklist-field')?field:null};
+      controller.onSettingChange({type:'change',target:checklistControl});
+      const loose={type:'number',value:'3',dataset:{setting:'seed',type:'int'},
+        classList:classList(),closest:()=>null};
+      controller.onSettingChange({type:'change',target:loose});
+      controller.dispose();
+      process.stdout.write(JSON.stringify({values:state.settingsValues,
+        dirty:field.classList.values.has('dirty'),calls}));
+    """)
+    assert result["values"] == {"rain": 7, "seed": 3}
+    assert result["dirty"] is True, "the checklist field shows it was changed"
+    assert result["calls"].count("contract") == 2, "both changes ran past the row lookup"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_help_rendering_escapes_content_and_keeps_measured_provenance():
     result = _run("""
       const controller=settingsModule.create(base);
