@@ -752,6 +752,62 @@ def city_sites_from_recipe(world_dir: str) -> Dict[str, Tuple[float, float]]:
     return {city["name"].lower(): (float(city["lat"]), float(city["lon"])) for city in cities}
 
 
+def place_point(lon: float, lat: float, placement: Mapping[str, Any]) -> List[float]:
+    """Where a point on an imported sheet lands on the world.
+
+    ``placement`` is the import's ``world_completion``: a sheet placed as a
+    region sits inside ``placed_bounds_pixels`` of the world canvas, after its
+    ocean margin was trimmed to ``source_trim_box``. A point given in
+    whole-sheet longitude and latitude (the sheet read as the globe) moves
+    with it. Unplaced, the sheet is the globe and the point stays.
+    """
+    if not placement or not placement.get("enabled"):
+        return [float(lon), float(lat)]
+    top, left, bottom, right = placement["placed_bounds_pixels"]
+    height, width = placement["canvas_shape"]
+    # Trimming the sheet's ocean margin moves everything drawn on it. Without
+    # this, a river read at the middle of a trimmed sheet lands where the
+    # middle of the *whole* sheet went, which is somewhere out at sea.
+    trim = placement.get("source_trim_box")
+    box = ([float(v) for v in trim] if isinstance(trim, (list, tuple))
+           and len(trim) == 4 else (0.0, 0.0, 1.0, 1.0))
+    span_y = max(box[2] - box[0], 1e-9)
+    span_x = max(box[3] - box[1], 1e-9)
+    fx = ((float(lon) + 180) / 360 - box[1]) / span_x
+    fy = ((90 - float(lat)) / 180 - box[0]) / span_y
+    return [round((left + fx * (right - left)) / width * 360 - 180, 6),
+            round(90 - (top + fy * (bottom - top)) / height * 180, 6)]
+
+
+def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any]) -> Dict[str, Any]:
+    """Every point and line of drawn-canvas geometry moved with its sheet."""
+    if not placement or not placement.get("enabled"):
+        return dict(geometry)
+    output: Dict[str, Any] = {}
+    for key, rows in geometry.items():
+        output[key] = []
+        for row in rows:
+            placed = dict(row)
+            if "points" in row:
+                placed["points"] = [place_point(*p, placement) for p in row["points"]]
+            if "lon" in row and "lat" in row:
+                placed["lon"], placed["lat"] = place_point(row["lon"], row["lat"], placement)
+            output[key].append(placed)
+    return output
+
+
+def brief_realms_from_drawing(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The brief's realms for a drawing or an imported file's borders.
+
+    A file that says more about a realm than its border -- an Azgaar state's
+    culture, naming language, way of life and relations
+    (``world.azgaar_geometry``) -- adds it to the realm's brief entry.
+    """
+    details = drawn.get("realm_details") if isinstance(drawn.get("realm_details"), Mapping) else {}
+    return [{**row, **(details.get(row["name"]) or {})}
+            for row in brief_from_drawing(drawn.get("realms") or [], drawn.get("cities") or [])]
+
+
 def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
                        cities: Sequence[Mapping[str, Any]],
                        radius_km: float = 6371.0) -> List[Dict[str, Any]]:

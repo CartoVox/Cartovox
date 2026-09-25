@@ -41,9 +41,11 @@ def fmg_document():
     return {
         "info": {"version": "1.153.1", "mapName": "Ardenne", "width": WIDTH, "height": HEIGHT,
                  "description": "Azgaar's Fantasy Map Generator output"},
-        "settings": {"mapName": "Ardenne", "heightExponent": 2},
+        "settings": {"mapName": "Ardenne", "heightExponent": 2, "stylePreset": "styleWatercolor"},
         "mapCoordinates": {"latT": 90, "latN": 45, "latS": -45, "lonT": 180, "lonW": -90, "lonE": 90},
         "grid": {"cells": grid_cells, "cellsX": CELLS_X, "cellsY": CELLS_Y, "spacing": SPACING},
+        "nameBases": [{"name": "German"}, {"name": "English"}] + [{"name": "Other"}] * 10
+                     + [{"name": "Japanese"}],
         "pack": {
             "cells": pack_cells,
             "burgs": [{},  # FMG's placeholder
@@ -55,8 +57,19 @@ def fmg_document():
                        "capital": 1, "population": 9.0},
                       {"i": 4, "name": "Gone", "x": 5, "y": 5, "removed": True}],
             "states": [{"i": 0, "name": "Neutrals"},
-                       {"i": 1, "name": "Ardenne", "color": "#aa3322", "capital": 1, "area": 300},
-                       {"i": 2, "name": "Brask", "color": "#2255aa", "capital": 3, "area": 200}],
+                       {"i": 1, "name": "Ardenne", "color": "#aa3322", "capital": 1, "area": 300,
+                        "culture": 1, "neighbors": [2], "diplomacy": ["x", "x", "Rival"]},
+                       {"i": 2, "name": "Brask", "color": "#2255aa", "capital": 3, "area": 200,
+                        "culture": 2, "neighbors": [1], "diplomacy": ["x", "Rival", "x"]}],
+            "cultures": [{"i": 0, "name": "Wildlands", "base": 1},
+                         {"i": 1, "name": "Angshire", "base": 1, "type": "Naval"},
+                         {"i": 2, "name": "Kotoshi", "base": 12, "type": "Generic"}],
+            "religions": [{"i": 0, "name": "No religion"},
+                          {"i": 1, "name": "Church of the Tide", "type": "Organized",
+                           "form": "Monotheism", "deity": "Maren", "culture": 1,
+                           "center": 5 * CELLS_X + 10}],
+            "provinces": [0, {"i": 1, "name": "Aurmark", "fullName": "Duchy of Aurmark",
+                              "state": 1, "burg": 1, "center": 9 * CELLS_X + 9}],
             "rivers": [{"i": 0}, {"i": 1, "name": "Long", "type": "River", "length": 180,
                                   "cells": [row * CELLS_X + 12 for row in range(4, 20)]}],
             "routes": [{"i": 0},
@@ -114,3 +127,68 @@ def test_an_upload_files_the_world_where_a_drawing_goes(tmp_path):
             drawn["road_count"]) == (3, 2, 1, 1)
     whats = [row["what"] for row in report["import_report"]["preserved"]]
     assert "Features in the file" in whats
+
+
+def test_each_realm_carries_its_culture_language_and_relations():
+    details = ag.read(fmg_document())["realm_details"]
+    ardenne, brask = details["Ardenne"], details["Brask"]
+    # English names read as the northern family, Japanese as the eastern one.
+    assert ardenne["language_family"] == "vahlen" and brask["language_family"] == "shen"
+    assert ardenne["culture_theme"] == "Angshire culture (naval) in the Azgaar map"
+    assert ardenne["identity"] == "maritime" and "identity" not in brask
+    assert ardenne["neighbours"] == ["Brask"] and ardenne["rivals"] == ["Brask"]
+    assert brask["language_theme"] == "Japanese names in the Azgaar map"
+
+
+def test_the_brief_built_from_an_upload_keeps_them(tmp_path):
+    from world.drawn_rivers import brief_realms_from_drawing
+    from world.nation_brief import normalise
+    upload = {"name": "Ardenne Full.json",
+              "data_url": "data:application/json;base64,"
+                          + base64.b64encode(json.dumps(fmg_document()).encode()).decode(),
+              "interpretation": {"confirmed": True}}
+    drawn = _terrain_upload(upload, str(tmp_path))["preparation"]["report"]["drawn_canvas"]
+    brief = normalise({"realms": brief_realms_from_drawing(drawn)})
+    realms = {row["name"]: row for row in brief["realms"]}
+    assert realms["Ardenne"]["language_family"] == "vahlen"
+    assert realms["Ardenne"]["identity"] == "maritime"
+    assert realms["Brask"]["rivals"] == ["Ardenne"]
+
+
+def test_states_cultures_religions_and_provinces_become_lore():
+    records = {row["title"]: row for row in ag.lore_records(fmg_document())}
+    assert records["Ardenne"]["kind"] == "faction" and "Capital**: Aurum" in records["Ardenne"]["body"]
+    assert "Rival**: Brask" in records["Ardenne"]["body"]
+    assert records["Angshire culture"]["kind"] == "note"
+    assert "Naming language**: English" in records["Angshire culture"]["body"]
+    tide = records["Church of the Tide"]
+    assert tide["kind"] == "faction" and "Deity**: Maren" in tide["body"] and tide["point"]
+    duchy = records["Duchy of Aurmark"]
+    # A province is pinned at its seat, Aurum.
+    assert duchy["kind"] == "place" and duchy["point"] == [-90.0, 15.0]
+
+
+def test_the_lore_import_reads_an_fmg_export_and_its_minimal_form(tmp_path):
+    from world import lore_import as li
+    document = fmg_document()
+    minimal = {key: value for key, value in document.items() if key not in ("grid",)}
+    minimal["pack"] = {key: value for key, value in document["pack"].items() if key != "cells"}
+    for payload in (document, minimal):
+        files = [{"name": "Ardenne.json",
+                  "data": base64.b64encode(json.dumps(payload).encode()).decode()}]
+        if len(files[0]["data"]) > 4 * ((li.MAX_BYTES + 2) // 3):
+            continue   # the full synthetic export is small, but keep the test honest
+        report, _ = li.prepare(tmp_path, files)
+        pages = {page["title"]: page for page in report["pages"]}
+        assert {"Ardenne", "Brask", "Angshire culture", "Church of the Tide",
+                "Duchy of Aurmark"} <= set(pages)
+        duchy = pages["Duchy of Aurmark"]
+        assert duchy["suggested"] == {"type": "place", "coordinates": True}
+        assert float(duchy["source_coordinates"]["longitude"]) == -90.0
+
+
+def test_the_map_opens_in_the_look_nearest_its_fmg_style():
+    assert ag.read(fmg_document())["map_look"] == "illustrated"
+    plain = fmg_document()
+    plain["settings"]["stylePreset"] = "somethingNew"
+    assert ag.read(plain)["map_look"] is None

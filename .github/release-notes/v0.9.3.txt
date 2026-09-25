@@ -65,8 +65,22 @@ yet.
   along its whole length. The heights of a file exported by the current
   Fantasy Map Generator were refused as "not a Fantasy Map Generator
   export", because they are stored per grid cell rather than as one list;
-  both shapes are read now. Cultures, religions, provinces, name bases and
-  map styles are not brought in yet.
+  both shapes are read now. Each realm also brings what its state says
+  about itself: its culture as the realm's theme, its culture's naming
+  language read to the nearest of CartoVox's six families (English and
+  German names to the northern family, Japanese and Chinese to the
+  eastern, Arabic and Persian to the southern, and so on) so its places
+  are named in a tongue that fits, a naval, nomadic or river culture as a
+  way of life the brief checks against the ground, and its neighbours,
+  allies and rivals among the realms that came through. The rest of what
+  the author wrote in FMG comes in through **Import lore**, which now reads
+  the same file (or FMG's smaller "Minimal" JSON export): states and
+  religions become factions, cultures become notes, and provinces become
+  places pinned at their seats, each page carrying what FMG recorded --
+  full name, form, capital, deity, naming language, allies and rivals --
+  for review before anything is saved. The new world opens in the map look
+  nearest the map's FMG style (Watercolor as Illustrated, Ancient as Old
+  paper, Night or Gloom as Dusk, Atlas as Classic), one click to change.
 
 ## Render Studio
 

@@ -474,6 +474,12 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 "realm_count": counts["realms"], "city_count": counts["cities"],
                 "road_count": counts["roads"],
                 "skipped_features": geometry["skipped"],
+                # An Azgaar state's culture, naming language, way of life and
+                # relations, for the brief its border becomes.
+                **({"realm_details": geometry["realm_details"]}
+                   if geometry.get("realm_details") else {}),
+                # The look the author's FMG style preset is nearest to.
+                **({"map_look": geometry["map_look"]} if geometry.get("map_look") else {}),
                 "canvas_width": 0, "canvas_height": 0, "strokes": 0, "tools_used": [],
                 "starter_seed": None, "land_share": 0.0,
             }
@@ -538,37 +544,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
 
 def _place_drawn_geometry(geometry: dict, preparation: dict) -> dict:
     """Keep drawing annotations registered with a resized regional map."""
-    placement = preparation["report"].get("world_completion") or {}
-    if not placement.get("enabled"):
-        return geometry
-    top, left, bottom, right = placement["placed_bounds_pixels"]
-    height, width = placement["canvas_shape"]
-    # Trimming the sheet's ocean margin moves everything drawn on it. Without
-    # this, a river read at the middle of a trimmed sheet lands where the
-    # middle of the *whole* sheet went, which is somewhere out at sea.
-    trim = placement.get("source_trim_box")
-    box = ([float(v) for v in trim] if isinstance(trim, (list, tuple))
-           and len(trim) == 4 else (0.0, 0.0, 1.0, 1.0))
-    span_y = max(box[2] - box[0], 1e-9)
-    span_x = max(box[3] - box[1], 1e-9)
-
-    def point(lon: float, lat: float) -> list[float]:
-        fx = ((float(lon) + 180) / 360 - box[1]) / span_x
-        fy = ((90 - float(lat)) / 180 - box[0]) / span_y
-        return [round((left + fx * (right - left)) / width * 360 - 180, 6),
-                round(90 - (top + fy * (bottom - top)) / height * 180, 6)]
-
-    output = {}
-    for key, rows in geometry.items():
-        output[key] = []
-        for row in rows:
-            placed = dict(row)
-            if "points" in row:
-                placed["points"] = [point(*p) for p in row["points"]]
-            if "lon" in row and "lat" in row:
-                placed["lon"], placed["lat"] = point(row["lon"], row["lat"])
-            output[key].append(placed)
-    return output
+    from world.drawn_rivers import place_geometry
+    return place_geometry(geometry, preparation["report"].get("world_completion") or {})
 
 
 def _drawn_cover(cover: Any, preparation: dict) -> dict:
@@ -669,13 +646,12 @@ def post_generate(body: Body, context: Context,
         # Borders and capitals drawn on the canvas are constraints, so they
         # join the brief: seeded inside their border, names locked, and each
         # answered satisfied, compromised or impossible like any other.
-        from world.drawn_rivers import brief_from_drawing
+        from world.drawn_rivers import brief_realms_from_drawing
         existing = [row for row in (brief_document.get("realms") or [])
                     if isinstance(row, dict)]
         taken = {str(row.get("name") or "").strip().lower() for row in existing}
-        drawn_realms = [row for row in brief_from_drawing(
-            drawn_canvas["realms"], drawn_canvas.get("cities") or [])
-            if row["name"].lower() not in taken]
+        drawn_realms = [row for row in brief_realms_from_drawing(drawn_canvas)
+                        if row["name"].lower() not in taken]
         brief_document["realms"] = existing + drawn_realms
     if brief_document.get("realms"):
         from world.names import installed_tongues

@@ -272,7 +272,9 @@ def decode_files(files):
         # use the batch's limit.
         limit = MAX_BYTES if extension in ('.json', '.geojson') else MAX_FILE_BYTES
         if not isinstance(data, str) or len(data) > 4 * ((limit + 2) // 3):
-            raise ValueError('Each source must be at most 512 KiB (2 MiB for exported lore records)')
+            raise ValueError('Each source must be at most 512 KiB (2 MiB for exported lore records); '
+                             'for an Azgaar map, use Export to JSON, Minimal, which holds its '
+                             'states, cultures, religions and provinces without the map cells')
         try:
             raw = base64.b64decode(data, validate=True)
             text = raw.decode('utf-8-sig')
@@ -530,6 +532,61 @@ def geojson_pages(index, name, text):
     return pages
 
 
+def _is_azgaar(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return False
+    from .azgaar_geometry import looks_like_lore
+    return looks_like_lore(data)
+
+
+def azgaar_pages(index, name, text, root=None):
+    """Pages from an Azgaar Fantasy Map Generator export: its states and
+    religions as factions, its cultures as notes and its provinces as places.
+
+    The towns, borders, rivers and roads of the same file are brought in when
+    a world is built from it (``world.azgaar_geometry``); this is the rest of
+    what the author wrote in FMG, as lore to review. A province or a state is
+    pinned where it sits on this world: FMG's canvas is read as the sheet the
+    world was imported from, placed as that import placed it.
+    """
+    from .azgaar_geometry import lore_records
+    from .drawn_rivers import place_point
+    placement = {}
+    if root is not None:
+        try:
+            with open(os.path.join(str(root), 'terrain_import_recipe.json'), encoding='utf-8') as handle:
+                recipe = json.load(handle)
+            placement = (recipe.get('world_completion') or {}) if isinstance(recipe, dict) else {}
+        except (OSError, ValueError):
+            placement = {}
+    records = lore_records(json.loads(text))
+    if not records:
+        raise ValueError(f'{name}: the Azgaar map holds no states, cultures, religions or provinces')
+    pages = []
+    for number, record in enumerate(records[:MAX_PAGES], 1):
+        title = record['title'][:120]
+        kind = record['kind'] if record['kind'] in ENTITY_TYPES else 'note'
+        markdown = f'# {title}\n\n' + record['body'] + '\n'
+        warnings = ['From the Azgaar map; what FMG recorded is kept as page text.']
+        page = dict(source=index, row=number, title=title, kind=kind, aliases=[],
+                    markdown=markdown, unknown=[], error=title_error(title), warnings=warnings,
+                    suggested=dict(type=kind, coordinates=bool(record['point']) and kind == 'place'))
+        if record['point']:
+            try:
+                lon, lat = place_point(*record['point'], placement)
+                point = clean_point(dict(lat=lat, lon=lon))
+                page['source_coordinates'] = dict(latitude=repr(point['lat']), longitude=repr(point['lon']))
+            except (ValueError, TypeError):
+                pass
+        pages.append(page)
+    if len(records) > MAX_PAGES:
+        pages[-1]['warnings'].append(
+            f'Only the first {MAX_PAGES} of the map\'s {len(records)} records fit one batch.')
+    return pages
+
+
 def record_pages(index, name, text):
     """Pages for a typed lore records export (``atlas-authored-lore-records`` 1).
 
@@ -634,7 +691,9 @@ def prepare(root, files, conversion=None, columns=None):
         if source.get('attachment'):
             continue
         if source['extension'] in ('.json', '.geojson'):
-            pages.extend(geojson_pages(index, name, text) if _is_geojson(text) else record_pages(index, name, text))
+            pages.extend(geojson_pages(index, name, text) if _is_geojson(text)
+                         else azgaar_pages(index, name, text, root) if _is_azgaar(text)
+                         else record_pages(index, name, text))
             if len(pages) > MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
         elif source['extension'] != '.csv':
             # The page is stored exactly as written, front matter included: a

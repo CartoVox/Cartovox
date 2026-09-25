@@ -362,7 +362,13 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     # The presentation the author chose is part of the world from its first
     # file: every sheet drawn below, and the viewer, read it from here.
     from .presentation import save_presentation
-    save_presentation(out_dir, {"projection": atlas_options.get("projection")})
+    presentation = {"projection": atlas_options.get("projection")}
+    imported_look = (((terrain_preparation or {}).get("report") or {})
+                     .get("drawn_canvas") or {}).get("map_look")
+    if imported_look:
+        # An imported Azgaar map opens in the look its own style was nearest.
+        presentation["map_style"] = imported_look
+    save_presentation(out_dir, presentation)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",

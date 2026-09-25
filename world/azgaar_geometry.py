@@ -39,10 +39,68 @@ from .drawn_rivers import (MAX_CITIES, MAX_LABELS, MAX_REALM_POINTS, MAX_REALMS,
 #: FMG route groups that are ways over land. Sea routes are lanes, not roads.
 LAND_ROUTE_GROUPS = ("roads", "trails")
 
+#: FMG's name bases (a culture's naming language), read to the built-in family
+#: whose sound is nearest, so a realm's places are named in a tongue that fits
+#: the culture the author gave it. A base not listed keeps the World Brief's
+#: and geography's own rules.
+NAME_BASE_FAMILIES = {
+    "vahlen": ("german", "english", "nordic", "ruthenian", "finnic", "hungarian",
+               "dwarven", "giant", "inuit"),
+    "aeloria": ("french", "italian", "castillian", "spanish", "portuguese", "greek",
+                "roman", "celtic", "elven", "basque"),
+    "qadir": ("arabic", "berber", "iranian", "persian", "mesopotamian", "levantine",
+              "turkish"),
+    "shen": ("chinese", "cantonese", "japanese", "korean", "vietnamese", "mongolian"),
+    "motu": ("hawaiian", "nahuatl", "quechua", "swahili", "nigerian", "karnataka"),
+    "khorash": ("orc", "goblin", "draconic", "dark elven", "arachnid", "serpents"),
+}
+
+#: FMG's style presets, each read to the CartoVox map look nearest in spirit.
+#: A look is a colour choice the author can change in one click; no preset
+#: reaches into the simulation.
+STYLE_LOOKS = {
+    "default": "natural", "light": "natural", "clean": "natural",
+    "ancient": "paper", "ink": "parchment", "atlas": "classic",
+    "watercolor": "illustrated", "pale": "fantasy", "darkseas": "dusk",
+    "gloom": "dusk", "night": "dusk", "cyberpunk": "aurora",
+    "monochrome": "blueprint", "cinderwood": "ember", "frostbite": "aurora",
+}
+
+
+def map_look(document: Mapping[str, Any]) -> Optional[str]:
+    """The map look nearest the FMG style preset the map was saved with."""
+    settings = document.get("settings") if isinstance(document.get("settings"), Mapping) else {}
+    preset = str(settings.get("stylePreset") or "").replace("style", "").strip().lower()
+    return STYLE_LOOKS.get(preset)
+
+
+#: FMG culture types that name a way of life the brief can measure.
+CULTURE_IDENTITIES = {"Naval": "maritime", "Nomadic": "pastoral", "River": "mercantile",
+                      "Lake": "mercantile"}
+
+
+def _family(base_name: str) -> Optional[str]:
+    key = base_name.strip().lower()
+    for family, bases in NAME_BASE_FAMILIES.items():
+        if key in bases:
+            return family
+    return None
+
 
 def looks_like(document: Any) -> bool:
     from .terrain_interchange import looks_like_azgaar
     return looks_like_azgaar(document)
+
+
+def looks_like_lore(document: Any) -> bool:
+    """A full export, or FMG's Minimal one: its entities without the cells."""
+    if looks_like(document):
+        return True
+    if not isinstance(document, Mapping) or not isinstance(document.get("info"), Mapping):
+        return False
+    pack = document.get("pack")
+    return isinstance(pack, Mapping) and any(
+        isinstance(pack.get(key), list) for key in ("states", "cultures", "religions", "provinces"))
 
 
 def _live(rows: Any) -> List[Mapping[str, Any]]:
@@ -229,12 +287,72 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
                        "colour": colour if isinstance(colour, str) else None})
     skipped["states"] = max(0, len(states) - len(realms))
 
+    geometry_details = _realm_details(document, pack, [realm["name"] for realm in realms],
+                                      states, state_names)
     geometry = {"rivers": normalise_rivers(rivers), "roads": normalise_roads(roads),
                 "cities": normalise_cities(cities),
                 "labels": normalise_labels(labels[:MAX_LABELS]),
                 "realms": normalise_realms(realms)}
     geometry["skipped"] = skipped
+    geometry["realm_details"] = geometry_details
+    geometry["map_look"] = map_look(document)
     return geometry
+
+
+def _realm_details(document: Mapping[str, Any], pack: Mapping[str, Any], kept: Sequence[str],
+                   states: Sequence[Mapping[str, Any]],
+                   state_names: Mapping[int, str]) -> Dict[str, Dict[str, Any]]:
+    """What the brief can carry for each kept realm besides its border.
+
+    Its culture as the theme, its culture's naming language as a preferred
+    family, a way of life the brief can measure, and its neighbours, allies
+    and rivals among the realms that came through.
+    """
+    cultures = {int(row.get("i") or 0): row for row in (pack.get("cultures") or [])
+                if isinstance(row, Mapping)}
+    bases = document.get("nameBases") if isinstance(document.get("nameBases"), list) else []
+    kept_lower = {name.lower() for name in kept}
+    details: Dict[str, Dict[str, Any]] = {}
+    for state in states:
+        name = state_names.get(int(state["i"]), "")
+        if not name or name.lower() not in kept_lower:
+            continue
+        row: Dict[str, Any] = {}
+        culture = cultures.get(int(state.get("culture") or 0))
+        if culture and int(culture.get("i") or 0) > 0 and culture.get("name"):
+            kind = str(culture.get("type") or "")
+            row["culture_theme"] = (f"{culture['name']} culture"
+                                    + (f" ({kind.lower()})" if kind and kind != "Generic" else "")
+                                    + " in the Azgaar map")
+            base = culture.get("base")
+            if isinstance(base, int) and 0 <= base < len(bases) and isinstance(bases[base], Mapping):
+                base_name = str(bases[base].get("name") or "")
+                if base_name:
+                    row["language_theme"] = f"{base_name} names in the Azgaar map"
+                    family = _family(base_name)
+                    if family:
+                        row["language_family"] = family
+            if kind in CULTURE_IDENTITIES:
+                row["identity"] = CULTURE_IDENTITIES[kind]
+        relations = state.get("diplomacy") if isinstance(state.get("diplomacy"), list) else []
+        allies, rivals = [], []
+        for other, relation in enumerate(relations):
+            other_name = state_names.get(other, "")
+            if not other_name or other_name.lower() not in kept_lower or other_name == name:
+                continue
+            if relation == "Ally":
+                allies.append(other_name)
+            elif relation in ("Enemy", "Rival"):
+                rivals.append(other_name)
+        neighbours = [state_names.get(int(other), "") for other in (state.get("neighbors") or [])
+                      if isinstance(other, (int, float))]
+        neighbours = [other for other in neighbours
+                      if other and other.lower() in kept_lower and other != name]
+        for key, value in (("neighbours", neighbours), ("allies", allies), ("rivals", rivals)):
+            if value:
+                row[key] = value[:12]
+        details[name] = row
+    return details
 
 
 def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
@@ -246,3 +364,103 @@ def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
     if not looks_like(document):
         return None
     return read(document)
+
+
+#: Lore pages an FMG export can seed, in the order a batch fills them.
+LORE_KINDS = ("states", "cultures", "religions", "provinces")
+
+
+def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The export's states, cultures, religions and provinces as lore records.
+
+    Each record is ``{"title", "kind", "body", "point"}`` with the point in
+    whole-sheet longitude and latitude (or None), for the lore importer
+    (``world.lore_import.azgaar_pages``) to review and pin. A state is a
+    faction, and so is a religion; a culture is a note about a people; a
+    province is a place, pinned at its centre. What FMG says about each is
+    written as the page's text, so nothing the author set there is lost.
+    """
+    width, height = _canvas(document)
+    pack = document.get("pack") if isinstance(document.get("pack"), Mapping) else {}
+    points = _cell_points(document)
+    bases = document.get("nameBases") if isinstance(document.get("nameBases"), list) else []
+    cultures = {int(row["i"]): row for row in _live(pack.get("cultures"))}
+    states = {int(row["i"]): row for row in _live(pack.get("states"))}
+    burgs = {int(row["i"]): row for row in _live(pack.get("burgs"))}
+
+    def at(cell: Any) -> Optional[List[float]]:
+        if not isinstance(cell, (int, float)) or int(cell) not in points or width <= 0:
+            return None
+        x, y = points[int(cell)][:2]
+        return _lonlat(x, y, width, height)
+
+    def line(label: str, value: Any) -> str:
+        return f"- **{label}**: {value}" if value not in (None, "", [], {}) else ""
+
+    def body(parts: Sequence[str], note: Any) -> str:
+        text = "\n".join(part for part in parts if part)
+        if isinstance(note, str) and note.strip():
+            text = note.strip() + ("\n\n" + text if text else "")
+        return text + "\n\nFrom the Azgaar Fantasy Map Generator export."
+
+    def name_of(rows: Mapping[int, Mapping[str, Any]], number: Any) -> str:
+        row = rows.get(int(number)) if isinstance(number, (int, float)) else None
+        return str(row.get("name") or "") if row else ""
+
+    records: List[Dict[str, Any]] = []
+    for state in states.values():
+        name = str(state.get("name") or "").strip()
+        if not name:
+            continue
+        relations = state.get("diplomacy") if isinstance(state.get("diplomacy"), list) else []
+        rows = {}
+        for other, relation in enumerate(relations):
+            if isinstance(relation, str) and relation not in ("x", "Unknown", "Neutral") and other in states:
+                rows.setdefault(relation, []).append(str(states[other].get("name") or ""))
+        capital = burgs.get(int(state.get("capital") or 0))
+        point = at(state.get("center")) or (
+            _lonlat(capital.get("x"), capital.get("y"), width, height) if capital else None)
+        records.append({"title": name, "kind": "faction", "point": point,
+                        "body": body([
+                            line("Full name", state.get("fullName")),
+                            line("Form", state.get("formName") or state.get("form")),
+                            line("Capital", name_of(burgs, state.get("capital"))),
+                            line("Culture", name_of(cultures, state.get("culture"))),
+                            line("Towns", state.get("burgs")),
+                            *[line(relation, ", ".join(sorted(names)))
+                              for relation, names in sorted(rows.items())],
+                        ], state.get("note"))})
+    for culture in cultures.values():
+        name = str(culture.get("name") or "").strip()
+        if not name:
+            continue
+        base = culture.get("base")
+        language = (str(bases[base].get("name") or "") if isinstance(base, int)
+                    and 0 <= base < len(bases) and isinstance(bases[base], Mapping) else "")
+        records.append({"title": f"{name} culture" if "culture" not in name.lower() else name,
+                        "kind": "note", "point": None,
+                        "body": body([line("Way of life", culture.get("type")),
+                                      line("Naming language", language)], culture.get("note"))})
+    for religion in _live(pack.get("religions")):
+        name = str(religion.get("name") or "").strip()
+        if not name:
+            continue
+        records.append({"title": name, "kind": "faction", "point": at(religion.get("center")),
+                        "body": body([line("Kind", religion.get("type")),
+                                      line("Form", religion.get("form")),
+                                      line("Deity", religion.get("deity")),
+                                      line("Culture", name_of(cultures, religion.get("culture")))],
+                                     religion.get("note"))})
+    for province in _live(pack.get("provinces")):
+        name = str(province.get("fullName") or province.get("name") or "").strip()
+        if not name:
+            continue
+        burg = burgs.get(int(province.get("burg") or 0))
+        point = (_lonlat(burg.get("x"), burg.get("y"), width, height) if burg
+                 else at(province.get("center")))
+        records.append({"title": name, "kind": "place", "point": point,
+                        "body": body([line("State", name_of(states, province.get("state"))),
+                                      line("Form", province.get("formName")),
+                                      line("Seat", str(burg.get("name") or "") if burg else "")],
+                                     province.get("note"))})
+    return records

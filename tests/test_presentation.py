@@ -338,7 +338,8 @@ class CatalogueAndRouteTests(unittest.TestCase):
         self.assertEqual(_normalise_atlas_options({"projection": "equal-earth"})["projection"], "equal-earth")
         self.assertEqual(_normalise_atlas_options({})["projection"], "equal-earth")
         runner = open(os.path.join(ROOT, "world", "job_runners.py"), encoding="utf-8").read()
-        self.assertIn("save_presentation(out_dir, {\"projection\": atlas_options.get(\"projection\")})", runner)
+        self.assertIn("presentation = {\"projection\": atlas_options.get(\"projection\")}", runner)
+        self.assertIn("save_presentation(out_dir, presentation)", runner)
 
 
 class ImportExtentTests(unittest.TestCase):
