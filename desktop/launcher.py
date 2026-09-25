@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import html
+import json
 import logging
 import os
 import subprocess
@@ -620,19 +621,59 @@ form.addEventListener('submit', async event => {
 </script></body></html>"""
 
 
-class DeltaTelemetry:
-    """Usage reporting for one desktop run: queue, uploader, session events."""
+#: A running Delta app says it is still open this often, so a run that ends in
+#: a crash, a forced quit or a power cut still counts its time.
+HEARTBEAT_SECONDS = 300.0
 
-    def __init__(self, session: DesktopSession, access: DeltaAccessManager):
+#: Why an unlock failed, by the message the tester saw: never the code itself.
+_UNLOCK_FAILURES = (
+    ("typo", ("typing mistake",)), ("format", ("not a delta access code", "as text")),
+    ("old_beta", ("beta keys",)), ("offline", ("internet", "reach the delta", "not answering")),
+    ("limit", ("already unlocked",)), ("revoked", ("withdrawn",)), ("unknown", ("not recognised",)),
+    ("licence", ("licence",)), ("storage", ("could not save",)), ("build", ("access-code list",)),
+)
+
+
+def _unlock_failure_kind(message: str) -> str:
+    text = str(message or "").lower()
+    for kind, phrases in _UNLOCK_FAILURES:
+        if any(phrase in text for phrase in phrases):
+            return kind
+    return "other"
+
+
+class DeltaTelemetry:
+    """Usage reporting for one desktop run: queue, uploader, session events.
+
+    It starts with the window process, gate or not, so the unlock screen is
+    part of the session. Each open run keeps a small marker file in the queue
+    folder, refreshed with every heartbeat and removed by a clean stop; a
+    marker still there, and stale, at the next start is a run that ended
+    without closing, and is reported as one.
+    """
+
+    def __init__(self, session: DesktopSession, access: DeltaAccessManager, *,
+                 heartbeat: float = HEARTBEAT_SECONDS):
         import uuid
         self.session = session
         self.access = access
         self.queue_dir = session.app_data_dir / "usage"
         self.session_id = uuid.uuid4().hex
         self.started = time.monotonic()
+        self.heartbeat = heartbeat
         self.uploader = UsageUploader(self.queue_dir, access.service,
                                       access.credentials, access.note_reply)
         self.running = False
+        self.gate_since: Optional[float] = None
+        self._halt = threading.Event()
+        self._beat: Optional[threading.Thread] = None
+
+    @property
+    def marker(self) -> Path:
+        return self.queue_dir / f"open-{self.session_id}.json"
+
+    def seconds(self) -> float:
+        return round(time.monotonic() - self.started, 1)
 
     def start(self) -> None:
         """Switch usage on for this process and the server worker it spawns."""
@@ -643,17 +684,91 @@ class DeltaTelemetry:
         os.environ[usage.SESSION_ENV] = self.session_id
         facts = machine_facts(APP_VERSION, RELEASE_NAME)
         usage.record("session", "start", slot=self.access.record().get("slot", ""), **facts)
+        self._report_unclean_runs()
+        self._touch_marker()
         self.uploader.start()
+        self._halt.clear()
+        self._beat = threading.Thread(target=self._heartbeat, name="delta-heartbeat", daemon=True)
+        self._beat.start()
         self.running = True
 
     def stop(self) -> None:
         if not self.running:
             return
         from world import usage
-        usage.record("session", "end", seconds=round(time.monotonic() - self.started, 1))
+        self._halt.set()
         usage.flush_counts()
+        usage.record("session", "end", seconds=self.seconds())
+        try:
+            self.marker.unlink()
+        except OSError:
+            pass
         self.uploader.stop()
         self.running = False
+
+    def _heartbeat(self) -> None:
+        from world import usage
+        while not self._halt.wait(self.heartbeat):
+            usage.record("session", "alive", seconds=self.seconds())
+            self._touch_marker()
+
+    def _touch_marker(self) -> None:
+        try:
+            self.queue_dir.mkdir(parents=True, exist_ok=True)
+            self.marker.write_text(json.dumps({"session": self.session_id,
+                                               "seconds": self.seconds(),
+                                               "version": APP_VERSION}), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _report_unclean_runs(self) -> None:
+        """Earlier runs that never stopped: their marker outlived its heartbeat.
+
+        A marker refreshed within two heartbeats may belong to a copy of the
+        app that is still open (a second launch, refused as already running),
+        so it is left alone until it is clearly stale.
+        """
+        from world import usage
+        stale_after = self.heartbeat * 2 + 60
+        for path in sorted(self.queue_dir.glob("open-*.json")):
+            if path == self.marker:
+                continue
+            try:
+                if time.time() - path.stat().st_mtime < stale_after:
+                    continue
+                previous = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                previous = {}
+            previous = previous if isinstance(previous, dict) else {}
+            seconds = previous.get("seconds")
+            usage.record("session", "unclean",
+                         seconds=float(seconds) if isinstance(seconds, (int, float)) else None,
+                         previous=str(previous.get("session") or "")[:40],
+                         version=str(previous.get("version") or "")[:20])
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+    def gate_shown(self, state: str) -> None:
+        """The unlock screen came up, and why (unlock, accept, connect, revoked)."""
+        from world import usage
+        self.gate_since = time.monotonic()
+        usage.record("session", "gate", state=str(state)[:20])
+
+    def unlock_attempt(self, ok: bool, message: str = "", **facts) -> None:
+        """One press of Unlock: whether it worked, why not, how long it took to get here."""
+        from world import usage
+        waited = round(time.monotonic() - self.gate_since, 1) if self.gate_since is not None else None
+        usage.record("session", "unlock", ok=bool(ok),
+                     reason="" if ok else _unlock_failure_kind(message),
+                     seconds_on_gate=waited, **facts)
+
+    def startup(self, seconds: float, *, gated: bool) -> None:
+        """How long the local service took to come up behind the window."""
+        from world import usage
+        usage.record("perf", "app:startup", seconds=round(float(seconds), 2),
+                     status="completed", after_unlock=bool(gated))
 
 
 class DeltaDesktopApi(DesktopApi):
@@ -677,24 +792,39 @@ class DeltaDesktopApi(DesktopApi):
         were never displayed. A tester asked to reconnect presses the same
         button; the service is reached again either way.
         """
+        # Whether a record was already on disk: a computer that unlocks twice
+        # (and so counts twice against its code) should say why.
+        before = self._access.record()
+        facts = {"had_code": bool(before.get("code")), "had_install": bool(before.get("install_id"))}
         try:
             claims = self._access.activate(
                 code, eula_version=EULA_VERSION,
                 facts=machine_facts(APP_VERSION, RELEASE_NAME))
             gate = self._access.gate(EULA_VERSION)
             if not gate.open:
+                self._note_unlock(False, gate.message, **facts)
                 return {"ok": False, "error": gate.message}
+            self._note_unlock(True, **facts)
             logging.getLogger(LOGGER_NAME).info(
                 "Accepted Delta access code %s under EULA %s", claims["slot"], EULA_VERSION)
             return {"ok": True, "slot": claims["slot"], "eula_version": EULA_VERSION}
         except AccessCodeError as exc:
+            self._note_unlock(False, str(exc), **facts)
             return {"ok": False, "error": str(exc)}
         except OSError:
             logging.getLogger(LOGGER_NAME).exception("Could not store Delta access")
+            self._note_unlock(False, "could not save", **facts)
             return {
                 "ok": False,
                 "error": "The code is valid, but CartoVox could not save it on this computer.",
             }
+
+    def _note_unlock(self, ok: bool, message: str = "", **facts) -> None:
+        if self._telemetry is not None:
+            try:
+                self._telemetry.unlock_attempt(ok, message, **facts)
+            except Exception:  # noqa: BLE001 - reporting never blocks an unlock
+                logging.getLogger(LOGGER_NAME).debug("Unlock report skipped", exc_info=True)
 
     def read_clipboard(self) -> dict:
         """Clipboard text for the activation page's Paste, and only for it.
@@ -721,7 +851,10 @@ class DeltaDesktopApi(DesktopApi):
         try:
             if self._telemetry is not None:
                 self._telemetry.start()
+            began = time.monotonic()
             self._session.start()
+            if self._telemetry is not None:
+                self._telemetry.startup(time.monotonic() - began, gated=True)
             return {"ok": True, "url": self._session.window_url}
         except AlreadyRunningError as exc:
             return {"ok": False, "error": str(exc)}
@@ -874,11 +1007,18 @@ def main() -> int:
     gate = access.gate(EULA_VERSION) if gated else Gate("open")
     activation_required = not gate.open
     telemetry = DeltaTelemetry(session, access) if gated else None
+    if telemetry is not None:
+        # The session starts with the window, so time spent unlocking counts
+        # and the unlock screen's own events have a session to belong to.
+        telemetry.start()
+        if activation_required:
+            telemetry.gate_shown(gate.state)
     if not activation_required:
         try:
-            if telemetry is not None:
-                telemetry.start()
+            began = time.monotonic()
             session.start()
+            if telemetry is not None:
+                telemetry.startup(time.monotonic() - began, gated=False)
         except AlreadyRunningError as exc:
             return _show_error(str(exc))
         except BaseException as exc:
