@@ -114,6 +114,22 @@ yet.
   kept (about half a megabyte on a Sketch world) is a cache: it never
   leaves the world folder, is left out of backups and drafts, and is
   refused unless this installation wrote it.
+- **Your drawn rivers survive a rebuild.** A world built from the canvas
+  or an imported map cuts the author's rivers into the ground so the water
+  runs where they were drawn, but only the first build did it. The first
+  sculpt or story pin rebuilt the ground without the channels, and the
+  report of how closely the rivers followed the lines went with them; on a
+  test world the drawn line came back 108 m higher, the whole cut gone.
+  Every rebuild now cuts them as the first build did and reports on them
+  again. Preserved ground keeps the channel it was saved with rather than
+  being cut deeper each time.
+- **An imported world's first rebuild no longer rearranges it.** Every
+  rebuild fits the plate mosaic to the coastline the author brought, but a
+  new imported world was built without that fit, so its first rebuild, even
+  for one story pin, redrew the plates and moved the geology, resources,
+  towns and realms that sit on them: on a test world 235 of 441 towns were
+  renumbered. The first build fits the plates now, and the first rebuild of
+  that world changes nothing it did not ask for.
 - **A city plan drawn in a rebuild is the plan a redraw gives.** A rebuild
   drew the names, lore and maps from the terrain at full working precision,
   while anything drawn later from the saved world reads the float32 values

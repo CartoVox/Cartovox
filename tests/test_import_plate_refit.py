@@ -136,12 +136,16 @@ def test_only_an_imported_world_is_re_fitted():
     re-fitting that would be sanding off the very thing that made the map."""
     from pathlib import Path
 
-    override = (Path(__file__).resolve().parents[1] / "world" / "override.py")
-    source = override.read_text(encoding="utf-8")
-    call = source.index("refit_plates_to_land")
-    branch = source.rindex("if cfg.terrain_heightmap_path:", 0, call)
-    # Nothing closes that branch between the test and the call.
-    between = source[branch:call]
-    assert "\n    # " not in between.replace("\n    #  ", ""), \
-        "the re-fit must sit inside the imported-heightfield branch"
-    assert "terrain_import.elevation" in between
+    root = Path(__file__).resolve().parents[1]
+    # The first build and every rebuild both fit it. Only the rebuild did
+    # until 2026-09-25, so a new imported world's first rebuild moved 14,172
+    # of 16,200 plate cells and renumbered 235 of 441 towns on a Sketch world.
+    for path in (root / "world" / "override.py", root / "generate.py"):
+        source = path.read_text(encoding="utf-8")
+        call = source.index("refit_plates_to_land")
+        branch = source.rindex("if cfg.terrain_heightmap_path:", 0, call)
+        # Nothing closes that branch between the test and the call.
+        between = source[branch:call]
+        assert "\n    # " not in between.replace("\n    #  ", ""), \
+            f"the re-fit must sit inside the imported-heightfield branch of {path.name}"
+        assert "terrain_import.elevation" in between, path.name

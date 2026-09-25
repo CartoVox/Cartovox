@@ -742,6 +742,29 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     # 4. Hydrology Cascade
     step("hydrology: routing rivers and carving erosion channels...",
          phase="hydrology")
+    if terrain_import is not None:
+        # The author's own rivers, drawn on the canvas or read off their map,
+        # are cut into the surface as descending channels before anything is
+        # solved on it, as the first build cut them. A rebuild used to skip
+        # this, so the first sculpt or story pin let the author's rivers go.
+        # Preserved ground keeps the channel it was saved with rather than
+        # being cut again on every rebuild.
+        from .author_rivers import (author_rivers_from_recipe, force_channels,
+                                    forced_rivers)
+        author_rivers = forced_rivers(author_rivers_from_recipe(out_dir))
+        if author_rivers:
+            within = getattr(terrain_import, "coverage", None)
+            if terrain_protection is not None:
+                within = (np.ones(land.shape, dtype=bool) if within is None
+                          else np.asarray(within, dtype=bool)) & ~terrain_protection.mask
+            forced = force_channels(
+                elev, land, author_rivers, sea_level_m=float(cfg.sea_level_m),
+                within=within)
+            terrain_import.report["forced_rivers"] = forced
+            if forced["forced"]:
+                step(f"  author rivers forced: {forced['count']} lines cut "
+                     f"into {forced['cells']} channel cells, "
+                     f"mean {forced['mean_cut_m']:.0f} m deep")
     hyd = Hydrology(
         grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
         climate=clim, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
@@ -760,6 +783,18 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         "settlement": [],
     }
     elev = hyd.elev
+    if terrain_import is not None:
+        # How much of each drawn river the solved channels follow, so the
+        # author is told rather than left to assume the line is canon.
+        from .drawn_rivers import evaluate_from_recipe
+        drawn_rivers = evaluate_from_recipe(out_dir, hyd)
+        if drawn_rivers is not None:
+            terrain_import.report["drawn_rivers"] = drawn_rivers
+            atomic_write_json(os.path.join(out_dir, "terrain_import.json"),
+                              terrain_import.report)
+            step(f"  drawn rivers: {drawn_rivers['followed_count']} of "
+                 f"{drawn_rivers['count']} followed by simulated channels "
+                 f"({drawn_rivers['followed_share']:.0%} of drawn cells)")
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
 

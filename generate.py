@@ -222,6 +222,18 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         tec.continental_mask = grid.smooth(
             land.astype(float), passes=5, weight=0.45) > 0.12
         tec.terrain_import = terrain_import.report
+        # The mosaic was drawn around continents that no longer exist. Fit it
+        # to the ones the author supplied, as every rebuild does: without it
+        # a new imported world kept plates that crossed its own coastline
+        # until its first rebuild redrew them, and that rebuild moved its
+        # geology, resources, towns and realms with them.
+        refit = tec.refit_plates_to_land(land)
+        if refit:
+            tec.terrain_import = dict(tec.terrain_import or {})
+            tec.terrain_import["plate_refit"] = refit
+            step(f"  plates re-fitted to {refit['landmasses_fitted']} "
+                 "imported landmass"
+                 f"{'' if refit['landmasses_fitted'] == 1 else 'es'}")
         if terrain_import.intent is not None:
             # On the tectonics object so a seam shift rolls them with the map.
             tec.map_moisture_intent = terrain_import.intent["moisture"]

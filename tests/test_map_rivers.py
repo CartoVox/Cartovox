@@ -361,3 +361,16 @@ def test_a_drawing_and_a_map_may_answer_differently_in_one_world(tmp_path):
         ("drawn", False), ("imported-map", True)}
     assert [river["origin"] for river in author_rivers.forced_rivers(rivers)] \
         == ["imported-map"]
+
+
+def test_a_rebuild_cuts_the_authors_rivers_as_the_first_build_did():
+    # Measured on 2026-09-25: one rebuild of an imported world with a drawn
+    # river raised the drawn line by the whole 119 m channel and dropped both
+    # river reports, because only the first build cut the channels.
+    import inspect
+    from world import override
+    source = inspect.getsource(override._simulate_world)
+    assert "force_channels(" in source and "evaluate_from_recipe(" in source
+    assert source.index("force_channels(") < source.index("hyd = Hydrology(")
+    # Preserved ground keeps the channel it was saved with.
+    assert "~terrain_protection.mask" in source
