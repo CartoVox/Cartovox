@@ -59,3 +59,60 @@ def test_world_terrain_conversion_is_bounded_editable_and_one_step(atlas_page, t
         f"Removed {count} editable terrain vectors")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     panel.screenshot(path=str(tmp_path / "editable-terrain-panel.png"))
+
+
+def test_vectors_follow_a_rebuilt_world_where_the_author_left_them(atlas_page):
+    import json
+    from pathlib import Path
+
+    page = open_world_render(atlas_page)
+    objects_panel = page.locator(".render-object-editor")
+    if not objects_panel.evaluate("element => element.open"):
+        objects_panel.locator(":scope > summary").click()
+    panel = page.locator("#render-editable-terrain-panel")
+    panel.locator(":scope > summary").click()
+    page.locator("#render-editable-terrain-amount").select_option("light")
+    page.locator("#btn-render-editable-terrain").click()
+    page.wait_for_function("""
+      document.querySelector('#render-editable-terrain-status').textContent
+        .startsWith('Created ')
+    """, timeout=20_000)
+    refresh = page.locator("#btn-render-editable-terrain-refresh")
+    assert refresh.is_hidden()
+    count = page.locator("#render-object-list option").count()
+
+    # The author moves one vector.
+    moved = page.locator("#render-object-list").input_value()
+    moved_x = min(99.0, float(page.locator("#render-object-x").input_value()) + 1)
+    page.locator("#render-object-x").fill(str(moved_x))
+    page.locator("#btn-object-apply").click()
+
+    # Then the world is rebuilt: a new revision on disk and in the app.
+    manifest_path = Path(atlas_page.server.world_dir) / "world.json"
+    original = manifest_path.read_text(encoding="utf-8")
+    try:
+        manifest = json.loads(original)
+        manifest["active_revision"] = "r9001"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        page.evaluate("() => { window.AtlasEditorBridge.state.activeWorldData.active_revision = 'r9001'; }")
+        other = page.locator("#render-object-list option").nth(1).get_attribute("value")
+        page.locator("#render-object-list").select_option(other)
+        refresh.wait_for(state="visible")
+        assert "made before this world was rebuilt" in page.locator(
+            "#render-editable-terrain-status").inner_text()
+
+        refresh.click()
+        page.wait_for_function("""
+          document.querySelector('#render-editable-terrain-status').textContent
+            .includes('now follow the rebuilt ground')
+        """, timeout=20_000)
+        status = page.locator("#render-editable-terrain-status").inner_text()
+        assert status.startswith(f"{count - 1} vectors you had not changed")
+        assert "1 you changed stay as they are" in status
+        assert refresh.is_hidden()
+        assert page.locator("#render-object-list option").count() == count
+        page.locator("#render-object-list").select_option(moved)
+        assert float(page.locator("#render-object-x").input_value()) == pytest.approx(moved_x)
+        assert "follow the rebuilt world" in page.locator("#btn-object-undo").inner_text().lower()
+    finally:
+        manifest_path.write_text(original, encoding="utf-8")

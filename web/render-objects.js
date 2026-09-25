@@ -75,6 +75,10 @@
           throw Error(`Invalid object ${key}.`);
         }
       }
+      if (typeof item.origin !== 'string'
+          || (item.origin && !/^[A-Za-z0-9_.-]{1,40}\/[a-z]{1,16}\/[a-z]{1,16}\/[a-f0-9]{16}$/.test(item.origin))) {
+        throw Error('Invalid origin for a vector made from saved terrain.');
+      }
       if (!['solid', 'dashed', 'dotted'].includes(item.dash)) throw Error('Unknown line pattern.');
       if (!Array.isArray(item.points) || item.points.length > 256) throw Error('Use at most 256 points per drawing.');
       item.points = item.points.map(point => {
@@ -183,7 +187,7 @@
     let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
-    let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null;
+    let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null, terrainNotice = 0;
     const view = doc.defaultView;
     const drawn = new Map();
     let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, styleLibrary = null;
@@ -1737,6 +1741,25 @@
       if (status) status.textContent = text;
     }
 
+    // The world revision as a vector's origin records it
+    // (world/editable_terrain.py revision_token).
+    function revisionToken() {
+      const revision = String(state.activeWorldData?.active_revision || 'legacy');
+      return revision.replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 40) || 'legacy';
+    }
+
+    // Vectors made from terrain before the world was last rebuilt, on layers a
+    // refresh may change (a hidden or locked layer is the author's to keep).
+    function staleTerrainVectors() {
+      const current = revisionToken();
+      const layers = new Map(drawingLayers().map(layer => [layer.id, layer]));
+      return objects().filter(item => {
+        const layer = layers.get(item.layer || 'base');
+        return item.origin && item.origin.split('/')[0] !== current
+          && (!layer || (layer.visible && !layer.locked));
+      });
+    }
+
     function syncEditableTerrain() {
       const panel = node('render-editable-terrain-panel');
       const button = node('btn-render-editable-terrain');
@@ -1744,9 +1767,16 @@
       const available = geographic() && Boolean(state.activeWorldId);
       panel.hidden = !available;
       button.disabled = !available || terrainBusy || objects().length >= MAX_OBJECTS;
+      const refresh = node('btn-render-editable-terrain-refresh');
+      const stale = available ? staleTerrainVectors().length : 0;
+      if (refresh) {
+        refresh.hidden = !stale;
+        refresh.disabled = terrainBusy;
+      }
       if (terrainOwner !== state.activeWorldId) {
         terrainOwner = state.activeWorldId;
         terrainTracked = null;
+        terrainNotice = 0;
         terrainStatus(objects().length >= MAX_OBJECTS
           ? `This composition already uses all ${MAX_OBJECTS} editable objects. Remove some before converting terrain.`
           : 'New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.');
@@ -1759,6 +1789,65 @@
         } else if (!terrainTracked.present && count > 0) {
           terrainTracked.present = true;
           terrainStatus(`Restored ${count} editable terrain vectors with Redo. They remain individually editable on their drawing layer.`);
+        }
+      }
+      if (stale && !terrainBusy && terrainNotice !== stale) {
+        terrainNotice = stale;
+        terrainStatus(`${stale} editable terrain vector${stale === 1 ? ' was' : 's were'} made before this world was rebuilt. Follow the rebuilt world to move the ones you have not changed onto the new ground; the ones you changed stay as they are.`);
+      }
+    }
+
+    async function refreshEditableTerrain() {
+      if (!geographic() || !state.activeWorldId || !studio.appearance || terrainBusy) return;
+      const button = node('btn-render-editable-terrain-refresh');
+      const worldId = state.activeWorldId;
+      const requestId = ++terrainRequest;
+      terrainBusy = true;
+      if (button) button.disabled = true;
+      terrainStatus('Reading the rebuilt terrain…');
+      try {
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/render-studio/editable-terrain`,
+          {method: 'POST', headers: {'Content-Type': 'application/json'},
+           body: JSON.stringify({...settings(), refresh: true})});
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error || 'Editable terrain could not be refreshed.');
+        if (!alive || requestId !== terrainRequest || worldId !== state.activeWorldId) return;
+        if (!result || result.version !== 1 || !result.refresh || !Array.isArray(result.remove)
+            || !Array.isArray(result.objects)) {
+          throw Error('Editable terrain response was incomplete.');
+        }
+        const gone = new Set(result.remove);
+        const added = result.objects.map(item => ({...item}));
+        const retag = result.retag && typeof result.retag === 'object' ? result.retag : {};
+        if (!gone.size && !added.length && !Object.keys(retag).length) {
+          terrainStatus(result.edited_kept
+            ? `Every stale vector has been changed by you, so all ${result.edited_kept} stay as they are.`
+            : 'The editable terrain already follows this world.');
+          return;
+        }
+        const changed = change(() => {
+          if (result.layer && !drawingLayers().some(layer => layer.id === result.layer.id)) {
+            studio.appearance.object_layers.push({...result.layer});
+          }
+          studio.appearance.objects = studio.appearance.objects
+            .filter(item => !gone.has(item.id))
+            .map(item => (Object.hasOwn(retag, item.id) ? {...item, origin: retag[item.id]} : item));
+          studio.appearance.objects.push(...added);
+          selection.clear();
+          selected = null;
+        }, 'follow the rebuilt world');
+        if (!changed) return;
+        terrainNotice = 0;
+        terrainStatus(`${gone.size} vectors you had not changed now follow the rebuilt ground (${added.length} made from it)${result.edited_kept ? `; ${result.edited_kept} you changed stay as they are` : ''}${result.held ? `; ${result.held} on hidden or locked layers were left` : ''}. Undo puts the old ones back.`);
+      } catch (error) {
+        if (alive && requestId === terrainRequest && worldId === state.activeWorldId) {
+          terrainStatus(error.message);
+        }
+      } finally {
+        if (requestId === terrainRequest) {
+          terrainBusy = false;
+          syncEditableTerrain();
         }
       }
     }
@@ -2747,6 +2836,7 @@
       listen('btn-reference-place','click',()=>{if(!studio.appearance.reference)return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus('Click the canvas to position the reference center. Escape cancels.');});
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-render-editable-terrain', 'click', generateEditableTerrain);
+      listen('btn-render-editable-terrain-refresh', 'click', refreshEditableTerrain);
       listen('btn-object-add', 'click', () => add());
       listen('render-object-list', 'change', event => {
         select(event.target.value, node('render-object-multi').checked);

@@ -52,6 +52,14 @@ yet.
 
 ## Render Studio
 
+- **Editable terrain follows a rebuilt world.** Mountains, hills and trees
+  made editable from saved terrain now remember the world revision they
+  came from. After the world is rebuilt, the Editable terrain panel says how
+  many were made before it and offers **Follow the rebuilt world**: the ones
+  you have not touched are replaced by what the same conversion makes from
+  the rebuilt ground, and every one you moved, resized, restyled or grouped
+  stays exactly as you left it, as do those on hidden or locked layers.
+  Undo puts the old ones back in one step.
 - **A reference image keeps what it says about itself.** Importing a PNG or
   JPEG reference now keeps the file's own title, author, description,
   copyright, software, date and print density — from PNG text chunks and

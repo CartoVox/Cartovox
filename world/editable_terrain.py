@@ -1,10 +1,20 @@
-"""Convert saved-world terrain evidence into editable native vector objects."""
+"""Convert saved-world terrain evidence into editable native vector objects.
+
+Each vector carries an ``origin``: the world revision it was made from, the
+terrain and detail of the conversion, and a fingerprint of the vector as it was
+made. After the world is rebuilt the Studio can tell a vector is stale, and
+:func:`refresh` replaces the ones the author has not changed with vectors from
+the rebuilt ground while every vector the author moved, resized, restyled or
+regrouped stays exactly as they left it.
+"""
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
 import hashlib
+import json
 from pathlib import Path
+import re
 from typing import Any
 
 import numpy as np
@@ -46,6 +56,50 @@ _STYLES = {
     "marsh_reeds": {"stroke": "#52683c", "fill": "none", "width": 1,
                     "shadow": 0},
 }
+
+
+#: What an author changes when they edit a vector made from terrain. Its
+#: fingerprint covers these, normalised as the Studio stores them, so an edit
+#: and its undo leave the vector exactly as it was made.
+_SHAPE_FIELDS = ("kind", "name", "x", "y", "size", "aspect", "angle", "flip", "opacity",
+                 "visible", "locked", "stroke", "fill", "width", "points", "asset", "texture",
+                 "group", "group_path", "layer", "dash", "shadow", "shadow_blur", "shadow_x",
+                 "shadow_y", "shadow_color", "blur", "blend", "masks", "handles", "height")
+
+
+def _normal(value: Any) -> Any:
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return round(float(value), 5)
+    if isinstance(value, str) and value.startswith("#"):
+        return value.lower()
+    if isinstance(value, list):
+        return [_normal(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _normal(item) for key, item in value.items()}
+    return value
+
+
+def shape_fingerprint(item: dict[str, Any]) -> str:
+    merged = {**map_objects.DEFAULT, **item}
+    shape = {key: _normal(merged.get(key)) for key in _SHAPE_FIELDS}
+    return hashlib.sha256(json.dumps(shape, sort_keys=True, separators=(",", ":"),
+                                     default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def revision_token(world_dir: str | Path) -> str:
+    """The world revision as an origin records it."""
+    from .manifest import load_manifest
+    revision = str((load_manifest(str(world_dir)) or {}).get("active_revision") or "legacy")
+    return re.sub(r"[^A-Za-z0-9_.-]", "-", revision)[:40] or "legacy"
+
+
+def parse_origin(origin: Any) -> dict[str, str] | None:
+    if not isinstance(origin, str) or not map_objects.ORIGIN.fullmatch(origin):
+        return None
+    revision, mode, amount, fingerprint = origin.split("/")
+    return {"revision": revision, "mode": mode, "amount": amount, "fingerprint": fingerprint}
 
 
 def _identifier(seed: int, kind: str, x: float, y: float, variant: int) -> str:
@@ -156,9 +210,11 @@ def generate(world_dir: str | Path, *, mode: str, amount: str,
     capacity = map_objects.MAX_OBJECTS - len(current)
     fresh = fresh[:max(0, capacity)]
     layer, created = _layer(plan["appearance"])
+    revision = revision_token(world_dir)
     for item in fresh:
         item.pop("source_family", None)
         item["layer"] = layer["id"]
+        item["origin"] = f"{revision}/{mode}/{amount}/{shape_fingerprint(item)}"
     combined = map_objects.clean_objects([*current, *fresh], plan["appearance"]["assets"])
     candidate_layers = [*plan["appearance"]["object_layers"]]
     if created:
@@ -182,4 +238,68 @@ def generate(world_dir: str | Path, *, mode: str, amount: str,
         "disable_layers": wanted_layers,
         "source": ("Saved elevation and prominence, volcanic boundaries and provinces, "
                    "biome, canopy, wetlands, snowline and the world seed"),
+    }
+
+
+def refresh(world_dir: str | Path, *, base: str = "full",
+            appearance: dict[str, Any] | None = None,
+            layer_order: list[str] | None = None) -> dict[str, Any]:
+    """Bring the vectors made from terrain up to the rebuilt world.
+
+    A vector made before the world's current revision that the author has not
+    changed is replaced by what the same conversion makes from the rebuilt
+    ground; one they changed, and anything on a hidden or locked layer, stays.
+    """
+    # Only the cleaned composition is read from the plan; any layer will do.
+    plan = render_studio.plan(
+        str(world_dir), resolution=1024, base=base, layers=["mountains"],
+        appearance=appearance, layer_order=layer_order)
+    current = plan["appearance"]["objects"]
+    layers = {layer["id"]: layer for layer in plan["appearance"]["object_layers"]}
+    revision = revision_token(world_dir)
+    stale: dict[tuple[str, str], list[str]] = defaultdict(list)
+    # An edited vector joins the rebuilt world as it is: its origin moves to
+    # this revision and keeps the fingerprint it was made with, so it stays
+    # recognisably changed by the author and no later refresh replaces it.
+    retag: dict[str, str] = {}
+    edited = held = up_to_date = 0
+    for item in current:
+        origin = parse_origin(item.get("origin"))
+        if origin is None:
+            continue
+        if origin["revision"] == revision:
+            up_to_date += 1
+        elif shape_fingerprint(item) != origin["fingerprint"]:
+            edited += 1
+            retag[item["id"]] = (f"{revision}/{origin['mode']}/{origin['amount']}/"
+                                 f"{origin['fingerprint']}")
+        elif (not layers.get(item.get("layer"), {}).get("visible", True)
+              or layers.get(item.get("layer"), {}).get("locked", False)):
+            held += 1
+        elif origin["mode"] in MODES and origin["amount"] in AMOUNTS:
+            stale[(origin["mode"], origin["amount"])].append(item["id"])
+    removed = {identifier for identifiers in stale.values() for identifier in identifiers}
+    remaining = [item for item in current if item["id"] not in removed]
+    added: list[dict[str, Any]] = []
+    layer = None
+    created = False
+    for (mode, amount), _identifiers in sorted(stale.items()):
+        result = generate(world_dir, mode=mode, amount=amount, base=base,
+                          appearance={**plan["appearance"], "objects": remaining + added},
+                          layer_order=layer_order)
+        added.extend(result["objects"])
+        layer = layer or result["layer"]
+        created = created or result["layer_created"]
+    return {
+        "version": 1,
+        "refresh": True,
+        "revision": revision,
+        "remove": sorted(removed),
+        "objects": added,
+        "retag": retag,
+        "layer": layer,
+        "layer_created": created,
+        "edited_kept": edited,
+        "held": held,
+        "up_to_date": up_to_date,
     }

@@ -414,6 +414,15 @@ def post_render_studio_editable_terrain(
 
     options = render_studio_options(body)
     try:
+        if body.get("refresh"):
+            # The vectors made from terrain before the world was rebuilt,
+            # brought up to the rebuilt ground where the author left them be.
+            return JsonResponse(editable_terrain.refresh(
+                world_dir,
+                base=options["base"],
+                appearance=options["appearance"],
+                layer_order=options["layer_order"],
+            ))
         return JsonResponse(editable_terrain.generate(
             world_dir,
             mode=body.get("mode"),

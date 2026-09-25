@@ -233,6 +233,7 @@ HOME = {
     "btn-render-showcase-refresh": "MODE:render",
     "btn-render-showcase-retain": "MODE:render",
     "btn-render-editable-terrain": "MODE:render",
+    "btn-render-editable-terrain-refresh": "MODE:render",
     "btn-render-feature-label": "MODE:render",
     "render-relief-depth": "MODE:render",
     "render-contour-interval": "MODE:render",

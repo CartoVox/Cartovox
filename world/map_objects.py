@@ -73,13 +73,20 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            # offset the author picks, this is a fact about the object: the
            # scene's one sun turns every height into a shadow of the right
            # length in the same direction. See `world/scene_height.py`.
-           "height": 0}
+           "height": 0,
+           # Where a vector made from saved terrain came from: the world
+           # revision, the conversion's terrain and detail, and a fingerprint
+           # of the vector as it was made, so a rebuilt world can tell it is
+           # stale and whether the author has changed it since
+           # (`world/editable_terrain.py`). Empty for anything drawn by hand.
+           "origin": ""}
 
 NUMERIC_LIMITS = (("x", 0, 100), ("y", 0, 100), ("size", .25, 100), ("aspect", .25, 4),
                   ("angle", -180, 180), ("opacity", 0, 1), ("width", .25, 40), ("shadow", 0, 1),
                   ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20),
                   ("height", 0, 500))
 IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
+ORIGIN = re.compile(r"[A-Za-z0-9_.-]{1,40}/[a-z]{1,16}/[a-z]{1,16}/[a-f0-9]{16}")
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
 MAX_OBJECTS = 1000
 MAX_POINTS = 256
@@ -143,6 +150,8 @@ def clean_object(entry, seen, assets):
             or any(not isinstance(label,str) or len(label)>80 or any(ord(c)<32 for c in label) for label in labels)):
         raise ValueError('invalid group names; use one printable name up to 80 characters per ancestor')
     item['group_names']=[label.strip() for label in labels] if any(labels) else []
+    if not isinstance(item["origin"], str) or (item["origin"] and not ORIGIN.fullmatch(item["origin"])):
+        raise ValueError("invalid origin for a vector made from saved terrain")
     if item["dash"] not in ("solid", "dashed", "dotted"):
         raise ValueError("unknown object line pattern")
     item["points"] = _clean_points(item["points"])

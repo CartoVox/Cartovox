@@ -84,3 +84,68 @@ def test_editable_terrain_route_is_read_only_and_maps_errors(world, monkeypatch)
     response = post_render_studio_editable_terrain(
         "world", world, {"mode": "both", "amount": "light"}, {})
     assert response.status == 400 and response.body == {"error": "bad terrain"}
+
+
+def _copy_at_revision(world, tmp_path, revision):
+    import json
+    import shutil
+    copy = tmp_path / "world"
+    shutil.copytree(world, copy)
+    (copy / "world.json").write_text(json.dumps({"active_revision": revision}), encoding="utf-8")
+    return copy
+
+
+def _set_revision(copy, revision):
+    import json
+    (copy / "world.json").write_text(json.dumps({"active_revision": revision}), encoding="utf-8")
+
+
+def test_each_vector_remembers_the_world_it_was_made_from(world, tmp_path):
+    copy = _copy_at_revision(world, tmp_path, "r0003")
+    made = editable_terrain.generate(str(copy), mode="both", amount="light")
+    assert made["objects"]
+    for item in made["objects"]:
+        assert editable_terrain.parse_origin(item["origin"]) == {
+            "revision": "r0003", "mode": "both", "amount": "light",
+            "fingerprint": editable_terrain.shape_fingerprint(item)}
+    # The Studio's own normalisation leaves the fingerprint as it was made.
+    for item in map_objects.clean_objects(made["objects"]):
+        assert (editable_terrain.shape_fingerprint(item)
+                == editable_terrain.parse_origin(item["origin"])["fingerprint"])
+    with pytest.raises(ValueError):
+        map_objects.clean_objects([dict(made["objects"][0], origin="made by hand")])
+
+
+def test_a_rebuilt_world_moves_only_the_vectors_the_author_left_alone(world, tmp_path):
+    copy = _copy_at_revision(world, tmp_path, "r0003")
+    made = editable_terrain.generate(str(copy), mode="both", amount="light")
+    objects = [dict(item) for item in made["objects"]]
+    objects[0]["x"] = min(100.0, objects[0]["x"] + 5)  # the author moved one
+    appearance = cartography.clean_appearance({
+        "objects": objects, "object_layers": [map_objects.LAYER_DEFAULT, made["layer"]],
+    }, render_studio.LAYER_IDS)
+
+    current = editable_terrain.refresh(str(copy), appearance=appearance)
+    assert current["remove"] == [] and current["objects"] == []
+    assert current["up_to_date"] == len(objects)
+
+    _set_revision(copy, "r0004")
+    rebuilt = editable_terrain.refresh(str(copy), appearance=appearance)
+    assert rebuilt["edited_kept"] == 1
+    # The moved vector joins r0004 as it is, still recognisably changed.
+    retagged = editable_terrain.parse_origin(rebuilt["retag"][objects[0]["id"]])
+    assert retagged["revision"] == "r0004"
+    assert retagged["fingerprint"] != editable_terrain.shape_fingerprint(objects[0])
+    assert set(rebuilt["remove"]) == {item["id"] for item in objects[1:]}
+    # The ground did not change here, so the same vectors return, now of r0004;
+    # the moved one is not duplicated.
+    assert {item["id"] for item in rebuilt["objects"]} == {item["id"] for item in objects[1:]}
+    assert all(editable_terrain.parse_origin(item["origin"])["revision"] == "r0004"
+               for item in rebuilt["objects"])
+
+    locked = cartography.clean_appearance({
+        "objects": objects,
+        "object_layers": [map_objects.LAYER_DEFAULT, dict(made["layer"], locked=True)],
+    }, render_studio.LAYER_IDS)
+    held = editable_terrain.refresh(str(copy), appearance=locked)
+    assert held["remove"] == [] and held["held"] == len(objects) - 1
