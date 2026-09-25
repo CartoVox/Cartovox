@@ -230,6 +230,29 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
                         content_type="application/geopackage+sqlite3")
 
 
+def get_player_vault(world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """One campaign's Codex for its players: a vault of only what they know."""
+    from world.player_vault import build
+    campaign = _query_value(query, "campaign", "")
+    try:
+        built = build(world_dir, campaign or None)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"player-vault-{built['campaign']}.zip")
+        with open(target + ".tmp", "wb") as stream:
+            stream.write(built["zip"])
+        os.replace(target + ".tmp", target)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not build the player vault: {exc}"}, 400)
+    return FileResponse(target, download_name=f"{world_id}_player_vault.zip",
+                        content_type="application/zip")
+
+
 def get_mesh(world_id: str, world_dir: str, query: Query,
              params: Mapping[str, str]) -> RouteResponse:
     """Export the saved terrain as a mesh, at the detail the caller asked for.
@@ -571,6 +594,8 @@ WORLD_EXPORT_ROUTES = (
                  get_interactive),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),
+    _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
+                 get_player_vault),
     _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),

@@ -77,6 +77,10 @@ CRITICAL_CONTROLS = (
         "at least one player-visible map", "downloads an offline page with only what players see",
         "none"),
     ControlContract(
+        "#campaign-vault", "campaign", "Download player vault", "export",
+        "an active campaign", "downloads an Obsidian vault with only what players may know",
+        "none"),
+    ControlContract(
         "#chronicle-save-era", "chronicle", "Save era", "persistence",
         "active historical era", "saves authored era metadata",
         "historical_map.json"),

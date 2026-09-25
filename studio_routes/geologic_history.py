@@ -215,7 +215,7 @@ def post_history_run(worlds_root: str, _query: Query,
             convergence_start_myr=duration * 0.46)
         cfg = with_tectonic_tempo(
             cfg, str(body.get("tectonic_tempo", "measured")))
-        feedback_model = str(body.get("feedback_model") or "legacy").strip()
+        feedback_model = str(body.get("feedback_model") or "ice_isostasy_v1").strip()
         # Plates the author placed on the drawing, each with an optional
         # compass heading (-1 leaves its motion to the breakup plan).
         raw_hints = body.get("plate_hints") or []

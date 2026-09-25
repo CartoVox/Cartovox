@@ -61,9 +61,11 @@ LEGACY_DIGESTS = {
 }
 
 
-def test_legacy_model_is_the_default_and_bit_identical_to_before():
-    assert CycleConfig().feedback_model == "legacy"
-    history = GeologicCycle(_config()).run()
+def test_ice_feedback_is_the_default_and_off_is_bit_identical_to_before():
+    # Delta V2: ice, isostasy and sea level are on unless a run turns them off,
+    # and off reproduces the model without them exactly.
+    assert CycleConfig().feedback_model == "ice_isostasy_v1"
+    history = GeologicCycle(_config(feedback_model="legacy")).run()
     last = history.snapshots[-1].state
     assert len(history.snapshots) == 3
     assert _digest(last.elevation_m) == LEGACY_DIGESTS["elevation"]
@@ -112,7 +114,7 @@ def test_v1_grows_ice_where_cold_and_feeds_back_on_sea_level_and_crust():
     assert metrics["shelf_exposed_fraction"] >= 0.0
     assert last.events["ice_cells"] >= 1
     # Ice cools its own cells against the legacy climate of the same world.
-    legacy = GeologicCycle(_config(orbital_distance_au=1.25)).run()
+    legacy = GeologicCycle(_config(orbital_distance_au=1.25, feedback_model="legacy")).run()
     legacy_state = legacy.snapshots[-1].state
     assert np.all(state.temperature_c[frozen] < legacy_state.temperature_c[frozen])
     assert np.array_equal(state.crust_kind, legacy_state.crust_kind)
@@ -150,7 +152,7 @@ def test_saved_history_and_foundation_record_the_feedback_contract(tmp_path):
     loaded = load_foundation(str(tmp_path / "selected_foundation.json"))
     assert loaded.elevation_m.shape == relative.shape
     # Legacy saves keep their previous shape: no ice arrays, datum elevation.
-    legacy = GeologicCycle(_config()).run()
+    legacy = GeologicCycle(_config(feedback_model="legacy")).run()
     legacy_dir = tmp_path / "legacy"
     legacy_manifest = save_history(legacy, str(legacy_dir), render_frames=False)
     assert legacy_manifest["feedback"]["model"] == "legacy"
@@ -161,7 +163,7 @@ def test_saved_history_and_foundation_record_the_feedback_contract(tmp_path):
 
 
 def test_old_history_manifests_without_a_feedback_block_still_load(tmp_path):
-    legacy = GeologicCycle(_config()).run()
+    legacy = GeologicCycle(_config(feedback_model="legacy")).run()
     save_history(legacy, str(tmp_path), render_frames=False)
     manifest_path = tmp_path / "history.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -172,10 +174,8 @@ def test_old_history_manifests_without_a_feedback_block_still_load(tmp_path):
 
     loaded = history_from_json(str(manifest_path))
     assert "feedback" not in loaded
-    config = dataclasses.replace(CycleConfig(), **{
-        key: value for key, value in loaded["config"].items()
-        if key in {field.name for field in dataclasses.fields(CycleConfig)}})
-    assert config.feedback_model == "legacy"
+    # Its eras are saved arrays: selecting one never re-runs the model, so a
+    # history from before the feedback field selects exactly as it was saved.
     selected = select_saved_foundation(str(tmp_path), 10.0)
     assert selected["selected_age_myr"] == pytest.approx(10.0)
 

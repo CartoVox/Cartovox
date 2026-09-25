@@ -1,0 +1,154 @@
+"""A campaign's Codex for its players: an Obsidian vault of what the party knows.
+
+The author's vault holds everything the world knows, story material included.
+A game master handing lore to players wants what the party could know, and
+nothing that spoils a secret. A player vault is built from one campaign, by
+the rules its player view already applies:
+
+* the lands, seas, ranges, rivers, lakes, deserts, continents, realms,
+  cultures and tongues of the world are public geography and appear;
+* a town appears when the campaign shows it on the map (its category is
+  visible), and a place of power or an author landmark only once the
+  campaign has revealed it;
+* each page is the place's dossier without its story material, and without
+  any line that names a place the players have not been shown;
+* no author notes, imported lore, manuscripts or game-master summaries.
+
+Pages link to each other with ``[[wiki links]]`` only where both ends are in
+the vault, so a link never leads to a page the players do not have.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import zipfile
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
+
+from .gazetteer import build_gazetteer_entry, build_gazetteer_index
+from .lore_map import build_lore_overlay
+from .player_handout import _campaign, visible
+
+#: Kinds that are public geography: always in a player vault.
+PUBLIC_KINDS = ("continents", "oceans", "waters", "lands", "ranges", "rivers", "lakes",
+                "deserts", "biomes", "realms", "cultures", "tongues")
+#: Kinds that are in a vault only when the campaign shows the place on the map.
+SHOWN_KINDS = ("cities", "powers")
+#: Folder per kind, in the order the index lists them.
+FOLDERS = {"realms": "Realms", "cities": "Settlements", "powers": "Places of power",
+           "continents": "Continents", "lands": "Lands", "ranges": "Mountain ranges",
+           "rivers": "Rivers", "lakes": "Lakes", "deserts": "Deserts", "waters": "Seas",
+           "oceans": "Oceans", "biomes": "Biomes", "cultures": "Cultures", "tongues": "Tongues"}
+
+
+def _file_name(name: str) -> str:
+    cleaned = re.sub(r'[\\/:*?"<>|#^\[\]]+', " ", str(name)).strip().rstrip(".")
+    return re.sub(r"\s+", " ", cleaned)[:120] or "Untitled"
+
+
+def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str, Any]], Set[str]]:
+    """The gazetteer entries the party knows, and the names it must not see."""
+    overlay = build_lore_overlay(world_dir)
+    shown: Set[str] = set()
+    hidden_names: Set[str] = set()
+    for feature in overlay.get("features") or []:
+        if visible(feature, campaign):
+            shown.add(str(feature["id"]))
+        elif feature.get("category") in ("wonders", "story_pins") and feature.get("name"):
+            hidden_names.add(str(feature["name"]))
+    kept = []
+    for entry in build_gazetteer_index(world_dir).get("entries") or []:
+        kind = entry.get("kind")
+        if kind in PUBLIC_KINDS:
+            kept.append(entry)
+        elif kind in SHOWN_KINDS:
+            if str(entry["id"]).split(":", 1)[-1] in shown:
+                kept.append(entry)
+            elif kind == "powers":
+                hidden_names.add(str(entry.get("name") or ""))
+    return kept, {name for name in hidden_names if len(name) >= 3}
+
+
+def _mentions(text: str, names: Iterable[str]) -> bool:
+    return any(name in text for name in names)
+
+
+def page(dossier: Mapping[str, Any], included: Mapping[str, str],
+         hidden_names: Set[str]) -> str:
+    """One place as Markdown: its dossier without story material or secrets."""
+    kind = str(dossier.get("kind_label") or dossier.get("kind") or "Place")
+    location = dossier.get("location") or {}
+    front = ["---", f"kind: {json.dumps(kind, ensure_ascii=False)}"]
+    if location.get("lat") is not None and location.get("lon") is not None:
+        front.append(f"location: [{location['lat']}, {location['lon']}]")
+    front.append("---")
+    lines = front + ["", f"# {dossier.get('name') or 'Untitled'}", ""]
+    said = dossier.get("pronunciation") or {}
+    if said.get("say"):
+        gloss = f" — “{said['gloss']}”" if said.get("gloss") else ""
+        lines += [f"*{said['say']}*{gloss}", ""]
+    for section in dossier.get("sections") or []:
+        if str(section.get("id") or "").startswith("story"):
+            continue
+        facts = [fact for fact in section.get("facts") or []
+                 if fact.get("value") not in (None, "")
+                 and not _mentions(f"{fact.get('label', '')} {fact.get('value', '')}", hidden_names)]
+        if not facts:
+            continue
+        lines += [f"## {section.get('title') or 'Notes'}", ""]
+        lines += [f"- **{fact.get('label', '')}:** {fact['value']}" for fact in facts]
+        lines.append("")
+    related = [row for row in dossier.get("related") or [] if row.get("id") in included]
+    if related:
+        lines += ["## Related", ""]
+        lines += [f"- {row.get('relation') or 'related'}: [[{included[row['id']]}]]" for row in related]
+        lines.append("")
+    neighbours = [row for row in dossier.get("neighbours") or [] if row.get("id") in included]
+    if neighbours:
+        lines += ["## Neighbours", ""]
+        for row in neighbours:
+            reach = ", ".join(part for part in (
+                f"{row['distance_km']:,} km" if isinstance(row.get("distance_km"), (int, float)) else "",
+                str(row.get("bearing") or "")) if part)
+            lines.append(f"- [[{included[row['id']]}]]" + (f" — {reach}" if reach else ""))
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
+    """The vault as a zip in memory, and what went into it."""
+    campaign = _campaign(world_dir, campaign_id)
+    entries, hidden_names = _entries(world_dir, campaign)
+    title = str(campaign.get("player_title") or "The known world")
+    root = _file_name(f"{title} — player vault")
+    # Two places can share a name; the second keeps its kind in its file name.
+    names: Dict[str, str] = {}
+    taken: Set[str] = set()
+    for entry in entries:
+        base = _file_name(entry.get("name") or entry["id"])
+        name = base if base.lower() not in taken else _file_name(f"{base} ({entry.get('kind_label') or entry.get('kind')})")
+        taken.add(name.lower())
+        names[entry["id"]] = name
+    counts: Dict[str, int] = {}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for entry in entries:
+            dossier = build_gazetteer_entry(world_dir, entry["id"])
+            folder = FOLDERS.get(entry.get("kind"), "Places")
+            archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md",
+                             page(dossier, names, hidden_names))
+            counts[folder] = counts.get(folder, 0) + 1
+        index = [f"# {title}", ""]
+        summary = str(campaign.get("player_summary") or "").strip()
+        if summary:
+            index += [summary, ""]
+        index += ["What the party knows of this world. Places not yet discovered are not here.", ""]
+        for kind, folder in FOLDERS.items():
+            members = sorted((names[e["id"]] for e in entries if e.get("kind") == kind), key=str.lower)
+            if members:
+                index += [f"## {folder}", ""] + [f"- [[{name}]]" for name in members] + [""]
+        archive.writestr(f"{root}/Index.md", "\n".join(index).rstrip() + "\n")
+    data = buffer.getvalue()
+    return {"zip": data, "bytes": len(data), "pages": len(entries), "folders": counts,
+            "root": root, "campaign": campaign.get("id")}

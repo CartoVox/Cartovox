@@ -205,10 +205,11 @@ class CycleConfig:
     eccentricity_long_amplitude: float = 0.012
     eccentricity_long_period_myr: float = 0.405
     precession_period_myr: float = 0.023
-    # Opt-in feedback progression (Phase 8.4).  ``legacy`` reproduces the
-    # established Deep Time model exactly; each named model enables a
-    # documented, versioned set of feedback steps.
-    feedback_model: str = "legacy"
+    # Feedback progression (Phase 8.4). Since Delta V2 the ice, isostasy and
+    # sea-level model is the default: a cold era grows ice, the crust under it
+    # sinks, the sea falls and shelves are exposed. ``legacy`` turns the
+    # feedbacks off and reproduces the earlier model exactly.
+    feedback_model: str = "ice_isostasy_v1"
     # Plates the author placed: ((lat, lon, heading_deg), ...), heading a
     # compass bearing the plate sets off along, or -1 to leave its motion to
     # the breakup plan. "More control in deep time (craton placement, plate
@@ -285,7 +286,7 @@ FEEDBACK_STEPS = (
 )
 FEEDBACK_MODELS = {
     "legacy": {
-        "label": "Current Deep Time model (no ice feedbacks)",
+        "label": "No ice feedbacks (off)",
         "steps": (),
     },
     "ice_isostasy_v1": {

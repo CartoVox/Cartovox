@@ -72,6 +72,19 @@ yet.
   at full opacity and normal blending draws exactly as before. Undo takes
   either back.
 
+## Campaigns
+
+- **A Codex for the players.** A campaign gains **Download player vault**
+  beside the player handout: an Obsidian vault of what the party knows. The
+  world's lands, seas, ranges, rivers, lakes, deserts, continents, realms,
+  cultures and tongues are in it as public geography; a town only when the
+  campaign shows it on the map, and a place of power only once it has been
+  revealed. Each page is the place's dossier without its story material, and
+  without any line that names a place the players have not been shown;
+  author notes, imported lore and manuscripts stay out. Pages link to each
+  other only where both are in the vault, so no link leads to a page the
+  players do not have.
+
 ## Writing
 
 - **A world name has its own menu.** Right-click a name the World names
@@ -81,6 +94,16 @@ yet.
   when it already is one). Ctrl/Cmd-click still opens the dossier at once.
 
 ## Simulation
+
+- **Deep Time grows ice by default.** The ice, isostasy and sea-level model
+  is now on unless a run turns it off: a cold era grows ice where it is cold
+  enough, the crust under it sinks, the sea falls by the water the ice holds
+  and shelves are exposed, and the era handed to the world keeps that
+  coastline. On twelve seeds of the default Deep Time run, ice covers 3–9% of
+  the planet at its peak, the sea falls 19–93 m in the coldest era, about 1%
+  of cells change between land and sea in the final era, and one seed gains
+  an ice-age land bridge that joins two landmasses; runs take under 1%
+  longer. **Off** reproduces the model without ice exactly.
 
 - **One biome classifier and one hydrology model.** Before 1.0 no earlier
   model is kept. A world saved under the first biome classifier, or under

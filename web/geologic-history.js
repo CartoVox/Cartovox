@@ -899,7 +899,7 @@
             tectonic_tempo:
               doc.getElementById('history-tectonic-tempo').value || 'measured',
             feedback_model:
-              doc.getElementById('history-feedback-model')?.value || 'legacy',
+              doc.getElementById('history-feedback-model')?.value || 'ice_isostasy_v1',
             plate_hints: platePayload(),
           };
           if (state.historyMaskDirty) {

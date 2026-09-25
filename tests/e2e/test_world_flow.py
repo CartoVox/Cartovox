@@ -329,6 +329,20 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     page.locator("#campaign-status").filter(
         has_text="Player handout downloaded").wait_for(state="visible")
 
+    # So does the player vault: the world's geography as Obsidian pages,
+    # headed by the campaign's player summary.
+    with page.expect_download() as download:
+        page.locator("#campaign-vault").click()
+    assert download.value.suggested_filename.endswith("player vault.zip")
+    import zipfile
+    with zipfile.ZipFile(download.value.path()) as archive:
+        names = archive.namelist()
+        index = next(name for name in names if name.endswith("/Index.md"))
+        assert saved_summary in archive.read(index).decode("utf-8")
+        assert any("/Realms/" in name for name in names)
+    page.locator("#campaign-status").filter(
+        has_text="Player vault downloaded").wait_for(state="visible")
+
     page.locator("#campaign-present").click()
     page.wait_for_function(
         "document.body.classList.contains('campaign-player-presenting')")

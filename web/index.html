@@ -1926,10 +1926,10 @@
             </div>
             <label class="brief-field history-feedback-field"><span>Feedback model</span>
               <select id="history-feedback-model">
-                <option value="legacy" selected>Current model · no ice feedbacks</option>
-                <option value="ice_isostasy_v1">Ice, isostasy &amp; sea level · v1 (opt-in)</option>
+                <option value="ice_isostasy_v1" selected>Ice, isostasy &amp; sea level · v1</option>
+                <option value="legacy">Off · no ice feedbacks</option>
               </select>
-              <small>v1 adds glacial loading, Airy isostatic rebound, ice-volume sea level, exposed shelf coastlines, and a linear albedo cooling, one iteration per 5 Myr step. It is not mantle physics or celestial mechanics.</small>
+              <small>v1 grows ice in cold eras and feeds it back: glacial loading, Airy isostatic rebound, ice-volume sea level, exposed shelf coastlines, and a linear albedo cooling, one iteration per 5 Myr step. It is not mantle physics or celestial mechanics. Off reproduces the model without ice.</small>
             </label>
             <label class="switch history-cycle-switch">
               <input type="checkbox" id="history-milankovitch" checked>
@@ -4292,6 +4292,8 @@
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled>Present player view</button>
                 <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
                         title="A single page players can open anywhere, offline: the player map with only the places, journeys and regions this campaign shows them">Download player handout</button>
+                <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
+                        title="The Codex for players, as an Obsidian vault: the world's geography and realms, and only the towns and places of power this campaign shows them, without story material">Download player vault</button>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
               </div>
             </header>
