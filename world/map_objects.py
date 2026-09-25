@@ -61,12 +61,19 @@ SYMBOLS = {
     "polygon": {"label": "Freeform polygon", "paths": [path([[-1,1],[0,-1],[1,1]], True, True)]},
     "art": {"label": "Custom artwork", "paths": [path([[-1,-1],[1,-1],[1,1],[-1,1]], True, True)]},
     "line": {"label": "Straight line", "paths": [path([[-1,0],[1,0]])]},
+    # A door across the opening it closes: the leaf runs the object's width
+    # along its lower edge (`DOOR_SPAN`), hinged at the left, with the quarter
+    # it sweeps when it opens. Everything stays inside the symbol's square.
+    "door": {"label": "Door", "paths": [
+        path([[-1,.78],[1,.78],[1,1],[-1,1]], True, True),
+        path([[round(-1 + 1.78 * math.cos(i * math.pi / 32), 6),
+               round(.78 - 1.78 * math.sin(i * math.pi / 32), 6)] for i in range(17)])]},
 }
 
 DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
            "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "group_names": [], "layer": "base",
-           "dash": "solid", "cap": "auto", "join": "round", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
+           "dash": "solid", "cap": "auto", "join": "round", "door_state": "closed", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": [],
            # How tall the thing is, in the scene's own units. Zero means it lies
            # on the floor. Unlike `shadow`, which is a graphic effect with an
@@ -94,6 +101,12 @@ CAPS = ("auto", "round", "butt", "square")
 #: How a line turns a corner. A wall or a road drawn with sharp corners meets
 #: itself square; SVG's own default miter limit decides when it is bevelled.
 JOINS = ("round", "miter", "bevel")
+#: Where a Door object's opening lies, in its own coordinates: the middle of
+#: its leaf, which is the line a tabletop's door sits on.
+DOOR_SPAN = [[-1.0, .89], [1.0, .89]]
+#: What a door is doing, as a virtual tabletop reads it. Only a Door object
+#: uses it; every other object carries the default and ignores it.
+DOOR_STATES = ("closed", "open", "locked", "secret")
 MITER_LIMIT = 4.0
 MAX_POINTS = 256
 MAX_MASK_STROKES = 512
@@ -164,6 +177,8 @@ def clean_object(entry, seen, assets):
         raise ValueError("unknown object line end")
     if item["join"] not in JOINS:
         raise ValueError("unknown object line corner")
+    if item["door_state"] not in DOOR_STATES:
+        raise ValueError("unknown door state")
     item["points"] = _clean_points(item["points"])
     minimum = 3 if item["kind"] == "polygon" else 2
     if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:

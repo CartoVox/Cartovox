@@ -371,3 +371,52 @@ def test_the_route_reads_a_saved_scene(tmp_path, monkeypatch):
     assert len(document["line_of_sight"]) == 1
     missing = post_vtt_export({"format": "dd2vtt", "scene_id": "scene_" + "0" * 32}, {}, {})
     assert missing.status in (400, 404)
+
+
+def test_a_scene_door_is_exported_across_its_opening_in_its_state():
+    from world.vtt_export import scene_features, scene_plan
+    # Two wall runs with a gap between x 45% and 55%, and a door across it.
+    left = _shape(id="left", kind="path", points=[[-1, 0], [1, 0]], x=30, y=50, size=30, height=10)
+    right = _shape(id="right", kind="path", points=[[-1, 0], [1, 0]], x=70, y=50, size=30, height=10)
+    doors = [_shape(id=f"door-{state}", kind="door", x=50, y=50, size=10, door_state=state)
+             for state in ("closed", "open", "locked", "secret")]
+    appearance = _scene_appearance([left, right, *doors])
+    geojson, extent, square, _lights = scene_features(appearance)
+    assert sorted(f["properties"]["kind"] for f in geojson["features"]).count("door") == 4
+    assert scene_plan(appearance)["counts"]["doors"] == 4
+    document = universal_vtt(geojson, grid=square, extent=extent)
+    closed = [portal["closed"] for portal in document["portals"]]
+    assert closed == [True, False, True, True]
+    # The door spans the gap: a tenth of the 20-square sheet, centred on it.
+    (first, second) = document["portals"][0]["bounds"]
+    assert [round(first["x"], 3), round(second["x"], 3)] == [9.0, 11.0]
+    foundry = foundry_scene(geojson, grid=square, extent=extent)
+    doors_in_foundry = [(wall["door"], wall["ds"]) for wall in foundry["walls"] if wall["door"]]
+    assert doors_in_foundry == [(1, 0), (1, 1), (1, 2), (2, 0)]
+
+
+def test_a_door_state_is_checked_on_both_sides():
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from world import cartography, render_studio as rs
+    from world.map_objects import DEFAULT, clean_objects
+    assert DEFAULT["door_state"] == "closed"
+    with pytest.raises(ValueError):
+        clean_objects([_shape(id="bad", kind="door", door_state="ajar")])
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is required")
+    script = '''
+      const api=require(process.argv[1]),catalog=JSON.parse(process.argv[2]);
+      const valid=api.validate([{id:'door',kind:'door',door_state:'locked'}],catalog);
+      let rejected=false;try{api.validate([{id:'bad',kind:'door',door_state:'ajar'}],catalog);}catch(_){rejected=true;}
+      if(!rejected)throw Error('Accepted an unknown door state');
+      process.stdout.write(JSON.stringify(valid));
+    '''
+    module = Path(__file__).resolve().parents[1] / "web/render-objects.js"
+    result = subprocess.run([node, "-e", script, str(module), json.dumps(rs.catalog())],
+                            text=True, capture_output=True, check=True)
+    assert json.loads(result.stdout) == clean_objects([{"id": "door", "kind": "door",
+                                                        "door_state": "locked"}])

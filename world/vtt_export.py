@@ -60,8 +60,13 @@ BLOCKING_KINDS = frozenset({
 OBJECT_KINDS = frozenset({"fence", "pen", "woodpile", "cart", "barrels",
                           "crates", "haystack", "stocks", "grindstone"})
 
-#: A door in a wall.
-PORTAL_KINDS = frozenset({"gate"})
+#: A door in a wall: a settlement's gates, and the doors placed in a scene.
+PORTAL_KINDS = frozenset({"gate", "door"})
+
+#: A scene door's state as Foundry stores it on a door wall: the door type
+#: (1 an ordinary door, 2 a secret one) and its state (0 closed, 1 open,
+#: 2 locked).
+FOUNDRY_DOORS = {"closed": (1, 0), "open": (1, 1), "locked": (1, 2), "secret": (2, 0)}
 
 #: The only thing in the catalogue that is a fire. See the module docstring.
 LIGHT_KINDS = frozenset({"forge"})
@@ -260,6 +265,7 @@ def universal_vtt(geojson: Dict[str, Any], *, grid: Any = DEFAULT_GRID,
                 continue
             if kind in PORTAL_KINDS:
                 start, end = (convert(p) for p in _door_span(points))
+                state = str((feature.get("properties") or {}).get("door_state") or "closed")
                 portals.append({
                     "position": {"x": (start[0] + end[0]) / 2,
                                  "y": (start[1] + end[1]) / 2},
@@ -267,8 +273,11 @@ def universal_vtt(geojson: Dict[str, Any], *, grid: Any = DEFAULT_GRID,
                                {"x": end[0], "y": end[1]}],
                     "rotation": math.atan2(end[1] - start[1],
                                            end[0] - start[0]),
-                    "closed": True,
+                    "closed": state != "open",
                     "freestanding": False,
+                    # Not a Universal VTT field; the Foundry scene below reads
+                    # it, and importers ignore keys they do not know.
+                    "state": state if state in FOUNDRY_DOORS else "closed",
                 })
                 continue
             line = [{"x": x, "y": y} for x, y in (convert(p) for p in points)]
@@ -366,12 +375,12 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
                 })
     for portal in document["portals"]:
         first, second = portal["bounds"]
+        door, state = FOUNDRY_DOORS[portal.get("state", "closed")]
         walls.append({
             "c": [round(first["x"] * scale, 2), round(first["y"] * scale, 2),
                   round(second["x"] * scale, 2), round(second["y"] * scale, 2)],
             "move": 20, "sense": 20, "sound": 20, "light": 20,
-            # 1 is an ordinary door; 0 on its state is "closed".
-            "door": 1, "ds": 0,
+            "door": door, "ds": state,
         })
 
     lights = []
@@ -432,23 +441,36 @@ def scene_features(appearance: Dict[str, Any]):
     def metres(points):
         return [[float(px) / width * width_m, float(py) / height * height_m] for px, py in points]
 
+    from .map_objects import DOOR_SPAN
     features: List[Dict[str, Any]] = []
     for raw in appearance.get("objects") or []:
         item = effective(raw, appearance)
+        if item["visible"] and item["kind"] == "door":
+            # A door is exported however tall it is drawn: it is the opening
+            # in a wall, along its leaf, in the state the author set.
+            features.append({"type": "Feature",
+                             "geometry": {"type": "LineString", "coordinates": metres(
+                                 transform_points(item, DOOR_SPAN, width, height))},
+                             "properties": {"kind": "door", "name": item.get("name", ""),
+                                            "door_state": item.get("door_state", "closed")}})
+            continue
         tall_m = float(item.get("height") or 0.0) * unit_m
         if not item["visible"] or tall_m <= 0:
             continue
         kind = "wall" if tall_m >= EYE_LEVEL_M else "fence"
-        if item["kind"] in ("path", "polygon") and item.get("points"):
+        if item["kind"] == "art":
+            # Artwork has no outline of its own; its footprint stands for it.
+            corners = metres(transform_points(item, [[-1, -1], [1, -1], [1, 1], [-1, 1]], width, height))
+            runs = [corners + [corners[0]]]
+        else:
+            # Every drawn line of the shape, a symbol's included: a straight
+            # line stands along itself, not as the square it would fill.
             runs = []
             for points, spec in geometry(item, width, height):
                 ring = metres(points)
                 if spec.get("closed") and ring:
                     ring.append(ring[0])
                 runs.append(ring)
-        else:
-            corners = metres(transform_points(item, [[-1, -1], [1, -1], [1, 1], [-1, 1]], width, height))
-            runs = [corners + [corners[0]]]
         for ring in runs:
             if len(ring) >= 2:
                 features.append({"type": "Feature",
@@ -474,10 +496,11 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
         "grid_metres": round(square_m, 4),
         "squares": [math.ceil(round(extent[2] / square_m, 6)), math.ceil(round(extent[3] / square_m, 6))],
         "counts": {"walls": kinds.count("wall"), "objects": kinds.count("fence"),
-                   "doors": 0, "lights": len(lights)},
+                   "doors": kinds.count("door"), "lights": len(lights)},
         "note": ("Shapes with a height of at least 1.5 m block sight; lower ones block movement "
                  "only; flat shapes are floor. Give a shape a height in the scene editor to make "
-                 "it a wall. Doors are not exported: a scene does not say which gaps are doors."),
+                 "it a wall. Place a Door across each opening you leave in a wall; it is "
+                 "exported closed, open, locked or secret, as you set it."),
     }
 
 

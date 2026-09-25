@@ -84,6 +84,18 @@ yet.
 
 ## Render Studio
 
+- **Doors and line of sight in scenes.** A scene has a **Door** stamp:
+  place it across an opening you leave in a wall and choose whether it is
+  closed, open, locked or secret. The tabletop exports carry it -- Universal
+  VTT as a portal, Foundry as a door wall in that state -- so a scene's
+  doors now open at the table; before, a scene exported no doors at all.
+  **Check line of sight** (a canvas tool) shades everything that cannot be
+  seen from a point you click, as a tabletop will read the scene: shapes
+  at least 1.5 m tall and every door that is not open block sight. A shape
+  that is not a freeform drawing now stands along its own lines (a
+  straight wall along itself, a house along its outline) in both, where it
+  used to be exported as the square around it. The Keep interior layout
+  has standing walls and a door in its dividing wall.
 - **Line ends and corners.** A drawn path or shape now has **Line ends**
   (round, flat or square) and **Corners** (round, sharp or bevelled), so a
   wall or a road meets itself square instead of rounded. Sharp corners

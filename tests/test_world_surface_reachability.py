@@ -512,6 +512,7 @@ HOME = {
     "render-object-dash": "MODE:render",
     "render-object-cap": "MODE:render",
     "render-object-join": "MODE:render",
+    "render-object-door_state": "MODE:render",
     "render-object-fill": "MODE:render",
     "render-object-flip": "MODE:render",
     "render-object-kind": "MODE:render",

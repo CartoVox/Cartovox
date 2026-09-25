@@ -2885,7 +2885,7 @@
                     <p id="render-editable-terrain-status" class="side-note" role="status">Available on geographic world maps. New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.</p>
                   </details>
                   <div class="render-row">
-                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="light">Place or move a light</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="light">Place or move a light</option><option value="sight">Check line of sight</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
                     <label>Stamp or shape <select id="render-object-kind"></select></label>
                   </div>
                   <details class="render-scene-controls">
@@ -3381,6 +3381,7 @@
                       <label>Line pattern <select id="render-object-dash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label>
                       <label>Line ends <select id="render-object-cap"><option value="auto">Automatic</option><option value="round">Round</option><option value="butt">Flat</option><option value="square">Square</option></select></label>
                       <label>Corners <select id="render-object-join"><option value="round">Round</option><option value="miter">Sharp</option><option value="bevel">Bevelled</option></select></label>
+                      <label hidden>Door <select id="render-object-door_state"><option value="closed">Closed</option><option value="open">Open</option><option value="locked">Locked</option><option value="secret">Secret</option></select></label>
                       <label>Texture for drawing <select id="render-object-texture"><option value="">None</option></select></label>
                       <label>Blend <select id="render-object-blend"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="erase">Erase earlier artwork</option></select></label>
                       <label>Soft edges (px at 1K) <input id="render-object-blur" type="number" min="0" max="20" step="0.5"></label>
@@ -6464,6 +6465,7 @@
   <script src="render-art.js" defer></script>
   <script src="render-paint.js" defer></script>
   <script src="render-curves.js" defer></script>
+  <script src="render-sight.js" defer></script>
   <script src="render-reference.js" defer></script>
   <script src="render-groups.js" defer></script>
   <script src="render-transforms.js" defer></script>

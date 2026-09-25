@@ -38,9 +38,14 @@
     const objects=[];
     function add(kind,x,y,size,other={}){objects.push({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),kind,name:kind[0].toUpperCase()+kind.slice(1),x,y,size,...other});}
     if(id==='hall'){
-      add('rectangle',50,50,36,{aspect:2,fill:'#c0b5a0',width:12,name:'Keep floor and outer walls'});
-      add('line',50,50,36,{angle:90,width:10,name:'Dividing wall'});
-      add('rectangle',50,52,4,{aspect:1.5,fill:'#966744',stroke:'#493d30',width:3,name:'Interior door'});
+      // The floor lies flat; the walls stand ten units tall and block sight
+      // (render-sight.js, and the tabletop export), with a door in the
+      // dividing wall's gap.
+      add('rectangle',50,50,36,{aspect:2,fill:'#c0b5a0',stroke:'#c0b5a0',width:1,name:'Keep floor'});
+      add('rectangle',50,50,36,{aspect:2,fill:'none',width:12,height:10,name:'Outer walls'});
+      add('line',50,30.5,16.5,{angle:90,width:10,height:10,name:'Dividing wall, north'});
+      add('line',50,70.5,15.5,{angle:90,width:10,height:10,name:'Dividing wall, south'});
+      add('door',51.78,51,4,{angle:90,fill:'#966744',stroke:'#493d30',width:3,name:'Interior door'});
       add('rectangle',30,45,10,{aspect:1.8,fill:'#a38458',name:'Long table'});
       for(const y of [28,68])for(const x of [62,72])add('rectangle',x,y,6,{aspect:.6,fill:'#ded8c9',name:'Bed'});
       for(const y of [25,75])add('ellipse',20,y,3,{fill:'#88816e',name:'Pillar',shadow:.5});

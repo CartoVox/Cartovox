@@ -18,6 +18,7 @@
   const styleTools = isNode ? require('./render-object-style.js') : globalThis.AtlasObjectStyle;
   const groupTools = isNode ? require('./render-groups.js') : globalThis.AtlasRenderGroups;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
+  const sightTools = isNode ? require('./render-sight.js') : globalThis.AtlasRenderSight;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
     'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur', 'height'];
   const NUMERIC_LIMITS = [['x', 0, 100], ['y', 0, 100], ['size', .25, 100], ['aspect', .25, 4],
@@ -82,6 +83,7 @@
       if (!['solid', 'dashed', 'dotted'].includes(item.dash)) throw Error('Unknown line pattern.');
       if (!['auto', 'round', 'butt', 'square'].includes(item.cap)) throw Error('Unknown line end.');
       if (!['round', 'miter', 'bevel'].includes(item.join)) throw Error('Unknown line corner.');
+      if (!['closed', 'open', 'locked', 'secret'].includes(item.door_state)) throw Error('Unknown door state.');
       if (!Array.isArray(item.points) || item.points.length > 256) throw Error('Use at most 256 points per drawing.');
       item.points = item.points.map(point => {
         if (!Array.isArray(point) || point.length !== 2 || point.some(v => !isNumeric(v) || Math.abs(Number(v)) > 1)) {
@@ -187,6 +189,8 @@
     let groupMoveDrag=null, groupParentSource='';
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
+    // Where the line-of-sight check looks from, in canvas units, while that tool is chosen.
+    let sightOrigin = null;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null, terrainNotice = 0;
@@ -576,6 +580,7 @@
       if (studio.layers.includes('lighting')) lightingTools.render(svg, defs, stage, lighting(), canvasHeight());
       if (studio.layers.includes('scene_grid')) drawScene(stage);
       if (mode() === 'light') lightingTools.handles(svg, stage, lighting(), activeLight, canvasHeight());
+      if (mode() === 'sight' && sightOrigin) drawSight(stage);
       if (draft.length) {
         svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * yScale()}`).join(' '),
           fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
@@ -587,6 +592,34 @@
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
         node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
       }
+    }
+
+    /* Shade what cannot be seen from the marked point, as a tabletop given
+       this scene's walls and doors would (render-sight.js). */
+    function sightBlockers() {
+      return sightTools.blockers(objects(), {height: canvasHeight(), unit: studio.appearance.scene?.unit || 'ft',
+        sample: item => curves.sample(item), paths: item => paths(item, studio.catalog), hidden: item => groupHidden(item)
+          || !(drawingLayers().find(layer => layer.id === (item.layer ?? 'base'))?.visible ?? true)});
+    }
+    function drawSight(stage) {
+      const width = 1000, height = canvasHeight(), blockers = sightBlockers();
+      const polygon = sightTools.visible(sightOrigin.x, sightOrigin.y, blockers, width, height);
+      const ring = polygon.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' L');
+      svg('path', {'data-sight-shade': '', d: `M0,0 H${width} V${height} H0 Z M${ring} Z`, 'fill-rule': 'evenodd',
+        fill: '#0d1320', 'fill-opacity': .62, 'pointer-events': 'none'}, stage);
+      svg('circle', {'data-sight-origin': '', cx: sightOrigin.x, cy: sightOrigin.y, r: 7, fill: '#ffd58a',
+        stroke: '#172033', 'stroke-width': 2, 'pointer-events': 'none'}, stage);
+      const share = Math.round(sightTools.area(polygon) / (width * height) * 100);
+      node('render-drawing-status').textContent = `${share}% of the scene is in view from the marked point. `
+        + `${blockers.length} wall and door segments block sight: shapes at least ${sightTools.EYE_LEVEL_M} m tall `
+        + 'and every door that is not open. Click elsewhere to look from there.';
+    }
+    function sightModeChanged() {
+      if (mode() === 'sight') {
+        node('render-drawing-status').textContent = 'Click the scene to see what can be seen from there: '
+          + `shapes at least ${sightTools.EYE_LEVEL_M} m tall and doors that are not open block sight, `
+          + 'as a virtual tabletop reads this scene.';
+      } else sightOrigin = null;
     }
 
     function completeGroups() {return groupTools.complete(objects(),chosen(),groupScope);}
@@ -947,7 +980,10 @@
         : 'Select a drawn path or polygon.';
       if (!item) return;
       for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
-      for (const key of ['dash', 'cap', 'join', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
+      for (const key of ['dash', 'cap', 'join', 'door_state', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
+      // Only a Door says whether it is open; a tabletop export reads it.
+      const doorLabel = node('render-object-door_state')?.closest('label');
+      if (doorLabel) doorLabel.hidden = item.kind !== 'door';
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
       for (const key of ['visible', 'flip']) node(`render-object-${key}`).checked = item[key];
@@ -2082,6 +2118,11 @@
       const grip = event.target.closest('[data-transform-handle]');
       if (grip && mode() === 'select') { startTransform(event,grip); return; }
       const p = point(event), tool = mode();
+      if (tool === 'sight') {
+        sightOrigin = {x: p.x * 10, y: p.y * yScale()};
+        draw();
+        return;
+      }
       if (tool === 'light') {
         const id = event.target.closest('[data-light-id]')?.dataset.lightId;
         const item = lighting().lights.find(value => value.id === id);
@@ -2402,7 +2443,7 @@
       if (![...node('render-object-fields').querySelectorAll('input')].every(el => el.reportValidity())) return;
       const value = {...item};
       for (const key of numericKeys) value[key] = node(`render-object-${key}`).value;
-      for (const key of ['dash', 'cap', 'join', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
+      for (const key of ['dash', 'cap', 'join', 'door_state', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
       value.fill = node('render-object-no-fill').checked ? 'none' : node('render-object-fill').value;
       for (const key of ['visible', 'flip']) value[key] = node(`render-object-${key}`).checked;
       try {
@@ -2735,7 +2776,7 @@
         draw();
       });
       listen('render-object-snap', 'change', draw);
-      listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); });
+      listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });
       listen('btn-anchor-move', 'click', moveAnchorTo);
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);

@@ -180,6 +180,13 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     page.locator('#render-scene-template').select_option('hall')
     page.locator('#btn-scene-create').click()
     assert page.locator('#render-object-list option').count()>10
+    # Line of sight: the keep's walls shade what cannot be seen from a point.
+    page.locator('#render-object-mode').select_option('sight')
+    click_point(.5,.5)
+    assert canvas.locator('[data-sight-shade]').count()==1
+    page.locator('#render-drawing-status').filter(has_text='of the scene is in view').wait_for()
+    page.locator('#render-object-mode').select_option('select')
+    assert canvas.locator('[data-sight-shade]').count()==0
     page.locator('#render-scene-grid').select_option('hex')
     page.locator('#render-scene-columns').fill('20')
     page.locator('#render-scene-cell_size').fill('10')

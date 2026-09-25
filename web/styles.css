@@ -9645,6 +9645,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-guided-action select { max-width:100%; }
 /* .btn sets display, which would otherwise show a button the Studio hid. */
 .render-guided-action .btn[hidden] { display:none; }
+/* A control shown only for some objects (a Door's state) stays hidden when the
+   row lays its labels out as grids. */
+#app .render-row > label[hidden] { display: none; }
 #render-art-list { width:100%; }
 .render-caption-path { grid-column:1 / -1; }
 
