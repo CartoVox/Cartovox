@@ -1540,11 +1540,16 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
     from .geojson_geometry import carried, read_bytes
     try:
         geometry = read_bytes(data)
+        source = "geojson"
+        if geometry is None:
+            from .azgaar_geometry import read_bytes as read_azgaar
+            geometry = read_azgaar(data)
+            source = "azgaar"
     except ValueError:
         return None
     if geometry is None:
         return None
-    return {"carried": carried(geometry), "skipped": geometry["skipped"]}
+    return {"carried": carried(geometry), "skipped": geometry["skipped"], "source": source}
 
 
 #: What an import reading is called in its report.
@@ -1644,6 +1649,18 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             + ". Rivers are cut into the ground, settlements are seated where they "
               "stand, realms are seeded inside their borders, and names are lettered."))
     skipped = geo.get("skipped") or {}
+    if geo.get("source") == "azgaar":
+        # A generated FMG world holds more than a world pins; say what stayed.
+        left = [(key, one, many) for key, one, many in (
+            ("burgs", "town", "towns"), ("rivers", "river", "rivers"),
+            ("routes", "route", "routes"), ("states", "state", "states"))
+            if int(skipped.get(key) or 0)]
+        if left:
+            dropped.append(row("Left out of the Azgaar map", "; ".join(
+                counted(int(skipped[key]), one, many) for key, one, many in left)
+                + ". A world keeps its capitals and largest towns, longest rivers, "
+                  "roads before trails and the states holding the most ground; "
+                  "sea routes are left to the world's own shipping."))
     if skipped.get("lines") or skipped.get("points"):
         lines, points = int(skipped.get("lines") or 0), int(skipped.get("points") or 0)
         parts = ([counted(lines, "line that says", "lines that say") + " neither river nor road"]

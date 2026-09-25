@@ -50,6 +50,24 @@ yet.
   world's relief sheet as its texture. The Khronos validator reports no
   errors or warnings.
 
+## Importing
+
+- **An Azgaar map brings its world, not only its heights.** Import an
+  Azgaar Fantasy Map Generator "Export to JSON (full)" file and its towns,
+  states, rivers and roads come with it: capitals and the largest towns are
+  seated where they stood, each state becomes a realm seeded inside its own
+  border with its capital and name locked, rivers are cut into the ground
+  under their own names, and roads are drawn as the author's. A world holds
+  up to 24 realms, 160 towns, 64 rivers and 64 roads; the import report
+  says how many of each were left out. On a test map with two states, three
+  towns, a river and a road, both realms were satisfied and held their
+  borders, every town stood where it was drawn and the river was followed
+  along its whole length. The heights of a file exported by the current
+  Fantasy Map Generator were refused as "not a Fantasy Map Generator
+  export", because they are stored per grid cell rather than as one list;
+  both shapes are read now. Cultures, religions, provinces, name bases and
+  map styles are not brought in yet.
+
 ## Render Studio
 
 - **Line ends and corners.** A drawn path or shape now has **Line ends**

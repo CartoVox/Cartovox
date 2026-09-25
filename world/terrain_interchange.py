@@ -347,10 +347,28 @@ def looks_like_azgaar(document) -> bool:
     if not isinstance(document, dict):
         return False
     grid = document.get('grid')
-    if not isinstance(grid, dict) or not isinstance(grid.get('heights'), list):
+    if not isinstance(grid, dict) or _azgaar_heights(grid) is None:
         return False
     return any(isinstance(document.get(key), dict)
                for key in ('info', 'settings', 'pack', 'mapCoordinates'))
+
+
+def _azgaar_heights(grid):
+    """The grid's heights as one flat list, or None.
+
+    FMG's full JSON export writes one object per grid cell with its height
+    under ``h`` (``grid.cells[i].h``); an older shape kept a flat ``heights``
+    list. Only the flat list was read, so an export straight from FMG was
+    refused as "not a Fantasy Map Generator export".
+    """
+    heights = grid.get('heights')
+    if isinstance(heights, list):
+        return heights
+    cells = grid.get('cells')
+    if isinstance(cells, list) and cells and all(
+            isinstance(cell, dict) and 'h' in cell for cell in cells[:8]):
+        return [cell.get('h') for cell in cells]
+    return None
 
 
 def azgaar_field(data: bytes):
@@ -373,7 +391,7 @@ def azgaar_field(data: bytes):
         raise ValueError('Not a Fantasy Map Generator export')
 
     grid = document['grid']
-    heights = grid['heights']
+    heights = _azgaar_heights(grid)
     cells_x = int(grid.get('cellsX') or 0)
     cells_y = int(grid.get('cellsY') or 0)
     if cells_x < 2 or cells_y < 2:

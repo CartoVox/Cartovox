@@ -1,0 +1,116 @@
+"""An Azgaar Fantasy Map Generator export brings its world, not only its heights.
+
+The document below has the shape FMG's "Export to JSON (full)" writes today
+(`src/services/io/export-json.ts`: `getFullDataJson`): `info.width/height`,
+`grid.cells[i].h`, and `pack.cells` objects with their point `p`, the grid
+cell `g` they refine, and their `state`; `pack.burgs`, `pack.states`,
+`pack.rivers` and `pack.routes` with index 0 as FMG's placeholder.
+"""
+from __future__ import annotations
+
+import base64
+import json
+
+import numpy as np
+
+from studio_routes.jobs import _terrain_upload
+from world import azgaar_geometry as ag
+from world import terrain_interchange as ti
+
+CELLS_X, CELLS_Y, SPACING = 40, 24, 10.0
+WIDTH, HEIGHT = CELLS_X * SPACING, CELLS_Y * SPACING
+
+
+def _centre(col, row):
+    return [(col + 0.5) * SPACING, (row + 0.5) * SPACING]
+
+
+def fmg_document():
+    heights, grid_cells, pack_cells = [], [], []
+    for row in range(CELLS_Y):
+        for col in range(CELLS_X):
+            index = row * CELLS_X + col
+            land = 4 <= col < 36 and 3 <= row < 21
+            height = 45 if land else 10
+            # West of column 20 is Ardenne, east of it Brask; the sea is nobody's.
+            state = (1 if col < 20 else 2) if land else 0
+            heights.append(height)
+            grid_cells.append({"i": index, "h": height, "t": 1, "f": 1})
+            pack_cells.append({"i": index, "p": _centre(col, row), "g": index,
+                               "h": height, "state": state, "burg": 0})
+    return {
+        "info": {"version": "1.153.1", "mapName": "Ardenne", "width": WIDTH, "height": HEIGHT,
+                 "description": "Azgaar's Fantasy Map Generator output"},
+        "settings": {"mapName": "Ardenne", "heightExponent": 2},
+        "mapCoordinates": {"latT": 90, "latN": 45, "latS": -45, "lonT": 180, "lonW": -90, "lonE": 90},
+        "grid": {"cells": grid_cells, "cellsX": CELLS_X, "cellsY": CELLS_Y, "spacing": SPACING},
+        "pack": {
+            "cells": pack_cells,
+            "burgs": [{},  # FMG's placeholder
+                      {"i": 1, "name": "Aurum", "x": 100, "y": 100, "cell": 0, "state": 1,
+                       "capital": 1, "population": 12.5},
+                      {"i": 2, "name": "Millbrook", "x": 150, "y": 160, "cell": 0, "state": 1,
+                       "capital": 0, "population": 2.0},
+                      {"i": 3, "name": "Brask Hold", "x": 300, "y": 120, "cell": 0, "state": 2,
+                       "capital": 1, "population": 9.0},
+                      {"i": 4, "name": "Gone", "x": 5, "y": 5, "removed": True}],
+            "states": [{"i": 0, "name": "Neutrals"},
+                       {"i": 1, "name": "Ardenne", "color": "#aa3322", "capital": 1, "area": 300},
+                       {"i": 2, "name": "Brask", "color": "#2255aa", "capital": 3, "area": 200}],
+            "rivers": [{"i": 0}, {"i": 1, "name": "Long", "type": "River", "length": 180,
+                                  "cells": [row * CELLS_X + 12 for row in range(4, 20)]}],
+            "routes": [{"i": 0},
+                       {"i": 1, "group": "roads", "points": [[100, 100, 0], [200, 110, 0], [300, 120, 0]]},
+                       {"i": 2, "group": "searoutes", "points": [[10, 10, 0], [390, 10, 0]]}],
+        },
+    }
+
+
+def test_the_heights_fmg_writes_today_are_read():
+    document = fmg_document()
+    assert ti.looks_like_azgaar(document)
+    field, meta = ti.azgaar_field(json.dumps(document).encode())
+    assert field.shape == (CELLS_Y, CELLS_X)
+    assert meta["land_share"] == np.mean([cell["h"] >= 20 for cell in document["grid"]["cells"]])
+
+
+def test_towns_realms_rivers_and_roads_come_through():
+    geometry = ag.read(fmg_document())
+    cities = {row["name"]: row for row in geometry["cities"]}
+    assert set(cities) == {"Aurum", "Millbrook", "Brask Hold"}   # the removed one stays out
+    assert cities["Aurum"]["kind"] == "capital" and cities["Millbrook"]["kind"] == "town"
+    assert cities["Aurum"]["realm"] == "Ardenne" and cities["Brask Hold"]["realm"] == "Brask"
+    # Canvas pixels read as the whole sheet: x 100 of 400 is a quarter across.
+    assert cities["Aurum"]["lon"] == -90.0 and cities["Aurum"]["lat"] == 15.0
+    # Capitals come first.
+    assert [row["kind"] for row in geometry["cities"]][:2] == ["capital", "capital"]
+    assert len(geometry["rivers"]) == 1 and len(geometry["rivers"][0]["points"]) == 16
+    assert {row["text"] for row in geometry["labels"]} == {"Long River"}
+    assert len(geometry["roads"]) == 1                             # the sea route is not a road
+    realms = {row["name"]: row for row in geometry["realms"]}
+    assert set(realms) == {"Ardenne", "Brask"} and realms["Ardenne"]["colour"] == "#aa3322"
+    # Each border lies over its own half of the land.
+    west = [lon for lon, _lat in realms["Ardenne"]["points"]]
+    east = [lon for lon, _lat in realms["Brask"]["points"]]
+    assert max(west) < min(east) + 20 and np.mean(west) < 0 < np.mean(east)
+    assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 1, "states": 0}
+
+
+def test_a_file_that_is_not_an_fmg_export_carries_nothing():
+    assert ag.read_bytes(b"not json") is None
+    assert ag.read_bytes(json.dumps({"type": "FeatureCollection", "features": []}).encode()) is None
+
+
+def test_an_upload_files_the_world_where_a_drawing_goes(tmp_path):
+    upload = {"name": "Ardenne Full 2026-09-25.json",
+              "data_url": "data:application/json;base64,"
+                          + base64.b64encode(json.dumps(fmg_document()).encode()).decode(),
+              "interpretation": {"confirmed": True}}
+    prepared = _terrain_upload(upload, str(tmp_path))
+    report = prepared["preparation"]["report"]
+    drawn = report["drawn_canvas"]
+    assert drawn["source"] == "azgaar" and drawn["rivers_mode"] == "author"
+    assert (drawn["city_count"], drawn["realm_count"], drawn["river_count"],
+            drawn["road_count"]) == (3, 2, 1, 1)
+    whats = [row["what"] for row in report["import_report"]["preserved"]]
+    assert "Features in the file" in whats

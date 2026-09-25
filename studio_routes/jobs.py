@@ -451,6 +451,13 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
         geometry = read_bytes(source_bytes)
+        origin = "geojson"
+        if geometry is None:
+            # An Azgaar Fantasy Map Generator export carries a whole world:
+            # its burgs, states, rivers and roads, as well as the heights.
+            from world import azgaar_geometry
+            geometry = azgaar_geometry.read_bytes(source_bytes)
+            origin = "azgaar"
         if geometry and any(carried(geometry).values()):
             source_geometry = {key: geometry[key] for key in
                                ("rivers", "labels", "realms", "cities", "roads")}
@@ -459,7 +466,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             preparation["report"]["drawn_canvas"] = {
                 **({"source_geometry": source_geometry}
                    if preparation["report"]["world_completion"]["enabled"] else {}),
-                "source": "geojson",
+                "source": origin,
                 "rivers": placed["rivers"], "rivers_mode": "author",
                 "labels": placed["labels"], "realms": placed["realms"],
                 "cities": placed["cities"], "roads": placed["roads"], "cover": None,

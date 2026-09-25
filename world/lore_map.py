@@ -340,9 +340,10 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         from .drawn_rivers import LABEL_KINDS, normalise_labels, normalise_rivers
         # A GeoJSON import's lines and points take the same path a drawing's
         # do; say which the author used.
-        from_file = drawn.get("source") == "geojson"
-        origin = "geojson" if from_file else "blank_canvas"
-        where = "in the imported GeoJSON" if from_file else "on the blank canvas"
+        from_file = drawn.get("source") in ("geojson", "azgaar")
+        origin = str(drawn["source"]) if from_file else "blank_canvas"
+        where = ("in the imported Azgaar map" if drawn.get("source") == "azgaar"
+                 else "in the imported GeoJSON" if from_file else "on the blank canvas")
         for index, item in enumerate(normalise_labels(drawn.get("labels")), 1):
             kind_label = LABEL_KINDS.get(item["kind"], "Place")
             add(_feature(
