@@ -272,6 +272,39 @@ def _decide(state, payload):
     return review
 
 
+def confirm_matches(state):
+    """Adopting a rebuild in place keeps every identity that still matches.
+
+    Accepting a copy starts it with fresh identities except the pairs the
+    author confirms, because the original keeps its own. Replacing the
+    original in place is the other way round: every unique pair the author
+    has not rejected keeps its identity, settlements before the routes that
+    run between them, so links, notes and mentions keep pointing at the same
+    places. Only places truly new or gone, and rejected pairs, change.
+    Returns the number of pairs this confirmed.
+    """
+    report = _paired_report(state) or {}
+    if report.get("identity_review_version") != 1:
+        return 0
+    review = copy.deepcopy(review_state(state))
+    decisions = review["decisions"]
+    added = 0
+    rows = [row for row in report["rows"] if row.get("reviewable")]
+    for row in sorted(rows, key=lambda row: row["category"] == "route"):
+        key = row["review_key"]
+        if key in decisions:
+            continue
+        needs = dependencies(report, row)
+        if needs is None or any(decisions.get(dep) != "confirm" for dep in needs):
+            continue
+        decisions[key] = "confirm"
+        added += 1
+    if added:
+        review["version"] += 1
+        state["identity_review"] = review
+    return added
+
+
 def decide(state, payload):
     if payload.get("decision") in {"release", "restore"}:
         if "changes" in payload: raise ValueError("Release or restore one automatic proposal at a time")

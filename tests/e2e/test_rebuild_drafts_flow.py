@@ -1508,3 +1508,30 @@ def test_culture_faith_and_place_canon_review_and_accept(atlas_page,tmp_path):
     assert saved['places_of_power'][2]['rumored_relic']=='The upstream key'
     assert saved['places_of_power'][2]['system']['source']=='generated source 3'
     assert authored_bytes(source)==source_before
+
+
+def test_replace_the_world_in_place_then_put_the_original_back(atlas_page):
+    page=open_sculpt(atlas_page)
+    state=install_ready(atlas_page)
+    source=atlas_page.server.world_dir
+    folder=source.parent/'.rebuild-drafts'/state['id']
+    with np.load(source/'world_data.npz') as data: original=data['elevation'].copy()
+    world_id=load_manifest(str(source))['id']
+    try:
+        open_panel(page)
+        page.locator('.rebuild-draft-card > summary').click()
+        page.get_by_role('button',name='Replace this world',exact=True).click()
+        page.locator('#text-input-modal').get_by_role('button',name='Replace this world',exact=True).click()
+        page.get_by_role('button',name='Put the original back',exact=True).wait_for()
+        assert 'replaced by the rebuilt draft' in page.locator('.rebuild-draft-card').first.inner_text()
+        # Same world, same place in the Library, rebuilt heights.
+        assert load_manifest(str(source))['id']==world_id
+        with np.load(source/'world_data.npz') as data: assert np.allclose(data['elevation']-original,20)
+        assert not (source.parent/state['target_id']).exists()
+        page.get_by_role('button',name='Put the original back',exact=True).click()
+        page.locator('#text-input-modal').get_by_role('button',name='Put the original back',exact=True).click()
+        page.locator('#rebuild-draft-status').get_by_text('The original world is back.',exact=False).wait_for()
+        with np.load(source/'world_data.npz') as data: assert np.array_equal(data['elevation'],original)
+    finally:
+        if (folder/drafts.REPLACED).is_dir():
+            drafts.act(source,state['id'],'restore-original')

@@ -3397,6 +3397,9 @@ window.AtlasEditorBridge = Object.freeze({
   notify: announceInteraction,
   pollGenerationLogs,
   answerCreateRoute,
+  // A rebuilt draft adopted in place (or put back) changes the open world's
+  // files under it; the draft panel reopens it from disk.
+  reloadWorld: worldId => loadWorldIntoStudio(worldId),
 });
 
 // ==========================================================================

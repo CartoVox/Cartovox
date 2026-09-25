@@ -93,6 +93,19 @@ yet.
   and **Make it a link**, which writes it as `[[Name]]` (and is not offered
   when it already is one). Ctrl/Cmd-click still opens the dossier at once.
 
+## Sculpting and rebuilds
+
+- **Replace a world with its rebuilt draft.** A comparison draft could only
+  be saved as a separate world. **Replace this world** now puts the rebuilt
+  version in the world's own place: same name, same place in the Library,
+  and every place that still matches keeps its identity, so your notes,
+  links and manuscript mentions keep pointing where they did; only places
+  that are new or gone, and pairs you rejected in the review, change. The
+  world as it was is kept beside the draft, and **Put the original back**
+  restores it exactly while the new one is unedited; **Let the original go**
+  frees its space. A revision records the replacement, and an interruption
+  part way is recovered rather than repeated.
+
 ## Simulation
 
 - **Deep Time grows ice by default.** The ice, isostasy and sea-level model

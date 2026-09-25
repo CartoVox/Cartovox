@@ -289,3 +289,93 @@ def test_a_picked_cell_reads_every_field_before_and_after(source,monkeypatch):
     assert outside.status==400 and 'outside the' in outside.body['error']
     garbled=post_rebuild_drafts(source.name,str(source),{'action':'cell','id':state['id'],'row':'north'},{})
     assert garbled.status==400
+
+
+# --- replacing the world in place (A-7) ------------------------------------
+
+def test_adopting_replaces_the_world_in_place_and_keeps_the_original(source,monkeypatch):
+    before=_fingerprints(source)
+    name=load_manifest(str(source))['name']
+    folder,state=ready(source,monkeypatch)
+    adopted=drafts.act(source,state['id'],'adopt')
+    assert adopted['status']=='accepted' and adopted['adopted'] and adopted['original_kept']
+    # The world keeps its folder, its id and its name; no second world appears.
+    manifest=load_manifest(str(source))
+    assert manifest['id']==source.name and manifest['name']==name
+    assert not (source.parent/state['target_id']).exists()
+    with np.load(source/'world_data.npz') as now, np.load(folder/drafts.REPLACED/'world_data.npz') as was:
+        assert np.allclose(now['elevation']-was['elevation'],12,atol=.001)
+    assert (source/'manuscript'/'story.md').read_text()=='Keep my story'
+    origin=read_json(str(source/'rebuild_origin.json'))
+    assert origin=={'draft_id':state['id'],'source_world_id':source.name,'adopted_in_place':True}
+    # The replaced world waits beside the draft, exactly as it was.
+    assert _fingerprints(folder/drafts.REPLACED)==before
+    assert not (folder/'world').exists()
+    # A retry after success changes nothing.
+    assert drafts.act(source,state['id'],'adopt')['adopted']
+
+
+def test_the_original_can_be_put_back_until_the_new_world_is_edited(source,monkeypatch):
+    before=_fingerprints(source)
+    folder,state=ready(source,monkeypatch)
+    drafts.act(source,state['id'],'adopt')
+    restored=drafts.act(source,state['id'],'restore-original')
+    assert restored['status']=='restored' and not restored['adopted'] and not restored['original_kept']
+    assert _fingerprints(source)==before
+    assert not (folder/'adopted').exists() and not (folder/drafts.REPLACED).exists()
+    # A put-back draft no longer counts against the three-draft limit.
+    assert drafts.list_drafts(source)[0]['status']=='restored'
+
+
+def test_editing_the_adopted_world_protects_it_from_being_put_back(source,monkeypatch):
+    folder,state=ready(source,monkeypatch)
+    drafts.act(source,state['id'],'adopt')
+    (source/'manuscript'/'story.md').write_text('Written after replacing')
+    with pytest.raises(RuntimeError,match='edited since'):
+        drafts.act(source,state['id'],'restore-original')
+    assert (source/'manuscript'/'story.md').read_text()=='Written after replacing'
+    # Letting the original go frees its copy and keeps the new world.
+    released=drafts.act(source,state['id'],'discard')
+    assert released['adopted'] and not released['original_kept']
+    assert not (folder/drafts.REPLACED).exists()
+
+
+def test_a_changed_source_refuses_adoption_and_an_interrupted_swap_recovers(source,monkeypatch):
+    folder,state=ready(source,monkeypatch)
+    (source/'manuscript'/'story.md').write_text('New words')
+    with pytest.raises(RuntimeError,match='source world changed'): drafts.act(source,state['id'],'adopt')
+    assert (source/'manuscript'/'story.md').read_text()=='New words'
+    (source/'manuscript'/'story.md').write_text('Keep my story')
+    folder,state=ready(source,monkeypatch,identifier='b'*32)
+    real=drafts._write
+    def crash(path,value):
+        if value['status']=='accepted': raise OSError('disk interruption')
+        return real(path,value)
+    monkeypatch.setattr(drafts,'_write',crash)
+    with pytest.raises(OSError): drafts.act(source,state['id'],'adopt')
+    monkeypatch.setattr(drafts,'_write',real)
+    # The swap had happened; the retry recognises it instead of swapping again.
+    result=drafts.act(source,state['id'],'adopt')
+    assert result['status']=='accepted' and result['adopted'] and result['original_kept']
+    assert load_manifest(str(source))['id']==source.name
+
+
+def test_adoption_keeps_every_identity_that_still_matches():
+    from world import rebuild_identity as identity
+    report={'identity_review_version':1,'rows':[
+        {'review_key':'s1','category':'settlement','reviewable':True,'before':{'id':'t1'},'after':{'id':'t1'}},
+        {'review_key':'s2','category':'settlement','reviewable':True,'before':{'id':'t2'},'after':{'id':'t2'}},
+        {'review_key':'s3','category':'settlement','reviewable':True,'before':{'id':'t3'},'after':{'id':'t3'}},
+        {'review_key':'r1','category':'route','reviewable':True,'before':{'endpoints':['t1','t2']},'after':{'endpoints':['t1','t2']}},
+        {'review_key':'r2','category':'route','reviewable':True,'before':{'endpoints':['t1','t3']},'after':{'endpoints':['t1','t3']}},
+        {'review_key':'g1','category':'settlement','reviewable':False,'before':{'id':'t4'},'after':{}},
+    ]}
+    state={'identity_review':{'version':4,'decisions':{'s3':'reject'}}}
+    import unittest.mock as mock
+    with mock.patch.object(identity,'_paired_report',return_value=report):
+        added=identity.confirm_matches(state)
+    decisions=state['identity_review']['decisions']
+    # Every unique pair is kept except the one the author rejected, and a
+    # route only where both its ends are kept.
+    assert decisions=={'s1':'confirm','s2':'confirm','s3':'reject','r1':'confirm'}
+    assert added==3 and state['identity_review']['version']==5

@@ -1077,7 +1077,7 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
         action = body.get("action", "list")
         if action == "list":
             return JsonResponse({"drafts": drafts.list_drafts(world_dir)})
-        if action == 'accept':
+        if action in ('accept', 'adopt'):
             from world.rebuild_identity import project
             from world.rebuild_name_apply import validate
             folder, state = drafts._own(world_dir, body.get('id'))
@@ -1093,11 +1093,12 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
                     validate(folder/'world', report)
                     from world.rebuild_canon import validate as validate_canon
                     validate_canon(folder/'world', report)
+                    saving = 'Replacing the world with its rebuilt draft' if action == 'adopt' else 'Saving the rebuilt copy'
                     return _launch(context, JobLaunch(
                         world_id=state['target_id'], seed=state['seed'], preset=state['preset'],
-                        first_line='Saving the rebuilt copy with reviewed canon and names' if report.get('canon_transfer_count') else 'Saving the rebuilt copy with reviewed settlement names',
+                        first_line=f'{saving} with reviewed canon and names' if report.get('canon_transfer_count') else f'{saving} with reviewed settlement names',
                         first_step='Preparing a temporary copy for canon transfer…' if report.get('canon_transfer_count') else 'Preparing a temporary copy for name transfer…',
-                        runner=lambda handle: drafts.run_name_accept(handle, world_dir, state['id']),
+                        runner=lambda handle: drafts.run_name_accept(handle, world_dir, state['id'], action),
                         kind='rebuild_accept', cancellable=False, world_dir=str(folder),
                         exclusive=True, exclusive_conflict=_generation_conflict,
                         started_response={'draft_id': state['id']}))

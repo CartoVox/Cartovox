@@ -1,4 +1,9 @@
-"""Durable, isolated full rebuilds; acceptance publishes a separate world."""
+"""Durable, isolated full rebuilds.
+
+Accepting a draft publishes it as a separate world; adopting it replaces the
+source world in place, keeping every identity that still matches and the
+replaced world beside the draft until the author lets it go.
+"""
 from __future__ import annotations
 import base64
 import hashlib
@@ -111,7 +116,7 @@ def reserve(source, submission, identifier):
         if (Path(source).parent / ("world_" + identifier)).exists():
             raise ValueError("This draft identity already belongs to a saved world")
         existing = list_drafts(source)
-        if sum(row["status"] != "discarded" and row["status"] != "accepted" for row in existing) >= 3:
+        if sum(row["status"] not in {"discarded", "accepted", "restored"} for row in existing) >= 3:
             raise ValueError("Keep at most three drafts per world. Discard a draft before building another.")
         review = review_world(str(source), Path(source).name, request["overrides"],
                               request["override_strategy"], request["active_revision"])
@@ -147,6 +152,8 @@ def public(source, state, source_signature=None):
     if result.get("report"):
         result["report"] = {**result["report"], "continuity": project(state)}
     result["active_revision"] = state["submission"]["active_revision"]
+    result["adopted"] = bool(state.get("adopted"))
+    result["original_kept"] = bool(state.get("adopted")) and (_folder(source, state["id"]) / REPLACED).is_dir()
     result["stale"] = state["status"] != "accepted" and (source_signature or signature(source, state.get("signature_version", 1))) != state["source_signature"]
     if state["status"] in ACTIVE:
         job = REGISTRY.status_snapshot(state["target_id"], "", 0)
@@ -379,6 +386,20 @@ def run(handle, source, identifier):
         handle.fail(error)
 
 
+#: Inside a draft folder: the world an in-place adoption replaced.
+REPLACED = "replaced"
+
+
+def _landed(source, state):
+    """Where an accepted draft lives: a new world, or the source's own folder."""
+    return Path(source) if state.get("adopted") else Path(source).parent / state["target_id"]
+
+
+def _adopted_here(source, identifier):
+    origin = read_json(str(Path(source) / "rebuild_origin.json"), {}) or {}
+    return origin.get("draft_id") == identifier and bool(origin.get("adopted_in_place"))
+
+
 def _finish_accept(source, folder, state):
     state["status"] = "accepted"
     state.pop("error", None)
@@ -387,7 +408,7 @@ def _finish_accept(source, folder, state):
     (folder / "reference-application.json").unlink(missing_ok=True)
     from .rebuild_name_apply import cleanup
     cleanup(folder)
-    destination = Path(source).parent / state['target_id']
+    destination = _landed(source, state)
     if ((read_json(str(destination/'rebuild_origin.json'), {}) or {}).get('draft_id') == state['id']
             and (folder/'world').exists()):
         shutil.rmtree(folder/'world')
@@ -433,13 +454,19 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
                 state.update(status="cancelled", error="Draft cancelled before it started.")
                 _write(folder, state)
             return public(source, state)
-        if action not in {"accept", "discard"}: raise ValueError("Unknown draft action")
-        busy_ids = ([] if _accept_job else [state["target_id"]]) + ([Path(source).name] if action == "accept" else [])
+        if action not in {"accept", "adopt", "discard", "restore-original"}: raise ValueError("Unknown draft action")
+        if action == "restore-original": return _restore_original(source, folder, state)
+        if action == "discard" and state.get("adopted"): return _release_original(source, folder, state)
+        in_place = action == "adopt"
+        busy_ids = ([] if _accept_job else [state["target_id"]]) + ([Path(source).name] if action in {"accept", "adopt"} else [])
         if any(REGISTRY.status_snapshot(key, "", 0).get("status") in {"running", "queued"} for key in busy_ids):
             raise RuntimeError("Wait for the current world job to finish before accepting or discarding.")
-        destination = Path(source).parent / state["target_id"]
+        destination = Path(source) if in_place else Path(source).parent / state["target_id"]
         if state["status"] == "accepted": return _finish_accept(source, folder, state)
         # Recover a process interruption after the atomic directory rename.
+        if _adopted_here(source, identifier):
+            state["adopted"] = True
+            return _finish_accept(source, folder, state)
         if destination.is_dir() and (read_json(str(destination / "rebuild_origin.json"), {}) or {}).get("draft_id") == identifier:
             return _finish_accept(source, folder, state)
         if action == "discard":
@@ -454,10 +481,19 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
         if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise RuntimeError("The source world changed. Keep it and build a fresh comparison draft.")
         target = folder / "world"
-        if destination.exists(): raise RuntimeError("The destination world already exists")
+        if not in_place and destination.exists(): raise RuntimeError("The destination world already exists")
         from .rebuild_reference_apply import apply, restore
         restore(folder, state)
-        from .rebuild_identity import project, publish
+        from .rebuild_identity import confirm_matches, project, publish
+        if in_place:
+            # Replacing the original keeps every identity that still matches.
+            confirm_matches(state)
+            try:
+                project(state)
+            except (ValueError, RuntimeError) as error:
+                raise RuntimeError("The name and canon transfers you chose no longer fit once every match keeps "
+                                   "its identity. Review them, then replace the world again.") from error
+            _write(folder, state)
         from . import rebuild_name_apply as names
         impact = (project(state) or {}).get('reference_impact') or {}
         has_names = bool(impact.get('name_transfer_count'))
@@ -479,17 +515,40 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
             if not has_text: publish(target, {**state, "status": "accepted"})
             _relocate_config(target, folder/'world', destination)
             manifest = load_manifest(str(target)) or {}
-            manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
+            if in_place:
+                original = load_manifest(str(source)) or {}
+                manifest.update(id=Path(source).name, name=original.get("name") or manifest.get("name"),
+                                project_status="completed")
+            else:
+                manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
             atomic_write_json(str(target / "world.json"), manifest)
-            record_revision(str(target), kind="sculpt_draft", label="Accepted comparison draft",
+            record_revision(str(target), kind="sculpt_draft",
+                            label="Replaced by its rebuilt draft" if in_place else "Accepted comparison draft",
                             resolved_config=read_json(str(target / "world_config.json")),
-                            extra={"source_world_id": state["source_id"], "source_revision": state["submission"]["active_revision"]})
-            atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"]})
+                            extra={"source_world_id": state["source_id"], "source_revision": state["submission"]["active_revision"],
+                                   **({"adopted_in_place": True} if in_place else {})})
+            atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"],
+                                                                     **({"adopted_in_place": True} if in_place else {})})
             if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
                 raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
             if has_names: names.validate(folder/'world', project(state)['reference_impact'])
             if has_canon: canon.validate(folder/'world', project(state)['reference_impact'])
-            os.rename(target, destination)
+            if in_place:
+                # Two renames: the original steps aside into the draft folder,
+                # then the rebuilt world takes its folder. Either both happen
+                # or the original is put straight back.
+                kept = folder / REPLACED
+                if kept.exists(): shutil.rmtree(kept)
+                os.rename(source, kept)
+                try:
+                    os.rename(target, source)
+                except BaseException:
+                    os.rename(kept, source)
+                    raise
+                state["adopted"] = True
+                state["adopted_signature"] = signature(source, state.get("signature_version", 1))
+            else:
+                os.rename(target, destination)
         finally:
             if has_text: names.cleanup(folder)
             elif target.exists(): restore(folder, state)
@@ -497,11 +556,51 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
 
 
 
-def run_name_accept(handle, source, identifier):
+def _restore_original(source, folder, state):
+    """Put the replaced world back, while the adopted one is still untouched."""
+    if not state.get("adopted"):
+        raise RuntimeError("This draft replaced nothing; there is no original to put back")
+    kept = folder / REPLACED
+    if not kept.is_dir():
+        raise RuntimeError("The original is no longer kept")
+    if not _adopted_here(source, state["id"]):
+        raise RuntimeError("This world is no longer the one the draft replaced it with")
+    if signature(source, state.get("signature_version", 1)) != state.get("adopted_signature"):
+        raise RuntimeError("The world has been edited since it was replaced; putting the original back "
+                           "would lose that work. Save a copy of it first if you still want the original.")
+    if REGISTRY.status_snapshot(Path(source).name, "", 0).get("status") in {"running", "queued"}:
+        raise RuntimeError("Wait for the current world job to finish before putting the original back.")
+    undone = folder / "adopted"
+    if undone.exists(): shutil.rmtree(undone)
+    os.rename(source, undone)
+    try:
+        os.rename(kept, source)
+    except BaseException:
+        os.rename(undone, source)
+        raise
+    shutil.rmtree(undone, ignore_errors=True)
+    state.update(status="restored", adopted=False)
+    state.pop("adopted_signature", None)
+    _write(folder, state)
+    from .manager import rebuild_index, invalidate_search_index
+    rebuild_index(); invalidate_search_index()
+    return public(source, state)
+
+
+def _release_original(source, folder, state):
+    """Let the replaced world go once the author is happy with the new one."""
+    kept = folder / REPLACED
+    if kept.exists(): shutil.rmtree(kept)
+    return public(source, state)
+
+
+def run_name_accept(handle, source, identifier, action='accept'):
     """Keep long derived-output work visible to polling and app-close checks."""
     try:
-        act(source, identifier, 'accept', _accept_job=True, progress=handle.progress)
-        handle.complete('Rebuilt copy saved; rendered map labels can now be refreshed.')
+        act(source, identifier, action, _accept_job=True, progress=handle.progress)
+        handle.complete('World replaced by its rebuilt draft; the original is kept until you let it go.'
+                        if action == 'adopt' else
+                        'Rebuilt copy saved; rendered map labels can now be refreshed.')
     except Exception as error:
         with LOCK:
             folder, state = _own(source, identifier)

@@ -51,7 +51,23 @@
   async function act(world, row, action) {
     if (busy || owner() !== world) return;
     const ticket = epoch;
-    if (action === 'accept' || action === 'discard') {
+    const adopted = row.status === 'accepted' && row.adopted;
+    const confirmations = {
+      adopt: {title: 'Replace this world with its rebuilt draft?',
+        description: 'The world keeps its name, its place in the Library and every identity that still matches, so your notes, links and mentions keep pointing at the same places; only places that are new or gone change. The current world is kept beside the draft, so you can put it back until you edit the new one or let the original go.',
+        confirmLabel: 'Replace this world'},
+      'restore-original': {title: 'Put the original world back?',
+        description: 'The world returns exactly as it was before it was replaced, and the rebuilt version is removed. This is only possible while the rebuilt world is unchanged.',
+        confirmLabel: 'Put the original back'},
+      release: {title: 'Let the original world go?',
+        description: 'The copy of the world as it was before it was replaced is deleted to free its space. The rebuilt world stays.',
+        confirmLabel: 'Let the original go'},
+    };
+    const extra = confirmations[action === 'discard' && adopted ? 'release' : action];
+    if (extra) {
+      const accepted = await window.AtlasEditorBridge?.requestConfirmation?.(extra);
+      if (!accepted || !current(world, ticket)) return;
+    } else if (action === 'accept' || action === 'discard') {
       const accepted = await window.AtlasEditorBridge?.requestConfirmation?.({
         title: action === 'accept' ? 'Save this rebuilt copy as a new world?' : 'Discard this comparison draft?',
         description: action === 'accept' ? 'The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original. Only confirmed correspondence pairs retain their identity in the copy; unreviewed and rejected pairs get separate identities. ' + `${row.report?.continuity?.reference_impact?.selection_count||0} selected ${row.report?.continuity?.reference_impact?.name_transfer_count||row.report?.continuity?.reference_impact?.canon_transfer_count?'saved reference records':'campaign/regional reference changes'} will be applied. ` + (row.report?.continuity?.reference_impact?.name_transfer_count?`${row.report.continuity.reference_impact.name_transfer_count} settlement name ${row.report.continuity.reference_impact.name_release_count?'changes are':row.report.continuity.reference_impact.name_transfer_count===1?'transfer is':'transfers are'} included. Name transfers need one temporary full-world copy and time to rebuild lore, city plans and exports; rendered map labels need refresh. `:'') + (row.report?.continuity?.reference_impact?.name_release_count?`${row.report.continuity.reference_impact.name_release_count} included name ${row.report.continuity.reference_impact.name_release_count===1?'release archives':'releases archive'} the copied authored records, including locks and notes, before assigning incoming names. Released records remain in this copy’s reconciliation archive and its backups. `:'') + canonDescription(row.report?.continuity?.reference_impact) + 'Other references still need review.' : 'Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.',
@@ -59,7 +75,10 @@
       if (!accepted || !current(world, ticket)) return;
     }
     busy = true; refreshSequence++; message('Updating draft…');
-    try {const result=await api(world, {action, id:row.id}); if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.' : 'Draft updated.');}
+    try {const result=await api(world, {action, id:row.id}); if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.'
+      : action === 'adopt' ? ['started','queued'].includes(result.status)?'Replacing the world in the background. Keep Atlas running while names, lore and exports are prepared.':'World replaced by its rebuilt draft. The original is kept until you let it go.'
+      : action === 'restore-original' ? 'The original world is back.' : 'Draft updated.');
+      if (current(world,ticket) && ['adopt','restore-original'].includes(action) && !['started','queued'].includes(result.status)) window.AtlasEditorBridge?.reloadWorld?.(world);}
     catch(error) {if(current(world,ticket)) message(error.message);}
     finally {busy = false; if(current(world,ticket)) await refresh(false);}
   }
@@ -197,10 +216,23 @@
         card.append(maps);
       }
       const actions=document.createElement('div'); actions.className='btn-row';
-      if(row.status === 'ready') button(actions,'Save rebuilt copy',()=>act(world,row,'accept'),row.stale || !!row.report?.continuity?.reference_impact?.blocked_count).classList.add('rebuild-accept');
-      if(row.status === 'accepted') {const link=document.createElement('a'); link.className='btn btn-ghost btn-sm'; link.href='/?scene_world='+encodeURIComponent(row.target_id); link.textContent='Open rebuilt copy'; actions.append(link);}
+      const blocked=row.stale || !!row.report?.continuity?.reference_impact?.blocked_count;
+      if(row.status === 'ready') {
+        button(actions,'Save rebuilt copy',()=>act(world,row,'accept'),blocked).classList.add('rebuild-accept');
+        button(actions,'Replace this world',()=>act(world,row,'adopt'),blocked).classList.add('rebuild-adopt');
+      }
+      if(row.status === 'accepted' && row.adopted) {
+        paragraph(card, row.original_kept
+          ? 'This world was replaced by the rebuilt draft. The original is kept beside the draft until you let it go.'
+          : 'This world was replaced by the rebuilt draft.');
+        if(row.original_kept) {
+          button(actions,'Put the original back',()=>act(world,row,'restore-original')).classList.add('rebuild-restore');
+          button(actions,'Let the original go',()=>act(world,row,'discard'));
+        }
+      }
+      else if(row.status === 'accepted') {const link=document.createElement('a'); link.className='btn btn-ghost btn-sm'; link.href='/?scene_world='+encodeURIComponent(row.target_id); link.textContent='Open rebuilt copy'; actions.append(link);}
       else if(['building','queued'].includes(row.status)) button(actions,'Cancel draft build',()=>act(world,row,'cancel'));
-      else if(row.status!=='saving') button(actions,'Discard draft',()=>act(world,row,'discard'));
+      else if(!['saving','restored'].includes(row.status)) button(actions,'Discard draft',()=>act(world,row,'discard'));
       card.append(actions); content.append(card);
     }
     host.replaceChildren(content);
