@@ -281,3 +281,88 @@ def test_the_browser_keeps_and_nests_group_looks_like_the_server():
     assert out['kept'] == objects.clean_groups({'g': {'opacity': 0.4, 'blend': 'multiply'},
                                                 'none': {'opacity': 0.4}, 'same': {'opacity': 1, 'blend': 'normal'}}, objs)
     assert all(out['errors']) and out['chain'] == ['g'] and out['none'] == []
+
+
+# --- line ends and corners (walls and roads that meet properly) -------------
+
+def _vee(**extra):
+    # A path that climbs to a sharp peak in the middle of the sheet.
+    return item(id='vee', kind='path', points=[[-1, 0.8], [0, -0.8], [1, 0.8]], size=20,
+                width=30, fill='none', stroke='#204080', **extra)
+
+
+def _top_row(world, **extra):
+    alpha = _alpha(world, {'objects': [_vee(**extra)]})[..., 3]
+    return int(np.argmax((alpha > 0).any(axis=1)))
+
+
+def test_sharp_corners_reach_past_round_ones_and_bevels_stop_short(world):
+    miter, round_, bevel = (_top_row(world, join=join) for join in ('miter', 'round', 'bevel'))
+    assert miter < round_ < bevel
+
+
+def test_default_ends_and_corners_draw_exactly_as_before(world):
+    automatic = _alpha(world, {'objects': [_vee()]})
+    assert objects.DEFAULT['cap'] == 'auto' and objects.DEFAULT['join'] == 'round'
+    assert np.array_equal(automatic, _alpha(world, {'objects': [_vee(cap='round')]}))
+
+
+def test_square_ends_reach_half_a_width_past_flat_ones():
+    flat = objects.stroke_polygons([(0, 0), (100, 0)], 10, 'miter', 'butt')
+    square = objects.stroke_polygons([(0, 0), (100, 0)], 10, 'miter', 'square')
+    xs = lambda shapes: [x for _kind, points in shapes for x, _y in points]
+    assert (min(xs(flat)), max(xs(flat))) == (0, 100)
+    assert (min(xs(square)), max(xs(square))) == (-5, 105)
+
+
+def test_a_needle_corner_is_bevelled_where_svg_would_bevel_it():
+    # Nearly doubling back: the miter would be ~38 widths long, past SVG's 4.
+    needle = objects.stroke_polygons([(0, 0), (100, 0), (0, 3)], 10, 'miter', 'butt')
+    corner = [points for kind, points in needle[2:] if kind == 'polygon']
+    assert len(corner) == 1 and len(corner[0]) == 3
+    # A right angle is well inside the limit and gets its point.
+    square = objects.stroke_polygons([(0, 0), (100, 0), (100, 100)], 10, 'miter', 'butt')
+    tip = [points for kind, points in square[2:] if kind == 'polygon'][0]
+    assert len(tip) == 4 and max(x for x, _y in tip) == pytest.approx(105)
+
+
+def test_a_closed_outline_turns_its_last_corner_too():
+    ring = objects.stroke_polygons([(0, 0), (100, 0), (100, 100), (0, 100)], 10,
+                                   'miter', 'butt', ring=True)
+    assert sum(kind == 'polygon' for kind, _points in ring) == 8   # four sides, four corners
+
+
+@pytest.mark.parametrize('bad', [{'cap': 'arrow'}, {'join': 'curly'}])
+def test_unknown_ends_and_corners_are_refused(bad):
+    with pytest.raises(ValueError):
+        cart.clean_appearance({'objects': [_vee(**bad)]}, rs.LAYER_IDS)
+
+
+def test_ends_and_corners_reach_the_svg_export(world, tmp_path):
+    plan = rs.render(world, str(tmp_path / 'b'), resolution=512, layers=['ocean', 'objects'],
+                     appearance={'objects': [_vee(join='miter', cap='square')]})
+    svg = (tmp_path / 'b' / 'objects.svg').read_text()
+    assert 'stroke-linejoin="miter"' in svg and 'stroke-linecap="square"' in svg
+    assert 'stroke-miterlimit="4"' in svg
+    assert plan
+
+
+def test_the_browser_checks_ends_and_corners_like_the_server():
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node is required')
+    script = '''
+      const api=require(process.argv[1]),catalog=JSON.parse(process.argv[2]);
+      const valid=api.validate([{id:'wall',kind:'path',points:[[-1,0],[0,-1],[1,0]],cap:'square',join:'miter'}],catalog);
+      for (const bad of [{cap:'arrow'},{join:'curly'}]) {
+        let rejected=false;try{api.validate([{id:'x',kind:'path',...bad}],catalog);}catch(_){rejected=true;}
+        if(!rejected)throw Error('Accepted an unknown end or corner');
+      }
+      process.stdout.write(JSON.stringify(valid));
+    '''
+    module = Path(__file__).resolve().parents[1] / 'web/render-objects.js'
+    result = subprocess.run([node, '-e', script, str(module), json.dumps(rs.catalog())],
+                            text=True, capture_output=True, check=True)
+    assert json.loads(result.stdout) == objects.clean_objects([
+        {'id': 'wall', 'kind': 'path', 'points': [[-1, 0], [0, -1], [1, 0]],
+         'cap': 'square', 'join': 'miter'}])

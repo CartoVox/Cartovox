@@ -63,7 +63,7 @@ _STYLES = {
 #: and its undo leave the vector exactly as it was made.
 _SHAPE_FIELDS = ("kind", "name", "x", "y", "size", "aspect", "angle", "flip", "opacity",
                  "visible", "locked", "stroke", "fill", "width", "points", "asset", "texture",
-                 "group", "group_path", "layer", "dash", "shadow", "shadow_blur", "shadow_x",
+                 "group", "group_path", "layer", "dash", "cap", "join", "shadow", "shadow_blur", "shadow_x",
                  "shadow_y", "shadow_color", "blur", "blend", "masks", "handles", "height")
 
 

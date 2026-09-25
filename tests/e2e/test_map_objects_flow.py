@@ -156,7 +156,11 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     polygon=page.locator('#render-object-list').input_value()
     page.locator('#render-object-texture').select_option(index=1)
     page.locator('#render-object-dash').select_option('dashed')
+    page.locator('#render-object-join').select_option('miter')
+    page.locator('#render-object-cap').select_option('square')
     page.locator('#btn-object-apply').click()
+    # The preview strokes the outline with the corners and ends chosen.
+    assert canvas.locator('polygon[stroke-linejoin="miter"]').count() >= 1
     page.locator('#render-object-mode').select_option('vertices')
     assert canvas.locator('[data-vertex]').count()==4
     canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
@@ -194,6 +198,7 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     assert named[first]['group']==named[second]['group']!=''
     assert named[first]['shadow']==.6
     assert named[polygon]['texture']==appearance['assets'][0]['id']
+    assert (named[polygon]['join'], named[polygon]['cap']) == ('miter', 'square')
     assert named[polygon]['points'][1]!=[1,-1]
     assert any(obj['kind']=='path' and len(obj['points'])>=2 for obj in named.values())
     # A plausible PNG header with a corrupt compressed stream must not replace

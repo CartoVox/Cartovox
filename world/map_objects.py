@@ -66,7 +66,7 @@ SYMBOLS = {
 DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
            "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "group_names": [], "layer": "base",
-           "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
+           "dash": "solid", "cap": "auto", "join": "round", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": [],
            # How tall the thing is, in the scene's own units. Zero means it lies
            # on the floor. Unlike `shadow`, which is a graphic effect with an
@@ -89,6 +89,12 @@ IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 ORIGIN = re.compile(r"[A-Za-z0-9_.-]{1,40}/[a-z]{1,16}/[a-z]{1,16}/[a-f0-9]{16}")
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
 MAX_OBJECTS = 1000
+#: How a line ends: "auto" is round for a solid freeform path, flat otherwise.
+CAPS = ("auto", "round", "butt", "square")
+#: How a line turns a corner. A wall or a road drawn with sharp corners meets
+#: itself square; SVG's own default miter limit decides when it is bevelled.
+JOINS = ("round", "miter", "bevel")
+MITER_LIMIT = 4.0
 MAX_POINTS = 256
 MAX_MASK_STROKES = 512
 
@@ -154,6 +160,10 @@ def clean_object(entry, seen, assets):
         raise ValueError("invalid origin for a vector made from saved terrain")
     if item["dash"] not in ("solid", "dashed", "dotted"):
         raise ValueError("unknown object line pattern")
+    if item["cap"] not in CAPS:
+        raise ValueError("unknown object line end")
+    if item["join"] not in JOINS:
+        raise ValueError("unknown object line corner")
     item["points"] = _clean_points(item["points"])
     minimum = 3 if item["kind"] == "polygon" else 2
     if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:
@@ -385,11 +395,80 @@ def geometry(item, width, height):
     return [(transform_points(item, p["points"], width, height), p) for p in object_paths(item)]
 
 
+def line_cap(item):
+    """The line end an object draws with, "auto" resolved."""
+    if item.get("cap", "auto") != "auto":
+        return item["cap"]
+    return "round" if item["kind"] == "path" and item["dash"] == "solid" else "butt"
+
+
+def stroke_polygons(line, width, join, cap, ring=False):
+    """The filled shapes that stroke one polyline: a quad per segment, a
+    shape per corner and per end, as SVG strokes it. ``ring`` joins the last
+    point back to the first instead of capping them."""
+    points = [np.asarray(p, dtype=float) for p in line]
+    points = [p for i, p in enumerate(points) if i == 0 or np.hypot(*(p - points[i - 1])) > 1e-9]
+    if ring and len(points) > 2 and np.hypot(*(points[0] - points[-1])) <= 1e-9:
+        points = points[:-1]
+    half = width / 2.0
+    if len(points) < 2:
+        if len(points) == 1 and cap != "butt":
+            x, y = points[0]
+            return [("circle" if cap == "round" else "polygon",
+                     (x, y, half) if cap == "round"
+                     else [(x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half)])]
+        return []
+    loop = points + [points[0]] if ring else points
+    directions = []
+    for a, b in zip(loop[:-1], loop[1:]):
+        d = b - a
+        directions.append(d / np.hypot(*d))
+    starts, ends = [p.copy() for p in loop[:-1]], [p.copy() for p in loop[1:]]
+    if not ring and cap == "square":
+        starts[0] = starts[0] - directions[0] * half
+        ends[-1] = ends[-1] + directions[-1] * half
+    shapes = []
+    for a, b, d in zip(starts, ends, directions):
+        n = np.array([-d[1], d[0]]) * half
+        shapes.append(("polygon", [tuple(a + n), tuple(b + n), tuple(b - n), tuple(a - n)]))
+    corners = range(len(directions)) if ring else range(1, len(directions))
+    for index in corners:
+        before, after = directions[index - 1], directions[index]
+        vertex = loop[index]
+        if join == "round":
+            shapes.append(("circle", (vertex[0], vertex[1], half)))
+            continue
+        cross = before[0] * after[1] - before[1] * after[0]
+        if abs(cross) < 1e-12 and np.dot(before, after) > 0:
+            continue  # straight on: nothing to fill
+        side = -1.0 if cross > 0 else 1.0
+        n_before = np.array([-before[1], before[0]]) * half * side
+        n_after = np.array([-after[1], after[0]]) * half * side
+        corner = [tuple(vertex), tuple(vertex + n_before), tuple(vertex + n_after)]
+        if join == "miter":
+            bisector = n_before + n_after
+            length = np.hypot(*bisector)
+            cosine = length / (2 * half) if half else 0.0
+            # SVG: the miter's length over the stroke width is 1 / sin(theta/2),
+            # which is 1 / cos of the half-angle between the two normals.
+            if cosine > 1e-9 and 1.0 / cosine <= MITER_LIMIT:
+                tip = vertex + bisector / length * (half / cosine)
+                corner = [tuple(vertex), tuple(vertex + n_before), tuple(tip), tuple(vertex + n_after)]
+        shapes.append(("polygon", corner))
+    if not ring and cap == "round":
+        for end in (points[0], points[-1]):
+            shapes.append(("circle", (end[0], end[1], half)))
+    return shapes
+
+
 def _draw_vectors(sprite, item, paths, offset, weight):
     draw = ImageDraw.Draw(sprite)
     stroke = ImageColor.getrgb(item["stroke"]) + (255,)
     fill = None if item["fill"] == "none" else ImageColor.getrgb(item["fill"]) + (255,)
-    round_caps = item["kind"] == "path" and item["dash"] == "solid"
+    cap, join = line_cap(item), item.get("join", "round")
+    # Round corners with round or flat ends are how every object drew before
+    # ends and corners were a choice; they keep drawing exactly that way.
+    classic = join == "round" and cap in ("round", "butt")
     for points, spec in paths:
         local = [tuple(p) for p in np.rint(points).astype(int) - offset]
         if spec["closed"]:
@@ -397,10 +476,21 @@ def _draw_vectors(sprite, item, paths, offset, weight):
                 draw.polygon(local, fill=fill)
             local.append(local[0])
         absolute = list(points) + ([points[0]] if spec["closed"] else [])
-        for segment in dashed_segments(absolute, item["dash"], weight):
+        segments = list(dashed_segments(absolute, item["dash"], weight))
+        ring = spec["closed"] and item["dash"] == "solid" and len(segments) == 1
+        for segment in segments:
+            if not classic:
+                for shape, value in stroke_polygons(np.asarray(segment) - offset, weight,
+                                                    join, cap, ring=ring):
+                    if shape == "circle":
+                        x, y, r = value
+                        draw.ellipse((x - r, y - r, x + r, y + r), fill=stroke)
+                    else:
+                        draw.polygon([tuple(p) for p in np.rint(value).astype(int)], fill=stroke)
+                continue
             line = [tuple(p) for p in np.rint(segment).astype(int) - offset]
             draw.line(line, fill=stroke, width=weight, joint="curve")
-            if round_caps:
+            if cap == "round":
                 radius = weight / 2
                 for x, y in (line[0], line[-1]):
                     draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=stroke)
@@ -622,8 +712,10 @@ def svg_document(appearance, width, height):
                     filled = spec["fill"] and item["fill"] != "none"
                     path_attrs = {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in points), "stroke": ink,
                              "fill": (ink if texture else style.get("color", item["fill"])) if filled else "none",
-                             "stroke-width": str(weight), "stroke-linejoin": "round",
-                             "stroke-linecap": "round" if item["kind"] == "path" and item["dash"] == "solid" else "butt"}
+                             "stroke-width": str(weight), "stroke-linejoin": item.get("join", "round"),
+                             "stroke-linecap": line_cap(item)}
+                    if item.get("join") == "miter":
+                        path_attrs["stroke-miterlimit"] = f"{MITER_LIMIT:g}"
                     if item["dash"] != "solid":
                         path_attrs["stroke-dasharray"] = f"{weight * 5} {weight * 3}" if item["dash"] == "dashed" else f"{weight} {weight * 2}"
                     if item.get("handles"):

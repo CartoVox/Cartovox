@@ -52,6 +52,13 @@ yet.
 
 ## Render Studio
 
+- **Line ends and corners.** A drawn path or shape now has **Line ends**
+  (round, flat or square) and **Corners** (round, sharp or bevelled), so a
+  wall or a road meets itself square instead of rounded. Sharp corners
+  follow SVG's own rule: a corner more than four stroke-widths long is
+  bevelled. The SVG export and the preview carry the same ends and corners
+  as the rendered sheet, and a closed outline turns its last corner too.
+  Objects keep drawing exactly as before until one is changed.
 - **Editable terrain follows a rebuilt world.** Mountains, hills and trees
   made editable from saved terrain now remember the world revision they
   came from. After the world is rebuilt, the Editable terrain panel says how

@@ -510,6 +510,8 @@ HOME = {
     "render-object-height": "MODE:render",
     "render-object-brush-width": "MODE:render",
     "render-object-dash": "MODE:render",
+    "render-object-cap": "MODE:render",
+    "render-object-join": "MODE:render",
     "render-object-fill": "MODE:render",
     "render-object-flip": "MODE:render",
     "render-object-kind": "MODE:render",

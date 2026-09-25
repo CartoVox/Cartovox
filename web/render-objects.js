@@ -80,6 +80,8 @@
         throw Error('Invalid origin for a vector made from saved terrain.');
       }
       if (!['solid', 'dashed', 'dotted'].includes(item.dash)) throw Error('Unknown line pattern.');
+      if (!['auto', 'round', 'butt', 'square'].includes(item.cap)) throw Error('Unknown line end.');
+      if (!['round', 'miter', 'bevel'].includes(item.join)) throw Error('Unknown line corner.');
       if (!Array.isArray(item.points) || item.points.length > 256) throw Error('Use at most 256 points per drawing.');
       item.points = item.points.map(point => {
         if (!Array.isArray(point) || point.length !== 2 || point.some(v => !isNumeric(v) || Math.abs(Number(v)) > 1)) {
@@ -377,8 +379,12 @@
           svg(item.handles.length ? 'path' : path.closed ? 'polygon' : 'polyline', {
             ...geometry,
             fill: path.fill && item.fill !== 'none' ? fill : 'none', stroke: ink, 'stroke-dasharray': dash,
-            'stroke-linecap': item.kind === 'path' && item.dash === 'solid' ? 'round' : 'butt',
-            'stroke-width': strokeWidth, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round',
+            // Ends and corners as world/map_objects.py draws them; "auto" is
+            // round for a solid freeform path and flat otherwise.
+            'stroke-linecap': item.cap !== 'auto' ? item.cap
+              : item.kind === 'path' && item.dash === 'solid' ? 'round' : 'butt',
+            'stroke-width': strokeWidth, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': item.join,
+            'stroke-miterlimit': 4,
           }, g);
         }
       }
@@ -941,7 +947,7 @@
         : 'Select a drawn path or polygon.';
       if (!item) return;
       for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
-      for (const key of ['dash', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
+      for (const key of ['dash', 'cap', 'join', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
       for (const key of ['visible', 'flip']) node(`render-object-${key}`).checked = item[key];
@@ -2396,7 +2402,7 @@
       if (![...node('render-object-fields').querySelectorAll('input')].every(el => el.reportValidity())) return;
       const value = {...item};
       for (const key of numericKeys) value[key] = node(`render-object-${key}`).value;
-      for (const key of ['dash', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
+      for (const key of ['dash', 'cap', 'join', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
       value.fill = node('render-object-no-fill').checked ? 'none' : node('render-object-fill').value;
       for (const key of ['visible', 'flip']) value[key] = node(`render-object-${key}`).checked;
       try {
