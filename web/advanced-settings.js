@@ -730,7 +730,11 @@
         else if (type === 'float') value = parseFloat(control.value);
         else value = control.value;
         state.settingsValues[name] = value;
-        control.closest('.setting-row').classList.toggle('dirty',
+        // The Creation checklist sends its own fields here too, and those sit
+        // in a label.checklist-field, not a .setting-row: Delta V1 threw
+        // "Cannot read properties of null (reading 'classList')" on every
+        // change made in the checklist.
+        control.closest?.('.setting-row, .checklist-field')?.classList.toggle('dirty',
           String(value) !== String(state.settingsBaseline[name]));
         refreshSettingRowHelp(name);
         noteChange(`changing ${settingLabel(name)}`);
