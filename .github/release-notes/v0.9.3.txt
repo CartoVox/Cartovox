@@ -62,6 +62,16 @@ yet.
   imported: the tools people trace from export no layered format anyone can
   read.
 
+- **A group can be translucent or blended, as one picture.** A selected
+  artwork group gains **Group opacity** and **Group blend** (normal,
+  multiply, screen) beside Hide and Lock. The group is drawn whole and then
+  laid down, the way a drawing layer is, so a translucent group of
+  overlapping shapes is one even veil rather than darker where its members
+  overlap; nested groups compose in turn. The editor, the raster export and
+  the SVG (one `<g>` per group) agree, whole or in tiles, and a group left
+  at full opacity and normal blending draws exactly as before. Undo takes
+  either back.
+
 ## Writing
 
 - **A world name has its own menu.** Right-click a name the World names

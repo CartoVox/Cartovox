@@ -206,3 +206,78 @@ def test_encounter_grid_can_overlay_opaque_floor_art(world,tmp_path):
     pixels=np.asarray(rs.flatten(manifest,str(tmp_path/'grid')))
     assert tuple(pixels[100,256,:3])==(255,255,255)
     assert tuple(pixels[100,260,:3])==(136,136,136)
+
+
+# --- a group drawn as one picture (C-4) -----------------------------------
+
+def _pair(**extra):
+    left = item(id='left', kind='rectangle', fill='#204080', stroke='#204080', size=10,
+                x=48, group='g', group_path=['g'], **extra)
+    right = item(id='right', kind='rectangle', fill='#204080', stroke='#204080', size=10,
+                 x=52, group='g', group_path=['g'], **extra)
+    return [left, right]
+
+
+def _alpha(world, appearance, tile_size=512):
+    plan = rs.plan(world, resolution=512, layers=['objects'], appearance=appearance)
+    source = rs.Source(world)
+    whole = rs.render_tile(source, plan, 'objects', rs.tile_grid(512, 512)[0])
+    tiled = np.zeros_like(whole)
+    cache = {}
+    for tile in rs.tile_grid(512, 128):
+        pixels = rs.render_tile(source, plan, 'objects', tile, cache=cache)
+        tiled[tile['y']:tile['y'] + tile['height'], tile['x']:tile['x'] + tile['width']] = pixels
+    assert np.array_equal(whole, tiled), 'a group composites the same whole or in tiles'
+    return whole
+
+
+def test_a_translucent_group_is_flattened_before_it_is_laid_down(world):
+    row = 128   # through the middle of both rectangles, at y = 50%
+    grouped = _alpha(world, {'objects': _pair(), 'object_groups': {'g': {'opacity': 0.5}}})[row, :, 3]
+    each = _alpha(world, {'objects': _pair(opacity=0.5)})[row, :, 3]
+    # Each rectangle at half opacity darkens where they overlap; the group,
+    # flattened first, is one even half-opacity shape.
+    shown = grouped[grouped > 0]
+    assert shown.min() == shown.max() == 128
+    assert each.max() > 128 and each[each > 0].min() == 128
+    assert np.count_nonzero(grouped) == np.count_nonzero(each)
+
+
+def test_a_group_with_default_look_draws_exactly_as_before(world):
+    plain = _alpha(world, {'objects': _pair()})
+    flagged = _alpha(world, {'objects': _pair(),
+                             'object_groups': {'g': {'visible': True, 'locked': True}}})
+    assert np.array_equal(plain, flagged)
+
+
+def test_group_look_is_validated_kept_and_exported_as_one_g():
+    objs = _pair()
+    kept = objects.clean_groups({'g': {'opacity': 0.4, 'blend': 'multiply'},
+                                 'none': {'opacity': 0.4}, 'same': {'opacity': 1, 'blend': 'normal'}}, objs)
+    assert kept == {'g': {'visible': True, 'locked': False, 'opacity': 0.4, 'blend': 'multiply'}}
+    for bad, message in (({'g': {'opacity': 2}}, 'opacity'), ({'g': {'opacity': True}}, 'opacity'),
+                         ({'g': {'blend': 'erase'}}, 'blend')):
+        with pytest.raises(ValueError, match=message):
+            objects.clean_groups(bad, objs)
+    assert objects.composite_chain(objs[0], kept) == ['g']
+    assert objects.composite_chain(objs[0], {}) == []
+    svg = ET.fromstring(objects.svg_document({'objects': objs, 'object_groups': kept}, 1000, 500))
+    composite = svg.find(".//*[@data-composite-group='g']")
+    assert composite.attrib['opacity'] == '0.4' and 'mix-blend-mode:multiply' in composite.attrib['style']
+    assert [child.attrib['id'] for child in composite] == ['object-left', 'object-right']
+
+
+def test_the_browser_keeps_and_nests_group_looks_like_the_server():
+    objs = _pair()
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(['node', '-e', """
+      const api=require(process.argv[1]),items=JSON.parse(process.argv[2]);
+      const kept=api.validateGroups({g:{opacity:0.4,blend:'multiply'},none:{opacity:0.4},same:{opacity:1,blend:'normal'}},items);
+      const errors=[{g:{opacity:2}},{g:{opacity:true}},{g:{blend:'erase'}}].map(v=>{try{api.validateGroups(v,items);return null;}catch(e){return e.message;}});
+      process.stdout.write(JSON.stringify({kept,errors,chain:api.compositeChain(items[0],kept),none:api.compositeChain(items[0],{})}));
+    """, str(root / 'web/render-objects.js'), json.dumps(objs)], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out['kept'] == objects.clean_groups({'g': {'opacity': 0.4, 'blend': 'multiply'},
+                                                'none': {'opacity': 0.4}, 'same': {'opacity': 1, 'blend': 'normal'}}, objs)
+    assert all(out['errors']) and out['chain'] == ['g'] and out['none'] == []

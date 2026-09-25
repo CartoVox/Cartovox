@@ -274,3 +274,23 @@ def test_hide_and_lock_a_whole_group_keep_members_own_flags(atlas_page,tmp_path)
     locked=read_recipe(page,tmp_path,'locked.json')
     assert locked['object_groups']=={'room':{'visible':True,'locked':True}}
     assert all(not o['locked'] for o in locked['objects'])
+
+
+def test_a_group_can_be_drawn_translucent_and_blended_as_one_picture(atlas_page,tmp_path):
+    page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
+    page.locator('[data-group-id=table]').click();count(page,2)
+    stage=page.locator('#render-object-canvas')
+    reveal(page,'#render-group-opacity')
+    page.get_by_label('Group opacity (%)',exact=True).fill('40')
+    page.get_by_label('Group opacity (%)',exact=True).dispatch_event('change')
+    expect(page.locator('#render-group-name-status')).to_contain_text('40% opacity')
+    page.get_by_label('Group blend',exact=True).select_option('multiply')
+    expect(page.locator('#render-group-name-status')).to_contain_text('blended by multiply')
+    group=stage.locator('[data-composite-group=table]')
+    expect(group).to_have_attribute('opacity','0.4')
+    assert 'mix-blend-mode:multiply' in group.get_attribute('style')
+    assert sorted(group.evaluate("g=>[...g.querySelectorAll('[data-object-id]')].map(n=>n.dataset.objectId)"))==['a','b']
+    saved=read_recipe(page,tmp_path,'look.json')
+    assert saved['object_groups']=={'table':{'visible':True,'locked':False,'opacity':0.4,'blend':'multiply'}}
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
+    expect(group).to_have_attribute('style','isolation:isolate')

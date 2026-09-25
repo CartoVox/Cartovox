@@ -3314,6 +3314,10 @@
                       <label><input id="render-group-hidden" type="checkbox"> Hide this group</label>
                       <label><input id="render-group-locked" type="checkbox"> Lock this group</label>
                     </div>
+                    <div class="render-row">
+                      <label>Group opacity (%) <input id="render-group-opacity" type="number" min="0" max="100" step="5" value="100"></label>
+                      <label>Group blend <select id="render-group-blend" aria-label="Group blend"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option></select></label>
+                    </div>
                     <p id="render-group-name-status" role="status" aria-live="polite"></p>
                     <details id="render-group-move-controls"><summary>Move selected group</summary>
                       <label>Find parent groups <input id="render-group-parent-search" type="search" placeholder="Search parent names or paths"></label>

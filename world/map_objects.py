@@ -240,27 +240,51 @@ def group_chain(item):
 
 
 def clean_groups(value, objects):
-    """Group-level Hide and Lock, over their members and nested groups.
+    """Group-level Hide, Lock, opacity and blend, over members and nested groups.
 
-    Groups exist only through their objects, so a flag is kept only for a
+    Groups exist only through their objects, so a setting is kept only for a
     group some object still belongs to, and only when it differs from the
-    default (shown, unlocked): ungrouping or deleting the members lets it go.
-    A member's own flags are never rewritten; showing the group again shows
-    exactly the members that were shown before.
+    default (shown, unlocked, fully opaque, normal): ungrouping or deleting
+    the members lets it go. A member's own flags are never rewritten; showing
+    the group again shows exactly the members that were shown before.
+    Opacity and blend apply to the group drawn as one picture, the way a
+    drawing layer's do, so overlapping members do not darken each other.
     """
+    from .map_paint import LAYER_BLENDS
     if not isinstance(value, dict) or len(value) > MAX_GROUP_FLAGS:
         raise ValueError(f"use at most {MAX_GROUP_FLAGS} group visibility and lock settings")
     present = {identifier for item in objects for identifier in group_chain(item)}
     result = {}
     for identifier, flags in value.items():
-        if not isinstance(flags, dict) or set(flags) - {"visible", "locked"} \
+        if not isinstance(flags, dict) or set(flags) - {"visible", "locked", "opacity", "blend"} \
                 or any(not isinstance(flags.get(key, True if key == "visible" else False), bool)
                        for key in ("visible", "locked")):
             raise ValueError("group visibility and lock must be true or false")
+        opacity = flags.get("opacity", 1)
+        if type(opacity) not in (int, float) or not math.isfinite(opacity) or not 0 <= opacity <= 1:
+            raise ValueError("group opacity must be a number from 0 to 1")
+        blend = flags.get("blend", "normal")
+        if blend not in LAYER_BLENDS:
+            raise ValueError("unknown group blend mode")
         clean = {"visible": flags.get("visible", True), "locked": flags.get("locked", False)}
+        if opacity != 1:
+            clean["opacity"] = opacity
+        if blend != "normal":
+            clean["blend"] = blend
         if identifier in present and clean != {"visible": True, "locked": False}:
             result[identifier] = clean
     return result
+
+
+def composite_chain(item, groups):
+    """The enclosing groups drawn as one picture, outermost first.
+
+    Only a group with its own opacity or blend needs its members flattened
+    before it is laid down; every other group draws exactly as it always has.
+    """
+    return [identifier for identifier in group_chain(item)
+            if (groups.get(identifier) or {}).get("opacity", 1) != 1
+            or (groups.get(identifier) or {}).get("blend", "normal") != "normal"]
 
 
 def group_state(item, groups):
@@ -403,13 +427,35 @@ def render_objects(window, cache):
             art_cache[identifier] = decode(asset["data"])[0]
         return art_cache[identifier]
 
+    groups = window.plan["appearance"].get("object_groups") or {}
     for layer in window.plan["appearance"].get("object_layers", DEFAULT_LAYERS):
         if not layer["visible"]:
             continue
         layer_image = Image.new("RGBA", window.size)
+        # Groups with their own opacity or blend, open around the current
+        # object: each draws into its own picture, laid down when it closes.
+        stack = []
+
+        def close_to(depth):
+            while len(stack) > depth:
+                identifier, picture = stack.pop()
+                flags = groups.get(identifier) or {}
+                if flags.get("opacity", 1) < 1:
+                    picture.putalpha(picture.getchannel("A").point(
+                        lambda a, share=flags["opacity"]: round(a * share)))
+                map_paint.composite(stack[-1][1] if stack else layer_image, picture, (0, 0),
+                                    flags.get("blend", "normal"))
+
         for item, paths in cache[key]:
             if item.get("layer", "base") != layer["id"]:
                 continue
+            chain = composite_chain(item, groups)
+            depth = 0
+            while depth < min(len(stack), len(chain)) and stack[depth][0] == chain[depth]:
+                depth += 1
+            close_to(depth)
+            stack.extend((identifier, Image.new("RGBA", window.size)) for identifier in chain[depth:])
+            target = stack[-1][1] if stack else layer_image
             weight = max(1, round(width / 1000 * item["width"]))
             points = np.concatenate([points for points, _ in paths])
             blur = width / 1000 * item["shadow_blur"]
@@ -440,7 +486,8 @@ def render_objects(window, cache):
                 sprite = _shadow(sprite, item, blur, dx, dy)
             if item["opacity"] < 1:
                 sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a * item["opacity"])))
-            map_paint.composite(layer_image, sprite, (left - ox, top - oy), item["blend"])
+            map_paint.composite(target, sprite, (left - ox, top - oy), item["blend"])
+        close_to(0)
         map_paint.apply_layer_masks(layer_image, layer, window.origin, width, height)
         if layer["opacity"] < 1:
             layer_image.putalpha(layer_image.getchannel("A").point(lambda a: round(a * layer["opacity"])))
@@ -526,10 +573,26 @@ def svg_document(appearance, width, height):
             identifier = "layer-mask-" + layer["id"]
             map_paint.svg_layer_mask(defs, identifier, layer, width, height)
             layer_group.set("mask", f"url(#{identifier})")
+        groups = appearance.get("object_groups") or {}
+        stack = []
         for item in (effective(raw, appearance) for raw in appearance["objects"]):
             if item.get("layer", "base") != layer["id"]:
                 continue
-            group = ET.SubElement(layer_group, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
+            # A group with its own opacity or blend is one <g>, so it is
+            # flattened before it is laid down, as in the raster.
+            chain = composite_chain(item, groups)
+            depth = 0
+            while depth < min(len(stack), len(chain)) and stack[depth][0] == chain[depth]:
+                depth += 1
+            del stack[depth:]
+            for identifier in chain[depth:]:
+                flags = groups[identifier]
+                attrs = {"data-composite-group": identifier, "opacity": str(flags.get("opacity", 1)),
+                         "style": "isolation:isolate"}
+                if flags.get("blend", "normal") != "normal":
+                    attrs["style"] += ";mix-blend-mode:" + flags["blend"]
+                stack.append((identifier, ET.SubElement(stack[-1][1] if stack else layer_group, "g", attrs)))
+            group = ET.SubElement(stack[-1][1] if stack else layer_group, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
                                                 "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-group-names": json.dumps(item.get("group_names", []),ensure_ascii=False), "data-object-layer": item.get("layer", "base"),
                                                 "data-locked": str(item["locked"] or layer["locked"]).lower()})
             ET.SubElement(group, "title").text = item["name"]

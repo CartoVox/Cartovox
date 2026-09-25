@@ -359,6 +359,8 @@ HOME = {
     "render-group-name": "NESTED:render-group-controls",
     "render-group-hidden": "NESTED:render-group-controls",
     "render-group-locked": "NESTED:render-group-controls",
+    "render-group-opacity": "NESTED:render-group-controls",
+    "render-group-blend": "NESTED:render-group-controls",
     "render-group-search": "NESTED:render-group-controls",
     "btn-group-move": "NESTED:render-group-move-controls",
     "render-group-parent": "NESTED:render-group-move-controls",

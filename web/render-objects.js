@@ -137,12 +137,22 @@
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > MAX_GROUP_FLAGS) throw Error(`Use at most ${MAX_GROUP_FLAGS} group visibility and lock settings.`);
     const present = new Set(items.flatMap(chainOf)), result = {};
     for (const [id, flags] of Object.entries(value)) {
-      if (!flags || typeof flags !== 'object' || Object.keys(flags).some(key => key !== 'visible' && key !== 'locked')
+      if (!flags || typeof flags !== 'object' || Object.keys(flags).some(key => !['visible', 'locked', 'opacity', 'blend'].includes(key))
           || ('visible' in flags && typeof flags.visible !== 'boolean') || ('locked' in flags && typeof flags.locked !== 'boolean')) throw Error('Group visibility and lock must be true or false.');
+      const opacity = flags.opacity ?? 1, blend = flags.blend ?? 'normal';
+      if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw Error('Group opacity must be a number from 0 to 1.');
+      if (!paintTools.layerBlends.includes(blend)) throw Error('Unknown group blend mode.');
       const clean = {visible: flags.visible ?? true, locked: flags.locked ?? false};
-      if (present.has(id) && (!clean.visible || clean.locked)) result[id] = clean;
+      if (opacity !== 1) clean.opacity = opacity;
+      if (blend !== 'normal') clean.blend = blend;
+      if (present.has(id) && (!clean.visible || clean.locked || 'opacity' in clean || 'blend' in clean)) result[id] = clean;
     }
     return result;
+  }
+  /* The enclosing groups drawn as one picture, outermost first: only those
+     with their own opacity or blend (composite_chain in map_objects.py). */
+  function compositeChain(item, groups = {}) {
+    return chainOf(item).filter(id => (groups[id]?.opacity ?? 1) !== 1 || (groups[id]?.blend ?? 'normal') !== 'normal');
   }
   function groupState(item, groups = {}) {
     const chain = chainOf(item);
@@ -534,10 +544,22 @@
         if (layer.blend !== 'normal') attrs.style += `;mix-blend-mode:${layer.blend}`;
         const layerGroup = svg('g', attrs, composition);
         paintTools.layerMask(svg, defs, layerGroup, paintedLayer, canvasHeight());
+        const flags = groupFlags(), open = [];
         for (const item of orderedItems) {
           if (item.visible && !groupHidden(item) && (item.layer ?? 'base') === layer.id) {
+            // A group with its own opacity or blend is one <g>, so its
+            // members are flattened before it is laid down, as in export.
+            const chain = compositeChain(item, flags);
+            let depth = 0;
+            while (depth < Math.min(open.length, chain.length) && open[depth].id === chain[depth]) depth += 1;
+            open.length = depth;
+            for (const id of chain.slice(depth)) {
+              const attrs = {'data-composite-group': id, opacity: flags[id].opacity ?? 1, style: 'isolation:isolate'};
+              if ((flags[id].blend ?? 'normal') !== 'normal') attrs.style += `;mix-blend-mode:${flags[id].blend}`;
+              open.push({id, node: svg('g', attrs, open.length ? open[open.length - 1].node : layerGroup)});
+            }
             drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item,
-              layerGroup, defs, spec, pixelScale);
+              open.length ? open[open.length - 1].node : layerGroup, defs, spec, pixelScale);
           }
         }
       }
@@ -611,12 +633,26 @@
       node('render-group-name').value=row?.name||'';
       const flags=row?groupFlags()[row.id]||{}:{};
       for(const [control,on]of [['render-group-hidden',flags.visible===false],['render-group-locked',flags.locked===true]]){const box=node(control);if(box){box.checked=!!on;box.disabled=!row;}}
+      const opacityBox=node('render-group-opacity'),blendBox=node('render-group-blend');
+      if(opacityBox){opacityBox.value=String(Math.round((flags.opacity??1)*100));opacityBox.disabled=!row;}
+      if(blendBox){blendBox.value=flags.blend??'normal';blendBox.disabled=!row;}
       node('render-group-selection-status').textContent=row?`Selected: ${row.breadcrumb} · ${row.items.length} objects · ${row.items.filter(o=>!visible(o)).length} hidden · ${row.items.filter(locked).length} locked.${page.some(r=>r.id===id)?'':' Use Show selected group to reveal this selection.'}`:'Select one complete group to rename it.';
       renderGroupParents(rows,id);
       if(hadFocus){if(groupFocus)focusGroupRow(groupFocus);else list.focus({preventScroll:true});}
     }
     /* Hide or lock the selected group as a whole; its members keep their own
        flags, so showing it again shows exactly what was shown before. */
+    /* Opacity and blend for the selected group, drawn as one picture. */
+    function setGroupLook(key,raw){
+      const id=selectedGroupId();if(!id)return;
+      const value=key==='opacity'?Math.min(1,Math.max(0,Number(raw)/100)):String(raw);
+      if(key==='opacity'&&!Number.isFinite(value))return;
+      const row=groupTools.catalogue(objects()).find(r=>r.id===id);
+      const done=change(()=>{const flags={...groupFlags()},entry={visible:true,locked:false,...(flags[id]||{})};
+        entry[key]=value;flags[id]=entry;studio.appearance.object_groups=validateGroups(flags,objects());},
+        key==='opacity'?'set artwork group opacity':'set artwork group blend');
+      if(done)node('render-group-name-status').textContent=`${row?.breadcrumb||'Group'} ${key==='opacity'?`drawn at ${Math.round(value*100)}% opacity`:`blended by ${value}`} as one picture, so its own objects do not darken where they overlap. Undo takes it back.`;
+    }
     function setGroupFlag(key,on){
       const id=selectedGroupId();if(!id)return;
       const row=groupTools.catalogue(objects()).find(r=>r.id===id);
@@ -2672,6 +2708,8 @@
       listen('btn-group-name','click',renameSelectedGroup);
       listen('render-group-hidden','change',event=>setGroupFlag('visible',event.target.checked));
       listen('render-group-locked','change',event=>setGroupFlag('locked',event.target.checked));
+      listen('render-group-opacity','change',event=>setGroupLook('opacity',event.target.value));
+      listen('render-group-blend','change',event=>setGroupLook('blend',event.target.value));
       listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
       listen('btn-style-copy','click',copyStyle);
       listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus('Copied style cleared.');syncStyle();draw();});
@@ -2781,5 +2819,5 @@
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 
-  return {validate, validateLayers, validateGroups, groupState, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
+  return {validate, validateLayers, validateGroups, compositeChain, groupState, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
 }));
