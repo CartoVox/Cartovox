@@ -125,8 +125,10 @@ def route_reference(world_dir: str, feature_id: str,
     raise ValueError("The selected route is no longer present")
 
 
-def route_name(world_dir: str, route: Mapping[str, Any]) -> str:
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+def route_name(world_dir: str, route: Mapping[str, Any], *,
+               summary: Mapping[str, Any] | None = None) -> str:
+    if summary is None:
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = (summary.get("names") or {}).get("cities") or {}
     first, second = route["roles"]
     joined = f"{names.get(first, first)}–{names.get(second, second)}"

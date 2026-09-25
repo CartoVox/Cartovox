@@ -197,3 +197,56 @@ def open_cell_data(path):
             raise WorldChangedError()
         for key, tile in data.pending.items():
             _put(key, tile)
+
+
+class _PinnedCellData:
+    """Whole decoded fields of one pinned archive, decoded once each."""
+
+    def __init__(self, saved):
+        self.saved = saved
+        self.files = saved.files
+        self._fields = {}
+
+    def __getitem__(self, name):
+        if name not in self.files:
+            raise KeyError(name)
+        field = self._fields.get(name)
+        if field is None:
+            field = np.asarray(self.saved[name])
+            field.flags.writeable = False
+            self._fields[name] = field
+        return field
+
+
+@contextmanager
+def pinned_cell_data(path):
+    """One archive for many cell reads: checked once when opened, once at the end.
+
+    ``open_cell_data`` digests the archive twice per read and keeps only small
+    tiles, which is right for one inspector click and ruinous for a book of
+    dossiers: every scattered place decoded whole fields again, and a Full
+    world's archive was hashed twice per place. Inside this scope each field
+    is decoded once and kept until the scope closes, so memory is bounded by
+    the fields actually read. The same change checks guard the whole scope.
+    """
+    path = os.path.abspath(path)
+    revision = _revision_token(path)
+    path_before = _path_stamp(path)
+    with open(path, 'rb', buffering=0) as stream:
+        before = _stamp(os.fstat(stream.fileno()))
+        digest = _digest(stream)
+        if _stamp(os.fstat(stream.fileno())) != before:
+            raise WorldChangedError()
+        stream.seek(0)
+        with np.load(stream, allow_pickle=False) as saved:
+            yield _PinnedCellData(saved)
+        content_unchanged = _digest(stream) == digest
+        try:
+            unchanged = (content_unchanged
+                         and _stamp(os.fstat(stream.fileno())) == before
+                         and _path_stamp(path) == path_before
+                         and _revision_token(path) == revision)
+        except FileNotFoundError:
+            unchanged = False
+        if not unchanged:
+            raise WorldChangedError()

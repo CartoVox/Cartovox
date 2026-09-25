@@ -20,8 +20,9 @@ from __future__ import annotations
 import math
 import os
 import re
+from contextlib import contextmanager
 from functools import cached_property
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from .manifest import read_json
 
@@ -321,8 +322,10 @@ def _uniq(rows: Iterable[Any]) -> List[Any]:
 # --------------------------------------------------------------------------
 
 class _World:
-    def __init__(self, world_dir: str):
+    def __init__(self, world_dir: str, scope: Any = None):
         self.dir = os.path.realpath(world_dir)
+        # A pinned reading of the archive for many dossiers (bulk_world).
+        self.scope = scope
 
     def _json(self, name: str, default: Any = None) -> Any:
         return read_json(os.path.join(self.dir, name), default) or default
@@ -592,7 +595,7 @@ class _World:
             return None
         try:
             from .cell_inspector import inspect_world_cell
-            return inspect_world_cell(self.dir, la, lo)
+            return inspect_world_cell(self.dir, la, lo, scope=self.scope)
         except (OSError, ValueError, KeyError, TypeError, ImportError):
             return None
 
@@ -605,7 +608,9 @@ class _World:
         out: Dict[str, Dict[str, Optional[float]]] = {}
         try:
             import numpy as np
-            with np.load(path, allow_pickle=False) as data:
+            from contextlib import nullcontext
+            with (nullcontext(self.scope.data) if self.scope is not None
+                  else np.load(path, allow_pickle=False)) as data:
                 files = set(data.files)
 
                 def at(name: str) -> Optional[float]:
@@ -2518,6 +2523,24 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["sections"].append(_section("person", "The person", facts))
     dossier["pages"] = [{"path": person["path"], "title": person["name"]}]
     return _finish(world, dossier)
+
+
+@contextmanager
+def bulk_world(world_dir: str) -> Iterator["_World"]:
+    """One reading of a world for many dossiers (a player vault, an export).
+
+    Pass what this yields as ``world`` to :func:`build_gazetteer_entry`. The
+    archive is pinned and checked once and each field and report is read
+    once, instead of once per dossier (world/cell_scope.py).
+    """
+    from .cell_scope import cell_scope
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        # A world without an archive has no cells to pin; its dossiers read
+        # what it has, as one dossier on its own would.
+        yield _World(world_dir)
+        return
+    with cell_scope(world_dir) as scope:
+        yield _World(world_dir, scope)
 
 
 def build_gazetteer_entry(world_dir: str, entry_id: str, *,

@@ -59,7 +59,8 @@ def vault(tmp_path, monkeypatch):
         "revealed_feature_ids": ["P2"]}]}), encoding="utf-8")
     monkeypatch.setattr(player_vault, "build_lore_overlay", lambda _w: OVERLAY)
     monkeypatch.setattr(player_vault, "build_gazetteer_index", lambda _w: {"entries": ENTRIES})
-    monkeypatch.setattr(player_vault, "build_gazetteer_entry", lambda _w, entry_id: _dossier(entry_id))
+    monkeypatch.setattr(player_vault, "build_gazetteer_entry",
+                        lambda _w, entry_id, world=None: _dossier(entry_id))
     built = player_vault.build(str(tmp_path), "c1")
     archive = zipfile.ZipFile(io.BytesIO(built["zip"]))
     files = {name.split("/", 1)[1]: archive.read(name).decode("utf-8") for name in archive.namelist()}

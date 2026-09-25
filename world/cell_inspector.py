@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from contextlib import nullcontext
 from typing import Any
 
 import numpy as np
@@ -133,11 +134,13 @@ def _cradle_summary(centre: Any, index: int,
 
 
 def inspect_world_cell(world_dir: str, latitude: float,
-                       longitude: float) -> dict[str, Any]:
+                       longitude: float, *, scope: Any = None) -> dict[str, Any]:
     """Return the saved classification and measurements at ``lat/lon``.
 
     Latitude must be in [-90, 90]. Longitude accepts any finite value and is
-    wrapped into [-180, 180), matching the equirectangular map seam.
+    wrapped into [-180, 180), matching the equirectangular map seam. Pass a
+    :class:`world.cell_scope.CellScope` to inspect many cells of one world
+    from one reading of it.
     """
     latitude = float(latitude)
     longitude = float(longitude)
@@ -151,14 +154,16 @@ def inspect_world_cell(world_dir: str, latitude: float,
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved cell data")
 
-    with open_cell_data(data_path) as data:
-        summary = _read_json(os.path.join(world_dir, "world_summary.json"))
+    read = scope.json if scope is not None else _read_json
+    with (nullcontext(scope.data) if scope is not None
+          else open_cell_data(data_path)) as data:
+        summary = read(os.path.join(world_dir, "world_summary.json"))
         names = summary.get("names") or {}
         realm_names = names.get("realms") or {}
         city_names = names.get("cities") or {}
-        physiography = _read_json(os.path.join(world_dir, "physiography.json"))
+        physiography = read(os.path.join(world_dir, "physiography.json"))
         natural_regions = physiography.get("regions") or []
-        domestication_report = _read_json(
+        domestication_report = read(
             os.path.join(world_dir, "domestication.json"))
         farming_centres = domestication_report.get("centres") or []
         crop_names = {
@@ -166,7 +171,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             for crop in (domestication_report.get("crops") or [])
             if isinstance(crop, dict) and crop.get("id")
         }
-        aquifer_report = _read_json(os.path.join(world_dir, "aquifers.json"))
+        aquifer_report = read(os.path.join(world_dir, "aquifers.json"))
         aquifer_bodies = aquifer_report.get("aquifers") or []
 
         if "elevation" not in data.files or data["elevation"].ndim != 2:
@@ -378,12 +383,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 }
         try:
             from .feature_routes import route_name, routes_at_cell
-            for route in routes_at_cell(world_dir, row, col, shape):
+            routes = (scope.routes_at(row, col, shape) if scope is not None
+                      else routes_at_cell(world_dir, row, col, shape))
+            for route in routes:
                 editable_features.append({
                     "id": route["id"],
                     "domain": "settlement",
                     "type": route["kind"],
-                    "name": route_name(world_dir, route),
+                    "name": route_name(world_dir, route, summary=summary),
                     "detail": ("Generated least-cost land route"
                                if route["kind"] == "road"
                                else "Generated least-cost shipping lane"),

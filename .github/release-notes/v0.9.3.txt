@@ -84,6 +84,10 @@ yet.
   author notes, imported lore and manuscripts stay out. Pages link to each
   other only where both are in the vault, so no link leads to a page the
   players do not have.
+  It is written in seconds: every page reads the world from one opening of
+  it rather than its own, which took a Sketch world's 528-page vault from
+  44 seconds to 3 with the same pages byte for byte (and more at Full, where
+  each page used to hash the whole archive twice).
 
 ## Writing
 
@@ -106,8 +110,10 @@ yet.
   rebuild file for file; that was checked on worlds with atlas plates, with
   the fantasy layer off, with drawn regions, a nation brief and a locked
   rename, straight after a sculpt that renumbered towns, and on a freshly
-  generated world. On a Sketch world a pin took 7 seconds instead of 16;
-  with atlas plates, drawing the plates again is still most of the time.
+  generated world. On this Mac a Full world with its atlas builds in eight
+  to nine minutes, four to five of them simulation, which a pin now skips;
+  on a Sketch world a pin took 7 seconds instead of 16. Drawing the atlas
+  plates again is most of what remains.
   The rebuild plan and review say **Starts at the names** when this
   applies. The first rebuild of a new world, and any rebuild that changes
   terrain, a setting or a brief, still simulate the whole world. What is

@@ -26,7 +26,7 @@ import re
 import zipfile
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-from .gazetteer import build_gazetteer_entry, build_gazetteer_index
+from .gazetteer import build_gazetteer_entry, build_gazetteer_index, bulk_world
 from .lore_map import build_lore_overlay
 from .player_handout import _campaign, visible
 
@@ -132,9 +132,11 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
         names[entry["id"]] = name
     counts: Dict[str, int] = {}
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+    # Hundreds of dossiers from one reading of the world, not one each.
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive, \
+            bulk_world(world_dir) as world:
         for entry in entries:
-            dossier = build_gazetteer_entry(world_dir, entry["id"])
+            dossier = build_gazetteer_entry(world_dir, entry["id"], world=world)
             folder = FOLDERS.get(entry.get("kind"), "Places")
             archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md",
                              page(dossier, names, hidden_names))
