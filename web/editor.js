@@ -2672,6 +2672,10 @@ class MapEditor {
         ? `Replace ${feature.name} patch` : `Remove ${feature.name}`,
       ...(feature.role ? { feature_role: feature.role } : {}),
       ...(Array.isArray(feature.roles) ? { feature_roles: feature.roles } : {}),
+      // Where the route's line ended, so a rebuild that renumbers the places
+      // still removes the road between the same two (world/settlement.py).
+      ...(Array.isArray(feature.ends) && feature.ends.length === 2
+        ? { feature_ends: feature.ends } : {}),
       ...(Number.isInteger(sourceBiomeId)
         ? { source_biome_id: sourceBiomeId } : {}),
       lat: latitude,

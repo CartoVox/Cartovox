@@ -74,6 +74,8 @@ def test_old_saved_route_gets_stable_endpoint_identity_and_preview(tmp_path):
         latitude=15.0, longitude=-105.0,
         expected_revision="r0007")
     assert result["operation"]["feature_roles"] == ["C1", "s1"]
+    # Where the line ended, cell centres of its first and last points.
+    assert result["operation"]["feature_ends"] == [[-135.0, 45.0], [75.0, -45.0]]
     assert result["operation"]["avoid_radius_km"] == 180.0
     assert "least travel cost" in result["summary"]["statement"]
 
@@ -128,6 +130,75 @@ def test_route_removal_excludes_the_pair_inside_the_least_cost_builder():
     configure_route_feature_changes(grid, settlement, [operation])
     settlement.build_routes()
     assert settlement.roads == []
+    assert report_route_feature_changes(
+        settlement, [operation])[0]["status"] == "applied"
+
+
+def test_a_route_removal_follows_its_places_when_a_rebuild_renumbers_them():
+    # Saved when the road ran C1 to s1 at column 11. The rebuild numbered a
+    # new place s1 and the old one s2: the removal takes the road between
+    # the places at its line's ends, not the one that now carries its roles.
+    shape = (8, 24)
+    grid = Grid(shape[1], shape[0], 1000.0)
+    config = replace(CONFIG, build_roads=True, road_coarsen=1,
+                     road_max_link_km=10000.0)
+    civilization = SimpleNamespace(
+        cradles=[{"row": 3, "col": 2, "coast_distance_km": 9999.0}],
+        secondary=[{"row": 6, "col": 20, "coast_distance_km": 9999.0},
+                   {"row": 3, "col": 11, "coast_distance_km": 9999.0}])
+    hydrology = SimpleNamespace(
+        max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    settlement = Settlements(
+        grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
+        hydrology, np.zeros(shape, dtype=np.int16), civilization)
+    operation = {
+        "id": "edit_route_remove_renumbered",
+        "domain": "settlement", "action": "remove", "feature_type": "road",
+        "feature_id": "settlement:road:C1~s1", "feature_roles": ["C1", "s1"],
+        "feature_ends": [[float(grid.lon_deg[2]), float(grid.lat_deg[3])],
+                         [float(grid.lon_deg[11]), float(grid.lat_deg[3])]],
+        "lat": float(grid.lat_deg[3]), "lon": float(grid.lon_deg[6]),
+    }
+    configure_route_feature_changes(grid, settlement, [operation])
+    settlement.build_routes()
+    joined = sorted(sorted(ends) for ends in settlement.road_ends)
+    assert ["C1", "s2"] not in joined
+    assert ["C1", "s1"] in joined
+    assert report_route_feature_changes(
+        settlement, [operation])[0]["status"] == "applied"
+
+
+def test_a_sea_lane_removal_follows_its_harbours_when_a_rebuild_renumbers_them():
+    shape = (8, 24)
+    grid = Grid(shape[1], shape[0], 1000.0)
+    land = np.zeros(shape, dtype=bool)
+    land[:, 0:3] = land[:, 10:13] = land[:, 20:23] = True
+    config = replace(CONFIG, build_roads=False, build_sea_lanes=True,
+                     road_coarsen=1, sea_lane_max_km=100000.0,
+                     port_max_coast_km=1e9)
+    civilization = SimpleNamespace(
+        cradles=[{"row": 3, "col": 2, "coast_distance_km": 1.0}],
+        secondary=[{"row": 3, "col": 20, "coast_distance_km": 1.0},
+                   {"row": 3, "col": 10, "coast_distance_km": 1.0}])
+    hydrology = SimpleNamespace(
+        max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    settlement = Settlements(
+        grid, config, np.where(land, 100.0, -3000.0), land, hydrology,
+        np.zeros(shape, dtype=np.int16), civilization)
+    # Saved when the lane ran from C1's quay at column 3 to s1's at column 9.
+    operation = {
+        "id": "edit_lane_remove_renumbered",
+        "domain": "settlement", "action": "remove", "feature_type": "sea_lane",
+        "feature_id": "settlement:sea_lane:C1~s1", "feature_roles": ["C1", "s1"],
+        "feature_ends": [[float(grid.lon_deg[3]), float(grid.lat_deg[3])],
+                         [float(grid.lon_deg[9]), float(grid.lat_deg[3])]],
+        "lat": float(grid.lat_deg[3]), "lon": float(grid.lon_deg[6]),
+    }
+    configure_route_feature_changes(grid, settlement, [operation])
+    settlement.build_sea_lanes()
+    joined = sorted(sorted(roles) for roles in settlement.sea_lane_roles)
+    assert ["C1", "s2"] not in joined
+    assert ["C1", "s1"] in joined
     assert report_route_feature_changes(
         settlement, [operation])[0]["status"] == "applied"
 

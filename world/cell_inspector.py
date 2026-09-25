@@ -382,7 +382,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "name_entity_id": f"cities:{place_id}",
                 }
         try:
-            from .feature_routes import route_name, routes_at_cell
+            from .feature_routes import route_ends, route_name, routes_at_cell
             routes = (scope.routes_at(row, col, shape) if scope is not None
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
@@ -397,6 +397,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "anchor": anchor,
                     "actions": _feature_actions("route"),
                     "roles": route["roles"],
+                    "ends": route_ends(route, shape),
                 })
         except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
             # Route sources are optional in worlds saved before deferred atlas.

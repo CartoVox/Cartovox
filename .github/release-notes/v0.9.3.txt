@@ -157,6 +157,17 @@ yet.
   came back within a cell of its old line for 80% of its length, the rest
   cutting corners on the coarse grid roads are solved on. Sea lanes cannot
   be kept.
+- **Removing or rerouting a road takes the road you chose.** A route edit
+  named its two places by number, and a rebuild can renumber places: an
+  edit that moves the hearths reorders them, and a kept town founded again
+  takes the next number. The edit then took whichever road joined the
+  places now carrying those numbers. On a test world, a removal staged on
+  one capital's road took the road of another town, about 1,200 km away,
+  that the rebuild had given the capital's number, and reported it as
+  applied. Road and sea-lane edits
+  now save where the route's line ended and act on the places standing
+  there; when those two are no longer joined, the rebuild reports the edit
+  as unmatched and leaves every other road alone.
 - **Your drawn rivers survive a rebuild.** A world built from the canvas
   or an imported map cuts the author's rivers into the ground so the water
   runs where they were drawn, but only the first build did it. The first

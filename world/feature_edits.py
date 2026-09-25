@@ -538,7 +538,7 @@ def _kept_road_share(settlement, operation: Mapping[str, Any]) -> float | None:
     land = np.asarray(getattr(settlement, "land", None))
     if land.ndim != 2:
         return None
-    wanted = ((getattr(settlement, "kept_road_ends", None) or {}).get(str(operation.get("id")))
+    wanted = ((getattr(settlement, "route_change_ends", None) or {}).get(str(operation.get("id")))
               or sorted(map(str, operation.get("feature_roles") or [])))
     for ends, path in zip(getattr(settlement, "road_ends", []) or [], getattr(settlement, "roads", []) or []):
         if sorted(map(str, ends)) != wanted:

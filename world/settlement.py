@@ -150,6 +150,9 @@ class Settlements:
         # name and canon keyed to it). Set by the re-simulation only.
         self.previous_seats = None
         self.seat_renumbering = None
+        # Route edit id -> the two roles its line's ends resolved to in this
+        # rebuild (see _place_route_changes); read by the rebuild's report.
+        self.route_change_ends = {}
 
     @staticmethod
     def _place_roles(civilization):
@@ -213,40 +216,44 @@ class Settlements:
                 result[row, col] = self.KEPT_ROUTE_COST
         return result
 
-    def _place_kept_roads(self, roles, pts, shape):
-        """Re-key each kept road by the places at the ends of its old line.
+    def _place_route_changes(self, kind, roles, pts, shape):
+        """Re-key each route edit of one kind by the places at its line's ends.
 
-        A kept road names its places by role, but a rebuild can renumber roles:
-        a kept town founded again on its cell joins the end of the list. The
-        road belongs to the places where its line ended, so an end is the place
-        standing within a coarse cell of it, and the role only when none does.
+        A route edit names its two places by role, but a rebuild can renumber
+        roles: a sculpt reorders the hearths, and a kept town founded again
+        joins the end of the list. Keyed by role, a removal then missed its
+        road or took another road that now joined places with the same
+        numbers. The edit belongs to the places where its line ended, so an
+        end is the place standing within a coarse cell of it, and the role
+        only when none does (or the edit was saved without its line's ends).
         """
         changes = getattr(self, "route_feature_changes", None) or {}
-        self.kept_road_ends = {}
         height, width = shape
+        row_step = max(1, self.g.h // height)
+        col_step = max(1, self.g.w // width)
         for key, change in list(changes.items()):
-            if change.get("action") != "keep" or change.get("feature_type") != "road":
+            if key[0] != kind:
                 continue
-            line = change.get("path") or []
+            line = change.get("feature_ends") or change.get("path") or []
             if len(line) < 2:
                 continue
             ends = []
             for lon, lat in (line[0], line[-1]):
-                row = min(height - 1, max(0, int((90.0 - float(lat)) / 180.0 * self.g.h) // max(1, self.g.h // height)))
-                col = int(((float(lon) + 180.0) % 360.0) / 360.0 * self.g.w) // max(1, self.g.w // width)
+                row = min(height - 1, max(0, int((90.0 - float(lat)) / 180.0 * self.g.h) // row_step))
+                col = int(((float(lon) + 180.0) % 360.0) / 360.0 * self.g.w) // col_step % width
                 near = [(max(abs(r - row), min(abs(c - col), width - abs(c - col))), i)
                         for i, (r, c) in enumerate(pts)]
                 reach, index = min(near) if near else (2, None)
                 ends.append(roles[index] if reach <= 1 else None)
             if None in ends or ends[0] == ends[1]:
                 continue
-            new_key = self._route_key("road", *ends)
+            new_key = self._route_key(kind, *ends)
             if new_key != key and new_key in changes:
                 continue
             changes.pop(key)
             changes[new_key] = change
             if change.get("id"):
-                self.kept_road_ends[str(change["id"])] = sorted(ends)
+                self.route_change_ends[str(change["id"])] = sorted(ends)
 
     def _record_route_edit(self, change):
         operation_id = change.get("id") if change else None
@@ -337,7 +344,7 @@ class Settlements:
         self.road_class = []
         self.road_ends = []
         seen_pairs = set()
-        self._place_kept_roads(roles, pts, cc.shape)
+        self._place_route_changes("road", roles, pts, cc.shape)
 
         for a in range(len(pts)):
             # Connect each settlement to its few nearest neighbours only, or the
@@ -384,7 +391,7 @@ class Settlements:
             if change.get("action") != "keep" or change.get("feature_type") != "road":
                 continue
             ends = [index.get(str(role)) for role in
-                    self.kept_road_ends.get(str(change.get("id")))
+                    self.route_change_ends.get(str(change.get("id")))
                     or change.get("feature_roles") or []]
             if len(ends) != 2 or None in ends or ends[0] == ends[1]:
                 continue
@@ -965,6 +972,8 @@ class Settlements:
             if best:
                 ports.append((best[1], best[2], c, role))
         self.ports = [p[2] for p in ports]
+        self._place_route_changes("sea_lane", [p[3] for p in ports],
+                                  [(p[0], p[1]) for p in ports], cost.shape)
 
         xyz = g.xyz
         seen = set()

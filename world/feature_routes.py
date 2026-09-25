@@ -89,6 +89,21 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
     return result
 
 
+def route_ends(route: Mapping[str, Any], shape: tuple[int, int]) -> list[list[float]]:
+    """Longitude and latitude of a route's two ends.
+
+    Saved with every route edit: a rebuild can renumber the places a route's
+    roles name, and the ends say which places the author meant.
+    """
+    height, width = shape
+    cells = np.asarray(route["path"], dtype=int).reshape(-1, 2)
+    if len(cells) < 2:
+        return []
+    return [[round(-180.0 + (int(col) + 0.5) * 360.0 / width, 4),
+             round(90.0 - (int(row) + 0.5) * 180.0 / height, 4)]
+            for row, col in (cells[0], cells[-1])]
+
+
 def _line_mask(path: np.ndarray, shape: tuple[int, int], radius: int = 0
                ) -> np.ndarray:
     height, width = shape
@@ -209,6 +224,7 @@ def build_route_feature_operation(
         "feature_name": name,
         "feature_action_label": f"Reroute {name}",
         "feature_roles": route["roles"],
+        "feature_ends": route_ends(route, shape),
         "lat": round(latitude, 6),
         "lon": round(longitude, 6),
         "avoid_radius_km": radius_km,
