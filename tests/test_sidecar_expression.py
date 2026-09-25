@@ -19,7 +19,8 @@ from world.scientific_export import _METADATA_FILES
 ROOT = Path(__file__).resolve().parents[1]
 
 WRITER_SCOPES = (
-    ("generate.py", None),
+    # A new world and a rebuild are written by one pipeline (world.override).
+    ("world/override.py", None),
     ("world/hydrology_export.py", "write_hydrology_graph"),
     ("world/orbit.py", "write_orbital_provenance"),
     ("world/tectonic_provenance.py", "write_tectonic_provenance"),
@@ -37,6 +38,8 @@ GENERATION_JSON_EXCLUSIONS = {
     "world_summary.json": "the core world summary and generated names",
     "tectonic_intent.json": "author-entered tectonic intent, not a report",
     "nation_brief_report.json": "a report about author-entered brief choices",
+    "overrides.json": "the author's own edit list, written back at the commit point",
+    "terrain_import.json": "the report of an author's imported map, only for imported worlds",
 }
 
 
@@ -104,38 +107,31 @@ DISCOVERED_GENERATED_JSON = frozenset().union(*(
     _written_json_files(path, function) for path, function in WRITER_SCOPES))
 
 
-# Every report names its writer in both the initial build and re-simulation.
-# Direct sidecars use the filename marker; shared helpers use the function that
-# owns the filename and is called by both paths.
+# Every report names its writer. A new world is built by the rebuild's own
+# pipeline (world/override.py), so one call site serves both. Direct sidecars
+# use the filename marker; shared helpers use the function that owns the
+# filename.
 PRODUCER_EVIDENCE = {
     "physiography.json": (
-        ("generate.py", "physiography.json"),
-        ("world/override.py", "physiography.json")),
+        ("world/override.py", "physiography.json"),),
     "aquifers.json": (
-        ("generate.py", "aquifers.json"),
-        ("world/override.py", "aquifers.json")),
+        ("world/override.py", "aquifers.json"),),
     "domestication.json": (
-        ("generate.py", "domestication.json"),
-        ("world/override.py", "domestication.json")),
+        ("world/override.py", "domestication.json"),),
     "hydrology_graph.json": (
         ("world/hydrology_export.py", "hydrology_graph.json"),
-        ("generate.py", "write_hydrology_graph"),
         ("world/override.py", "write_hydrology_graph")),
     "orbital_forcing.json": (
         ("world/orbit.py", "orbital_forcing.json"),
-        ("generate.py", "write_orbital_provenance"),
         ("world/override.py", "write_orbital_provenance")),
     "tectonic_provenance.json": (
         ("world/tectonic_provenance.py", "tectonic_provenance.json"),
-        ("generate.py", "write_tectonic_provenance"),
         ("world/override.py", "write_tectonic_provenance")),
     "simulation_health.json": (
         ("world/health.py", "simulation_health.json"),
-        ("generate.py", "write_simulation_health"),
         ("world/override.py", "finish_simulation_health")),
     "name_registry.json": (
         ("world/naming.py", "name_registry.json"),
-        ("generate.py", "write_name_registry"),
         ("world/override.py", "write_name_registry")),
 }
 
@@ -215,18 +211,13 @@ def test_source_scanner_and_matrix_cover_the_same_generated_sidecars():
 
 def test_every_sidecar_is_written_by_build_and_resimulation():
     for filename, evidence in PRODUCER_EVIDENCE.items():
-        assert len(evidence) >= 2, filename
+        assert "world/override.py" in dict(evidence), filename
         for relative_path, marker in evidence:
             source = (ROOT / relative_path).read_text(encoding="utf-8")
             assert marker in source, f"{filename}: missing {marker} in {relative_path}"
-        build = (ROOT / "generate.py").read_text(encoding="utf-8")
-        override = (ROOT / "world/override.py").read_text(encoding="utf-8")
-        direct_or_helper = filename if filename in build else evidence[1][1]
-        assert direct_or_helper in build, filename
-        # The rebuild may call the helper's halves (health is built with the
-        # simulation and compared at publication); its own evidence names them.
-        in_rebuild = dict(evidence).get("world/override.py", direct_or_helper)
-        assert (direct_or_helper if filename in build else in_rebuild) in override, filename
+    # And a new world is built by that pipeline, not a copy of it.
+    build = (ROOT / "generate.py").read_text(encoding="utf-8")
+    assert "generate_world(" in build and "atomic_write_json" not in build
 
 
 def test_every_sidecar_records_both_expression_facts():

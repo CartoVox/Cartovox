@@ -146,7 +146,8 @@ def test_baseline_revision_and_backup_recovery_including_old_absence(tmp_path):
     assert all((tmp_path/file).read_bytes() == value for file,value in originals.items())
 
 
-@pytest.mark.parametrize('filename', ['generate.py', 'world/override.py'])
+# A new world is built by the rebuild's pipeline, so there is one naming stage.
+@pytest.mark.parametrize('filename', ['world/override.py'])
 def test_both_pipeline_naming_stages_replace_copied_labels_before_choices(tmp_path, filename):
     # Execute the actual pipeline naming statements with a stale copied file;
     # the expensive physical simulation is independent of this regression.

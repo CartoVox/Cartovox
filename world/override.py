@@ -1,8 +1,10 @@
 """
-The Author's Non-Destructive Override & Story-Seeding Engine.
+The world pipeline, and the author's non-destructive override engine.
 
-Allows authors to sculpt terrain (raise mountains, carve straits, add islands),
-place custom story pins (citadels, dungeons, ruins), and re-simulate the world.
+Every world is built here. :func:`generate_world` builds a new one -- the first
+rebuild of an empty folder -- and :func:`resimulate_with_overrides` rebuilds an
+existing one with the author's sculpt edits, story pins, briefs and kept
+features; both run :func:`_simulate_world` and then :func:`_publish_world`.
 """
 
 import dataclasses
@@ -53,7 +55,8 @@ from .plates import (choose_plates, normalise_label_output,
                      relocate_plate_records,
                      simulated_plate_count)
 from .jobs import GenerationCancelled
-from .progress import Progress, RESIM_PIPELINE, build_reporters
+from .atlas_stages import stage_summary
+from .progress import Progress, FULL_PIPELINE, RESIM_PIPELINE, build_reporters
 from .manifest import (
     UnreadableProjectFile, atomic_savez_compressed, atomic_write_json,
     preserve_unreadable_json, read_json,
@@ -480,6 +483,123 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         hold.close()
 
 
+def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
+                   atlas_region: Optional[str] = None, log_callback=None,
+                   progress_callback=None, cancel_callback=None,
+                   atlas_plan: Optional[Mapping[str, Any]] = None,
+                   atlas_stop_callback=None, prepare_deferred_atlas: bool = False,
+                   preview_callback=None) -> Dict[str, Any]:
+    """Build a new world: the rebuild's pipeline with nothing to rebuild from.
+
+    There used to be two pipelines, this file's and ``generate.py``'s, and
+    whatever was added to one and not the other drifted: a rebuild dropped
+    the author's river channels, a new imported world skipped the plate
+    refit its first rebuild then applied, extensions and the nation brief's
+    reconciliation ran only when a world was new. Now a new world is simply
+    the first rebuild of an empty folder -- no edits, no previous world to
+    keep names or numbers from -- so a world and its first rebuild agree by
+    construction, and a new world keeps the simulated world for its first
+    story-only rebuild like any other.
+
+    The caller installs the author's tongues and the cancel probe
+    (``generate.build_world``).
+    """
+    t_start = time.time()
+    out_dir = cfg.out_dir
+    os.makedirs(out_dir, exist_ok=True)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    from .generation_policy import story_config
+    from .live_preview import emitter as _preview_emitter
+    ctx = SimpleNamespace(
+        generation=True, world_id=os.path.basename(os.path.realpath(out_dir)),
+        seed=int(cfg.seed), preset=None, out_dir=out_dir, cfg=cfg, grid=grid,
+        overrides_data=normalise_overrides({}), terrain_protection=None,
+        previous_summary={}, previous_health={}, names_before=None,
+        name_continuity=False, repair_attempts=[], register=False,
+        t_start=t_start, cancel_callback=cancel_callback, commit_callback=None,
+        precommit_hold=None, write_author_edits=lambda: None,
+        atlas_request=_generation_atlas_request(
+            atlas_enabled, atlas_region, atlas_plan, atlas_stop_callback,
+            prepare_deferred_atlas),
+        emit_preview=_preview_emitter(out_dir, preview_callback),
+        local_paths={})
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = int(ctx.story_cfg.seed)
+    skip = []
+    if not ctx.atlas_request["draw"]:
+        skip.append("plates")
+    if not cfg.fantasy_enabled:
+        skip.append("fantasy")
+    prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
+                    cancel_check=cancel_callback)
+    step, build_timings = build_reporters(prog, t_start, log_callback)
+    ctx.prog, ctx.step, ctx.build_timings = prog, step, build_timings
+    step(f"seed {cfg.seed} — grid {cfg.width}x{cfg.height} "
+         f"({cfg.width * cfg.height / 1e6:.2f}M cells)")
+    if ctx.story_seed != int(cfg.seed):
+        step(f"  story seed {ctx.story_seed} for places of power, names and lore")
+    return _publish_world(ctx, _simulate_world(ctx))
+
+
+def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
+                              atlas_stop_callback, prepare_deferred_atlas
+                              ) -> Dict[str, Any]:
+    """What a new world's build was asked to do about the atlas plates."""
+    plan = dict(atlas_plan or {})
+    draw = bool(atlas_enabled or atlas_region)
+    return {
+        "draw": draw,
+        "later": bool(prepare_deferred_atlas and not draw),
+        "quality": str(plan.get("quality") or "publication"),
+        "selection": {
+            "include_world": bool(plan.get("include_world", True)),
+            "include_continents": bool(plan.get("include_continents", True)),
+            "include_regions": bool(plan.get("include_regions", True)),
+        },
+        # The selection filters only the ordinary atlas; a window given on
+        # the command line is drawn as asked.
+        "filter": bool((atlas_enabled or prepare_deferred_atlas) and not atlas_region),
+        "label_output": (normalise_label_output(plan.get("label_output"))
+                         if "label_output" in plan else None),
+        "region": atlas_region or None,
+        "world_sheet": bool(atlas_enabled or not atlas_region),
+        "stop": atlas_stop_callback,
+        "previous_audits": {},
+    }
+
+
+def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
+                           ) -> Dict[str, Any]:
+    """A rebuild redraws the plates a world already has, as they were chosen."""
+    # Atlas plates are the slowest render; only refresh them for worlds that
+    # already carry them (studio generations do, plain CLI runs may not).
+    has_plates = os.path.isdir(os.path.join(out_dir, "plates")) or \
+        os.path.exists(os.path.join(out_dir, "16_atlas_world.png"))
+    previous_atlas = dict(previous_summary.get("atlas_render") or {})
+    selection = dict(previous_atlas.get("selection") or {})
+    return {
+        "draw": has_plates,
+        "later": bool(previous_atlas.get("available_later")) and not has_plates,
+        "quality": str(previous_atlas.get("quality") or "publication"),
+        "selection": {
+            "include_world": bool(selection.get("include_world", True)),
+            "include_continents": bool(selection.get("include_continents", True)),
+            "include_regions": bool(selection.get("include_regions", True)),
+        },
+        "filter": True,
+        "label_output": (
+            normalise_label_output(selection.get("label_output"), default="") or None
+            if "label_output" in selection else None),
+        "region": None,
+        "world_sheet": True,
+        "stop": None,
+        "previous_audits": {
+            str(row.get("path") or ""): row.get("label_audit")
+            for row in (previous_summary.get("atlas_plates") or [])
+            if isinstance(row, Mapping) and isinstance(row.get("label_audit"), Mapping)},
+    }
+
+
 def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                overrides_data: Dict[str, Any],
                                log_callback=None,
@@ -560,6 +680,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         save_world_overrides(out_dir, overrides_data)
 
     ctx = SimpleNamespace(
+        generation=False, atlas_request=_rebuild_atlas_request(out_dir, previous_summary),
+        emit_preview=None, local_paths=None,
         world_id=world_id, seed=seed, preset=preset, out_dir=out_dir, cfg=cfg,
         grid=grid, overrides_data=overrides_data,
         terrain_protection=terrain_protection,
@@ -621,12 +743,30 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     story_cfg, story_seed = ctx.story_cfg, ctx.story_seed
 
     rng = np.random.default_rng(seed)
+    generation = bool(getattr(ctx, "generation", False))
+    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
 
     # 1. Tectonics Base
-    step("tectonics: base plate mosaic...", phase="tectonics")
+    step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
     tec = Tectonics(grid, cfg, rng)
+    if generation and tec.intent is not None:
+        from .tectonic_intent import describe
+        step(f"  {describe(tec.intent)}")
     elev = tec.run(progress=prog.subfn())
     land = tec.land
+    if generation:
+        # Copied beside a new world so the run stays reproducible even if the
+        # author edits or moves the files it was generated from; its config
+        # then points at the copies, which is what every rebuild reads.
+        if tec.intent is not None:
+            atomic_write_json(os.path.join(out_dir, "tectonic_intent.json"), tec.intent)
+            ctx.local_paths["tectonic_intent_path"] = "tectonic_intent.json"
+        if tec.foundation is not None:
+            from .geologic_history import write_foundation_copy
+            write_foundation_copy(tec.foundation, out_dir)
+            ctx.local_paths["geologic_foundation_path"] = "geologic_foundation.json"
+            step(f"  promoted geological era "
+                 f"{tec.foundation_selected_age_myr:g} Myr as tectonic foundation")
 
     terrain_import = None
     if cfg.terrain_heightmap_path:
@@ -658,6 +798,10 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
             tec.map_moisture_confidence = terrain_import.intent["moisture_confidence"]
             tec.map_temperature_intent = terrain_import.intent["temperature"]
             tec.map_temperature_confidence = terrain_import.intent["temperature_confidence"]
+        if generation:
+            ctx.local_paths["terrain_heightmap_path"] = terrain_import.local_source
+        step(f"  imported author heightfield: "
+             f"{terrain_import.report['realized_land_fraction']:.1%} land")
 
     # Flat land stands under the author's edits in every rebuild, exactly as
     # it stood when the world was first built.
@@ -682,6 +826,10 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
              f"{seam_shift * 360.0 / grid.w:+.0f}° of longitude")
     elif frame_record.get("held"):
         step("  seam left where it is so the pinned longitudes still hold")
+    step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
+         f"relief {elev.min():.0f} m to {elev.max():.0f} m")
+    # The first moment there is a world to look at, rather than a bar.
+    emit_preview("relief", grid=grid, elevation=elev, land=land)
 
     # 2. Apply Elevation Sculpt Nudges
     # A drawn region that says "volcanic" or "drowned" moves the ground under
@@ -703,7 +851,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         land = elev > 0.0
 
     # 3. Climate Cascade
-    step("climate: re-computing winds, currents, and precipitation...",
+    step("climate: insolation, pressure, winds, currents, moisture transport",
          phase="climate")
     selected_orbit = None
     if tec.foundation is not None:
@@ -733,7 +881,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
              f"{climate_zone_report['steered_land_share']:.0%} of land")
     sealed_ground = _region_sealed(grid, region_briefs)
 
-    step("glacial history: rebuilding ice erosion and retreat deposits...",
+    step("glacial history: ice extent, flow, erosion and retreat deposits",
          phase="glaciation")
     glacial = Glaciation(
         grid, cfg, elev, land, clim, tectonics=tec,
@@ -741,7 +889,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     elev = glacial.elevation
 
     # 4. Hydrology Cascade
-    step("hydrology: routing rivers and carving erosion channels...",
+    step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
     if terrain_import is not None:
         # The author's own rivers, drawn on the canvas or read off their map,
@@ -799,7 +947,9 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
 
-    step("mountain structure: rebuilding ridge evidence and centerlines")
+    step(f"  {len(hyd.rivers)} river systems, longest "
+         f"{max((r['length_km'] for r in hyd.rivers), default=0):.0f} km")
+    step("mountain structure: deriving ridge evidence and centerlines")
     from .ridge_skeleton import build_ridge_skeleton, write_ridge_skeleton
     ridge_analysis = build_ridge_skeleton(
         grid, elev, land, boundary_type=tec.btype,
@@ -810,17 +960,18 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     write_ridge_skeleton(out_dir, ridge_analysis)
 
     # 5. Biomes
-    step("biomes: updating vegetation & canopy...", phase="biomes")
+    step("biomes: Koeppen classification and canopy", phase="biomes")
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
+    emit_preview("biomes", biome_id=biome_id, land=land)
 
-    step("surface geology: rebuilding bedrock and soil profiles...")
+    step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(
         grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity,
         glaciation=glacial).run()
 
-    step("geological resources: rebuilding prospectivity provinces...",
+    step("geological resources: basin, shield and hydrothermal prospectivity",
          phase="resources")
     resources = GeologicalResources(
         grid, cfg, elev, land, tec, clim, hyd, surface,
@@ -839,6 +990,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     drawn_cities = drawn_cities_from_recipe(out_dir)
     drawn_realms = drawn_realms_from_recipe(out_dir)
     brief_anchors = []
+    ground = None
     if nation_brief.get("realms") or drawn_cities:
         pre_civ = Civilization(
             grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
@@ -850,6 +1002,8 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
             resource=getattr(resources, "prospectivity", None))
         if nation_brief.get("realms"):
             brief_anchors = nation_anchors(nation_brief, ground)
+            step(f"  nation brief: {len(nation_brief['realms'])} realms described, "
+                 f"{len(brief_anchors)} homelands pinned")
         if drawn_cities:
             primary_capitals = [
                 realm.get("capital") for realm in nation_brief.get("realms", [])
@@ -865,7 +1019,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     # domestication.json on disk describing the terrain the author had just
     # changed. Stale is worse than absent: the aquifer view still answered,
     # and answered about a world that no longer existed.
-    step("domestication: rebuilding wild crop packages and farming reach")
+    step("domestication: wild crop packages and where farming could begin")
     from world.domestication import build_domestication
     domestication = build_domestication(
         grid, land, temp_annual=clim.temp_annual,
@@ -875,8 +1029,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         slope=getattr(hyd, "max_slope", None))
 
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
-    step("civilization: recalculating cradles & road networks...",
-         phase="civilisation")
+    step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
         surface=surface, resources=resources,
@@ -887,6 +1040,23 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         anchors=brief_anchors).run()
     feature_edit_report["civilization"] = apply_civilization_feature_changes(
         grid, civ, feature_removals)
+    step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
+    if drawn_cities:
+        # How many of the cities drawn on the canvas stand where they were
+        # drawn, measured on every build rather than only the first.
+        from .drawn_rivers import write_placement_report
+        placed = write_placement_report(
+            out_dir, drawn_cities, civ, ground,
+            brief=nation_brief if nation_brief.get("realms") else None,
+            anchors=brief_anchors)
+        stranded = placed["open_water_count"]
+        step(f"  {placed['placed_count']} of {placed['count']} drawn cities "
+             f"stand where they were drawn"
+             + (f"; {placed['moved_count']} sit further off than a cell"
+                if placed["moved_count"] else "")
+             + (f"; {stranded} were drawn in open water" if stranded else "")
+             + (f"; {placed['unplaced_count'] - stranded} found no settlement"
+                if placed["unplaced_count"] - stranded else ""))
     # The placement's own order, before keep_places renumbers it: what a later
     # rebuild of the same ground would start from.
     placed_order = {attribute: list(getattr(civ, attribute, None) or [])
@@ -902,13 +1072,13 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
 
     fant = None
     if cfg.fantasy_enabled:
-        step("fantasy: placing magical anomalies and custom story pins...",
-             phase="fantasy")
+        step("the impossible layer", phase="fantasy")
         fant = Fantasy(grid, story_cfg, elev, land, clim, hyd, biome_id, canopy,
                        aridity, civ, np.random.default_rng(story_seed + 4242), tec=tec).run()
     feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
         grid, land, fant, feature_removals)
 
+    step("roads, realms", phase="settlement")
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
                          fantasy=fant, surface=surface,
                          drawn_realms=drawn_realms)
@@ -921,7 +1091,8 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         + apply_realm_feature_changes(
             grid, land, settle, feature_removals))
 
-    step("physiography: rebuilding the world's natural regions")
+    step(f"  {len(settle.roads)} roads")
+    step("physiography: the world's natural regions")
     from world.physiography import build_physiography, name_regions
     physiography = build_physiography(
         grid, elev, land,
@@ -930,7 +1101,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         drainage_km2=getattr(hyd, "drainage_km2", None),
         is_river=getattr(hyd, "is_river", None))
 
-    step("aquifers: rebuilding water-bearing bodies")
+    step("aquifers: water-bearing bodies and their geometry")
     from world.aquifers import build_aquifers
     from world.surface import BEDROCK_INDEX
     aquifers = build_aquifers(
@@ -948,7 +1119,27 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     # What the rebuild reports about the simulated world. None of it reads a
     # story pin, a name or the written world, so it is measured here, beside
     # the world it describes.
+    from .domestication import summarise as _summarise_domestication
+    from .subcell import describe as _describe_detail
     published: Dict[str, Any] = {
+        "domestication": {key: value for key, value in dict(
+            _summarise_domestication(domestication),
+            influenced_hearths=bool(cfg.use_domestication_hearths)).items()
+            if key not in ("centres", "crops")},
+        "aquifers": {key: value for key, value in aquifers.items()
+                     if key not in ("aquifer_map", "depth_to_water_m",
+                                    "saturated_thickness_m", "productivity_field",
+                                    "aquifers")},
+        "physiography": {key: value for key, value in physiography.items()
+                         if key not in ("region_map", "regions")},
+        "igneous_provinces": [
+            {key: value for key, value in province.items() if key != "xyz"}
+            for province in getattr(tec, "igneous_provinces", [])],
+        # Declared, not silent: a reader should never mistake a drawn
+        # shoreline for a resolved one.
+        "data_map_detail": _describe_detail(
+            getattr(cfg, "data_map_detail_scale", 1),
+            getattr(cfg, "data_map_coast_detail", 0.0)),
         "climate_zones": climate_zone_report,
         "ridge_skeleton": ridge_analysis["report"],
         "surface_geology": surface.summary,
@@ -1073,9 +1264,32 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 "Magical anomalies are switched off for this world, so drawn "
                 "regions are kept as written but not placed on the map.")
 
+    # The nation brief against the world this build made: which described
+    # realms it could satisfy, and the brief's own names locked before
+    # anything is named, so every map, export and page agrees.
+    brief_report = None
+    if nation_brief.get("realms"):
+        from .biomes import BIOME_NAMES
+        from .nation_brief import Ground as _Ground, name_locks, reconcile
+        from .naming import load_name_choices as _load_choices
+        from .naming import save_name_choices as _save_choices
+        brief_report = reconcile(nation_brief, _Ground(
+            grid, land, suitability=civ.suitability, biome_id=biome_id,
+            biome_names=BIOME_NAMES,
+            resource=getattr(resources, "prospectivity", None),
+            fantasy=getattr(fant, "intensity", None)))
+        atomic_write_json(os.path.join(out_dir, "nation_brief_report.json"), brief_report)
+        step(f"  brief reconciled: {brief_report['counts']['satisfied']} satisfied, "
+             f"{brief_report['counts']['compromised']} compromised, "
+             f"{brief_report['counts']['impossible']} impossible")
+        choices = _load_choices(out_dir)
+        choices["entities"].update(name_locks(nation_brief)["entities"])
+        _save_choices(out_dir, choices)
+        if precommit_hold is not None:
+            precommit_hold.wrote("name_choices.json")
+
     # 8. Naming & Lore Forge
-    step("naming & lore: forging updated chronicles and Obsidian vault...",
-         phase="names")
+    step("naming the world", phase="names")
     forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief)
     from world.physiography import name_regions
     # The natural regions are named in the language spoken where they sit, the
@@ -1126,24 +1340,31 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from .lore_override import save_generated_names
     save_generated_names(out_dir, generated_names)
     named = apply_name_choices(named, load_name_choices(out_dir))
-    try:
-        from .drawn_rivers import evaluate_realms_from_recipe
-        _drawn_realms = evaluate_realms_from_recipe(
-            out_dir, getattr(settle, "realm", None), named)
-        if _drawn_realms is not None:
-            from .manifest import read_json as _read_report
-            _report = _read_report(f"{o}/terrain_import.json", {}) or {}
-            if isinstance(_report, dict):
-                _report["drawn_realms"] = _drawn_realms
-                atomic_write_json(f"{o}/terrain_import.json", _report)
-    except Exception as exc:  # a report must never fail a rebuild
-        print(f"Warning: drawn borders were not evaluated: {exc}")
+    if published["terrain_import"] is not None:
+        # Drawn borders seeded realms; say how much of each the realm holds,
+        # by the names the locks above put on the map.
+        try:
+            from .drawn_rivers import evaluate_realms_from_recipe
+            _drawn_realms = evaluate_realms_from_recipe(
+                out_dir, getattr(settle, "realm", None), named, land=land)
+            if _drawn_realms is not None:
+                published["terrain_import"]["drawn_realms"] = _drawn_realms
+                atomic_write_json(f"{o}/terrain_import.json", published["terrain_import"])
+                step(f"  drawn borders: {_drawn_realms['honoured_count']} of "
+                     f"{_drawn_realms['count']} held by the realm drawn there")
+        except Exception as exc:  # a report must never fail a build
+            print(f"Warning: drawn borders were not evaluated: {exc}")
     # Deferred publication rendering must describe this revision, not the
     # pre-sculpt world. Keep the lightweight linework/point source current
-    # even when no illustrated plate exists yet.
-    from .deferred_atlas import write_atlas_source
-    write_atlas_source(out_dir, hyd, civ, settle, fant)
+    # even when no illustrated plate exists yet. A new world built without an
+    # atlas skips it: it adds about a quarter to a world that may only be a
+    # sketch, and its first rebuild writes it.
+    request = ctx.atlas_request
+    if not ctx.generation or request["draw"] or request["later"]:
+        from .deferred_atlas import write_atlas_source
+        write_atlas_source(out_dir, hyd, civ, settle, fant)
 
+    step("measuring world and writing dossier", phase="dossier")
     stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
@@ -1167,11 +1388,23 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["terrain_protection"] = published["terrain_protection"]
     stats["geological_resources"] = published["geological_resources"]
     stats["feature_edits"] = feature_edit_report
-    # Nation Briefs are author input, not a one-shot generation option.  The
-    # terrain cascade currently rebuilds their placements, but LoreForge also
-    # needs the described-realm count so those deliberately specified realms
-    # keep their long-form presentation after a sculpt/re-simulation.
-    _carry_nation_brief_presentation(out_dir, stats, previous_summary)
+    # LoreForge reads the described-realm count, so realms the author
+    # described keep their long-form presentation in every build.
+    if brief_report is not None:
+        stats["nation_brief"] = {"counts": brief_report["counts"],
+                                 "settled": brief_report["settled"],
+                                 "realms_described": len(nation_brief["realms"])}
+    stats["domestication"] = published["domestication"]
+    stats["aquifers"] = published["aquifers"]
+    stats["physiography"] = published["physiography"]
+    stats["igneous_provinces"] = published["igneous_provinces"]
+    if published["data_map_detail"]:
+        stats["data_map_detail"] = {
+            "scale": int(cfg.data_map_detail_scale),
+            "coast_detail": float(cfg.data_map_coast_detail),
+            "note": published["data_map_detail"],
+        }
+    _run_extensions(ctx, stats, sim, named)
     stats["tectonic_provenance"] = published["tectonic_provenance"]
     if published["terrain_import"] is not None:
         stats["terrain_import"] = published["terrain_import"]
@@ -1196,6 +1429,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["realm_geography"], stats.get("cradles") or [],
         stats.get("secondary_centres") or [])
 
+    step("forging world lore, geopolitics, history, and Obsidian vault",
+         phase="lore")
     lore_forge = LoreForge(story_seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
     # The author's lore edits survive re-simulation too.
@@ -1238,15 +1473,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         secondary=list(stats.get("secondary_centres") or civ.secondary),
         realms=list(lore_data.get("realms") or []),
         fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed)
-    build_codex_vault(out_dir, lore_data, stats)
-
-    build_handbooks(out_dir, lore_data, stats)
 
     # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
     # biomes, plates, climate, civilisation, hand-drawn atlas, styles, vectors)
     # comes from the sculpted world rather than from the run before it.
-    step("rendering full map stack, atlas plates, styles and vector exports...",
-         phase="maps")
+    step("rendering maps and visualizations", phase="maps")
     o = out_dir
     relief = render.render_relief(grid, cfg, elev, land, hyd,
                                   f"{o}/01_relief.png",
@@ -1326,182 +1557,30 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
         names=named, settlement=settle, fantasy=fant)
 
-    plates_meta = []
-    # Atlas plates are the slowest render; only refresh them for worlds that
-    # already carry them (studio generations do, plain CLI runs may not).
-    has_plates = os.path.isdir(os.path.join(o, "plates")) or \
-        os.path.exists(os.path.join(o, "16_atlas_world.png"))
-    previous_atlas = dict(previous_summary.get("atlas_render") or {})
-    available_later = bool(previous_atlas.get("available_later"))
-    selection = dict(previous_atlas.get("selection") or {})
-    selected_label_output = (
-        normalise_label_output(selection.get("label_output"), default="")
-        if "label_output" in selection else None)
-    deferred_plates = []
-    atlas_memory = None
-    # Plate -> (fingerprint, files): what each plate on disk was drawn from,
-    # recorded beside the checkpoint (stage_checkpoint.plate_fingerprint).
-    plate_fingerprints = None
-    if has_plates:
-        # New plates are drawn into a staging folder and swapped in only
-        # once at least one exists. This used to wipe `plates/` before the
-        # first plate was drawn and then swallow every failure below, so a
-        # sculpt that ran out of memory deleted a finished atlas and still
-        # reported the world complete.
-        final_pdir = os.path.join(o, "plates")
-        pdir = reset_plate_dir(staging_plate_dir(final_pdir))
-        try:
-            step("rendering atlas plates", phase="plates")
-            plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
-                                   named, max_continents=cfg.plate_max_continents,
-                                   max_regions=cfg.plate_max_regions)
-            include = {
-                "world": bool(selection.get("include_world", True)),
-                "continent": bool(selection.get("include_continents", True)),
-                "region": bool(selection.get("include_regions", True)),
-            }
-            plates = [plate for plate in plates
-                      if include.get(plate["kind"], True)]
-            if selected_label_output:
-                plates = [dict(plate, label_output=selected_label_output)
-                          for plate in plates]
-            allocator_trim()
-            atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
-            for line in atlas_memory["lines"]:
-                step(f"  {line}")
-            # A rebuild that resumed after the simulation keeps each plate its
-            # edit does not reach: same simulation, same story inside the
-            # plate, same plan, same code -- the same file.
-            plate_fingerprints = {}
-            plate_record = stage_checkpoint.plate_record(out_dir) if resumed else {}
-            previous_audits = {
-                str(row.get("path") or ""): row.get("label_audit")
-                for row in (previous_summary.get("atlas_plates") or [])
-                if isinstance(row, Mapping) and isinstance(row.get("label_audit"), Mapping)}
-            plates_kept = 0
-            for i, pl in enumerate(plates):
-                prog.sub(i, len(plates),
-                         f"plate {i + 1} of {len(plates)}, "
-                         f"{plate_progress_label(pl)}")
-                paths = plate_output_paths(pl, pdir)
-                path = paths["named"] or paths["unlabelled"]
-                companion_path = (paths["unlabelled"]
-                                  if paths["named"] else None)
-                staged = [candidate for candidate in (paths["named"], paths["unlabelled"])
-                          if candidate]
-                live = [os.path.relpath(os.path.join(final_pdir, os.path.basename(candidate)), o)
-                        for candidate in staged]
-                fingerprint = stage_checkpoint.plate_fingerprint(pl, grid, named, fant)
-                plan_now = stage_checkpoint.plate_plan(pl, grid, cfg)
-                plate_fingerprints[pl["file"]] = (fingerprint, plan_now, live)
-                if plate_record and stage_checkpoint.kept_plate(
-                        o, plate_record, pl["file"], fingerprint, plan_now, live):
-                    for candidate, relative in zip(staged, live):
-                        shutil.copy2(os.path.join(o, relative), candidate)
-                    audits = {candidate: previous_audits.get(relative)
-                              for candidate, relative in zip(staged, live)}
-                    plates_meta.extend(plate_variant_records(
-                        pl, o, paths["named"],
-                        {key: value for key, value in audits.items() if value},
-                        paths["unlabelled"]))
-                    plates_kept += 1
-                    continue
+    # The codex embeds the relief and biome maps and the city plans, so it is
+    # written once they are drawn. Written before them, a new world's codex
+    # had no maps and a rebuild's showed the maps of the world it replaced.
+    step("writing the codex vault and novel handbooks", phase="handbooks")
+    build_codex_vault(out_dir, lore_data, stats)
+    build_handbooks(out_dir, lore_data, stats)
 
-                def plate_progress(fraction, stage_label, i=i, pl=pl):
-                    prog.sub(i + fraction, len(plates),
-                             f"plate {i + 1} of {len(plates)}, "
-                             f"{plate_progress_label(pl)} — {stage_label}")
-
-                # The plan the renderer actually drew to, which is what a
-                # later rebuild compares with before keeping this plate.
-                drawn_plan = {}
-                try:
-                    atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
-                                       path, civ=civ, fantasy=fant, settle=settle,
-                                       tec=tec, names=named, region=pl["region"],
-                                       width_px=pl["width_px"], title=pl["title"],
-                                       mode=pl["mode"], seed=cfg.seed,
-                                       memory_report=lambda plan, box=drawn_plan: (
-                                           box.setdefault("plan", plan)),
-                                       label_mode=(
-                                           "full" if paths["named"] else "none"),
-                                       companion_path=companion_path,
-                                       progress=plate_progress)
-                except GenerationCancelled:
-                    raise
-                except MemoryError as exc:
-                    # One plate, not the rest of them. The outer handler used
-                    # to catch this and abandon every remaining sheet with a
-                    # one-line warning.
-                    note = out_of_memory_note(exc)
-                    step(f"  {pl['file']} deferred — {note}")
-                    deferred_plates.append(deferred_plate(pl, note))
-                    plate_fingerprints.pop(pl["file"], None)
-                    continue
-                except Exception as exc:  # noqa: BLE001 - one plate, not the run
-                    # Recorded against the plate so the atlas browser offers
-                    # to draw it later, instead of vanishing into a print().
-                    note = f"{type(exc).__name__}: {exc}"
-                    step(f"  {pl['file']} deferred — {note}")
-                    deferred_plates.append(deferred_plate(pl, note))
-                    plate_fingerprints.pop(pl["file"], None)
-                    continue
-                if "plan" in drawn_plan:
-                    plate_fingerprints[pl["file"]] = (
-                        fingerprint, stage_checkpoint.plan_row(drawn_plan["plan"]), live)
-                plates_meta.extend(plate_variant_records(
-                    pl, o, paths["named"], atlas.PLATE_AUDITS,
-                    paths["unlabelled"]))
-        except BaseException:
-            # Cancellation, memory exhaustion, or a failure preparing the
-            # plate list: the atlas the world already has stays where it is.
-            discard_plate_dir(pdir)
-            raise
-        if plates_kept:
-            step(f"  {plates_kept} of {len(plates)} plates kept: this edit does not "
-                 "reach them")
-        if plates_meta:
-            commit_plate_dir(pdir, final_pdir)
-            relocate_plate_records(plates_meta, pdir, final_pdir)
-        else:
-            discard_plate_dir(pdir)
-            plate_fingerprints = None
-    elif available_later:
-        # A Quick world carries an exact future plate plan but no plate folder.
-        # Refresh that framing after a re-simulation without turning the edit
-        # into a surprise publication render.
-        plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
-                               named, max_continents=cfg.plate_max_continents,
-                               max_regions=cfg.plate_max_regions)
-        include = {
-            "world": bool(selection.get("include_world", True)),
-            "continent": bool(selection.get("include_continents", True)),
-            "region": bool(selection.get("include_regions", True)),
-        }
-        plates = [plate for plate in plates if include.get(plate["kind"], True)]
-        if selected_label_output:
-            plates = [dict(plate, label_output=selected_label_output)
-                      for plate in plates]
-        deferred_plates = [deferred_plate(plate) for plate in plates]
-        atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
+    plates_meta, deferred_plates, atlas_memory, plate_fingerprints = _render_plates(
+        ctx, sim, named, resumed)
+    request = ctx.atlas_request
     stats["atlas_plates"] = plates_meta
-    if has_plates or available_later:
+    if ctx.generation or request["draw"] or request["later"]:
         stats["atlas_render"] = {
-            "quality": str(previous_atlas.get("quality") or "publication"),
-            "requested": bool(has_plates),
-            "available_later": bool(available_later and not has_plates),
-            "selection": {
-                "include_world": bool(selection.get("include_world", True)),
-                "include_continents": bool(selection.get(
-                    "include_continents", True)),
-                "include_regions": bool(selection.get("include_regions", True)),
-                "label_output": (
-                    selected_label_output
-                    if selected_label_output else "mixed"),
-            },
+            "quality": request["quality"],
+            "requested": bool(request["draw"]),
+            "available_later": bool(request["later"]),
+            "selection": dict(request["selection"],
+                              label_output=request["label_output"] or "mixed"),
             "requested_count": simulated_plate_count(plates_meta) + len(deferred_plates),
             "completed_count": simulated_plate_count(plates_meta),
             "output_count": len(plates_meta),
+            # Already reduced to the record that can rebuild each plate,
+            # including why it was left -- a pause and an out-of-memory plate
+            # are both "deferred", and the author should tell them apart.
             "deferred": deferred_plates,
             "complete": not deferred_plates,
             "memory": atlas_memory,
@@ -1514,28 +1593,44 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         grid, hyd, names=named,
         profile=getattr(cfg, "lake_display_profile", "balanced")).provenance
 
-    # Render every cartographic style from the same measured world.
+    # Render every cartographic style from the same measured world. A style
+    # or the vector bundle failing is said and stepped over: the world is
+    # finished and saved, and a missing sheet can be drawn again.
     step("rendering visual styles and vector exports", phase="styles")
     styles_dir = os.path.join(o, "styles")
     os.makedirs(styles_dir, exist_ok=True)
     prepared_styles = PreparedStyleFields()
     for skey, (sname, renderer) in STYLE_RENDERERS.items():
-        sheet = renderer(grid, elev, land, hyd, names=named, width_px=1440,
-                         biome_id=biome_id, canopy=canopy, fantasy=fant,
-                         settle=settle, _prepared=prepared_styles)
-        sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))
+        step(f"rendering visual style: {sname}")
+        try:
+            sheet = renderer(grid, elev, land, hyd, names=named, width_px=1440,
+                             biome_id=biome_id, canopy=canopy, fantasy=fant,
+                             settle=settle, _prepared=prepared_styles)
+            sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))
+        except GenerationCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one sheet, not the world
+            step(f"  the {sname} style was not drawn: {type(exc).__name__}: {exc}")
 
     del prepared_styles
-    # Render Vector & GIS Bundle
-    export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
-                         elevation=elev)
+    step("writing vector exports")
+    try:
+        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
+                             elevation=elev)
+    except GenerationCancelled:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one export, not the world
+        step(f"  the vector exports were not written: {type(exc).__name__}: {exc}")
     if not resumed:
         write_hydrology_graph(o, hyd)
 
-    # Save summary json
+    # The exact configuration this world was built from, next to the world:
+    # without it a saved world cannot be reproduced or diagnosed. A new
+    # world's config points at the copies kept beside it.
     stats["build_timings"] = build_timings(cfg.width, cfg.height)
-    atomic_write_json(f"{o}/world_summary.json", stats)
-    write_world_config(o, cfg)
+    if cfg.save_json:
+        atomic_write_json(f"{o}/world_summary.json", stats)
+    write_world_config(o, cfg, **(ctx.local_paths or {}))
 
     actual_name = (named or {}).get("world", f"World {seed}")
     abs_lat = np.abs(grid.lat2d_deg)
@@ -1551,11 +1646,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if register:
         register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
 
-    # Snapshot AFTER the re-simulation so a continuity diff compares this
-    # sculpted world against the one before it.
+    # Snapshot for continuity diffing: the next edit can be explained against
+    # this world.
     from .diff import snapshot_world
     try:
-        snapshot_world(out_dir, stats=stats, label="re-simulation")
+        snapshot_world(out_dir, stats=stats,
+                       label="generation" if ctx.generation else "re-simulation")
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
 
@@ -1578,8 +1674,291 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             step(f"  the plates were not recorded for the next rebuild: {exc}")
 
     prog.finish()
-    step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
+    if ctx.generation:
+        _finish_generation(ctx, stats, plates_meta, deferred_plates)
+    else:
+        step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
     return stats
+
+
+def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
+                   named: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The plates this build draws or frames, as they were asked for."""
+    cfg, grid, request = ctx.cfg, ctx.grid, ctx.atlas_request
+    plates = choose_plates(grid, cfg, sim.land, sim.elev, sim.hyd, sim.civ, sim.fant,
+                           sim.settle, named, max_continents=cfg.plate_max_continents,
+                           max_regions=cfg.plate_max_regions)
+    if request["region"]:
+        # A window given on the command line, beside the world sheet.
+        box = [float(v) for v in str(request["region"]).split(",")]
+        plates = [p for p in plates if p["kind"] == "world"] + [{
+            "kind": "region", "file": "custom-region", "title": None,
+            "mode": None, "region": (box[0], box[1], box[2], box[3]),
+            "width_px": 2600, "why": "window given on the command line",
+        }]
+        if not request["world_sheet"]:
+            plates = [p for p in plates if p["kind"] != "world"]
+    if request["label_output"]:
+        plates = [dict(plate, label_output=request["label_output"]) for plate in plates]
+    if request["filter"]:
+        selection = request["selection"]
+        include = {"world": selection["include_world"],
+                   "continent": selection["include_continents"],
+                   "region": selection["include_regions"]}
+        plates = [plate for plate in plates if include.get(plate["kind"], True)]
+    return plates
+
+
+def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
+                   named: Mapping[str, Any], resumed: bool):
+    """Draw, keep or frame the atlas plates; what was drawn and what was left.
+
+    Returns ``(plates_meta, deferred_plates, atlas_memory, plate_fingerprints)``.
+    """
+    from . import stage_checkpoint
+    cfg, grid, o, step, prog = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step, ctx.prog
+    request = ctx.atlas_request
+    tec, hyd, civ, fant, settle = sim.tec, sim.hyd, sim.civ, sim.fant, sim.settle
+    elev, land, biome_id, canopy = sim.elev, sim.land, sim.biome_id, sim.canopy
+    plates_meta: List[Dict[str, Any]] = []
+    deferred_plates: List[Dict[str, Any]] = []
+    atlas_memory = None
+    # Plate -> (fingerprint, plan, files): what each plate on disk was drawn
+    # from, recorded beside the checkpoint (stage_checkpoint.plate_fingerprint).
+    plate_fingerprints = None
+    stop = request["stop"] or (lambda: False)
+    if request["later"]:
+        # A world with an exact future plate plan but no plates yet: frame it
+        # without turning the build into a surprise publication render.
+        step("preparing the later publication-atlas plan")
+        plates = _chosen_plates(ctx, sim, named)
+        allocator_trim()
+        atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
+        deferred_plates = [deferred_plate(plate) for plate in plates]
+        step(f"  saved framing for {len(plates)} publication plate"
+             f"{'s' if len(plates) != 1 else ''}; no plate was rendered")
+        return plates_meta, deferred_plates, atlas_memory, plate_fingerprints
+    if not request["draw"]:
+        return plates_meta, deferred_plates, atlas_memory, plate_fingerprints
+
+    # New plates are drawn into a staging folder and swapped in only once at
+    # least one exists. This used to wipe `plates/` before the first plate was
+    # drawn and then swallow every failure below, so a sculpt that ran out of
+    # memory deleted a finished atlas and still reported the world complete.
+    final_pdir = os.path.join(o, "plates")
+    pdir = reset_plate_dir(staging_plate_dir(final_pdir))
+    plates: List[Dict[str, Any]] = []
+    plates_kept = 0
+    try:
+        step("choosing atlas plates", phase="plates")
+        plates = _chosen_plates(ctx, sim, named)
+        # What the atlas will cost, said before the stage rather than after a
+        # plate dies in the middle of it.
+        allocator_trim()
+        atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
+        for line in atlas_memory["lines"]:
+            step(f"  {line}")
+        step(f"rendering {len(plates)} plates")
+        # A rebuild that resumed after the simulation keeps each plate its
+        # edit does not reach: same simulation, same story inside the plate,
+        # same plan, same code -- the same file.
+        plate_fingerprints = {}
+        plate_record = stage_checkpoint.plate_record(o) if resumed else {}
+        previous_audits = request["previous_audits"]
+        for i, pl in enumerate(plates):
+            if stop():
+                deferred_plates.extend(deferred_plate(p) for p in plates[i:])
+                step(f"  atlas paused with {len(plates) - i} plate"
+                     f"{'s' if len(plates) - i != 1 else ''} remaining")
+                break
+            # Announce the plate before drawing it, not after: each one takes
+            # a minute or more, and a bar that only moves on completion looks
+            # stalled for the whole expensive unit.
+            prog.sub(i, len(plates),
+                     f"plate {i + 1} of {len(plates)}, "
+                     f"{plate_progress_label(pl)}")
+            paths = plate_output_paths(pl, pdir)
+            path = paths["named"] or paths["unlabelled"]
+            companion_path = (paths["unlabelled"]
+                              if paths["named"] else None)
+            staged = [candidate for candidate in (paths["named"], paths["unlabelled"])
+                      if candidate]
+            live = [os.path.relpath(os.path.join(final_pdir, os.path.basename(candidate)), o)
+                    for candidate in staged]
+            fingerprint = stage_checkpoint.plate_fingerprint(pl, grid, named, fant)
+            plan_now = stage_checkpoint.plate_plan(pl, grid, cfg)
+            plate_fingerprints[pl["file"]] = (fingerprint, plan_now, live)
+            if plate_record and stage_checkpoint.kept_plate(
+                    o, plate_record, pl["file"], fingerprint, plan_now, live):
+                for candidate, relative in zip(staged, live):
+                    shutil.copy2(os.path.join(o, relative), candidate)
+                audits = {candidate: previous_audits.get(relative)
+                          for candidate, relative in zip(staged, live)}
+                plates_meta.extend(plate_variant_records(
+                    pl, o, paths["named"],
+                    {key: value for key, value in audits.items() if value},
+                    paths["unlabelled"]))
+                plates_kept += 1
+                continue
+
+            def plate_progress(fraction, stage_label, i=i, pl=pl):
+                # The bar moves inside the plate, stage by stage, so a slow
+                # machine can be told apart from a stuck one.
+                prog.sub(i + fraction, len(plates),
+                         f"plate {i + 1} of {len(plates)}, "
+                         f"{plate_progress_label(pl)} — {stage_label}")
+
+            # The plan the renderer actually drew to, which is what a later
+            # rebuild compares with before keeping this plate.
+            drawn_plan = {}
+            try:
+                atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
+                                   path, civ=civ, fantasy=fant, settle=settle,
+                                   tec=tec, names=named, region=pl["region"],
+                                   width_px=pl["width_px"], title=pl["title"],
+                                   mode=pl["mode"], seed=cfg.seed,
+                                   memory_report=lambda plan, box=drawn_plan: (
+                                       box.setdefault("plan", plan)),
+                                   label_mode=(
+                                       "full" if paths["named"] else "none"),
+                                   companion_path=companion_path,
+                                   progress=plate_progress)
+            except GenerationCancelled:
+                raise
+            except MemoryError as exc:
+                # One plate, not the rest of them: the world is finished and
+                # saved, and this sheet is marked for a later, smaller retry.
+                note = out_of_memory_note(exc)
+                step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
+                deferred_plates.append(deferred_plate(pl, note))
+                plate_fingerprints.pop(pl["file"], None)
+                continue
+            except Exception as exc:  # noqa: BLE001 - one plate, not the run
+                # Recorded against the plate so the atlas browser offers to
+                # draw it later, instead of vanishing into a print().
+                note = f"{type(exc).__name__}: {exc}"
+                step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
+                deferred_plates.append(deferred_plate(pl, note))
+                plate_fingerprints.pop(pl["file"], None)
+                continue
+            if "plan" in drawn_plan:
+                plate_fingerprints[pl["file"]] = (
+                    fingerprint, stage_checkpoint.plan_row(drawn_plan["plan"]), live)
+            records = plate_variant_records(
+                pl, o, paths["named"], atlas.PLATE_AUDITS, paths["unlabelled"])
+            plates_meta.extend(records)
+            step(f"  {pl['kind']:<9} {pl['file']}"
+                 + (" + no labels" if len(records) == 2 else ""))
+            timing = stage_summary(atlas.PLATE_AUDITS.get(str(path)))
+            if timing:
+                step(f"    drawn in {timing}")
+            prog.sub(i + 1, len(plates),
+                     f"completed plate {i + 1} of {len(plates)}: "
+                     f"{plate_progress_label(pl)}")
+    except BaseException:
+        # Cancellation, memory exhaustion, or a failure preparing the plate
+        # list: the atlas the world already has stays where it is.
+        discard_plate_dir(pdir)
+        raise
+    if plates_kept:
+        step(f"  {plates_kept} of {len(plates)} plates kept: this edit does not "
+             "reach them")
+    if plates_meta:
+        commit_plate_dir(pdir, final_pdir)
+        relocate_plate_records(plates_meta, pdir, final_pdir)
+    else:
+        discard_plate_dir(pdir)
+        plate_fingerprints = None
+    return plates_meta, deferred_plates, atlas_memory, plate_fingerprints
+
+
+def _run_extensions(ctx: SimpleNamespace, stats: Dict[str, Any],
+                    sim: SimpleNamespace, named: Mapping[str, Any]) -> None:
+    """User extensions read the finished world and return data.
+
+    A broken one is reported and stepped over rather than failing the build.
+    """
+    cfg = ctx.cfg
+    if not getattr(cfg, "extensions_enabled", False):
+        return
+    from . import paths as _paths
+    from .extensions import (ExtensionContext, collect_findings, collect_lines,
+                             discover, summarise)
+    loaded = discover(str(_paths.data_root()), str(_paths.worlds_root()), enabled=True)
+    context = ExtensionContext(
+        ctx.out_dir, os.path.basename(os.path.realpath(ctx.out_dir)), config=cfg,
+        fields={"elevation": sim.elev, "land": sim.land, "biome_id": sim.biome_id,
+                "temp_annual": sim.clim.temp_annual,
+                "precip_annual": sim.clim.precip_annual},
+        summary=stats)
+    lines = collect_lines(loaded, context)
+    findings = collect_findings(loaded, context)
+    stats["extensions"] = {
+        **summarise(loaded),
+        "dossier_lines": lines["lines"],
+        "findings": findings["findings"],
+        "failures": lines["failures"] + findings["failures"],
+    }
+    if loaded["loaded"]:
+        ctx.step(f"  {len(loaded['loaded'])} extension(s) contributed "
+                 f"{len(lines['lines'])} note(s)")
+    for failure in stats["extensions"]["failures"]:
+        ctx.step(f"  extension {failure['extension']} failed "
+                 f"{failure['hook']}: {failure['error']}")
+
+
+def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
+                       plates_meta: List[Dict[str, Any]],
+                       deferred_plates: List[Dict[str, Any]]) -> None:
+    """Say what a new world holds, and record what it took on this machine."""
+    cfg, request, o = ctx.cfg, ctx.atlas_request, ctx.out_dir
+    if request["later"] and deferred_plates and not plates_meta:
+        completion = ("maps, dossier, lore vault and data; publication-atlas "
+                      "framing saved for later")
+    elif deferred_plates:
+        completion = ("maps, a partial illustrated atlas, dossier, lore vault and data "
+                      f"({len(deferred_plates)} plates deferred)")
+    elif plates_meta:
+        completion = "maps, illustrated atlas, dossier, lore vault and data"
+    elif request["draw"]:
+        completion = "maps, dossier, lore vault and data (no atlas sheet types selected)"
+    else:
+        completion = "maps, dossier, lore vault and data (illustrated atlas skipped)"
+    ctx.step(f"done — {completion} all in {o}/")
+
+    # What this build actually took, so the review step can estimate the next
+    # one from this machine rather than from a number somebody else measured.
+    # Best-effort on purpose: losing a timing record must never lose a world
+    # that has just finished being built.
+    seconds = time.time() - ctx.t_start
+    stats["build_seconds"] = round(seconds, 1)
+    try:
+        from .build_history import record as record_build, directory_size
+        from .generation_quality import tier_for_grid
+        selection = request["selection"]
+        sheet_types = {"world": selection["include_world"],
+                       "continents": selection["include_continents"],
+                       "regions": selection["include_regions"]}
+        record_build(seconds,
+                     phases=(stats.get("build_timings") or {}).get("phases"),
+                     tier=tier_for_grid(cfg.width),
+                     atlas=bool(request["draw"]),
+                     width=int(cfg.width), height=int(cfg.height),
+                     samples_per_year=int(getattr(cfg, "climate_samples_per_year", 4)),
+                     atlas_quality=request["quality"],
+                     atlas_supersample=int(getattr(cfg, "atlas_supersample", 1)),
+                     label_output=request["label_output"] or "mixed",
+                     sheet_types=[name for name, chosen in sheet_types.items() if chosen]
+                     if request["draw"] else [],
+                     requested_plate_count=int(
+                         simulated_plate_count(plates_meta) + len(deferred_plates)),
+                     completed_plate_count=int(simulated_plate_count(plates_meta)),
+                     render_bundles=["maps", "vectors", "record", "writing"]
+                     + (["atlas"] if request["draw"] else []),
+                     atlas_source=os.path.exists(os.path.join(o, "atlas_source.json")),
+                     output_bytes=directory_size(o))
+    except Exception as exc:                      # noqa: BLE001 - never fatal
+        print(f"Warning: could not record build time: {exc}")
 
 
 def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None:

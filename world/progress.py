@@ -88,11 +88,14 @@ FULL_PIPELINE: Sequence[Tuple[str, str, float]] = (
     ("fantasy",      "The impossible layer",                            0.7),
     ("settlement",   "Roads, realms and sea lanes",                     0.8),
     ("names",        "Naming the world",                                5.4),
-    ("maps",         "Rendering the data maps",                         2.9),
-    ("plates",       "Rendering the atlas plates",                     67.0),
+    # A new world is built by the rebuild's own pipeline (world/override.py),
+    # which writes the dossier and lore before it draws, so the phases are
+    # listed in the order they run: the bar only moves forward.
     ("dossier",      "Measuring the world, writing the dossier",        1.2),
     ("lore",         "Forging lore, history and the codex vault",       1.7),
-    ("handbooks",    "Realm geography and the novel handbooks",         0.1),
+    ("maps",         "Rendering the data maps",                         2.9),
+    ("handbooks",    "The codex vault and the novel handbooks",         0.1),
+    ("plates",       "Rendering the atlas plates",                     67.0),
     ("styles",       "Visual styles and vector exports",                3.2),
 )
 

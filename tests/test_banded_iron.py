@@ -119,7 +119,6 @@ class BandedIronTests(unittest.TestCase):
 
     def test_it_is_persisted_and_inspectable(self):
         for path, needle in (
-            ("generate.py", "resource_banded_iron="),
             ("world/override.py", "resource_banded_iron="),
             ("world/cell_inspector.py", '"resource_banded_iron"'),
             ("world/scientific_export.py", '"resource_banded_iron"'),

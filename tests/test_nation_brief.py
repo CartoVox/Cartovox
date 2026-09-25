@@ -275,10 +275,13 @@ class NameLockTests(unittest.TestCase):
 
     def test_the_pipeline_writes_locks_through_the_existing_path(self):
         from pathlib import Path
+        # One pipeline builds and rebuilds a world (world.override).
         source = (Path(__file__).resolve().parent.parent
-                  / "generate.py").read_text(encoding="utf-8")
+                  / "world" / "override.py").read_text(encoding="utf-8")
         self.assertIn("save_name_choices", source)
-        self.assertIn("name_locks", source)
+        self.assertIn("name_locks(nation_brief)", source)
+        self.assertLess(source.index("name_locks(nation_brief)"),
+                        source.index("forge = NameForge("))
 
     def test_a_realm_with_no_names_locks_nothing(self):
         brief = nb.normalise({"realms": [{"name": "A"}]})
@@ -322,7 +325,7 @@ class ResolvedLockTests(unittest.TestCase):
     def test_the_pipelines_write_resolved_locks_before_applying_choices(self):
         from pathlib import Path
         root = Path(__file__).resolve().parent.parent
-        for name in ("generate.py", "world/override.py"):
+        for name in ("world/override.py",):
             source = (root / name).read_text(encoding="utf-8")
             self.assertLess(source.index("resolve_name_locks"),
                             source.index("apply_name_choices(named"), name)

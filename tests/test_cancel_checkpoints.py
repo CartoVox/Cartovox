@@ -80,7 +80,7 @@ def test_a_long_route_search_stops_when_cancelled(monkeypatch):
                             (0, 0), (39, 39))
 
 
-def test_both_pipelines_install_the_probe():
+def test_building_and_rebuilding_install_the_probe():
     generate = (ROOT / "generate.py").read_text(encoding="utf-8")
     override = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     assert "cancel_scope(cancel_callback)" in generate

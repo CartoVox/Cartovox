@@ -328,8 +328,10 @@ def _frame_input(previous_summary: Mapping[str, Any]) -> Any:
 
 def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
                 protection: Any = "ctx", names_before: Any = "ctx",
-                previous_summary: Any = None) -> Dict[str, Any]:
+                previous_summary: Any = None,
+                name_continuity: Optional[bool] = None) -> Dict[str, Any]:
     """Everything the simulation reads, as digests, for one rebuild."""
+    name_continuity = bool(ctx.name_continuity if name_continuity is None else name_continuity)
     cfg = ctx.cfg if cfg is None else cfg
     overrides = ctx.overrides_data if overrides is None else overrides
     protection = ctx.terrain_protection if protection == "ctx" else protection
@@ -340,14 +342,14 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
         "schema": SCHEMA_VERSION,
         "code": _code_fingerprint(),
         "seed": int(ctx.seed),
-        "name_continuity": bool(ctx.name_continuity),
+        "name_continuity": name_continuity,
         "config": _digest_bytes(_canonical(dataclasses.asdict(cfg)).encode()),
         "edits": _digest_bytes(_canonical(edits).encode()),
         "protection": _protection_digest(protection),
         "files": {name: _file_digest(os.path.join(ctx.out_dir, name)) for name in AUTHOR_FILES},
         "referenced": _referenced_files(cfg),
         "continuity": _digest_bytes(_canonical(_continuity_inputs(
-            names_before, ctx.story_seed, ctx.name_continuity)).encode()),
+            names_before, ctx.story_seed, name_continuity)).encode()),
         "frame": _frame_input(previous_summary),
     }
 
@@ -588,11 +590,17 @@ def _fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> T
                if op.get("mode") == "protect"])
     except (OSError, ValueError, KeyError) as exc:
         return None, {}, f"the preserved terrain could not be read back ({exc})"
-    names_after = continuity.previous(out_dir) if ctx.name_continuity else None
+    # A new world's next rebuild is an ordinary one, which keeps names; the
+    # world was built without any to keep. It may start at the names only if
+    # keeping them would number every town and seat as the build did.
+    generation = bool(getattr(ctx, "generation", False))
+    next_continuity = True if generation else bool(ctx.name_continuity)
+    names_after = continuity.previous(out_dir) if next_continuity else None
     summary_after = read_json(os.path.join(out_dir, "world_summary.json"), {}) or {}
-    before = head_inputs(ctx)
+    before = head_inputs(ctx, name_continuity=next_continuity)
     after = head_inputs(ctx, cfg=cfg, overrides=overrides, protection=protection,
-                        names_before=names_after, previous_summary=summary_after)
+                        names_before=names_after, previous_summary=summary_after,
+                        name_continuity=next_continuity)
     changed = [key for key in _changed(before, after) if key not in ("continuity", "frame")]
     if changed:
         return None, {}, "the rebuild changed what it reads: " + ", ".join(changed)
@@ -609,9 +617,10 @@ def _fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> T
 
     # Town numbers: the next rebuild pairs the placement's own order with
     # where each town now stands. It must come back to this rebuild's order.
-    continuing = continuity.applies(names_after, ctx.story_seed) if ctx.name_continuity else False
-    if bool(continuing) != bool(sim.continuing):
+    continuing = continuity.applies(names_after, ctx.story_seed) if next_continuity else False
+    if bool(continuing) != bool(sim.continuing) and not (generation and continuing):
         return None, {}, "name continuity would start or stop"
+    decided["continuing"] = bool(continuing)
     decided["settlement_order"] = None
     if continuing:
         placed = SimpleNamespace(**{attribute: list(rows) for attribute, rows in held.placed_order.items()})
@@ -936,6 +945,7 @@ def _resume(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
     sim.resumed = True
     sim.frame_record = decided.get("frame_record")
     sim.settlement_order = decided.get("settlement_order")
+    sim.continuing = bool(decided.get("continuing", sim.continuing))
     return sim, ""
 
 

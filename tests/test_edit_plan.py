@@ -263,15 +263,12 @@ def _savez_keys(name):
     return set(re.findall(r"^\s*([a-z_][a-z0-9_]*)\s*=", block[:end], re.M))
 
 
-def test_the_resimulation_saves_every_field_a_build_does():
-    built = _savez_keys("generate.py")
-    resimulated = _savez_keys(os.path.join("world", "override.py"))
-    assert built - resimulated == set(), (
-        "re-simulating a world would drop these fields: "
-        f"{sorted(built - resimulated)}")
-    assert resimulated - built == set(), (
-        "re-simulation writes fields a build does not: "
-        f"{sorted(resimulated - built)}")
+def test_a_new_world_and_a_rebuild_share_one_archive_writer():
+    # A field added to one of two writers was missing from worlds written by
+    # the other; a new world is now built by the rebuild's own pipeline.
+    assert "atomic_savez_compressed" not in _source("generate.py")
+    assert "generate_world(" in _source("generate.py")
+    assert _savez_keys(os.path.join("world", "override.py"))
 
 
 @pytest.mark.parametrize("stage", ["domestication", "physiography", "aquifers"])
@@ -299,18 +296,17 @@ def test_the_seasonal_frames_have_one_implementation():
     from world.climate import seasonal_frames, SEASONAL_FRAME_FIELDS
     assert callable(seasonal_frames)
     assert "temperature" in SEASONAL_FRAME_FIELDS
-    generate = _source("generate.py")
     override = _source(os.path.join("world", "override.py"))
-    for source in (generate, override):
-        assert "seasonal_frames" in source
-        # Neither may re-grow its own copy of the reshape.
-        assert "def _seasonal_climate_frames" not in source
+    assert "seasonal_frames" in override
+    # Nor may it re-grow its own copy of the reshape.
+    assert "def _seasonal_climate_frames" not in override
+    assert "def _seasonal_climate_frames" not in _source("generate.py")
 
 
 def test_both_save_paths_are_still_a_single_savez():
     """The comparison above reads one savez call per file. If either grows a
     second one the comparison would quietly stop covering it."""
-    for name in ("generate.py", os.path.join("world", "override.py")):
+    for name in (os.path.join("world", "override.py"),):
         source = _source(name)
         assert source.count("atomic_savez_compressed(") == 1, \
             f"{name} has more than one archive write; the drift check needs updating"

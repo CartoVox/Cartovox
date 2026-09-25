@@ -244,8 +244,9 @@ class CommandLineAtlasSourceTests(unittest.TestCase):
         assert "prepare_deferred_atlas=False" in source
 
     def test_a_finished_build_records_whether_it_saved_one(self):
+        # A new world is built by the rebuild's pipeline (world.override).
         root = Path(__file__).resolve().parents[1]
-        source = (root / "generate.py").read_text(encoding="utf-8")
+        source = (root / "world" / "override.py").read_text(encoding="utf-8")
         assert 'atlas_source=os.path.exists(' in source
 
 

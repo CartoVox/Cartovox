@@ -60,9 +60,8 @@ def test_centering_off_or_imported_terrain_keeps_the_datum():
 
 
 def test_generation_and_resimulation_record_the_frame():
-    generate = open("generate.py", encoding="utf-8").read()
+    # One pipeline builds and rebuilds a world (world.override).
     override = open("world/override.py", encoding="utf-8").read()
-    assert 'stats["frame"] = frame_record' in generate
     assert 'stats["frame"] = frame_record' in override
     assert 'previous_summary.get("frame")' in override
     assert "best_seam_shift(grid, land, cfg.seam_window_km)" not in override

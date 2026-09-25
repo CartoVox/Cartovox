@@ -91,7 +91,7 @@ def test_reapply_carries_region_renames_into_the_report_and_codex(tmp_path):
 
 
 def test_regeneration_paths_reapply_region_renames():
-    for relative in ("generate.py", "world/override.py"):
+    for relative in ("world/override.py",):  # the one pipeline
         source = (ROOT / relative).read_text(encoding="utf-8")
         assert "rename_regions(" in source, relative
         assert source.index("name_regions(forge") < source.index("rename_regions(")

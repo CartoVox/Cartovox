@@ -83,11 +83,10 @@ def test_a_successful_archive_write_replaces_the_file_completely(tmp_path):
     assert [name for name in os.listdir(tmp_path)] == [target.name]
 
 
-def test_both_pipelines_write_the_archive_through_the_atomic_helper():
-    for relative in ("generate.py", "world/override.py"):
-        source = (ROOT / relative).read_text(encoding="utf-8")
-        assert 'np.savez_compressed(\n            f"{o}/world_data.npz"' not in source, relative
-        assert 'atomic_savez_compressed(\n            f"{o}/world_data.npz"' in source, relative
+def test_the_pipeline_writes_the_archive_through_the_atomic_helper():
+    source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
+    assert 'np.savez_compressed(\n            f"{o}/world_data.npz"' not in source
+    assert 'atomic_savez_compressed(\n            f"{o}/world_data.npz"' in source
 
 
 # --- 2. the seed is the world's --------------------------------------------
@@ -199,10 +198,10 @@ def test_the_sculpt_pipeline_never_wipes_the_live_atlas_before_drawing():
     assert 'print(f"Warning: atlas plate rendering failed' not in source
     # Cancellation and memory exhaustion leave the plate loop; only a
     # single plate's own failure is deferred.
-    assert "except GenerationCancelled:\n                    raise" in source
+    assert "except GenerationCancelled:\n                raise" in source
     assert "except BaseException:\n" in source
     # The swap happens only once something was drawn.
-    assert ("if plates_meta:\n            commit_plate_dir(pdir, final_pdir)"
+    assert ("if plates_meta:\n        commit_plate_dir(pdir, final_pdir)"
             in source)
 
 

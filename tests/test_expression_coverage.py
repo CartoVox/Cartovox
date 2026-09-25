@@ -155,8 +155,9 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(fields), frozenset(expansions)
 
 
-GENERATED_FIELDS, GENERATED_EXPANSIONS = _saved_fields("generate.py")
-RESIMULATED_FIELDS, RESIMULATED_EXPANSIONS = _saved_fields("world/override.py")
+# A new world is built by the rebuild's own pipeline
+# (world.override.generate_world), so one archive writer saves every world.
+GENERATED_FIELDS, GENERATED_EXPANSIONS = _saved_fields("world/override.py")
 
 
 def _literal_call_fields(relative_path: str, function_name: str,
@@ -360,11 +361,14 @@ def _unexpressed(fields) -> list[str]:
 
 def test_the_scanner_knows_every_save_expansion():
     assert GENERATED_EXPANSIONS == EXPECTED_EXPANSIONS
-    assert RESIMULATED_EXPANSIONS == EXPECTED_EXPANSIONS
 
 
-def test_resimulation_preserves_the_generated_field_contract():
-    assert RESIMULATED_FIELDS == GENERATED_FIELDS
+def test_a_new_world_is_saved_by_the_one_archive_writer():
+    # Two writers drifted: a field added to one was missing from worlds
+    # written by the other. generate.py now builds through the rebuild.
+    source = (ROOT / "generate.py").read_text(encoding="utf-8")
+    assert "atomic_savez_compressed" not in source
+    assert "generate_world(" in source
 
 
 def test_every_saved_field_records_both_expression_facts():

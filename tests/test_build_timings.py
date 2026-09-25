@@ -94,13 +94,12 @@ def test_build_reporters_stop_before_logging_a_cancelled_phase(capsys):
 
 
 def test_generation_records_timings_beside_the_summary():
-    source = (ROOT / "generate.py").read_text(encoding="utf-8")
+    # A new world is built by the rebuild's pipeline (world.override).
+    source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     assert 'stats["build_timings"] = build_timings(cfg.width, cfg.height)' in source
     assert source.index('stats["build_timings"] = build_timings(cfg.width, cfg.height)') < source.index(
         'atomic_write_json(f"{o}/world_summary.json", stats)')
     assert "phases=" in source[source.index("record_build("):]
-    resim = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    assert 'stats["build_timings"] = build_timings(cfg.width, cfg.height)' in resim
 
 
 def test_the_build_record_carries_timings_and_the_dashboard_draws_them(tmp_path):

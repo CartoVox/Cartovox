@@ -288,12 +288,10 @@ class TerritoryFollowThroughTests(unittest.TestCase):
 
 class FollowThroughTests(unittest.TestCase):
     def test_generation_and_resimulation_both_restore_drawn_political_inputs(self):
+        # One pipeline builds and rebuilds a world (world.override).
         root = Path(__file__).resolve().parents[1]
-        generated = (root / "generate.py").read_text(encoding="utf-8")
         rebuilt = (root / "world" / "override.py").read_text(encoding="utf-8")
 
-        self.assertIn("drawn_realms=_drawn_borders", generated)
-        self.assertIn("primary_capitals=_primary_capitals", generated)
         self.assertIn("drawn_realms=drawn_realms", rebuilt)
         self.assertIn("primary_capitals=primary_capitals", rebuilt)
 

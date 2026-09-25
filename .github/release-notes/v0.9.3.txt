@@ -129,11 +129,30 @@ yet.
   redrew the two sheets it appears on in 24. A renamed place is lettered
   on every sheet, so a rename still redraws them all.
   The rebuild plan and review say **Starts at the names** when this
-  applies. The first rebuild of a new world, and any rebuild that changes
-  terrain, a setting or a brief, still simulate the whole world. What is
+  applies, and a new world keeps its simulated world too, so its first
+  story edit starts at the names (a Sketch world: 10.7 seconds instead of
+  22.6). Any rebuild that changes terrain, a setting or a brief still
+  simulates the whole world. What is
   kept (about half a megabyte on a Sketch world) is a cache: it never
   leaves the world folder, is left out of backups and drafts, and is
   refused unless this installation wrote it.
+- **A new world and its first rebuild agree.** A new world is now built by
+  the same pipeline that rebuilds one, so rebuilding a world without an
+  edit gives back the same world: the same names, lore, city plans, maps
+  and codex, file for file on the test worlds (a plain Sketch world, one
+  with a nation brief, one without the fantasy layer, one imported from a
+  heightfield, one with its atlas framed for later). Before, the two were
+  separate programs and drifted: a rebuild never checked the nation brief
+  again, never re-measured where drawn cities were placed, skipped your
+  extensions, and dropped the aquifer, farming, natural-region and
+  volcanic-province sections from the world summary. A new world's city
+  plans are now drawn from the fields at the precision the world saves,
+  as a rebuild's are, so on a test world 7 of 21 plans differ from what
+  the old builder drew for the same seed.
+- **A rebuilt world's codex shows its own maps.** The codex vault copied
+  the relief and biome maps before the rebuild had drawn them, so after a
+  sculpt the codex showed the world as it was before the edit. It is now
+  written once the maps are drawn.
 - **Keep a settlement in place.** Select a capital, regional centre or
   town in the Sculptor and choose **Keep in place** (under *Through every
   rebuild*). A rebuild that would move it moves the same kind of
@@ -243,6 +262,23 @@ yet.
 
 ## Engineering
 
+- One pipeline (FUTURE-WORKS A-13). `generate.build_world` calls
+  `world.override.generate_world`, which runs `_simulate_world` and
+  `_publish_world` with an empty edit list and no previous world; about
+  1,000 lines of `generate.py` are gone. What only a new world does
+  (copying its tectonic intent and deep-time foundation beside it, live
+  previews, the build-time record, the completion line, the atlas plan
+  from the Create screen or the command line) hangs off `ctx.generation`
+  and `ctx.atlas_request`; the plate loop is one function for both. The
+  checkpoint a new world saves is keyed as its next, name-keeping rebuild
+  will read it, and `_fixed_point` checks that keeping names would number
+  every town and seat as the build did. Proof on Sketch 991: every saved
+  array identical to the old builder; the other differences are the
+  float32 handoff (city plans, a summary figure in its eighth digit, one
+  pixel of one style); a new world against its first rebuild differs only
+  in the rebuild's own records (overrides, atlas source, health
+  comparison, the seam's reason); the resumed first rebuild equals a full
+  one file for file.
 - The rebuild is split in two: `_simulate_world` (tectonics through
   settlements, natural regions, aquifers, and the reports that describe
   them, health included) and `_publish_world` (story pins onwards). The

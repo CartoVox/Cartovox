@@ -335,8 +335,9 @@ class FrameTests(unittest.TestCase):
         # Recentering rotates every longitude; a shield pinned at 34W came
         # out at 20E, which defeats the point of placing it by hand.
         from pathlib import Path
+        # A new world is built by the rebuild's pipeline (world.override).
         source = (Path(__file__).resolve().parent.parent
-                  / "generate.py").read_text(encoding="utf-8")
+                  / "world" / "override.py").read_text(encoding="utf-8")
         self.assertIn("resolve_seam_shift(", source)
         self.assertIn("pinned longitudes still hold", source)
         # The decision lives in one place so re-simulation cannot disagree

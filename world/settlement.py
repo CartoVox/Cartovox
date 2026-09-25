@@ -887,6 +887,10 @@ class Settlements:
             realm, seeds, absorbed = self._keep_seat_numbers(realm, seeds, absorbed, len(cradles))
             self.realm_seats = [c for c, _ in seeds]
             self.absorbed_seats = absorbed
+        else:
+            # A new world numbers its seats as they fall; kept so it can ask
+            # whether its first rebuild would number them the same way.
+            self.seat_renumbering = {"natural": [seat for seat, _ in seeds], "order": None}
         self.realm = realm.astype(np.int16)
 
         actual_ruled = float(

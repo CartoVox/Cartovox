@@ -192,7 +192,7 @@ class GeneratedWorldTests(unittest.TestCase):
         writers = {path.relative_to(root).as_posix()
                    for path in [root / "generate.py", *sorted((root / "world").glob("*.py"))]
                    if "write_world_config(" in path.read_text(encoding="utf-8")}
-        self.assertTrue({"generate.py", "world/override.py",
+        self.assertTrue({"world/override.py",
                          "world/resolution_upgrade.py"} <= writers, writers)
         for path in [root / "generate.py", *sorted((root / "world").glob("*.py"))]:
             source = path.read_text(encoding="utf-8")

@@ -140,7 +140,8 @@ def test_only_an_imported_world_is_re_fitted():
     # The first build and every rebuild both fit it. Only the rebuild did
     # until 2026-09-25, so a new imported world's first rebuild moved 14,172
     # of 16,200 plate cells and renumbered 235 of 441 towns on a Sketch world.
-    for path in (root / "world" / "override.py", root / "generate.py"):
+    # Both now run one pipeline (world.override).
+    for path in (root / "world" / "override.py",):
         source = path.read_text(encoding="utf-8")
         call = source.index("refit_plates_to_land")
         branch = source.rindex("if cfg.terrain_heightmap_path:", 0, call)

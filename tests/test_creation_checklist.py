@@ -477,12 +477,12 @@ def test_a_read_only_data_root_loses_a_timing_not_a_world(tmp_path):
 
 
 def test_the_build_records_its_own_time():
-    """generate.py has to actually write the record, or the estimate never
-    learns anything."""
+    """A new world's build has to actually write the record, or the estimate
+    never learns anything. It is built by world/override.py."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "generate.py"), encoding="utf-8") as handle:
+    with open(os.path.join(root, "world", "override.py"), encoding="utf-8") as handle:
         source = handle.read()
-    assert "from world.build_history import record" in source
+    assert "from .build_history import record" in source
     assert "build_seconds" in source
 
 
