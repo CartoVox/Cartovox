@@ -151,7 +151,8 @@ def test_fantasy_edits_refresh_metadata_and_the_derived_leyline_network(tmp_path
 
 def test_edit_capability_matrix_covers_every_generated_feature_family():
     assert FEATURE_EDIT_ACTIONS == {
-        "settlement": ("select", "rename", "remove", "reshape"),
+        # A settlement can also be kept in place through rebuilds.
+        "settlement": ("select", "rename", "remove", "reshape", "keep"),
         "route": ("select", "remove", "reshape"),
         "realm": ("select", "rename", "reshape"),
         "river": ("select", "remove", "reshape"),

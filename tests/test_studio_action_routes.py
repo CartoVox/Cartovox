@@ -43,8 +43,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # 14 before the virtual-tabletop export.
     assert len(patterns) == len(set(patterns)) == 15
     world_patterns = [route.pattern for route in WORLD_ACTION_ROUTES]
-    # 25 before the oblique camera, 26 before the sculpt quick look.
-    assert len(world_patterns) == len(set(world_patterns)) == 27
+    # 25 before the oblique camera, 26 before the sculpt quick look, 27
+    # before a settlement could be kept in place through rebuilds.
+    assert len(world_patterns) == len(set(world_patterns)) == 28
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     assert len(history) == len(set(history)) == 6
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}

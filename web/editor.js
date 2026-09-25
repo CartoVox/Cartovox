@@ -514,6 +514,8 @@ class MapEditor {
       'click', () => this.stageRouteFeatureAction('reroute'));
     document.getElementById('feature-selection-move')?.addEventListener(
       'click', () => this.beginSettlementRelocation());
+    document.getElementById('feature-selection-keep')?.addEventListener(
+      'click', () => this.stageKeepFeatureAction());
     document.getElementById('feature-selection-rename')?.addEventListener(
       'click', () => this.renameSelectedFeature());
     document.getElementById('applied-edits-list')?.addEventListener(
@@ -2464,6 +2466,8 @@ class MapEditor {
       if (biomeActions) biomeActions.hidden = true;
       if (routeActions) routeActions.hidden = true;
       if (civilizationActions) civilizationActions.hidden = true;
+      const keepActions = document.getElementById('feature-selection-keep-actions');
+      if (keepActions) keepActions.hidden = true;
       if (namingActions) namingActions.hidden = true;
       if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
@@ -2532,6 +2536,17 @@ class MapEditor {
     if (routeActions) routeActions.hidden = !canReshapeRoute;
     if (civilizationActions) {
       civilizationActions.hidden = !canReshapeSettlement;
+    }
+    const keepActions = document.getElementById('feature-selection-keep-actions');
+    const keepButton = document.getElementById('feature-selection-keep');
+    const canKeep = (this.selectedFeature.actions || []).includes('keep')
+      && this.selectedFeature.domain === 'civilization'
+      && this.selectedFeature.type === 'settlement';
+    if (keepActions) keepActions.hidden = !canKeep;
+    if (keepButton) {
+      keepButton.disabled = staged || this.featureCivilizationPending
+        || Boolean(this.relocatingFeature);
+      keepButton.textContent = staged ? 'Change staged' : 'Keep in place';
     }
     if (namingActions) namingActions.hidden = !canRename;
     reshapeButtons.forEach(button => {
@@ -2816,6 +2831,53 @@ class MapEditor {
     } finally {
       if (sequence === this._featureClassSequence) {
         this.featureClassPending = false;
+        this.renderFeatureSelection();
+      }
+    }
+  }
+
+  async stageKeepFeatureAction() {
+    // A kept settlement stands on its cell through every rebuild: the same
+    // kind of settlement nearby is moved back, or it is founded again.
+    const feature = this.selectedFeature;
+    const worldId = this.currentWorldId;
+    if (this.featureCivilizationPending || !worldId
+        || feature?.domain !== 'civilization' || feature.type !== 'settlement'
+        || !(feature.actions || []).includes('keep')) return;
+    if ((this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === feature.id)) return;
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    const sequence = ++this._featureCivilizationSequence;
+    this.featureCivilizationPending = true;
+    this.renderFeatureSelection();
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-keep-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feature_id: feature.id, active_revision: revision }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'keep failed');
+      if (sequence !== this._featureCivilizationSequence
+          || worldId !== this.currentWorldId
+          || feature.id !== this.selectedFeature?.id
+          || String(data.active_revision || 'legacy') !== revision) return;
+      const operation = this.recordOperation('feature_removals', data.operation);
+      if (operation?.id && data.preview_overlay) {
+        this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
+        this.featureActionOverlay = data.preview_overlay;
+        this.syncPreviewOverlay();
+      }
+      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+    } catch (error) {
+      if (sequence === this._featureCivilizationSequence) {
+        this.flashFeedback(error.message || 'Could not keep that settlement');
+      }
+    } finally {
+      if (sequence === this._featureCivilizationSequence) {
+        this.featureCivilizationPending = false;
         this.renderFeatureSelection();
       }
     }

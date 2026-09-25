@@ -114,6 +114,16 @@ yet.
   kept (about half a megabyte on a Sketch world) is a cache: it never
   leaves the world folder, is left out of backups and drafts, and is
   refused unless this installation wrote it.
+- **Keep a settlement in place.** Select a capital, regional centre or
+  town in the Sculptor and choose **Keep in place** (under *Through every
+  rebuild*). A rebuild that would move it moves the same kind of
+  settlement back when one is within two cells, founds it again when none
+  is, and gives it back its number and name; if the sea has taken its
+  cell, the rebuild says so instead. On a test world one broad sculpt
+  moved four chosen settlements, a capital among them; kept, all four
+  stood where they were. It is an ordinary edit: listed, disabled and
+  removed like the others. Rivers and roads cannot be kept yet: cutting a
+  river's old course into the ground made it less of a river, not more.
 - **Your drawn rivers survive a rebuild.** A world built from the canvas
   or an imported map cuts the author's rivers into the ground so the water
   runs where they were drawn, but only the first build did it. The first

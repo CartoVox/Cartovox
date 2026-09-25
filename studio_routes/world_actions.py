@@ -621,6 +621,17 @@ def post_feature_route_operation(_world_id: str, world_dir: str, body: Body,
     ))
 
 
+def post_feature_keep_operation(_world_id: str, world_dir: str, body: Body,
+                                _context: Context) -> JsonResponse:
+    from world.feature_keeps import build_keep_operation
+
+    return _feature_operation(lambda: build_keep_operation(
+        world_dir,
+        body.get("feature_id"),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
 def post_feature_terrain_operation(_world_id: str, world_dir: str,
                                    body: Body,
                                    _context: Context) -> JsonResponse:
@@ -769,6 +780,8 @@ WORLD_ACTION_ROUTES = (
                  "feature-route-operation", post_feature_route_operation),
     _world_route("/api/worlds/{world_id}/feature-terrain-operation",
                  "feature-terrain-operation", post_feature_terrain_operation),
+    _world_route("/api/worlds/{world_id}/feature-keep-operation",
+                 "feature-keep-operation", post_feature_keep_operation),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",

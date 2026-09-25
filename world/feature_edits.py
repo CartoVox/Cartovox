@@ -11,6 +11,12 @@ The geographic anchor is authoritative.  Generated ids are retained for the
 Studio's description, but may legitimately change after a terrain rebuild.
 If the selected feature is no longer present at its anchor, the operation is
 reported as unmatched rather than being moved to a nearby feature.
+
+A *keep* is the other way round: the author wants a generated settlement to
+hold through every rebuild. It stands on the cell it stood on: the same kind
+of settlement within two cells is moved back, and one is founded again when
+none is near. The rebuild's report says whether it held, and why not when the
+sea has taken the cell.
 """
 
 from __future__ import annotations
@@ -292,6 +298,12 @@ def apply_civilization_feature_changes(
         if not isinstance(rows, list):
             reports.append(_result(operation, "unmatched"))
             continue
+        if action == "keep":
+            report, moved = _keep_settlement(grid, civilization, groups, rows,
+                                             primary, operation)
+            reports.append(report)
+            changed = changed or moved
+            continue
         if action == "add":
             try:
                 target = anchor_cell(grid, {
@@ -390,6 +402,53 @@ def apply_civilization_feature_changes(
     if changed:
         civilization._mark_ports()
     return reports
+
+
+#: How far a kept settlement may have drifted and still be the one the author
+#: kept, in cells: the reach name continuity uses for "the same place".
+KEEP_REACH_CELLS = 2
+#: What a settlement moved back to its kept cell carries with it.
+_CARRIED_KEYS = ("nation_realm_id", "nation_realm_name", "landmass_seat",
+                 "author_placed", "author_tier", "author_name")
+
+
+def _keep_settlement(grid, civilization, groups, rows, primary,
+                     operation: Mapping[str, Any]) -> tuple[dict, bool]:
+    """Hold one kept settlement on its cell; the report and whether it moved."""
+    try:
+        target = anchor_cell(grid, operation)
+    except ValueError as exc:
+        return _result(operation, "invalid_anchor", reason=str(exc)), False
+    if not bool(np.asarray(civilization.land, dtype=bool)[target]):
+        return _result(operation, "released", action="keep",
+                       reason="the ground it stood on is under the sea now"), False
+    cell = lambda row: (int(row.get("row", -1)), int(row.get("col", -1)))  # noqa: E731
+    if any(cell(row) == target for row in rows):
+        return _result(operation, "applied", 0, action="keep", kept="in place"), False
+    if any(cell(row) == target
+           for group, _primary in groups.values()
+           for row in (getattr(civilization, group, None) or [])):
+        return _result(operation, "released", action="keep",
+                       reason="another kind of settlement stands on its cell"), False
+    nearest = None
+    for index, row in enumerate(rows):
+        row_cells = abs(cell(row)[0] - target[0])
+        col_cells = abs(cell(row)[1] - target[1])
+        steps = max(row_cells, min(col_cells, grid.w - col_cells))
+        if steps <= KEEP_REACH_CELLS and (nearest is None or (steps, index) < nearest):
+            nearest = (steps, index)
+    placed = civilization._describe(target[0] * grid.w + target[1], primary)
+    if nearest is not None:
+        previous = rows[nearest[1]]
+        for key in _CARRIED_KEYS:
+            if key in previous:
+                placed[key] = previous[key]
+        rows[nearest[1]] = placed
+        return _result(operation, "applied", 1, action="keep", kept="moved back",
+                       from_row=cell(previous)[0], from_col=cell(previous)[1]), True
+    placed["author_kept"] = True
+    rows.append(placed)
+    return _result(operation, "applied", 1, action="keep", kept="founded again"), True
 
 
 def _route_parts(operation: Mapping[str, Any]) -> tuple[str, str, str] | None:

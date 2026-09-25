@@ -32,7 +32,7 @@ CELL_RESPONSE_SCHEMA_VERSION = 16
 # surface, so adding a rendered class cannot quietly create another selectable
 # but uneditable dead end.
 FEATURE_EDIT_ACTIONS = {
-    "settlement": ("select", "rename", "remove", "reshape"),
+    "settlement": ("select", "rename", "remove", "reshape", "keep"),
     "route": ("select", "remove", "reshape"),
     "realm": ("select", "rename", "reshape"),
     "river": ("select", "remove", "reshape"),
