@@ -112,8 +112,14 @@ yet.
   rename, straight after a sculpt that renumbered towns, and on a freshly
   generated world. On this Mac a Full world with its atlas builds in eight
   to nine minutes, four to five of them simulation, which a pin now skips;
-  on a Sketch world a pin took 7 seconds instead of 16. Drawing the atlas
-  plates again is most of what remains.
+  on a Sketch world a pin took 7 seconds instead of 16. The atlas plates a
+  pin does not reach are kept as they are: a plate is drawn from the names
+  and the places of power inside it, and one whose story is unchanged,
+  drawn to the same size and supersampling, would come out the same file.
+  On a test world with eleven plates, a pin far from every regional sheet
+  kept all eleven and took 7.5 seconds instead of 87; one inside a region
+  redrew the two sheets it appears on in 24. A renamed place is lettered
+  on every sheet, so a rename still redraws them all.
   The rebuild plan and review say **Starts at the names** when this
   applies. The first rebuild of a new world, and any rebuild that changes
   terrain, a setting or a brief, still simulate the whole world. What is

@@ -73,6 +73,7 @@ CACHE_DIR = ".stage-cache"
 DATA_NAME = "simulation.ckpt"
 SIGNATURE_NAME = "simulation.sig"
 SECRET_NAME = "stage-cache.key"
+PLATES_NAME = "plates.json"
 
 #: Pipeline phases a resumed rebuild does not run.
 SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation", "hydrology",
@@ -157,7 +158,7 @@ def cache_dir(world_dir: str) -> str:
 
 def discard(world_dir: str) -> None:
     """Remove the checkpoint; the next rebuild runs in full."""
-    for name in (SIGNATURE_NAME, DATA_NAME):
+    for name in (SIGNATURE_NAME, DATA_NAME, PLATES_NAME):
         try:
             os.unlink(os.path.join(cache_dir(world_dir), name))
         except FileNotFoundError:
@@ -936,3 +937,127 @@ def _resume(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
     sim.frame_record = decided.get("frame_record")
     sim.settlement_order = decided.get("settlement_order")
     return sim, ""
+
+
+# ---------------------------------------------------------------------------
+# Atlas plates a story edit does not reach
+# ---------------------------------------------------------------------------
+#
+# A resumed rebuild draws the names, lore and maps again, and the atlas plates
+# are most of that time (about 190 s of a Full build with its atlas on the
+# development Mac). A plate is drawn from the simulated world, which a resumed
+# rebuild shares with the one before, and from the story: every name, and the
+# places of power inside its window (the only ones its labels and key read;
+# the world sheet leaves out small ones, and a story pin is small). So a plate
+# whose story is what it was, drawn to the same plan by the same code, would
+# come out as it is. Its fingerprint says so; the record lives beside the
+# checkpoint and goes when the simulation changes.
+
+def _power_cell(grid: Any, region: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
+    try:
+        latitude, longitude = float(region["lat"]), float(region["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    row = int(np.clip((90 - latitude) / 180 * grid.h, 0, grid.h - 1))
+    col = int(np.clip((longitude + 180) / 360 * grid.w, 0, grid.w - 1))
+    return row, col
+
+
+def plate_fingerprint(plate: Mapping[str, Any], grid: Any, names: Mapping[str, Any],
+                      fantasy: Any) -> str:
+    """Everything story-side one plate is drawn from, as a digest."""
+    from . import atlas
+    r0, r1, c0, c1 = atlas.plate_window(grid, plate.get("region"))
+    powers = (names or {}).get("powers") or {}
+    inside = []
+    for index, region in enumerate(getattr(fantasy, "regions", None) or [], 1):
+        cell = _power_cell(grid, region) if isinstance(region, Mapping) else None
+        if cell is None or not (r0 <= cell[0] < r1 and c0 <= cell[1] < c1):
+            continue
+        # The world sheet letters only large places of power, and a place
+        # enters any sheet's key only with a magical class; a small story pin
+        # is neither, so the world sheet does not read it.
+        classless = not int(region.get("fantasy_id", region.get("id", 0)) or 0)
+        if (plate.get("mode") == "world" and classless
+                and float(region.get("area_km2", 0.0) or 0.0) < atlas.WORLD_POWER_MIN_AREA_KM2):
+            continue
+        inside.append([index, powers.get(f"P{index}"), region])
+    return _digest_bytes(_canonical({
+        "code": _code_fingerprint(),
+        "plate": plate,
+        "names": {key: value for key, value in (names or {}).items() if key != "powers"},
+        "powers": inside,
+    }).encode())
+
+
+def plate_plan(plate: Mapping[str, Any], grid: Any, cfg: Any) -> List[int]:
+    """The size and supersampling a plate would be drawn at now.
+
+    With the memory guard on it depends on the memory free at the moment, so
+    a plate drawn to another plan would not come out the same and is drawn
+    again rather than kept.
+    """
+    from . import atlas
+    r0, r1, c0, c1 = atlas.plate_window(grid, plate.get("region"))
+    plan = atlas._preflight(cfg, int(plate["width_px"]), r1 - r0, c1 - c0,
+                            report=lambda _plan: None)
+    return plan_row(plan)
+
+
+def plan_row(plan: Any) -> List[int]:
+    return [int(plan.width_px), int(plan.height_px), int(plan.supersample)]
+
+
+def _file_sha256(path: str) -> Optional[str]:
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def plate_record(world_dir: str) -> Dict[str, Any]:
+    """What the plates on disk were drawn from, when a checkpoint stands behind them."""
+    folder = cache_dir(world_dir)
+    if not os.path.isfile(os.path.join(folder, DATA_NAME)):
+        return {}
+    try:
+        with open(os.path.join(folder, PLATES_NAME), encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    plates = record.get("plates") if isinstance(record, Mapping) else None
+    return dict(plates) if isinstance(plates, Mapping) else {}
+
+
+def kept_plate(world_dir: str, record: Mapping[str, Any], stem: str,
+               fingerprint: str, plan: List[int], files: Iterable[str]) -> bool:
+    """Whether a plate's files on disk are the ones this story and plan would draw."""
+    entry = record.get(stem)
+    if (not isinstance(entry, Mapping) or entry.get("fingerprint") != fingerprint
+            or list(entry.get("plan") or []) != list(plan)):
+        return False
+    hashes = entry.get("files")
+    wanted = sorted(files)
+    if not isinstance(hashes, Mapping) or sorted(hashes) != wanted or not wanted:
+        return False
+    return all(_file_sha256(os.path.join(world_dir, name)) == hashes[name] for name in wanted)
+
+
+def write_plate_record(world_dir: str,
+                       drawn: Mapping[str, Tuple[str, List[int], Iterable[str]]]) -> None:
+    """Record each plate's fingerprint, the plan it was drawn to and its files' hashes."""
+    plates = {}
+    for stem, (fingerprint, plan, files) in drawn.items():
+        hashes = {name: _file_sha256(os.path.join(world_dir, name)) for name in files}
+        if hashes and all(hashes.values()):
+            plates[stem] = {"fingerprint": fingerprint, "plan": list(plan), "files": hashes}
+    folder = cache_dir(world_dir)
+    os.makedirs(folder, exist_ok=True)
+    temporary = os.path.join(folder, PLATES_NAME + ".tmp")
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump({"schema_version": SCHEMA_VERSION, "plates": plates}, handle)
+    os.replace(temporary, os.path.join(folder, PLATES_NAME))

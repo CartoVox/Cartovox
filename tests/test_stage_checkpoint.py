@@ -263,3 +263,75 @@ def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, 
     world = library.place(library.first)
     monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda: "another build")
     assert answer(world) == (False, "CartoVox itself changed")
+
+
+# ---------------------------------------------------------------------------
+# Atlas plates a story edit does not reach
+# ---------------------------------------------------------------------------
+
+def _plates_world():
+    from world.config import CONFIG
+    from world.sphere import Grid
+    grid = Grid(360, 180, 6100.0)
+    cfg = replace(CONFIG, atlas_memory_guard=False)
+    region = {"kind": "region", "file": "11-coast", "mode": "region", "title": "The Coast",
+              "region": (10.0, 30.0, 40.0, 70.0), "width_px": 1800}
+    world = {"kind": "world", "file": "00-world", "mode": "world", "title": "Earthsea",
+             "region": (-82.0, 82.0, -180.0, 180.0), "width_px": 2600}
+    names = {"world": "Earthsea", "cities": {"C1": "Ash"}, "powers": {"P1": "The Old Well"}}
+    fantasy = SimpleNamespace(regions=[{"name": "The Old Well", "lat": 20.0, "lon": 50.0,
+                                        "area_km2": 400000.0, "fantasy_id": 3}])
+    return grid, cfg, region, world, names, fantasy
+
+
+def _with_pin(names, fantasy, lat, lon, area=150000.0, fantasy_id=None):
+    regions = list(fantasy.regions) + [dict(
+        {"name": "A Pin", "kind": "Ruin", "lat": lat, "lon": lon, "area_km2": area},
+        **({"fantasy_id": fantasy_id} if fantasy_id else {}))]
+    powers = dict(names["powers"], **{f"P{len(regions)}": "A Pin"})
+    return dict(names, powers=powers), SimpleNamespace(regions=regions)
+
+
+def test_a_plate_reads_only_the_story_inside_it():
+    grid, cfg, region, world, names, fantasy = _plates_world()
+    fingerprint = lambda plate, n, f: checkpoint.plate_fingerprint(plate, grid, n, f)  # noqa: E731
+    base = {plate["file"]: fingerprint(plate, names, fantasy) for plate in (region, world)}
+    far_names, far = _with_pin(names, fantasy, -40.0, -120.0)
+    near_names, near = _with_pin(names, fantasy, 22.0, 55.0)
+    # A small story pin far away reaches neither sheet; beside the coast it
+    # reaches the coast's sheet, and the world sheet never letters it.
+    assert fingerprint(region, far_names, far) == base["11-coast"]
+    assert fingerprint(region, near_names, near) != base["11-coast"]
+    assert fingerprint(world, near_names, near) == base["00-world"]
+    # A large place of power, or one with a magical class, is on the world sheet.
+    large_names, large = _with_pin(names, fantasy, -40.0, -120.0, area=900000.0)
+    classed_names, classed = _with_pin(names, fantasy, -40.0, -120.0, fantasy_id=5)
+    assert fingerprint(world, large_names, large) != base["00-world"]
+    assert fingerprint(world, classed_names, classed) != base["00-world"]
+    # Every sheet letters the world's names, so a rename reaches all of them.
+    renamed = dict(names, cities={"C1": "Cinder"})
+    assert all(fingerprint(plate, renamed, fantasy) != base[plate["file"]]
+               for plate in (region, world))
+
+
+def test_a_plate_is_kept_only_while_its_files_are_the_ones_recorded(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    world = tmp_path / "world"
+    (world / "plates").mkdir(parents=True)
+    (world / "plates" / "11-coast.png").write_bytes(b"coast")
+    assert checkpoint.plate_record(str(world)) == {}
+    (world / checkpoint.CACHE_DIR).mkdir()
+    (world / checkpoint.CACHE_DIR / checkpoint.DATA_NAME).write_bytes(b"checkpoint")
+    plan = [3600, 2520, 2]
+    checkpoint.write_plate_record(str(world), {"11-coast": ("fp", plan, ["plates/11-coast.png"])})
+    record = checkpoint.plate_record(str(world))
+    files = ["plates/11-coast.png"]
+    assert checkpoint.kept_plate(str(world), record, "11-coast", "fp", plan, files)
+    assert not checkpoint.kept_plate(str(world), record, "11-coast", "other", plan, files)
+    # Drawn now at another supersampling, it would not come out the same.
+    assert not checkpoint.kept_plate(str(world), record, "11-coast", "fp", [3600, 2520, 3], files)
+    (world / "plates" / "11-coast.png").write_bytes(b"coast, redrawn by hand")
+    assert not checkpoint.kept_plate(str(world), record, "11-coast", "fp", plan, files)
+    checkpoint.discard(str(world))
+    assert checkpoint.plate_record(str(world)) == {}
+    assert not (world / checkpoint.CACHE_DIR).exists()

@@ -9,6 +9,7 @@ import dataclasses
 import json
 import math
 import os
+import shutil
 import time
 from types import SimpleNamespace
 from typing import Dict, Any, List, Mapping, Optional
@@ -1338,6 +1339,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         if "label_output" in selection else None)
     deferred_plates = []
     atlas_memory = None
+    # Plate -> (fingerprint, files): what each plate on disk was drawn from,
+    # recorded beside the checkpoint (stage_checkpoint.plate_fingerprint).
+    plate_fingerprints = None
     if has_plates:
         # New plates are drawn into a staging folder and swapped in only
         # once at least one exists. This used to wipe `plates/` before the
@@ -1365,6 +1369,16 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
             for line in atlas_memory["lines"]:
                 step(f"  {line}")
+            # A rebuild that resumed after the simulation keeps each plate its
+            # edit does not reach: same simulation, same story inside the
+            # plate, same plan, same code -- the same file.
+            plate_fingerprints = {}
+            plate_record = stage_checkpoint.plate_record(out_dir) if resumed else {}
+            previous_audits = {
+                str(row.get("path") or ""): row.get("label_audit")
+                for row in (previous_summary.get("atlas_plates") or [])
+                if isinstance(row, Mapping) and isinstance(row.get("label_audit"), Mapping)}
+            plates_kept = 0
             for i, pl in enumerate(plates):
                 prog.sub(i, len(plates),
                          f"plate {i + 1} of {len(plates)}, "
@@ -1373,18 +1387,42 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 path = paths["named"] or paths["unlabelled"]
                 companion_path = (paths["unlabelled"]
                                   if paths["named"] else None)
+                staged = [candidate for candidate in (paths["named"], paths["unlabelled"])
+                          if candidate]
+                live = [os.path.relpath(os.path.join(final_pdir, os.path.basename(candidate)), o)
+                        for candidate in staged]
+                fingerprint = stage_checkpoint.plate_fingerprint(pl, grid, named, fant)
+                plan_now = stage_checkpoint.plate_plan(pl, grid, cfg)
+                plate_fingerprints[pl["file"]] = (fingerprint, plan_now, live)
+                if plate_record and stage_checkpoint.kept_plate(
+                        o, plate_record, pl["file"], fingerprint, plan_now, live):
+                    for candidate, relative in zip(staged, live):
+                        shutil.copy2(os.path.join(o, relative), candidate)
+                    audits = {candidate: previous_audits.get(relative)
+                              for candidate, relative in zip(staged, live)}
+                    plates_meta.extend(plate_variant_records(
+                        pl, o, paths["named"],
+                        {key: value for key, value in audits.items() if value},
+                        paths["unlabelled"]))
+                    plates_kept += 1
+                    continue
 
                 def plate_progress(fraction, stage_label, i=i, pl=pl):
                     prog.sub(i + fraction, len(plates),
                              f"plate {i + 1} of {len(plates)}, "
                              f"{plate_progress_label(pl)} — {stage_label}")
 
+                # The plan the renderer actually drew to, which is what a
+                # later rebuild compares with before keeping this plate.
+                drawn_plan = {}
                 try:
                     atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
                                        path, civ=civ, fantasy=fant, settle=settle,
                                        tec=tec, names=named, region=pl["region"],
                                        width_px=pl["width_px"], title=pl["title"],
                                        mode=pl["mode"], seed=cfg.seed,
+                                       memory_report=lambda plan, box=drawn_plan: (
+                                           box.setdefault("plan", plan)),
                                        label_mode=(
                                            "full" if paths["named"] else "none"),
                                        companion_path=companion_path,
@@ -1398,6 +1436,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                     note = out_of_memory_note(exc)
                     step(f"  {pl['file']} deferred — {note}")
                     deferred_plates.append(deferred_plate(pl, note))
+                    plate_fingerprints.pop(pl["file"], None)
                     continue
                 except Exception as exc:  # noqa: BLE001 - one plate, not the run
                     # Recorded against the plate so the atlas browser offers
@@ -1405,7 +1444,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                     note = f"{type(exc).__name__}: {exc}"
                     step(f"  {pl['file']} deferred — {note}")
                     deferred_plates.append(deferred_plate(pl, note))
+                    plate_fingerprints.pop(pl["file"], None)
                     continue
+                if "plan" in drawn_plan:
+                    plate_fingerprints[pl["file"]] = (
+                        fingerprint, stage_checkpoint.plan_row(drawn_plan["plan"]), live)
                 plates_meta.extend(plate_variant_records(
                     pl, o, paths["named"], atlas.PLATE_AUDITS,
                     paths["unlabelled"]))
@@ -1414,11 +1457,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             # plate list: the atlas the world already has stays where it is.
             discard_plate_dir(pdir)
             raise
+        if plates_kept:
+            step(f"  {plates_kept} of {len(plates)} plates kept: this edit does not "
+                 "reach them")
         if plates_meta:
             commit_plate_dir(pdir, final_pdir)
             relocate_plate_records(plates_meta, pdir, final_pdir)
         else:
             discard_plate_dir(pdir)
+            plate_fingerprints = None
     elif available_later:
         # A Quick world carries an exact future plate plan but no plate folder.
         # Refresh that framing after a re-simulation without turning the edit
@@ -1520,6 +1567,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         step("  kept the simulated world: a rebuild that changes only story pins, "
              "names or lore will start at the names" if not why_not else
              f"  the next rebuild will simulate the whole world: {why_not}")
+    else:
+        why_not = "" if resumed else "no simulation was kept"
+    if plate_fingerprints and not why_not:
+        # The plates on disk and what they were drawn from, for the next
+        # rebuild that resumes from this simulation.
+        try:
+            stage_checkpoint.write_plate_record(out_dir, plate_fingerprints)
+        except OSError as exc:
+            step(f"  the plates were not recorded for the next rebuild: {exc}")
 
     prog.finish()
     step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")

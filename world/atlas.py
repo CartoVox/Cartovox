@@ -950,6 +950,12 @@ def _mask_edge(mask, width=2):
     return mask & (er == 0)
 
 
+#: The smallest place of power the world sheet letters; smaller ones read only
+#: on continent and regional sheets. Shared with the rebuild's plate
+#: fingerprint (world/stage_checkpoint.py), which must know what a sheet reads.
+WORLD_POWER_MIN_AREA_KM2 = 2.0e5
+
+
 def plate_window(grid, region):
     """The cell window a plate's region crops to, as ``(r0, r1, c0, c1)``.
 
@@ -1774,7 +1780,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             nm = names.get("powers", {}).get(f"P{i}")
             if not nm:
                 continue
-            if mode == "world" and r.get("area_km2", 0.0) < 2.0e5:
+            if mode == "world" and r.get("area_km2", 0.0) < WORLD_POWER_MIN_AREA_KM2:
                 continue
             ry = int(np.clip((90 - r["lat"]) / 180 * grid.h, 0, grid.h - 1))
             rx = int(np.clip((r["lon"] + 180) / 360 * grid.w, 0, grid.w - 1))
