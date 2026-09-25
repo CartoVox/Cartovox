@@ -19,7 +19,7 @@ import unittest
 
 import numpy as np
 
-from world.biomes import classify, koppen_offset
+from world.biomes import koppen_offset
 from world.climate import Climate
 from world.config import CONFIG, LIMITS, config_schema
 from world.sphere import Grid
@@ -76,37 +76,18 @@ class OffsetRuleTests(unittest.TestCase):
 
 
 class ModelVersionTests(unittest.TestCase):
-    def test_version_one_reproduces_the_original_classifier_exactly(self):
-        legacy = dataclasses.replace(CONFIG, biome_model_version=1)
-        climate = types.SimpleNamespace(
-            precip_annual=np.full((3,), 800.0),
-            precip_warm_half_share=np.array([0.9, 0.5, 0.1]),
-            # Seasonality, which is what the old rule actually looked at.
-            precip_wettest=np.array([1000.0, 900.0, 500.0]),
-            precip_driest=np.array([100.0, 880.0, 300.0]),
-        )
-        offset = koppen_offset(legacy, climate)
-        # strongly seasonal -> 280; near-even -> the old code's wrong 0;
-        # moderately seasonal -> 280 again, because 500 > 1.7 * 300 is false
-        # so it lands on the "even" constant.
-        self.assertEqual(list(offset), [
-            CONFIG.koppen_offset_summer_mm,
-            CONFIG.koppen_offset_winter_mm,
-            CONFIG.koppen_offset_even_mm,
-        ])
-
-    def test_the_two_versions_disagree_on_evenly_watered_ground(self):
-        even = fake_climate(0.5)
-        even.precip_wettest = np.full((2, 2), 900.0)
-        even.precip_driest = np.full((2, 2), 880.0)
-        legacy = koppen_offset(dataclasses.replace(CONFIG, biome_model_version=1), even)
-        current = koppen_offset(CONFIG, even)
-        self.assertTrue(np.all(legacy == CONFIG.koppen_offset_winter_mm))
-        self.assertTrue(np.all(current == CONFIG.koppen_offset_even_mm))
-
-    def test_the_default_is_the_corrected_model(self):
+    def test_the_corrected_model_is_the_only_model(self):
+        # The original rule measured on a world at ~5% of land reclassified,
+        # less arid, rainforest and monsoon forest untouched (0.8.x evidence).
+        # Before 1.0 it is not kept: a world saved under it loads on version 2.
+        from world.config import load_saved_config
         self.assertEqual(CONFIG.biome_model_version, 2)
-        self.assertEqual(LIMITS["biome_model_version"], (1, 2))
+        self.assertEqual(LIMITS["biome_model_version"], (2, 2))
+        saved, report = load_saved_config({"biome_model_version": 1, "seed": 1})
+        self.assertEqual(saved.biome_model_version, 2)
+        self.assertIn("biome_model_version", report["clamped"])
+        source = open("world/biomes.py", encoding="utf-8").read()
+        self.assertNotIn("biome_model_version", source)
 
     def test_the_version_is_provenance_not_a_studio_slider(self):
         exposed = {field["name"] for group in config_schema()
@@ -286,49 +267,12 @@ class ClassificationImpactTests(unittest.TestCase):
         cls.grid, cls.land, cls.climate, cls.hydrology = (
             grid, land, climate, hydrology)
 
-    def _classify(self, version):
-        cfg = dataclasses.replace(self.cfg, biome_model_version=version)
-        return classify(self.grid, cfg, self.hydrology.elev, self.land,
-                        self.climate, self.hydrology)
 
     def test_a_real_climate_produces_all_three_offset_classes(self):
         share = self.climate.precip_warm_half_share
         self.assertTrue(np.any(share >= 0.70))
         self.assertTrue(np.any(share <= 0.30))
         self.assertTrue(np.any((share > 0.30) & (share < 0.70)))
-
-    def test_the_correction_makes_the_world_less_arid_not_more(self):
-        _b1, _c1, aridity_v1 = self._classify(1)
-        _b2, _c2, aridity_v2 = self._classify(2)
-        land = self.land
-        self.assertGreater(float(np.median(aridity_v2[land])),
-                           float(np.median(aridity_v1[land])))
-
-    def test_absolute_threshold_biomes_are_untouched_by_the_offset(self):
-        from world.biomes import BIOME_INDEX
-
-        biome_v1, _c1, _a1 = self._classify(1)
-        biome_v2, _c2, _a2 = self._classify(2)
-        area = self.grid.cell_area_km2
-        # Rainforest and monsoon forest are decided by absolute rainfall
-        # floors, so the seasonality constant must not move them.
-        for name in ("tropical_rain", "monsoon_forest"):
-            index = BIOME_INDEX[name]
-            before = area[self.land & (biome_v1 == index)].sum()
-            after = area[self.land & (biome_v2 == index)].sum()
-            self.assertAlmostEqual(before, after, delta=max(before, 1.0) * 0.02,
-                                   msg=f"{name} should not depend on the offset")
-
-    def test_the_change_is_bounded_rather_than_a_reclassification(self):
-        biome_v1, _c1, _a1 = self._classify(1)
-        biome_v2, _c2, _a2 = self._classify(2)
-        area = self.grid.cell_area_km2
-        changed = area[self.land & (biome_v1 != biome_v2)].sum()
-        share = changed / area[self.land].sum()
-        # Measured at ~5% on the reference world. A wildly different number
-        # means the rule moved, not the data.
-        self.assertGreater(share, 0.005)
-        self.assertLess(share, 0.25)
 
 
 if __name__ == "__main__":

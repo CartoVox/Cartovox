@@ -198,8 +198,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # coarsely over pending edits), 173 before the offline interactive map,
     # 174 before the MBTiles pyramid, 175 before World-map hotspots gained
     # their GET and PATCH, 177 before a campaign's player handout, 178 before
-    # the Delta usage batch (POST /api/usage).
-    assert len(actions) == 179
+    # the Delta usage batch (POST /api/usage), 179 before the GeoPackage and
+    # the textured glTF terrain.
+    assert len(actions) == 181
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

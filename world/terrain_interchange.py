@@ -785,6 +785,109 @@ def mesh_bytes(elevation, kind: str, detail: str = 'full'):
     return _encode(vertices, faces, kind, header)
 
 
+#: The widest texture a GLB carries. 8,192 px is what engines and Blender
+#: take without complaint; a Full world's relief sheet is already that wide.
+GLB_TEXTURE_WIDTH = 8192
+
+
+def _vertex_normals(positions, faces):
+    face = np.cross(positions[faces[:, 1]] - positions[faces[:, 0]],
+                    positions[faces[:, 2]] - positions[faces[:, 0]])
+    normals = np.zeros_like(positions)
+    for corner in range(3):
+        np.add.at(normals, faces[:, corner], face)
+    length = np.linalg.norm(normals, axis=1, keepdims=True)
+    normals /= np.where(length > 0, length, 1.0)
+    normals[length[:, 0] == 0] = (0.0, 1.0, 0.0)
+    return normals
+
+
+def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None):
+    """The terrain as binary glTF 2.0, textured with the relief sheet if given.
+
+    Same grid and metres as the STL/OBJ surface, turned to glTF's axes (X
+    east, Y up, Z south) and centred on the sheet's middle so a viewer frames
+    it. ``texture`` is JPEG bytes of a whole-world equirectangular sheet; the
+    UVs lay it exactly over the grid.
+    """
+    vertices, faces = terrain_mesh(elevation, detail=detail)
+    x, y, z = vertices[:, 0], vertices[:, 1], vertices[:, 2]
+    positions = np.column_stack((x - 20_000_000.0, z, 10_000_000.0 - y))
+    normals = _vertex_normals(positions, faces).astype('<f4')
+    uvs = np.column_stack((x / 40_000_000.0, 1.0 - y / 20_000_000.0)).astype('<f4')
+    positions = positions.astype('<f4')
+    indices = faces.astype('<u4').ravel()
+
+    blobs, views = [], []
+    offset = 0
+    for data, target in ((positions.tobytes(), 34962), (normals.tobytes(), 34962),
+                         (uvs.tobytes(), 34962), (indices.tobytes(), 34963),
+                         (texture or b'', None)):
+        if target is None and not data:
+            continue
+        view = {'buffer': 0, 'byteOffset': offset, 'byteLength': len(data)}
+        if target is not None:
+            view['target'] = target
+        views.append(view)
+        pad = (-len(data)) % 4
+        blobs.append(data + b'\0' * pad)
+        offset += len(data) + pad
+    binary = b''.join(blobs)
+    count = len(positions)
+    material = {'name': 'Relief', 'doubleSided': True,
+                'pbrMetallicRoughness': {'metallicFactor': 0.0, 'roughnessFactor': 1.0}}
+    document = {
+        'asset': {'version': '2.0', 'generator': 'CartoVox',
+                  'extras': {'units': 'metres', 'axes': 'X east, Y up, Z south',
+                             'origin': 'centre of the world sheet',
+                             'relief': 'true scale, not exaggerated'}},
+        'scene': 0, 'scenes': [{'nodes': [0]}],
+        'nodes': [{'mesh': 0, 'name': 'Terrain'}],
+        'meshes': [{'name': 'Terrain', 'primitives': [{
+            'attributes': {'POSITION': 0, 'NORMAL': 1, 'TEXCOORD_0': 2},
+            'indices': 3, 'material': 0, 'mode': 4}]}],
+        'materials': [material],
+        'buffers': [{'byteLength': len(binary)}],
+        'bufferViews': views,
+        'accessors': [
+            {'bufferView': 0, 'componentType': 5126, 'count': count, 'type': 'VEC3',
+             'min': positions.min(axis=0).astype(float).tolist(),
+             'max': positions.max(axis=0).astype(float).tolist()},
+            {'bufferView': 1, 'componentType': 5126, 'count': count, 'type': 'VEC3'},
+            {'bufferView': 2, 'componentType': 5126, 'count': count, 'type': 'VEC2'},
+            {'bufferView': 3, 'componentType': 5125, 'count': int(indices.size),
+             'type': 'SCALAR'},
+        ],
+    }
+    if texture:
+        material['pbrMetallicRoughness']['baseColorTexture'] = {'index': 0}
+        document['samplers'] = [{'magFilter': 9729, 'minFilter': 9987,
+                                 'wrapS': 33071, 'wrapT': 33071}]
+        document['images'] = [{'bufferView': 4, 'mimeType': 'image/jpeg'}]
+        document['textures'] = [{'sampler': 0, 'source': 0}]
+    else:
+        material['pbrMetallicRoughness']['baseColorFactor'] = [0.62, 0.58, 0.48, 1.0]
+    text = json.dumps(document, separators=(',', ':')).encode('utf-8')
+    text += b' ' * ((-len(text)) % 4)
+    total = 12 + 8 + len(text) + 8 + len(binary)
+    return (struct.pack('<4sII', b'glTF', 2, total)
+            + struct.pack('<I4s', len(text), b'JSON') + text
+            + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+
+
+def _relief_texture(world_dir: str) -> bytes | None:
+    """The clean relief sheet as JPEG, or nothing if the world has none."""
+    try:
+        from PIL import Image
+        from .interactive_map import _sheet
+        sheet, _relative = _sheet(world_dir, 'relief', max_width=GLB_TEXTURE_WIDTH)
+        stream = io.BytesIO()
+        sheet.convert('RGB').save(stream, format='JPEG', quality=90)
+        return stream.getvalue()
+    except (OSError, ValueError, KeyError, FileNotFoundError, ImportError):
+        return None
+
+
 def print_bytes(elevation, kind: str, land=None, radius_km=6371.0, detail='half', settings=None):
     if kind not in {'obj', 'stl'}:
         raise ValueError('Choose OBJ or STL')
@@ -798,8 +901,12 @@ def print_bytes(elevation, kind: str, land=None, radius_km=6371.0, detail='half'
 def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
     """Write the terrain mesh under ``exports/``; ``printed`` asks for a solid."""
     report = None
+    if kind == 'glb' and printed is not None:
+        raise ValueError('A printable solid is STL or OBJ')
     with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
-        if printed is None:
+        if kind == 'glb':
+            data = glb_bytes(saved['elevation'], detail, _relief_texture(world_dir))
+        elif printed is None:
             data = mesh_bytes(saved['elevation'], kind, detail)
         else:
             radius = 6371.0

@@ -142,8 +142,14 @@ def test_existing_exposed_settings_cannot_be_hidden():
     baseline, current = _baseline(), build_feature_surface()
     current_fields = {row["name"]: row for row in current["config"]["fields"]}
     # Explicitly retired in schema 14: numerical solver controls, not planet
-    # properties. Other historical fields must still be preserved.
-    retired_solver_fields = {"current_relaxation", "wind_drift_gain"}
+    # properties. In schema 20: the hydrology model version (one model before
+    # 1.0) and five controls only the retired pre-graph lake and salt-pan
+    # solver read. Other historical fields must still be preserved.
+    retired_solver_fields = {"current_relaxation", "wind_drift_gain",
+                             "hydrology_model_version", "lake_shore_depth_m",
+                             "lake_min_drainage_km2", "saltpan_min_depth_m",
+                             "saltpan_min_drainage_km2",
+                             "saltpan_evaporative_threshold"}
     assert retired_solver_fields.isdisjoint(current_fields)
     _assert_preserved(
         "PlanetConfig fields",

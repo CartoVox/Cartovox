@@ -16,10 +16,87 @@
     let at=8,ended=false;while(at+12<=bytes.length){const n=uint(at),type=bytes.slice(at+4,at+8);if(type==='acTL')throw Error('Animated reference images are not supported.');if(at+n+12>bytes.length)throw Error('Incomplete reference PNG.');at+=n+12;if(type==='IEND'){ended=n===0&&at===bytes.length;break;}}
     if(!ended)throw Error('Incomplete reference PNG.');lastData=data;lastSize={width,height};return lastSize;
   }
+  /* What the source file said about itself, kept beside its pixels (D-7).
+     Same rules as world/map_reference.py: known keys only, short printable
+     text, and a positive print density per axis. */
+  const METADATA_TEXT=['title','author','description','copyright','software','created'],METADATA_CHARS=300;
+  const REQUIRED='data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y'.split(','),OPTIONAL=['calibration','metadata'];
+  function cleanMetadata(raw){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Object.keys(raw).length||Object.keys(raw).some(k=>!METADATA_TEXT.includes(k)&&k!=='dpi'))throw Error('Invalid reference metadata.');
+    for(const key of METADATA_TEXT)if(Object.hasOwn(raw,key)&&(typeof raw[key]!=='string'||!raw[key].trim()||raw[key]!==raw[key].trim()||raw[key].length>METADATA_CHARS||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(raw[key])))throw Error('Invalid reference '+key+'.');
+    if(Object.hasOwn(raw,'dpi')&&(!Array.isArray(raw.dpi)||raw.dpi.length!==2||raw.dpi.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<=0||v>100000)))throw Error('Invalid reference dpi.');
+    return raw;
+  }
+  function tidy(text){text=String(text).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'').trim();return text.length>METADATA_CHARS?text.slice(0,METADATA_CHARS-1).trimEnd()+'…':text;}
+  function density(x,y,perInch){const round=v=>Math.round(v*perInch*10)/10;return x>0&&y>0&&x*perInch<=100000&&y*perInch<=100000?[round(x),round(y)]:null;}
+  function latin1(bytes,start,end){let text='';for(let i=start;i<end;i++)text+=String.fromCharCode(bytes[i]);return text;}
+  function utf8(bytes,start,end){return new TextDecoder('utf-8').decode(bytes.subarray(start,end));}
+  const PNG_KEYS={Title:'title',Author:'author',Description:'description',Comment:'description',Copyright:'copyright',Software:'software','Creation Time':'created'};
+  function pngMetadata(bytes){
+    const out={},u32=p=>((bytes[p]<<24)>>>0)+(bytes[p+1]<<16)+(bytes[p+2]<<8)+bytes[p+3];let at=8;
+    while(at+12<=bytes.length){
+      const length=u32(at),type=latin1(bytes,at+4,at+8),data=at+8,end=data+length;if(end+4>bytes.length||type==='IEND')break;
+      if(type==='tEXt'||type==='iTXt'){
+        const zero=bytes.indexOf(0,data),field=zero>data&&zero<end?PNG_KEYS[latin1(bytes,data,zero)]:null;let text=null;
+        if(field&&type==='tEXt')text=latin1(bytes,zero+1,end);
+        else if(field&&bytes[zero+1]===0){const language=bytes.indexOf(0,zero+3),translated=language>=0&&language<end?bytes.indexOf(0,language+1):-1;if(translated>=0&&translated<end)text=utf8(bytes,translated+1,end);}
+        if(text!=null&&!Object.hasOwn(out,field)){const value=tidy(text);if(value)out[field]=value;}
+      }else if(type==='pHYs'&&length===9&&bytes[data+8]===1){const dpi=density(u32(data),u32(data+4),0.0254);if(dpi)out.dpi=dpi;}
+      at=end+4;
+    }
+    return out;
+  }
+  function exifMetadata(bytes,base,end){
+    const out={},little=latin1(bytes,base,base+2)==='II';
+    const u16=p=>little?bytes[p]|bytes[p+1]<<8:bytes[p]<<8|bytes[p+1];
+    const u32=p=>(little?bytes[p]|bytes[p+1]<<8|bytes[p+2]<<16|bytes[p+3]<<24:bytes[p]<<24|bytes[p+1]<<16|bytes[p+2]<<8|bytes[p+3])>>>0;
+    if(base+8>end||u16(base+2)!==42)return out;
+    const ifd=base+u32(base+4);if(ifd+2>end)return out;
+    const TAGS={0x010e:'description',0x0131:'software',0x0132:'created',0x013b:'author',0x8298:'copyright'};let xres=0,yres=0,unit=2;
+    for(let i=0,count=Math.min(u16(ifd),256);i<count;i++){
+      const entry=ifd+2+i*12;if(entry+12>end)break;
+      const tag=u16(entry),type=u16(entry+2),n=u32(entry+4),at=n>4?base+u32(entry+8):entry+8;
+      if(TAGS[tag]&&type===2&&n>0&&at+n<=end){const value=tidy(utf8(bytes,at,at+n).split('\0')[0]);if(value)out[TAGS[tag]]=value;}
+      else if((tag===0x011a||tag===0x011b)&&type===5){const p=base+u32(entry+8);if(p+8<=end&&u32(p+4)){const v=u32(p)/u32(p+4);if(tag===0x011a)xres=v;else yres=v;}}
+      else if(tag===0x0128&&type===3)unit=u16(entry+8);
+    }
+    if(unit===2||unit===3){const dpi=density(xres,yres,unit===2?1:2.54);if(dpi)out.dpi=dpi;}
+    return out;
+  }
+  function jpegMetadata(bytes){
+    const out={};let at=2;
+    while(at+4<=bytes.length&&bytes[at]===0xff){
+      const marker=bytes[at+1];if(marker===0xd9||marker===0xda)break;
+      if(marker===0x01||(marker>=0xd0&&marker<=0xd7)){at+=2;continue;}
+      const data=at+4,end=at+2+bytes[at+2]*256+bytes[at+3];if(end>bytes.length)break;
+      if(marker===0xe0&&latin1(bytes,data,data+5)==='JFIF\0'&&end-data>=12&&!out.dpi&&(bytes[data+7]===1||bytes[data+7]===2)){const dpi=density(bytes[data+8]*256+bytes[data+9],bytes[data+10]*256+bytes[data+11],bytes[data+7]===1?1:2.54);if(dpi)out.dpi=dpi;}
+      if(marker===0xe1&&latin1(bytes,data,data+6)==='Exif\0\0')Object.assign(out,exifMetadata(bytes,data+6,end));
+      at=end;
+    }
+    return out;
+  }
+  /* The file's own description of itself, or nothing when it says nothing. */
+  function readMetadata(bytes,format){
+    const found=format==='png'?pngMetadata(bytes):format==='jpeg'?jpegMetadata(bytes):{};
+    return Object.keys(found).length?cleanMetadata(found):undefined;
+  }
+  function describeMetadata(meta){
+    if(!meta)return '';
+    const parts=[];
+    if(meta.title)parts.push(`“${meta.title}”`);
+    if(meta.author)parts.push(`by ${meta.author}`);
+    if(meta.copyright)parts.push(/^(©|\(c\)|copyright\b)/i.test(meta.copyright)?meta.copyright:`© ${meta.copyright}`);
+    if(meta.software)parts.push(`made with ${meta.software}`);
+    if(meta.created)parts.push(`created ${meta.created}`);
+    if(meta.dpi)parts.push(meta.dpi[0]===meta.dpi[1]?`${meta.dpi[0]} dpi`:`${meta.dpi[0]} × ${meta.dpi[1]} dpi`);
+    if(meta.description)parts.push(`described as “${meta.description.length>120?meta.description.slice(0,119)+'…':meta.description}”`);
+    return parts.length?`Kept from the file: ${parts.join(' · ')}.`:'';
+  }
   function validate(raw){
     if(raw==null)return null;
     if(typeof raw==='object'&&!Array.isArray(raw))raw={rotation:0,...raw};
-    if(typeof raw!=='object'||Array.isArray(raw)||![ 'data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y', 'calibration,data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y'].includes(Object.keys(raw).sort().join(',')))throw Error('Invalid reference-map options.');
+    if(typeof raw!=='object'||Array.isArray(raw)||!REQUIRED.every(k=>Object.hasOwn(raw,k))||Object.keys(raw).some(k=>!REQUIRED.includes(k)&&!OPTIONAL.includes(k)))throw Error('Invalid reference-map options.');
+    if(Object.hasOwn(raw,'metadata'))cleanMetadata(raw.metadata);
     if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>120||/[\x00-\x1f]/.test(raw.name))throw Error('Use a printable reference name up to 120 characters.');
     if(!['png','jpeg'].includes(raw.source_format)||typeof raw.visible!=='boolean'||typeof raw.export!=='boolean')throw Error('Invalid reference format or flags.');
     for(const [key,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400],['opacity',0,1],['rotation',-180,180]])if(typeof raw[key]!=='number'||!Number.isFinite(raw[key])||raw[key]<lo||raw[key]>hi)throw Error('Invalid reference '+key+'.');
@@ -115,14 +192,16 @@
   async function importImage(file,doc,height){
     if(file.size>MAX_BYTES||!['image/png','image/jpeg'].includes(file.type))throw Error('Choose a still PNG or JPEG up to 8 MiB.');
     if(file.type==='image/png'){const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Reference could not be read.'));reader.readAsDataURL(file);});inspect(data);}
-    if(file.type==='image/jpeg')jpegSize(new Uint8Array(await file.arrayBuffer()));
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if(file.type==='image/jpeg')jpegSize(bytes);
+    const metadata=readMetadata(bytes,file.type==='image/jpeg'?'jpeg':'png');
     let bitmap;try{
       bitmap=await createImageBitmap(file);
       if(bitmap.width>MAX_SIDE||bitmap.height>MAX_SIDE||bitmap.width*bitmap.height>MAX_PIXELS)throw Error('Reference supports up to 8192 pixels per side and 16 million pixels.');
       const canvas=doc.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);
-      const spec=fit({name:file.name.slice(0,120)||'Reference map',data:canvas.toDataURL('image/png'),width:bitmap.width,height:bitmap.height,source_format:file.type==='image/jpeg'?'jpeg':'png',x:50,y:50,width_percent:100,rotation:0,opacity:.5,visible:true,export:false},height);
+      const spec=fit({name:file.name.slice(0,120)||'Reference map',data:canvas.toDataURL('image/png'),width:bitmap.width,height:bitmap.height,source_format:file.type==='image/jpeg'?'jpeg':'png',x:50,y:50,width_percent:100,rotation:0,opacity:.5,visible:true,export:false,...(metadata?{metadata}:{})},height);
       return validate(spec);
     }finally{bitmap?.close();}
   }
-  return {calibrate,calibratedTransform,residuals,MAX_CONTROL_POINTS,uncalibrated,validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
+  return {calibrate,calibratedTransform,residuals,MAX_CONTROL_POINTS,uncalibrated,validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,readMetadata,describeMetadata,cleanMetadata,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
 }));

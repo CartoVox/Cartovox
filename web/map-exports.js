@@ -128,10 +128,12 @@
         listen(node('btn-dl-svg'), 'click', exportSvg);
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
         listen(node('btn-dl-kml'), 'click', exportKml);
+        listen(node('btn-dl-gpkg'), 'click', exportGeoPackage);
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
+        listen(node('btn-dl-glb'), 'click', event => exportTerrainMesh(event, 'glb'));
         listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
         for (const id of ['hexcrawl-size', 'hexcrawl-region']) {
@@ -152,6 +154,7 @@
         listen(node('btn-dl-atlas-pdf'), 'click', exportPdfAtlas);
         listen(node('atlas-pdf-page'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-labels'), 'change', loadPdfPlan);
+        listen(node('atlas-pdf-edges'), 'change', loadPdfPlan);
         listen(node('btn-atlas-pdf-export'), 'click', startConfiguredPdf);
         listen(node('btn-atlas-pdf-close'), 'click', closePdfSetup);
         listen(node('btn-atlas-pdf-cancel'), 'click', closePdfSetup);
@@ -400,6 +403,7 @@
           'Open or generate a committed world before exporting terrain.');
         if (worldId) {
           if (kind === 'stl') openExternal(`/api/worlds/${worldId}/export/stl`, '_blank');
+          else if (kind === 'glb') openExternal(`/api/worlds/${worldId}/export/glb`, '_blank');
           else openExternal(`/api/worlds/${worldId}/export/obj`, '_blank');
         }
       }
@@ -545,6 +549,16 @@
         if (worldId) openExternal(`/api/worlds/${worldId}/export/kml`, '_blank');
       }
 
+      /* One file of layers (land, capitals, roads, rivers, …) in the world's
+         own spherical CRS, for QGIS and ArcGIS. */
+      function exportGeoPackage(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'GeoPackage export needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank');
+      }
+
       function exportInteractive(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -575,7 +589,13 @@
         return {
           page: node('atlas-pdf-page')?.value || 'a4',
           labelled: node('atlas-pdf-labels')?.value !== 'unlabelled',
+          edges: node('atlas-pdf-edges')?.value === 'bleed' ? 'bleed' : 'margins',
         };
+      }
+
+      /* What tells two bindings of one paper apart, as the server names them. */
+      function pdfSuffix(options) {
+        return `${options.labelled ? '' : '-unlabelled'}${options.edges === 'bleed' ? '-print' : ''}`;
       }
 
       function showPdfSetup(worldId) {
@@ -606,7 +626,9 @@
       function renderPdfPlan(plan) {
         const pageName = String(plan.page || '').toUpperCase();
         const dimensions = Array.isArray(plan.page_mm)
-          ? ` · ${plan.page_mm.join(' × ')} mm` : '';
+          ? ` · ${plan.page_mm.join(' × ')} mm`
+            + (plan.edges === 'bleed' ? ` trim, ${plan.bleed_mm} mm bleed and crop marks` : '')
+          : '';
         const title = node('atlas-pdf-plan-title');
         if (title) title.textContent = plan.ready
           ? `${plan.world} · ${pageName}${dimensions}`
@@ -646,7 +668,7 @@
         const worldId = modal?.dataset?.worldId || state.activeWorldId;
         if (!worldId) return null;
         const version = ++pdfPlanVersion;
-        const { page, labelled } = pdfOptions();
+        const { page, labelled, edges } = pdfOptions();
         if (modal) modal.dataset.interactionState = 'loading';
         const button = node('btn-atlas-pdf-export');
         if (button) button.disabled = true;
@@ -654,7 +676,7 @@
         try {
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf/plan?page=${encodeURIComponent(page)}`
-              + `&labels=${labelled ? 'named' : 'unlabelled'}`);
+              + `&labels=${labelled ? 'named' : 'unlabelled'}&edges=${edges}`);
           const plan = await response.json();
           if (!initialized || version !== pdfPlanVersion) return null;
           if (!response.ok) throw new Error(plan.error || 'The PDF plan could not be read');
@@ -693,12 +715,14 @@
         if (!worldId) return false;
         const page = node('atlas-pdf-page');
         const labels = node('atlas-pdf-labels');
+        const edges = node('atlas-pdf-edges');
         if (page) page.value = 'a4';
         if (labels) labels.value = 'named';
+        if (edges) edges.value = 'margins';
         showPdfSetup(worldId);
         const plan = await loadPdfPlan();
         if (!plan?.ready) return false;
-        return startPdfDownload(worldId, { page: 'a4', labelled: true });
+        return startPdfDownload(worldId, { page: 'a4', labelled: true, edges: 'margins' });
       }
 
       async function startConfiguredPdf(event) {
@@ -715,6 +739,9 @@
         const button = node('btn-atlas-pdf-export');
         const page = String(options.page || 'a4');
         const labels = options.labelled ? 'named' : 'unlabelled';
+        const edges = options.edges === 'bleed' ? 'bleed' : 'margins';
+        const edition = `${options.labelled ? 'named plates' : 'plates without labels'}`
+          + (edges === 'bleed' ? ' · full bleed and crop marks' : '');
         if (modal) modal.dataset.interactionState = 'loading';
         if (button) {
           button.disabled = true;
@@ -729,12 +756,12 @@
         updateElapsed();
         pdfTimer = setIntervalFn(updateElapsed, 1000);
         announce('progress', 'Binding the atlas',
-          `${page.toUpperCase()} · ${options.labelled ? 'named plates' : 'plates without labels'}`,
+          `${page.toUpperCase()} · ${edition}`,
           'The download starts when the PDF is complete.');
         try {
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf?page=${encodeURIComponent(page)}`
-              + `&labels=${labels}`);
+              + `&labels=${labels}&edges=${edges}`);
           if (!response.ok) {
             let message = 'The PDF could not be created';
             try { message = (await response.json()).error || message; } catch (_) {}
@@ -746,13 +773,13 @@
           const link = doc.createElement?.('a');
           if (!link) throw new Error('The browser could not create the download');
           link.href = href;
-          link.download = `${worldId}_atlas_${page}${options.labelled ? '' : '-unlabelled'}.pdf`;
+          link.download = `${worldId}_atlas_${page}${pdfSuffix({ ...options, edges })}.pdf`;
           link.click?.();
           urlApi.revokeObjectURL?.(href);
           if (modal) modal.dataset.interactionState = 'completed';
           setPdfStatus(`Downloaded ${link.download} · ${formatBytes(blob.size)}.`);
           announce('completed', 'Atlas PDF downloaded',
-            `${page.toUpperCase()} · ${options.labelled ? 'named plates' : 'plates without labels'} · ${formatBytes(blob.size)}.`);
+            `${page.toUpperCase()} · ${edition} · ${formatBytes(blob.size)}.`);
           return true;
         } catch (error) {
           if (!initialized || version !== pdfExportVersion) return false;
@@ -873,6 +900,7 @@
         exportSvg,
         exportGeoJson,
         exportKml,
+        exportGeoPackage,
         showHexSetup,
         renderHexPlan,
         startHexDownload,

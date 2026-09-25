@@ -25,9 +25,18 @@ What "print-ready" is claimed to mean
 
 Real paper sizes in millimetres, an even margin, embedded fonts, and plates
 placed at their native pixel density with the effective DPI reported per page.
-It is **not** a claim of CMYK separation, ICC colour management, crop marks or
-bleed: CartoVox works in sRGB throughout and says so in the colophon rather than
-implying a press-ready file it has not produced.
+
+Two kinds of edge. **Margins** (the default) print on white paper inside the
+margin, which any printer can do. **Bleed** is for a print shop: the atlas's
+parchment runs 3 mm past every trim edge, crop marks sit outside that, and each
+page carries a TrimBox and a BleedBox saying where it is cut. The plates and the
+text keep exactly the margins layout inside the trim, because a plate pushed to
+the edge would lose a third of a 2:1 world on A4 and cut its own frame line
+wherever the knife wandered.
+
+Neither is a claim of CMYK separation or ICC colour management: CartoVox works
+in sRGB throughout and says so in the colophon rather than implying a
+press-ready file it has not produced.
 """
 
 from __future__ import annotations
@@ -52,6 +61,26 @@ DEFAULT_PAGE = "a4"
 MARGIN_MM = 12.0
 
 MM_PER_INCH = 25.4
+
+#: How a page ends. See the module docstring.
+EDGES = ("margins", "bleed")
+DEFAULT_EDGES = "margins"
+
+#: Printed colour past the trim, the usual print-shop request.
+BLEED_MM = 3.0
+
+#: Crop marks start where the bleed ends, so a cut that drifts never shows
+#: one, and run this far outwards.
+CROP_MARK_MM = 6.0
+
+#: Paper beyond the trim on each side: bleed, marks, and a millimetre spare.
+SLUG_MM = BLEED_MM + CROP_MARK_MM + 1.0
+
+#: 0.25 pt hairlines, as marks conventionally are.
+CROP_MARK_WIDTH_PT = 0.25
+
+#: The paper the plates themselves draw their bands on, carried to the bleed.
+PRINT_PAPER = "#eee4ca"
 
 #: Plate files are named ``<order>-<slug>``; the order decides the sequence and
 #: the slug becomes the printed title.
@@ -146,12 +175,20 @@ def _world_facts(world_dir: str) -> Dict[str, Any]:
     }
 
 
+def _check_edges(edges: str) -> str:
+    if edges not in EDGES:
+        raise ValueError("Choose page edges of margins or bleed")
+    return edges
+
+
 def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
-               labelled: bool = True) -> Dict[str, Any]:
+               labelled: bool = True,
+               edges: str = DEFAULT_EDGES) -> Dict[str, Any]:
     """What binding this world would produce, before anyone waits for it."""
     if page not in PAGE_SIZES_MM:
         raise ValueError(
             f"Choose a page size of {', '.join(sorted(PAGE_SIZES_MM))}")
+    _check_edges(edges)
     plates = plate_sequence(world_dir, labelled=labelled)
     facts = _world_facts(world_dir)
     source_bytes = 0
@@ -176,9 +213,17 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
             continue
     # Title, contents and colophon, plus one page a plate.
     pages = len(plates) + 3 if plates else 0
+    bleed = edges == "bleed"
+    short_mm, long_mm = PAGE_SIZES_MM[page]
     return {
         "page": page,
         "page_mm": list(PAGE_SIZES_MM[page]),
+        "edges": edges,
+        # The finished page; with bleed the file is larger than this.
+        "trim_mm": [short_mm, long_mm],
+        "bleed_mm": BLEED_MM if bleed else 0.0,
+        "media_mm": ([round(short_mm + 2 * SLUG_MM, 1), round(long_mm + 2 * SLUG_MM, 1)]
+                     if bleed else [short_mm, long_mm]),
         "labelled": labelled,
         "plates": len(plates),
         "pages": pages,
@@ -200,6 +245,9 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
         },
         "limitations": [
             "Plates keep their saved pixels up to the PDF's 600 DPI page ceiling.",
+            ("Every page is trimmed with 3 mm of parchment bleed and crop marks; "
+             "colour stays sRGB, with no CMYK separation or ICC profile.")
+            if bleed else
             "The document is sRGB and does not add CMYK separation, bleed, or crop marks.",
         ],
         "ready": bool(plates),
@@ -210,6 +258,83 @@ def _page_inches(page: str, landscape: bool) -> Tuple[float, float]:
     short_mm, long_mm = PAGE_SIZES_MM[page]
     width, height = (long_mm, short_mm) if landscape else (short_mm, long_mm)
     return _mm_to_inch(width), _mm_to_inch(height)
+
+
+def _sheet(page: str, landscape: bool, edges: str) -> Dict[str, float]:
+    """Where the trimmed page sits on the sheet the PDF actually describes.
+
+    With margins the sheet is the page. With bleed the sheet grows by
+    `SLUG_MM` on every side and the page (the trim) sits in its middle.
+    """
+    width, height = _page_inches(page, landscape)
+    slug = _mm_to_inch(SLUG_MM) if edges == "bleed" else 0.0
+    return {"trim_w": width, "trim_h": height, "offset": slug,
+            "sheet_w": width + 2 * slug, "sheet_h": height + 2 * slug,
+            "bleed": _mm_to_inch(BLEED_MM) if edges == "bleed" else 0.0}
+
+
+def _new_sheet(sheet: Dict[str, float], dpi: Optional[float] = None):
+    """A figure the size of the sheet, with the print-shop furniture on it.
+
+    Returns the figure and the rectangle of the trim in figure fractions, the
+    frame every page lays itself out in.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    figure = plt.figure(figsize=(sheet["sheet_w"], sheet["sheet_h"]),
+                        **({"dpi": dpi} if dpi else {}))
+    sw, sh, off = sheet["sheet_w"], sheet["sheet_h"], sheet["offset"]
+    trim = [off / sw, off / sh, sheet["trim_w"] / sw, sheet["trim_h"] / sh]
+    if sheet["bleed"]:
+        furniture = figure.add_axes([0, 0, 1, 1], zorder=-1)
+        furniture.set_axis_off()
+        furniture.set_xlim(0, sw)
+        furniture.set_ylim(0, sh)
+        bleed = sheet["bleed"]
+        furniture.add_patch(Rectangle(
+            (off - bleed, off - bleed), sheet["trim_w"] + 2 * bleed,
+            sheet["trim_h"] + 2 * bleed, facecolor=PRINT_PAPER,
+            edgecolor="none"))
+        _crop_marks(furniture, sheet)
+    return figure, trim
+
+
+def _crop_marks(axes, sheet: Dict[str, float]) -> None:
+    """Two hairlines at each trim corner, on the trim lines, outside the bleed."""
+    off, bleed = sheet["offset"], sheet["bleed"]
+    length = _mm_to_inch(CROP_MARK_MM)
+    left, bottom = off, off
+    right, top = off + sheet["trim_w"], off + sheet["trim_h"]
+    for x, y, sx, sy in ((left, bottom, -1, -1), (right, bottom, 1, -1),
+                         (left, top, -1, 1), (right, top, 1, 1)):
+        start, end = bleed, bleed + length
+        axes.plot([x + sx * start, x + sx * end], [y, y], color="black",
+                  linewidth=CROP_MARK_WIDTH_PT, solid_capstyle="butt")
+        axes.plot([x, x], [y + sy * start, y + sy * end], color="black",
+                  linewidth=CROP_MARK_WIDTH_PT, solid_capstyle="butt")
+
+
+def _print_boxes(path: str, sheets: List[Dict[str, float]]) -> None:
+    """Write each page's TrimBox and BleedBox, the boxes a press reads."""
+    from pypdf import PdfWriter
+    from pypdf.generic import RectangleObject
+
+    writer = PdfWriter(clone_from=path)
+    if len(writer.pages) != len(sheets):
+        raise ValueError("The bound pages and their sheets disagree")
+    for pdf_page, sheet in zip(writer.pages, sheets):
+        pt, off, bleed = 72.0, sheet["offset"], sheet["bleed"]
+        trim = [off * pt, off * pt, (off + sheet["trim_w"]) * pt,
+                (off + sheet["trim_h"]) * pt]
+        pdf_page.trimbox = RectangleObject(trim)
+        pdf_page.bleedbox = RectangleObject([
+            trim[0] - bleed * pt, trim[1] - bleed * pt,
+            trim[2] + bleed * pt, trim[3] + bleed * pt])
+    temporary = path + ".boxes"
+    with open(temporary, "wb") as handle:
+        writer.write(handle)
+    os.replace(temporary, path)
 
 
 def _plate_placement(page: str, pixel_width: int,
@@ -257,24 +382,29 @@ def _font_properties():
     }
 
 
-def _text_page(pdf, page: str, draw) -> None:
+def _text_page(pdf, page: str, draw, edges: str = DEFAULT_EDGES,
+               sheets: Optional[List[Dict[str, float]]] = None) -> None:
     import matplotlib.pyplot as plt
 
-    width, height = _page_inches(page, landscape=False)
-    figure = plt.figure(figsize=(width, height))
+    sheet = _sheet(page, False, edges)
+    figure, trim = _new_sheet(sheet)
     try:
-        axes = figure.add_axes([0, 0, 1, 1])
+        axes = figure.add_axes(trim)
         axes.set_axis_off()
         axes.set_xlim(0, 1)
         axes.set_ylim(0, 1)
-        draw(figure, axes, width, height)
+        axes.patch.set_alpha(0)
+        draw(figure, axes, sheet["trim_w"], sheet["trim_h"])
         pdf.savefig(figure)
+        if sheets is not None:
+            sheets.append(sheet)
     finally:
         plt.close(figure)
 
 
 def build_pdf_atlas(world_dir: str, out_path: str, *,
                     page: str = DEFAULT_PAGE, labelled: bool = True,
+                    edges: str = DEFAULT_EDGES,
                     progress=None) -> Dict[str, Any]:
     """Bind the rendered plates into ``out_path`` and describe the result."""
     import matplotlib
@@ -283,7 +413,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     from matplotlib.backends.backend_pdf import PdfPages
     from PIL import Image
 
-    plan = atlas_plan(world_dir, page=page, labelled=labelled)
+    plan = atlas_plan(world_dir, page=page, labelled=labelled, edges=edges)
     if not plan["ready"]:
         raise FileNotFoundError(
             "This world has no illustrated plates to bind. Draw the atlas "
@@ -297,9 +427,11 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     # Selectable, embeddable text rather than outlines: a printer asks for the
     # fonts, and a reader expects to be able to search the contents page.
     with plt.rc_context({"pdf.fonttype": 42, "pdf.compression": 6}):
+        sheets: List[Dict[str, float]] = []
         with PdfPages(out_path) as pdf:
-            _title_page(pdf, page, facts, faces, plates, margin)
-            contents = _contents_page(pdf, page, facts, faces, plates, margin)
+            _title_page(pdf, page, facts, faces, plates, margin, edges, sheets)
+            contents = _contents_page(pdf, page, facts, faces, plates, margin,
+                                      edges, sheets)
             effective = []
             for index, plate in enumerate(plates):
                 if progress is not None:
@@ -307,13 +439,16 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                              f"Binding {plate['title']}")
                 effective.append(
                     _plate_page(pdf, page, plate, faces, margin, Image,
-                                index + 3))
-            _colophon_page(pdf, page, facts, faces, plan, effective, margin)
+                                index + 3, edges, sheets))
+            _colophon_page(pdf, page, facts, faces, plan, effective, margin,
+                           edges, sheets)
             info = pdf.infodict()
             info["Title"] = f"{facts['name']} — an atlas"
             info["Author"] = "CartoVox"
             info["Subject"] = "Illustrated atlas of a simulated world"
             info["Creator"] = "CartoVox"
+    if edges == "bleed":
+        _print_boxes(out_path, sheets)
 
     result = dict(plan)
     result.update({
@@ -325,7 +460,8 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     return result
 
 
-def _title_page(pdf, page, facts, faces, plates, margin) -> None:
+def _title_page(pdf, page, facts, faces, plates, margin,
+                edges=DEFAULT_EDGES, sheets=None) -> None:
     def draw(_figure, axes, width, height):
         axes.text(0.5, 0.62, facts["name"], ha="center", va="center",
                   fontproperties=faces["display"], fontsize=34, color="#241c14")
@@ -344,10 +480,11 @@ def _title_page(pdf, page, facts, faces, plates, margin) -> None:
                   ha="center", va="center", fontproperties=faces["body"],
                   fontsize=8.5, color="#6d5a45")
 
-    _text_page(pdf, page, draw)
+    _text_page(pdf, page, draw, edges, sheets)
 
 
-def _contents_page(pdf, page, facts, faces, plates, margin) -> List[Dict[str, Any]]:
+def _contents_page(pdf, page, facts, faces, plates, margin,
+                   edges=DEFAULT_EDGES, sheets=None) -> List[Dict[str, Any]]:
     entries = [{"title": plate["title"], "kind": plate["kind"],
                 "page": index + 3} for index, plate in enumerate(plates)]
 
@@ -372,11 +509,12 @@ def _contents_page(pdf, page, facts, faces, plates, margin) -> List[Dict[str, An
             axes.plot([0.12, 0.88], [y - step * 0.45, y - step * 0.45],
                       color="#d9cdb8", linewidth=0.4)
 
-    _text_page(pdf, page, draw)
+    _text_page(pdf, page, draw, edges, sheets)
     return entries
 
 
-def _plate_page(pdf, page, plate, faces, margin, Image, page_number) -> Dict[str, Any]:
+def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
+                edges=DEFAULT_EDGES, sheets=None) -> Dict[str, Any]:
     """One plate, placed as large as the paper allows without distortion."""
     import matplotlib.pyplot as plt
 
@@ -390,16 +528,20 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number) -> Dict[str
     drawn_w, drawn_h = placement["printed_inches"]
     page_dpi = placement["dpi"]
 
-    figure = plt.figure(figsize=(width, height), dpi=page_dpi)
+    sheet = _sheet(page, placement["landscape"], edges)
+    figure, trim = _new_sheet(sheet, dpi=page_dpi)
     try:
-        left = (width - drawn_w) / 2 / width
-        bottom = (height - drawn_h + caption) / 2 / height
-        axes = figure.add_axes([left, bottom, drawn_w / width, drawn_h / height])
+        # Laid out in the trim exactly as the margins edition is, so a plate
+        # prints at the same size and density whichever edges are chosen.
+        sw, sh, off = sheet["sheet_w"], sheet["sheet_h"], sheet["offset"]
+        left = (off + (width - drawn_w) / 2) / sw
+        bottom = (off + (height - drawn_h + caption) / 2) / sh
+        axes = figure.add_axes([left, bottom, drawn_w / sw, drawn_h / sh])
         # No smoothing: the plate is already drawn at the size it is placed at.
         axes.imshow(image, interpolation="none", resample=False)
         axes.set_axis_off()
 
-        label = figure.add_axes([0, 0, 1, 1])
+        label = figure.add_axes(trim)
         label.set_axis_off()
         label.set_xlim(0, 1)
         label.set_ylim(0, 1)
@@ -411,6 +553,8 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number) -> Dict[str
         label.text(0.5, foot, str(page_number), ha="center", va="top",
                    fontproperties=faces["body"], fontsize=8, color="#8a7355")
         pdf.savefig(figure)
+        if sheets is not None:
+            sheets.append(sheet)
     finally:
         plt.close(figure)
 
@@ -424,7 +568,8 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number) -> Dict[str
             "reduced": placement["reduced"]}
 
 
-def _colophon_page(pdf, page, facts, faces, plan, effective, margin) -> None:
+def _colophon_page(pdf, page, facts, faces, plan, effective, margin,
+                   edges=DEFAULT_EDGES, sheets=None) -> None:
     lowest = min((row["dpi"] for row in effective), default=0)
     width, height = plan["page_mm"]
     lines = [
@@ -436,6 +581,12 @@ def _colophon_page(pdf, page, facts, faces, plan, effective, margin) -> None:
         f"({width:.0f} x {height:.0f} mm).",
         f"Plates print at {lowest} dots per inch or better." if lowest else "",
         "",
+        (f"Each page is trimmed to {width:.0f} x {height:.0f} mm with "
+         f"{BLEED_MM:.0f} mm of bleed on every side and crop marks outside it; "
+         "the file's TrimBox and BleedBox say the same. Colour is sRGB "
+         "throughout: there is no CMYK separation and no ICC profile, so a "
+         "press will convert it or ask for one.")
+        if edges == "bleed" else
         "Colour is sRGB throughout. This file carries no CMYK separation, "
         "no ICC profile, no crop marks and no bleed; a press will ask for "
         "those and CartoVox has not produced them.",
@@ -456,23 +607,31 @@ def _colophon_page(pdf, page, facts, faces, plan, effective, margin) -> None:
                           color="#31281f", wrap=True)
             y -= 0.045 if line else 0.022
 
-    _text_page(pdf, page, draw)
+    _text_page(pdf, page, draw, edges, sheets)
+
+
+def atlas_file_suffix(labelled: bool, edges: str = DEFAULT_EDGES) -> str:
+    """What tells two bindings of the same paper apart in a file name."""
+    return ("" if labelled else "-unlabelled") + ("-print" if edges == "bleed" else "")
 
 
 def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
-                     labelled: bool = True, progress=None) -> Dict[str, Any]:
+                     labelled: bool = True, edges: str = DEFAULT_EDGES,
+                     progress=None) -> Dict[str, Any]:
     """Bind into the world's own ``exports`` folder and return the record."""
     import tempfile
 
+    _check_edges(edges)
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
-    suffix = "" if labelled else "-unlabelled"
-    target = os.path.join(directory, f"atlas-{page}{suffix}.pdf")
+    target = os.path.join(directory,
+                          f"atlas-{page}{atlas_file_suffix(labelled, edges)}.pdf")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(handle)
     try:
         result = build_pdf_atlas(world_dir, temporary, page=page,
-                                 labelled=labelled, progress=progress)
+                                 labelled=labelled, edges=edges,
+                                 progress=progress)
         os.replace(temporary, target)
         result["path"] = target
         return result

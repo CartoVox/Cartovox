@@ -2,6 +2,7 @@
 import base64
 import io
 import math
+import re
 from functools import lru_cache
 import xml.etree.ElementTree as ET
 from PIL import Image
@@ -12,6 +13,31 @@ MAX_PIXELS = 16_000_000
 MAX_SIDE = 8192
 DEFAULT = dict(name='', data='', width=0, height=0, source_format='png', x=50, y=50,
                width_percent=100, rotation=0, opacity=.5, visible=True, export=False)
+#: Keys a reference may carry beyond DEFAULT.
+OPTIONAL = frozenset({'calibration', 'metadata'})
+#: What a source file said about itself (PNG text chunks and pHYs, JPEG EXIF
+#: and JFIF), read in the browser on import and kept beside the pixels.
+METADATA_TEXT = ('title', 'author', 'description', 'copyright', 'software', 'created')
+METADATA_CHARS = 300
+_CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
+
+
+def clean_metadata(value):
+    """The same rules as ``cleanMetadata`` in web/render-reference.js."""
+    if not isinstance(value, dict) or not value or any(k not in METADATA_TEXT and k != 'dpi' for k in value):
+        raise ValueError('Invalid reference metadata')
+    for key in METADATA_TEXT:
+        if key in value:
+            text = value[key]
+            if (not isinstance(text, str) or not text.strip() or text != text.strip()
+                    or len(text) > METADATA_CHARS or _CONTROL.search(text)):
+                raise ValueError(f'Invalid reference {key}')
+    if 'dpi' in value:
+        dpi = value['dpi']
+        if (not isinstance(dpi, list) or len(dpi) != 2
+                or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 < v <= 100000 for v in dpi)):
+            raise ValueError('Invalid reference dpi')
+    return value
 
 @lru_cache(maxsize=2)
 def dimensions(data):
@@ -33,7 +59,8 @@ def dimensions(data):
 def clean(value):
     if value is None:return None
     if isinstance(value,dict):value={'rotation':0,**value}
-    if not isinstance(value,dict) or set(value) not in (set(DEFAULT),set(DEFAULT)|{'calibration'}):raise ValueError('Invalid reference-map options')
+    if not isinstance(value,dict) or not set(DEFAULT)<=set(value) or not set(value)-set(DEFAULT)<=OPTIONAL:raise ValueError('Invalid reference-map options')
+    if 'metadata' in value:clean_metadata(value['metadata'])
     result=dict(value)
     if not isinstance(value['name'],str) or not value['name'].strip() or len(value['name'])>120 or any(ord(c)<32 for c in value['name']):raise ValueError('Reference needs a printable name up to 120 characters')
     result['name']=value['name'].strip()
@@ -160,6 +187,10 @@ def svg(parent,spec,width,height):
     image=ET.SubElement(parent,'image',dict(id='reference-map',href=spec['data'],x=str(x),y=str(y),width=str(w),height=str(h),opacity=str(spec['opacity']),preserveAspectRatio='none'))
     image.set('transform',f"rotate({spec.get('rotation',0)} {x+w/2} {y+h/2})")
     ET.SubElement(image,'title').text=spec['name']
+    import json
     if spec.get('calibration'):
-        import json
         ET.SubElement(image,'metadata',dict(id='reference-geographic-calibration')).text=json.dumps(spec['calibration'],sort_keys=True)
+    if spec.get('metadata'):
+        # The source file's own title, author, copyright and density travel
+        # with its pixels into the exported artwork.
+        ET.SubElement(image,'metadata',dict(id='reference-source-metadata')).text=json.dumps(spec['metadata'],sort_keys=True)

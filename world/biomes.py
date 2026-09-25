@@ -146,18 +146,6 @@ def koppen_offset(cfg, climate):
     Neither test looked at when the rain actually arrived, which is the only
     thing the rule is about.
     """
-    version = int(getattr(cfg, "biome_model_version", 2))
-    if version < 2:
-        # Retained so a world generated before the fix can still be rebuilt
-        # from its own saved config and diagnosed. Not a supported model.
-        p_dry = climate.precip_driest
-        p_wet = climate.precip_wettest
-        warm_biased = p_wet > 1.7 * p_dry
-        offset = np.where(warm_biased, cfg.koppen_offset_summer_mm,
-                          cfg.koppen_offset_even_mm)
-        return np.where(p_dry > 0.85 * p_wet, cfg.koppen_offset_winter_mm,
-                        offset)
-
     share = getattr(climate, "precip_warm_half_share", None)
     if share is None:
         # A climate object from before the half-year split existed. Fall back

@@ -90,14 +90,16 @@ def test_a_channel_once_begun_runs_to_the_sea_and_carries_its_regime():
     assert not river[2] and regime[2] == 0     # inputs are untouched
 
 
-def test_model_version_three_is_the_default_and_saved_worlds_keep_theirs():
-    assert CONFIG.hydrology_model_version == 3
+def test_one_hydrology_model_and_an_old_worlds_version_is_reported_not_kept():
+    """Before 1.0 there is one model; a world saved with a model version
+    rebuilds under it, and the load report names the field it dropped."""
+    assert not hasattr(CONFIG, "hydrology_model_version")
     assert CONFIG.river_convergence_min == 1.5
-    saved, _report = load_saved_config({"hydrology_model_version": 2,
-                                        "seed": 1})
-    assert saved.hydrology_model_version == 2
+    saved, report = load_saved_config({"hydrology_model_version": 2, "seed": 1})
+    assert not hasattr(saved, "hydrology_model_version")
+    assert "hydrology_model_version" in report["unknown_fields"]
     source = open("world/hydrology.py", encoding="utf-8").read()
-    assert 'getattr(cfg, "hydrology_model_version", 1)) >= 3' in source
+    assert "hydrology_model_version" not in source
     assert "channel_tree(" in source and "river_convergence_min" in source
     assert "channel_continuity(" in source
     assert "self.channel_drainage_km2 = drain" in source

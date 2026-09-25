@@ -361,7 +361,6 @@ class PlanetConfig:
     # ================================================================
     # HYDROLOGY
     # ================================================================
-    hydrology_model_version: int = 3           # 2 = basin graph, lake nodes, seasonal flow; 3 = channels need convergent flow on the single-receiver tree
     river_convergence_min: float = 1.5         # v3: contributing cells per cell of upstream path before a channel is drawn; 0 disables
     hydro_depression_epsilon_m: float = 0.01   # minimum relief counted as a depression
     hydro_micro_depression_area_km2: float = 1800.0  # smaller artifacts are safely filled
@@ -406,23 +405,15 @@ class PlanetConfig:
     delta_max_depth_m: float = -260.0          # sea floor at the mouth
     delta_reach_km: float = 190.0              # fan length for the largest rivers
 
-    # A freshwater lake needs real depth and real inflow, or every shallow flat
-    # left behind by depression filling comes out under water.
-    # Depth is judged at the basin's deepest point, inflow and area for the
-    # basin as a whole. A basin filled to only a few tens of metres is a damp
-    # flat that the depression fill happened to close, not a lake worth drawing.
-    lake_shore_depth_m: float = 8.0    # water depth that counts as shoreline
+    # A lake node needs real depth and real area, or every shallow flat the
+    # depression fill closed comes out under water. Depth is judged at the
+    # basin's deepest point and area for its wet surface; the lake-node solver
+    # decides from the basin's water balance whether it holds, fills seasonally
+    # or dries to a salt pan.
     lake_min_depth_m: float = 55.0     # a lake's DEEPEST point must reach this
-    lake_min_drainage_km2: float = 22000.0
     # And a real lake is a place, not a puddle: anything smaller than this is
     # dropped, so a world gets a few great lakes rather than a rash of them.
-    # All three tests are asked of the whole basin — see hydrology.classify_water
-    # for why asking them per cell produced lakes shaped like rivers.
     lake_min_area_km2: float = 6000.0
-    # A salt pan is shallow by definition, so it gets a much lower bar.
-    saltpan_min_depth_m: float = 6.0
-    saltpan_min_drainage_km2: float = 2000.0
-    saltpan_evaporative_threshold: float = 0.42
 
     # ================================================================
     # SURFACE GEOLOGY AND SOILS
@@ -465,10 +456,8 @@ class PlanetConfig:
     # BIOMES
     # ================================================================
     # 2 applies Köppen's real warm-half/cold-half rainfall test to the dry
-    # threshold. 1 reproduces the pre-fix classifier, which asked about
-    # seasonality rather than timing and assigned the cold-season constant to
-    # evenly-watered ground. Version 1 exists only so a world generated before
-    # the fix can be rebuilt from its own saved config and compared.
+    # threshold. It records which classifier built a world; before 1.0 it is
+    # the only one, and a world saved under version 1 loads as 2.
     biome_model_version: int = 2
     biome_smoothing_passes: int = 1            # 0 raw; 1-3 remove isolated map-cell speckle
     desert_min_area_km2: float = 40000.0       # smaller deserts fold into the steppe around them
@@ -862,10 +851,9 @@ LIMITS = {
     "erosion_passes": (0, 10),
     "fluvial_erosion_scale": (0.0, 4.0),
     "hillslope_diffusion_scale": (0.0, 4.0),
-    "biome_model_version": (1, 2),
+    "biome_model_version": (2, 2),
     "biome_smoothing_passes": (0, 3),
     "desert_min_area_km2": (0.0, 2.0e6),
-    "hydrology_model_version": (1, 3),
     "river_convergence_min": (0.0, 50.0),
     "hydro_depression_epsilon_m": (0.0, 10.0),
     "hydro_micro_depression_area_km2": (0.0, 1.0e7),
@@ -893,7 +881,6 @@ LIMITS = {
     "lake_seepage_mm_yr": (0.0, 5000.0),
     "lake_closed_salinity_aridity": (0.0, 1.0),
     "river_threshold_km2": (1.0, 1.0e7),
-    "lake_shore_depth_m": (1.0, 200.0),
     "lake_min_depth_m": (1.0, 8000.0),
     "soil_profile_depth_m": (0.1, 12.0),
     "glacial_history_strength": (0.0, 2.0),
@@ -1178,7 +1165,15 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 19 adds land_relief ("flat" levels the land to a plain to sculpt) and
 #:    terrain_land_heights / terrain_sea_floor (a picture side that is one
 #:    flat tone gets relief CartoVox raises instead of one flat height).
-CONFIG_SCHEMA_VERSION = 19
+#: 20 removes hydrology_model_version, lake_shore_depth_m,
+#:    lake_min_drainage_km2, saltpan_min_depth_m, saltpan_min_drainage_km2 and
+#:    saltpan_evaporative_threshold. Before 1.0 only one hydrology model exists
+#:    (the lake-node, channel-tree model 3), so its version records nothing,
+#:    and the other five were read only by the pre-graph lake and salt-pan
+#:    solver retired with models 1 and 2: the lake-node solver decides salt pans
+#:    from each basin's water balance. A world saved with any of them still
+#:    loads; the migration report names them under `unknown_fields`.
+CONFIG_SCHEMA_VERSION = 20
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

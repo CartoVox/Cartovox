@@ -1112,18 +1112,9 @@ DEFINITIONS: Dict[str, str] = {
     "delta_min_drainage_km2": "How much catchment a river must carry before a "
                               "delta is drawn at its mouth. A delta is only "
                               "drawn where the simulation says one is owed.",
-    "lake_min_drainage_km2": "How much catchment must feed a basin before it "
-                             "is a lake rather than a damp flat.",
     "lake_min_area_km2": "How large a basin must be to be drawn as a lake at "
                          "all. This is what gives a world a few great lakes "
                          "rather than a rash of puddles.",
-    "saltpan_min_depth_m": "How deep a closed basin must be to be a salt pan. "
-                           "Much shallower than a lake, because a salt pan is "
-                           "shallow by definition.",
-    "saltpan_min_drainage_km2": "How much catchment a salt pan needs.",
-    "saltpan_evaporative_threshold": "How arid a closed basin must be before "
-                                     "it dries to salt rather than holding "
-                                     "water.",
 
     # --- glacial history ---
     "glaciation_enabled": "Whether a cold phase is reconstructed at all. Off "
@@ -1427,7 +1418,6 @@ UNIT_OVERRIDES: Dict[str, str] = {
     "lapse_rate_c_per_km": "celsius_per_km",
     "hotspot_chain_length": "count",
     "climate_samples_per_year": "sample_per_year",
-    "hydrology_model_version": "version",
     "hydro_breach_max_length_cells": "cell",
     "groundwater_recession_per_year": "per_year",
     "name_max_syllables": "syllable",
@@ -1570,7 +1560,21 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "terrain_sea_floor": 19,
 }
 
+_POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "
+                        "retired with hydrology models 1 and 2; the lake-node "
+                        "solver decides salt pans from each basin's water balance.")
+
 RETIRED_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {
+    "hydrology_model_version": {
+        "status": "retired", "retired_in": 20, "replacement": None,
+        "reason": "Before 1.0 there is one hydrology model (the lake-node, "
+                  "channel-tree model 3), so a version records nothing.",
+    },
+    **{field: {"status": "retired", "retired_in": 20, "replacement": None,
+               "reason": _POOL_SOLVER_RETIRED}
+       for field in ("lake_shore_depth_m", "lake_min_drainage_km2",
+                     "saltpan_min_depth_m", "saltpan_min_drainage_km2",
+                     "saltpan_evaporative_threshold")},
     "lake_seasonal_storage_years": {
         "status": "retired", "retired_in": 9, "replacement": None,
         "reason": "The solved lake model already spans the field's entire effective range.",

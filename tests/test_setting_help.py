@@ -162,7 +162,11 @@ def test_the_two_removed_controls_are_gone_rather_than_hidden():
     reader to wonder about. Deletion is what the migration path is for.
     """
     known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
-    for gone in ("atlas_river_meander", "lake_seasonal_storage_years"):
+    for gone in ("atlas_river_meander", "lake_seasonal_storage_years",
+                 # schema 20: one hydrology model, and the retired pool solver's
+                 "hydrology_model_version", "lake_shore_depth_m",
+                 "lake_min_drainage_km2", "saltpan_min_depth_m",
+                 "saltpan_min_drainage_km2", "saltpan_evaporative_threshold"):
         assert gone not in known
         assert gone not in sh.DEFINITIONS
 

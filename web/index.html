@@ -3105,7 +3105,7 @@
                     </div></details>
                     <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm">Apply reference settings</button>
                     <p id="render-reference-status" role="status" aria-live="polite"></p>
-                    <p>One image, up to 8 MiB before and after PNG conversion, 8192 pixels per side and 16 million pixels. Aspect ratio and transparency are preserved. Image metadata and editable source layers are not imported. Export inclusion uses the Stamps and shapes layer; its filters and opacity apply. Editor visibility and export inclusion are independent. Recipes, backups and render manifests always retain the reference; the export checkbox controls rendered PNG/SVG artwork.</p>
+                    <p>One image, up to 8 MiB before and after PNG conversion, 8192 pixels per side and 16 million pixels. Aspect ratio and transparency are preserved. The file's own title, author, description, copyright, software, date and print density are kept with it and travel into backups and SVG exports; editable source layers are not imported. Export inclusion uses the Stamps and shapes layer; its filters and opacity apply. Editor visibility and export inclusion are independent. Recipes, backups and render manifests always retain the reference; the export checkbox controls rendered PNG/SVG artwork.</p>
                   </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
                   <div id="render-reference-alignment" hidden>
@@ -3865,12 +3865,14 @@
                       <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
                       <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
                       <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
+                      <a href="#" id="btn-dl-gpkg">Map features for GIS, in layers (GeoPackage)</a>
                       <a href="#" id="btn-dl-kml">Named places for globe tools (KML)</a>
                       <a href="#" id="btn-dl-hexcrawl">Hexcrawl sheet (CSV and hex map)…</a>
                       <a href="#" id="btn-dl-interactive">Interactive map with clickable places (HTML)</a>
                       <a href="#" id="btn-dl-mbtiles">Map tiles for GIS and map apps (MBTiles)</a>
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
                       <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
+                      <a href="#" id="btn-dl-glb">Terrain for 3D tools, textured (glTF)</a>
                       <a href="#" id="btn-dl-print-stl">Printable terrain, solid (STL)…</a>
                       <a href="#" id="btn-dl-atlas-pdf-quick">Bound atlas — quick A4 with labels (PDF)</a>
                       <a href="#" id="btn-dl-atlas-pdf">Set up bound atlas (PDF)…</a>
@@ -5372,6 +5374,12 @@
               <select id="atlas-pdf-labels">
                 <option value="named" selected>Use named plates</option>
                 <option value="unlabelled">Use plates without labels</option>
+              </select>
+            </label>
+            <label><span>Page edges</span>
+              <select id="atlas-pdf-edges">
+                <option value="margins" selected>White margins, for printing at home</option>
+                <option value="bleed">Full bleed and crop marks, for a print shop</option>
               </select>
             </label>
           </div>

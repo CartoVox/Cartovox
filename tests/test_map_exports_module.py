@@ -31,8 +31,8 @@ def _run(script):
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance',
-        'btn-dl-geojson','btn-dl-kml','btn-dl-stl','btn-dl-obj','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
-        'atlas-pdf-modal','atlas-pdf-page','atlas-pdf-labels','atlas-pdf-plan-title',
+        'btn-dl-geojson','btn-dl-kml','btn-dl-gpkg','btn-dl-stl','btn-dl-obj','btn-dl-glb','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
+        'atlas-pdf-modal','atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-plan-title',
         'atlas-pdf-plan-summary','atlas-pdf-plan-sheets','atlas-pdf-plan-size',
         'atlas-pdf-plan-density','atlas-pdf-limitations','atlas-pdf-status',
         'btn-atlas-pdf-export','btn-atlas-pdf-close','btn-atlas-pdf-cancel',
@@ -73,8 +73,9 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        # 27, then KML (1) and the print setup (1 + 5 fields x 2 + 3 buttons).
-        "before": 42, "after": 0, "calls": [["catalog"]],
+        # 27, then KML (1) and the print setup (1 + 5 fields x 2 + 3 buttons),
+        # then the atlas's page edges (1), then GeoPackage (1) and glTF (1).
+        "before": 45, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -167,8 +168,8 @@ def test_pdf_setup_uses_the_plan_then_downloads_the_reviewed_options():
         calls}));
     """)
     assert result["requests"] == [
-        "/api/worlds/world-a/export/atlas_pdf/plan?page=a3&labels=unlabelled",
-        "/api/worlds/world-a/export/atlas_pdf?page=a3&labels=unlabelled",
+        "/api/worlds/world-a/export/atlas_pdf/plan?page=a3&labels=unlabelled&edges=margins",
+        "/api/worlds/world-a/export/atlas_pdf?page=a3&labels=unlabelled&edges=margins",
     ]
     assert result["planned"]["modal"] is False
     assert "Hanahara · A3" in result["planned"]["title"]
@@ -204,12 +205,41 @@ def test_quick_pdf_is_one_click_but_still_shows_plan_and_progress():
     assert result == {
         "value": True,
         "requests": [
-            "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named",
-            "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named",
+            "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named&edges=margins",
+            "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named&edges=margins",
         ],
         "download": "world-a_atlas_a4.pdf",
         "modal": False,
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_print_shop_binding_asks_for_bleed_and_names_its_file():
+    result = _run("""
+      const requests=[];const blob={size:4096};
+      const fetch=async url=>{requests.push(url);return {ok:true,
+        json:async()=>({page:'a4',page_mm:[210,297],edges:'bleed',bleed_mm:3,
+          labelled:true,plates:1,pages:4,world:'Hanahara',
+          counts:{world:1,continent:0,region:0},estimated_bytes:4096,
+          density:{minimum_dpi:300,maximum_dpi:300,ceiling_dpi:600,reduced_plates:0},
+          limitations:['Every page is trimmed with 3 mm of parchment bleed and crop marks.'],
+          ready:true}),blob:async()=>blob};};
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      nodes.get('atlas-pdf-edges').value='bleed';
+      await controller.exportPdfAtlas({preventDefault(){}});
+      const title=nodes.get('atlas-pdf-plan-title').textContent;
+      await controller.startConfiguredPdf({preventDefault(){}});
+      process.stdout.write(JSON.stringify({requests,title,
+        download:created.at(-1).download,
+        progress:calls.find(call=>call[0]==='announce'&&call[1]==='progress')}));
+    """)
+    assert result["requests"] == [
+        "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named&edges=bleed",
+        "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named&edges=bleed",
+    ]
+    assert "210 × 297 mm trim, 3 mm bleed and crop marks" in result["title"]
+    assert result["download"] == "world-a_atlas_a4-print.pdf"
+    assert "full bleed and crop marks" in result["progress"][3]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

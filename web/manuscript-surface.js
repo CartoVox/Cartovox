@@ -271,7 +271,7 @@
             let hit;
             while ((hit = re.exec(paragraph))) {
               rows.push(kit.Decoration.inline(base + hit.index, base + hit.index + hit[0].length,
-                { class: 'ms-mention', title: `${kinds.get(hit[0]) || 'World'} · Ctrl/Cmd-click to open` }, { mention: hit[0] }));
+                { class: 'ms-mention', title: `${kinds.get(hit[0]) || 'World'} · Ctrl/Cmd-click to open, right-click for more` }, { mention: hit[0] }));
             }
           }
           if (flags.tags) for (const tag of para.tags) {
@@ -300,6 +300,74 @@
           if (editorView) editorView.dispatch(editorView.state.tr.setMeta(lensKey, true));
         }, LENS_SETTLE_MS);
       }
+      /* A mention's own menu (G-4): right-click it, or put the caret in it and
+         press the context-menu key or Shift+F10. Cmd-click still goes
+         straight to the dossier. Every action is one the World panel and the
+         book search already own; the menu only gathers them where the name is. */
+      let mentionMenuNode = null;
+      function closeMentionMenu(restore = true) {
+        if (!mentionMenuNode) return;
+        mentionMenuNode.remove();
+        mentionMenuNode = null;
+        document.removeEventListener('mousedown', dismissMentionMenu, true);
+        if (restore) editorView?.focus?.();
+      }
+      function dismissMentionMenu(event) {
+        if (mentionMenuNode && !mentionMenuNode.contains(event.target)) closeMentionMenu(false);
+      }
+      function mentionAt(editorState, pos) {
+        const found = lensKey.getState(editorState).find(pos, pos).find(row => row.spec && row.spec.mention);
+        return found ? { name: found.spec.mention, from: found.from, to: found.to } : null;
+      }
+      function mentionActions(editorViewRef, mention) {
+        // The lens redraws 200 ms after an edit and carries its marks along
+        // until then, so look either side of the range as well as inside it.
+        const doc = editorViewRef.state.doc;
+        const around = doc.textBetween(Math.max(0, mention.from - 2), Math.min(doc.content.size, mention.to + 2));
+        const actions = [
+          ['open', 'Open its dossier', () => openLinkTarget(mention.name, { reveal: true })],
+          ['find', 'Find every mention in the book', () => { hub.setSideTab('search'); hub.searchBook(mention.name); }],
+        ];
+        // Already written as [[Name]]: there is nothing to turn into a link.
+        if (!around.includes(`[[${mention.name}]]`)) actions.push(['link', 'Make it a link', () => {
+          editorViewRef.dispatch(editorViewRef.state.tr.insertText(`[[${mention.name}]]`, mention.from, mention.to));
+        }]);
+        return actions;
+      }
+      function openMentionMenu(editorViewRef, mention, x, y) {
+        closeMentionMenu(false);
+        const menu = document.createElement('div');
+        menu.className = 'manuscript-link-menu ms-mention-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', mention.name);
+        const buttons = mentionActions(editorViewRef, mention).map(([id, label, act]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'manuscript-link-item';
+          button.setAttribute('role', 'menuitem');
+          button.dataset.mentionAction = id;
+          button.textContent = label;
+          button.addEventListener('click', () => { closeMentionMenu(id !== 'open' && id !== 'find'); act(); });
+          menu.append(button);
+          return button;
+        });
+        menu.addEventListener('keydown', event => {
+          const index = buttons.indexOf(document.activeElement);
+          if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); closeMentionMenu(); return; }
+          const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+          if (step) { event.preventDefault(); buttons[(index + step + buttons.length) % buttons.length].focus(); }
+          else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); buttons[event.key === 'Home' ? 0 : buttons.length - 1].focus(); }
+        });
+        menu.style.position = 'fixed';
+        document.body.append(menu);
+        const box = menu.getBoundingClientRect();
+        menu.style.left = `${Math.max(4, Math.min(x, (document.documentElement.clientWidth || 0) - box.width - 4))}px`;
+        menu.style.top = `${Math.max(4, Math.min(y, (document.documentElement.clientHeight || 0) - box.height - 4))}px`;
+        mentionMenuNode = menu;
+        document.addEventListener('mousedown', dismissMentionMenu, true);
+        buttons[0].focus();
+      }
+
       const lensPlugin = new kit.Plugin({
         key: lensKey,
         state: {
@@ -320,6 +388,24 @@
             if (!found) return false;
             openLinkTarget(found.spec.mention, { reveal: true });
             return true;
+          },
+          handleKeyDown(editorViewRef, event) {
+            if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return false;
+            const mention = mentionAt(editorViewRef.state, editorViewRef.state.selection.from);
+            if (!mention) return false;
+            const at = editorViewRef.coordsAtPos(mention.from);
+            openMentionMenu(editorViewRef, mention, at.left, at.bottom + 4);
+            return true;
+          },
+          handleDOMEvents: {
+            contextmenu(editorViewRef, event) {
+              const at = editorViewRef.posAtCoords({ left: event.clientX, top: event.clientY });
+              const mention = at && mentionAt(editorViewRef.state, at.pos);
+              if (!mention) return false;
+              event.preventDefault();
+              openMentionMenu(editorViewRef, mention, event.clientX, event.clientY);
+              return true;
+            },
           },
         },
       });

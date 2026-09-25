@@ -107,3 +107,73 @@ def test_the_route_asks_for_full_detail_unless_told_otherwise(tmp_path):
                                        query={"detail": ["half"]}, worlds_root=str(tmp_path))
     assert (full.download_name, half.download_name) == (
         "world_test_terrain.stl", "world_test_terrain_half.stl")
+
+
+def _glb(data):
+    import json
+    import struct
+    magic, version, total = struct.unpack("<4sII", data[:12])
+    assert (magic, version, total) == (b"glTF", 2, len(data))
+    length, kind = struct.unpack("<I4s", data[12:20])
+    assert kind == b"JSON" and length % 4 == 0
+    document = json.loads(data[20:20 + length])
+    blength, bkind = struct.unpack("<I4s", data[20 + length:28 + length])
+    assert bkind == b"BIN\0" and blength == document["buffers"][0]["byteLength"]
+    return document, data[28 + length:28 + length + blength]
+
+
+def test_a_glb_carries_the_same_grid_turned_to_gltf_axes():
+    from world.terrain_interchange import glb_bytes, terrain_mesh
+    elevation = _elevation(40, 20)
+    vertices, faces = terrain_mesh(elevation)
+    document, binary = _glb(glb_bytes(elevation))
+    position, normal, uv, index = document["accessors"]
+    assert position["count"] == normal["count"] == uv["count"] == len(vertices)
+    assert index["count"] == faces.size and index["componentType"] == 5125
+    view = document["bufferViews"][0]
+    points = np.frombuffer(binary, "<f4", position["count"] * 3, view["byteOffset"]).reshape(-1, 3)
+    # X east and centred; Y is the height; Z runs south.
+    assert np.allclose(points[:, 0], vertices[:, 0] - 20_000_000, atol=4)
+    assert np.allclose(points[:, 1], vertices[:, 2], atol=0.01)
+    assert np.allclose(points[:, 2], 10_000_000 - vertices[:, 1], atol=4)
+    assert position["min"] == points.min(axis=0).tolist() and position["max"] == points.max(axis=0).tolist()
+    view = document["bufferViews"][3]
+    stored = np.frombuffer(binary, "<u4", index["count"], view["byteOffset"])
+    assert np.array_equal(stored, faces.ravel()) and stored.max() < position["count"]
+    # Without a sheet the material is a plain colour, not a missing texture.
+    assert "images" not in document
+    assert "baseColorFactor" in document["materials"][0]["pbrMetallicRoughness"]
+
+
+def test_a_glb_wears_the_relief_sheet_when_given_one():
+    import io
+    from PIL import Image
+    from world.terrain_interchange import glb_bytes
+    stream = io.BytesIO()
+    Image.new("RGB", (64, 32), (90, 140, 80)).save(stream, format="JPEG")
+    document, binary = _glb(glb_bytes(_elevation(40, 20), texture=stream.getvalue()))
+    image = document["images"][0]
+    view = document["bufferViews"][image["bufferView"]]
+    assert image["mimeType"] == "image/jpeg"
+    assert binary[view["byteOffset"]:view["byteOffset"] + 3] == b"\xff\xd8\xff"
+    material = document["materials"][0]["pbrMetallicRoughness"]
+    assert material["baseColorTexture"] == {"index": 0}
+    uv = document["accessors"][2]
+    coords = np.frombuffer(binary, "<f4", uv["count"] * 2,
+                           document["bufferViews"][2]["byteOffset"]).reshape(-1, 2)
+    assert coords.min() == 0.0 and coords.max() == 1.0
+
+
+def test_the_glb_route_names_its_file_and_a_printed_glb_is_refused(tmp_path):
+    from studio_routes.world_exports import dispatch_world_export_route
+    world = tmp_path / "world_test"
+    world.mkdir()
+    np.savez(world / "world_data.npz", elevation=_elevation(60, 30))
+    response = dispatch_world_export_route("/api/worlds/world_test/export/glb", query={},
+                                           worlds_root=str(tmp_path))
+    assert response.download_name == "world_test_terrain.glb"
+    with open(response.path, "rb") as stream:
+        assert stream.read(4) == b"glTF"
+    refused = dispatch_world_export_route("/api/worlds/world_test/export/glb",
+                                          query={"print": ["solid"]}, worlds_root=str(tmp_path))
+    assert refused.status == 400

@@ -176,3 +176,64 @@ def test_clockwise_quarter_turn_samples_expected_quadrant():
     # Orange upper-left source quadrant becomes upper-right after clockwise rotation.
     assert pixels.getpixel((125,50))==(240,120,30,255)
     assert pixels.getpixel((75,150))==pytest.approx((180,200,220,180),abs=1)  # premultiplied-alpha resampling rounding
+
+
+# --- what the source file said about itself (D-7) --------------------------
+
+def _file_bytes(fmt):
+    from PIL import PngImagePlugin
+    image=Image.new('RGB',(40,20),(200,180,150));out=io.BytesIO()
+    if fmt=='png':
+        info=PngImagePlugin.PngInfo()
+        info.add_text('Title','Coast of Veyra');info.add_text('Author','Ada Mercer')
+        info.add_text('Copyright','2026 Ada Mercer');info.add_text('Software','Inkarnate')
+        info.add_text('Ignored','not a field we keep')
+        info.add_itxt('Description','Fjordså and the Whîle Sea','en','Description')
+        image.save(out,format='PNG',pnginfo=info,dpi=(300,300))
+    else:
+        exif=Image.Exif()
+        exif[0x013B]='Ada Mercer';exif[0x8298]='Copyright 2026 Ada Mercer'
+        exif[0x0131]='Wonderdraft 1.1';exif[0x010E]='Northern reaches';exif[0x0132]='2026:09:01 10:00:00'
+        image.save(out,format='JPEG',exif=exif,dpi=(150,150))
+    return base64.b64encode(out.getvalue()).decode()
+
+
+@pytest.mark.parametrize('fmt,expected',[
+    ('png',{'title':'Coast of Veyra','author':'Ada Mercer','copyright':'2026 Ada Mercer',
+            'software':'Inkarnate','description':'Fjordså and the Whîle Sea','dpi':[300.0,300.0]}),
+    ('jpeg',{'author':'Ada Mercer','copyright':'Copyright 2026 Ada Mercer','software':'Wonderdraft 1.1',
+             'description':'Northern reaches','created':'2026:09:01 10:00:00','dpi':[150.0,150.0]}),
+])
+def test_a_references_own_metadata_is_read_and_kept(fmt,expected):
+    found=js("process.stdout.write(JSON.stringify(api.readMetadata(Uint8Array.from(Buffer.from(value.b64,'base64')),value.fmt)));",
+             {'b64':_file_bytes(fmt),'fmt':fmt})
+    assert found==expected
+    value={**sample(),'metadata':found}
+    assert ref.clean(value)==value
+    js('assert.deepEqual(api.validate(value),value);',value)
+    line=js('process.stdout.write(JSON.stringify(api.describeMetadata(value.metadata)));',value)
+    assert line.startswith('Kept from the file: ') and 'Ada Mercer' in line
+    assert ('300 dpi' in line) if fmt=='png' else ('made with Wonderdraft 1.1' in line)
+
+
+def test_a_file_that_says_nothing_adds_no_metadata():
+    image=Image.new('RGB',(8,8),'red');out=io.BytesIO();image.save(out,format='PNG')
+    found=js("process.stdout.write(JSON.stringify(api.readMetadata(Uint8Array.from(Buffer.from(value,'base64')),'png')??null));",
+             base64.b64encode(out.getvalue()).decode())
+    assert found is None
+
+
+@pytest.mark.parametrize('metadata',[{},{'camera':'x'},{'title':''},{'title':' padded '},{'title':'a\x07b'},
+                                     {'title':'x'*301},{'title':3},{'dpi':[0,300]},{'dpi':[300]},
+                                     {'dpi':'300'},{'dpi':[True,300]},[]])
+def test_bad_metadata_is_refused_by_both_validators(metadata):
+    value={**sample(),'metadata':metadata}
+    with pytest.raises(ValueError):ref.clean(value)
+    js('assert.throws(()=>api.validate(value));',value)
+
+
+def test_exported_artwork_carries_the_source_metadata():
+    spec={**sample(),'export':True,'metadata':{'title':'Coast of Veyra','dpi':[300,300]}}
+    root=ET.Element('svg');ref.svg(root,spec,1000,500)
+    node=root.find(".//metadata[@id='reference-source-metadata']")
+    assert node is not None and json.loads(node.text)=={'title':'Coast of Veyra','dpi':[300,300]}

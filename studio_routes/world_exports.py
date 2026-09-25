@@ -153,24 +153,41 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
         content_type="image/svg+xml")
 
 
-def get_geojson(world_id: str, world_dir: str, _query: Query,
-                _params: Mapping[str, str]) -> RouteResponse:
+def _features_document(world_dir: str) -> dict:
+    """The saved features with the coastline traced fresh from the land mask.
+
+    Shared by the GeoJSON and GeoPackage exports, so the two always carry the
+    same features.
+    """
     import numpy as np
     from world.terrain_interchange import land_features
-    path = os.path.join(world_dir, "world_features.geojson")
+    try:
+        with open(os.path.join(world_dir, "world_features.geojson"), encoding="utf-8") as stream:
+            document = json.load(stream)
+    except FileNotFoundError:
+        document = {"type": "FeatureCollection", "features": []}
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+        land = saved["land"] if "land" in saved else saved["elevation"] > 0
+        features = [feature for feature in document.get("features", [])
+                    if (feature.get("properties") or {}).get("type") != "Land"]
+        document["features"] = [land_features(land), *features]
+    return document
+
+
+def _radius_km(world_dir: str) -> float | None:
+    try:
+        with open(os.path.join(world_dir, "world_summary.json"), encoding="utf-8") as stream:
+            return float(((json.load(stream).get("planet") or {}).get("radius_km")) or 0) or None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def get_geojson(world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> RouteResponse:
     terrain = os.path.join(world_dir, "world_data.npz")
     if os.path.isfile(terrain):
         try:
-            try:
-                with open(path, encoding="utf-8") as stream:
-                    document = json.load(stream)
-            except FileNotFoundError:
-                document = {"type": "FeatureCollection", "features": []}
-            with np.load(terrain, allow_pickle=False) as saved:
-                land = saved["land"] if "land" in saved else saved["elevation"] > 0
-                features = [feature for feature in document.get("features", [])
-                            if (feature.get("properties") or {}).get("type") != "Land"]
-                document["features"] = [land_features(land), *features]
+            document = _features_document(world_dir)
             import tempfile
             directory = os.path.join(world_dir, 'exports')
             os.makedirs(directory, exist_ok=True)
@@ -191,6 +208,26 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
         world_id, world_dir, "world_features.geojson",
         download_name=f"{world_id}_features.geojson",
         content_type="application/geo+json", missing_message="GeoJSON not found")
+
+
+def get_geopackage(world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> RouteResponse:
+    """The mapped features as a GeoPackage: one layer per kind, own CRS."""
+    from world.geopackage import write
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return JsonResponse({"error": "This world has no saved terrain to export"}, 404)
+    manifest = load_manifest(world_dir) or {}
+    try:
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, "world_features.gpkg")
+        write(_features_document(world_dir), target,
+              radius_km=_radius_km(world_dir) or 6371.0,
+              world_name=str(manifest.get("name") or world_id))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not export the GeoPackage: {exc}"}, 400)
+    return FileResponse(target, download_name=f"{world_id}_features.gpkg",
+                        content_type="application/geopackage+sqlite3")
 
 
 def get_mesh(world_id: str, world_dir: str, query: Query,
@@ -216,8 +253,9 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     name = os.path.splitext(os.path.basename(path))[0].replace("-", "_")
+    types = {"stl": "model/stl", "glb": "model/gltf-binary"}
     return FileResponse(path, download_name=f"{world_id}_{name}.{kind}",
-                        content_type="model/stl" if kind == "stl" else "text/plain")
+                        content_type=types.get(kind, "text/plain"))
 
 
 def get_kml(world_id: str, world_dir: str, _query: Query,
@@ -366,33 +404,36 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
     measured 7.3 seconds. The plates themselves are the expensive part and they
     already exist by the time anyone can ask for this.
     """
-    from world.pdf_atlas import DEFAULT_PAGE, export_pdf_atlas
+    from world.pdf_atlas import (DEFAULT_EDGES, DEFAULT_PAGE, atlas_file_suffix,
+                                 export_pdf_atlas)
 
     page = _query_value(query, "page", DEFAULT_PAGE)
     labelled = _query_value(query, "labels", "named") != "unlabelled"
+    edges = _query_value(query, "edges", DEFAULT_EDGES)
     try:
-        result = export_pdf_atlas(world_dir, page=page, labelled=labelled)
+        result = export_pdf_atlas(world_dir, page=page, labelled=labelled,
+                                  edges=edges)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    suffix = "" if labelled else "-unlabelled"
     return FileResponse(
         result["path"],
-        download_name=f"{world_id}_atlas_{page}{suffix}.pdf",
+        download_name=f"{world_id}_atlas_{page}{atlas_file_suffix(labelled, edges)}.pdf",
         content_type="application/pdf")
 
 
 def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """What binding would produce, so the size is known before the wait."""
-    from world.pdf_atlas import DEFAULT_PAGE, atlas_plan
+    from world.pdf_atlas import DEFAULT_EDGES, DEFAULT_PAGE, atlas_plan
 
     try:
         return JsonResponse(atlas_plan(
             world_dir,
             page=_query_value(query, "page", DEFAULT_PAGE),
-            labelled=_query_value(query, "labels", "named") != "unlabelled"))
+            labelled=_query_value(query, "labels", "named") != "unlabelled",
+            edges=_query_value(query, "edges", DEFAULT_EDGES)))
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
@@ -515,6 +556,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
 WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/stl", r"export/(?P<kind>stl)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/obj", r"export/(?P<kind>obj)", get_mesh),
+    _world_route("/api/worlds/{world_id}/export/glb", r"export/(?P<kind>glb)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/mercator",
                  r"export/(?P<kind>mercator)", get_projection),
     _world_route("/api/worlds/{world_id}/export/projection",
@@ -523,6 +565,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),
+    _world_route("/api/worlds/{world_id}/export/gpkg", "export/gpkg", get_geopackage),
     _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
     _world_route("/api/worlds/{world_id}/export/interactive", "export/interactive",
                  get_interactive),

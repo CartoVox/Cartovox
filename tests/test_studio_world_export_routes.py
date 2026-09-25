@@ -35,7 +35,8 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # 18 with the hexcrawl sheet, 19 with the offline interactive map, 20
     # with the MBTiles pyramid.
     # 21 with a campaign's player handout.
-    assert len(patterns) == len(set(patterns)) == 21
+    # 21, then the GeoPackage and the textured glTF terrain.
+    assert len(patterns) == len(set(patterns)) == 23
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

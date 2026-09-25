@@ -232,3 +232,113 @@ def test_the_route_offers_a_plan_and_a_file_and_defaults_to_named_plates():
     assert "export/atlas_pdf/plan" in source
     assert '_query_value(query, "labels", "named") != "unlabelled"' in source
     assert 'content_type="application/pdf"' in source
+
+
+# --- the print-shop edition -------------------------------------------------
+
+def _boxes(page):
+    return {name: [round(float(v), 2) for v in getattr(page, name)]
+            for name in ("mediabox", "trimbox", "bleedbox")}
+
+
+def test_a_print_shop_binding_carries_trim_bleed_and_room_for_marks(tmp_path):
+    from world.pdf_atlas import BLEED_MM, SLUG_MM
+    world = _world(tmp_path)
+    out = tmp_path / "print.pdf"
+    result = build_pdf_atlas(world, str(out), page="a4", edges="bleed")
+    reader = pypdf.PdfReader(str(out))
+    assert len(reader.pages) == result["pages"] == 6
+    pt = 72 / 25.4
+    for index, page in enumerate(reader.pages):
+        boxes = _boxes(page)
+        x0, y0, x1, y1 = boxes["trimbox"]
+        trim = sorted([round((x1 - x0) / pt, 1), round((y1 - y0) / pt, 1)])
+        assert trim == [210.0, 297.0], (index, trim)
+        assert round(x0 / pt, 2) == pytest.approx(SLUG_MM, abs=0.01)
+        bx0, by0, bx1, by1 = boxes["bleedbox"]
+        assert (x0 - bx0) / pt == pytest.approx(BLEED_MM, abs=0.01)
+        assert (bx1 - x1) / pt == pytest.approx(BLEED_MM, abs=0.01)
+        mx0, my0, mx1, my1 = boxes["mediabox"]
+        assert (mx1 - mx0) / pt == pytest.approx((x1 - x0) / pt + 2 * SLUG_MM, abs=0.05)
+    # The world plate is wide, so its page turns; the text pages do not.
+    x0, y0, x1, y1 = _boxes(reader.pages[2])["trimbox"]
+    assert x1 - x0 > y1 - y0
+    assert result["edges"] == "bleed" and result["bleed_mm"] == BLEED_MM
+    assert result["media_mm"] == [210.0 + 2 * SLUG_MM, 297.0 + 2 * SLUG_MM]
+
+
+def test_the_margins_edition_stays_a_plain_page(tmp_path):
+    out = tmp_path / "home.pdf"
+    build_pdf_atlas(_world(tmp_path), str(out), page="a4")
+    page = pypdf.PdfReader(str(out)).pages[0]
+    boxes = _boxes(page)
+    # No boxes were written, so a reader falls back to the media box.
+    assert boxes["trimbox"] == boxes["mediabox"] == boxes["bleedbox"]
+
+
+def test_a_plate_prints_the_same_size_and_density_in_both_editions(tmp_path):
+    from world.pdf_atlas import _plate_placement
+    world = _world(tmp_path)
+    home = build_pdf_atlas(world, str(tmp_path / "a.pdf"), page="a4")
+    shop = build_pdf_atlas(world, str(tmp_path / "b.pdf"), page="a4", edges="bleed")
+    assert home["effective_dpi"] == shop["effective_dpi"]
+    # Wholly inside the trim, clear of the margin a knife could reach.
+    placement = _plate_placement("a4", 900, 450)
+    width, height = placement["page_inches"]
+    drawn_w, drawn_h = placement["printed_inches"]
+    margin = MARGIN_MM / 25.4
+    assert drawn_w <= width - 2 * margin + 1e-9
+    assert drawn_h <= height - 2 * margin + 1e-9
+
+
+def test_crop_marks_sit_on_the_trim_lines_outside_the_bleed():
+    from world.pdf_atlas import BLEED_MM, CROP_MARK_MM, _crop_marks, _sheet
+
+    class Axes:
+        def __init__(self):
+            self.lines = []
+
+        def plot(self, xs, ys, **_style):
+            self.lines.append((tuple(xs), tuple(ys)))
+
+    sheet = _sheet("a5", False, "bleed")
+    axes = Axes()
+    _crop_marks(axes, sheet)
+    assert len(axes.lines) == 8
+    off, bleed = sheet["offset"], sheet["bleed"]
+    trim_x = {round(off, 6), round(off + sheet["trim_w"], 6)}
+    trim_y = {round(off, 6), round(off + sheet["trim_h"], 6)}
+    length = CROP_MARK_MM / 25.4
+    for xs, ys in axes.lines:
+        horizontal = ys[0] == ys[1]
+        along, across = (xs, ys[0]) if horizontal else (ys, xs[0])
+        assert round(across, 6) in (trim_y if horizontal else trim_x)
+        edges = trim_x if horizontal else trim_y
+        nearest = min(edges, key=lambda edge: abs(edge - along[0]))
+        gaps = sorted(abs(value - nearest) for value in along)
+        assert gaps[0] == pytest.approx(bleed, abs=1e-5)
+        assert gaps[1] == pytest.approx(bleed + length, abs=1e-5)
+        # Every mark stays on the sheet.
+        assert min(along) >= 0 and max(along) <= (sheet["sheet_w"] if horizontal else sheet["sheet_h"])
+    assert BLEED_MM == pytest.approx(bleed * 25.4)
+
+
+def test_the_print_colophon_names_trim_and_bleed_and_still_says_srgb(tmp_path):
+    out = tmp_path / "print.pdf"
+    build_pdf_atlas(_world(tmp_path), str(out), page="a4", edges="bleed")
+    colophon = pypdf.PdfReader(str(out)).pages[-1].extract_text()
+    flat = " ".join(colophon.split())
+    assert "3 mm of bleed" in flat and "crop marks" in flat
+    assert "sRGB" in flat and "no CMYK separation" in flat
+
+
+def test_the_print_edition_is_its_own_file_and_unknown_edges_are_refused(tmp_path):
+    world = _world(tmp_path)
+    shop = export_pdf_atlas(world, page="a4", edges="bleed")
+    home = export_pdf_atlas(world, page="a4")
+    assert os.path.basename(shop["path"]) == "atlas-a4-print.pdf"
+    assert os.path.basename(home["path"]) == "atlas-a4.pdf"
+    with pytest.raises(ValueError, match="margins or bleed"):
+        atlas_plan(world, edges="full")
+    plan = atlas_plan(world, edges="bleed")
+    assert "3 mm of parchment bleed" in " ".join(plan["limitations"])

@@ -22,9 +22,82 @@ yet.
   inside the packages, where macOS, Windows and Debian need one, and in what
   a world records about the build that made it.
 
+## Exports
+
+- **A bound atlas a print shop can take.** The bound atlas setup gains
+  **Page edges**: *White margins, for printing at home* as before, or *Full
+  bleed and crop marks, for a print shop*. The second runs the atlas's
+  parchment 3 mm past every trim edge, puts crop marks outside that, and
+  writes each page's TrimBox and BleedBox so the press knows where to cut.
+  Plates and text keep exactly the margins layout inside the trim, so a
+  plate prints at the same size and density either way; pushing a 2:1 world
+  to the edge of an A4 page would have lost a third of it and cut its frame
+  line wherever the knife wandered. The file is `atlas-<paper>-print.pdf`,
+  and the colophon says what it is: trimmed, bled, marked, and still sRGB
+  with no CMYK separation or ICC profile.
+- **Map features for GIS, in layers.** The Export menu adds **Map features
+  for GIS, in layers (GeoPackage)**: one file that QGIS and ArcGIS open as a
+  layer per kind — land, capitals, places of power, roads, sea lanes, river
+  reaches, lake nodes — each with typed columns. Its coordinates are this
+  world's own degrees on a sphere of its own radius, declared in the file,
+  so a GIS measures distances on this planet rather than on Earth. Written
+  without GDAL; GDAL reads it back with every layer, field and the custom
+  coordinate system intact.
+- **Terrain for 3D tools, textured.** The Export menu adds **Terrain for 3D
+  tools, textured (glTF)**: the same grid and metres as the STL and OBJ
+  surfaces as one binary glTF that Blender, game engines and web viewers
+  open directly, turned to glTF's axes (Y up), centred, and wearing the
+  world's relief sheet as its texture. The Khronos validator reports no
+  errors or warnings.
+
+## Render Studio
+
+- **A reference image keeps what it says about itself.** Importing a PNG or
+  JPEG reference now keeps the file's own title, author, description,
+  copyright, software, date and print density — from PNG text chunks and
+  pHYs, or from JPEG EXIF and JFIF — beside its pixels. The reference panel
+  says what was kept ("Kept from the file: “Coast of Veyra” · by Ada Mercer
+  · made with Inkarnate · 300 dpi"), and it travels into recipes, backups
+  and the SVG of exported artwork. Editable source layers still are not
+  imported: the tools people trace from export no layered format anyone can
+  read.
+
+## Writing
+
+- **A world name has its own menu.** Right-click a name the World names
+  lens underlines — or put the caret in it and press the context-menu key or
+  Shift+F10 — for **Open its dossier**, **Find every mention in the book**
+  and **Make it a link**, which writes it as `[[Name]]` (and is not offered
+  when it already is one). Ctrl/Cmd-click still opens the dossier at once.
+
+## Simulation
+
+- **One biome classifier and one hydrology model.** Before 1.0 no earlier
+  model is kept. A world saved under the first biome classifier, or under
+  hydrology model 1 or 2, is rebuilt with the current one the next time it
+  is re-simulated, and the load report lists the setting it raised. New
+  worlds were already built with these models: a fresh Sketch world of
+  seed 991 is identical in all 139 saved arrays, its features, hydrology
+  graph, names, lore and map sheets.
+- **Six Advanced settings that did nothing are gone.** Lake shore depth,
+  lake catchment, salt-pan depth, salt-pan catchment and salt-pan aridity
+  were read only by the old lake and salt-pan solver; the lake-node solver
+  that builds every current world decides salt pans from each basin's water
+  balance, so moving them changed nothing. The hydrology model version goes
+  with them, since there is one model. A world saved with any of them still
+  opens (config schema 20).
+
 ## Engineering
 
 - The Delta service trims the admin password and its secret before
   comparing them, and answers "not set on this service" when no admin
   password exists instead of "Not authorised". Both reached cartovox.org on
   24 September.
+- The retired hydrology code is gone: the Planchon–Darboux fill, D8 routing,
+  single-season runoff, the old lake-and-pan solver and its basin helper,
+  and the version-2 channel rule (about 180 lines).
+- `world/geopackage.py` writes OGC GeoPackage 1.3 with the standard
+  library's sqlite3 (application id, the three required tables, the
+  geometry header before little-endian WKB); the GeoJSON and GeoPackage
+  exports share one features document.
+
