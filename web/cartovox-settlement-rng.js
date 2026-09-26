@@ -59,7 +59,10 @@ export function streams(seed){
 // Stable ids from position. Quantising to 0.25 m keeps the id stable against the
 // float noise of an inset or a snap, while staying finer than any real feature.
 export const qid=(x,y)=>hash32((Math.round(x*4)|0)^Math.imul(Math.round(y*4)|0,0x9e3779b1));
-export const lotId=(blockId,x,y)=>hash32(blockId^qid(x,y));
+// A lot is keyed on its block and its own centroid. A lot that fills its block has the
+// block's centroid, so the two keys are equal and would XOR to zero, giving every such
+// lot in a town one id and so one set of draws. It is keyed on its block alone.
+export const lotId=(blockId,x,y)=>{const key=qid(x,y);return hash32(key===blockId?blockId:blockId^key);};
 
 /**
  * Monotone substitute for atan2, for use in ordering keys only.

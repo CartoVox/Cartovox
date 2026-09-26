@@ -227,6 +227,31 @@ assert.ok(new Set([...byName.values()].map(t=>t.blocks)).size>=5,'archetypes mus
 """)
 
 
+def test_every_lot_in_a_town_has_its_own_id():
+    """A lot's id seeds its building's draws, so lots sharing an id share a building."""
+    worker("""
+const {planTown}=await import('./web/cartovox-settlement-town.js');
+const {validateRecipe}=await import('./web/cartovox-settlement.js');
+const {qid}=await import('./web/cartovox-settlement-rng.js');
+const {centroid}=await import('./web/cartovox-settlement-geom.js');
+// A block's id is keyed on its centroid, so a lot that fills its block sits on the
+// same key. Those lots are the ones a careless combination of the two ids loses.
+let whole=0;const clashes=[];
+for(const seed of [1,42,777])for(const layout of ['linear','green','crossroads','radial','organic','harbour','hilltop','twin'])for(const population of [150,900,4000]){
+ const town=planTown(validateRecipe({...recipe,seed,layout,settlement:{...recipe.settlement,population}}),{water:[]});
+ const ids=new Set();let repeats=0;
+ for(const lot of town.lots){
+  if(ids.has(lot.id))repeats++;
+  ids.add(lot.id);
+  const c=centroid(lot.ring);if(qid(c[0],c[1])===lot.block)whole++;
+ }
+ if(repeats)clashes.push(`seed ${seed} ${layout} ${population}: ${repeats} of ${town.lots.length} lots repeat an id`);
+}
+assert.ok(whole>=40,'the spread must include lots that fill their block, got '+whole);
+assert.deepEqual(clashes,[]);
+""")
+
+
 def test_native_buildings_avoid_water_and_keep_stable_geometry_on_view_changes():
     worker("""
 recipe.settlement.population=500;recipe.settlement.coastlineGeometry=[[{x:30,y:-2000},{x:2000,y:-2000},{x:2000,y:2000},{x:30,y:2000}]];
