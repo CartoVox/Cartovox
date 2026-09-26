@@ -70,7 +70,8 @@ def test_brushes_paint_one_stroke_record_the_engine_validates():
         hardness: 0.4, targetM: -300, stepM: 200, scaleKm: 320,
         affect: 'land', keepCoast: true, pressure: 'both'};
       const tools = ['raise','lower','smooth','flatten','mountains','roughen',
-        'terrace','cliff','paint-land','paint-sea','coast','mountain','ridge'];
+        'terrace','cliff','forest','clearing','paint-land','paint-sea','coast',
+        'mountain','ridge'];
       const templates = Object.fromEntries(tools.map(tool =>
         [tool, preview.strokeTemplate(tool, brush)]));
       templates['cliff-flipped'] = preview.strokeTemplate('cliff', {...brush, cliffFlip: true});
@@ -80,6 +81,7 @@ def test_brushes_paint_one_stroke_record_the_engine_validates():
     engine_tools = {"raise": "raise", "lower": "lower", "smooth": "smooth",
                     "flatten": "flatten", "mountains": "mountains",
                     "roughen": "noise", "terrace": "terrace", "cliff": "cliff",
+                    "forest": "forest", "clearing": "clearing",
                     "paint-land": "land", "paint-sea": "sea", "coast": "coast"}
     for tool, stroke in engine_tools.items():
         template = result[tool]
@@ -100,6 +102,9 @@ def test_brushes_paint_one_stroke_record_the_engine_validates():
     assert result["cliff"]["side"] == "left" and result["cliff"]["delta_m"] == 650
     assert result["cliff-flipped"]["side"] == "right"
     assert "side" not in result["raise"]
+    # Forest and clearing carry no height: nothing for the engine to move.
+    for wood in ("forest", "clearing"):
+        assert "delta_m" not in result[wood] and result[wood]["strength"] == 0.7
     assert result["roughen"]["scale_km"] == 320
     assert result["raise"]["delta_m"] == 650
     assert result["raise"]["pressure"] == "both"
@@ -109,7 +114,8 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     result = _run("""
       const tools = ['view','select','mountain','ridge','plateau','river',
         'basin','land','raise','lower','smooth','flatten','mountains',
-        'roughen','terrace','cliff','paint-land','paint-sea','coast','pin','region'];
+        'roughen','terrace','cliff','forest','clearing','paint-land','paint-sea',
+        'coast','pin','region'];
       process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
         [tool, {...preview.toolProfile(tool), kind: preview.toolKind(tool)}]))));
     """)
@@ -124,7 +130,8 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert result["roughen"]["intensityLabel"] == "Relief"
     assert "recalculated after Apply" in result["river"]["description"]
     for brush in ("raise", "lower", "smooth", "flatten", "mountains",
-                  "roughen", "terrace", "cliff", "paint-land", "paint-sea", "coast"):
+                  "roughen", "terrace", "cliff", "forest", "clearing",
+                  "paint-land", "paint-sea", "coast"):
         assert result[brush]["kind"] == "paint"
         assert "radius" in result[brush]["controls"]
         assert "hardness" in result[brush]["controls"]
@@ -139,6 +146,11 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert "target" in result["flatten"]["controls"]
     assert result["raise"]["invert"] == "lower"
     assert result["paint-land"]["invert"] == "paint-sea"
+    assert result["forest"]["invert"] == "clearing"
+    assert result["clearing"]["invert"] == "forest"
+    for wood in ("forest", "clearing"):
+        assert "intensity" not in result[wood]["controls"]
+        assert "Quick look" in result[wood]["instruction"]
     assert result["region"]["kind"] == "region"
     assert "drag" in result["region"]["instruction"].lower()
     for shape in ("mountain", "plateau", "basin", "land"):

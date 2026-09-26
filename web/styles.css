@@ -2873,6 +2873,9 @@ input[type=range]::-moz-range-thumb {
 .sculpt-operation.is-smooth { color: #9dc9b5; }
 .sculpt-operation.is-roughen { color: #ef8d83; }
 .sculpt-operation.is-protect { color: #77e3d2; }
+/* Forest and clearing move no ground, so their footprints stay drawn. */
+.sculpt-operation.is-forest { color: #6fc46f; }
+.sculpt-operation.is-clearing { color: #d9b06a; }
 .sculpt-operation { opacity: var(--sculpt-opacity, 1); }
 .sculpt-operation .sculpt-footprint,
 .sculpt-operation .sculpt-axis { stroke: currentColor; }

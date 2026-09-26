@@ -432,8 +432,12 @@
      Painted strokes (world/sculpt_stroke.py). */
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
-    'land', 'sea', 'terrace', 'cliff',
+    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing',
   ]);
+  /* Forest and clearing paint the biomes (world/sculpt_stroke.py,
+     woodland_from_strokes), never the ground: the live terrain is untouched
+     and the trees show in Quick look and after Apply. */
+  const WOODLAND_TOOLS = Object.freeze(['forest', 'clearing']);
   const KEEP_COAST_MARGIN_M = 1.0;
   const SMOOTH_LENGTH_SHARE = 0.35;
   const CLIFF_FACE_SHARE = 0.05;
@@ -609,6 +613,7 @@
       (smooth tool only). Returns NaN when the cell is filtered out. */
   function strokeCell(grid, params, base, weight, index, soft, noise, freq, offset) {
     if (weight <= 0) return NaN;
+    if (WOODLAND_TOOLS.includes(params.tool)) return NaN;
     if (params.affect === 'land' && !(base >= 0)) return NaN;
     if (params.affect === 'sea' && !(base < 0)) return NaN;
     const { tool, strength } = params;

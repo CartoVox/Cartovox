@@ -107,6 +107,18 @@ def test_every_painted_tool_is_the_same_landform_in_both_engines(tool):
     _assert_same([stroke])
 
 
+@pytest.mark.parametrize("tool", ["forest", "clearing"])
+def test_forest_and_clearing_move_no_ground_in_either_engine(tool):
+    """They paint the biomes (woodland_from_strokes), so the field a raise
+    stroke leaves is the same with or without them, in both engines."""
+    grid, elevation = _world()
+    woodland = dict(STROKE, tool=tool, strength=1.0)
+    alone = _python(grid, elevation, [woodland])
+    assert np.array_equal(alone, elevation)
+    assert np.array_equal(_browser(grid, elevation, [woodland]), elevation)
+    _assert_same([woodland, dict(STROKE, tool="raise"), woodland])
+
+
 def test_a_cliff_rises_on_the_same_side_in_both_engines():
     """Both sides, a sharp corner (where the nearest-segment rule decides),
     a flipped stroke under pressure, and a directionless dab."""

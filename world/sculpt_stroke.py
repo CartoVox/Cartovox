@@ -33,8 +33,17 @@ import numpy as np
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
-    "land", "sea", "terrace", "cliff",
+    "land", "sea", "terrace", "cliff", "forest", "clearing",
 )
+#: The tools that paint where trees grow rather than where the ground is.
+#: They ride the stroke machinery (validation, the pending list, undo, the
+#: rebuild) but never move a cell; their weights become a multiplier on
+#: ``forest_cover`` that ``biomes.classify`` reads (see woodland_from_strokes).
+WOODLAND_TOOLS = ("forest", "clearing")
+#: What a full-strength forest stroke and clearing do to ``forest_cover``,
+#: the same numbers a drawn region asks for (region_briefs.WOODLAND_MULTIPLIER).
+FOREST_GAIN = 2.0
+CLEARING_FLOOR = 0.35
 #: Which cells a stroke may change, judged on the ground before the stroke.
 AFFECT = ("all", "land", "sea")
 #: How the pen's pressure is spent.
@@ -450,8 +459,11 @@ def terrace(height: np.ndarray, step_m: float) -> np.ndarray:
 def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
     """Apply one painted stroke to ``out`` in place."""
     params = validate_stroke(operation)
-    weights, first, last = stroke_weights(grid, params)
     tool = params["tool"]
+    if tool in WOODLAND_TOOLS:
+        # Forest and clearing paint the biomes, not the ground.
+        return
+    weights, first, last = stroke_weights(grid, params)
     band = out[first:last + 1]
     base = band.copy()
     selected = weights > 0.0
@@ -511,6 +523,53 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
                        np.minimum(new, -KEEP_COAST_MARGIN_M))
     band[selected] = new
     out[first:last + 1] = band
+
+
+def woodland_from_strokes(grid, operations: Sequence[Mapping[str, Any]]
+                          ) -> np.ndarray | None:
+    """A per-cell multiplier on ``forest_cover`` from the painted forest and
+    clearing strokes in ``operations``, or None when there are none.
+
+    Each stroke's capsule weight (maximum within the stroke, as every brush)
+    scales the change at full strength -- up to ``FOREST_GAIN`` under a
+    forest, down to ``CLEARING_FLOOR`` under a clearing -- and strokes compose
+    multiplicatively in record order, so a clearing painted through a forest
+    thins it rather than replacing it. Only land matters: ``classify`` reads
+    the field on land alone, so a stroke told to affect the sea does nothing.
+    """
+    from .edit_schema import enabled_operations
+    field = None
+    for operation in enabled_operations(operations):
+        if str(operation.get("mode") or "") != "stroke":
+            continue
+        tool = str(operation.get("tool") or "")
+        if tool not in WOODLAND_TOOLS:
+            continue
+        params = validate_stroke(operation)
+        if params["affect"] == "sea":
+            continue
+        weights, first, last = stroke_weights(grid, params)
+        reach = weights * params["strength"]
+        if tool == "forest":
+            factor = 1.0 + (FOREST_GAIN - 1.0) * reach
+        else:
+            factor = 1.0 - (1.0 - CLEARING_FLOOR) * reach
+        if field is None:
+            field = np.ones((grid.h, grid.w), dtype=np.float64)
+        field[first:last + 1] *= factor
+    return field
+
+
+def combine_woodland(*fields):
+    """The product of the woodland fields that exist, or None if none do."""
+    present = [np.asarray(field, dtype=np.float64) for field in fields
+               if field is not None]
+    if not present:
+        return None
+    total = present[0].copy()
+    for field in present[1:]:
+        total *= field
+    return total
 
 
 def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> str:

@@ -183,11 +183,15 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
             if len(_BEFORE_CACHE) > 4:
                 _BEFORE_CACHE.clear()
             _BEFORE_CACHE[key] = before
-    woodland = None
+    # Forest or open country written into a drawn region, times the Forest
+    # and Clearing strokes: they move no ground, so this is where the look
+    # shows them.
+    from .sculpt_stroke import combine_woodland, woodland_from_strokes
+    region_woodland = None
     if region_briefs:
-        # Forest or open country written into a drawn region.
         from .region_briefs import woodland_field
-        woodland = woodland_field(grid, region_briefs)
+        region_woodland = woodland_field(grid, region_briefs)
+    woodland = combine_woodland(region_woodland, woodland_from_strokes(grid, edits))
     after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
                      woodland=woodland)
     return {

@@ -198,6 +198,14 @@ yet.
 
 ## Sculpting and rebuilds
 
+- **Paint forests.** The Sculptor's paint shelf gains **Forest** (key F)
+  and **Clearing** (key X). A forest stroke lets trees close in along it
+  wherever the climate allows them (up to twice as readily at full
+  strength); a clearing opens the ground; neither moves the terrain, and
+  a desert stays a desert. The strokes show on the map as green or tan
+  footprints while pending; **Quick look** shows the biomes they make, and
+  Apply rebuilds them into the world, where the forests' canopy reaches
+  every map, the illustrated trees included.
 - **Cliffs.** The Sculptor's paint shelf gains **Cliff** (key K): drag
   along an edge and the ground on your left rises by the Height you set into
   a tableland that ends in a sharp scarp on the line, easing back to the

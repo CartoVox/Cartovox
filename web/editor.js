@@ -49,6 +49,7 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   6: 'flatten', 7: 'river', h: 'mountains', r: 'roughen', t: 'terrace',
   c: 'coast', p: 'mountain', i: 'land', m: 'ridge',
   k: 'cliff',
+  f: 'forest', x: 'clearing',
 });
 
 class MapEditor {
@@ -3579,6 +3580,7 @@ class MapEditor {
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
       cliff: 'Cliff',
+      forest: 'Forest', clearing: 'Clearing',
     })[stroke] || 'Stroke';
   }
 
@@ -3630,6 +3632,12 @@ class MapEditor {
   /** A painted stroke: its line, and its reach at both ends, drawn only
       while it is hovered or selected -- the live terrain already shows it. */
   strokeMarkup(operation, index, plate) {
+    // A forest or clearing moves no ground, so the live terrain cannot show
+    // it; its footprint stays drawn until it is applied.
+    if ((operation.tool === 'forest' || operation.tool === 'clearing')
+        && !(this.selectedOperationIndex === index || this.hoverOperationIndex === index)) {
+      return this.woodlandMarkup(operation, plate);
+    }
     if (!(this.selectedOperationIndex === index || this.hoverOperationIndex === index)) {
       return '';
     }
@@ -3648,6 +3656,23 @@ class MapEditor {
     const kind = ({ raise: 'raise', mountains: 'raise', land: 'raise',
       lower: 'lower', sea: 'lower' })[operation.tool] || 'smooth';
     return `<g class="sculpt-operation is-stroke is-${kind} is-selected">${line}${ends}</g>`;
+  }
+
+  /** A pending forest or clearing: its line and end caps, always on. */
+  woodlandMarkup(operation, plate) {
+    const preview = window.AtlasSculptPreview;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const path = (operation.path || []).map(node => ({
+      lat: Number(node.lat), lon: Number(node.lon) }));
+    if (!path.length || !planet) return '';
+    const line = path.length > 1
+      ? this.pathMarkup(window.AtlasMapGeometry.greatCircleSegments(path, 1.5),
+        plate, 'sculpt-crest') : '';
+    const ends = [path[0], path[path.length - 1]].map(node =>
+      this.pathMarkup(preview.footprintSegments(
+        { lat: node.lat, lon: node.lon, radius_km: operation.radius_km }, planet, 1),
+      plate, 'sculpt-footprint is-nominal')).join('');
+    return `<g class="sculpt-operation is-stroke is-${operation.tool}">${line}${ends}</g>`;
   }
 
   /** A described region's outline, pending or being dragged out. */

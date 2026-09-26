@@ -961,10 +961,14 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
 
     # 5. Biomes
     step("biomes: Koeppen classification and canopy", phase="biomes")
-    # Forest or open country the author wrote into a drawn region.
+    # Forest or open country the author wrote into a drawn region, times
+    # what they painted with the Forest and Clearing brushes.
     from .region_briefs import woodland_field as _region_woodland
+    from .sculpt_stroke import combine_woodland, woodland_from_strokes
+    woodland = combine_woodland(_region_woodland(grid, region_briefs),
+                                woodland_from_strokes(grid, nudges))
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
-                                         woodland=_region_woodland(grid, region_briefs))
+                                         woodland=woodland)
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     emit_preview("biomes", biome_id=biome_id, land=land)
