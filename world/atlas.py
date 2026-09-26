@@ -972,7 +972,7 @@ def plate_window(grid, region):
     return r0, r1, c0, c1
 
 
-def plan_plates(grid, cfg, plates):
+def plan_plates(grid, cfg, plates, budget_bytes=None):
     """Preflight every plate at once, for the report shown before the stage.
 
     The author is told what the atlas will cost and what it will give up
@@ -982,11 +982,12 @@ def plan_plates(grid, cfg, plates):
     for plate in plates:
         r0, r1, c0, c1 = plate_window(grid, plate.get("region"))
         planned.append((plate, _preflight(cfg, plate.get("width_px") or 2600,
-                                          r1 - r0, c1 - c0, report=lambda _p: None)))
+                                          r1 - r0, c1 - c0, report=lambda _p: None,
+                                          budget_bytes=budget_bytes)))
     return planned
 
 
-def atlas_memory_report(grid, cfg, plates):
+def atlas_memory_report(grid, cfg, plates, budget_bytes=None):
     """What the atlas stage will cost, and what it has already given up.
 
     Returned as both prose for the live generation log and a record for
@@ -995,7 +996,7 @@ def atlas_memory_report(grid, cfg, plates):
     """
     from .plate_memory import machine_memory
 
-    planned = plan_plates(grid, cfg, plates)
+    planned = plan_plates(grid, cfg, plates, budget_bytes=budget_bytes)
     guard_enabled = bool(getattr(cfg, "atlas_memory_guard", True))
     # A fixed-resource build deliberately opts out of machine-dependent plate
     # sizing.  Do not reintroduce host state through the informational report:
@@ -1023,7 +1024,14 @@ def atlas_memory_report(grid, cfg, plates):
         # Saying "unknown" is the honest version of the old behaviour, which
         # silently skipped the check on any platform it could not read.
         headline += "; free memory could not be read on this platform"
+    if budget_bytes:
+        headline += f"; the memory allowance is {budget_bytes / 1e9:.0f} GB"
     lines.append(headline)
+    if budget_bytes and available and peak > available:
+        # The allowance is the author's call and keeps plates the same from
+        # run to run, so it is not cut to what is free -- only said.
+        lines.append(f"the allowance is more than the {available / 1e9:.1f} GB free now: "
+                     "close other programs, or plates may be slow or be left for later")
     for plate, plan in reduced:
         lines.append(f"{plate.get('file', 'plate')}: {plan.describe()}")
     if not reduced and total:
@@ -1041,7 +1049,7 @@ def atlas_memory_report(grid, cfg, plates):
     }
 
 
-def _preflight(cfg, width_px, nrow, ncol, report=None):
+def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None):
     """Decide what this plate will actually be, before anything is allocated.
 
     The old guard only *warned*, only knew how to read Unix memory, and warned
@@ -1062,8 +1070,10 @@ def _preflight(cfg, width_px, nrow, ncol, report=None):
 
     plan = plan_plate(
         width_px, nrow, ncol, supersample,
-        budget_bytes=memory_budget_bytes(
-            float(getattr(cfg, "atlas_memory_headroom", 0.70))),
+        # A memory allowance (world.performance) is a fixed budget; without
+        # one, the plate is sized against the memory free right now.
+        budget_bytes=(int(budget_bytes) if budget_bytes else memory_budget_bytes(
+            float(getattr(cfg, "atlas_memory_headroom", 0.70)))),
         max_dimension=int(getattr(cfg, "plate_max_dimension", 12000)),
     )
     if report is not None:
@@ -1077,7 +1087,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
-                 progress=None):
+                 progress=None, budget_bytes=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1100,6 +1110,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     progress: called with ``(fraction, label)`` as each drawing stage begins,
     ``fraction`` in 0..1 across this plate, so a caller can move a bar inside
     a plate that takes a minute or more.
+
+    budget_bytes: plan the plate against this many bytes rather than the
+    memory free when it starts (a memory allowance, ``world.performance``).
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1129,7 +1142,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         nrow, ncol = r1 - r0, c1 - c0
         # Everything below allocates against W, H and SS, so the preflight has
         # to come first and its answer has to be the one that is used.
-        plan = _preflight(cfg, width_px, nrow, ncol, report=memory_report)
+        plan = _preflight(cfg, width_px, nrow, ncol, report=memory_report,
+                          budget_bytes=budget_bytes)
         W = plan.width_px
         H = plan.height_px
         SS = plan.supersample

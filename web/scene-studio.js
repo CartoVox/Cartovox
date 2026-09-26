@@ -8,7 +8,7 @@ let renderStudioDomain;
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
-  let hotspots;
+  let hotspots, fog;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
   let linkSaving = null;
   const linkStatus = text => { node('scene-link-status').textContent = text; };
@@ -223,7 +223,7 @@ let renderStudioDomain;
       node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
       await renderStudioDomain.open(); hideWorldControls(); workspace.refresh();
-      await Promise.all([loadLink(),loadHierarchy(),hotspots.load()]);
+      await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load()]);
       status('Maps, artwork and recent versions are stored with this scene.');
     } finally {navigationBusy=false;}
   }
@@ -285,6 +285,7 @@ let renderStudioDomain;
       }});
     renderStudioDomain.init();
     hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview()});
+    fog = AtlasSceneFog.create({json, sceneId: () => state.activeWorldId});
     workspace = AtlasSceneWorkspace.init();
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};

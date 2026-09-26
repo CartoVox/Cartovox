@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,7 @@ from world.paths import (
 PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
 FolderPicker = Callable[[], Optional[Path]]
+WindowOpener = Callable[[str, str], None]
 # Beta support is the Discord server and nothing else: one place testers are
 # actually read, rather than an issue tracker nobody watches.  It is also where
 # new builds are announced and shared, so CartoVox never has to poll a release
@@ -48,6 +50,13 @@ def _open_folder(path: Path) -> None:
         os.startfile(str(path))  # type: ignore[attr-defined]
     else:
         subprocess.Popen(["xdg-open", str(path)])
+
+
+def _open_window(url: str, title: str) -> None:
+    """A second native window on this app's own server (it shares the cookies)."""
+    import webview
+
+    webview.create_window(title, url, width=1280, height=800, background_color="#0b0c0f")
 
 
 def _pick_folder() -> Optional[Path]:
@@ -74,6 +83,7 @@ class DesktopApi:
         path_opener: Optional[PathOpener] = None,
         url_opener: Optional[UrlOpener] = None,
         folder_picker: Optional[FolderPicker] = None,
+        window_opener: Optional[WindowOpener] = None,
     ):
         # Keep the lifecycle object out of pywebview's recursively exposed JS
         # surface; only the allowlisted methods on this bridge are public.
@@ -83,6 +93,7 @@ class DesktopApi:
             lambda url: bool(webbrowser.open(url, new=2))
         )
         self._folder_picker = folder_picker or _pick_folder
+        self._window_opener = window_opener or _open_window
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -179,6 +190,24 @@ class DesktopApi:
                 "Could not open feedback page: %s", exc
             )
             return {"ok": False, "error": str(exc)}
+
+    def open_players_view(self, scene_id: str, document: str = "composition") -> dict:
+        """Open a scene's players' view (its fog of war) in a second window.
+
+        Only a scene id and a saved map id cross the bridge; the address is
+        built here, on this app's own server, so nothing else can be opened.
+        """
+        if not re.fullmatch(r"scene_[0-9a-f]{32}", str(scene_id)) \
+                or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", str(document)):
+            return {"ok": False, "error": "Unknown scene."}
+        try:
+            self._window_opener(
+                f"{self._session.url}/scene-player.html?scene={scene_id}&document={document}",
+                f"{APP_DISPLAY_NAME} · players' view")
+            return {"ok": True}
+        except BaseException as exc:
+            logging.getLogger(LOGGER_NAME).exception("Could not open the players' view")
+            return {"ok": False, "error": f"The players' view did not open: {exc}"}
 
     def open_folder(self, kind: str) -> dict:
         """Open a known CartoVox directory; arbitrary paths never cross the bridge."""

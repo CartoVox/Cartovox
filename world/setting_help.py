@@ -178,6 +178,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "atlas": "atlas",
     "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
+    "performance": "atlas",
     "generation_quality": "atlas",
     "cartographer_packs": "atlas",
     "labels": "atlas",

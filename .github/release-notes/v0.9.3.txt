@@ -65,6 +65,18 @@ yet.
   and its help name **Place plates**: click to put a plate down, drag to
   set which way it moves, and a plate placed on drawn crust carries a
   continent.
+- **Memory for atlas plates.** Settings, Creation defaults, has a **Memory
+  for atlas plates** allowance for computers with memory to spare. On
+  Automatic the atlas draws one plate at a time, as before. With an
+  allowance it draws plates side by side while their estimated memory fits
+  in it together, and plans every plate against the allowance rather than
+  the memory free at that moment, so a world draws the same plates whatever
+  else is open. On a Sketch world's 11 plates a 36 GB allowance took the
+  atlas from 224 s to 102 s, with every plate the same file as drawn one at a
+  time and the process peaking at 20 GB. Map stamps (mountains, forests,
+  towns) now take their own random streams, so every plate's stamps look
+  slightly different from before; they no longer depend on which plates
+  were drawn first.
 - **The atlas zooms past Fit.** Zooming in on an atlas plate, a settlement
   plan included, changed the percentage but not the picture, which stayed
   the width of the window. It now grows and scrolls, and every edge can be
@@ -186,6 +198,17 @@ yet.
   halls, markets, mills and towers stay one open space. It is all ordinary
   scene drawing, so every wall and door can be moved or deleted, and they
   reach a tabletop export like any others.
+- **Fog of war.** A scene has a **Fog of war** panel for running it at the
+  table. Fog covers the saved map and you reveal it as the party explores:
+  **Reveal what a point sees** clears everything that can be seen from where
+  you click, stopped by walls at least 1.5 m tall and doors that are not open
+  (the same rule as Check line of sight and the tabletop exports).
+  **Reveal an area** and **Cover an area** work by dragging, and there is
+  undo, **Reveal everything** and **Cover everything**. **Open the players'
+  view** opens the map in its own window with only the revealed parts
+  showing, for a second screen; it follows every change as you make it.
+  **Download the players' picture** saves the preview as the players see it.
+  Each saved map and each floor keeps its own fog.
 - **Line ends and corners.** A drawn path or shape now has **Line ends**
   (round, flat or square) and **Corners** (round, sharp or bevelled), so a
   wall or a road meets itself square instead of rounded. Sharp corners

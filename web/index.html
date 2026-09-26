@@ -861,6 +861,23 @@
               </select>
             </fieldset>
 
+            <fieldset class="settings-field" id="settings-memory">
+              <legend>Memory for atlas plates</legend>
+              <p class="settings-hint">How much of this computer's memory the
+                illustrated atlas may use. Automatic draws one plate at a time,
+                each sized to the memory free when it starts. An allowance draws
+                plates side by side while they fit in it together, and sizes
+                every plate against the allowance, so a world draws the same
+                plates whatever else is open. This belongs to this computer,
+                not to a world.</p>
+              <label class="settings-option">
+                <span>Allowance</span>
+                <select id="settings-memory-allowance"
+                        aria-describedby="settings-memory-note"></select>
+              </label>
+              <p class="settings-hint" id="settings-memory-note"></p>
+            </fieldset>
+
             <p class="settings-hint">Seed, physical parameters, climate and
               tectonics stay in Create and Advanced world settings. They belong
               to a world, not to this installation.</p>
@@ -6514,6 +6531,7 @@
   <script src="diagnostics.js" defer></script>
   <script src="release-notes.js" defer></script>
   <script src="app-settings.js" defer></script>
+  <script src="memory-allowance.js" defer></script>
   <script src="desktop-integration.js" defer></script>
   <script src="workspace-navigation.js" defer></script>
   <script src="planet-classification.js" defer></script>

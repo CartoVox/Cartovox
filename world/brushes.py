@@ -698,20 +698,33 @@ class BrushLibrary:
     """Builds every stamp once, then serves cached, resized copies."""
 
     def __init__(self, seed=0, variants=6, res=RES):
+        import threading
         self.res = res
         self.variants = variants
-        self.rng = np.random.default_rng(seed + 20259)
+        self._seed = seed + 20259
         self._sprites = {}
         self._cache = {}
-        self._built = set()
+        # Plates may be drawn side by side (world.override._render_plates);
+        # a stamp is built once, by whichever asks first, while the others wait.
+        self._lock = threading.Lock()
 
     # -- construction ------------------------------------------------
 
     def _build(self, key):
-        if key in self._built:
+        if key in self._sprites:
             return
-        self._built.add(key)
-        rng, res, n = self.rng, self.res, self.variants
+        with self._lock:
+            if key not in self._sprites:
+                self._sprites[key] = self._draw(key)
+
+    def _draw(self, key):
+        # Each kind of stamp draws from its own stream, seeded by the library's
+        # seed and the stamp's own key: the same stamps whichever plate asks
+        # first, and however many plates are drawn at once. (One shared stream
+        # made a stamp depend on which plates had been drawn before it.)
+        import zlib
+        rng = np.random.default_rng([self._seed, zlib.crc32(repr(key).encode("utf-8"))])
+        res, n = self.res, self.variants
         out = []
 
         kind = key[0]
@@ -770,7 +783,7 @@ class BrushLibrary:
             ys, xs = np.nonzero(a)
             spr = spr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
             out.append(Image.fromarray(np.clip(spr, 0, 255).astype(np.uint8), "RGBA"))
-        self._sprites[key] = out
+        return out
 
     # -- serving -----------------------------------------------------
 

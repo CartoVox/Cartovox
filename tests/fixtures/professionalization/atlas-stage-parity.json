@@ -2,12 +2,12 @@
   "environments": {
     "Pillow 12.2.0, NumPy 2.4.4, FreeType 2.14.3": {
       "continent": {
-        "companion": "20bb6e4ddf65d5238f6bd7609ad8a02a1ebff02daae425b1cee66748f6bd0ba0",
-        "named": "209e3a6008380045c166b161622b27fc4e9f141f8b1272157a797a48d2db1b2e"
+        "companion": "ff3950179f4b46295fb4e5ad3e8fe517fecf5c6ed86dfe8d3a7ae159586e83ba",
+        "named": "505dc019deeb27166b48a80b0365a34731d5fca1b8ab965a295342153bbf27a2"
       },
       "region": {
-        "companion": "9754eed81150284956466194f80944badf1a41ba68b8f0476a501f5b60748581",
-        "named": "08e9ed9443a01ebc51ae00efa309b6e60aaeb3c690aa994a91f09c4dcec1d05f"
+        "companion": "fcc8913054640ee4e81fb513bfd74ae1f040b1409bcfd008436b82cc33e0c15f",
+        "named": "f799033842cf6219212876536e0ca8012b7cd34904a9155492cd8bc5d245f89e"
       },
       "world": {
         "companion": "113878317e213e1fd4f82a3847891a48d2bd6d8bba4ab1fd03227d1de99ca233",
@@ -16,12 +16,12 @@
     },
     "Pillow 12.3.0, NumPy 2.5.2, FreeType 2.14.3": {
       "continent": {
-        "companion": "bd84372d74543771eb1c1a6e5bdff0cd57da138ccbe5bdbd37e457e8b6be5a0e",
-        "named": "d9ede5ab79b6344076b9174877ff59453089e5fdbf4d871444b549db867e54ff"
+        "companion": "95f55bf2d23b8eeec95d03a07e1d0386d8a55008cd962d41613551a1591e5b23",
+        "named": "ecf7ce17097649fe2dc54595396fd15a71be590826d7e88a26e8f30fb0ba5474"
       },
       "region": {
-        "companion": "9754eed81150284956466194f80944badf1a41ba68b8f0476a501f5b60748581",
-        "named": "7dec24f185fe609b213a68d9857874b431f730c8ae03396dacf2deeb756250ea"
+        "companion": "fcc8913054640ee4e81fb513bfd74ae1f040b1409bcfd008436b82cc33e0c15f",
+        "named": "8e3cb1a200785d07255deb3ef53930827ce174196da2e25356486fb94993f1e4"
       },
       "world": {
         "companion": "002d06e5f01d1e2cb977c86d95b0b429ae336c843d1bfb06a7909c35b70454f0",

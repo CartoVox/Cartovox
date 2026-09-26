@@ -1726,18 +1726,16 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
 
     Returns ``(plates_meta, deferred_plates, atlas_memory, plate_fingerprints)``.
     """
-    from . import stage_checkpoint
-    cfg, grid, o, step, prog = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step, ctx.prog
+    from . import performance, stage_checkpoint
+    cfg, grid, o, step = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step
     request = ctx.atlas_request
-    tec, hyd, civ, fant, settle = sim.tec, sim.hyd, sim.civ, sim.fant, sim.settle
-    elev, land, biome_id, canopy = sim.elev, sim.land, sim.biome_id, sim.canopy
+    fant = sim.fant
     plates_meta: List[Dict[str, Any]] = []
     deferred_plates: List[Dict[str, Any]] = []
     atlas_memory = None
     # Plate -> (fingerprint, plan, files): what each plate on disk was drawn
     # from, recorded beside the checkpoint (stage_checkpoint.plate_fingerprint).
     plate_fingerprints = None
-    stop = request["stop"] or (lambda: False)
     if request["later"]:
         # A world with an exact future plate plan but no plates yet: frame it
         # without turning the build into a surprise publication render.
@@ -1766,7 +1764,8 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
         # What the atlas will cost, said before the stage rather than after a
         # plate dies in the middle of it.
         allocator_trim()
-        atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
+        atlas_memory = atlas.atlas_memory_report(
+            grid, cfg, plates, budget_bytes=performance.plate_budget(cfg))
         for line in atlas_memory["lines"]:
             step(f"  {line}")
         step(f"rendering {len(plates)} plates")
@@ -1776,22 +1775,14 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
         plate_fingerprints = {}
         plate_record = stage_checkpoint.plate_record(o) if resumed else {}
         previous_audits = request["previous_audits"]
+        # Plates this edit does not reach are kept first, in order; the rest
+        # are drawn -- one at a time, or side by side within a memory
+        # allowance (world.performance) -- and their records put back in
+        # plate order afterwards.
+        outcomes: Dict[int, Dict[str, Any]] = {}
+        pending = []
         for i, pl in enumerate(plates):
-            if stop():
-                deferred_plates.extend(deferred_plate(p) for p in plates[i:])
-                step(f"  atlas paused with {len(plates) - i} plate"
-                     f"{'s' if len(plates) - i != 1 else ''} remaining")
-                break
-            # Announce the plate before drawing it, not after: each one takes
-            # a minute or more, and a bar that only moves on completion looks
-            # stalled for the whole expensive unit.
-            prog.sub(i, len(plates),
-                     f"plate {i + 1} of {len(plates)}, "
-                     f"{plate_progress_label(pl)}")
             paths = plate_output_paths(pl, pdir)
-            path = paths["named"] or paths["unlabelled"]
-            companion_path = (paths["unlabelled"]
-                              if paths["named"] else None)
             staged = [candidate for candidate in (paths["named"], paths["unlabelled"])
                       if candidate]
             live = [os.path.relpath(os.path.join(final_pdir, os.path.basename(candidate)), o)
@@ -1805,67 +1796,17 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                     shutil.copy2(os.path.join(o, relative), candidate)
                 audits = {candidate: previous_audits.get(relative)
                           for candidate, relative in zip(staged, live)}
-                plates_meta.extend(plate_variant_records(
+                outcomes[i] = {"records": plate_variant_records(
                     pl, o, paths["named"],
                     {key: value for key, value in audits.items() if value},
-                    paths["unlabelled"]))
+                    paths["unlabelled"])}
                 plates_kept += 1
                 continue
-
-            def plate_progress(fraction, stage_label, i=i, pl=pl):
-                # The bar moves inside the plate, stage by stage, so a slow
-                # machine can be told apart from a stuck one.
-                prog.sub(i + fraction, len(plates),
-                         f"plate {i + 1} of {len(plates)}, "
-                         f"{plate_progress_label(pl)} — {stage_label}")
-
-            # The plan the renderer actually drew to, which is what a later
-            # rebuild compares with before keeping this plate.
-            drawn_plan = {}
-            try:
-                atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
-                                   path, civ=civ, fantasy=fant, settle=settle,
-                                   tec=tec, names=named, region=pl["region"],
-                                   width_px=pl["width_px"], title=pl["title"],
-                                   mode=pl["mode"], seed=cfg.seed,
-                                   memory_report=lambda plan, box=drawn_plan: (
-                                       box.setdefault("plan", plan)),
-                                   label_mode=(
-                                       "full" if paths["named"] else "none"),
-                                   companion_path=companion_path,
-                                   progress=plate_progress)
-            except GenerationCancelled:
-                raise
-            except MemoryError as exc:
-                # One plate, not the rest of them: the world is finished and
-                # saved, and this sheet is marked for a later, smaller retry.
-                note = out_of_memory_note(exc)
-                step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
-                deferred_plates.append(deferred_plate(pl, note))
-                plate_fingerprints.pop(pl["file"], None)
-                continue
-            except Exception as exc:  # noqa: BLE001 - one plate, not the run
-                # Recorded against the plate so the atlas browser offers to
-                # draw it later, instead of vanishing into a print().
-                note = f"{type(exc).__name__}: {exc}"
-                step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
-                deferred_plates.append(deferred_plate(pl, note))
-                plate_fingerprints.pop(pl["file"], None)
-                continue
-            if "plan" in drawn_plan:
-                plate_fingerprints[pl["file"]] = (
-                    fingerprint, stage_checkpoint.plan_row(drawn_plan["plan"]), live)
-            records = plate_variant_records(
-                pl, o, paths["named"], atlas.PLATE_AUDITS, paths["unlabelled"])
-            plates_meta.extend(records)
-            step(f"  {pl['kind']:<9} {pl['file']}"
-                 + (" + no labels" if len(records) == 2 else ""))
-            timing = stage_summary(atlas.PLATE_AUDITS.get(str(path)))
-            if timing:
-                step(f"    drawn in {timing}")
-            prog.sub(i + 1, len(plates),
-                     f"completed plate {i + 1} of {len(plates)}: "
-                     f"{plate_progress_label(pl)}")
+            pending.append((i, pl, paths, fingerprint, live))
+        outcomes.update(_draw_plates(ctx, sim, named, plates, pending, pdir,
+                                     plate_fingerprints, deferred_plates))
+        for i in sorted(outcomes):
+            plates_meta.extend(outcomes[i]["records"])
     except BaseException:
         # Cancellation, memory exhaustion, or a failure preparing the plate
         # list: the atlas the world already has stays where it is.
@@ -1881,6 +1822,169 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
         discard_plate_dir(pdir)
         plate_fingerprints = None
     return plates_meta, deferred_plates, atlas_memory, plate_fingerprints
+
+
+def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
+                 named: Mapping[str, Any], plates: List[Dict[str, Any]],
+                 pending: List[tuple], pdir: str,
+                 plate_fingerprints: Dict[str, Any],
+                 deferred_plates: List[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:
+    """Draw the plates that were not kept; ``{index: {"records": [...]}}``.
+
+    Automatic memory (no allowance): one plate at a time, each sized against
+    the memory free when it starts -- as the atlas always has. With a memory
+    allowance (``world.performance``), each plate is planned against the
+    allowance and plates start side by side while their estimated peaks fit
+    in it together; a plate that needs the whole allowance runs alone. The
+    stamps each plate draws do not depend on the order (``BrushLibrary``), so
+    a plate is the same file however many were drawn at once.
+    """
+    import threading
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+    from . import performance, stage_checkpoint
+    cfg, grid, step, prog = ctx.cfg, ctx.grid, ctx.step, ctx.prog
+    tec, hyd, civ, fant, settle = sim.tec, sim.hyd, sim.civ, sim.fant, sim.settle
+    elev, land, biome_id, canopy = sim.elev, sim.land, sim.biome_id, sim.canopy
+    stop = ctx.atlas_request["stop"] or (lambda: False)
+    allowance = performance.allowance_bytes()
+    budget = performance.plate_budget(cfg)
+    workers = performance.plate_workers() if allowance else 1
+    total = len(plates)
+    lock = threading.Lock()
+    drawing: Dict[int, float] = {}
+    # Kept plates are already done.
+    finished = [total - len(pending)]
+
+    def report(i, fraction, label):
+        # One bar for the whole atlas: plates finished plus the share of each
+        # plate still being drawn.
+        with lock:
+            if fraction is None:
+                drawing.pop(i, None)
+                finished[0] += 1
+            else:
+                drawing[i] = fraction
+            done = finished[0] + sum(drawing.values())
+            prog.sub(done, total, label)
+
+    def draw(i, pl, paths):
+        path = paths["named"] or paths["unlabelled"]
+        companion_path = paths["unlabelled"] if paths["named"] else None
+        drawn_plan: Dict[str, Any] = {}
+
+        def plate_progress(fraction, stage_label, i=i, pl=pl):
+            # The bar moves inside the plate, stage by stage, so a slow
+            # machine can be told apart from a stuck one.
+            report(i, fraction, f"plate {i + 1} of {total}, "
+                                f"{plate_progress_label(pl)} — {stage_label}")
+
+        atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
+                           path, civ=civ, fantasy=fant, settle=settle,
+                           tec=tec, names=named, region=pl["region"],
+                           width_px=pl["width_px"], title=pl["title"],
+                           mode=pl["mode"], seed=cfg.seed,
+                           memory_report=lambda plan, box=drawn_plan: (
+                               box.setdefault("plan", plan)),
+                           label_mode=("full" if paths["named"] else "none"),
+                           companion_path=companion_path,
+                           progress=plate_progress, budget_bytes=budget)
+        return drawn_plan
+
+    def settle_plate(i, pl, paths, fingerprint, live, outcome, error):
+        """Record one plate's result, in the log and the atlas records."""
+        if error is not None:
+            if isinstance(error, MemoryError):
+                # One plate, not the rest of them: the world is finished and
+                # saved, and this sheet is marked for a later, smaller retry.
+                note = out_of_memory_note(error)
+            elif isinstance(error, Exception):
+                # Recorded against the plate so the atlas browser offers to
+                # draw it later, instead of vanishing into a print().
+                note = f"{type(error).__name__}: {error}"
+            else:
+                raise error
+            step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
+            deferred_plates.append(deferred_plate(pl, note))
+            plate_fingerprints.pop(pl["file"], None)
+            return None
+        if "plan" in outcome:
+            plate_fingerprints[pl["file"]] = (
+                fingerprint, stage_checkpoint.plan_row(outcome["plan"]), live)
+        records = plate_variant_records(
+            pl, ctx.out_dir, paths["named"], atlas.PLATE_AUDITS, paths["unlabelled"])
+        step(f"  {pl['kind']:<9} {pl['file']}"
+             + (" + no labels" if len(records) == 2 else ""))
+        path = paths["named"] or paths["unlabelled"]
+        timing = stage_summary(atlas.PLATE_AUDITS.get(str(path)))
+        if timing:
+            step(f"    drawn in {timing}")
+        return {"records": records}
+
+    outcomes: Dict[int, Dict[str, Any]] = {}
+    if workers <= 1:
+        for position, (i, pl, paths, fingerprint, live) in enumerate(pending):
+            if stop():
+                deferred_plates.extend(deferred_plate(row[1]) for row in pending[position:])
+                left = len(pending) - position
+                step(f"  atlas paused with {left} plate{'s' if left != 1 else ''} remaining")
+                break
+            # Announce the plate before drawing it, not after: each one takes
+            # a minute or more, and a bar that only moves on completion looks
+            # stalled for the whole expensive unit.
+            report(i, 0.0, f"plate {i + 1} of {total}, {plate_progress_label(pl)}")
+            try:
+                outcome, error = draw(i, pl, paths), None
+            except GenerationCancelled:
+                raise
+            except Exception as exc:  # noqa: BLE001 - one plate, not the run
+                outcome, error = None, exc
+            result = settle_plate(i, pl, paths, fingerprint, live, outcome, error)
+            if result is not None:
+                outcomes[i] = result
+            report(i, None, f"completed plate {i + 1} of {total}: {plate_progress_label(pl)}")
+        return outcomes
+
+    # Side by side: admit plates in order while their estimated peaks fit.
+    peaks = {i: plan.peak_bytes for i, (_plate, plan) in enumerate(
+        atlas.plan_plates(grid, cfg, plates, budget_bytes=budget))}
+    step(f"  drawing up to {workers} plates at once within the "
+         f"{allowance / 1e9:.0f} GB memory allowance")
+    queue = list(pending)
+    running: Dict[Any, tuple] = {}
+    cancelled: List[BaseException] = []
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="atlas-plate") as pool:
+        while queue or running:
+            while queue and not cancelled and performance.admits(
+                    [peaks[row[0]] for row in running.values()], peaks[queue[0][0]],
+                    allowance, workers):
+                if stop():
+                    deferred_plates.extend(deferred_plate(row[1]) for row in queue)
+                    left = len(queue)
+                    step(f"  atlas paused with {left} plate{'s' if left != 1 else ''} remaining")
+                    queue = []
+                    break
+                row = queue.pop(0)
+                report(row[0], 0.0, f"plate {row[0] + 1} of {total}, {plate_progress_label(row[1])}")
+                running[pool.submit(draw, row[0], row[1], row[2])] = row
+            if not running:
+                break
+            done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+            for future in done:
+                i, pl, paths, fingerprint, live = running.pop(future)
+                error = future.exception()
+                if isinstance(error, GenerationCancelled) or (
+                        error is not None and not isinstance(error, Exception)):
+                    cancelled.append(error)
+                    queue = []
+                    continue
+                result = settle_plate(i, pl, paths, fingerprint, live,
+                                      None if error else future.result(), error)
+                if result is not None:
+                    outcomes[i] = result
+                report(i, None, f"completed plate {i + 1} of {total}: {plate_progress_label(pl)}")
+    if cancelled:
+        raise cancelled[0]
+    return outcomes
 
 
 def _run_extensions(ctx: SimpleNamespace, stats: Dict[str, Any],

@@ -38,7 +38,8 @@ from studio_routes.read import (
     get_legal, get_release_notes,
 )
 from studio_routes.settings import (
-    get_config, get_setting_preview, get_settings_help, post_settings_help,
+    get_config, get_performance, get_setting_preview, get_settings_help,
+    post_performance, post_settings_help,
 )
 from studio_routes.storage import (
     get_storage, get_storage_policy, post_storage_cleanup,
@@ -122,6 +123,8 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/creation-checklist", post_creation_checklist,
                "body"),
     ExactRoute("POST", "/api/settings-help", post_settings_help, "body"),
+    ExactRoute("GET", "/api/performance", get_performance),
+    ExactRoute("POST", "/api/performance", post_performance, "body"),
     ExactRoute("POST", "/api/planet-classes/resolve",
                post_planet_class_resolution, "body"),
     ExactRoute("POST", "/api/brief/reading", post_brief_reading, "body"),

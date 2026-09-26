@@ -86,3 +86,18 @@ def get_setting_preview(query: QueryParams) -> JsonResponse:
         return JsonResponse({"error": error_text(error)}, 404)
     except (TypeError, ValueError) as error:
         return JsonResponse({"error": str(error)}, 400)
+
+
+def get_performance() -> JsonResponse:
+    """The memory allowance, and the memory and processors this machine has."""
+    from world import performance
+    return JsonResponse(performance.describe())
+
+
+def post_performance(body: Mapping[str, Any]) -> JsonResponse:
+    """Set the memory allowance: a whole number of GB, or null for Automatic."""
+    from world import performance
+    try:
+        return JsonResponse(performance.save(dict(body)))
+    except (OSError, ValueError, TypeError) as error:
+        return JsonResponse({"error": str(error)}, 400)

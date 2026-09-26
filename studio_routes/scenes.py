@@ -20,7 +20,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'fog']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(
@@ -54,6 +54,11 @@ def dispatch_scene_route(
             from world import scene_interiors
             return JsonResponse(scene_interiors.create(identifier, body.get('x'), body.get('y'),
                                                        body.get('document') or 'composition'), 201)
+        if suffix == 'fog':
+            # Fog of war: what the players have been shown, per map and floor.
+            from world import scene_fog
+            if method == 'GET': return JsonResponse(scene_fog.read(identifier, (query.get('document') or ['composition'])[0]))
+            if method == 'POST': return JsonResponse(scene_fog.save(identifier, body))
         if suffix == 'hotspots':
             if method == 'GET': return JsonResponse(scene_hotspots.read(identifier))
             if method == 'POST': return JsonResponse(scene_hotspots.save(identifier, body))

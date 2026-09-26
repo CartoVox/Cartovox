@@ -242,3 +242,18 @@ def test_feedback_bridge_opens_only_the_fixed_support_server(tmp_path):
 
     assert result["ok"] is True
     assert opened == ["https://discord.gg/nGNatfuXe"]
+
+
+def test_players_view_opens_only_a_scene_page_on_this_server(tmp_path):
+    opened = []
+    api = DesktopApi(make_session(tmp_path), path_opener=lambda _path: None,
+                     window_opener=lambda url, title: opened.append((url, title)))
+    scene = "scene_" + "a" * 32
+
+    assert api.open_players_view(scene, "composition") == {"ok": True}
+    assert opened == [(f"http://127.0.0.1:1/scene-player.html?scene={scene}&document=composition",
+                       "CartoVox · players' view")]
+    # Anything but a scene id and a saved map id is refused before a window opens.
+    for bad in [("https://example.com", "composition"), (scene, "../x"), (scene + "&x=1", "composition")]:
+        assert api.open_players_view(*bad)["ok"] is False
+    assert len(opened) == 1

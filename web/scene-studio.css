@@ -68,6 +68,9 @@
 .hotspot-pin:disabled { background:#5b5b5b; cursor:default; }
 .placing-hotspot .hotspot-pin { pointer-events:none; }
 .placing-hotspot #render-preview-img { cursor:crosshair; }
+.fog-overlay { position:absolute; pointer-events:none; opacity:.55; }
+.fog-armed #render-preview-img { cursor:crosshair; }
+.fog-armed .hotspot-pin { pointer-events:none; }
 .hotspot-draft { position:absolute; transform:translate(-50%,-50%); font:bold 24px sans-serif; color:#ffcf58; text-shadow:0 1px 3px #000; }
 
 /* Task hierarchy is local to scenes; shared world editor layout is unchanged. */

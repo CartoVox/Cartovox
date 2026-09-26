@@ -204,8 +204,12 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # before a settlement could be kept in place through rebuilds, 183 before
     # a saved world could take its generated lore out (or ask for it again),
     # 184 before a thesis phrase could be previewed on its own, 185 before a
-    # settlement scene's buildings could be stepped inside.
-    assert len(actions) == 186
+    # settlement scene's buildings could be stepped inside, 186 before a
+    # scene's fog of war and its players' view (which reads the saved map and
+    # draws it itself), 189 before the atlas memory allowance's GET and POST.
+    assert len(actions) == 191
+    assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
+        'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
@@ -222,11 +226,15 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
         'GET /api/scenes/{scene_id}/hierarchy', 'POST /api/scenes/{scene_id}/hierarchy',
         'GET /api/scenes/{scene_id}/tree-backup', 'POST /api/scenes/import-tree',
         'GET /api/scenes/{scene_id}/hotspots', 'POST /api/scenes/{scene_id}/hotspots',
-        'GET /api/scenes/{scene_id}/settlement-source', 'POST /api/scenes/{scene_id}/interior'}
+        'GET /api/scenes/{scene_id}/settlement-source', 'POST /api/scenes/{scene_id}/interior',
+        'GET /api/scenes/{scene_id}/fog', 'GET /api/scenes/{scene_id}/map-documents',
+        'POST /api/scenes/{scene_id}/render-studio/preview'}
     assert {row['id'] for row in actions if '/lore-import' in row['id']} == {'POST /api/worlds/{world_id}/lore-import'}
     document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
+    # The players' view reads a scene's saved map straight from the scene.
     assert document_actions == {'GET /api/worlds/{world_id}/map-documents',
-                                'POST /api/worlds/{world_id}/map-documents'}
+                                'POST /api/worlds/{world_id}/map-documents',
+                                'GET /api/scenes/{scene_id}/map-documents'}
     for action in actions:
         assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
         assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}

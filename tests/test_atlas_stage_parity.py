@@ -17,7 +17,10 @@ machine. The test used to hash PNG file bytes against a single recording and
 failed from the commit that made it. Re-recorded 2026-09-23 for the gate's
 interpreter and the 3.12 release interpreter; the only pixel change since the
 old recording was the world plate setting "Far Isle" on two lines instead of
-dropping it (0b39af2, long labels line-break).
+dropping it (0b39af2, long labels line-break). Re-recorded 2026-09-26 for
+both when each stamp took its own random stream (``brushes.BrushLibrary``):
+stamps no longer depend on which plate drew first, so plates can be drawn side
+by side; nothing but the stamps moved (the old brushes still matched).
 """
 
 from __future__ import annotations

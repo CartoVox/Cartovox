@@ -1,0 +1,25 @@
+"""Settings, Creation defaults: the atlas memory allowance is chosen and kept by the computer."""
+import json
+import pytest
+from playwright.sync_api import expect
+pytestmark = pytest.mark.e2e
+
+
+def test_the_memory_allowance_is_chosen_saved_and_put_back(atlas_page, tmp_path):
+    page = atlas_page.page
+    page.locator("[data-app-settings-launcher]:visible").click()
+    page.locator('[data-settings-section="creation"]').click()
+    select = page.locator('#settings-memory-allowance')
+    expect(select).to_be_visible()
+    note = page.locator('#settings-memory-note')
+    note.get_by_text('Automatic: one plate at a time', exact=False).wait_for()
+    assert select.evaluate("node=>[...node.options].map(o=>o.value)")[:2] == ['', '8']
+    select.select_option('8')
+    note.get_by_text('Saved; it applies from the next atlas drawn.', exact=False).wait_for()
+    stored = atlas_page.server.data_root / 'performance.json'
+    assert json.loads(stored.read_text()) == {'memory_allowance_gb': 8}
+    assert 'fits in 8 GB together' in note.inner_text()
+    page.locator('#settings-memory').screenshot(path=str(tmp_path / 'memory-allowance.png'))
+    select.select_option('')
+    note.get_by_text('Automatic: one plate at a time', exact=False).wait_for()
+    assert json.loads(stored.read_text()) == {'memory_allowance_gb': None}
