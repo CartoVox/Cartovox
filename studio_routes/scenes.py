@@ -20,7 +20,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(
@@ -48,6 +48,12 @@ def dispatch_scene_route(
             from world.settlement_source import read
             folder = scenes.resolve(identifier)
             return JsonResponse({'source': read(folder), 'scene': scenes.metadata(folder)})
+        if suffix == 'interior' and method == 'POST':
+            # Step inside a building of a settlement scene: a child scene of
+            # its footprint, walls and door, and a hotspot on the building.
+            from world import scene_interiors
+            return JsonResponse(scene_interiors.create(identifier, body.get('x'), body.get('y'),
+                                                       body.get('document') or 'composition'), 201)
         if suffix == 'hotspots':
             if method == 'GET': return JsonResponse(scene_hotspots.read(identifier))
             if method == 'POST': return JsonResponse(scene_hotspots.save(identifier, body))

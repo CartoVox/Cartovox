@@ -203,8 +203,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # the textured glTF terrain, 181 before a campaign's player vault, 182
     # before a settlement could be kept in place through rebuilds, 183 before
     # a saved world could take its generated lore out (or ask for it again),
-    # 184 before a thesis phrase could be previewed on its own.
-    assert len(actions) == 185
+    # 184 before a thesis phrase could be previewed on its own, 185 before a
+    # settlement scene's buildings could be stepped inside.
+    assert len(actions) == 186
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
@@ -221,7 +222,7 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
         'GET /api/scenes/{scene_id}/hierarchy', 'POST /api/scenes/{scene_id}/hierarchy',
         'GET /api/scenes/{scene_id}/tree-backup', 'POST /api/scenes/import-tree',
         'GET /api/scenes/{scene_id}/hotspots', 'POST /api/scenes/{scene_id}/hotspots',
-        'GET /api/scenes/{scene_id}/settlement-source'}
+        'GET /api/scenes/{scene_id}/settlement-source', 'POST /api/scenes/{scene_id}/interior'}
     assert {row['id'] for row in actions if '/lore-import' in row['id']} == {'POST /api/worlds/{world_id}/lore-import'}
     document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
     assert document_actions == {'GET /api/worlds/{world_id}/map-documents',

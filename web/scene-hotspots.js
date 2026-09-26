@@ -10,6 +10,9 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
     <p>Link a spot on this saved map to another scene. Preview composition to see the pins. Pins are navigation overlays and do not appear in PNG exports.</p>
     <details><summary>Hotspot storage and limits</summary><p>Each saved map has its own pins. New map copies start without pins, and restoring an artwork version leaves the pins unchanged. Scene backups include pins; tree backups reconnect destinations within the package. Up to 100 pins per scene, within 64 KiB. Undo remembers the last hotspot change until you leave or reload the scene.</p></details>
     <div id="hotspot-list" class="hotspot-list"></div>
+    <div class="btn-row" id="hotspot-interior-row" hidden>
+      <button type="button" id="hotspot-interior" class="btn btn-ghost" title="Click a building on the preview to make a scene of its inside, with its walls and door, and a pin on the building that opens it.">Step inside a building</button>
+    </div>
     <details id="hotspot-editor"><summary>Add or edit a hotspot</summary>
     <form id="hotspot-form">
       <div class="scene-create">
@@ -35,13 +38,14 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
   image.before(stage); stage.append(image);
   const overlay = document.createElement('div'); overlay.className = 'hotspot-overlay'; stage.append(overlay);
   let data = {revision: 0, pins: [], choices: []}, ready = false, busy = false, epoch = 0;
-  let going = false;
+  let going = false, stepping = false;
   let editing = null, dirty = false, armed = false, previous = null, draftDocument = '';
   const currentDocument = () => node('map-document-select').value;
   const message = text => {node('hotspot-status').textContent = text;};
   const cleanPins = pins => pins.map(({available, ...pin}) => pin);
   function controls() {
-    for (const id of ['hotspot-save','hotspot-place']) node(id).disabled = busy || !ready;
+    for (const id of ['hotspot-save','hotspot-place','hotspot-interior']) node(id).disabled = busy || !ready;
+    node('hotspot-interior-row').hidden = !data.buildings;
     node('hotspot-undo').disabled = busy || !ready || !previous || dirty;
     node('hotspot-reload').disabled = busy;
     node('hotspot-cancel').disabled = busy;
@@ -54,11 +58,11 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
     select.value = selected;
   }
   function cancel() {
-    editing = null; dirty = false; armed = false; draftDocument = currentDocument();
+    editing = null; dirty = false; armed = false; stepping = false; draftDocument = currentDocument();
     node('hotspot-form').reset(); targetChoices(); controls(); draw();
   }
   function flush() {
-    if (busy || dirty || armed) {message('Save or cancel the hotspot edit before leaving this map.'); return false;}
+    if (busy || dirty || armed || stepping) {message('Save or cancel the hotspot edit before leaving this map.'); return false;}
     return true;
   }
   function edit(pin) {
@@ -93,7 +97,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
   }
   function draw() {
     overlay.replaceChildren(); node('hotspot-list').replaceChildren();
-    stage.classList.toggle('placing-hotspot', armed);
+    stage.classList.toggle('placing-hotspot', armed || stepping);
     overlay.hidden = image.classList.contains('hidden') || !ready;
     const pins = data.pins.filter(pin => pin.document === currentDocument());
     pins.forEach((pin, index) => {
@@ -104,7 +108,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
       button(actions, 'Edit '+pin.label, () => edit(pin));
       button(actions, 'Remove '+pin.label, () => {if(flush()) persist(data.pins.filter(row => row.id !== pin.id), 'Hotspot removed. Undo can restore it.');});
       node('hotspot-list').append(row);
-      const marker = button(overlay, String(index+1), () => navigate(pin), !pin.available || armed);
+      const marker = button(overlay, String(index+1), () => navigate(pin), !pin.available || armed || stepping);
       marker.className = 'hotspot-pin'; marker.style.left = pin.x+'%'; marker.style.top = pin.y+'%';
       marker.setAttribute('aria-label', 'Open hotspot '+pin.label); marker.title = label.textContent;
       // Keep the entire keyboard/touch target inside the image at its edges.
@@ -157,10 +161,33 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
     armed = true; message('Click a spot on the preview, then Save hotspot. Exact position also works with a keyboard.'); draw();
     image.scrollIntoView({block:'center'});
   });
+  node('hotspot-interior').addEventListener('click', () => {
+    if (stepping) {stepping = false; controls(); draw(); message('Stepping inside cancelled.'); return;}
+    if (image.classList.contains('hidden') || !image.complete || !image.naturalWidth) {message('Choose Preview composition first, then Step inside a building.'); return;}
+    if (!flush()) return;
+    stepping = true; controls(); draw();
+    message('Click a building on the preview. Its inside becomes a new scene, with a pin here that opens it.');
+    image.scrollIntoView({block:'center'});
+  });
+  async function stepInside(x, y) {
+    stepping = false; busy = true; controls(); draw();
+    const version = epoch;
+    try {
+      const made = await json(`/api/scenes/${sceneId()}/interior`, {x, y, document: currentDocument()});
+      if (version !== epoch) return;
+      busy = false; await load();
+      message(`Made ${made.scene.name}. Its pin is on the building: choose it to go inside.`);
+    } catch(error) {message(error.message);}
+    finally {busy = false; controls(); draw();}
+  }
   stage.addEventListener('click', event => {
-    if (!armed) return;
+    if (!armed && !stepping) return;
     event.preventDefault(); event.stopImmediatePropagation();
     const rect = image.getBoundingClientRect();
+    if (stepping) {
+      stepInside(Math.max(0,Math.min(100,100*(event.clientX-rect.left)/rect.width)), Math.max(0,Math.min(100,100*(event.clientY-rect.top)/rect.height)));
+      return;
+    }
     node('hotspot-x').value = Math.max(0,Math.min(100,100*(event.clientX-rect.left)/rect.width)).toFixed(2);
     node('hotspot-y').value = Math.max(0,Math.min(100,100*(event.clientY-rect.top)/rect.height)).toFixed(2);
     armed = false; dirty = true; controls(); draw(); message('Position chosen. Save hotspot to keep it.');

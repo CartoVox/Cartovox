@@ -75,11 +75,16 @@ def describe(identifier, value):
     return {**value, 'pins': pins, 'choices': choices, 'choice_labels': labels}
 
 
+def buildings(folder):
+    # A scene made from a settlement has buildings to step inside.
+    return {'buildings': (folder / 'settlement-source.json').is_file()}
+
+
 @synchronized
 def read(identifier):
     from . import scene_projects as scenes
     folder = scenes.resolve(identifier); scenes.metadata(folder)
-    return describe(identifier, read_folder(folder))
+    return describe(identifier, read_folder(folder)) | buildings(folder)
 
 
 @synchronized
@@ -102,7 +107,7 @@ def save(identifier, command):
             if target['id'] == identifier or (not command.get('undo') and old.get(pin['id'], {}).get('target') != target):
                 raise ValueError('That hotspot destination is unavailable. Reload hotspots and choose a scene.')
     write_folder(folder, value)
-    return describe(identifier, value)
+    return describe(identifier, value) | buildings(folder)
 
 
 def detach(folder):

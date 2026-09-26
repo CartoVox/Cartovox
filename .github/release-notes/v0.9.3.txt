@@ -175,6 +175,17 @@ yet.
   export, as tabletops expect. The floor below shows faintly under the one
   you are drawing, so walls and stairs line up, and cannot be selected by
   mistake. A scene without floors is one ground floor, as before.
+- **Step inside a building.** A scene made from a settlement has **Step
+  inside a building** among its hotspots: click a house, temple or hall on
+  the preview and it becomes a scene of its own, a child of the settlement
+  scene, with a pin on the building that opens it. The interior is drawn at
+  tabletop scale on five-foot squares from the building's own outline: the
+  floor, walls ten feet tall and a door in the side facing the nearest road.
+  A house long or deep enough is parted into rooms, with doors placed so every
+  room can be reached from the entrance without a door in every wall. Temples,
+  halls, markets, mills and towers stay one open space. It is all ordinary
+  scene drawing, so every wall and door can be moved or deleted, and they
+  reach a tabletop export like any others.
 - **Line ends and corners.** A drawn path or shape now has **Line ends**
   (round, flat or square) and **Corners** (round, sharp or bevelled), so a
   wall or a road meets itself square instead of rounded. Sharp corners
