@@ -158,12 +158,79 @@ def koppen_offset(cfg, climate):
                  cfg.koppen_offset_winter_mm, cfg.koppen_offset_even_mm))
 
 
-def classify(grid, cfg, elev, land, climate, hydro, woodland=None):
+#: The map-reading classes a biome guide can set, and how much each one
+#: thickens (above 1) or thins (below 1) the canopy under it.
+PAINTED_WOODLAND = {"forest": 3.0, "wetland": 1.2, "grassland": 0.45,
+                    "desert": 0.2, "tundra": 0.35, "ice": 0.1}
+
+
+def painted_woodland(classes, class_ids):
+    """A woodland multiplier from a biome guide's classes (1 where it says
+    nothing), so painted forest closes its canopy and painted desert opens it."""
+    raster = np.asarray(classes)
+    factor = np.ones(raster.shape, dtype=float)
+    for index, name in enumerate(class_ids or ()):
+        if name in PAINTED_WOODLAND:
+            factor[raster == index] = PAINTED_WOODLAND[name]
+    return factor
+
+
+def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
+                   p_ann, p_dry, summer_dry, cfg):
+    """Biomes where a biome guide painted them.
+
+    The class says what grows; the simulated climate says which kind: painted
+    forest is taiga in the cold, rainforest or monsoon forest in the tropics,
+    temperate rainforest, Mediterranean woodland or broadleaf forest between.
+    Mountains, water and unclassed land are left to the simulation.
+    """
+    raster = np.asarray(classes)
+    polar = t_hot < 10.0
+    boreal = ~polar & (t_cold < -8.0)
+    tropical = t_cold >= 17.0
+    temperate = ~polar & ~boreal & ~tropical
+    idx = BIOME_INDEX
+    for index, name in enumerate(class_ids or ()):
+        cells = mutable & (raster == index)
+        if not cells.any():
+            continue
+        if name == "ice":
+            chosen = np.full(out.shape, idx["ice_cap"])
+        elif name == "tundra":
+            chosen = np.where(p_ann < 150.0, idx["polar_desert"], idx["tundra"])
+        elif name == "desert":
+            chosen = np.where(t_ann < 12.0, idx["cold_desert"], idx["hot_desert"])
+        elif name == "grassland":
+            chosen = np.where(tropical, idx["savanna"],
+                              np.where(polar | boreal, idx["cold_steppe"], idx["temperate_grass"]))
+        elif name == "forest":
+            tropical_forest = np.where(p_dry < cfg.tropical_wet_floor_mm,
+                                       idx["monsoon_forest"], idx["tropical_rain"])
+            temperate_forest = np.where(
+                p_ann > cfg.temperate_rain_mm, idx["temperate_rain"],
+                np.where(summer_dry & (t_hot > 19.0), idx["mediterranean"],
+                         idx["temperate_forest"]))
+            chosen = np.where(polar | boreal, idx["taiga"],
+                              np.where(tropical, tropical_forest, temperate_forest))
+        elif name == "wetland":
+            chosen = np.full(out.shape, idx["wetland"])
+        else:
+            continue
+        out = np.where(cells, chosen, out)
+    return out
+
+
+def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None):
     """Returns (biome_id_map, canopy_density, aridity_index).
 
     ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
     where a region brief or a painted stroke asks for more forest (above 1)
     or a clearing (below 1).
+
+    ``painted`` is a biome guide's class raster on this grid,
+    ``{"classes": uint8 raster, "class_ids": [...]}``: its classes become the
+    biomes (see follow_painted), after the simulation's own smoothing so a
+    small painted desert is not folded away.
     """
     t_ann = climate.temp_annual
     t_hot = climate.temp_warmest
@@ -295,6 +362,11 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None):
     ).astype(np.int16)
     out = fold_small_deserts(grid, out, mutable_land, steppe_for,
                              float(cfg.desert_min_area_km2))
+    if painted is not None:
+        out = follow_painted(
+            out, mutable_land, painted["classes"], painted["class_ids"],
+            t_ann=t_ann, t_hot=t_hot, t_cold=t_cold, p_ann=p_ann, p_dry=p_dry,
+            summer_dry=summer_dry, cfg=cfg)
 
     # Standing water last, so it wins over whatever it sits in.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)

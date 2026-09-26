@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import os
 import secrets
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .manifest import read_json
 from .world_recipe import _find_file, build_recipe
@@ -40,6 +40,18 @@ def random_seed(avoid: Optional[int] = None) -> int:
         candidate = secrets.randbelow(MAX_SEED - 1) + 1
         if candidate != avoid:
             return candidate
+
+
+def _guide_files(world_dir: str) -> List[Tuple[str, bytes]]:
+    """The guide layers' originals in a world folder, as (name, bytes)."""
+    from .import_guides import GUIDE_KINDS
+    found = []
+    for kind in GUIDE_KINDS:
+        path = _find_file(world_dir, f"source_guide_{kind}")
+        if path is not None:
+            with open(path, "rb") as handle:
+                found.append((os.path.basename(path), handle.read()))
+    return found
 
 
 def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
@@ -93,6 +105,9 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             # the author has been working on since.
             "terrain_sea_level_auto": False,
             "class_index": sidecar["class_index"] if sidecar else None,
+            # Kept heights and followed biomes hold through a reseed.
+            "class_flags": (sidecar or {}).get("flags") or {},
+            "guide_files": _guide_files(world_dir),
             "report": report,
         },
         "drawn": isinstance(report.get("drawn_canvas"), Mapping),

@@ -92,6 +92,7 @@ STATE_OWNERSHIP = {
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
+    "cartovox.manuscriptScreenFont.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),

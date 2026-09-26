@@ -241,6 +241,21 @@
             ...(terrain.traced && typeof terrain.traced === 'object'
               ? { traced: JSON.parse(JSON.stringify(terrain.traced)) } : {}),
           };
+          // Guide layers share the foundation's storage allowance: a guide
+          // that does not fit is left out, like an oversized map.
+          const guides = terrain.guides && typeof terrain.guides === 'object' ? terrain.guides : null;
+          if (guides && dataUrl) {
+            let room = MAX_STORED_TERRAIN_BYTES - dataUrl.length;
+            const kept = { follow_biomes: guides.follow_biomes !== false };
+            ['height', 'biome'].forEach((kind) => {
+              const url = typeof guides[kind]?.data_url === 'string' ? guides[kind].data_url : '';
+              if (url && url.length <= room) {
+                kept[kind] = { name: String(guides[kind].name || ''), size: url.length, data_url: url };
+                room -= url.length;
+              }
+            });
+            if (kept.height || kept.biome) out.terrain_import.guides = kept;
+          }
         }
         return out;
       }

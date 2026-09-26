@@ -9,6 +9,8 @@
     'use strict';
 
     const MAX_SOURCE_BYTES = 24 * 1024 * 1024;
+    // Guide layers an import may carry beside its main map (world/import_guides.py).
+    const GUIDE_KINDS = Object.freeze(['height', 'biome']);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -395,6 +397,8 @@
               target_land_fraction: cleanup.target_land_fraction,
               painted_classes: Array.isArray(upload.drawn?.cover?.classes)
                 ? upload.drawn.cover.classes.filter(c => typeof c === 'string') : [],
+              // Guide layers ride along only when there are any.
+              ...(guidePayload(upload) ? { guides: guidePayload(upload) } : {}),
             }),
           });
           const data = await response.json();
@@ -492,6 +496,97 @@
           syncImportGenerateAvailability();
           return false;
         }
+      }
+
+      /* ---- guide layers ------------------------------------------------
+         Extra maps of the same area as the main one: a heightmap sets the
+         heights inside its coastline, a biome or colour map says where
+         forest, grassland, desert, wetland, tundra and ice go. The main map
+         keeps the coastline. See world/import_guides.py. */
+      function guidePayload(upload) {
+        const guides = upload?.guides;
+        if (!guides || !GUIDE_KINDS.some(kind => guides[kind]?.data_url)) return null;
+        const payload = { follow_biomes: guides.follow_biomes !== false };
+        GUIDE_KINDS.forEach(kind => {
+          if (guides[kind]?.data_url) {
+            payload[kind] = { name: guides[kind].name, data_url: guides[kind].data_url };
+          }
+        });
+        return payload;
+      }
+
+      function renderGuides(report) {
+        const upload = state.terrainImportUpload;
+        const guides = upload?.guides || {};
+        const layers = report?.layers || {};
+        const errors = report?.errors || {};
+        const row = (kind, title, blurb) => {
+          const chosen = guides[kind];
+          const read = layers[kind];
+          const status = errors[kind]
+            ? `<p class="workshop-warn">${escapeHtml(errors[kind])}</p>`
+            : read ? `<p class="side-note">${escapeHtml(kind === 'height'
+              ? `Read as ${read.read_as || 'heights'}; ${read.sea ? `sea floor: ${read.sea}.` : ''}`
+              : (read.summary || 'Classes read.'))}${(read.notes || []).map(note => ` ${escapeHtml(note)}`).join('')}</p>`
+              : '';
+          return `<div class="import-guide-row" data-import-guide-row="${kind}">
+            <div class="import-guide-copy"><strong>${title}</strong>
+              <span>${chosen ? escapeHtml(chosen.name) : escapeHtml(blurb)}</span></div>
+            <div class="import-guide-buttons">
+              <button type="button" class="btn btn-ghost btn-sm" data-import-guide-choose="${kind}">${
+                chosen ? 'Replace' : 'Add'}</button>
+              ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}">Remove</button>` : ''}
+            </div>
+            ${status}
+          </div>`;
+        };
+        const followable = Boolean(guides.biome);
+        return `<fieldset class="import-guides" data-import-guides>
+          <legend>Guide layers <small>optional</small></legend>
+          <p class="side-note">Extra maps of the same area steer one part of the world. This map keeps the coastline.</p>
+          ${row('height', 'Heightmap', 'A grey image, white high and black low, or a grid in metres: CartoVox keeps these heights inside your coastline instead of simulating them.')}
+          ${row('biome', 'Biome or colour map', 'Painted forest, grassland, desert, wetland, tundra and ice, in any colours you can name in the reading below.')}
+          <label class="switch import-guide-follow ${followable ? '' : 'hidden'}">
+            <input type="checkbox" data-import-guide-follow ${guides.follow_biomes !== false ? 'checked' : ''}>
+            <span>Follow the biome map <small>On, what you painted becomes those biomes, the kind chosen by the climate (forest in the cold is taiga, in the tropics rainforest). Off, the colours only lean the rainfall and warmth.</small></span>
+          </label>
+          <input type="file" class="hidden" data-import-guide-file
+                 accept=".png,.jpg,.jpeg,.tif,.tiff,.webp,.bmp,.gif,.npy,.npz,.csv,.tsv,.txt,.asc"
+                 aria-label="Choose a guide layer file">
+        </fieldset>`;
+      }
+
+      function readGuideFile(kind, file) {
+        const upload = state.terrainImportUpload;
+        if (!file || !upload || !GUIDE_KINDS.includes(kind)) return false;
+        const status = node('terrain-heightfield-status');
+        if (file.size > maxSourceBytes) {
+          if (status) status.textContent = `That guide is larger than the current ${maxSourceMegabytes} MB limit.`;
+          return false;
+        }
+        if (!FileReaderClass) return false;
+        const reader = new FileReaderClass();
+        reader.onload = () => {
+          if (upload !== state.terrainImportUpload) return;
+          upload.guides = { follow_biomes: true, ...(upload.guides || {}),
+            [kind]: { name: file.name, size: file.size, data_url: reader.result } };
+          if (status) status.textContent = `${file.name} added as a guide · reading…`;
+          inspectImportSource();
+        };
+        reader.onerror = () => {
+          if (status) status.textContent = 'The browser could not read that guide.';
+        };
+        reader.readAsDataURL(file);
+        return true;
+      }
+
+      function removeGuide(kind) {
+        const upload = state.terrainImportUpload;
+        if (!upload?.guides?.[kind]) return false;
+        delete upload.guides[kind];
+        if (!GUIDE_KINDS.some(name => upload.guides[name])) delete upload.guides;
+        inspectImportSource();
+        return true;
       }
 
       function renderImportWorkshop(panel, data) {
@@ -647,14 +742,21 @@
           ${(data.interpretation?.warnings || []).map(note =>
             `<p class="workshop-warn">${escapeHtml(note)}</p>`).join('')}
           <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${
-            ['heightfield', 'elevation-metres', 'hypsometric-map']
-              .includes(data.using_kind) ? ' and supplied or inferred heights' : ''}${
-            data.reading?.readable ? ', and the classes read from its colours' : ''}.
-            <strong>Simulated:</strong> ${['heightfield', 'elevation-metres', 'hypsometric-map']
-              .includes(data.using_kind) ? '' : 'terrain relief, '}climate, rivers, lakes, biomes,
+            data.guides?.layers?.height ? ', the heights from your heightmap guide'
+              : ['heightfield', 'elevation-metres', 'hypsometric-map']
+                .includes(data.using_kind) ? ' and supplied or inferred heights' : ''}${
+            data.guides?.layers?.biome
+              ? (data.guides.follow_biomes ? ', and the biomes painted on your biome map'
+                : ', and the classes read from your biome map')
+              : data.reading?.readable ? ', and the classes read from its colours' : ''}.
+            <strong>Simulated:</strong> ${data.guides?.layers?.height
+              || ['heightfield', 'elevation-metres', 'hypsometric-map']
+                .includes(data.using_kind) ? '' : 'terrain relief, '}climate, rivers, lakes, ${
+            data.guides?.layers?.biome && data.guides.follow_biomes ? 'the biomes you did not paint' : 'biomes'},
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
+          ${renderGuides(data.guides)}
           ${renderImportReport(data.report, data.source)}
           ${renderMapRivers(data.map_rivers)}
           <fieldset class="import-world-extent" data-import-extent-field>
@@ -1023,6 +1125,18 @@
         if (upload.traced && typeof upload.traced === 'object') {
           state.terrainImportUpload.traced = { ...upload.traced };
         }
+        const guides = upload.guides && typeof upload.guides === 'object' ? upload.guides : null;
+        if (guides) {
+          const kept = { follow_biomes: guides.follow_biomes !== false };
+          GUIDE_KINDS.forEach(kind => {
+            const entry = guides[kind];
+            if (entry?.data_url) {
+              kept[kind] = { name: String(entry.name || `${kind}-guide.png`),
+                size: Number(entry.size) || entry.data_url.length, data_url: entry.data_url };
+            }
+          });
+          if (GUIDE_KINDS.some(kind => kept[kind])) state.terrainImportUpload.guides = kept;
+        }
         cleanup.kind = interpretation.requested_kind || interpretation.kind || 'auto';
         cleanup.crop_frame = interpretation.crop_frame !== false;
         cleanup.sea_level = Number.isFinite(Number(interpretation.sea_level))
@@ -1389,6 +1503,21 @@
             recordMeasurement(measureId, input?.value, unit ? unit.value : null, panel);
             return;
           }
+          if (event.target.dataset.importGuideFile !== undefined) {
+            const kind = event.target.dataset.guideKind;
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            readGuideFile(kind, file);
+            return;
+          }
+          if (event.target.dataset.importGuideFollow !== undefined) {
+            const upload = state.terrainImportUpload;
+            if (upload?.guides) {
+              upload.guides.follow_biomes = Boolean(event.target.checked);
+              inspectImportSource();
+            }
+            return;
+          }
           if (event.target.dataset.importCropFrame !== undefined) {
             cleanup.crop_frame = !!event.target.checked;
             inspectImportSource();
@@ -1525,6 +1654,21 @@
           }
           if (target.closest?.('[data-import-remove]')) {
             requestRemoveMap({ returnToCreate: true });
+            return;
+          }
+          const chooseGuide = target.closest?.('[data-import-guide-choose]');
+          if (chooseGuide) {
+            const picker = panel.querySelector?.('[data-import-guide-file]');
+            if (picker) {
+              picker.dataset.guideKind = chooseGuide.dataset.importGuideChoose;
+              picker.value = '';
+              picker.click?.();
+            }
+            return;
+          }
+          const dropGuide = target.closest?.('[data-import-guide-remove]');
+          if (dropGuide) {
+            removeGuide(dropGuide.dataset.importGuideRemove);
             return;
           }
           if (target.closest?.('[data-import-generate]')) {

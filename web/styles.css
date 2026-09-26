@@ -82,6 +82,72 @@
   font-weight: 400 900;
   font-display: swap;
 }
+/* Reading faces for the Write tab, chosen for dyslexic and low-vision
+   readers. The browser fetches them only when a page asks for them. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('vendor/fonts/AtkinsonHyperlegible-Regular.woff2') format('woff2'),
+       url('vendor/fonts/AtkinsonHyperlegible-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('vendor/fonts/AtkinsonHyperlegible-Italic.woff2') format('woff2'),
+       url('vendor/fonts/AtkinsonHyperlegible-Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('vendor/fonts/AtkinsonHyperlegible-Bold.woff2') format('woff2'),
+       url('vendor/fonts/AtkinsonHyperlegible-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('vendor/fonts/AtkinsonHyperlegible-BoldItalic.woff2') format('woff2'),
+       url('vendor/fonts/AtkinsonHyperlegible-BoldItalic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('vendor/fonts/OpenDyslexic-Regular.woff2') format('woff2'),
+       url('vendor/fonts/OpenDyslexic-Regular.otf') format('opentype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('vendor/fonts/OpenDyslexic-Italic.woff2') format('woff2'),
+       url('vendor/fonts/OpenDyslexic-Italic.otf') format('opentype');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('vendor/fonts/OpenDyslexic-Bold.woff2') format('woff2'),
+       url('vendor/fonts/OpenDyslexic-Bold.otf') format('opentype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('vendor/fonts/OpenDyslexic-BoldItalic.woff2') format('woff2'),
+       url('vendor/fonts/OpenDyslexic-BoldItalic.otf') format('opentype');
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root {
   /* =====================================================================
@@ -9279,11 +9345,15 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .world-canvas-tool-river.active { color: #bfe3ff; border-color: #5fb4ff; background: rgba(95,180,255,.18); }
 .world-canvas-tool-label.active { color: #f7e6b0; border-color: #d8b163; background: rgba(216,177,99,.18); }
 .world-canvas-label-editor {
-  position: absolute; z-index: 2; display: grid; gap: 6px; width: 240px;
+  /* One column that may shrink below its widest option: the city form's
+     "Capital — anchors …" choice used to push its fields past the card. */
+  position: absolute; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 6px; width: 290px; max-width: calc(100% - 16px); box-sizing: border-box;
   padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--bg-panel); box-shadow: var(--shadow-3);
 }
 .world-canvas-label-editor input, .world-canvas-label-editor select {
+  width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis;
   height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 0.8rem;
 }
@@ -9427,6 +9497,19 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-book-tools .manuscript-history { width: 100%; max-width: none; }
 .manuscript-book-words { margin: 0 0 12px; color: var(--ink-3); font-size: 0.6875rem; }
 .manuscript-chapters { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+/* Dragging a chapter: the row being carried dims, and a bar marks where it lands. */
+.manuscript-chapters > li { position: relative; }
+.manuscript-chapters > li.is-dragging { opacity: .45; }
+.manuscript-chapters > li[data-chapter-drop="before"]::before,
+.manuscript-chapters > li[data-chapter-drop="after"]::after {
+  content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 1px;
+  background: var(--accent); pointer-events: none; z-index: 1;
+}
+.manuscript-chapters > li[data-chapter-drop="before"]::before { top: -3px; }
+.manuscript-chapters > li[data-chapter-drop="after"]::after { bottom: -3px; }
+/* #app: the shell's own rule gives every button a pointer. */
+#app .manuscript-chapter[draggable="true"] { cursor: grab; }
+#app .manuscript-chapter[draggable="true"]:active { cursor: grabbing; }
 .manuscript-chapter-empty { padding: 12px; color: var(--ink-3); font-size: 0.75rem; }
 .manuscript-chapter {
   width: 100%; display: grid; grid-template-columns: 24px minmax(0, 1fr);

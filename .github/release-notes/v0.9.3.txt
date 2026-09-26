@@ -24,6 +24,14 @@ yet.
 
 ## Maps and the Create sheet
 
+- **Draw your world: islands that merge, roughen and stay on the page.**
+  Overlapping Islands strokes grow into one island instead of stacking as
+  patchy domes, and **Rough edge** now frays island coasts (it was never
+  passed to the Islands tool, and was hidden while it was chosen). Brushes
+  stop at the canvas's left and right edges instead of carrying on at the
+  other side; turn on **Wrap east–west** to paint across the seam. The
+  brush controls wrap to a second row rather than scrolling out of sight,
+  and the City card no longer lets its fields spill past its edge.
 - **No bright ring round every coast.** The map's **View** menu gains
   **Shallows**, beside **Map look**: *Shelf glow* as before, *Soft shallows*,
   or *Flat sea*. An imported map has no continental shelf of its own, so its
@@ -135,6 +143,22 @@ yet.
 
 ## Importing
 
+- **Guide layers: a heightmap and a biome map beside your main map.** Under
+  **Guide layers** in the import review, add a **Heightmap** (a grey image,
+  white high, or a grid in metres) and a **Biome or colour map** of the same
+  area. The main map keeps the coastline; the heightmap sets the heights
+  inside it instead of simulating them (their order is kept exactly, then
+  scaled like any heightmap import), and the biome map's forest, grassland,
+  desert, wetland, tundra and ice become those biomes, the kind chosen by the
+  climate — painted forest is taiga in the cold and rainforest in the
+  tropics. Turn **Follow the biome map** off and its colours only lean the
+  rainfall and warmth, as a colour map's always have. A guide is stretched to
+  the main map's sheet and given the same crop, turns, flips and seam roll,
+  and a guide that cannot be read says why without losing the preview. The
+  guides are kept in the world folder and travel with recipes and reseeds.
+  Measured on one sandbox world: the heights' order matched the heightmap at
+  0.999 (0.05 without it), and every painted forest, desert and grassland
+  cell came out as that biome (10–74% without the guide).
 - **An Azgaar map brings its world, not only its heights.** Import an
   Azgaar Fantasy Map Generator "Export to JSON (full)" file and its towns,
   states, rivers and roads come with it: capitals and the largest towns are
@@ -291,6 +315,15 @@ yet.
 
 ## Writing
 
+- **Drag a chapter to reorder the book.** Grab a chapter in the binder and
+  drop it above or below another; a bar shows where it lands. With a
+  chapter focused, Alt+Up and Alt+Down move it too. The open chapter's
+  words are saved first, as with Move up/down.
+- **Reading faces for dyslexic and low-vision writers.** Style › Writing
+  view gains **Reading face**: *Atkinson Hyperlegible* or *OpenDyslexic*,
+  for this computer's writing view only; the book's pages, Read view and
+  exports keep the book's font. Both are also offered as book fonts. Both
+  ship with the app (SIL Open Font License); nothing is fetched.
 - **A world name has its own menu.** Right-click a name the World names
   lens underlines — or put the caret in it and press the context-menu key or
   Shift+F10 — for **Open its dossier**, **Find every mention in the book**
@@ -299,6 +332,12 @@ yet.
 
 ## Sculpting and rebuilds
 
+- **Land and Water brushes no longer swap.** Holding Alt inverts them, and
+  a release of Alt the window never heard — Alt+Tab, or Windows handing a
+  lone Alt to the window menu — left them inverted: Land painted water and
+  Water painted land until Alt was pressed again. Draw your world and the
+  Sculptor now read Alt from every brush stroke, so it is only inverted
+  while Alt is really held.
 - **Paint forests.** The Sculptor's paint shelf gains **Forest** (key F)
   and **Clearing** (key X). A forest stroke lets trees close in along it
   wherever the climate allows them (up to twice as readily at full

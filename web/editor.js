@@ -339,6 +339,7 @@ class MapEditor {
       // through these, and a brush that ignores a tablet's pressure is the
       // first thing anyone who paints in Krita notices.
       img.addEventListener('pointermove', (e) => {
+        this.syncAltFromPointer(e);
         if (this.gesture) return;  // the window handler owns a live gesture
         const point = this.mapCoordinate(e, false);
         this.pointerCoordinate = point;
@@ -1348,6 +1349,7 @@ class MapEditor {
   }
 
   handleMapPointerDown(event) {
+    this.syncAltFromPointer(event);
     if (event.pointerType === 'pen') this.notePen();
     // Middle and right drags pan the map; Space turns the left button into a
     // hand. Neither is the brush's business.
@@ -1778,6 +1780,17 @@ class MapEditor {
         this.updateToolControls();
       }
     }
+  }
+
+  /* Alt as the pointer sees it. A key-up the page never receives (Alt+Tab,
+     or Windows giving a lone Alt to the window menu) left Alt "held", so
+     Paint land painted sea and Paint sea painted land until Alt was pressed
+     again. Every pointer event carries the real state. */
+  syncAltFromPointer(event) {
+    if (typeof event?.altKey !== 'boolean' || event.altKey === this.altHeld) return;
+    this.altHeld = event.altKey;
+    this.scheduleBrushCursor();
+    this.updateToolControls();
   }
 
   /** [ ] resize, Shift+[ ] strength, L cycles the view, letters pick tools. */

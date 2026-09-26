@@ -1453,7 +1453,9 @@ def inspect(data: bytes, filename: str = "",
             ocean_margin: float = DEFAULT_OCEAN_MARGIN,
             target_land_fraction: Optional[float] = None,
             import_rivers: Any = DEFAULT_RIVER_MODE,
-            crop_frame: bool = True) -> Dict[str, Any]:
+            crop_frame: bool = True,
+            guides: Optional[Mapping[str, Any]] = None,
+            follow_biomes: bool = True) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
     Returns nothing but JSON-safe values — the rasters stay here, because a
@@ -1516,15 +1518,31 @@ def inspect(data: bytes, filename: str = "",
     if result["map_rivers"].get("count"):
         result["map_rivers"]["overlay_data_url"] = render_river_overlay(
             result["map_rivers"], trace_land.shape)
-    reading = read_map_meaning(cleaned, confirmed, resolved, legend)
+    # The preview's mask may be read smaller than the cleaned sheet; the
+    # guides are fitted to the sheet, as they are for generation.
+    sheet_shape = np.asarray(cleaned["field"]).shape
+    sheet_land = (np.asarray(land, dtype=bool) if np.shape(land) == sheet_shape else
+                  _resize(np.asarray(land, dtype=float), sheet_shape[1], sheet_shape[0]) >= 0.5)
+    guided = apply_guides(source, cleaned, sheet_land, resolved, result["sea_level"],
+                          operations, guides, legend=legend, crop_frame=crop_frame,
+                          max_source_bytes=max_source_bytes, strict=False)
+    reading = (guided["reading"] if guided["reading"] is not None
+               else read_map_meaning(cleaned, confirmed, resolved, legend))
     reading.pop("_class_index", None)
     result["reading"] = reading
+    if guided["reports"] or guided["errors"]:
+        follow = bool(follow_biomes) and "biome" in guided["reports"]
+        result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
+                            "follow_biomes": follow,
+                            "summary": guided["summary"](bool(follow_biomes))}
     # What the map cannot say, asked as questions whose answers are plain
     # settings; a drawing's painted cover counts like a colour map's classes.
     from .import_interview import build_interview
-    result["height_evidence"] = height_evidence(cleaned, trace_land, resolved)
+    evidence_land = sheet_land if guided["reports"].get("height") else trace_land
+    result["height_evidence"] = height_evidence(guided["cleaned"], evidence_land,
+                                                guided["kind"])
     result["interview"] = build_interview(
-        resolved, reading, drawn=bool(drawn),
+        guided["kind"], reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
                          if isinstance(c, str)],
         evidence=result["height_evidence"])
@@ -1588,7 +1606,28 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         f"{landmasses} landmass{'' if landmasses == 1 else 'es'}, land "
         f"{float(after.get('land_share') or 0):.1%} of the sheet, protected "
         "through every later stage.")))
-    if kind == "elevation-metres":
+    guides = result.get("guides") or {}
+    layers = guides.get("layers") or {}
+    for layer in layers.values():
+        for note in layer.get("notes") or ():
+            uncertain.append(row(f"{layer.get('label', 'Guide')} guide", note))
+    for layer, reason in (guides.get("errors") or {}).items():
+        dropped.append(row(f"{'Heightmap' if layer == 'height' else 'Biome map'} guide", reason))
+    if "biome" in layers:
+        preserved.append(row("Biomes" if guides.get("follow_biomes") else "Climate leanings", (
+            f"From the biome guide {layers['biome'].get('filename') or ''}: "
+            + ("its forest, grassland, desert, wetland, tundra and ice become those "
+               "biomes, the kind chosen by the simulated climate."
+               if guides.get("follow_biomes") else
+               "its classes lean the rainfall and warmth; the biomes follow the "
+               "climate that results."))))
+    if "height" in layers:
+        preserved.append(row("Heights", (
+            f"From the heightmap guide {layers['height'].get('filename') or ''}, read as "
+            f"{layers['height'].get('read_as', 'heights')}: their order is kept inside "
+            "the coastline and scaled like any heightmap import; no ranges are raised "
+            "from the map's colours.")))
+    elif kind == "elevation-metres":
         preserved.append(row("Elevations", "Your heights in metres, as supplied."))
     elif kind in ("heightfield", "hypsometric-map"):
         source = "tones" if kind == "heightfield" else "colours"
@@ -1677,7 +1716,10 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if reading.get("readable") and reading.get("summary"):
         transformed.append(row("Colours read as land cover", (
             f"{reading['summary']} These steer the simulated climate and cover "
-            "toward what you drew; the biomes themselves are re-simulated.")))
+            "toward what you drew; "
+            + ("where you painted a class, it becomes the biome."
+               if guides.get("follow_biomes") else
+               "the biomes themselves are re-simulated."))))
     placement = result.get("placement") or {}
     extent = result.get("world_extent") or {}
     if placement.get("enabled"):
@@ -2137,6 +2179,60 @@ def preview_world_placement(land, regional, fraction, latitude, fill,
             "preview_data_url": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")}
 
 
+def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
+                 land: np.ndarray, resolved: str, sea_level: float,
+                 operations: Sequence[Mapping[str, Any]], guides: Any, *,
+                 legend: Optional[Sequence[Mapping[str, Any]]] = None,
+                 crop_frame: bool = True,
+                 max_source_bytes: int = MAX_SOURCE_BYTES,
+                 strict: bool = True) -> Dict[str, Any]:
+    """The main map's reading with any guide layers laid over it.
+
+    Returns the kind and cleaned field the foundation is written from, the
+    water line it is cut at, a replacement class reading (or None), one
+    report per guide and the guides' files. With no guides every value is
+    the main map's own, so nothing changes. ``strict`` False (the preview)
+    reports a guide that cannot be read under ``errors`` instead of refusing
+    the whole reading."""
+    from .import_guides import (biome_reading, compose_heights, guide_filename,
+                                guide_summary, normalise_guides, read_guide)
+    inputs = normalise_guides(guides)
+    result: Dict[str, Any] = {"kind": resolved, "cleaned": cleaned,
+                              "sea_level": float(sea_level), "reading": None,
+                              "reports": {}, "files": [], "errors": {}}
+    for layer in ("height", "biome"):
+        if layer not in inputs:
+            continue
+        entry = inputs[layer]
+        try:
+            guide = read_guide(entry["data"], entry["filename"], source, operations,
+                               kind=layer, crop_frame=crop_frame,
+                               max_source_bytes=max_source_bytes)
+            if layer == "height":
+                field, kind, level, composed = compose_heights(land, guide)
+                result.update(kind=kind, cleaned={**cleaned, "field": field, "rgb": None},
+                              sea_level=level)
+                result["reports"]["height"] = {**guide["report"], **composed}
+            else:
+                reading = biome_reading(land, guide, legend)
+                if not reading.get("readable"):
+                    raise ValueError("No forest, grassland, desert, wetland, tundra or "
+                                     "ice colours could be read from the biome guide.")
+                result["reading"] = reading
+                result["reports"]["biome"] = {**guide["report"],
+                                              "classes": dict(reading.get("classes") or {}),
+                                              "summary": reading.get("summary", "")}
+        except ValueError as exc:
+            if strict:
+                raise
+            result["errors"][layer] = str(exc)
+            continue
+        result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+    reports = result["reports"]
+    result["summary"] = lambda follow: guide_summary(reports, follow)
+    return result
+
+
 def prepare_generation(data: bytes, filename: str = "",
                        operations: Sequence[Mapping[str, Any]] = (),
                        *, kind: str = "", sea_level: Optional[float] = None,
@@ -2152,9 +2248,16 @@ def prepare_generation(data: bytes, filename: str = "",
                        answers: Optional[Mapping[str, str]] = None,
                        drawn: bool = False,
                        painted_classes: Sequence[str] = (),
-                       crop_frame: bool = True
+                       crop_frame: bool = True,
+                       guides: Optional[Mapping[str, Any]] = None,
+                       follow_biomes: bool = True,
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
+
+    ``guides`` are extra maps of the same area (world/import_guides.py): a
+    ``height`` guide sets the heights inside the confirmed coastline and a
+    ``biome`` guide replaces the colour reading; ``follow_biomes`` makes the
+    biome guide's classes the biomes rather than only a climate leaning.
 
     This closes the most important workshop bug: its controls used to change
     the diagnostic numbers but generation still received the untouched source
@@ -2194,17 +2297,25 @@ def prepare_generation(data: bytes, filename: str = "",
                    "landmasses": _landmass_count(land),
                    "specks_removed": int(specks_removed)}
 
+    # Guide layers: the main map keeps its coastline, a height guide supplies
+    # the heights inside it and a biome guide the classes.
+    guided = apply_guides(source, cleaned, land, resolved, sea_level, operations,
+                          guides, legend=legend, crop_frame=crop_frame,
+                          max_source_bytes=max_source_bytes)
+    output_kind, output_cleaned = guided["kind"], guided["cleaned"]
+
     # The map's meaning at working resolution, kept as provenance and, for
     # colour maps, as the class raster generation will honour.
-    reading = read_map_meaning(cleaned, land, resolved, legend)
+    reading = (guided["reading"] if guided["reading"] is not None
+               else read_map_meaning(cleaned, land, resolved, legend))
     class_index = reading.pop("_class_index", None)
     reading.pop("overlay_data_url", None)
     # The interview's answers, resolved against the questions this map was
     # actually asked, so the record says what was chosen and what was left.
     from .import_interview import build_interview, resolve_answers
-    evidence = height_evidence(cleaned, land, resolved)
+    evidence = height_evidence(output_cleaned, land, output_kind)
     interview = resolve_answers(answers or {}, build_interview(
-        resolved, reading, drawn=bool(drawn),
+        output_kind, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
                          if isinstance(c, str)],
         evidence=evidence))
@@ -2215,8 +2326,8 @@ def prepare_generation(data: bytes, filename: str = "",
     # the world, so the chosen width buys the author's land and not their sea.
     trim = ocean_trim_box(land, ocean_margin) if complete_world else None
     trim_report = ocean_trim_report(land, ocean_margin) if complete_world else None
-    if resolved in ("land-water", "colour-map", "transparent-mask",
-                    "contour-map"):
+    if output_kind in ("land-water", "colour-map", "transparent-mask",
+                       "contour-map"):
         coverage = None
         if complete_world:
             land, coverage, completion = _place_on_world_canvas(
@@ -2235,8 +2346,8 @@ def prepare_generation(data: bytes, filename: str = "",
         extension = ".png"
         terrain_mode = "land-water"
         prepared_sea_level = 0.5
-    elif resolved == "elevation-metres":
-        field = np.asarray(cleaned["field"], dtype=np.float32)
+    elif output_kind == "elevation-metres":
+        field = np.asarray(output_cleaned["field"], dtype=np.float32)
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
                 field, coverage_fraction, centre_latitude=centre_latitude,
@@ -2249,11 +2360,11 @@ def prepare_generation(data: bytes, filename: str = "",
             np.save(output, field)
             extension = ".npy"
         terrain_mode = "auto"
-        prepared_sea_level = sea_level
+        prepared_sea_level = guided["sea_level"]
     else:
-        field = (_hypsometric_field(cleaned.get("rgb"), land)
-                 if resolved == "hypsometric-map" else
-                 np.clip(np.asarray(cleaned["field"], dtype=float), 0.0, 1.0))
+        field = (_hypsometric_field(output_cleaned.get("rgb"), land)
+                 if output_kind == "hypsometric-map" else
+                 np.clip(np.asarray(output_cleaned["field"], dtype=float), 0.0, 1.0))
         coverage = None
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
@@ -2270,7 +2381,7 @@ def prepare_generation(data: bytes, filename: str = "",
             output, format="PNG", optimize=True)
         extension = ".png"
         terrain_mode = "heightfield"
-        prepared_sea_level = sea_level
+        prepared_sea_level = guided["sea_level"]
 
     if class_index is not None and complete_world and completion:
         # The class raster is placed exactly where the land was placed --
@@ -2295,8 +2406,19 @@ def prepare_generation(data: bytes, filename: str = "",
         # so the reader must not run again and reach a second opinion.
         "terrain_sea_level_auto": False,
         "class_index": class_index,
+        # How the build treats the class raster: a height guide's heights are
+        # kept (no ranges raised from the colours), and a biome guide's
+        # classes may be followed as biomes.
+        "class_flags": {"keep_heights": "height" in guided["reports"],
+                        "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
+        # The guides' own files, kept in the world folder for recipes.
+        "guide_files": guided["files"],
         "report": {
             "reading": reading,
+            "guides": ({"layers": guided["reports"],
+                        "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"],
+                        "summary": guided["summary"](bool(follow_biomes))}
+                       if guided["reports"] else None),
             "schema_version": SCHEMA_VERSION,
             "source_filename": str(filename or ""),
             "source_shape": source["shape"],
@@ -2347,6 +2469,8 @@ def prepare_generation(data: bytes, filename: str = "",
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame")},
                 "geojson_geometry": _geojson_summary(data, filename),
+                "guides": {"layers": guided["reports"], "errors": {},
+                           "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
             }),
         },
     }

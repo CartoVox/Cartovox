@@ -885,7 +885,7 @@ def test_every_font_the_checkout_ships_is_required_of_every_artifact():
     """
     shipped = {
         path.name for path in (ROOT / "web" / "vendor" / "fonts").iterdir()
-        if path.is_file() and path.suffix in {".ttf", ".woff2", ".txt"}
+        if path.is_file() and path.suffix in {".ttf", ".otf", ".woff2", ".txt"}
     }
     assert set(BUNDLED_FONTS) == shipped
 

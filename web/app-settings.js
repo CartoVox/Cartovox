@@ -589,6 +589,7 @@
       'cartovox.commandRecent.v1',
       'cartovox.manuscriptSide.v1',
       'cartovox.manuscriptZoom.v1',
+      'cartovox.manuscriptScreenFont.v1',
       'cartovox.manuscriptLenses.v1',
       'cartovox.mapMinimap',
       'cartovox.mapGrid',

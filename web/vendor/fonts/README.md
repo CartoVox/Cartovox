@@ -50,12 +50,51 @@ System serif and sans-serif names remain at the end of each stack as a visible
 failure mode for an incomplete development checkout, not as the normal product
 appearance.
 
+## Reading faces for the Write tab
+
+Two faces are offered in the manuscript's font choices for readers who find
+the book faces hard going: **Atkinson Hyperlegible** (Braille Institute of
+America; distinct letterforms for low-vision readers) and **OpenDyslexic**
+(Abbie Gonzalez; weighted letter bottoms). Both are SIL Open Font License 1.1.
+They are declared in `web/styles.css` with the rest and are only fetched when a
+page uses them.
+
+- Atkinson Hyperlegible: the four static TrueType files from
+  [google/fonts ofl/atkinsonhyperlegible](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible),
+  fetched 2026-09-26, version 1.006, licence `OFL-AtkinsonHyperlegible.txt`
+  (no Reserved Font Name). The WOFF2 files beside them are fontTools 4.62.1
+  conversions made the same way as the families above.
+- OpenDyslexic: the four OpenType and four WOFF2 files from
+  [antijingoist/opendyslexic `compiled/`](https://github.com/antijingoist/opendyslexic/tree/master/compiled),
+  fetched 2026-09-26, licence `OFL-OpenDyslexic.txt`. Its licence reserves the
+  name "OpenDyslexic", so both forms are the upstream files byte for byte;
+  nothing here is converted or subset.
+
+| bundled file | bytes | SHA-256 |
+|---|---|---|
+| `AtkinsonHyperlegible-Regular.ttf` | 54,348 | `7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669` |
+| `AtkinsonHyperlegible-Regular.woff2` | 23,220 | `3b49338c815f21270ebad042893f91427135b6dce527473d958a1a0d40910834` |
+| `AtkinsonHyperlegible-Italic.ttf` | 54,892 | `021beda4d3c6edfc78872e436d74009f9a1bcb294331908fe5747c61d3dcc514` |
+| `AtkinsonHyperlegible-Italic.woff2` | 24,800 | `a81b835f0c68911f7298a62ed73717d2ccc6619c75965401de1b18712ac8bad5` |
+| `AtkinsonHyperlegible-Bold.ttf` | 55,256 | `5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f` |
+| `AtkinsonHyperlegible-Bold.woff2` | 23,792 | `e86e3069048ff7acf9c6340ae64074ba1aacf8b5be93428ad36c94a0a043d5ee` |
+| `AtkinsonHyperlegible-BoldItalic.ttf` | 55,288 | `7a46f1b0ef2f64b61065c1a6b5a11fcb9b019b44062d88ba121a083cc39e86bf` |
+| `AtkinsonHyperlegible-BoldItalic.woff2` | 25,144 | `80e6c69414fefebfa4079ed1b27139f2f57ec5cd0b50a57c88a04aeec3697f0c` |
+| `OpenDyslexic-Regular.otf` | 175,872 | `32f5840fb2bf844bdabafe372591ddfb9286e98117f5b21950aaf54ea856919a` |
+| `OpenDyslexic-Regular.woff2` | 103,336 | `0441bc21071e42db57c217f93fbc48d3b55a2987c02814c94dc93621c42e8695` |
+| `OpenDyslexic-Italic.otf` | 190,448 | `dfa0185bb0d47cb76cb5d082531822d0dca03152f5b6ec6c9f6e3f8d00b71782` |
+| `OpenDyslexic-Italic.woff2` | 107,968 | `b18685dcb99b4ba903549d215c0ae2ab39a5087097614fd4100ae6d387332b47` |
+| `OpenDyslexic-Bold.otf` | 184,472 | `5d690ea4c87ccb0d5d5d81487826a395e9b20a6c1d606f1f262c060d2bef4f03` |
+| `OpenDyslexic-Bold.woff2` | 108,068 | `b534a0b84ef3cca941ebdb506ce3f4e0010aa4ef881271bac8b6959dbf694fbf` |
+| `OpenDyslexic-BoldItalic.otf` | 235,788 | `95894a308f534d152ce96fb764caddded0d56a82d67d4686eb1fb900368228ee` |
+| `OpenDyslexic-BoldItalic.woff2` | 117,844 | `d055755690b99774a69e90600d1efc60b99ce05b3092155165609453b4b81c34` |
+
 ## Packaging contract
 
 `desktop/build/cartovox.spec` includes the complete `web/` directory in
 macOS, Windows, and Linux builds. `desktop/build/build.py` then compares every
-source dashboard asset with the frozen copy byte-for-byte, including all fourteen
-font files and all four licenses. The release workflow also opens each platform's
+source dashboard asset with the frozen copy byte-for-byte, including every
+font file and licence in this directory. The release workflow also opens each platform's
 finished application or installer and checks these files explicitly.
 
 The separate `assets/fonts/` directory controls type drawn onto illustrated

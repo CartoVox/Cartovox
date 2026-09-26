@@ -35,7 +35,8 @@ DEFAULT_STATUS = "draft"
 # the editor, the read view and the exports agree. Every field is an
 # enumeration or a bounded number; nothing here is free-form except names.
 STYLE_CHOICES: dict[str, tuple[str, ...]] = {
-    "font": ("georgia", "palatino", "baskerville", "times", "charter", "inter", "mono"),
+    "font": ("georgia", "palatino", "baskerville", "times", "charter", "inter", "mono",
+             "atkinson", "opendyslexic"),
     "heading_font": ("display", "serif", "sans"),
     "line_height": ("1.5", "1.65", "1.8", "2"),
     "measure": ("narrow", "normal", "wide", "full"),
@@ -82,6 +83,7 @@ DOCX_FONTS = {
     "georgia": "Georgia", "palatino": "Palatino Linotype",
     "baskerville": "Baskerville", "times": "Times New Roman",
     "charter": "Charter", "inter": "Archivo", "mono": "Courier Prime",
+    "atkinson": "Atkinson Hyperlegible", "opendyslexic": "OpenDyslexic",
 }
 EXPORT_FORMATS = ("docx", "docx-insights", "markdown", "scrivener", "html", "epub")
 EXPORT_DIR = os.path.join("renders", "manuscript")

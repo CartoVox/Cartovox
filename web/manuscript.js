@@ -314,6 +314,7 @@
       zoomValue: 'manuscript-zoom-value',
       zoomIn: 'manuscript-zoom-in',
       zoomReset: 'manuscript-zoom-reset',
+      screenFont: 'manuscript-screen-font',
       checksRun: 'manuscript-checks-run',
       checksBody: 'manuscript-checks-body',
       main: 'manuscript-main',
@@ -496,6 +497,7 @@
       view.sideOpen = side.open;
       view.sideTab = side.tab;
       view.zoom = store.recallZoom();
+      view.screenFont = store.recallScreenFont();
       surface.bindSurface();
       listen(el(ids.save), 'click', () => { store.flush(); });
       binder.bindBinder();

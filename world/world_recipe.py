@@ -199,6 +199,10 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
         }
     size = os.path.getsize(source)
     terrain["size_bytes"] = int(size)
+    guides = _guides_from_world(world_dir, report, notes, embed=embed,
+                                room=MAX_EMBEDDED_TERRAIN_BYTES - size)
+    if guides:
+        terrain["guides"] = guides
     if not embed:
         terrain["data_url"] = ""
         terrain["file"] = os.path.basename(source)
@@ -216,6 +220,41 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
     if not terrain["data_url"]:
         terrain["available"] = False
     return terrain
+
+
+def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[str], *,
+                       embed: bool, room: int) -> Optional[Dict[str, Any]]:
+    """The guide layers (world/import_guides.py) the foundation was built
+    with, as the upload carries them, within ``room`` bytes of embedding."""
+    from .import_guides import GUIDE_KINDS, GUIDE_LABELS
+    guides: Dict[str, Any] = {}
+    recorded = report.get("guides") if isinstance(report.get("guides"), Mapping) else {}
+    layers = recorded.get("layers") if isinstance(recorded.get("layers"), Mapping) else {}
+    for kind in GUIDE_KINDS:
+        path = _find_file(world_dir, f"source_guide_{kind}")
+        if path is None:
+            if kind in layers:
+                notes.append(f"The {GUIDE_LABELS[kind].lower()} guide this world was built "
+                             "with is no longer in its folder, so the recipe leaves it out.")
+            continue
+        size = os.path.getsize(path)
+        name = str((layers.get(kind) or {}).get("filename") or os.path.basename(path))
+        entry: Dict[str, Any] = {"name": name, "size_bytes": int(size)}
+        if not embed:
+            entry["data_url"] = ""
+            entry["file"] = os.path.basename(path)
+        elif size > room:
+            notes.append(f"The {GUIDE_LABELS[kind].lower()} guide is too large to embed "
+                         "beside the foundation map; share a project backup to carry it.")
+            continue
+        else:
+            entry["data_url"] = _data_url(path) or ""
+            room -= size
+        guides[kind] = entry
+    if not guides:
+        return None
+    guides["follow_biomes"] = bool(recorded.get("follow_biomes", True))
+    return guides
 
 
 def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any]:
@@ -412,7 +451,44 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
     for key in ("drawn", "traced"):
         if isinstance(raw.get(key), Mapping):
             terrain[key] = dict(raw[key])
+    guides = _normalise_guides(raw.get("guides"), problems, max_bytes)
+    if guides:
+        terrain["guides"] = guides
     return terrain
+
+
+def _normalise_guides(raw: Any, problems: List[str], max_bytes: int
+                      ) -> Optional[Dict[str, Any]]:
+    """Guide layers a recipe carries, each a checked base64 data URL."""
+    from .import_guides import GUIDE_KINDS, GUIDE_LABELS
+    if not isinstance(raw, Mapping):
+        return None
+    guides: Dict[str, Any] = {}
+    for kind in GUIDE_KINDS:
+        entry = raw.get(kind)
+        if not isinstance(entry, Mapping) or not entry.get("data_url"):
+            continue
+        label = GUIDE_LABELS[kind].lower()
+        data_url = str(entry["data_url"])
+        header, _, encoded = data_url.partition(",")
+        if not header.startswith("data:") or not header.endswith(";base64"):
+            problems.append(f"The embedded {label} guide is not a base64 data URL.")
+            continue
+        try:
+            payload = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            problems.append(f"The embedded {label} guide could not be decoded.")
+            continue
+        if len(payload) > max_bytes:
+            problems.append(f"The embedded {label} guide is larger than the "
+                            f"{max_bytes // 1024 // 1024} MB limit.")
+            continue
+        guides[kind] = {"name": str(entry.get("name") or f"{kind}-guide.png")[:160],
+                        "size": len(payload), "data_url": data_url}
+    if not guides:
+        return None
+    guides["follow_biomes"] = raw.get("follow_biomes") is not False
+    return guides
 
 
 def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:

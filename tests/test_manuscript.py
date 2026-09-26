@@ -1151,3 +1151,13 @@ def test_book_text_lists_each_chapters_viewpoint_scenes(tmp_path):
                                    "details": {"pov": "Mara", "summary": "private notes"}})
     chapter = list_book_text(str(world), "Book")["chapters"][0]
     assert chapter["scenes"] == [{"id": "s1", "pov": "Mara"}], "only id and point of view travel"
+
+
+def test_reading_faces_are_book_fonts_with_a_word_font_name():
+    from world.manuscript.base import DOCX_FONTS, STYLE_CHOICES
+    from world.manuscript.storage import normalise_style
+
+    assert set(DOCX_FONTS) == set(STYLE_CHOICES["font"]), "every font exports to Word"
+    assert normalise_style({"font": "OpenDyslexic"})["font"] == "opendyslexic"
+    assert normalise_style({"font": "atkinson"})["font"] == "atkinson"
+    assert DOCX_FONTS["atkinson"] == "Atkinson Hyperlegible"

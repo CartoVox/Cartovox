@@ -967,8 +967,18 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     from .sculpt_stroke import combine_woodland, woodland_from_strokes
     woodland = combine_woodland(_region_woodland(grid, region_briefs),
                                 woodland_from_strokes(grid, nudges))
+    # A biome guide the author asked CartoVox to follow: its classes become
+    # the biomes, and its forest and desert set the canopy.
+    painted = None
+    guide_intent = terrain_import.intent if terrain_import is not None else None
+    if guide_intent is not None and guide_intent.get("follow_biomes"):
+        from .biomes import painted_woodland
+        painted = {"classes": guide_intent["classes"],
+                   "class_ids": guide_intent["class_ids"]}
+        guide_wood = painted_woodland(painted["classes"], painted["class_ids"])
+        woodland = guide_wood if woodland is None else woodland * guide_wood
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
-                                         woodland=woodland)
+                                         woodland=woodland, painted=painted)
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     emit_preview("biomes", biome_id=biome_id, land=land)

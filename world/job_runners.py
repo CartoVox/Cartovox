@@ -344,7 +344,16 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             # The map's classes ride beside the heightfield so the build can
             # honour them; without this file the world is built as before.
             from .map_intent import sidecar_path, write_sidecar
-            write_sidecar(sidecar_path(terrain_path), class_raster)
+            write_sidecar(sidecar_path(terrain_path), class_raster,
+                          flags=terrain_preparation.get("class_flags"))
+        # Guide layers (a heightmap, a biome map) as the author supplied
+        # them: their effect is already in the foundation and the sidecar,
+        # and these copies let a recipe or backup carry them again.
+        for guide_name, guide_bytes in terrain_preparation.get("guide_files") or ():
+            guide_path = os.path.join(out_dir, os.path.basename(str(guide_name)))
+            with open(guide_path + ".tmp", "wb") as handle_file:
+                handle_file.write(guide_bytes)
+            os.replace(guide_path + ".tmp", guide_path)
         source_path = os.path.join(out_dir, spec.terrain_source_filename)
         if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(terrain_path)) and spec.terrain_source_bytes:
             with open(source_path + ".tmp", "wb") as handle_file:

@@ -381,6 +381,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     # A fully trimmed margin is 0.0, which is falsy: read it explicitly so
     # "trim every drop of my ocean" does not silently become "keep it all".
     margin = interpretation.get("ocean_margin")
+    from world.import_guides import decode_guides
+    guides, follow_biomes = decode_guides(terrain_upload.get("guides"), source_limit)
     preparation = prepare_generation(
         source_bytes,
         supplied_name,
@@ -414,6 +416,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                              else {}),
         },
         drawn=isinstance(terrain_upload.get("drawn"), dict),
+        guides=guides, follow_biomes=follow_biomes,
         painted_classes=[
             str(c) for c in (((terrain_upload.get("drawn") or {}).get("cover") or {})
                              .get("classes") or [])

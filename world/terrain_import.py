@@ -546,10 +546,20 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     if sidecar is not None:
         classes = resize_classes(sidecar["class_index"], grid.w, grid.h)
         intent = intent_fields(classes, land, grid, sidecar["class_ids"])
+        flags = sidecar.get("flags") or {}
+        # A biome guide's classes on this grid, for the biome stage to follow.
+        intent["classes"] = classes
+        intent["class_ids"] = list(sidecar["class_ids"])
+        intent["follow_biomes"] = bool(flags.get("follow_biomes"))
+        # Heights from a height guide are the author's: the colours steer the
+        # climate but raise no range or ice, and no generated valleys are
+        # laid over them. Basins are still drained so rivers reach the sea.
+        keep_heights = bool(flags.get("keep_heights"))
         elevation = np.asarray(elevation, dtype=np.float32).copy()
         land_borrowed = bool(
             (mapping.get("height_sources") or {}).get("land", {}).get("source") == "generated")
-        if not categorical and reference_elevation is not None and not land_borrowed:
+        if not categorical and reference_elevation is not None and not land_borrowed \
+                and not keep_heights:
             # A surface read from a map's colours is broad ramp and painted
             # range; it has no valleys, so water runs down its flanks in
             # parallel lines. The generated tectonic relief has the
@@ -559,13 +569,18 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             elevation = _with_reference_detail(
                 elevation, land, np.asarray(reference_elevation, dtype=np.float64), grid)
         range_height = float(getattr(cfg, "terrain_range_height_m", 2000.0))
+        nothing = np.zeros(land.shape, dtype=bool)
         relief_report = apply_relief(
-            elevation, land, intent["ridge"], intent["ice"], grid,
-            seed=int(getattr(cfg, "seed", 1) or 1), lowland=intent["lowland"],
+            elevation, land, nothing if keep_heights else intent["ridge"],
+            nothing if keep_heights else intent["ice"], grid,
+            seed=int(getattr(cfg, "seed", 1) or 1),
+            lowland=None if keep_heights else intent["lowland"],
             lakes=intent.get("lakes"), within=coverage, drain=True,
             ridge_height_m=range_height)
         map_reading_report = {
             "classed_land_share": intent["classed_land_share"],
+            "heights_kept": keep_heights,
+            "biomes_followed": intent["follow_biomes"],
             "relief": relief_report,
             "range_height_m": range_height,
             "sidecar": os.path.basename(sidecar_path(source)),

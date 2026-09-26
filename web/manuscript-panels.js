@@ -29,6 +29,7 @@
     const openChapter = (...args) => hub.openChapter(...args);
     const rememberSide = (...args) => hub.rememberSide(...args);
     const rememberZoom = (...args) => hub.rememberZoom(...args);
+    const rememberScreenFont = (...args) => hub.rememberScreenFont(...args);
     const render = (...args) => hub.render(...args);
     const renderWorld = (...args) => hub.renderWorld(...args);
     const renderInsights = (...args) => hub.renderInsights(...args);
@@ -358,7 +359,9 @@
       const main = el(ids.main);
       if (!main || !main.style) return;
       const css = styleToCss(currentStyle());
-      main.style.setProperty('--ms-font', css.font);
+      // A reading face chosen on this computer changes the writing view
+      // only; the book's pages, Read view and exports keep the book's font.
+      main.style.setProperty('--ms-font', Text.screenFontStack(view.screenFont, currentStyle()));
       main.style.setProperty('--ms-heading-font', css.headingFont);
       main.style.setProperty('--ms-size', css.size);
       main.style.setProperty('--ms-editor-size',
@@ -410,6 +413,8 @@
       if (sizeValue) sizeValue.textContent = `${style.font_size}px`;
       const zoomValue = el(ids.zoomValue);
       if (zoomValue) zoomValue.textContent = `${view.zoom}%`;
+      const screenFont = el(ids.screenFont);
+      if (screenFont && screenFont.value !== (view.screenFont || '')) screenFont.value = view.screenFont || '';
       const zoomIndex = ZOOM_LEVELS.indexOf(view.zoom);
       const zoomOut = el(ids.zoomOut);
       const zoomIn = el(ids.zoomIn);
@@ -533,6 +538,12 @@
       listen(el(ids.zoomOut), 'click', () => { stepEditorZoom(-1); });
       listen(el(ids.zoomIn), 'click', () => { stepEditorZoom(1); });
       listen(el(ids.zoomReset), 'click', () => { setEditorZoom(100); });
+      listen(el(ids.screenFont), 'change', event => {
+        const value = String(event?.target?.value || '');
+        view.screenFont = Text.SCREEN_FONTS.includes(value) ? value : '';
+        rememberScreenFont(view.screenFont);
+        applyStyle();
+      });
       listen(el(ids.sideTabs), 'click', event => {
         const button = event?.target?.closest?.('[data-side-tab]');
         if (button) setSideTab(button.dataset.sideTab);

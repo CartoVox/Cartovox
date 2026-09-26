@@ -46,7 +46,13 @@
     charter: 'Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif',
     inter: '"Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif',
     mono: '"Courier Prime", "Courier New", Courier, monospace',
+    // Bundled reading faces (web/vendor/fonts) for dyslexic and low-vision writers.
+    atkinson: '"Atkinson Hyperlegible", Verdana, "Helvetica Neue", Arial, sans-serif',
+    opendyslexic: 'OpenDyslexic, "Comic Sans MS", Verdana, sans-serif',
   });
+  /* Faces the writing view may use on this computer alone, whatever the
+     book's own font: '' means the book's font. */
+  const SCREEN_FONTS = Object.freeze(['', 'atkinson', 'opendyslexic']);
   const HEADING_STACKS = Object.freeze({
     display: 'var(--display)',
     serif: null,
@@ -255,6 +261,24 @@
   }
 
   /* Book style as the CSS the editor and the read view share. */
+  /** A chapter order with `file` moved to just before or after `target`.
+      Returns null when nothing would change or either file is unknown. */
+  function moveInOrder(order, file, target, place = 'before') {
+    const from = order.indexOf(file);
+    if (from < 0 || !order.includes(target) || file === target) return null;
+    const next = order.filter(name => name !== file);
+    const at = next.indexOf(target) + (place === 'after' ? 1 : 0);
+    next.splice(at, 0, file);
+    return next.every((name, index) => name === order[index]) ? null : next;
+  }
+
+  /** The writing view's font stack: this computer's reading face when one
+      is chosen, else the book's own. */
+  function screenFontStack(screenFont, style) {
+    if (screenFont && SCREEN_FONTS.includes(screenFont)) return FONT_STACKS[screenFont];
+    return styleToCss(style).font;
+  }
+
   function styleToCss(style) {
     const merged = { ...STYLE_DEFAULTS, ...(style || {}) };
     const size = Math.min(26, Math.max(13, Number(merged.font_size) || 17));
@@ -345,6 +369,9 @@
     figureSrc,
     figureEmbeds,
     styleToCss,
+    screenFontStack,
+    SCREEN_FONTS,
+    moveInOrder,
     printStyles,
     runningText,
     chapterHeading,

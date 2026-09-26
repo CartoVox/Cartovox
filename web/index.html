@@ -5090,7 +5090,7 @@
                     </div>
                   </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false">
-                    <p class="manuscript-side-lead">Set the writing view and the pages readers will see. Editor zoom stays on this computer; the other choices travel with the book.</p>
+                    <p class="manuscript-side-lead">Set the writing view and the pages readers will see. Editor zoom and the reading face stay on this computer; the other choices travel with the book.</p>
                     <fieldset class="manuscript-style-group">
                       <legend>Writing view</legend>
                       <div class="manuscript-zoom-row">
@@ -5102,6 +5102,12 @@
                           <button type="button" id="manuscript-zoom-reset" class="btn btn-ghost btn-sm">Reset</button>
                         </div>
                       </div>
+                      <label title="Only this computer's writing view changes. The book's pages, Read view and exports keep the book's font."><span>Reading face</span>
+                        <select id="manuscript-screen-font" aria-label="Reading face for the writing view on this computer">
+                          <option value="">The book's font</option>
+                          <option value="atkinson">Atkinson Hyperlegible (easy to read)</option>
+                          <option value="opendyslexic">OpenDyslexic (for dyslexia)</option>
+                        </select></label>
                       <label><span>Text width</span>
                         <select data-style-key="measure">
                           <option value="narrow">Narrow text column</option>
@@ -5118,6 +5124,8 @@
                         <option value="charter">Charter</option>
                         <option value="inter">Inter (sans)</option>
                         <option value="mono">Courier (typewriter)</option>
+                        <option value="atkinson">Atkinson Hyperlegible (easy to read)</option>
+                        <option value="opendyslexic">OpenDyslexic (for dyslexia)</option>
                       </select></label>
                       <label><span>Headings</span>
                       <select data-style-key="heading_font">
@@ -5922,6 +5930,9 @@
               </label>
               <label class="wc-relief-only world-canvas-keep-coast" title="Land stays land and water stays water, however far you raise or lower">
                 <input type="checkbox" id="world-canvas-keep-coast"> <span>Keep coastline</span>
+              </label>
+              <label class="world-canvas-keep-coast" title="The world is a globe, so its east and west edges meet. On, a brush that crosses one edge carries on at the other; off, painting stops at the edge.">
+                <input type="checkbox" id="world-canvas-wrap"> <span>Wrap east–west</span>
               </label>
             </div>
             <div class="wc-strip-end">

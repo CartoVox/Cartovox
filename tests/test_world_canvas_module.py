@@ -1238,3 +1238,109 @@ def test_the_canvas_chooses_whose_rivers_its_world_gets():
     # surface it was handed.
     assert result["sentSimulated"] == "generated"
     assert result["sentKept"] == "author"
+
+
+def test_islands_rough_edge_frays_their_coasts():
+    """Delta V1 tester: "adjusting the rough edges strength has little to no
+    noticeable impact on the island tool" -- it was never passed to it."""
+    result = _run("""
+      const m=canvasModule;const w=256,h=128;
+      const paint=rough=>{const f=m.createField(w,h,m.OCEAN_LEVEL);
+        m.sprinkleIslands(f,w,h,128,64,40,0.8,11,{rough});return f;};
+      const smooth=paint(0),ragged=paint(1);
+      let differs=0,landSmooth=0,landRagged=0,coastSmooth=0,coastRagged=0;
+      const coast=(f,i)=>{const x=i%w;if(x===0||x===w-1||i<w||i>=w*(h-1))return 0;
+        const l=f[i]>m.SEA_LEVEL;return (l!==(f[i-1]>m.SEA_LEVEL)||l!==(f[i+w]>m.SEA_LEVEL))?1:0;};
+      for(let i=0;i<w*h;i+=1){const a=smooth[i]>m.SEA_LEVEL,b=ragged[i]>m.SEA_LEVEL;
+        if(a!==b)differs+=1;landSmooth+=a;landRagged+=b;
+        coastSmooth+=coast(smooth,i);coastRagged+=coast(ragged,i);}
+      process.stdout.write(JSON.stringify({differs,landSmooth,landRagged,
+        ratioSmooth:coastSmooth/landSmooth,ratioRagged:coastRagged/landRagged}));
+    """)
+    assert result["landSmooth"] > 0 and result["landRagged"] > 0
+    assert result["differs"] > 0.3 * result["landSmooth"]
+    assert result["ratioRagged"] > 1.3 * result["ratioSmooth"], \
+        "a rough island has more coast for its area"
+
+
+def test_overlapping_island_strokes_merge_into_one_land():
+    """Delta V1 tester: overlapping Islands strokes "stack as patchy layers on
+    top of each other rather than seamlessly merging into a single land"."""
+    result = _run("""
+      const m=canvasModule;const w=512,h=256;
+      const f=m.createField(w,h,m.OCEAN_LEVEL);let seed=1;
+      for(let k=0;k<8;k+=1){
+        const base=Float32Array.from(f),mass=new Float32Array(w*h);
+        for(let j=0;j<6;j+=1){seed=(seed*9301+49297)%233280;
+          m.sprinkleIslands(f,w,h,200+Math.sin(k*1.7+j)*60+j*8,128+Math.cos(k*2.3+j*0.7)*50,
+            45,0.8,seed+k,{base,mass,rough:0.3,noiseSeed:k*131+29});}
+      }
+      // Size of the largest connected piece of land against all land.
+      const seen=new Uint8Array(w*h);let land=0,largest=0,highest=0;
+      for(let i=0;i<w*h;i+=1){if(f[i]>m.SEA_LEVEL)land+=1;if(f[i]>highest)highest=f[i];}
+      for(let i=0;i<w*h;i+=1){if(seen[i]||!(f[i]>m.SEA_LEVEL))continue;
+        let size=0;const stack=[i];seen[i]=1;
+        while(stack.length){const c=stack.pop();size+=1;const x=c%w;
+          for(const n of [c-w,c+w,x>0?c-1:-1,x<w-1?c+1:-1]){
+            if(n>=0&&n<w*h&&!seen[n]&&f[n]>m.SEA_LEVEL){seen[n]=1;stack.push(n);}}}
+        largest=Math.max(largest,size);}
+      process.stdout.write(JSON.stringify({land,largest,highest,sea:m.SEA_LEVEL}));
+    """)
+    assert result["largest"] > 0.85 * result["land"], "the strokes make one island"
+    assert result["highest"] < result["sea"] + 0.16, "painting over it builds hills, not towers"
+
+
+def test_brushes_stop_at_the_canvas_edge_unless_wrap_is_on():
+    """Delta V1 tester: painting near the left or right edge "draws onto the
+    opposite edge of the map canvas"."""
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const s=controller.state;const stage=nodes['world-canvas-stage'];
+      const toScreen=(x,y)=>m.canvasToScreen(s.view,x,y);
+      const dab=(tool)=>{controller.setTool(tool);controller.setRadius(40);
+        const [sx,sy]=toScreen(4,256);
+        stage.listeners.pointerdown({button:0,clientX:sx,clientY:sy,preventDefault(){}});
+        stage.listeners.pointerup({});};
+      const eastEdge=()=>{let n=0;for(let y=0;y<s.height;y+=1)
+        for(let x=s.width-20;x<s.width;x+=1)if(s.field[y*s.width+x]>m.SEA_LEVEL)n+=1;return n;};
+      const westEdge=()=>{let n=0;for(let y=0;y<s.height;y+=1)
+        for(let x=0;x<20;x+=1)if(s.field[y*s.width+x]>m.SEA_LEVEL)n+=1;return n;};
+      dab('land');dab('islands');
+      const clipped={west:westEdge(),east:eastEdge()};
+      nodes['world-canvas-wrap'].listeners.change({target:{checked:true}});
+      dab('land');
+      process.stdout.write(JSON.stringify({clipped,wrapped:eastEdge()}));
+    """)
+    assert result["clipped"]["west"] > 0
+    assert result["clipped"]["east"] == 0
+    assert result["wrapped"] > 0, "Wrap east-west still carries a brush across the seam"
+
+
+def test_a_lost_alt_key_up_does_not_leave_the_brush_inverted():
+    """Delta V1 tester: "the land and water brush behaviors are swapped
+    sometimes (at the start it was fine)". Alt inverts them, and a key-up
+    the page never saw (Alt+Tab, Windows' menu key) left Alt held."""
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const s=controller.state;const stage=nodes['world-canvas-stage'];
+      document.listeners.keydown({key:'Alt',target:{tagName:'DIV'},preventDefault(){}});
+      const held=s.altHeld;
+      controller.setTool('land');controller.setRadius(30);
+      const [sx,sy]=m.canvasToScreen(s.view,512,256);
+      const before=s.field[256*s.width+512];
+      stage.listeners.pointerdown({button:0,clientX:sx,clientY:sy,altKey:false,preventDefault(){}});
+      stage.listeners.pointerup({});
+      const after=s.field[256*s.width+512];
+      // A real Alt on the pointer still inverts.
+      stage.listeners.pointerdown({button:0,clientX:sx,clientY:sy,altKey:true,preventDefault(){}});
+      stage.listeners.pointerup({});
+      const inverted=s.field[256*s.width+512];
+      process.stdout.write(JSON.stringify({held,before,after,inverted,sea:m.SEA_LEVEL}));
+    """)
+    assert result["held"] is True
+    assert result["before"] < result["sea"] < result["after"], "Land paints land"
+    assert result["inverted"] < result["after"], "Alt held on the pointer paints water"

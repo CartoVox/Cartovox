@@ -95,7 +95,7 @@
       }),
       islands: Object.freeze({
         label: 'Islands', key: 'i',
-        hint: 'Scatter islets under the brush: click for a few, drag for a chain. Brush size sets the spread, strength how many.',
+        hint: 'Scatter islets under the brush: click for a few, drag for a chain. Islets that touch grow into one island. Size sets the spread, strength how many and how high, Rough edge how ragged their coasts are.',
       }),
       range: Object.freeze({
         label: 'Range', key: 'm',
@@ -816,58 +816,111 @@
       return best;
     }
 
-    /* Islets scattered inside the brush: small domes that rise out of the
-       sea and blend into whatever they meet. Each takes the soft maximum of
-       itself and the ground, so an islet dropped on a low coast becomes a
-       knoll on it and one dropped on high ground is simply absorbed -- no
-       flat coins with a rim, which is what a full-strength Land dab made. */
-    function sprinkleIslands(field, width, height, cx, cy, radius, strength, seed) {
+    /* Islets scattered inside the brush. Each islet is a mound of "island
+       mass" rather than a finished dome: the masses under a stroke add up,
+       and the ground is the height that total mass stands for. Two islets
+       close together therefore fill the water between them and rise into one
+       island, as metaballs do, instead of stacking as a pile of separate
+       coins with a channel round each (the tester's "patchy layers").
+
+       The ground already there counts as mass too (islandMassOf inverts the
+       same curve), so a new stroke over an old one, or beside a coast, joins
+       it seamlessly. The curve saturates at ISLAND_TOP, so painting over the
+       same spot again builds low hills, never a tower, and ground already
+       above it -- mountains, a raised plateau -- is left exactly as it was.
+
+       `rough` (0..1) frays every islet's coast with noise anchored to the
+       canvas: at 0 the islets are smooth ovals, at 1 they are ragged, with
+       inlets, headlands and more, smaller islets.
+
+       `options.base` is the field before the stroke began and
+       `options.mass` the stroke's running mass; a stroke passes both so its
+       dabs never compound. Called without them, one call is its own stroke. */
+    const ISLAND_FLOOR = SEA_LEVEL - 0.07;
+    const ISLAND_TOP = SEA_LEVEL + 0.14;
+    const ISLAND_GAIN = 0.85;
+    function islandHeightOf(mass) {
+      return ISLAND_FLOOR + (ISLAND_TOP - ISLAND_FLOOR) * (1 - Math.exp(-ISLAND_GAIN * mass));
+    }
+    function islandMassOf(height) {
+      if (!(height > ISLAND_FLOOR)) return 0;
+      const f = Math.min(0.995, (height - ISLAND_FLOOR) / (ISLAND_TOP - ISLAND_FLOOR));
+      return -Math.log(1 - f) / ISLAND_GAIN;
+    }
+    function sprinkleIslands(field, width, height, cx, cy, radius, strength, seed, options = {}) {
       const random = mulberry32(seed);
-      const count = Math.max(1, Math.round((1 + radius / 18) * (0.5 + strength)));
+      const rough = clamp01(Number(options.rough ?? 0));
+      const wrap = options.wrap !== false;
+      const base = options.base || Float32Array.from(field);
+      const mass = options.mass || new Float32Array(width * height);
+      const power = clamp01(Number(strength ?? 0.7));
+      // Rougher brushes scatter more, smaller islets.
+      const count = Math.max(1, Math.round((1 + radius / 18) * (0.5 + power) * (1 + rough * 0.8)));
+      // Coast noise at the scale of the brush, shared by every islet in it,
+      // so neighbouring islets fray along one coherent coastline.
+      const edgeScale = Math.max(3, radius * 0.24);
+      const period = Math.max(1, Math.round(width / edgeScale));
+      const wobble = 0.1 + rough * 0.55;
+      const noiseSeed = (Number(options.noiseSeed ?? seed) || 1) >>> 0;
       let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
-      let changed = false;
-      const softness = 0.012;
       for (let k = 0; k < count; k += 1) {
         const angle = random() * Math.PI * 2;
-        const distance = Math.sqrt(random()) * radius * 0.9;
-        const islet = Math.max(2.5, radius * (0.07 + random() * 0.16));
-        const peak = SEA_LEVEL + 0.02 + random() * 0.07 * (0.5 + strength);
-        const floor = SEA_LEVEL - 0.06;
+        const distance = Math.sqrt(random()) * radius * 0.85;
+        const size = Math.max(2.5, radius * (0.07 + random() * 0.14) * (1 - rough * 0.25));
+        // The mound's reach: its coast sits a little past half of it.
+        const reach = size * 1.8;
+        const amplitude = (0.75 + 0.5 * power) * (0.8 + random() * 0.4);
+        // Elongated a little, at a random bearing, so islets are not discs.
+        const stretch = 1 + random() * (0.35 + rough * 0.5);
+        const bearing = random() * Math.PI;
+        const cosB = Math.cos(bearing); const sinB = Math.sin(bearing);
         const ix = cx + Math.cos(angle) * distance;
         const iy = cy + Math.sin(angle) * distance;
-        const edge = islet * 1.35;
-        const x0 = Math.floor(ix - edge); const x1 = Math.ceil(ix + edge);
-        const y0 = Math.max(0, Math.floor(iy - edge)); const y1 = Math.min(height - 1, Math.ceil(iy + edge));
-        const noiseSeed = (seed * 31 + k * 7) >>> 0;
+        const extent = reach * stretch * (1 + wobble);
+        const x0 = Math.floor(ix - extent); const x1 = Math.ceil(ix + extent);
+        const y0 = Math.max(0, Math.floor(iy - extent)); const y1 = Math.min(height - 1, Math.ceil(iy + extent));
         for (let py = y0; py <= y1; py += 1) {
           for (let px = x0; px <= x1; px += 1) {
-            const column = wrapX(px, width);
-            const wobble = (valueNoise(column / Math.max(1.5, islet * 0.5),
-              py / Math.max(1.5, islet * 0.5), Math.max(1, Math.round(width / Math.max(1.5, islet * 0.5))),
-              noiseSeed) - 0.5) * 0.5;
-            const d = Math.hypot(px + 0.5 - ix, py + 0.5 - iy) / islet * (1 + wobble);
-            if (d >= 1.35) continue;
-            const t = clamp01(d / 1.35);
-            const shape = 0.5 * (1 + Math.cos(Math.PI * t));
-            const dome = floor + (peak - floor) * shape;
+            if (!wrap && (px < 0 || px >= width)) continue;
+            const column = wrap ? wrapX(px, width) : px;
+            const dx = px + 0.5 - ix; const dy = py + 0.5 - iy;
+            const along = (dx * cosB + dy * sinB) / stretch;
+            const across = -dx * sinB + dy * cosB;
+            let t = Math.hypot(along, across) / reach;
+            if (t >= 1 + wobble) continue;
+            const u = column / edgeScale; const v = py / edgeScale;
+            const n = valueNoise(u, v, period, noiseSeed + 71) * 0.6
+              + valueNoise(u * 2.1, v * 2.1, period * 2, noiseSeed + 73) * 0.3
+              + valueNoise(u * 4.3, v * 4.3, period * 4, noiseSeed + 79) * 0.1;
+            t = Math.max(0, t + wobble * (n - 0.5) * 2);
+            if (t >= 1) continue;
+            const q = 1 - t * t;
             const index = py * width + column;
-            const value = field[index];
-            if (dome <= value - softness) continue;
-            // Soft maximum: equal to the higher surface away from their
-            // meeting, rounded where they meet.
-            const next = Math.fround(clamp01(
-              0.5 * (value + dome + Math.sqrt((value - dome) ** 2 + softness * softness))));
-            if (next > value) {
-              field[index] = next;
-              changed = true;
-              if (px < bx0) bx0 = px; if (px > bx1) bx1 = px;
-              if (py < by0) by0 = py; if (py > by1) by1 = py;
-            }
+            mass[index] += amplitude * q * q;
+            if (px < bx0) bx0 = px; if (px > bx1) bx1 = px;
+            if (py < by0) by0 = py; if (py > by1) by1 = py;
           }
         }
       }
-      return { x0: Number.isFinite(bx0) ? bx0 : Math.floor(cx), y0: Number.isFinite(by0) ? by0 : Math.floor(cy),
-        x1: Number.isFinite(bx1) ? bx1 : Math.floor(cx), y1: Number.isFinite(by1) ? by1 : Math.floor(cy), changed };
+      if (!Number.isFinite(bx0)) {
+        return { x0: Math.floor(cx), y0: Math.floor(cy), x1: Math.floor(cx), y1: Math.floor(cy), changed: false };
+      }
+      let changed = false;
+      for (let py = by0; py <= by1; py += 1) {
+        for (let px = bx0; px <= bx1; px += 1) {
+          if (!wrap && (px < 0 || px >= width)) continue;
+          const index = py * width + (wrap ? wrapX(px, width) : px);
+          if (!(mass[index] > 0)) continue;
+          const ground = base[index];
+          const next = Math.fround(clamp01(Math.max(ground,
+            islandHeightOf(islandMassOf(ground) + mass[index]))));
+          if (next !== field[index]) {
+            field[index] = next;
+            changed = true;
+          }
+        }
+      }
+      return { x0: bx0, y0: by0, x1: bx1, y1: by1, changed };
     }
 
     /* Thermal weathering: ground steeper than the talus angle sheds material
@@ -1726,6 +1779,7 @@
         affect: 'all',        // relief brushes: 'all' | 'land' | 'water'
         keepCoast: false,     // relief brushes never push a cell across sea level
         rough: 0,             // 0..1: how ragged the brush's edge is
+        wrapEdges: false,     // brushes carry across the east-west seam
         altHeld: false,       // Alt inverts land/water and raise/lower
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
@@ -2959,7 +3013,8 @@
             || state.tool === 'islands' || state.tool === 'range';
           brush.classList?.toggle('is-active', brushed);
           brush.classList?.toggle('is-relief', RELIEF_TOOLS.includes(state.tool));
-          brush.classList?.toggle('is-paint', PAINT_TOOLS.includes(state.tool));
+          // Islands fray their coasts with the same Rough edge as the brushes.
+          brush.classList?.toggle('is-paint', PAINT_TOOLS.includes(state.tool) || state.tool === 'islands');
         }
         const bake = node('world-canvas-bake-ranges');
         if (bake) bake.disabled = !state.ranges.length;
@@ -3068,10 +3123,46 @@
 
       /* ---- painting ------------------------------------------------------ */
 
+      /* Alt is read from every pointer event as well as from the keys. A
+         key-up the page never sees -- Alt+Tab, or Windows handing a lone Alt
+         to the window's menu -- used to leave Alt "held", and from then on
+         Land painted water and Water painted land until Alt was pressed
+         again. The pointer event says what is really held. */
+      function syncModifiers(event) {
+        if (typeof event?.altKey !== 'boolean' || event.altKey === state.altHeld) return;
+        state.altHeld = event.altKey;
+        requestDraw();
+      }
+
       /** The tool a stroke really uses: Alt inverts the ones with an opposite. */
       function effectiveTool() {
         return state.altHeld && INVERSE_TOOLS[state.tool]
           ? INVERSE_TOOLS[state.tool] : state.tool;
+      }
+
+      /* One Islands stroke: the ground as it began and the mass the stroke
+         has laid so far, in buffers reused from stroke to stroke. */
+      function islandBrush() {
+        const size = state.width * state.height;
+        if (state.islandBase?.length !== size) {
+          state.islandBase = new Float32Array(size);
+          state.islandMass = new Float32Array(size);
+        }
+        state.islandBase.set(state.field);
+        state.islandMass.fill(0);
+        return {
+          base: state.islandBase, mass: state.islandMass, rough: state.rough,
+          wrap: wrapsEdges(),
+          noiseSeed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + state.strokes * 131 + 29,
+        };
+      }
+
+      /* Painting carries across the east-west seam only when the author
+         asks for it: most people draw a flat map, and a brush near the
+         left edge leaving land on the right one read as a bug. An HD region
+         is a window onto the world, so it never wraps. */
+      function wrapsEdges() {
+        return Boolean(state.wrapEdges) && !state.hd;
       }
 
       function brushAt(x, y) {
@@ -3082,7 +3173,7 @@
           strength: state.strength,
           hardness: state.hardness,
           target: state.drag?.target ?? LAND_LEVEL,
-          wrap: !state.hd,
+          wrap: wrapsEdges(),
           affect: state.affect,
           keepCoast: state.keepCoast,
           rough: state.rough,
@@ -3950,11 +4041,15 @@
         if (!editor) return;
         const [sx, sy] = canvasToScreen(state.view, x, y);
         const { width, height } = stageSize();
-        if (editor.style) {
-          editor.style.left = `${Math.max(8, Math.min(width - 260, sx + 14))}px`;
-          editor.style.top = `${Math.max(8, Math.min(height - 140, sy + 14))}px`;
-        }
         editor.classList.remove('hidden');
+        // Keep the whole card on the stage by its measured size: the city
+        // form (name, kind, realm, buttons) is taller than a label's.
+        const boxWidth = editor.offsetWidth || 290;
+        const boxHeight = editor.offsetHeight || 190;
+        if (editor.style) {
+          editor.style.left = `${Math.max(8, Math.min(width - boxWidth - 8, sx + 14))}px`;
+          editor.style.top = `${Math.max(8, Math.min(height - boxHeight - 8, sy + 14))}px`;
+        }
         const text = node('world-canvas-label-text');
         text?.focus?.();
         text?.select?.();
@@ -4124,6 +4219,7 @@
 
       function onPointerDown(event) {
         if (!state.open) return;
+        syncModifiers(event);
         if (event.target?.closest?.('#coast-detect-panel')) return;
         if (event.target?.closest?.('#world-canvas-label-editor')) return;
         /* preventDefault below stops the browser focusing the stage, so a
@@ -4178,7 +4274,7 @@
           ensureCover();
           const value = state.tool === 'uncover' ? COVER_NONE : COVER_TOOLS.indexOf(state.tool);
           const rect = stampCover(state.cover, shownField(), state.width, state.height,
-            point[0], point[1], state.radius, value, true);
+            point[0], point[1], state.radius, value, wrapsEdges());
           state.drag = { kind: 'cover', last: point, value, changed: Boolean(rect) };
           if (rect) rebuildCover();
           state.pointer = point;
@@ -4346,9 +4442,10 @@
         if (state.tool === 'islands') {
           pushHistory();
           state.islandSeed = (state.islandSeed * 9301 + 49297) % 233280;
+          const brush = islandBrush();
           const rect = sprinkleIslands(state.field, state.width, state.height,
-            point[0], point[1], state.radius, state.strength, state.islandSeed + state.strokes);
-          state.drag = { kind: 'islands', last: point, changed: Boolean(rect?.changed) };
+            point[0], point[1], state.radius, state.strength, state.islandSeed + state.strokes, brush);
+          state.drag = { kind: 'islands', last: point, changed: Boolean(rect?.changed), brush };
           if (rect) rebuildSurface(rect);
           state.pointer = point;
           event.preventDefault?.();
@@ -4419,6 +4516,7 @@
         const coastPoint = screenToCanvas(state.view, ...pointerPosition(event));
         if (coastline?.move(coastPoint[0], coastPoint[1])) return;
         if (!state.open) return;
+        syncModifiers(event);
         const [sx, sy] = pointerPosition(event);
         state.pointer = screenToCanvas(state.view, sx, sy);
         if (!state.drag) {
@@ -4471,7 +4569,8 @@
           if (Math.hypot(state.pointer[0] - lx, state.pointer[1] - ly) >= state.radius * 0.8) {
             state.islandSeed = (state.islandSeed * 9301 + 49297) % 233280;
             const rect = sprinkleIslands(state.field, state.width, state.height,
-              state.pointer[0], state.pointer[1], state.radius, state.strength, state.islandSeed + state.strokes);
+              state.pointer[0], state.pointer[1], state.radius, state.strength, state.islandSeed + state.strokes,
+              state.drag.brush);
             state.drag.last = state.pointer;
             if (rect) { state.drag.changed = state.drag.changed || rect.changed; rebuildSurface(rect); }
           }
@@ -4497,7 +4596,7 @@
             const t = i / steps;
             const rect = stampCover(state.cover, shownField(), state.width, state.height,
               lx + (state.pointer[0] - lx) * t, ly + (state.pointer[1] - ly) * t,
-              state.radius, value, true);
+              state.radius, value, wrapsEdges());
             changed = changed || Boolean(rect);
           }
           state.drag.last = state.pointer;
@@ -5097,6 +5196,13 @@
         listen(minimap, 'dblclick', event => event.stopPropagation?.());
         listen(doc, 'keydown', onKeyDown);
         listen(doc, 'keyup', onKeyUp);
+        // A window that loses focus never hears its held keys come up.
+        listen(win, 'blur', () => {
+          if (!state.altHeld && !state.spaceHeld) return;
+          state.altHeld = false;
+          state.spaceHeld = false;
+          requestDraw();
+        });
         listen(node('world-canvas-close'), 'click', close);
         listen(node('world-canvas-zoom-in'), 'click', () => setZoom(1.25));
         listen(node('world-canvas-zoom-out'), 'click', () => setZoom(1 / 1.25));
@@ -5263,6 +5369,10 @@
         });
         listen(node('world-canvas-keep-coast'), 'change', (event) => {
           state.keepCoast = Boolean(event.target?.checked);
+        });
+        listen(node('world-canvas-wrap'), 'change', (event) => {
+          state.wrapEdges = Boolean(event.target?.checked);
+          requestDraw();
         });
         listen(node('world-canvas-bake-ranges'), 'click', bakeRanges);
         listen(node('world-canvas-grid'), 'change', (event) => {

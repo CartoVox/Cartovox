@@ -93,13 +93,17 @@ License: MIT
  markdown-it.
 
 Files: opt/cartovox/_internal/web/vendor/fonts/*
-Copyright: The Inter Project Authors; Production Type; Natanael Gama
+Copyright: The Archivo Project Authors; The DM Mono Project Authors;
+ The Newsreader Project Authors; The Cinzel Project Authors;
+ Braille Institute of America, Inc.; Abbie Gonzalez
 License: OFL-1.1
- The Inter, Newsreader and Cinzel variable TrueType fonts are the
- unmodified files distributed by the Google Fonts repository; beside each
- is a WOFF2 conversion of the same file. The complete family-specific
- SIL Open Font License 1.1 texts ship beside them as OFL-Inter.txt,
- OFL-Newsreader.txt and OFL-Cinzel.txt.
+ The Archivo, DM Mono, Newsreader, Cinzel and Atkinson Hyperlegible fonts
+ are the unmodified files distributed by the Google Fonts repository; beside
+ each is a WOFF2 conversion of the same file. OpenDyslexic (Reserved Font
+ Name "OpenDyslexic") ships as its unmodified upstream OpenType and WOFF2
+ files. The complete family-specific SIL Open Font License 1.1 texts ship
+ beside them as OFL-Archivo.txt, OFL-DMMono.txt, OFL-Newsreader.txt,
+ OFL-Cinzel.txt, OFL-AtkinsonHyperlegible.txt and OFL-OpenDyslexic.txt.
 
 License: BSD-3-Clause
  Redistribution and use in source and binary forms, with or without

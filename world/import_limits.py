@@ -12,6 +12,7 @@ MIN_SOURCE_BYTES = 24 * 1024 * 1024
 MAX_SOURCE_BYTES = 256 * 1024 * 1024
 FREE_DISK_SHARE = 0.005
 JSON_OVERHEAD_BYTES = 2 * 1024 * 1024
+GUIDE_LAYERS = 2
 
 
 def import_limit(root: str | Path) -> Dict[str, Any]:
@@ -25,7 +26,10 @@ def import_limit(root: str | Path) -> Dict[str, Any]:
     usage = shutil.disk_usage(target)
     proportional = int(usage.free * FREE_DISK_SHARE)
     source_bytes = max(MIN_SOURCE_BYTES, min(MAX_SOURCE_BYTES, proportional))
-    request_bytes = int(math.ceil(source_bytes * 4.0 / 3.0)) + JSON_OVERHEAD_BYTES
+    # One main map plus up to two guide layers (world/import_guides.py),
+    # each base64 in the same JSON body.
+    request_bytes = (int(math.ceil(source_bytes * 4.0 / 3.0)) * (1 + GUIDE_LAYERS)
+                     + JSON_OVERHEAD_BYTES)
     return {
         "schema_version": 1,
         "source_bytes": source_bytes,

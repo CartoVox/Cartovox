@@ -51,13 +51,23 @@ def sidecar_path(heightfield_path: str) -> str:
     return stem + SIDECAR_SUFFIX
 
 
+#: How a build treats the class raster, kept in the sidecar beside it:
+#: ``keep_heights`` -- the heights came from a height guide, so no range or
+#: ice is raised from the colours; ``follow_biomes`` -- the classes came from
+#: a biome guide and become the biomes (world/biomes.py follow_painted).
+SIDECAR_FLAGS = ("keep_heights", "follow_biomes")
+
+
 def write_sidecar(path: str, class_index: np.ndarray,
-                  class_ids: Optional[Any] = None) -> str:
+                  class_ids: Optional[Any] = None,
+                  flags: Optional[Mapping[str, Any]] = None) -> str:
     """Write the class raster atomically and return its path."""
     raster = np.asarray(class_index)
     ids = np.array(list(class_ids or CLASS_IDS), dtype="U16")
     temp = path + ".tmp"
-    np.savez_compressed(temp, class_index=raster.astype(np.uint8), class_ids=ids)
+    extra = {name: np.uint8(bool((flags or {}).get(name))) for name in SIDECAR_FLAGS
+             if (flags or {}).get(name)}
+    np.savez_compressed(temp, class_index=raster.astype(np.uint8), class_ids=ids, **extra)
     # numpy appends .npz to the temporary name
     written = temp if os.path.exists(temp) else temp + ".npz"
     os.replace(written, path)
@@ -75,11 +85,13 @@ def load_sidecar(path: str) -> Optional[Dict[str, Any]]:
             raster = np.asarray(data["class_index"], dtype=np.uint8)
             ids = [str(v) for v in data["class_ids"]] if "class_ids" in data.files \
                 else list(CLASS_IDS)
+            flags = {name: bool(data[name]) if name in data.files else False
+                     for name in SIDECAR_FLAGS}
     except (OSError, ValueError):
         return None
     if raster.ndim != 2:
         return None
-    return {"class_index": raster, "class_ids": ids}
+    return {"class_index": raster, "class_ids": ids, "flags": flags}
 
 
 def resize_classes(class_index: np.ndarray, width: int, height: int) -> np.ndarray:

@@ -343,8 +343,11 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
     try:
         from world.import_workshop import inspect as inspect_source, json_safe
         from world.import_limits import import_limit
+        from world.import_guides import decode_guides
         worlds_root = str(_context(context, "worlds_root")())
         source_limit = int(import_limit(worlds_root)["source_bytes"])
+        # Extra maps of the same area; each steers one part of the world.
+        guides, follow_biomes = decode_guides(body.get("guides"), source_limit)
         result = inspect_source(
             raw, body.get("filename") or "",
             body.get("operations") or [],
@@ -376,7 +379,8 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             import_rivers=body.get("import_rivers"),
             painted_classes=(body.get("painted_classes")
                              if isinstance(body.get("painted_classes"), list)
-                             else []))
+                             else []),
+            guides=guides, follow_biomes=follow_biomes)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse(json_safe(result))

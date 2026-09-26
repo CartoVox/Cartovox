@@ -2234,6 +2234,7 @@ function collectWorldRecipe() {
       interpretation: { ...(upload.interpretation || {}), confirmed: false },
       ...(upload.drawn ? { drawn: upload.drawn } : {}),
       ...(upload.traced ? { traced: upload.traced } : {}),
+      ...(upload.guides ? { guides: upload.guides } : {}),
     } : null,
   };
 }

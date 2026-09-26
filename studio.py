@@ -88,6 +88,7 @@ STATIC_CONTENT_TYPES = {
     ".json": "application/json; charset=utf-8",
     ".md": "text/markdown; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".otf": "font/otf",
     ".ttf": "font/ttf",
     ".woff2": "font/woff2",
     ".webmanifest": "application/manifest+json; charset=utf-8",

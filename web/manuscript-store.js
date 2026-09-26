@@ -18,6 +18,7 @@
   // lists them as clearable (see tests/test_app_settings.py).
   const SIDE_KEY = 'cartovox.manuscriptSide.v1';
   const ZOOM_KEY = 'cartovox.manuscriptZoom.v1';
+  const SCREEN_FONT_KEY = 'cartovox.manuscriptScreenFont.v1';
 
   function create(ctx) {
     const { view, hub, deps } = ctx;
@@ -144,6 +145,25 @@
     function rememberZoom(zoom) {
       if (!storage) return;
       try { storage.setItem(ZOOM_KEY, String(zoom)); } catch (error) { /* ignore */ }
+    }
+
+    /* The reading face this computer's writing view uses ('' = the book's). */
+    function recallScreenFont() {
+      if (!storage) return '';
+      try {
+        const value = String(storage.getItem(SCREEN_FONT_KEY) || '');
+        return Text.SCREEN_FONTS.includes(value) ? value : '';
+      } catch (error) {
+        return '';
+      }
+    }
+
+    function rememberScreenFont(font) {
+      if (!storage) return;
+      try {
+        if (font) storage.setItem(SCREEN_FONT_KEY, font);
+        else storage.removeItem(SCREEN_FONT_KEY);
+      } catch (error) { /* ignore */ }
     }
 
     // ------------------------------------------------------------------
@@ -597,7 +617,7 @@
 
     const store = {
       readDraft, writeDraft, clearDraft, rememberSelection, recallSelection,
-      recallSide, rememberSide, recallZoom, rememberZoom,
+      recallSide, rememberSide, recallZoom, rememberZoom, recallScreenFont, rememberScreenFont,
       api, manuscriptUrl, gazetteerUrl, command,
       loadLinkTargets, forgetLinkTargets, loadFigures, loadGazetteer,
       currentBook, currentStyle, isDirty, setStatus, applyManuscript,

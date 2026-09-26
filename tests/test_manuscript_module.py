@@ -1138,3 +1138,84 @@ def test_the_book_reads_per_point_of_view_from_its_scenes():
     assert mara["scenes"] == 2 and tobbe["scenes"] == 1
     assert mara["dialogue"] > 0 and tobbe["dialogue"] == 0
     assert tobbe["words"] == 10 and mara["words"] > tobbe["words"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_chapters_drag_and_alt_arrow_to_a_new_place():
+    """Delta V1 tester: "an easy way to grab a chapter and slide it down to
+    reorganize your manuscript"."""
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        const chapter = file => ({ file, title: file, status: 'draft', words: 0, target_words: 0 });
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [chapter('One'), chapter('Two'), chapter('Three')] }];
+        controller.init();
+        await controller.load();
+        const html = control('manuscript-chapter-list').innerHTML;
+        const rows = {};
+        const element = file => {
+          if (rows[file]) return rows[file];
+          const row = { dataset: { chapterRow: file }, classList: { add() {}, remove() {} },
+                        getBoundingClientRect: () => ({ top: 100, height: 40 }) };
+          const button = { dataset: { chapter: file },
+            closest: sel => sel === '[data-chapter]' ? button : sel === '[data-chapter-row]' ? row : null };
+          row.closest = sel => sel === '[data-chapter-row]' ? row : null;
+          rows[file] = { row, button };
+          return rows[file];
+        };
+        const data = new Map();
+        const dataTransfer = { setData: (type, value) => data.set(type, value), effectAllowed: '', dropEffect: '' };
+        const fire = (type, target, extra = {}) => handlers.get('manuscript-chapter-list:' + type)(
+          { target, dataTransfer, preventDefault() { this.prevented = true; }, ...extra });
+        fire('dragstart', element('One').button);
+        const over = { target: element('Three').row, clientY: 130, dataTransfer, preventDefault() { this.prevented = true; } };
+        handlers.get('manuscript-chapter-list:dragover')(over);
+        const marked = element('Three').row.dataset.chapterDrop;
+        await fire('drop', element('Three').row, { clientY: 130 });
+        const dragged = calls.filter(row => row.body && row.body.action === 'reorder').map(row => row.body.order);
+        await handlers.get('manuscript-chapter-list:keydown')(
+          { key: 'ArrowUp', altKey: true, target: element('Three').button, preventDefault() {} });
+        const keyed = calls.filter(row => row.body && row.body.action === 'reorder').map(row => row.body.order);
+        return { draggable: html.includes('draggable="true"'), type: [...data.keys()],
+                 prevented: over.prevented, marked, dragged, keyed };
+    """)
+    assert result["draggable"] is True
+    assert result["type"] == ["application/x-cartovox-chapter"], "never text/plain into the prose"
+    assert result["prevented"] is True and result["marked"] == "after"
+    assert result["dragged"] == [["Two", "Three", "One"]]
+    # The harness server keeps its order, so Alt+Up moves Three above Two.
+    assert result["keyed"][-1] == ["One", "Three", "Two"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_move_in_order_and_the_reading_face_stay_on_this_computer():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        const Text = manuscript;
+        const order = ['A', 'B', 'C', 'D'];
+        const moves = {
+          downAfter: Text.moveInOrder(order, 'A', 'C', 'after'),
+          upBefore: Text.moveInOrder(order, 'D', 'B', 'before'),
+          noop: Text.moveInOrder(order, 'B', 'C', 'before'),
+          unknown: Text.moveInOrder(order, 'Z', 'A'),
+        };
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        controller.init();
+        await controller.load();
+        handlers.get('manuscript-screen-font:change')({ target: { value: 'opendyslexic' } });
+        const chosen = { view: controller.view.screenFont, stored: store.get('cartovox.manuscriptScreenFont.v1') };
+        handlers.get('manuscript-screen-font:change')({ target: { value: 'comic' } });
+        const refused = { view: controller.view.screenFont, stored: store.has('cartovox.manuscriptScreenFont.v1') };
+        const stacks = {
+          screen: Text.screenFontStack('opendyslexic', { font: 'georgia' }),
+          book: Text.screenFontStack('', { font: 'atkinson' }),
+        };
+        const styleCalls = calls.filter(row => row.body && row.body.action === 'set_style').length;
+        return { moves, chosen, refused, stacks, styleCalls };
+    """)
+    assert result["moves"] == {"downAfter": ["B", "C", "A", "D"], "upBefore": ["A", "D", "B", "C"],
+                               "noop": None, "unknown": None}
+    assert result["chosen"] == {"view": "opendyslexic", "stored": "opendyslexic"}
+    assert result["refused"] == {"view": "", "stored": False}
+    assert result["stacks"]["screen"].startswith("OpenDyslexic")
+    assert result["stacks"]["book"].startswith('"Atkinson Hyperlegible"')
+    assert result["styleCalls"] == 0, "the reading face never changes the book"

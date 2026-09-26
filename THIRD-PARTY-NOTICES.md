@@ -135,6 +135,8 @@ esbuild. `tools/atlas-editor/NOTICE.txt` records the same attribution.
 | DM Mono (Regular and Medium) | Figures, coordinates and folios | SIL OFL 1.1 | `web/vendor/fonts/DMMono-*.ttf` |
 | Newsreader (variable, roman and italic) | Editorial serif | SIL OFL 1.1 | `web/vendor/fonts/Newsreader-*.ttf` |
 | Cinzel (variable) | Display and wordmark | SIL OFL 1.1 | `web/vendor/fonts/Cinzel-Variable.ttf` |
+| Atkinson Hyperlegible (regular, italic, bold, bold italic) | Write tab reading face (Braille Institute) | SIL OFL 1.1 | `web/vendor/fonts/AtkinsonHyperlegible-*.ttf` |
+| OpenDyslexic (regular, italic, bold, bold italic) | Write tab reading face for dyslexic readers (Abbie Gonzalez) | SIL OFL 1.1, Reserved Font Name "OpenDyslexic" | `web/vendor/fonts/OpenDyslexic-*.otf` |
 
 All seven TrueType files are the unmodified fonts distributed by the
 [Google Fonts repository](https://github.com/google/fonts). Beside each sits a
@@ -143,6 +145,13 @@ a Modified Version under the OFL only in format), which the dashboard loads
 first. The complete, family-specific OFL 1.1 texts ship beside them as
 `OFL-Archivo.txt`, `OFL-DMMono.txt`, `OFL-Newsreader.txt`, and `OFL-Cinzel.txt`, together with
 source URLs and SHA-256 hashes for both forms in `web/vendor/fonts/README.md`.
+
+Atkinson Hyperlegible comes from the same repository, with WOFF2 conversions made
+the same way; its licence text is `OFL-AtkinsonHyperlegible.txt`. OpenDyslexic's
+OpenType and WOFF2 files are the unmodified files published in
+[its own repository](https://github.com/antijingoist/opendyslexic) — no conversion,
+because its licence reserves the name for unmodified fonts — with its licence text
+as `OFL-OpenDyslexic.txt`.
 
 ### 5.1 SIL Open Font License 1.1 — notice
 

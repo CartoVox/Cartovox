@@ -322,17 +322,105 @@
       return result;
     }
 
-    async function moveChapter(direction) {
+    async function moveChapter(direction, file = view.chapter?.chapter) {
       const book = currentBook();
-      if (!book || !view.chapter) return null;
+      if (!book || !file) return null;
       const order = book.chapters.map(row => row.file);
-      const index = order.indexOf(view.chapter.chapter);
+      const index = order.indexOf(file);
       const target = index + direction;
       if (index < 0 || target < 0 || target >= order.length) return null;
       if (!await flush()) return null;
       [order[index], order[target]] = [order[target], order[index]];
       const result = await runCommand({ action: 'reorder', book: book.id, order });
       render();
+      return result;
+    }
+
+    /* A chapter dragged in the binder lands just before or after the row it
+       is dropped on. The open chapter's words are saved first, as for the
+       Move up/down buttons, so a pending conflict stops the move. */
+    async function moveChapterTo(file, target, place = 'before') {
+      const book = currentBook();
+      if (!book) return null;
+      const order = Text.moveInOrder(book.chapters.map(row => row.file), file, target, place);
+      if (!order) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({ action: 'reorder', book: book.id, order });
+      render();
+      if (result) announceInteraction?.('completed', 'Chapter moved', `${book.chapters.find(row => row.file === file)?.title || file} is now chapter ${order.indexOf(file) + 1}.`);
+      return result;
+    }
+
+    /* ---- dragging chapters ---------------------------------------------- */
+
+    /* Its own type, never text/plain: a chapter dropped on the page must not
+       paste its file name into the prose. */
+    const CHAPTER_DRAG_TYPE = 'application/x-cartovox-chapter';
+    let draggedChapter = null;
+
+    function clearChapterDrop() {
+      const list = el(ids.chapterList);
+      list?.querySelectorAll?.('[data-chapter-drop]').forEach(row => { delete row.dataset.chapterDrop; });
+      list?.querySelectorAll?.('.is-dragging').forEach(row => row.classList.remove('is-dragging'));
+    }
+
+    function chapterDropAt(event) {
+      const row = event?.target?.closest?.('[data-chapter-row]');
+      if (!row || !draggedChapter) return null;
+      const box = row.getBoundingClientRect?.();
+      const place = box && event.clientY > box.top + box.height / 2 ? 'after' : 'before';
+      return { row, target: row.dataset.chapterRow, place };
+    }
+
+    function onChapterDragStart(event) {
+      const button = event?.target?.closest?.('[data-chapter]');
+      if (!button || !event.dataTransfer) return;
+      draggedChapter = button.dataset.chapter;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData(CHAPTER_DRAG_TYPE, draggedChapter);
+      button.closest?.('[data-chapter-row]')?.classList.add('is-dragging');
+    }
+
+    function onChapterDragOver(event) {
+      const drop = chapterDropAt(event);
+      if (!drop) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      if (drop.row.dataset.chapterDrop === drop.place) return;
+      el(ids.chapterList)?.querySelectorAll?.('[data-chapter-drop]').forEach(row => {
+        if (row !== drop.row) delete row.dataset.chapterDrop;
+      });
+      drop.row.dataset.chapterDrop = drop.target === draggedChapter ? 'self' : drop.place;
+    }
+
+    async function onChapterDrop(event) {
+      const drop = chapterDropAt(event);
+      const file = draggedChapter;
+      clearChapterDrop();
+      draggedChapter = null;
+      if (!drop || !file) return null;
+      event.preventDefault();
+      return moveChapterTo(file, drop.target, drop.place);
+    }
+
+    function onChapterDragEnd() {
+      clearChapterDrop();
+      draggedChapter = null;
+    }
+
+    /* Alt+Up / Alt+Down moves the focused chapter: the same reorder without
+       a mouse. Focus follows the chapter to its new place. */
+    async function onChapterKey(event) {
+      if (!event?.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return null;
+      const button = event.target?.closest?.('[data-chapter]');
+      if (!button) return null;
+      event.preventDefault();
+      const file = button.dataset.chapter;
+      const result = await moveChapter(event.key === 'ArrowUp' ? -1 : 1, file);
+      if (result) {
+        [...(el(ids.chapterList)?.querySelectorAll?.('[data-chapter]') || [])]
+          .find(row => row.dataset.chapter === file)?.focus?.();
+      }
       return result;
     }
 
@@ -513,8 +601,9 @@
         const target = Number(row.target_words || 0);
         const progress = target ? Math.min(100, Math.round(words / target * 100)) : 0;
         const labels = (row.labels || []).slice(0, 3);
-        return `<li><button type="button" class="manuscript-chapter${active ? ' active' : ''}"
-            data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}">
+        return `<li data-chapter-row="${escapeHtml(row.file)}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}"
+            data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}" draggable="true"
+            title="Drag to reorder, or Alt+Up / Alt+Down">
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
           <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}</span>
@@ -579,6 +668,11 @@
         if (!button || !view.bookId) return;
         openChapter(view.bookId, button.dataset.chapter);
       });
+      listen(el(ids.chapterList), 'dragstart', onChapterDragStart);
+      listen(el(ids.chapterList), 'dragover', onChapterDragOver);
+      listen(el(ids.chapterList), 'drop', onChapterDrop);
+      listen(el(ids.chapterList), 'dragend', onChapterDragEnd);
+      listen(el(ids.chapterList), 'keydown', onChapterKey);
       listen(el(ids.history), 'change', event => {
         const stamp = event?.target?.value;
         if (event?.target) event.target.value = '';
@@ -600,7 +694,7 @@
 
     const binder = {
       newBook, renameBook, deleteBook, selectBook,
-      newChapter, importChapter, renameChapter, deleteChapter, moveChapter,
+      newChapter, importChapter, renameChapter, deleteChapter, moveChapter, moveChapterTo,
       duplicateChapter, restoreTrashItem, purgeTrash, restoreHistory, exportBook,
       renderBooks, renderChapters, renderTrash,
       bindBinder: bind,
