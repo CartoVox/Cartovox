@@ -12,7 +12,7 @@ import json
 import math
 import os
 from contextlib import nullcontext
-from typing import Any
+from typing import Any, Mapping, Optional
 
 import numpy as np
 
@@ -26,7 +26,8 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 16
+# 17: editable features include places of power, story pins and held passes.
+CELL_RESPONSE_SCHEMA_VERSION = 17
 
 # One source of truth for the editor's generated-feature affordances.  The
 # inspector uses this matrix directly and tests assert the complete public
@@ -45,6 +46,12 @@ FEATURE_EDIT_ACTIONS = {
     "island": ("select", "remove", "reshape"),
     "surface": ("select",),
     "magical_region": ("select", "remove", "reshape"),
+    # A place of power is its magical region, under the name it goes by.
+    "place_of_power": ("select", "rename", "remove", "reshape"),
+    # An author's story pin: withdrawn as the applied edit it is.
+    "story_pin": ("select", "remove"),
+    # A held pass follows its range and road; it is shown, not edited.
+    "pass": ("select",),
 }
 
 
@@ -133,14 +140,179 @@ def _cradle_summary(centre: Any, index: int,
     }
 
 
+#: How many settlements a Select click within reach offers.
+NEARBY_SETTLEMENTS = 3
+
+
+def _point_cell(item: Mapping[str, Any], shape: tuple[int, int]) -> Optional[tuple[int, int]]:
+    height, width = shape
+    try:
+        if item.get("row") is not None and item.get("col") is not None:
+            return (min(height - 1, max(0, int(item["row"]))),
+                    int(item["col"]) % width)
+        lat, lon = float(item["lat"]), float(item["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        return None
+    lon = (lon + 180.0) % 360.0 - 180.0
+    return (min(height - 1, max(0, int((90.0 - lat) / 180.0 * height))),
+            min(width - 1, max(0, int((lon + 180.0) / 360.0 * width))))
+
+
+def _cell_anchor(cell: tuple[int, int], shape: tuple[int, int]) -> dict[str, Any]:
+    height, width = shape
+    return {"latitude": _round(90.0 - (cell[0] + 0.5) * 180.0 / height, 4),
+            "longitude": _round(-180.0 + (cell[1] + 0.5) * 360.0 / width, 4),
+            "row": int(cell[0]), "column": int(cell[1])}
+
+
+def _region_cell(data: Any, fantasy_id: int, near: tuple[int, int],
+                 shape: tuple[int, int]) -> Optional[tuple[int, int]]:
+    """A cell of this magical region, the nearest to `near`: a region edit
+    is anchored inside its footprint, and a crescent's centre can fall
+    outside it. None when the region has no footprint left."""
+    if "fantasy_id" not in data.files:
+        return None
+    field = data["fantasy_id"]
+    if tuple(field.shape) != tuple(shape):
+        return None
+    if int(field[near]) == fantasy_id:
+        return near
+    # The cell reader serves single cells from tiles; a search of the
+    # footprint reads the whole field, once, only when the place's own cell
+    # lies outside it.
+    whole = np.asarray(getattr(data, "saved", data)["fantasy_id"])
+    cells = np.argwhere(whole == fantasy_id)
+    if not len(cells):
+        return None
+    width = shape[1]
+    drow = cells[:, 0] - near[0]
+    dcol = (cells[:, 1] - near[1] + width // 2) % width - width // 2
+    best = int(np.argmin(drow * drow + dcol * dcol))
+    return int(cells[best, 0]), int(cells[best, 1])
+
+
+def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data: Any,
+                    cell: tuple[int, int], shape: tuple[int, int], radius_km: float,
+                    reach_km: float) -> list[tuple[float, dict[str, Any]]]:
+    """Places of power, story pins and held passes at the clicked cell, or
+    within ``reach_km`` of it, nearest first and three at most."""
+    found: list[tuple[float, dict[str, Any]]] = []
+
+    def distance(at: tuple[int, int]) -> Optional[float]:
+        away = 0.0 if at == cell else _cell_distance_km(cell, at, shape, radius_km)
+        return away if away <= reach_km else None
+
+    def away_text(km: float) -> str:
+        return "" if km <= 0 else f" · {km:,.0f} km away"
+
+    power_names = ((summary.get("names") or {}).get("powers") or {})
+    for index, row in enumerate(summary.get("places_of_power") or [], 1):
+        if not isinstance(row, Mapping) or not row.get("fantasy_id"):
+            # Story pins and described regions have no generated footprint;
+            # pins are offered from the author's own edits below.
+            continue
+        at = _point_cell(row, shape)
+        km = distance(at) if at else None
+        if km is None:
+            continue
+        fantasy_id = int(row["fantasy_id"])
+        name = str(power_names.get(f"P{index}") or row.get("name") or f"Place of power {index}")
+        region = _region_cell(data, fantasy_id, at, shape)
+        feature = {
+            "domain": "fantasy", "type": "magical_region", "fantasy_id": fantasy_id,
+            "name": name,
+            "detail": f"Place of power · {row.get('kind') or 'magical region'}" + away_text(km),
+            "name_entity_id": f"powers:P{index}",
+        }
+        if region is None:
+            # Its footprint is gone (removed, or a rebuild moved it): the name
+            # can still be changed, the region cannot be reshaped.
+            feature.update(id=f"fantasy:place_of_power:P{index}", anchor=_cell_anchor(at, shape),
+                           actions=["select", "rename"])
+        else:
+            feature.update(id=f"fantasy:magical_region:{fantasy_id}:{region[0]}-{region[1]}",
+                           anchor=_cell_anchor(region, shape),
+                           actions=_feature_actions("place_of_power"))
+        found.append((km, feature))
+
+    # The pins' ids as the edit list gives them: an old pin saved without a
+    # valid id is known there by a stable derived one, and Remove has to name
+    # the same record the Applied edits list shows.
+    from .edit_schema import normalise_operation
+    overrides = read(os.path.join(world_dir, "overrides.json")) or {}
+    for index, raw_pin in enumerate(overrides.get("custom_pois") or [], 1):
+        if not isinstance(raw_pin, Mapping) or raw_pin.get("enabled") is False:
+            continue
+        pin = normalise_operation("custom_pois", raw_pin, index - 1)
+        at = _point_cell(pin, shape)
+        km = distance(at) if at else None
+        if km is None:
+            continue
+        found.append((km, {
+            "id": f"story:story_pin:{pin['id']}", "domain": "story", "type": "story_pin",
+            "name": str(pin.get("name") or f"Story pin {index}"),
+            "detail": f"Author landmark · {pin.get('kind') or 'story pin'}" + away_text(km),
+            "anchor": _cell_anchor(at, shape),
+            "actions": _feature_actions("story_pin"),
+            "applied_edit_id": str(pin["id"]),
+        }))
+
+    for index, row in enumerate(summary.get("passes") or [], 1):
+        if not isinstance(row, Mapping):
+            continue
+        at = _point_cell(row, shape)
+        km = distance(at) if at else None
+        if km is None:
+            continue
+        height_m = row.get("elev_m")
+        found.append((km, {
+            "id": f"settlement:pass:{index}", "domain": "settlement", "type": "pass",
+            "name": str(row.get("name") or f"Pass {index}"),
+            "detail": ("Held pass" + (f" · {float(height_m):,.0f} m" if height_m is not None else "")
+                       + away_text(km)),
+            "anchor": _cell_anchor(at, shape),
+            "actions": _feature_actions("pass"),
+        }))
+    return sorted(found, key=lambda item: item[0])[:NEARBY_SETTLEMENTS]
+
+
+def _planet_radius_km(read: Any, world_dir: str) -> float:
+    try:
+        radius = float((read(os.path.join(world_dir, "world_config.json")) or {})
+                       .get("radius_km") or 6371.0)
+    except (TypeError, ValueError):
+        radius = 6371.0
+    return radius if math.isfinite(radius) and radius > 0 else 6371.0
+
+
+def _cell_distance_km(a: tuple[int, int], b: tuple[int, int],
+                      shape: tuple[int, int], radius_km: float) -> float:
+    """Great-circle distance between two cell centres, across the seam."""
+    height, width = shape
+    lat1 = math.radians(90.0 - (a[0] + 0.5) * 180.0 / height)
+    lat2 = math.radians(90.0 - (b[0] + 0.5) * 180.0 / height)
+    dlon = math.radians((b[1] - a[1]) * 360.0 / width)
+    cosine = (math.sin(lat1) * math.sin(lat2)
+              + math.cos(lat1) * math.cos(lat2) * math.cos(dlon))
+    return radius_km * math.acos(max(-1.0, min(1.0, cosine)))
+
+
 def inspect_world_cell(world_dir: str, latitude: float,
-                       longitude: float, *, scope: Any = None) -> dict[str, Any]:
+                       longitude: float, *, scope: Any = None,
+                       pick_km: Optional[float] = None) -> dict[str, Any]:
     """Return the saved classification and measurements at ``lat/lon``.
 
     Latitude must be in [-90, 90]. Longitude accepts any finite value and is
     wrapped into [-180, 180), matching the equirectangular map seam. Pass a
     :class:`world.cell_scope.CellScope` to inspect many cells of one world
     from one reading of it.
+
+    ``pick_km`` is how far from the point a click on the map reaches: the
+    Sculptor's Select tool sends what its pointer covers on screen, and every
+    settlement within it is offered, nearest first. Without it only the
+    settlement in the exact cell is, as before.
     """
     latitude = float(latitude)
     longitude = float(longitude)
@@ -345,6 +517,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
         }
         editable_features = []
         settlement_at_cell = None
+        reach_km = float(pick_km) if pick_km is not None else 0.0
+        if not math.isfinite(reach_km) or reach_km < 0:
+            raise ValueError("pick_km must be a non-negative number")
+        radius_km = _planet_radius_km(read, world_dir)
+        nearby: list[tuple[float, dict[str, Any]]] = []
         for prefix, group, tier in (
                 ("C", "cradles", "Capital"),
                 ("s", "secondary_centres", "Regional centre"),
@@ -358,22 +535,38 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         int(settlement.get("col", -1)))
                 except (TypeError, ValueError):
                     continue
-                if settlement_cell != (row, col):
+                exact = settlement_cell == (row, col)
+                # A settlement's marker covers several cells on screen, and a
+                # click on it lands in a neighbour as often as not: the
+                # tester's "I select exactly where a town is and it is not an
+                # option". Within the pointer's reach it is offered too.
+                away_km = 0.0 if exact else _cell_distance_km(
+                    (row, col), settlement_cell, shape, radius_km)
+                if not exact and not away_km <= reach_km:
                     continue
                 place_id = f"{prefix}{index}"
-                editable_features.append({
+                srow, scol = settlement_cell
+                own_anchor = anchor if exact else {
+                    "latitude": _round(90.0 - (srow + 0.5) * 180.0 / height, 4),
+                    "longitude": _round(-180.0 + (scol + 0.5) * 360.0 / width, 4),
+                    "row": srow, "column": scol,
+                }
+                nearby.append((away_km, {
                     "id": f"civilization:settlement:{place_id}",
                     "domain": "civilization",
                     "type": "settlement",
                     "name": str(city_names.get(place_id)
                                 or settlement.get("name") or place_id),
                     "detail": (f"{tier} · "
-                               f"{settlement.get('kind') or 'settlement'}"),
-                    "anchor": anchor,
+                               f"{settlement.get('kind') or 'settlement'}"
+                               + ("" if exact else f" · {away_km:,.0f} km away")),
+                    "anchor": own_anchor,
                     "actions": _feature_actions("settlement"),
                     "role": place_id,
                     "name_entity_id": f"cities:{place_id}",
-                })
+                }))
+                if not exact:
+                    continue
                 settlement_at_cell = {
                     "id": place_id,
                     "name": str(city_names.get(place_id)
@@ -381,6 +574,21 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "tier": tier,
                     "name_entity_id": f"cities:{place_id}",
                 }
+        # Landmarks within the same reach: places of power, the author's story
+        # pins and held passes (a tester: "when I select exactly where a
+        # landmark ... is it does not bring it up as an option to edit").
+        powered = set()
+        landmarks = _landmarks_near(
+            world_dir, read, summary, data, (row, col), shape, radius_km, reach_km)
+        for _km, feature in landmarks:
+            if feature["type"] == "magical_region":
+                powered.add(feature["fantasy_id"])
+        # Settlements and landmarks in one list, nearest first: the one under
+        # the pointer is the one meant, whichever kind it is. Three of each
+        # at most, so a click on a crowded, zoomed-out map stays a short list.
+        towns = sorted(nearby, key=lambda item: item[0])[:NEARBY_SETTLEMENTS]
+        editable_features.extend(
+            feature for _km, feature in sorted(towns + landmarks, key=lambda item: item[0]))
         try:
             from .feature_routes import route_ends, route_name, routes_at_cell
             routes = (scope.routes_at(row, col, shape) if scope is not None
@@ -415,7 +623,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "actions": _feature_actions("realm"),
                 "name_entity_id": f"realms:{realm_key}",
             })
-        if fantasy_id > 0:
+        if fantasy_id > 0 and fantasy_id not in powered:
             try:
                 from .feature_fantasy import fantasy_reference
                 fantasy = fantasy_reference(world_dir, fantasy_id)

@@ -6,7 +6,7 @@ const SIMULATION_HEALTH_SCHEMA_VERSION = 3;
 // Keep this in lockstep with world.cell_inspector.CELL_RESPONSE_SCHEMA_VERSION.
 // The desktop bundle owns both halves of this contract; a focused regression
 // test fails the build if one changes without the other.
-const CELL_RESPONSE_SCHEMA_VERSION = 16;
+const CELL_RESPONSE_SCHEMA_VERSION = 17;
 const WORLD_PANEL_COLLAPSE_KEY = 'cartovox.worldPanelCollapsed';
 const BEST_MAP_DRAWING_KEY_PREFIX = 'cartovox.bestMapDrawing.';
 const Formatting = window.AtlasFormatting;

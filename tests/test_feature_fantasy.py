@@ -165,6 +165,11 @@ def test_edit_capability_matrix_covers_every_generated_feature_family():
         "island": ("select", "remove", "reshape"),
         "surface": ("select",),
         "magical_region": ("select", "remove", "reshape"),
+        # Landmarks (2026-09-26): a place of power is its region under its
+        # name; a story pin is withdrawn as an applied edit; a pass is shown.
+        "place_of_power": ("select", "rename", "remove", "reshape"),
+        "story_pin": ("select", "remove"),
+        "pass": ("select",),
     }
 
 

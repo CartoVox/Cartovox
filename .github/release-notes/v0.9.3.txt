@@ -400,6 +400,18 @@ yet.
 
 ## Sculpting and rebuilds
 
+- **Select finds the town, landmark or place of power you clicked.** In
+  the Sculptor, Select only offered a town or city when the click landed in
+  its exact saved cell, and a marker covers several of them on screen, so a
+  click right on a town offered the road, the realm and the land but not
+  the town; landmarks were never offered at all. Everything within the
+  pointer's reach is offered now, nearest first whatever its kind, marked
+  with how far away it is: settlements (three at most), places of power,
+  your own story pins and held passes (three at most). A place of power is
+  its magical region under the name it goes by: Rename changes that name
+  everywhere, and Remove or resizing act on its footprint. A story pin's
+  Remove marks it for removal exactly as the Applied edits list does. A
+  held pass says how to move it: it follows its road and its range.
 - **Land and Water brushes no longer swap.** Holding Alt inverts them, and
   a release of Alt the window never heard — Alt+Tab, or Windows handing a
   lone Alt to the window menu — left them inverted: Land painted water and

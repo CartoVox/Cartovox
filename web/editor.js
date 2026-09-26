@@ -39,6 +39,7 @@ function editorEscapeHtml(value) {
 const GESTURE_MOVE_PX = 4;      // a click is not a drag until it travels
 const GESTURE_HOLD_MS = 180;    // ...or is held still for this long
 const GESTURE_METRES_PER_PX = 10;
+const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
 
 /* One key per tool, matching the Draw canvas where the two share a tool
@@ -2359,8 +2360,10 @@ class MapEditor {
     if (name) name.textContent = 'Reading saved world…';
     if (detail) detail.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
     try {
+      const reach = this.pickReachKm();
       const response = await fetch(
-        `/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+        `/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}${
+          reach ? `&pick_km=${encodeURIComponent(reach.toFixed(1))}` : ''}`);
       const data = await response.json();
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId) return;
@@ -2402,6 +2405,25 @@ class MapEditor {
       if (name) name.textContent = 'Selection unavailable';
       if (detail) detail.textContent = error.message;
     }
+  }
+
+  /* How far a Select click reaches on the ground: what the pointer covers
+     on screen at this zoom. A town's marker spans several saved cells, and a
+     click on it landed in a neighbour as often as in the town's own cell, so
+     the town was not offered (a tester: "I select exactly where a town is
+     and it does not bring it up"). The server offers every settlement
+     within this reach, nearest first. */
+  pickReachKm() {
+    const img = document.getElementById('active-map-img');
+    const rect = img && window.AtlasMapGeometry?.geoRectForImage?.(
+      img, editorAppBridge().currentGeoFrame?.() || null);
+    if (!rect || !(rect.width > 0)) return null;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
+    const raw = frame ? Number(frame.x1) - Number(frame.x0) : 1;
+    const span = Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : 1;
+    const worldPx = rect.width / span;
+    const circumference = 2 * Math.PI * (this.currentPlanetRadiusKm() || 6371);
+    return Math.min(600, Math.max(5, SELECT_REACH_PX * circumference / worldPx));
   }
 
   chooseFeature(featureId) {
@@ -2554,7 +2576,10 @@ class MapEditor {
     const canReshapeElevation = canReshape
       && ['terrain', 'hydrology'].includes(this.selectedFeature.domain);
     const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
-      operation => operation.feature_id === this.selectedFeature.id);
+      operation => operation.feature_id === this.selectedFeature.id)
+      || (this.selectedFeature.type === 'story_pin'
+        && !this.appliedEdits.some(operation =>
+          String(operation.id) === String(this.selectedFeature.applied_edit_id || '')));
     const stagedTerrain = (this.pendingEdits.elevation_nudges || []).some(
       operation => operation.source_feature_id === this.selectedFeature.id);
     const staged = stagedRemoval || stagedTerrain;
@@ -2645,6 +2670,10 @@ class MapEditor {
           : 'This change is pending. Nothing changes until Apply & re-simulate.';
       } else if (this.relocatingFeature && canReshapeSettlement) {
         next.textContent = 'Click the destination on the map. It must be land and cannot already contain another settlement.';
+      } else if (this.selectedFeature.type === 'story_pin') {
+        next.textContent = 'Remove marks this story pin for removal, as the Applied edits list does; it goes, with its place of power and lore, on Apply & re-simulate.';
+      } else if (this.selectedFeature.type === 'pass') {
+        next.textContent = 'A held pass is where a road crosses a range, so it follows them: reroute the road or reshape the range to move it.';
       } else if (this.selectedFeature.type === 'settlement') {
         next.textContent = 'Remove deletes this generated settlement. Move chooses a new land cell before roads and realms are rebuilt; terrain and climate stay unchanged.';
       } else if (this.selectedFeature.type === 'lake' && canRemove) {
@@ -2661,6 +2690,9 @@ class MapEditor {
           : 'Reclassifies this connected patch as its dominant neighboring land biome.';
       } else if (this.selectedFeature.type === 'realm') {
         next.textContent = 'Expand or shrink this realm by one border band. Settlement cells remain protected; names, lore and political maps rebuild on Apply & re-simulate.';
+      } else if (this.selectedFeature.type === 'magical_region'
+                 && !(this.selectedFeature.actions || []).includes('reshape')) {
+        next.textContent = 'This place of power no longer has a generated footprint to reshape; Rename still changes its name everywhere.';
       } else if (this.selectedFeature.type === 'magical_region') {
         next.textContent = 'Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.';
       } else if (canReshapeRoute) {
@@ -2678,6 +2710,18 @@ class MapEditor {
   removeSelectedFeature() {
     const feature = this.selectedFeature;
     if (!feature || !(feature.actions || []).includes('remove')) return;
+    if (feature.type === 'story_pin') {
+      // An author's pin is an applied edit: withdraw it as the Applied
+      // edits list does, and it goes on Apply & re-simulate.
+      const id = String(feature.applied_edit_id || '');
+      if (!this.appliedEdits.some(operation => String(operation.id) === id)) {
+        this.flashProblem('This story pin is already marked for removal');
+        return;
+      }
+      this.removeAppliedEdit(id);
+      this.renderFeatureSelection();
+      return;
+    }
     if (feature.domain === 'terrain') {
       this.stageTerrainFeatureAction('remove');
       return;

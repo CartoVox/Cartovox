@@ -60,6 +60,31 @@ def _region_index(world_dir: str, region_id: str) -> int:
     raise ValueError("Natural region is no longer available")
 
 
+def _landmark_cell(world_dir: str, domain: str, kind: str, key: str,
+                   shape: tuple[int, int]) -> tuple[int, int]:
+    """The saved cell of a story pin, held pass or place of power."""
+    from .cell_inspector import _point_cell
+    from .manifest import read_json
+    if kind == "story_pin":
+        from .edit_schema import normalise_operation
+        overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+        # Ids as the edit list gives them, derived for an old anonymous pin.
+        rows = [pin for pin in (
+            normalise_operation("custom_pois", raw, index)
+            for index, raw in enumerate(overrides.get("custom_pois") or [])
+            if isinstance(raw, dict)) if str(pin.get("id")) == key]
+    else:
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        group = summary.get("passes" if kind == "pass" else "places_of_power") or []
+        number = key[1:] if kind == "place_of_power" else key
+        index = int(number) if number.isdigit() else 0
+        rows = [group[index - 1]] if 1 <= index <= len(group) else []
+    cell = _point_cell(rows[0], shape) if rows and isinstance(rows[0], dict) else None
+    if cell is None:
+        raise ValueError("The selected landmark is no longer present")
+    return cell
+
+
 def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
@@ -115,6 +140,15 @@ def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
             mask = np.zeros(shape, dtype=bool)
             mask[row, col] = True
             label = "settlement"
+        elif (domain, kind) in {("story", "story_pin"), ("settlement", "pass"),
+                                ("fantasy", "place_of_power")}:
+            # Landmarks are points: the pin, the pass, or a place of power
+            # whose footprint is gone, marked at its own cell.
+            row, col = _landmark_cell(world_dir, domain, kind, ":".join(parts[2:]), shape)
+            mask = np.zeros(shape, dtype=bool)
+            mask[row, col] = True
+            label = {"story_pin": "author landmark", "pass": "held pass",
+                     "place_of_power": "place of power"}[kind]
         elif (domain == "settlement" and kind in {"road", "sea_lane"}
               and len(parts) == 3):
             from .feature_routes import route_selection_mask

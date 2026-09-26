@@ -542,6 +542,9 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
     try:
         latitude = float(query_value(query, "lat", ""))
         longitude = float(query_value(query, "lon", ""))
+        # How far the pointer reaches, from a click that picks features.
+        raw_pick = query_value(query, "pick_km", "") or ""
+        pick_km = float(raw_pick) if raw_pick else None
         # A read hashes the whole archive twice, which on a slow disk takes
         # longer than the old 25-150 ms pauses, so the retries are bounded by
         # time rather than by count: keep starting fresh reads, with growing
@@ -550,7 +553,8 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
         delay, paused = 0.05, 0.0
         while True:
             try:
-                cell = inspect_world_cell(world_dir, latitude, longitude)
+                cell = inspect_world_cell(world_dir, latitude, longitude,
+                                          pick_km=pick_km)
                 break
             except WorldChangedError:
                 if (paused + delay > 3.0
