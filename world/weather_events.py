@@ -301,7 +301,7 @@ def _sample_cell(rng: np.random.Generator, potential: np.ndarray,
 
 def _advance(year: YearData, clock: DayClock, lat: float, lon: float,
              day: float, steering_share: float, beta: bool,
-             wander: float, rng: np.random.Generator
+             wander: float, rng: np.random.Generator, spin: float = 1.0
              ) -> Tuple[float, float]:
     row, col = _cell_of(year, lat, lon)
     phase = clock.phase_for_day(day)
@@ -309,7 +309,10 @@ def _advance(year: YearData, clock: DayClock, lat: float, lon: float,
     v = steering_share * _value_at(year, "wind_v", phase, row, col)
     if beta:
         v += BETA_POLEWARD_MS * (1.0 if lat >= 0 else -1.0)
-        u -= BETA_WESTWARD_MS
+        # Beta drift is westward because the planetary vorticity gradient
+        # points the way it does on a prograde rotator; a retrograde world
+        # carries the opposite sign and its cyclones drift east.
+        u -= spin * BETA_WESTWARD_MS
     if wander > 0:
         u += float(rng.normal(0.0, wander))
         v += float(rng.normal(0.0, wander))
@@ -334,8 +337,8 @@ def _tide_near(year: YearData, row: int, col: int, radius: int = 2) -> float:
 
 def _trace_cyclone(year: YearData, clock: DayClock, rng: np.random.Generator,
                    start_lat: float, start_lon: float, start_day: float,
-                   intensity: float, sea_offset: float, wander: float
-                   ) -> Dict[str, Any]:
+                   intensity: float, sea_offset: float, wander: float,
+                   spin: float = 1.0) -> Dict[str, Any]:
     lat, lon, day = start_lat, start_lon, start_day
     wind = CYCLONE_BIRTH_WIND
     cap = CYCLONE_CAP_WIND * math.sqrt(intensity)
@@ -372,7 +375,7 @@ def _trace_cyclone(year: YearData, clock: DayClock, rng: np.random.Generator,
         if wind < CYCLONE_DEATH_WIND or abs(lat) > CYCLONE_POLE_LIMIT_DEG:
             break
         lat, lon = _advance(year, clock, lat, lon, day, STEERING_SHARE, True,
-                            wander, rng)
+                            wander, rng, spin)
         day += 1.0
     return {"track": track, "landfalls": landfalls, "peak_wind": round(peak, 1)}
 
@@ -471,12 +474,13 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
         return {"schema_version": WEATHER_EVENTS_SCHEMA_VERSION,
                 "available": False, "note": str(exc)}
 
-    from .config import load_saved_config
+    from .config import load_saved_config, rotation_sign
     from .manifest import read_json
     import os
     cfg, _report = load_saved_config(
         read_json(os.path.join(world_dir, "world_config.json"), {}))
     world_seed = int(getattr(cfg, "seed", 0) or 0)
+    spin = rotation_sign(cfg.rotation_direction)
     seed_value = normalise_seed(seed, world_seed)
 
     rng = np.random.default_rng(seed_value)
@@ -518,7 +522,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
         for day, (row, col) in births("cyclone", cyclone_count):
             lat, lon = _latlon_of(year, row, col)
             traced = _trace_cyclone(year, clock, rng, lat, lon, day,
-                                    intensity_value, sea_offset, wander)
+                                    intensity_value, sea_offset, wander, spin)
             events.append({"kind": "cyclone", "name": namer.name(len(events)),
                            "start_day": round(day, 2), **traced})
         for day, (row, col) in births("frontal", frontal_count):

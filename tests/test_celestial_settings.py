@@ -193,10 +193,15 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
       };
       const fields = celestial.GROUPS.flatMap(group => group.fields).map(field => ({
         name: field.name,
-        type: field.name === 'tides_enabled' ? 'bool' : 'float',
-        value: field.name === 'tides_enabled' ? true : 1,
+        type: field.name === 'tides_enabled' ? 'bool'
+          : field.name === 'rotation_direction' ? 'str' : 'float',
+        value: field.name === 'tides_enabled' ? true
+          : field.name === 'rotation_direction' ? 'prograde' : 1,
         min: 0,
         max: 2000,
+        choices: field.name === 'rotation_direction'
+          ? [{value: 'prograde', label: 'Prograde'}, {value: 'retrograde', label: 'Retrograde'}]
+          : [],
       }));
       const values = Object.fromEntries(fields.map(field => [field.name, field.value]));
       const state = {
@@ -220,11 +225,19 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
         dataset: {celestialSetting: 'day_length_hours', type: 'float'},
         value: '30', min: '1', max: '2000',
       });
+      const spun = controller.applyControl({
+        dataset: {celestialSetting: 'rotation_direction', type: 'str'},
+        value: 'retrograde',
+      });
       controller.dispose();
       return {
         same: first === controller && second === controller,
         changed,
+        spun,
         value: state.settingsValues.day_length_hours,
+        spin: state.settingsValues.rotation_direction,
+        spinSelect: host.innerHTML.includes('<select data-celestial-setting="rotation_direction"')
+          && host.innerHTML.includes('<option value="retrograde">'),
         listeners: host.adds.concat(consequences.adds, actions.adds),
         removed: host.removes.concat(consequences.removes, actions.removes),
         calls,
@@ -235,10 +248,13 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
     assert result["same"] is True
     assert result["changed"] is True
     assert result["value"] == 30
+    assert result["spun"] is True
+    assert result["spin"] == "retrograde"
+    assert result["spinSelect"] is True
     assert result["listeners"] == ["change", "click", "click"]
     assert result["removed"] == ["change", "click", "click"]
-    assert result["calls"].count("advanced") == 1
-    assert result["calls"].count("count") == 1
+    assert result["calls"].count("advanced") == 2
+    assert result["calls"].count("count") == 2
     assert result["hasControls"] is True
 
 

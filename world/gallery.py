@@ -28,6 +28,7 @@ GALLERY_SCHEMA_VERSION = 1
 EDIT_KINDS = {
     "sculpt": "the terrain was edited",
     "erosion": "erosion settings were applied",
+    "generated_lore": "generated lore was turned off or back on",
     "restore": "an earlier revision was restored",
     "reseed": "the world was reseeded",
     "canon_edit": "the canon was edited",

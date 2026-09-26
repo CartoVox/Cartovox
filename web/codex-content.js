@@ -349,12 +349,12 @@ ${viewLink('questions', `Open all ${questions.length} measured author questions`
 
 ## ${presentation.compact.length ? 'Promoted realms' : 'Sovereign realms'}
 ${presentation.detailed.map(r => kv([
-  [`[[${r.name}]]`, `${r.government_type} · capital [[${r.capital}]] · [[${r.culture_name}]]`],
+  [`[[${r.name}]]`, `${r.government_type || 'Realm'} · capital [[${r.capital}]] · [[${r.culture_name}]]`],
 ])).join('')}
 
 ${presentation.compact.length ? `## Other polities
 
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type}`).join('\n')}
+${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'}`).join('\n')}
 
 ${presentation.compact.length} secondary political regions remain available in political maps and structured world data.` : ''}
 
@@ -484,7 +484,7 @@ ${presentation.compact.length ? `## Other polities
 
 > These secondary political regions remain on political maps and in structured world data. Promote one in the Lore editor to give it a full Codex section and handbook.
 
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
+${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
   `;
 }
 

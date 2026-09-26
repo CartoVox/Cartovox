@@ -630,6 +630,10 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     (("radius_km", "gravity", "day_length_hours"),
      "The planet's size and spin shape its winds: a faster spin or a bigger "
      "world breaks the circulation into more, narrower bands."),
+    (("day_length_hours", "rotation_direction"),
+     "The day sets how strongly the spin bends the wind; the direction sets "
+     "which way. A retrograde world keeps the same bands and runs each one "
+     "the other way, so the rain shadows swap sides."),
     (("erosion_passes", "erosion_strength", "fluvial_erosion_scale",
       "landscape_erosional_age_myr"),
      "How worn the land is: more passes, a stronger scale or an older "
@@ -949,6 +953,15 @@ DEFINITIONS: Dict[str, str] = {
                       "you drew raise flags of their own.",
 
     # --- the planet ---
+    "rotation_direction": "Which way the planet turns against its orbit. "
+                          "Prograde is Earth's: the sun rises in the east, "
+                          "the trades blow from the east and the storm "
+                          "tracks from the west. Retrograde, as Venus, flips "
+                          "the sign of the Coriolis force, so every wind "
+                          "belt, ocean gyre and rain shadow runs mirror-wise, "
+                          "cyclones drift east instead of west, the lunar "
+                          "day shortens, and the sun rises in the west. The "
+                          "strength of the spin is still the day length.",
     "gravity": "Surface gravitational acceleration. In the current model it "
                "sets equilibrium tide height; no other simulation stage reads "
                "this value yet.",
@@ -1136,6 +1149,10 @@ DEFINITIONS: Dict[str, str] = {
                               "side of the peak.",
 
     # --- biomes ---
+    "forest_cover": "How readily trees close in where the climate allows "
+                    "them: above 1, woodland takes steppe and savanna on "
+                    "drier ground and canopies close; below 1, the land "
+                    "stays open. True deserts stay deserts either way.",
     "savanna_max_precip_mm": "Above this much annual rain, seasonally dry "
                              "tropics stop being savanna and become forest.",
     "koppen_offset_even_mm": "The aridity threshold used where rain falls "
@@ -1213,6 +1230,12 @@ DEFINITIONS: Dict[str, str] = {
                   "settlement suitability.",
     "w_season": "How much weight a tolerable seasonal swing carries in "
                 "settlement suitability.",
+    "generated_lore": "Whether the world writes lore for its peoples as "
+                      "suggestions -- histories, faiths, governments, rulers, "
+                      "customs, diplomacy and story hooks -- or none at all, "
+                      "keeping only realm and culture names, capitals, "
+                      "territories and measured trade for an author who "
+                      "brings their own lore.",
     "civilisation": "How much of a people the world invents: a settled "
                     "world, only the places you drew or pinned, or none at "
                     "all -- a physical world with no settlements, realms, "
@@ -1480,6 +1503,7 @@ LABEL_WORDS = {
 
 LABEL_OVERRIDES = {
     "story_seed": "Story seed",
+    "rotation_direction": "Spin direction",
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
@@ -1493,6 +1517,8 @@ LABEL_OVERRIDES = {
     "name_forbidden_families": "Forbidden language families",
     "n_secondary": "Number of secondary hearths",
     "civilisation": "Peoples",
+    "generated_lore": "Generated lore",
+    "forest_cover": "Forest cover",
     "realm_reach_km": "How far a capital rules",
     "terrain_sea_level_auto": "Read the water line from the map",
     "global_mean_precip_mm": "Global mean precipitation",
@@ -1513,6 +1539,9 @@ DEFAULT_RATIONALES: Dict[str, str] = {
                       "making the balanced baseline an extreme-season world.",
     "day_length_hours": "A 26-hour day keeps Coriolis circulation Earth-like "
                         "while remaining visibly non-Earth.",
+    "rotation_direction": "Prograde is the spin every world was built with, "
+                          "and the one the wind-belt names and calibration "
+                          "assume.",
     "solar_constant": "Chosen with the default orbit and greenhouse forcing "
                       "to keep the balanced baseline broadly habitable.",
     "target_land_fraction": "Thirty percent land leaves room for several "
@@ -1558,9 +1587,12 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "coast_raggedness": 17,
     "coast_margin_typing": 17,
     "civilisation": 18,
+    "generated_lore": 21,
+    "forest_cover": 21,
     "land_relief": 19,
     "terrain_land_heights": 19,
     "terrain_sea_floor": 19,
+    "rotation_direction": 21,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

@@ -14,6 +14,7 @@
         title: 'Rotation & year',
         fields: Object.freeze([
           Object.freeze({name: 'day_length_hours', label: 'Day length', unit: 'hours'}),
+          Object.freeze({name: 'rotation_direction', label: 'Spin direction', unit: ''}),
           Object.freeze({name: 'year_length_days', label: 'Year length', unit: 'local days'}),
           Object.freeze({name: 'axial_tilt_deg', label: 'Axial tilt', unit: '°'}),
         ]),
@@ -89,6 +90,22 @@
               <small>Uses the same setting as Advanced.</small></span>
           </label>`;
         }
+        if (type === 'str' && schema?.choices?.length) {
+          return `<label class="celestial-field">
+            <span>${escapeHtml(spec.label)}</span>
+            <span class="celestial-input-wrap">
+              <select data-celestial-setting="${spec.name}" data-type="str">${
+                schema.choices.map(choice => {
+                  const choiceValue = typeof choice === 'string' ? choice : choice.value;
+                  const label = typeof choice === 'string'
+                    ? choice : (choice.label || choice.value);
+                  const selected = String(choiceValue) === String(value) ? ' selected' : '';
+                  return `<option value="${escapeHtml(String(choiceValue))}"${selected}>${
+                    escapeHtml(String(label))}</option>`;
+                }).join('')}</select>
+            </span>
+          </label>`;
+        }
         const min = schema?.min === null || schema?.min === undefined
           ? '' : ` min="${schema.min}"`;
         const max = schema?.max === null || schema?.max === undefined
@@ -127,6 +144,7 @@
           const value = state.settingsValues?.[control.dataset.celestialSetting];
           if (value === undefined) return;
           if (control.dataset.type === 'bool') control.checked = !!value;
+          else if (control.dataset.type === 'str') control.value = String(value);
           else if (doc.activeElement !== control) control.value = numberText(value);
         });
       }
@@ -135,7 +153,8 @@
         const tide = summary.satellite.enabled
           ? `${numberText(summary.satellite.lunar_tide_ratio_to_earth)}× lunar tide`
           : 'tides off';
-        return `${numberText(summary.rotation.day_length_hours)} h day · ${
+        const spin = summary.rotation.direction === 'retrograde' ? ' retrograde' : '';
+        return `${numberText(summary.rotation.day_length_hours)} h${spin} day · ${
           numberText(summary.orbit.authored_year_local_days)} d year · ${
           numberText(summary.star.flux_ratio_to_atlas_reference)}× flux · ${tide}`;
       }
@@ -222,6 +241,8 @@
         let value;
         if (control.dataset.type === 'bool') {
           value = !!control.checked;
+        } else if (control.dataset.type === 'str') {
+          value = String(control.value);
         } else {
           value = Number(control.value);
           if (!Number.isFinite(value)) {

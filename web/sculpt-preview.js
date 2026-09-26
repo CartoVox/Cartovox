@@ -175,6 +175,14 @@
       instruction: 'Drag over a slope; Step sets the height of each tread.',
       defaults: { strength: 0.85 },
     },
+    cliff: {
+      name: 'Cliff', kind: 'paint', stroke: 'cliff',
+      controls: ['radius', 'intensity', 'side', ...PAINT_CONTROLS.slice(1)],
+      description: 'Raises the ground on one side of the line you draw into a tableland that ends in a sharp scarp at the line. The other side is untouched.',
+      instruction: 'Drag along the edge; the left-hand side rises as you draw. Tick the box or hold Alt to raise the right instead.',
+      intensityLabel: 'Height',
+      defaults: { intensity: 300 },
+    },
     'paint-land': {
       name: 'Paint land', kind: 'paint', stroke: 'land', invert: 'paint-sea',
       controls: ['radius', 'strength', 'target', 'hardness', 'pressure'],
@@ -319,6 +327,9 @@
     if (profile.controls.includes('step')) {
       template.step_m = clamp(number(brush.stepM, 300), 10, 5000);
     }
+    if (profile.controls.includes('side')) {
+      template.side = brush.cliffFlip ? 'right' : 'left';
+    }
     if (profile.controls.includes('scale') && number(brush.scaleKm, 0) > 0) {
       template.scale_km = clamp(number(brush.scaleKm, 0), 1, 5000);
     }
@@ -356,7 +367,9 @@
   function gestureHint(tool) {
     const gesture = toolGesture(tool);
     if (gesture.paint) {
-      const invert = toolProfile(tool).invert ? ' · Alt inverts' : '';
+      const profile = toolProfile(tool);
+      const invert = profile.invert ? ' · Alt inverts'
+        : profile.controls.includes('side') ? ' · Alt raises the other side' : '';
       return 'Drag to paint · click for one dab · Shift-drag or [ ] resizes'
         + `${invert} · Space-drag pans`;
     }

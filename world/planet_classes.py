@@ -135,7 +135,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "gravity": _range(3.0, 20.0),
             "day_length_hours": _range(4.0, 2000.0),
             "star_luminosity_solar": _range(0.2, 3.0),
-            "target_land_fraction": _range(0.02, 0.95),
+            "target_land_fraction": _range(0.02, 1.0),
         },
         "capabilities": {
             "required": ("tectonics", "orbit", "atmosphere", "hydrosphere",

@@ -38,6 +38,10 @@ class PlanetConfig:
     gravity: float = 9.6               # m/s^2
     axial_tilt_deg: float = 24.5       # drives seasonal strength; Earth 23.4
     day_length_hours: float = 26.0     # shorter day = stronger Coriolis
+    # Which way the planet turns against its orbit. Every Coriolis term
+    # carries the sign, so a retrograde world's trades, westerlies, gyres
+    # and rain shadows all run mirror-wise to Earth's.
+    rotation_direction: str = "prograde"  # retrograde spins against the orbit: sun rises in the west, wind belts mirror
     year_length_days: float = 402.0    # local days per orbit
     solar_constant: float = 1395.0     # W/m^2 for a Sun-like star at 1 AU
     star_luminosity_solar: float = 1.0 # stellar luminosity in Suns
@@ -466,6 +470,11 @@ class PlanetConfig:
     tropical_wet_floor_mm: float = 720.0       # driest season above this = rainforest
     temperate_rain_mm: float = 1700.0          # above this = temperate rainforest
     savanna_max_precip_mm: float = 1800.0
+    # How readily trees close in where the climate allows them. 1 is Earth's
+    # balance of forest and grassland; above it woodland takes steppe and
+    # savanna on drier ground and canopies close, below it the land stays
+    # open. True deserts stay deserts either way.
+    forest_cover: float = 1.0
     koppen_offset_summer_mm: float = 280.0     # aridity threshold, summer-wet
     koppen_offset_even_mm: float = 140.0
     koppen_offset_winter_mm: float = 0.0
@@ -530,6 +539,13 @@ class PlanetConfig:
     # all -- no realms, roads, lanes or city plans: a physical world, and
     # the fastest to simulate.
     civilisation: str = "full"
+    # Whether the world writes lore for its peoples as suggestions: their
+    # histories, faiths, governments, rulers, customs, diplomacy and story
+    # hooks. "none" keeps only what the maps are made of -- realm and
+    # culture names, capitals, territories and measured trade -- for an
+    # author who brings their own lore. It is read after the simulation, so
+    # changing it on a saved world rebuilds the story only.
+    generated_lore: str = "suggestions"
     n_cradles: int = 7                         # primary hearths
     n_secondary: int = 14                      # secondary centres
     n_towns: int = 420                         # third tier, only on close-in plates
@@ -665,6 +681,10 @@ CONFIG = PlanetConfig()
 # the same control and prevents a spelling mistake from silently becoming a
 # different simulation mode.
 SETTING_CHOICES = {
+    "rotation_direction": (
+        ("prograde", "Prograde: with its orbit, as Earth"),
+        ("retrograde", "Retrograde: against its orbit, as Venus"),
+    ),
     "land_relief": (
         ("generated", "Raised by the simulation"),
         ("flat", "Flat: a low plain to sculpt"),
@@ -716,6 +736,10 @@ SETTING_CHOICES = {
         ("authored", "Only the places I placed"),
         ("none", "No peoples: a physical world"),
     ),
+    "generated_lore": (
+        ("suggestions", "Suggest lore for me"),
+        ("none", "None: I bring my own lore"),
+    ),
     "name_family_relation": (
         ("one_family", "One family"),
         ("related_cluster", "Related cluster"),
@@ -738,6 +762,16 @@ SETTING_CHOICES = {
 }
 
 
+def rotation_sign(direction) -> float:
+    """+1 for a prograde spin, -1 for retrograde.
+
+    The one number the rotation direction becomes. Every Coriolis term in the
+    climate, the cyclone beta drift and the lunar day take it as a factor,
+    so a prograde world is arithmetically untouched: multiplying by 1.0.
+    """
+    return -1.0 if str(direction or "").strip().lower() == "retrograde" else 1.0
+
+
 # ---------------------------------------------------------------------------
 # What a field is allowed to be
 # ---------------------------------------------------------------------------
@@ -750,6 +784,7 @@ SETTING_CHOICES = {
 #
 # Anything absent from this table is unbounded on purpose.
 LIMITS = {
+    "forest_cover": (0.25, 3.0),
     "data_map_detail_scale": (1, 4),
     "data_map_coast_detail": (0.0, 1.0),
     # identity and grid -- resolution costs time and memory as w*h
@@ -779,7 +814,7 @@ LIMITS = {
     "tidal_amplification": (0.0, 20.0),
     "max_tidal_range_m": (0.0, 200.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
-    "target_land_fraction": (0.02, 0.90),
+    "target_land_fraction": (0.02, 1.0),
     "terrain_sea_level_fraction": (0.01, 0.99),
     "terrain_land_max_m": (100.0, 30000.0),
     "terrain_ocean_depth_m": (100.0, 30000.0),
@@ -1173,7 +1208,15 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    solver retired with models 1 and 2: the lake-node solver decides salt pans
 #:    from each basin's water balance. A world saved with any of them still
 #:    loads; the migration report names them under `unknown_fields`.
-CONFIG_SCHEMA_VERSION = 20
+#: 21 adds rotation_direction ("prograde" keeps every world's spin as it
+#:    was; "retrograde" flips the sign of the Coriolis parameter so the
+#:    wind belts, gyres and rain shadows mirror, and the sun rises in the
+#:    west).
+#: 21 also adds generated_lore ("suggestions" writes lore as every world
+#:    did; "none" keeps names, capitals and territories and no invented
+#:    histories, faiths, governments or hooks).
+#: 21 also adds forest_cover (1 keeps every world's forests as they were).
+CONFIG_SCHEMA_VERSION = 21
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

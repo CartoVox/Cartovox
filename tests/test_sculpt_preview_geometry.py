@@ -70,14 +70,16 @@ def test_brushes_paint_one_stroke_record_the_engine_validates():
         hardness: 0.4, targetM: -300, stepM: 200, scaleKm: 320,
         affect: 'land', keepCoast: true, pressure: 'both'};
       const tools = ['raise','lower','smooth','flatten','mountains','roughen',
-        'terrace','paint-land','paint-sea','coast','mountain','ridge'];
-      process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
-        [tool, preview.strokeTemplate(tool, brush)]))));
+        'terrace','cliff','paint-land','paint-sea','coast','mountain','ridge'];
+      const templates = Object.fromEntries(tools.map(tool =>
+        [tool, preview.strokeTemplate(tool, brush)]));
+      templates['cliff-flipped'] = preview.strokeTemplate('cliff', {...brush, cliffFlip: true});
+      process.stdout.write(JSON.stringify(templates));
     """)
     assert result["mountain"] is None and result["ridge"] is None
     engine_tools = {"raise": "raise", "lower": "lower", "smooth": "smooth",
                     "flatten": "flatten", "mountains": "mountains",
-                    "roughen": "noise", "terrace": "terrace",
+                    "roughen": "noise", "terrace": "terrace", "cliff": "cliff",
                     "paint-land": "land", "paint-sea": "sea", "coast": "coast"}
     for tool, stroke in engine_tools.items():
         template = result[tool]
@@ -94,6 +96,10 @@ def test_brushes_paint_one_stroke_record_the_engine_validates():
     assert result["paint-land"].get("keep_coast") is None
     assert result["paint-sea"]["target_m"] == -300
     assert result["terrace"]["step_m"] == 200
+    # A cliff rises on the left of the line unless the author flips it.
+    assert result["cliff"]["side"] == "left" and result["cliff"]["delta_m"] == 650
+    assert result["cliff-flipped"]["side"] == "right"
+    assert "side" not in result["raise"]
     assert result["roughen"]["scale_km"] == 320
     assert result["raise"]["delta_m"] == 650
     assert result["raise"]["pressure"] == "both"
@@ -103,7 +109,7 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     result = _run("""
       const tools = ['view','select','mountain','ridge','plateau','river',
         'basin','land','raise','lower','smooth','flatten','mountains',
-        'roughen','terrace','paint-land','paint-sea','coast','pin','region'];
+        'roughen','terrace','cliff','paint-land','paint-sea','coast','pin','region'];
       process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
         [tool, {...preview.toolProfile(tool), kind: preview.toolKind(tool)}]))));
     """)
@@ -118,14 +124,14 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert result["roughen"]["intensityLabel"] == "Relief"
     assert "recalculated after Apply" in result["river"]["description"]
     for brush in ("raise", "lower", "smooth", "flatten", "mountains",
-                  "roughen", "terrace", "paint-land", "paint-sea", "coast"):
+                  "roughen", "terrace", "cliff", "paint-land", "paint-sea", "coast"):
         assert result[brush]["kind"] == "paint"
         assert "radius" in result[brush]["controls"]
         assert "hardness" in result[brush]["controls"]
         assert "pressure" in result[brush]["controls"]
     # The relief brushes can be told to leave one side of the coast alone.
     for relief in ("raise", "lower", "smooth", "flatten", "mountains", "roughen",
-                   "terrace", "coast"):
+                   "terrace", "cliff", "coast"):
         assert "affect" in result[relief]["controls"]
     for crossing in ("paint-land", "paint-sea"):
         assert "affect" not in result[crossing]["controls"]

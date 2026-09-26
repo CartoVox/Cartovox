@@ -549,16 +549,21 @@ class ErosionAcceptSpec:
     label: str
     settings: Mapping[str, Any]
     updated_config: Mapping[str, Any]
+    #: What the restore point is called, and the settings' key beside it.
+    revision_kind: str = "erosion"
+    subject: str = "erosion"
 
 
 def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
-    """Rebuild a world with accepted erosion settings, or leave it as it was.
+    """Rebuild a world with accepted settings, or leave it as it was.
 
-    The re-simulation reads its settings from ``world_config.json``, so the new
-    erosion values have to be written there first. Until the rebuild commits,
-    the saved world is still the old one, so a cancel or a failure before that
-    point puts the previous settings back: otherwise the next edit would
-    quietly rebuild with erosion values the author never saw applied.
+    Written for the Erosion Lab and shared by any saved-world setting that
+    takes a rebuild (generated lore is the other). The re-simulation reads its
+    settings from ``world_config.json``, so the new values have to be written
+    there first. Until the rebuild commits, the saved world is still the old
+    one, so a cancel or a failure before that point puts the previous settings
+    back: otherwise the next edit would quietly rebuild with values the author
+    never saw applied.
     """
     from .override import resimulate_with_overrides
 
@@ -598,19 +603,21 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             cancel_callback=handle.cancel, commit_callback=_commit,
             name_continuity=True)
         record_revision(
-            world_dir, kind="erosion", label=spec.label,
+            world_dir, kind=spec.revision_kind, label=spec.label,
             resolved_config=_saved_config(world_dir),
             brief=(load_manifest(world_dir) or {}).get("brief"),
-            extra={"erosion_settings": dict(spec.settings)})
+            extra={f"{spec.subject}_settings": dict(spec.settings)})
         _set_project_status(world_dir, "completed")
         handle.complete(f"Finished in {time.time() - started:.1f}s",
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
         _put_back_previous_settings()
         _set_project_status(world_dir, "completed")
-        handle.cancelled(exc, "Erosion run cancelled",
-                         "[cancelled] Erosion run stopped at a safe boundary; "
-                         "the previous erosion settings are back in place.")
+        subject = spec.subject.replace("_", " ")
+        handle.cancelled(exc, f"{subject.capitalize()} run cancelled",
+                         f"[cancelled] {subject.capitalize()} run stopped at a "
+                         f"safe boundary; the previous {subject} settings are "
+                         "back in place.")
     except Exception as exc:
         _put_back_previous_settings()
         _set_project_status(

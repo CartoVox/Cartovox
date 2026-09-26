@@ -164,6 +164,7 @@ HOME = {
     "sculpt-affect-land": "MODE:sculpt",
     "sculpt-affect-sea": "MODE:sculpt",
     "editor-keep-coast": "MODE:sculpt",
+    "editor-cliff-flip": "MODE:sculpt",
     "editor-pressure-select": "MODE:sculpt",
     "sculpt-shortcuts": "MODE:sculpt",
     "editor-region-shape": "MODE:sculpt",

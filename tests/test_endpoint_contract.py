@@ -167,6 +167,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
         "POST /api/worlds/{world_id}/travel/route": "world.travel",
         "POST /api/worlds/{world_id}/resimulate": "world.override",
         "POST /api/worlds/{world_id}/erosion-lab/accept": "world.erosion_lab",
+        "POST /api/worlds/{world_id}/generated-lore": "world.lore",
         "GET /api/worlds/{world_id}/maps": "world.map_catalog",
         "GET /api/worlds/{world_id}/voxels": "world.voxels",
         "GET /api/worlds/{world_id}/physiography/{path}": "world.physiography",
@@ -200,8 +201,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # their GET and PATCH, 177 before a campaign's player handout, 178 before
     # the Delta usage batch (POST /api/usage), 179 before the GeoPackage and
     # the textured glTF terrain, 181 before a campaign's player vault, 182
-    # before a settlement could be kept in place through rebuilds.
-    assert len(actions) == 183
+    # before a settlement could be kept in place through rebuilds, 183 before
+    # a saved world could take its generated lore out (or ask for it again).
+    assert len(actions) == 184
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

@@ -113,6 +113,18 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     rotation_seconds = day_hours * 3600.0
     rotation_speed_ms = 2.0 * math.pi * radius_km * 1000.0 / rotation_seconds
     rotation_regime, rotation_effect = _rotation_regime(day_hours)
+    direction = str(_value(source, "rotation_direction") or "prograde")
+    retrograde = direction.strip().lower() == "retrograde"
+    if retrograde:
+        direction = "retrograde"
+        rotation_effect += (
+            " The spin is retrograde, as Venus's is: the sun rises in the "
+            "west, the trade winds blow from the west and the storm tracks "
+            "from the east, and every gyre and rain shadow mirrors an "
+            "Earth-like world's."
+        )
+    else:
+        direction = "prograde"
 
     kepler_earth_days = EARTH_ORBIT_DAYS * math.sqrt(
         distance_au ** 3 / star_mass)
@@ -162,7 +174,8 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     )
     # The tide model's own period, so the settings panel and the saved world
     # agree: the moon's rhythm, or half a local day where there is no moon.
-    semidiurnal_hours = semidiurnal_period_hours(day_hours, moon_period, moon_mass)
+    semidiurnal_hours = semidiurnal_period_hours(
+        day_hours, moon_period, moon_mass, direction)
     if not tides_enabled:
         tide_note = "Tides are disabled; moon facts remain visible but do not shape coasts."
     elif is_moonless(moon_mass):
@@ -181,6 +194,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "equatorial_speed_m_s": round(rotation_speed_ms, 3),
             "angular_speed_rad_s": rotation_seconds and round(
                 2.0 * math.pi / rotation_seconds, 10),
+            "direction": direction,
             "regime": rotation_regime,
             "effect": rotation_effect,
             "affected_stages": ["climate", "hydrology", "calendar", "tides"],

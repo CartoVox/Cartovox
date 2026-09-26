@@ -441,6 +441,7 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   renderActiveCodexView,
   renderWorldDashboard,
   announceInteraction,
+  followJob: () => restoreGenerationState(),
   openExternal: (url, target) => window.open(url, target),
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   // Natural regions are the Lands browser's; the editor borrows its

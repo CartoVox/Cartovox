@@ -218,7 +218,9 @@ BRIEF = {
     "brief-wetness": "NESTED:brief-group-climate",
     "brief-seasons": "NESTED:brief-group-climate",
     "brief-rivers": "NESTED:brief-group-climate",
+    "brief-forests": "NESTED:brief-group-climate",
     "brief-density": "NESTED:brief-group-peoples",
+    "brief-lore": "NESTED:brief-group-peoples",
     "brief-magic": "NESTED:brief-group-peoples",
     "brief-maritime": "NESTED:brief-group-peoples",
     "brief-magic-source": "NESTED:brief-group-peoples",
@@ -428,7 +430,7 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 137, (
+    assert controls <= 139, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the vocabulary "
         "disclosure beside the thesis, the Deep Time look-ahead and the "
@@ -460,7 +462,12 @@ def test_brief_is_still_the_biggest_surface_in_create():
         "drop-down's popup turned white and froze the app, so the select is "
         "hidden and only carries the value. Place plates is the Deep Time "
         "drawing editor's fifth mode: where plates are and which way they "
-        "move, asked for as 'more control in deep time'. Re-measure before "
+        "move, asked for as 'more control in deep time'. Generated lore "
+        "beside Civilisation is the Delta V1 ask of an author who brings "
+        "their own lore and could only filter CartoVox's out by hand, and "
+        "Forests beside Great rivers is the same round's ask for forest "
+        "generation in the brief. "
+        "Re-measure before "
         "continuing.")
 
 

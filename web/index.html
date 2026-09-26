@@ -307,6 +307,7 @@
     <symbol id="i-sc-mountains" viewBox="0 0 24 24"><path d="M2 19l5-9 3 5 4-8 8 12z"/><path d="M12.2 10.5l1.8 1.5 1.3-1.2"/></symbol>
     <symbol id="i-sc-roughen" viewBox="0 0 24 24"><path d="M3 17l2-3 2 2 2-5 2 4 2-3 2 3 2-4 2 3 2-2"/></symbol>
     <symbol id="i-sc-terrace" viewBox="0 0 24 24"><path d="M3 19h4v-4h4v-4h4V7h6"/></symbol>
+    <symbol id="i-sc-cliff" viewBox="0 0 24 24"><path d="M3 18h6l3-10h9"/><path d="M10.6 12h2M9.7 15h2" opacity=".45"/></symbol>
     <symbol id="i-sc-land" viewBox="0 0 24 24"><path d="M4 15c1-4 5-7 9-6s6 4 7 7"/><path d="M3 19h18" opacity=".45"/><circle cx="17" cy="6" r="1.2"/></symbol>
     <symbol id="i-sc-sea" viewBox="0 0 24 24"><path d="M3 10c3-2 5 2 8 0s5 2 8 0M3 15c3-2 5 2 8 0s5 2 8 0"/><path d="M6 19h12" opacity=".45"/></symbol>
     <symbol id="i-sc-coast" viewBox="0 0 24 24"><path d="M4 5c3 2 2 5 5 6s3 5 7 5 4 3 4 3"/><path d="M3 20c2-1 3 1 5 0" opacity=".5"/></symbol>
@@ -1642,7 +1643,7 @@
                   <select id="brief-coasts"><option value="varied">Varied</option><option value="broken">Broken</option><option value="fjorded">Fjorded</option><option value="drowned">Drowned</option><option value="smooth">Broad and smooth</option></select>
                 </label>
                 <label class="brief-field"><span>Land coverage</span>
-                  <select id="brief-land"><option value="low">Oceanic</option><option value="balanced" selected>Balanced</option><option value="high">Land-rich</option></select>
+                  <select id="brief-land"><option value="low">Oceanic</option><option value="balanced" selected>Balanced</option><option value="high">Land-rich</option><option value="inland">Inland seas only</option><option value="dry">No oceans: a dry world</option></select>
                 </label>
                 <label class="brief-field"><span>Mountains</span>
                   <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="prominent" selected>Prominent</option><option value="towering">Towering</option></select>
@@ -1666,6 +1667,9 @@
                 <label class="brief-field"><span>Great rivers</span>
                   <select id="brief-rivers"><option value="few">A few dominant rivers</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
                 </label>
+                <label class="brief-field" title="How readily trees close in where the climate allows them. Deserts stay deserts either way."><span>Forests</span>
+                  <select id="brief-forests"><option value="open">Open country</option><option value="natural" selected>As the climate grows them</option><option value="abundant">Heavily forested</option></select>
+                </label>
               </div>
               <!-- Climates with a place, proposed by the thesis reading
                    ("a large desert in the centre of the continent"). -->
@@ -1678,6 +1682,9 @@
               <div class="brief-grid">
                 <label class="brief-field"><span>Civilisation</span>
                   <select id="brief-density"><option value="sparse">Sparse frontiers</option><option value="balanced" selected>Balanced</option><option value="dense">Dense old world</option><option value="authored">Only the places I place</option><option value="none">No peoples: physical world</option></select>
+                </label>
+                <label class="brief-field" title="Histories, faiths, governments, rulers, customs and story hooks. Names, capitals and territories are always made, because the maps need them."><span>Generated lore</span>
+                  <select id="brief-lore"><option value="suggestions" selected>Suggest lore for me</option><option value="none">None: I bring my own</option></select>
                 </label>
                 <label class="brief-field"><span>Maritime life</span>
                   <select id="brief-maritime"><option value="inland">Mostly inland</option><option value="mixed" selected>Mixed</option><option value="dominant">Sea-dominant</option></select>
@@ -2359,6 +2366,7 @@
                         <button class="editor-tool-btn" data-tool="mountains" title="Paint rugged mountains and hills (H)"><svg class="icon"><use href="#i-sc-mountains"/></svg><span>Mountains</span></button>
                         <button class="editor-tool-btn" data-tool="roughen" title="Add small-scale relief (R)"><svg class="icon"><use href="#i-sc-roughen"/></svg><span>Roughen</span></button>
                         <button class="editor-tool-btn" data-tool="terrace" title="Step slopes into terraces (T)"><svg class="icon"><use href="#i-sc-terrace"/></svg><span>Terrace</span></button>
+                        <button class="editor-tool-btn" data-tool="cliff" title="Raise one side of a drawn line into a tableland with a sharp scarp (K). Hold Alt to raise the other side."><svg class="icon"><use href="#i-sc-cliff"/></svg><span>Cliff</span></button>
                         <button class="editor-tool-btn" data-tool="paint-land" title="Paint new land up to a height (1). Hold Alt to paint sea."><svg class="icon"><use href="#i-sc-land"/></svg><span>Land</span></button>
                         <button class="editor-tool-btn" data-tool="paint-sea" title="Paint sea down to a depth: straits, bays, lakes-to-be (2). Hold Alt to paint land."><svg class="icon"><use href="#i-sc-sea"/></svg><span>Sea</span></button>
                         <button class="editor-tool-btn" data-tool="coast" title="Pull ground toward sea level to reshape a shore (C)"><svg class="icon"><use href="#i-sc-coast"/></svg><span>Coast</span></button>
@@ -2460,6 +2468,11 @@
                         <input type="range" id="editor-step-slider" min="50" max="2000" step="50" value="300">
                         <output id="editor-step-val">300 m</output>
                       </label>
+                      <div class="slider" data-sculpt-control="side" hidden>
+                        <label class="sculpt-inline-check" title="The left-hand side of the line rises as you draw it. Tick to raise the right-hand side; Alt while painting flips it for one stroke.">
+                          <input type="checkbox" id="editor-cliff-flip"> <span>Raise the right-hand side</span>
+                        </label>
+                      </div>
                       <label class="slider" data-sculpt-control="scale" hidden>
                         <span title="How big the bumps are; 0 follows the brush size">Grain</span>
                         <input type="range" id="editor-scale-slider" min="0" max="1000" step="1" value="0" data-scale="log0" data-min="20" data-max="3000">
@@ -2652,7 +2665,7 @@
                     <dt>Shift + drag</dt><dd>Resize the brush</dd>
                     <dt>[ and ]</dt><dd>Smaller or larger brush</dd>
                     <dt>Shift + [ and ]</dt><dd>Less or more strength</dd>
-                    <dt>Alt + drag</dt><dd>Invert: lower instead of raise, sea instead of land</dd>
+                    <dt>Alt + drag</dt><dd>Invert: lower instead of raise, sea instead of land, the other side of a cliff</dd>
                     <dt>Ctrl + click</dt><dd>Take the height under the pointer (Flatten, Land, Sea)</dd>
                     <dt>Space + drag</dt><dd>Pan the map; middle or right drag pans too</dd>
                     <dt>Ctrl + Space + drag</dt><dd>Zoom the map</dd>
@@ -4661,6 +4674,15 @@
                 <div class="btn-row le-history">
                   <button id="le-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo canon edit</button>
                   <button id="le-redo" type="button" class="btn btn-ghost btn-sm" disabled>Redo</button>
+                </div>
+
+                <div class="le-group" id="le-generated-lore">
+                  <label>Generated lore</label>
+                  <p class="side-note" id="le-generated-lore-note">The histories, faiths, governments, rulers, customs and story hooks CartoVox suggested. Names, capitals, territories and your own edits stay.</p>
+                  <div class="le-row">
+                    <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove generated lore</button>
+                  </div>
+                  <p class="side-note" id="le-generated-lore-status" role="status" aria-live="polite"></p>
                 </div>
 
                 <div class="le-group">

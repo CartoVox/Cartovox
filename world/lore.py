@@ -1613,3 +1613,76 @@ class LoreForge:
                 "rumored_relic": None,
             })
         return places
+
+
+# ---------------------------------------------------------------------------
+# An author who brings their own lore
+# ---------------------------------------------------------------------------
+
+#: Lists that hold nothing but invented material: faiths, the history, story
+#: hooks and the questions and alternatives offered about them.
+SUGGESTION_LISTS = ("religions", "timeline", "story_hooks", "author_questions",
+                    "interpretation_alternatives")
+#: Realm fields that are suggestions without a status of their own.
+_REALM_SUGGESTIONS = ("government_alternatives", "government_alternative_dimensions")
+
+
+def _clear_suggested_fields(record: Any) -> None:
+    """Empty every field the record itself marks as a generated suggestion."""
+    from .lore_status import FIELD_STATUS_KEY, UNSET_STATUS
+    if not isinstance(record, dict):
+        return
+    statuses = record.get(FIELD_STATUS_KEY)
+    if not isinstance(statuses, dict):
+        return
+    for field, status in list(statuses.items()):
+        if status == "generated_suggestion" and field in record:
+            record[field] = None
+            statuses[field] = UNSET_STATUS
+
+
+def without_suggestions(lore: Dict[str, Any]) -> Dict[str, Any]:
+    """The generated lore with every invented suggestion taken out.
+
+    What stays is what the maps are made of -- realm and culture names,
+    capitals, territories, borders and neighbours, measured trade and the
+    places of power's positions -- because labels, the gazetteer, city plans
+    and the atlas all read it. Histories, faiths, governments, rulers,
+    customs, legends and story hooks go. Records keep their fields (empty)
+    so the author's own lore edits still have somewhere to land.
+    """
+    from .lore_status import FIELD_STATUS_KEY, UNSET_STATUS
+    lore = dict(lore)
+    for key in SUGGESTION_LISTS:
+        lore[key] = []
+    for culture in lore.get("cultures") or []:
+        _clear_suggested_fields(culture)
+    for realm in lore.get("realms") or []:
+        _clear_suggested_fields(realm)
+        for key in _REALM_SUGGESTIONS:
+            if key in realm:
+                realm[key] = []
+        ruler = realm.get("ruler")
+        if isinstance(ruler, dict):
+            statuses = ruler.get(FIELD_STATUS_KEY)
+            for field in [name for name in ruler if name != FIELD_STATUS_KEY]:
+                ruler[field] = None
+                if isinstance(statuses, dict):
+                    statuses[field] = UNSET_STATUS
+    for place in lore.get("places_of_power") or []:
+        _clear_suggested_fields(place)
+        _clear_suggested_fields(place.get("system") if isinstance(place, dict) else None)
+    lore["generated_lore"] = "none"
+    lore["status"] = "author_lore"
+    lore["canon_policy"] = (
+        "Measurements are generated facts. This world writes no lore of its "
+        "own: histories, faiths, governments and story material are the "
+        "author's.")
+    return lore
+
+
+def apply_generated_lore_setting(lore: Dict[str, Any], cfg: Any) -> Dict[str, Any]:
+    """Keep the generated lore, or take its suggestions out (``generated_lore``)."""
+    if str(getattr(cfg, "generated_lore", "suggestions") or "suggestions") == "none":
+        return without_suggestions(lore)
+    return lore

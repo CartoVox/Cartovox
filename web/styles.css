@@ -2425,6 +2425,8 @@ a { color: inherit; text-decoration: none; }
 .sculpt-control-grid { display: grid; gap: 8px; }
 .sculpt-control-grid .slider { display: grid; grid-template-columns: 76px minmax(82px, 1fr) auto; }
 .sculpt-control-grid .slider[hidden] { display: none; }
+/* A row that is only a checkbox (a cliff's side) spans the label column too. */
+.sculpt-control-grid .slider > .sculpt-inline-check { grid-column: 1 / -1; }
 .settlement-authoring-control {
   display: grid; grid-template-columns: 112px minmax(140px, 1fr);
   align-items: center; gap: 5px 9px;

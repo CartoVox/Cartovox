@@ -532,7 +532,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         fname = _slug(name) or f"Realm_{i + 1}"
         with open(os.path.join(hb_dir, fname + ".md"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
-        index.append(f"- **[[{name}]]** — {r.get('government_type', '')}, "
+        index.append(f"- **[[{name}]]** — {r.get('government_type') or 'Realm'}, "
                      f"capital {capital}")
 
     if compact_realms:

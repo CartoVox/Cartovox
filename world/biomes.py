@@ -158,8 +158,13 @@ def koppen_offset(cfg, climate):
                  cfg.koppen_offset_winter_mm, cfg.koppen_offset_even_mm))
 
 
-def classify(grid, cfg, elev, land, climate, hydro):
-    """Returns (biome_id_map, canopy_density, aridity_index)."""
+def classify(grid, cfg, elev, land, climate, hydro, woodland=None):
+    """Returns (biome_id_map, canopy_density, aridity_index).
+
+    ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
+    where a region brief or a painted stroke asks for more forest (above 1)
+    or a clearing (below 1).
+    """
     t_ann = climate.temp_annual
     t_hot = climate.temp_warmest
     t_cold = climate.temp_coldest
@@ -183,8 +188,16 @@ def classify(grid, cfg, elev, land, climate, hydro):
     threshold = np.maximum(threshold, 60.0)
     aridity = p_ann / np.maximum(threshold, 1e-6)     # <0.5 desert, <1 steppe
 
+    # How readily trees close in (``forest_cover``, and anything an author
+    # painted): it scales the moisture woodland sees, never the desert test,
+    # so a greener world keeps its deserts and at 1 nothing moves.
+    wood = float(getattr(cfg, "forest_cover", 1.0))
+    if woodland is not None:
+        wood = wood * np.asarray(woodland, dtype=float)
+    wooded_aridity = aridity * wood
+
     desert = aridity < 0.5
-    steppe = (aridity >= 0.5) & (aridity < 1.0)
+    steppe = (aridity >= 0.5) & (wooded_aridity < 1.0)
 
     seasonality = (p_wet - p_dry) / np.maximum(p_wet + p_dry, 1e-6)
 
@@ -232,7 +245,7 @@ def classify(grid, cfg, elev, land, climate, hydro):
     wet_floor = cfg.tropical_wet_floor_mm       # mm/yr rate ~ 60 mm/month
     out = np.where(L & tropical, BIOME_INDEX["tropical_rain"], out)
     out = np.where(L & tropical & (p_dry < wet_floor), BIOME_INDEX["monsoon_forest"], out)
-    out = np.where(L & tropical & (p_dry < wet_floor) & (p_ann < cfg.savanna_max_precip_mm),
+    out = np.where(L & tropical & (p_dry < wet_floor) & (p_ann * wood < cfg.savanna_max_precip_mm),
                    BIOME_INDEX["savanna"], out)
     out = np.where(L & tropical & steppe, BIOME_INDEX["semi_arid"], out)
     out = np.where(L & tropical & desert, BIOME_INDEX["hot_desert"], out)
@@ -291,7 +304,7 @@ def classify(grid, cfg, elev, land, climate, hydro):
     # How closed the forest is, 0 (bare) to 1 (full canopy). Drives how the
     # woodland actually reads on the ground rather than just its label.
     warmth = smoothstep(-6.0, 12.0, t_ann) * smoothstep(46.0, 30.0, t_hot)
-    water = smoothstep(0.55, 1.9, aridity)
+    water = smoothstep(0.55, 1.9, wooded_aridity)
     steep = smoothstep(0.06, 0.012, slope)
     above_treeline = smoothstep(0.0, 700.0, treeline_m - elev)
     canopy = warmth * water * (0.55 + 0.45 * steep) * above_treeline

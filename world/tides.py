@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from .calendar import is_moonless
+from .config import rotation_sign
 from .orbit import (AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM,
                     LUNAR_MASS_EARTH, SOLAR_MASS_EARTH,
                     fixed_orbital_state)
@@ -20,7 +21,8 @@ from .sphere import jump_flood_distance, smoothstep
 
 def semidiurnal_period_hours(day_length_hours: float,
                              moon_orbital_period_days: float,
-                             moon_mass_lunar: float) -> float:
+                             moon_mass_lunar: float,
+                             rotation_direction: str = "prograde") -> float:
     """Hours from one high tide to the next.
 
     With a moon, the moon's tide sets the rhythm: the ground turns a little
@@ -30,12 +32,18 @@ def semidiurnal_period_hours(day_length_hours: float,
     calendar counts the year in, and Earth's 24 hours rather than its 23.93
     hour sidereal turn — so the star crosses the meridian once a day and its
     two bulges pass every half day, as Earth's solar tide does every 12 hours.
+    A retrograde world turns against the moon's orbit, so the ground meets
+    the moon a little *sooner* each turn and the two rates add instead of
+    subtracting.
     """
     if is_moonless(moon_mass_lunar):
         return float(day_length_hours) / 2.0
     rotation_days = float(day_length_hours) / 24.0
     orbit_days = max(float(moon_orbital_period_days), 1e-6)
-    relative_cycles_day = abs(1.0 / rotation_days - 1.0 / orbit_days)
+    if rotation_sign(rotation_direction) < 0:
+        relative_cycles_day = 1.0 / rotation_days + 1.0 / orbit_days
+    else:
+        relative_cycles_day = abs(1.0 / rotation_days - 1.0 / orbit_days)
     if relative_cycles_day < 1e-9:
         return float("inf")
     return 24.0 / (2.0 * relative_cycles_day)
@@ -89,7 +97,8 @@ class Tides:
         return semidiurnal_period_hours(
             self.cfg.day_length_hours,
             getattr(self.cfg, "moon_orbital_period_days", 27.3217),
-            self._moon_mass())
+            self._moon_mass(),
+            self.cfg.rotation_direction)
 
     def run(self):
         g, cfg = self.g, self.cfg

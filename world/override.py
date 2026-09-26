@@ -961,7 +961,10 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
 
     # 5. Biomes
     step("biomes: Koeppen classification and canopy", phase="biomes")
-    biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
+    # Forest or open country the author wrote into a drawn region.
+    from .region_briefs import woodland_field as _region_woodland
+    biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
+                                         woodland=_region_woodland(grid, region_briefs))
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     emit_preview("biomes", biome_id=biome_id, land=land)
@@ -1433,6 +1436,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
          phase="lore")
     lore_forge = LoreForge(story_seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
+    # An author who brings their own lore gets names and territories, not
+    # invented histories, faiths and governments.
+    from .lore import apply_generated_lore_setting
+    lore_data = apply_generated_lore_setting(lore_data, cfg)
     # The author's lore edits survive re-simulation too.
     from .lore_override import (get_lore_overrides, apply_lore_overrides,
                                 save_generated_lore)

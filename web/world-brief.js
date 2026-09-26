@@ -12,7 +12,7 @@
     const CHANGE_FIELDS = Object.freeze([
       'brief-thesis', 'brief-story-frame', 'brief-geology-age', 'brief-coasts',
       'brief-land', 'brief-mountains', 'brief-temperature', 'brief-wetness',
-      'brief-seasons', 'brief-rivers', 'brief-density', 'brief-maritime',
+      'brief-seasons', 'brief-rivers', 'brief-forests', 'brief-density', 'brief-lore', 'brief-maritime',
       'brief-magic', 'brief-magic-source', 'brief-magic-cost',
       'brief-name-length', 'brief-apostrophes', 'brief-family-relation',
       'brief-family-min', 'brief-family-max', 'brief-family-allowed',
@@ -32,11 +32,13 @@
       'climate.temperature': 'brief-temperature',
       'climate.wetness': 'brief-wetness',
       'climate.seasonality': 'brief-seasons',
+      'climate.forests': 'brief-forests',
       'geology.age': 'brief-geology-age',
       'geology.mountains': 'brief-mountains',
       'geology.coasts': 'brief-coasts',
       'civilisation.maritime': 'brief-maritime',
       'civilisation.density': 'brief-density',
+      'civilisation.lore': 'brief-lore',
       'hydrology.great_rivers': 'brief-rivers',
       'magic.prevalence': 'brief-magic',
       'topology.land_fraction': 'brief-land',
@@ -56,8 +58,8 @@
     const BRIEF_SUMMARIES = Object.freeze({
       land: ['brief-geology-age', 'brief-coasts', 'brief-land', 'brief-mountains'],
       climate: ['brief-temperature', 'brief-wetness', 'brief-seasons',
-        'brief-rivers'],
-      peoples: ['brief-density', 'brief-maritime', 'brief-magic',
+        'brief-rivers', 'brief-forests'],
+      peoples: ['brief-density', 'brief-lore', 'brief-maritime', 'brief-magic',
         'brief-magic-source', 'brief-magic-cost'],
       languages: ['brief-family-relation', 'brief-family-min',
         'brief-family-max', 'brief-name-length', 'brief-apostrophes'],
@@ -255,14 +257,16 @@
         set('brief-coasts', brief.geology?.coasts || 'varied');
         const land = brief.topology?.land_fraction || [.26, .36];
         const landMid = (Number(land[0]) + Number(land[1])) / 2;
-        set('brief-land', landMid < .28
-          ? 'low' : (landMid > .33 ? 'high' : 'balanced'));
+        set('brief-land', landMid >= .995 ? 'dry' : landMid >= .6 ? 'inland'
+          : landMid < .28 ? 'low' : (landMid > .33 ? 'high' : 'balanced'));
         set('brief-mountains', brief.geology?.mountains || 'prominent');
         set('brief-temperature', brief.climate?.temperature || 'temperate');
         set('brief-wetness', brief.climate?.wetness || 'varied');
         set('brief-seasons', brief.climate?.seasonality || 'varied');
         set('brief-rivers', brief.hydrology?.great_rivers || 'several');
+        set('brief-forests', brief.climate?.forests || 'natural');
         set('brief-density', brief.civilisation?.density || 'balanced');
+        set('brief-lore', brief.civilisation?.lore || 'suggestions');
         set('brief-maritime', brief.civilisation?.maritime || 'mixed');
         const domestication = doc.getElementById?.(
           'brief-domestication-hearths');
@@ -343,6 +347,8 @@
         const base = state.activeBrief || {};
         const landRanges = {
           low: [.18, .27], balanced: [.26, .36], high: [.34, .45],
+          // No world ocean: seas in enclosed basins, or no water at all.
+          inland: [.86, .9], dry: [1, 1],
         };
         state.activeBrief = Object.assign({}, base, {
           schema_version: 2,
@@ -361,12 +367,14 @@
             temperature: val('brief-temperature'),
             wetness: val('brief-wetness'),
             seasonality: val('brief-seasons'),
+            forests: val('brief-forests') || 'natural',
           }),
           hydrology: Object.assign({}, base.hydrology || {}, {
             great_rivers: val('brief-rivers'),
           }),
           civilisation: Object.assign({}, base.civilisation || {}, {
             density: val('brief-density'),
+            lore: val('brief-lore') || 'suggestions',
             maritime: val('brief-maritime'),
             use_domestication_hearths:
               !!doc.getElementById?.('brief-domestication-hearths')?.checked,

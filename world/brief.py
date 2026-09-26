@@ -38,9 +38,11 @@ DEFAULT_BRIEF: Dict[str, Any] = {
         "land_fraction": [0.26, 0.36],
     },
     "geology": {"age": "mature", "coasts": "varied", "mountains": "prominent"},
-    "climate": {"temperature": "temperate", "seasonality": "varied", "wetness": "varied"},
+    "climate": {"temperature": "temperate", "seasonality": "varied", "wetness": "varied",
+                "forests": "natural"},
     "hydrology": {"great_rivers": "several", "lakes": "some"},
-    "civilisation": {"density": "balanced", "contact": "old_trade_web", "maritime": "mixed"},
+    "civilisation": {"density": "balanced", "contact": "old_trade_web", "maritime": "mixed",
+                     "lore": "suggestions"},
     "magic": {"prevalence": "rare", "source": "geological", "cost": "high"},
     "naming": {
         "readability": "novel_friendly",
@@ -196,6 +198,25 @@ THESIS_CUES = (
     (r"\b(land-?rich|vast continents|continent-?heavy|endless land|"
      r"land without end|mostly land|great landmasses)\b",
      "topology.land_fraction", "high", "a land-rich world"),
+    # No ocean: a Delta V1 tester's previews always had one, whatever the
+    # brief said. Inland seas keep rain; with no water at all, the only
+    # water is ice and its meltwater.
+    (r"\b(no (?:open )?oceans?|without (?:any )?oceans?|no world ocean|"
+     r"an? (?:ocean-?less|waterless) (?:world|planet)|no water at all)\b",
+     "topology.land_fraction", "dry", "no oceans: a dry world"),
+    (r"\b(inland seas? only|only inland seas?|landlocked seas?|"
+     r"lakes instead of (?:an )?oceans?|seas? but no oceans?)\b",
+     "topology.land_fraction", "inland", "inland seas instead of an ocean"),
+    # --- forests -----------------------------------------------------------
+    (r"\b(heavily (?:forested|wooded)|densely (?:forested|wooded)|"
+     r"(?:a )?forest(?:ed)? (?:world|planet|continent)|world of forests?|"
+     r"endless (?:forests?|woods)|great forests?|vast forests?|"
+     r"deep (?:forests?|woods)|boreal forests?|taiga|old-growth forests?)\b",
+     "climate.forests", "abundant", "a heavily forested world"),
+    (r"\b(few forests|little forest|hardly any (?:forests?|trees)|"
+     r"open (?:grass)?lands? everywhere|a (?:grassland|steppe) (?:world|planet)|"
+     r"(?:a )?treeless (?:world|planet|land))\b",
+     "climate.forests", "open", "open country with few forests"),
     # --- climate ----------------------------------------------------------
     (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|"
      r"frost-?bound|iron winters?|snowbound|polar world|"
@@ -289,6 +310,13 @@ THESIS_CUES = (
      r"before (?:the first )?(?:people|humans|mankind)|"
      r"(?:just|only) the (?:physical )?(?:planet|world|geography))\b",
      "civilisation.density", "none", "no peoples: only the physical world"),
+    # An author with a world of their own already: names and territories,
+    # but none of CartoVox's invented histories, faiths or governments.
+    (r"\b((?:i|we) (?:already )?(?:have|bring|wrote|write) (?:my|our) own "
+     r"(?:lore|history|histories|names and lore|lore and names)|"
+     r"(?:my|our) own lore|no (?:generated|invented) (?:lore|history)|"
+     r"(?:don't|do not) (?:generate|invent|write) (?:any )?(?:lore|history))\b",
+     "civilisation.lore", "none", "no generated lore: you bring your own"),
     # --- magic ------------------------------------------------------------
     (r"\b(no magic|magic is gone|without magic|mundane world|"
      r"magic is dead|the age of magic ended|nothing supernatural)\b",
@@ -628,6 +656,13 @@ THESIS_SETTING_CUES = (
      r"the canals?|water law)\b",
      {"irrigation_gain": 1.32},
      "irrigated farming along desert rivers"),
+    # --- the spin ---------------------------------------------------------
+    # A retrograde rotation is one setting with no number to it, so it gets
+    # its own block rather than a place in the planet rows above.
+    (r"\b(retrograde|spins? backwards?|turns? backwards?|"
+     r"sun rises in the west|turns? the wrong way|spins? the wrong way)\b",
+     {"rotation_direction": "retrograde"},
+     "a retrograde spin: the sun rises in the west and the wind belts mirror"),
 )
 
 #: What a thesis may ask for that CartoVox does not model. Saying so is the
@@ -809,21 +844,30 @@ THESIS_FIELD_CONTROLS = {
     "climate.temperature": "brief-temperature",
     "climate.wetness": "brief-wetness",
     "climate.seasonality": "brief-seasons",
+    "climate.forests": "brief-forests",
     "geology.age": "brief-geology-age",
     "geology.mountains": "brief-mountains",
     "geology.coasts": "brief-coasts",
     "civilisation.maritime": "brief-maritime",
     "civilisation.density": "brief-density",
+    "civilisation.lore": "brief-lore",
     "hydrology.great_rivers": "brief-rivers",
     "magic.prevalence": "brief-magic",
     "story_frame": "brief-story-frame",
 }
 
+#: What the brief's Forests control asks of `forest_cover`.
+FOREST_COVER = {"open": 0.55, "abundant": 1.7}
+
 #: The three bands the Land coverage control offers, as the client reads
 #: them back off a saved range. Kept here so the reading and the form agree
 #: on where "oceanic" stops.
 LAND_BANDS = {"low": [0.18, 0.27], "balanced": [0.26, 0.36],
-              "high": [0.34, 0.45]}
+              "high": [0.34, 0.45],
+              # Water only in enclosed basins: seas, never one world ocean.
+              "inland": [0.86, 0.9],
+              # No ocean at all (world/tectonics.py is_dry_world).
+              "dry": [1.0, 1.0]}
 
 
 def _land_band(land: Any) -> str:
@@ -832,6 +876,10 @@ def _land_band(land: Any) -> str:
         midpoint = (float(land[0]) + float(land[1])) / 2.0
     except (TypeError, ValueError, IndexError):
         return "balanced"
+    if midpoint >= 0.995:
+        return "dry"
+    if midpoint >= 0.6:
+        return "inland"
     return "low" if midpoint < 0.28 else ("high" if midpoint > 0.33 else "balanced")
 
 
@@ -1268,7 +1316,14 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         if lo > hi:
             messages.append({"level": "error", "field": "topology.land_fraction",
                              "message": "Minimum land fraction cannot exceed maximum."})
-        if lo < 0.08 or hi > 0.65:
+        band = _land_band(land_values)
+        if band == "dry":
+            messages.append({"level": "warning", "field": "topology.land_fraction",
+                             "message": "With no ocean there is no sea to evaporate: the "
+                                        "water is ice caps, their meltwater rivers and "
+                                        "basin lakes, and most of the land is desert. "
+                                        "Inland seas keep rain."})
+        elif (lo < 0.08 or hi > 0.65) and band != "inland":
             messages.append({"level": "warning", "field": "topology.land_fraction",
                              "message": "Extreme land coverage may overwhelm other requested features."})
     archetype = brief["topology"]["archetype"]
@@ -1452,6 +1507,12 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
     elif seasonality == "extreme":
         overrides["axial_tilt_deg"] = 38.0
 
+    # Forests: how readily trees close in where the climate allows them
+    # (world/biomes.py). "natural" is the world as the climate grows it.
+    forests = climate.get("forests")
+    if forests in FOREST_COVER:
+        overrides["forest_cover"] = FOREST_COVER[forests]
+
     hydrology = brief.get("hydrology", {})
     rivers = hydrology.get("great_rivers")
     if rivers == "few":
@@ -1466,6 +1527,8 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
         # apply: "authored" keeps exactly what was drawn or pinned and
         # "none" places nothing, so no realms, roads or lanes are built.
         overrides["civilisation"] = density
+    if civilisation.get("lore") == "none":
+        overrides["generated_lore"] = "none"
     elif density == "sparse":
         overrides.update(n_cradles=4, n_secondary=7, n_minor_realms=4)
     elif density == "dense":

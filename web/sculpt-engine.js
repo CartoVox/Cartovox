@@ -432,10 +432,11 @@
      Painted strokes (world/sculpt_stroke.py). */
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
-    'land', 'sea', 'terrace',
+    'land', 'sea', 'terrace', 'cliff',
   ]);
   const KEEP_COAST_MARGIN_M = 1.0;
   const SMOOTH_LENGTH_SHARE = 0.35;
+  const CLIFF_FACE_SHARE = 0.05;
   const MIN_PRESSURE_SIZE = 0.2;
   const MIN_PRESSURE = 0.05;
   const MAX_STROKE_NODES = 1500;
@@ -465,9 +466,30 @@
       keepCoast: Boolean(op.keep_coast),
       pressure: ['none', 'strength', 'size', 'both'].includes(op.pressure)
         ? op.pressure : 'none',
+      side: op.side === 'right' ? 'right' : 'left',
       seed: pathSeed((op.path || []).map(node => ({ lat: node.lat, lon: node.lon })),
         op.detail_seed),
     };
+  }
+
+  function cliffFaceKm(grid, radiusKm) {
+    return Math.max(Math.PI * grid.radiusKm / grid.h, radiusKm * CLIFF_FACE_SHARE);
+  }
+
+  /** 0 on the low side, 1 on the raised side, a smoothstep across the line. */
+  function cliffFace(signedKm, faceKm) {
+    const t = clip(signedKm / faceKm + 0.5, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  /** A cliff's working arrays: the plain capsule weight (max over segments)
+      and the signed distance to the nearest segment, positive on the side
+      that rises. Null for every other tool. The live layer keeps them for
+      the length of a stroke so segments can be added one at a time. */
+  function strokeSide(grid, params) {
+    if (params.tool !== 'cliff') return null;
+    return { plain: new Float64Array(grid.size),
+      signed: new Float64Array(grid.size).fill(Infinity) };
   }
 
   function slerpPoints(a, b, stepAngle) {
@@ -492,12 +514,17 @@
   /** Stroke weights: a Map-like pair of typed arrays over the cells it can
       touch. `segmentRange` limits evaluation to segments [from, to) so a
       live stroke can add one segment at a time. */
-  function strokeWeights(grid, params, weights, segmentFrom = 0) {
+  function strokeWeights(grid, params, weights, segmentFrom = 0, side = null) {
     const { nodes, radiusKm, hardness, pressure } = params;
     const sizeByPressure = pressure === 'size' || pressure === 'both';
     const strengthByPressure = pressure === 'strength' || pressure === 'both';
     const planet = grid.radiusKm;
     const reach = radiusKm / planet;
+    // A cliff judges its side on the nearest segment (world/sculpt_stroke.py
+    // says why), so it carries two more arrays than the plain maximum.
+    if (params.tool === 'cliff' && !side) side = strokeSide(grid, params);
+    const flip = params.side === 'right' ? -1 : 1;
+    const faceKm = cliffFaceKm(grid, radiusKm);
     const vectors = nodes.map(node => unit(node[0], node[1]));
     const segments = [];
     if (vectors.length === 1) segments.push([0, 0]);
@@ -515,6 +542,10 @@
       const chord = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
       const chordSq = dot(chord, chord);
       const startDotChord = dot(start, chord);
+      // Left of the drawing direction is where start x end points.
+      const normal = [start[1] * end[2] - start[2] * end[1],
+        start[2] * end[0] - start[0] * end[2],
+        start[0] * end[1] - start[1] * end[0]];
       const span = visitCaps(grid, centres, reach + pad, (index, row, column) => {
         const cl = grid.cosLat[row];
         const x = cl * grid.cosLon[column];
@@ -523,6 +554,7 @@
         const toStart = x * start[0] + y * start[1] + z * start[2];
         let along = 0;
         let cosine;
+        let sign = 1;
         if (chordSq <= 1e-18) {
           cosine = clip(toStart, -1, 1);
         } else {
@@ -531,6 +563,7 @@
           const length = Math.sqrt(Math.max(1e-18,
             1.0 + 2.0 * along * startDotChord + along * along * chordSq));
           cosine = clip((toStart + along * toChord) / length, -1, 1);
+          sign = (x * normal[0] + y * normal[1] + z * normal[2]) >= 0 ? flip : -flip;
         }
         const distance = Math.acos(cosine) * planet;
         const p = pa + (pb - pa) * along;
@@ -538,7 +571,13 @@
           ? MIN_PRESSURE_SIZE + (1 - MIN_PRESSURE_SIZE) * p : 1.0;
         let weight = falloff(distance / (radiusKm * size), hardness);
         if (strengthByPressure) weight *= p;
-        if (weight > weights[index]) weights[index] = weight;
+        if (side) {
+          if (weight > side.plain[index]) side.plain[index] = weight;
+          if (distance < Math.abs(side.signed[index])) side.signed[index] = sign * distance;
+          weights[index] = side.plain[index] * cliffFace(side.signed[index], faceKm);
+        } else if (weight > weights[index]) {
+          weights[index] = weight;
+        }
       });
       if (span) { r0 = Math.min(r0, span[0]); r1 = Math.max(r1, span[1]); }
     }
@@ -588,6 +627,9 @@
         ? base + (params.targetM - base) * weight * strength : base;
     } else if (tool === 'terrace') {
       next = base + (terraceHeight(base, params.stepM) - base) * weight * strength;
+    } else if (tool === 'cliff') {
+      // The weight already carries the face and the tableland (strokeWeights).
+      next = base + weight * amount;
     } else {
       const row = Math.floor(index / grid.w);
       const column = index - row * grid.w;
@@ -627,7 +669,7 @@
     const params = strokeParams(op);
     if (!params.nodes.length) return null;
     const weights = new Float64Array(grid.size);
-    const span = strokeWeights(grid, params, weights);
+    const span = strokeWeights(grid, params, weights, 0, strokeSide(grid, params));
     if (!span) return null;
     const extras = strokeExtras(grid, params, out);
     const [r0, r1] = span;
@@ -1324,6 +1366,7 @@
     restoreProtection,
     strokeParams,
     strokeWeights,
+    strokeSide,
     strokeExtras,
     strokeCell,
     applyStroke,

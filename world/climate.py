@@ -26,6 +26,7 @@ seasonal cycle rather than an annual average.
 
 import numpy as np
 
+from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     fixed_orbital_state, orbital_distance_au,
                     orbital_time_weights, REFERENCE_SOLAR_CONSTANT_WM2,
@@ -62,7 +63,12 @@ class Climate:
         self.orbital_state = self.orbit.to_dict()
         self.air_density = RHO_AIR * float(cfg.surface_pressure_bar)
 
-        omega = 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
+        # A retrograde world turns against its orbit, so omega, and with it
+        # f and beta, carry the opposite sign: the trades blow from the west
+        # and the storm tracks run east to west. Nothing else about the
+        # circulation model knows which way the planet spins.
+        self.spin = rotation_sign(cfg.rotation_direction)
+        omega = self.spin * 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
         self.f = 2.0 * omega * np.sin(grid.lat2d)
         # Meridional Coriolis gradient, per metre.
         self.beta = 2.0 * omega * np.cos(grid.lat2d) / (grid.radius_km * 1000.0)
@@ -345,7 +351,10 @@ class Climate:
             * np.sin(np.deg2rad(7.0))
         absolute_floor = 2.0 * (2.0 * np.pi / (48.0 * 3600.0)) * np.sin(np.deg2rad(7.0))
         f_floor = max(rotation_floor, absolute_floor)
-        f_eff = np.where(np.abs(self.f) < f_floor, np.sign(lat + 1e-9) * f_floor, self.f)
+        # The floor keeps f's own sign, which on a retrograde world is the
+        # opposite of the hemisphere's.
+        f_eff = np.where(np.abs(self.f) < f_floor,
+                         self.spin * np.sign(lat + 1e-9) * f_floor, self.f)
 
         # Geostrophic: v = (z_hat x grad p) / (rho f)
         ug = -dpn / (self.air_density * f_eff)

@@ -925,6 +925,55 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
                           "settings": overrides_for(settings)}))
 
 
+def post_generated_lore(world_id: str, world_dir: str, body: Body,
+                        context: Context) -> JsonResponse:
+    """Take the generated lore out of a saved world, or ask for it again.
+
+    The setting is saved in the world's config, so every later rebuild keeps
+    to it, and the story is rebuilt from the saved simulation: the stage
+    checkpoint does not key on it (world/stage_checkpoint.PUBLISH_ONLY_FIELDS).
+    The author's own lore edits are re-applied on top, as after any rebuild.
+    """
+    from world.config import SETTING_CHOICES
+
+    mode = str((body or {}).get("mode") or "").strip().lower()
+    choices = [key for key, _label in SETTING_CHOICES["generated_lore"]]
+    if mode not in choices:
+        return JsonResponse({"error": "mode must be " + " or ".join(choices)}, 400)
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            {"error": "This world has no saved configuration to rebuild from"}, 400)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so its lore cannot be rebuilt without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
+    if str(saved.get("generated_lore") or "suggestions") == mode:
+        return JsonResponse({"error": "This world already has that setting",
+                             "mode": mode, "reason": "unchanged"}, 409)
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or "balanced"
+    label = ("Generated lore removed" if mode == "none"
+             else "Generated lore suggested again")
+    updated = dict(saved)
+    updated["generated_lore"] = mode
+    spec = job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, {"generated_lore": mode},
+        updated, revision_kind="generated_lore", subject="generated_lore")
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] rebuilding the story of {world_id} — {label}",
+        first_step=label,
+        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        kind="lore", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"label": label, "mode": mode}))
+
+
 def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
                             context: Context) -> JsonResponse:
     from world.resolution_upgrade import resolution_upgrade_plan
@@ -1132,6 +1181,8 @@ WORLD_JOB_ROUTES = (
              _restore_adapter),
     _world_route("/api/worlds/{world_id}/erosion-lab/accept",
                  "erosion-lab/accept", post_erosion_accept),
+    _world_route("/api/worlds/{world_id}/generated-lore",
+                 "generated-lore", post_generated_lore),
     _world_route("/api/worlds/{world_id}/upgrade-resolution",
                  "upgrade-resolution", post_upgrade_resolution),
     _world_route("/api/worlds/{world_id}/resimulate", "resimulate",

@@ -24,6 +24,21 @@ NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)
 # continental shelf, drowned but still continent. A world needs at least this
 # ratio or its "land" is exposed ocean floor.
 CRUST_TO_LAND = 1.35
+#: A requested land share at or above this is a planet with no ocean at all.
+DRY_WORLD_LAND_FRACTION = 0.995
+#: How deep the old ocean basins stay on a dry world, as a share of the depth
+#: they would have had under water. Seafloor sits kilometres below the
+#: continents only because water loads and fills it; a basin 4 km deep
+#: becomes a lowland about 300 m below the continental plains, and the
+#: continents stay continents rather than plateaux of bare alpine rock.
+DRY_BASIN_DEPTH_SHARE = 0.08
+#: The lowest ground on a dry world, above the datum every lapse rate and
+#: every "sea level" reading counts from.
+DRY_WORLD_FLOOR_M = 5.0
+
+
+def is_dry_world(cfg) -> bool:
+    return float(getattr(cfg, "target_land_fraction", 0.3)) >= DRY_WORLD_LAND_FRACTION
 
 # How many cells a landform needs before a grid can draw it rather than merely
 # store it. Two is Nyquist and is not enough: a ridge one cell wide renders as
@@ -835,9 +850,11 @@ class Tectonics:
         # same ratio is the floor here.
         want_crust = cfg.target_land_fraction * CRUST_TO_LAND
         crust_fraction = float(cfg.continental_crust_fraction)
-        if want_crust > crust_fraction:
+        # A world with no ocean keeps its crust as configured: its land is the
+        # continents *and* the dry ocean basins between them (see `run`).
+        if want_crust > crust_fraction and not is_dry_world(cfg):
             _note_crust_adjustment(
-                cfg.target_land_fraction, crust_fraction, want_crust)
+                cfg.target_land_fraction, crust_fraction, min(want_crust, 0.92))
             crust_fraction = min(want_crust, 0.92)
         self.crust_fraction = crust_fraction
         scale = 1.0
@@ -2156,7 +2173,34 @@ class Tectonics:
         elev = self.grade_coastal_margins(elev, level)
         self._report(0.95)
         level = self.solve_sea_level(elev)
+        if is_dry_world(self.cfg):
+            elev, level = self.drain_to_dry_world(elev)
         self.elevation = elev - level          # re-datum so sea level == 0
         self.land = self.elevation > 0.0
         self._report(1.0)
         return self.elevation
+
+    def drain_to_dry_world(self, elev):
+        """A planet with no ocean: the basins are dry lowlands.
+
+        The waterline is found where the continental crust would put it, and
+        everything beneath is raised toward it (``DRY_BASIN_DEPTH_SHARE``), so
+        the old seafloor keeps its shape -- ridges, trenches and abyssal plains
+        as low relief -- without leaving the continents kilometres up. The
+        datum then sits just below the lowest ground, so every cell is land and
+        heights read as they would on any world.
+        """
+        area = self.grid.cell_area_km2
+        crust_land = min(float(self.crust_fraction) / CRUST_TO_LAND, 0.9)
+        lo, hi = float(elev.min()), float(elev.max())
+        for _ in range(70):
+            mid = 0.5 * (lo + hi)
+            if float(area[elev > mid].sum() / area.sum()) > crust_land:
+                lo = mid
+            else:
+                hi = mid
+        shore = 0.5 * (lo + hi)
+        drained = np.where(elev < shore, shore + (elev - shore) * DRY_BASIN_DEPTH_SHARE, elev)
+        self.dry_world = {"applied": True, "old_shoreline_m": round(shore, 1),
+                          "basin_depth_share": DRY_BASIN_DEPTH_SHARE}
+        return drained, float(drained.min()) - DRY_WORLD_FLOOR_M

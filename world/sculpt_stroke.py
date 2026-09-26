@@ -33,12 +33,17 @@ import numpy as np
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
-    "land", "sea", "terrace",
+    "land", "sea", "terrace", "cliff",
 )
 #: Which cells a stroke may change, judged on the ground before the stroke.
 AFFECT = ("all", "land", "sea")
 #: How the pen's pressure is spent.
 PRESSURE = ("none", "strength", "size", "both")
+#: Which side of a cliff's line rises, relative to the drawing direction.
+CLIFF_SIDES = ("left", "right")
+#: A cliff's face is one grid cell wide, or this share of the brush when
+#: that is wider, so a big brush still reads as a scarp and not a slope.
+CLIFF_FACE_SHARE = 0.05
 
 MAX_STROKE_NODES = 1500
 MIN_RADIUS_KM = 5.0
@@ -241,6 +246,9 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
     pressure_mode = str(operation.get("pressure") or "none")
     if pressure_mode not in PRESSURE:
         raise ValueError("Stroke pressure is none, strength, size or both")
+    side = str(operation.get("side") or "left")
+    if side not in CLIFF_SIDES:
+        raise ValueError("A cliff rises on the left or the right of its line")
     params = {
         "tool": tool,
         "nodes": nodes,
@@ -259,6 +267,7 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
         "affect": affect,
         "keep_coast": bool(operation.get("keep_coast", False)),
         "pressure": pressure_mode,
+        "side": side,
         "seed": detail_seed(operation),
     }
     return params
@@ -312,11 +321,35 @@ def _row_band(grid, points: Sequence[np.ndarray], reach: float
     return max(0, first), min(grid.h - 1, last)
 
 
+def cliff_face_km(grid, radius_km: float) -> float:
+    """Width of the scarp: one cell, or a small share of a big brush."""
+    return max(math.pi * grid.radius_km / grid.h, radius_km * CLIFF_FACE_SHARE)
+
+
+def cliff_face(signed_km, face_km: float):
+    """0 on the low side, 1 on the raised side, a smoothstep across the line.
+
+    ``signed_km`` is the distance to the nearest point of the line, positive
+    on the side that rises. The step is centred on the line so the top and
+    the foot meet at half height exactly where the author drew.
+    """
+    t = np.clip(np.asarray(signed_km, dtype=np.float64) / face_km + 0.5,
+                0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 def stroke_weights(grid, params: Mapping[str, Any]
                    ) -> Tuple[np.ndarray, int, int]:
     """Weights in [0, 1] for rows ``first..last`` (inclusive), full width.
 
     Returns ``(weights, first, last)`` with ``weights.shape == (rows, w)``.
+
+    A cliff's weights already carry its face: the capsule weight (combined by
+    maximum like every other tool) times the step across the line, judged on
+    whichever segment is nearest to the cell. Nearest, not any: a segment's
+    end reaches half a disc past its end, and at a corner that half-disc
+    lies on the other segment's low side, so "any segment says left" would
+    spill the cliff round every corner.
     """
     nodes = params["nodes"]
     radius_km = float(params["radius_km"])
@@ -326,6 +359,8 @@ def stroke_weights(grid, params: Mapping[str, Any]
     strength_by_pressure = mode in ("strength", "both")
     planet = float(grid.radius_km)
     reach = radius_km / planet
+    cliff = params["tool"] == "cliff"
+    flip = -1.0 if params.get("side") == "right" else 1.0
 
     vectors = [_unit(lat, lon) for lat, lon, _ in nodes]
     segments = []
@@ -343,6 +378,8 @@ def stroke_weights(grid, params: Mapping[str, Any]
     first, last = _row_band(grid, band_points, reach + band_pad)
     xyz = grid.xyz[first:last + 1]
     weights = np.zeros(xyz.shape[:2], dtype=np.float64)
+    # Signed distance to the nearest segment, positive on the rising side.
+    nearest = np.full(xyz.shape[:2], np.inf, dtype=np.float64) if cliff else None
 
     for a, b in segments:
         start, end = vectors[a], vectors[b]
@@ -353,6 +390,8 @@ def stroke_weights(grid, params: Mapping[str, Any]
         if chord_sq <= 1e-18:
             along = np.zeros_like(to_start)
             cosine = np.clip(to_start, -1.0, 1.0)
+            # A dab has no direction, so it has no low side: a small mesa.
+            side = np.ones_like(to_start)
         else:
             start_dot_chord = float(np.dot(start, chord))
             to_chord = np.einsum("ijk,k->ij", xyz, chord)
@@ -361,6 +400,12 @@ def stroke_weights(grid, params: Mapping[str, Any]
                 1e-18,
                 1.0 + 2.0 * along * start_dot_chord + along * along * chord_sq))
             cosine = np.clip((to_start + along * to_chord) / length, -1.0, 1.0)
+            # Left of the drawing direction is the side the segment's plane
+            # normal (start x end) points to; the cell's offset from the
+            # line has that sign.
+            normal = np.cross(start, end)
+            side = np.where(np.einsum("ijk,k->ij", xyz, normal) >= 0.0,
+                            flip, -flip)
         distance = np.arccos(cosine) * planet
         pressure = pa + (pb - pa) * along
         size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
@@ -369,6 +414,11 @@ def stroke_weights(grid, params: Mapping[str, Any]
         if strength_by_pressure:
             weight = weight * pressure
         np.maximum(weights, weight, out=weights)
+        if cliff:
+            closer = distance < np.abs(nearest)
+            nearest = np.where(closer, side * distance, nearest)
+    if cliff:
+        weights *= cliff_face(nearest, cliff_face_km(grid, radius_km))
     return weights, first, last
 
 
@@ -437,6 +487,10 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
         new = np.where(h > target, h + (target - h) * w * strength, h)
     elif tool == "terrace":
         new = h + (terrace(h, params["step_m"]) - h) * w * strength
+    elif tool == "cliff":
+        # The weights already hold the face and the tableland behind it
+        # (stroke_weights); the height is the cliff's, the low side has w 0.
+        new = h + w * abs(delta)
     else:  # noise, mountains
         xyz = grid.xyz[first:last + 1][selected]
         noise = PortableNoise(params["seed"])
@@ -471,4 +525,7 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
             * planet_radius_km
     shape = (f"{round(length):,} km stroke" if length >= 1
              else "single dab")
-    return f"{params['tool']} · {shape} · {round(params['radius_km']):,} km brush"
+    line = f"{params['tool']} · {shape} · {round(params['radius_km']):,} km brush"
+    if params["tool"] == "cliff":
+        line += f" · {round(abs(params['delta_m'])):,} m, {params['side']} side rises"
+    return line

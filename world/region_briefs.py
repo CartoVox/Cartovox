@@ -54,10 +54,17 @@ MAX_POLYGON_POINTS = 64
 
 def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
           terrain: str = "", climate: str = "", hydrology: str = "",
-          says: str = "") -> Dict[str, Any]:
+          vegetation: str = "", says: str = "") -> Dict[str, Any]:
     return {"words": tuple(words), "kind": kind, "fantasy": fantasy,
             "terrain": terrain, "climate": climate, "hydrology": hydrology,
-            "says": says}
+            "vegetation": vegetation, "says": says}
+
+
+#: How much more readily trees close in inside a region whose words ask for
+#: forest, or less for open country: a multiplier on `forest_cover`, read by
+#: `world.biomes.classify`. It moves the forest's edge, never the desert's:
+#: a forest written over a desert stays a desert, and the reading says so.
+WOODLAND_MULTIPLIER = {"forest": 2.0, "open": 0.35}
 
 
 #: What CartoVox can act on, and what each word actually causes.
@@ -70,7 +77,8 @@ def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
 #: cold or warm country (see `world.climate_zones`). `hydrology` "sealed" is
 #: built-over ground: no river rises on it and no lake stands on it, which
 #: is what an author meant by "it keeps trying to put rivers in my manmade
-#: city".
+#: city". `vegetation` "forest" lets trees close in wherever the climate
+#: allows them, and "open" keeps the ground clear of them.
 #:
 #: Phrases are matched before single words, so "cave system" is read as caves
 #: rather than as the word "system".
@@ -111,6 +119,15 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "lush", "verdant"),
           kind="Rainforest", climate="wet",
           says="wet, green country"),
+    _term(("forest", "forests", "forested", "woodland", "woodlands", "wooded",
+           "woods", "taiga", "boreal forest", "old-growth", "old growth",
+           "greenwood", "wildwood", "timberland"),
+          kind="Forest", vegetation="forest",
+          says="forest, wherever the climate lets trees grow"),
+    _term(("clearing", "cleared", "felled", "logged", "deforested", "treeless",
+           "grassland", "grasslands", "meadow", "meadows", "prairie"),
+          kind="Open country", vegetation="open",
+          says="open country, clear of trees"),
     _term(("tundra", "permafrost", "snowbound", "snowfields"),
           kind="Tundra", climate="cold",
           says="cold country"),
@@ -318,6 +335,7 @@ def read_brief(text: Any) -> Dict[str, Any]:
              "terrain": row["term"]["terrain"],
              "climate": row["term"]["climate"],
              "hydrology": row["term"]["hydrology"],
+             "vegetation": row["term"]["vegetation"],
              "says": row["term"]["says"]}
             for row in matched
         ],
@@ -339,6 +357,8 @@ def read_brief(text: Any) -> Dict[str, Any]:
                          if row["term"]["climate"]), ""),
         "hydrology": next((row["term"]["hydrology"] for row in matched
                            if row["term"]["hydrology"]), ""),
+        "vegetation": next((row["term"]["vegetation"] for row in matched
+                            if row["term"]["vegetation"]), ""),
     }
 
 
@@ -692,6 +712,23 @@ def sealed_mask(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarra
         mask = region_mask(grid, brief)
         sealed = mask if sealed is None else (sealed | mask)
     return sealed
+
+
+def woodland_field(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+    """Where drawn regions ask for forest or open country; None if nowhere.
+
+    A per-cell multiplier on `forest_cover` (1 outside every such region).
+    Where regions overlap, the later one wins, as a later brush stroke would.
+    """
+    field = None
+    for brief, reading in _enabled(briefs):
+        factor = WOODLAND_MULTIPLIER.get(reading.get("vegetation") or "")
+        if factor is None:
+            continue
+        if field is None:
+            field = np.ones(grid.lat2d.shape, dtype=float)
+        field[region_mask(grid, brief)] = factor
+    return field
 
 
 def describe_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:

@@ -682,10 +682,13 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                   ("taiga", "temperate_forest", "temperate_rain", "monsoon_forest",
                    "tropical_rain", "mangrove")]
     fmask = np.isin(biome_id, forest_ids) & L
+    # A world can have no forest at all (open country, or a planet with no
+    # ocean to rain on it); say so rather than print a mean of nothing.
+    closure = (f"Mean canopy closure in forested cells is {canopy[fmask].mean():.0%}."
+               if fmask.any() else "No ground on this world carries forest.")
     s.append(
         f"\n**Forest cover:** {area[fmask].sum()/1e6:,.1f} M km², "
-        f"{area[fmask].sum()/float(area[L].sum()):.0%} of land. Mean canopy closure "
-        f"in forested cells is {canopy[fmask].mean():.0%}.\n")
+        f"{area[fmask].sum()/float(area[L].sum()):.0%} of land. {closure}\n")
     s.append(
         "\n**What the forests look like.** Canopy closure is modelled separately from "
         "biome label, so the same biome thins out as it approaches its limits. "

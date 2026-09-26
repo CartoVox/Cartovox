@@ -48,12 +48,20 @@ KOPPEN_WHY = {
 }
 
 #: Prevailing surface wind belts by latitude, the reason the rain shadows,
-#: climate zones and sailing routes sit where they do.
+#: climate zones and sailing routes sit where they do. Named for a prograde
+#: spin; a retrograde world bends every belt the other way, so its names
+#: are the mirror row.
 WIND_BELTS = (
     (8.0, "doldrums", "Under the intertropical convergence: surface winds converge and rise, light and fitful."),
     (30.0, "trade easterlies", "Air flowing toward the intertropical convergence, bent west by the planet's rotation."),
     (60.0, "westerlies", "Air moving poleward from the subtropical high, bent east; the storm track lives here."),
     (90.1, "polar easterlies", "Cold, dense air sliding off the pole, bent west; dry and carrying little moisture."),
+)
+WIND_BELTS_RETROGRADE = (
+    WIND_BELTS[0],
+    (30.0, "trade westerlies", "Air flowing toward the intertropical convergence, bent east by the planet's retrograde rotation."),
+    (60.0, "easterlies", "Air moving poleward from the subtropical high, bent west by the retrograde spin; the storm track lives here."),
+    (90.1, "polar westerlies", "Cold, dense air sliding off the pole, bent east by the retrograde spin; dry and carrying little moisture."),
 )
 
 COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -88,6 +96,10 @@ def _load_fields(world_dir: str) -> Dict[str, Any]:
               "wind_u", "wind_v", "drainage_km2", "aridity"]
     wanted += [f"season_{season}_wind_{axis}" for season in SEASONS for axis in "uv"]
     fields: Dict[str, Any] = {}
+    # The saved winds already blow the way the planet's spin sent them; the
+    # belt names have to be told, because "westerlies" is a name, not a
+    # measurement. The config stamp is part of the cache key above.
+    fields["spin"] = _saved_spin(real)
     with np.load(data_path, allow_pickle=False) as data:
         if "elevation" not in data.files:
             raise ValueError("world_data.npz has no elevation grid")
@@ -106,20 +118,34 @@ def _load_fields(world_dir: str) -> Dict[str, Any]:
     return fields
 
 
-def koppen_why(code: str) -> str:
+def _saved_spin(world_dir: str) -> float:
+    from .config import rotation_sign
+    from .manifest import read_json
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return rotation_sign(saved.get("rotation_direction") if isinstance(saved, dict) else None)
+
+
+def koppen_why(code: str, spin: float = 1.0) -> str:
+    why = ""
     if code in KOPPEN_WHY:
-        return KOPPEN_WHY[code]
-    for length in (2, 1):
-        if code[:length] in KOPPEN_WHY:
-            return KOPPEN_WHY[code[:length]]
-    return ""
+        why = KOPPEN_WHY[code]
+    else:
+        for length in (2, 1):
+            if code[:length] in KOPPEN_WHY:
+                why = KOPPEN_WHY[code[:length]]
+                break
+    if spin < 0:
+        # The mid-latitude storm track comes from the east on a retrograde world.
+        why = why.replace("westerly storm track", "easterly storm track")
+    return why
 
 
-def wind_belt(latitude: float) -> tuple[str, str]:
-    for limit, name, why in WIND_BELTS:
+def wind_belt(latitude: float, spin: float = 1.0) -> tuple[str, str]:
+    belts = WIND_BELTS_RETROGRADE if spin < 0 else WIND_BELTS
+    for limit, name, why in belts:
         if abs(float(latitude)) < limit:
             return name, why
-    return WIND_BELTS[-1][1], WIND_BELTS[-1][2]
+    return belts[-1][1], belts[-1][2]
 
 
 def compass_from(u: float, v: float) -> Optional[str]:
@@ -192,7 +218,7 @@ def read_point(world_dir: str, latitude: float, longitude: float,
         index = _value(koppen, row, col, shape)
         if index is not None and 0 <= int(index) < len(KOPPEN_CLASSES):
             code, name, _colour = KOPPEN_CLASSES[int(index)]
-            why = koppen_why(code)
+            why = koppen_why(code, fields.get("spin", 1.0))
             if elevation_m is not None and elevation_m > 1500.0 and code[0] in "CDE":
                 why += (" Standing this high, the lapse rate makes it colder "
                         "than its latitude alone would.")
@@ -209,7 +235,7 @@ def read_point(world_dir: str, latitude: float, longitude: float,
         u = _value(fields.get("wind_u"), row, col, shape)
         v = _value(fields.get("wind_v"), row, col, shape)
     if u is not None and v is not None:
-        belt, why = wind_belt(lat)
+        belt, why = wind_belt(lat, fields.get("spin", 1.0))
         reading["wind"] = {
             "season": season_key or "annual",
             "from": compass_from(u, v),

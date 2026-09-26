@@ -57,8 +57,9 @@ def _dispatch(root: Path, path: str, body=None, launcher=None, **context):
 def test_job_registry_is_unique_governed_and_matches_examples():
     keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
     # 12 before `/api/example-world`, which launches an ordinary
-    # generation from a fixed recipe.
-    assert len(keys) == len(set(keys)) == 13
+    # generation from a fixed recipe; 13 before a saved world could take its
+    # generated lore out (`/generated-lore`, a story rebuild).
+    assert len(keys) == len(set(keys)) == 14
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory

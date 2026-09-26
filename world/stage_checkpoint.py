@@ -326,6 +326,17 @@ def _frame_input(previous_summary: Mapping[str, Any]) -> Any:
     return {"seam_shift_cells": frame.get("seam_shift_cells")}
 
 
+#: Settings only the publishing half of a build reads. A change to one of
+#: them leaves the simulation as it was, so it is not part of the key: turning
+#: generated lore off on a saved world rebuilds the story, not the planet.
+PUBLISH_ONLY_FIELDS = frozenset({"generated_lore"})
+
+
+def _simulated_config(cfg: Any) -> Dict[str, Any]:
+    return {key: value for key, value in dataclasses.asdict(cfg).items()
+            if key not in PUBLISH_ONLY_FIELDS}
+
+
 def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
                 protection: Any = "ctx", names_before: Any = "ctx",
                 previous_summary: Any = None,
@@ -343,7 +354,7 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
         "code": _code_fingerprint(),
         "seed": int(ctx.seed),
         "name_continuity": name_continuity,
-        "config": _digest_bytes(_canonical(dataclasses.asdict(cfg)).encode()),
+        "config": _digest_bytes(_canonical(_simulated_config(cfg)).encode()),
         "edits": _digest_bytes(_canonical(edits).encode()),
         "protection": _protection_digest(protection),
         "files": {name: _file_digest(os.path.join(ctx.out_dir, name)) for name in AUTHOR_FILES},

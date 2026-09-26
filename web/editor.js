@@ -48,6 +48,7 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   1: 'paint-land', 2: 'paint-sea', 3: 'raise', 4: 'lower', 5: 'smooth',
   6: 'flatten', 7: 'river', h: 'mountains', r: 'roughen', t: 'terrace',
   c: 'coast', p: 'mountain', i: 'land', m: 'ridge',
+  k: 'cliff',
 });
 
 class MapEditor {
@@ -72,6 +73,7 @@ class MapEditor {
     this.brushBlendKm = 0;
     this.brushAffect = 'all';
     this.brushKeepCoast = false;
+    this.brushCliffFlip = false;   // a cliff raises its right-hand side
     this.brushPressure = 'strength';
     this.toolMemory = {};
     this.gesture = null;
@@ -263,6 +265,11 @@ class MapEditor {
     document.getElementById('editor-keep-coast')?.addEventListener(
       'change', event => {
         this.brushKeepCoast = Boolean(event.target.checked);
+        this.brushChanged();
+      });
+    document.getElementById('editor-cliff-flip')?.addEventListener(
+      'change', event => {
+        this.brushCliffFlip = Boolean(event.target.checked);
         this.brushChanged();
       });
     document.getElementById('editor-pressure-select')?.addEventListener(
@@ -672,6 +679,8 @@ class MapEditor {
       scaleKm: this.brushScaleKm,
       affect: this.brushAffect,
       keepCoast: this.brushKeepCoast,
+      // Alt flips a cliff's side for one stroke, as it inverts Raise.
+      cliffFlip: this.brushCliffFlip !== Boolean(this.altHeld),
       pressure: this.penSeen ? this.brushPressure : 'none',
     };
   }
@@ -1877,6 +1886,9 @@ class MapEditor {
           && preview.toolProfile(this.activeTool).invert) {
         return `Alt held — painting ${preview.toolProfile(
           this.effectiveBrushTool()).name.toLowerCase()} instead`;
+      }
+      if (this.isBrushTool() && this.altHeld && this.activeTool === 'cliff') {
+        return 'Alt held — the other side of the line rises';
       }
       if (this.eyedropperArmed) return 'Click the map to take its height';
       return '';
@@ -3566,6 +3578,7 @@ class MapEditor {
       raise: 'Raise', lower: 'Lower', smooth: 'Smooth', flatten: 'Flatten',
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
+      cliff: 'Cliff',
     })[stroke] || 'Stroke';
   }
 

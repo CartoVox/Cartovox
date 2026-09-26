@@ -250,6 +250,8 @@
         base: this.committed,
         display: Float64Array.from(this.committed),
         weights: new Float64Array(this.grid.size),
+        // A cliff's nearest-segment side lives across the whole stroke.
+        side: this.engine.strokeSide(this.grid, params),
         params,
         extras: null,
         touched: null,
@@ -278,11 +280,13 @@
         // segments once there are two points), so the dab is withdrawn and
         // the first segment evaluated from scratch.
         stroke.weights.fill(0);
-        span = this.engine.strokeWeights(this.grid, params, stroke.weights, 0);
+        stroke.side = this.engine.strokeSide(this.grid, params);
+        span = this.engine.strokeWeights(this.grid, params, stroke.weights, 0,
+          stroke.side);
         if (stroke.touched) span = unionSpan(span, stroke.touched);
       } else {
         span = this.engine.strokeWeights(this.grid, params, stroke.weights,
-          Math.max(0, stroke.nodes.length - 2));
+          Math.max(0, stroke.nodes.length - 2), stroke.side);
       }
       if (!span) return;
       stroke.touched = unionSpan(stroke.touched, span);

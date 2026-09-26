@@ -39,6 +39,21 @@ yet.
 - **The Hotspot tool has its icon.** In the map's Tools grid it showed a
   plain white square.
 
+## Lore
+
+- **Bring your own lore.** A world can now write no lore of its own. The
+  brief's *Peoples & magic* panel gains **Generated lore**: *Suggest lore
+  for me*, as before, or *None: I bring my own*, and a thesis that says "I
+  already have my own lore" chooses it. Realm and culture names, capitals,
+  territories, borders and measured trade are still made, because the maps,
+  the atlas and the gazetteer are built from them; the invented histories,
+  faiths, governments, rulers, customs, legends and story hooks are not, and
+  the Codex asks you for them instead. An existing world takes its
+  generated lore out from **Write → Codex → Lore editor → Remove generated
+  lore**: the story is rebuilt from the saved simulation, so the terrain,
+  climate and places stay exactly as they are and your own lore edits are
+  applied again on top. *Suggest lore again* puts it back.
+
 ## Exports
 
 - **A bound atlas a print shop can take.** The bound atlas setup gains
@@ -183,6 +198,12 @@ yet.
 
 ## Sculpting and rebuilds
 
+- **Cliffs.** The Sculptor's paint shelf gains **Cliff** (key K): drag
+  along an edge and the ground on your left rises by the Height you set into
+  a tableland that ends in a sharp scarp on the line, easing back to the
+  land around it behind the edge. The other side is untouched. Tick *Raise
+  the right-hand side*, or hold Alt, to raise the other side instead. The
+  live map shows it as you draw, and the rebuild applies the same shape.
 - **A story pin no longer simulates the planet again.** Placing a pin used
   to run the whole world again, from tectonics through climate, rivers,
   biomes, towns and roads, before drawing one new place into the names,
@@ -311,6 +332,38 @@ yet.
 
 ## Simulation
 
+- **A planet with no ocean.** The brief's *Land & sea* panel offers two
+  more choices: **Inland seas only**, where the water sits in enclosed seas
+  and never joins into a world ocean, so it still rains, and **No oceans: a
+  dry world**. On a dry world the old ocean basins become low dry country
+  a few hundred metres below the continents rather than chasms kilometres
+  deep, so the continents are not raised into bare alpine plateaux; the only
+  water is the ice caps, the rivers their meltwater feeds and the lakes those
+  rivers end in, and most of the land is desert. The brief says so when you
+  choose it. A thesis that says "no oceans" or "inland seas only" chooses
+  them, and Advanced settings' land share now reaches 100% (it stopped at
+  90%). The Create previews follow.
+- **Forests you can ask for.** The brief's *Climate & water* panel gains
+  **Forests**: *Open country*, *As the climate grows them*, or *Heavily
+  forested*, and a thesis that says "heavily forested", "endless forests",
+  "taiga" or "a grassland world" sets it. Forests still come from the
+  climate: the setting (Advanced: **Forest cover**) says how readily trees
+  close in where the climate allows them, and never turns a desert green. On
+  a test world forest covers 16.6% of the land as the climate grows it,
+  35.0% heavily forested and 4.3% as open country. A region you describe can
+  ask for it too: "forest", "woodland", "taiga" or "old-growth" inside a
+  drawn shape grows forest there, and "clearing", "grassland" or "meadows"
+  keeps it open.
+- **A planet can spin backwards.** Advanced settings → *Rotation & year*
+  gains **Spin direction**: *Prograde*, as Earth, or *Retrograde*, against
+  its orbit, as Venus. A retrograde world's Coriolis force turns the other
+  way, so its trade winds blow from the west, its mid-latitude winds from
+  the east, its ocean gyres and currents run mirror-wise and its rain
+  shadows fall on the other side of the ranges; cyclones drift east instead
+  of west, the lunar tide comes a little sooner each day, and the sun rises
+  in the west. A thesis that says "retrograde" or "the sun rises in the
+  west" sets it. On a test world the zonal winds mirror exactly (trades
+  -4.05 m/s become +4.05 m/s); prograde worlds are unchanged.
 - **Deep Time grows ice by default.** The ice, isostasy and sea-level model
   is now on unless a run turns it off: a cold era grows ice where it is cold
   enough, the crust under it sinks, the sea falls by the water the ice holds

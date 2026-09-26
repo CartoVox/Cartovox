@@ -423,7 +423,7 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
     if lore.get("author_notes"):
         lines.append("- **[[Author_Notes]]**: the author's private pages.")
     for r in detailed_realms:
-        lines.append(f"  - [[{r['name']}]] — Capital: *{r['capital']}* ({r['government_type']})")
+        lines.append(f"  - [[{r['name']}]] — Capital: *{r['capital']}* ({r.get('government_type') or 'realm'})")
     if compact_realms:
         lines.append(
             f"- **[[Other_Polities|Other polities]]**: {len(compact_realms)} "
@@ -434,7 +434,9 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
     ])
     for index, c in enumerate(lore.get("cultures", [])):
         link = _culture_link(c.get("name"), culture_pages["by_index"][index])
-        lines.append(f"  - {link} — *{c['archetype']}* ({c['environment']})")
+        archetype = lore_value(c, "archetype")
+        lines.append(f"  - {link} — *{archetype}* ({c['environment']})" if archetype is not None
+                     else f"  - {link} ({c['environment']})")
 
     lines.extend([
         "- **[[Places of Power]]** & Magical Anomalies",
@@ -785,11 +787,15 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
             "",
             ", ".join(natural_region_links),
         ])
+    strength = lore_value(realm, "strategic_strength")
+    vulnerability = lore_value(realm, "strategic_vulnerability")
+    posture = [f"- **Strength**: {strength}"] if strength is not None else []
+    if vulnerability is not None:
+        posture.append(f"- **Vulnerability**: {vulnerability}")
     lines.extend([
         "",
         "## Military & Strategic Posture",
-        f"- **Strength**: {realm['strategic_strength']}",
-        f"- **Vulnerability**: {realm['strategic_vulnerability']}",
+        *(posture or ["> **Author prompt:** What makes this realm strong, and where would it break?"]),
         "",
         "## Foreign Relations & Diplomacy",
     ])
@@ -813,17 +819,23 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
 
 
 def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
-    lines = [
-        f"# {culture['name']}",
-        "",
-        f"**Cultural Archetype**: `{culture['archetype']}`  ",
+    # A world that writes no lore (generated_lore "none") leaves the
+    # archetype and philosophy to the author; the page asks rather than
+    # printing an empty value.
+    archetype = lore_value(culture, "archetype")
+    philosophy = lore_value(culture, "philosophy")
+    lines = [f"# {culture['name']}", ""]
+    if archetype is not None:
+        lines.append(f"**Cultural Archetype**: `{archetype}`  ")
+    lines.extend([
         f"**Native Hearth**: [[{culture['primary_hearth']}]]  ",
         f"**Natural Environment**: *{culture['environment']}*  ",
         "",
         "## Philosophy & Worldview",
-        f"> {culture['philosophy']}",
+        f"> {philosophy}" if philosophy is not None else
+        "> **Author prompt:** What do these people believe, and what do they fear?",
         "",
-    ]
+    ])
     society_fields = (
         ("Architecture", "architecture"),
         ("Traditional Attire", "attire"),
@@ -852,6 +864,8 @@ def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
 
 
 def _write_poi_file(poi_dir: str, poi: dict):
+    legend = lore_value(poi, "origin_legend")
+    phenomenon = lore_value(poi, "supernatural_phenomenon")
     lines = [
         f"# {poi['name']}",
         "",
@@ -860,10 +874,12 @@ def _write_poi_file(poi_dir: str, poi: dict):
         f"**Estimated Span**: `{poi['extent_km2']:,} km²`  ",
         "",
         "## Origin Legend",
-        f"> {poi['origin_legend']}",
+        f"> {legend}" if legend is not None else
+        "> **Author prompt:** What story do people tell about this place?",
         "",
         "## Supernatural Anomalies",
-        f"{poi['supernatural_phenomenon']}",
+        f"{phenomenon}" if phenomenon is not None else
+        "> **Author prompt:** What happens here that happens nowhere else?",
     ]
     relic = lore_value(poi, "rumored_relic")
     if relic is not None:
@@ -1399,7 +1415,7 @@ def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = No
 def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
     """A series bible plus a per-book template, so the novels start from the canon."""
     realm_links = "\n".join(
-        f"- [[{r['name']}]] — {r.get('government_type', 'realm')}, capital [[{r.get('capital', '—')}]]"
+        f"- [[{r['name']}]] — {r.get('government_type') or 'realm'}, capital [[{r.get('capital', '—')}]]"
         for r in lore.get("realms", []))
     hook_links = "\n".join(
         f"- {i + 1}. {h.get('title', '')} ({h.get('category', '')})"

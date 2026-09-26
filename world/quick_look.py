@@ -61,7 +61,7 @@ def _downsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
                       dtype=np.float64)
 
 
-def _cascade(grid, cfg, elevation: np.ndarray) -> Dict[str, Any]:
+def _cascade(grid, cfg, elevation: np.ndarray, woodland=None) -> Dict[str, Any]:
     from .biomes import classify
     from .climate import Climate
     from .hydrology import Hydrology
@@ -72,7 +72,7 @@ def _cascade(grid, cfg, elevation: np.ndarray) -> Dict[str, Any]:
                           climate.temp_annual, climate=climate)
     hydrology.run(erosion_passes=0)
     biome_id, _canopy, aridity = classify(
-        grid, cfg, hydrology.elev, land, climate, hydrology)
+        grid, cfg, hydrology.elev, land, climate, hydrology, woodland=woodland)
     return {"land": land, "elevation": np.asarray(hydrology.elev),
             "precip": np.asarray(climate.precip_annual, dtype=np.float64),
             "temp": np.asarray(climate.temp_annual, dtype=np.float64),
@@ -183,7 +183,13 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
             if len(_BEFORE_CACHE) > 4:
                 _BEFORE_CACHE.clear()
             _BEFORE_CACHE[key] = before
-    after = _cascade(grid, cfg, _downsample(elevation + delta, height, width))
+    woodland = None
+    if region_briefs:
+        # Forest or open country written into a drawn region.
+        from .region_briefs import woodland_field
+        woodland = woodland_field(grid, region_briefs)
+    after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
+                     woodland=woodland)
     return {
         "schema_version": 1,
         "world_id": str(world_id),

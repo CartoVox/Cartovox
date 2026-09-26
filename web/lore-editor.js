@@ -15,6 +15,8 @@
     const renderActiveCodexView = context.renderActiveCodexView || (() => {});
     const renderWorldDashboard = context.renderWorldDashboard || (() => {});
     const announceInteraction = context.announceInteraction || (() => {});
+    /* The job dock shows a rebuild's progress; the editor only starts it. */
+    const followJob = context.followJob || (() => {});
     const openExternal = context.openExternal || (() => {});
     const schedule = context.setTimeout
       || ((callback, delay) => globalThis.setTimeout(callback, delay));
@@ -207,6 +209,56 @@ function populateLoreEditor() {
     + '<option value="__last__">(append to last era)</option>';
 
   document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
+  syncGeneratedLore();
+}
+
+/* Generated lore: off for an author who brings their own. The switch is a
+   saved setting and a story rebuild, so it goes through the job dock like
+   any other rebuild; the author's own edits are applied again on top. */
+function generatedLoreIsOff() {
+  return leLore()?.generated_lore === 'none';
+}
+
+function syncGeneratedLore() {
+  const button = document.getElementById('le-generated-lore-toggle');
+  const note = document.getElementById('le-generated-lore-note');
+  if (!button) return;
+  const off = generatedLoreIsOff();
+  button.textContent = off ? 'Suggest lore again' : 'Remove generated lore';
+  if (note) {
+    note.textContent = off
+      ? 'This world writes no lore of its own: the histories, faiths, governments and story hooks are yours to add.'
+      : 'The histories, faiths, governments, rulers, customs and story hooks CartoVox suggested. Names, capitals, territories and your own edits stay.';
+  }
+}
+
+async function toggleGeneratedLore() {
+  const worldId = state.activeWorldId;
+  const status = document.getElementById('le-generated-lore-status');
+  const button = document.getElementById('le-generated-lore-toggle');
+  if (!worldId || !button) return;
+  const mode = generatedLoreIsOff() ? 'suggestions' : 'none';
+  button.disabled = true;
+  if (status) status.textContent = 'Starting the story rebuild…';
+  try {
+    const response = await request(
+      `/api/worlds/${encodeURIComponent(worldId)}/generated-lore`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+    if (status) {
+      status.textContent = mode === 'none'
+        ? 'Rebuilding the story without generated lore. The terrain, climate and places stay as they are.'
+        : 'Rebuilding the story with suggested lore.';
+    }
+    announceInteraction(status?.textContent || '');
+    followJob();
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function refreshWorldData() {
@@ -342,6 +394,7 @@ function setupLoreEditor() {
   initialized = true;
 
   listen(el('le-rename-kind'), 'change', populateLoreEditor);
+  listen(el('le-generated-lore-toggle'), 'click', toggleGeneratedLore);
   listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
   listen(el('le-redo'), 'click', () => { stepHistory('redo'); });
 

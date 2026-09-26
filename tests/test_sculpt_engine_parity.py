@@ -99,12 +99,26 @@ STROKE = {"mode": "stroke", "radius_km": 420, "hardness": 0.3,
 
 @pytest.mark.parametrize("tool", [
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
-    "land", "sea", "terrace"])
+    "land", "sea", "terrace", "cliff"])
 def test_every_painted_tool_is_the_same_landform_in_both_engines(tool):
     stroke = dict(STROKE, tool=tool, target_m=250.0 if tool == "land" else
                   (-600.0 if tool == "sea" else 400.0), step_m=300.0,
                   scale_km=900.0 if tool == "noise" else 0.0)
     _assert_same([stroke])
+
+
+def test_a_cliff_rises_on_the_same_side_in_both_engines():
+    """Both sides, a sharp corner (where the nearest-segment rule decides),
+    a flipped stroke under pressure, and a directionless dab."""
+    _assert_same([
+        dict(STROKE, tool="cliff", delta_m=500,
+             path=[{"lat": 10, "lon": -30}, {"lat": 10, "lon": 0},
+                   {"lat": 30, "lon": 0}]),
+        dict(STROKE, tool="cliff", side="right", pressure="both", delta_m=300,
+             path=[{"lat": -20, "lon": 40, "p": 0.5}, {"lat": -10, "lon": 60}]),
+        dict(STROKE, tool="cliff", delta_m=250, keep_coast=True,
+             path=[{"lat": -40, "lon": -100}]),
+    ])
 
 
 @pytest.mark.parametrize("options", [
@@ -259,7 +273,7 @@ def _painted_live(grid, elevation, template, nodes, earlier=()):
     return np.array(data["field"]).reshape(grid.h, grid.w), data["record"]
 
 
-@pytest.mark.parametrize("tool", ["raise", "smooth", "mountains", "sea"])
+@pytest.mark.parametrize("tool", ["raise", "smooth", "mountains", "sea", "cliff"])
 def test_a_stroke_painted_point_by_point_is_the_record_the_rebuild_applies(tool):
     """What the author watches appear is what the saved record rebuilds."""
     grid, elevation = _world()

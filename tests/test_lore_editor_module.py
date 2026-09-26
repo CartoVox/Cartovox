@@ -56,7 +56,8 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 12  # ten edit controls plus Undo and Redo
+    # Ten edit controls, the generated-lore switch, plus Undo and Redo.
+    assert len(result["added"]) == 13
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
