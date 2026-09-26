@@ -427,6 +427,21 @@ yet.
   in the west. A thesis that says "retrograde" or "the sun rises in the
   west" sets it. On a test world the zonal winds mirror exactly (trades
   -4.05 m/s become +4.05 m/s); prograde worlds are unchanged.
+- **Deep Time plates carry whole continents.** The plates used to be laid
+  over the drawn crust and the sea alike, at much the same size, so an ocean
+  plate could start out holding a slice of the continent and a plate boundary
+  ran along a third of the coastline over a run. Now the continent is split
+  only among the plates seeded on it, into pieces of varied size, and each of
+  those plates carries its continent and a margin of sea, as Africa and the
+  Americas do: a coast is the middle of a plate unless the plates' motions
+  put a boundary there. On twelve seeds at the Detailed setting, the
+  coastline that is a plate boundary fell from 35% to 27% over a run and from
+  28% to 23% in the era a world is built from, and the continents are no
+  less varied (the largest landmass holds a median 44% of the land, 48%
+  before). Plates start less alike in size; by the era a world is kept from
+  their sizes are as varied as before, which is the part not yet answered.
+  The earlier layout is kept as `plate_layout = "legacy"`. Drawing your own
+  plates is planned.
 - **Deep Time grows ice by default.** The ice, isostasy and sea-level model
   is now on unless a run turns it off: a cold era grows ice where it is cold
   enough, the crust under it sinks, the sea falls by the water the ice holds

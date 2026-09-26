@@ -217,6 +217,23 @@ class CycleConfig:
     # seeds say where plates are (and so where their boundaries fall), and
     # the heading says which way each one goes (tester round 2026-09-23).
     plate_hints: tuple = ()
+    # How the plate mosaic is laid over the crust (Delta V2, v0.9.1 tester:
+    # "the plates and landforms don't line up ... continental plates vs.
+    # oceanic plates. They're just random blobs about the same sizes").
+    # ``continent_aware_v1`` splits the drawn continent only among the plates
+    # seeded on it, at varied sizes, and lets every continental plate hold
+    # its continent and a margin of sea (see ``_plate_reach``). ``legacy`` is
+    # the earlier even nearest-seed mosaic, bit for bit.
+    plate_layout: str = "continent_aware_v1"
+    # Log-normal spread of ocean plate sizes and of the continent's split
+    # between its plates; 0 makes them even.
+    plate_size_spread: float = 0.9
+    continental_size_spread: float = 1.0
+    # How much further an ocean plate reaches than a continental one before
+    # the spread and the continental lift.
+    ocean_plate_reach_deg: float = 7.0
+    # Sea a continental plate carries beyond its coast at the start.
+    continental_margin_deg: float = 4.0
     ice_threshold_c: float = -6.0
     ice_thickness_per_degree_m: float = 160.0
     ice_max_thickness_m: float = 3400.0
@@ -264,6 +281,17 @@ class CycleConfig:
         if self.feedback_model not in FEEDBACK_MODELS:
             choices = ", ".join(FEEDBACK_MODELS)
             raise ValueError(f"feedback_model must be one of: {choices}")
+        if self.plate_layout not in PLATE_LAYOUTS:
+            choices = ", ".join(PLATE_LAYOUTS)
+            raise ValueError(f"plate_layout must be one of: {choices}")
+        if not 0.0 <= self.plate_size_spread <= 1.5:
+            raise ValueError("plate_size_spread must be between 0 and 1.5")
+        if not 0.0 <= self.continental_size_spread <= 1.5:
+            raise ValueError("continental_size_spread must be between 0 and 1.5")
+        if not 0.0 <= self.ocean_plate_reach_deg <= 30.0:
+            raise ValueError("ocean_plate_reach_deg must be between 0 and 30")
+        if not 0.0 <= self.continental_margin_deg <= 20.0:
+            raise ValueError("continental_margin_deg must be between 0 and 20")
         if len(self.plate_hints) > self.n_plates:
             raise ValueError("more plates were placed than the run has plates")
         for hint in self.plate_hints:
@@ -278,6 +306,12 @@ class CycleConfig:
             raise ValueError("ice thickness controls must be non-negative")
         return self
 
+
+
+PLATE_LAYOUTS = {
+    "legacy": "Even plates laid over crust and sea alike",
+    "continent_aware_v1": "Plates of varied size that carry whole continents",
+}
 
 FEEDBACK_SCHEMA_VERSION = 1
 FEEDBACK_STEPS = (
@@ -493,11 +527,35 @@ def warp_field(noise, xyz: np.ndarray,
 
 
 def plate_domain(noise, xyz: np.ndarray, seeds: np.ndarray,
-                 strength: float = PLATE_BOUNDARY_WARP) -> np.ndarray:
-    """Which plate owns each point, with a ragged suture between them."""
+                 strength: float = PLATE_BOUNDARY_WARP,
+                 reach: Optional[np.ndarray] = None,
+                 among: Optional[np.ndarray] = None) -> np.ndarray:
+    """Which plate owns each point, with a ragged suture between them.
+
+    Without ``reach`` a point belongs to the nearest seed. With it, each
+    plate's distance is shortened by its own reach (radians), an additively
+    weighted Voronoi: a boundary sits nearer the plate with less reach, so
+    plates differ in size and each region stays one connected piece.
+    ``among`` limits the choice to some plates (indices), for splitting the
+    continent among the plates seeded on it.
+    """
     query = warp_field(noise, np.asarray(xyz, dtype=np.float64), strength)
-    dots = np.einsum("...k,pk->...p", query, np.asarray(seeds, dtype=np.float64))
-    return np.argmax(dots, axis=-1).astype(np.int16)
+    seeds = np.asarray(seeds, dtype=np.float64)
+    if among is not None:
+        among = np.asarray(among, dtype=np.int64)
+        seeds = seeds[among]
+    dots = np.einsum("...k,pk->...p", query, seeds)
+    if reach is None:
+        choice = np.argmax(dots, axis=-1)
+    else:
+        weights = np.asarray(reach, dtype=np.float64)
+        if among is not None:
+            weights = weights[among]
+        choice = np.argmin(np.arccos(np.clip(dots, -1.0, 1.0)) - weights,
+                           axis=-1)
+    if among is not None:
+        choice = among[choice]
+    return choice.astype(np.int16)
 
 
 class GeologicCycle:
@@ -513,6 +571,7 @@ class GeologicCycle:
         self.supercontinent_centre = self._mask_centroid(self.initial_mask)
         self.assembly_target = -self.supercontinent_centre
         self.plate_seed_xyz = self._plate_seeds()
+        self.plate_reach, self.continent_plate_id = self._plate_reach()
         self.plate_euler_xyz, self.plate_speed_deg_myr = self._plate_motions()
         self.plate_group_id = np.arange(config.n_plates, dtype=np.int16)
         self.aloof_plates = self._aloof_plates()
@@ -882,7 +941,69 @@ class GeologicCycle:
         return built
 
     def _nearest_plate(self, xyz: np.ndarray) -> np.ndarray:
-        return plate_domain(self.noise, xyz, self.plate_seed_xyz)
+        return plate_domain(self.noise, xyz, self.plate_seed_xyz,
+                            reach=self.plate_reach)
+
+    def _plate_reach_rng(self) -> np.random.Generator:
+        """Own stream, so the layout does not renumber every later draw."""
+        return np.random.default_rng(self.cfg.seed * 2654435761 + 91007)
+
+    def _plate_reach(self):
+        """Each plate's reach, and which continental plate owns each crust cell.
+
+        A plain nearest-seed mosaic makes plates of one size and lays them
+        over crust and sea alike, so an ocean plate could start out carrying
+        a slice of the continent and a plate boundary could run along a coast
+        for no reason but where two seeds happened to fall. Here the drawn
+        continent is split only among the plates seeded on it, at log-normally
+        varied sizes, and the ocean plates get more reach than the continental
+        ones, varied the same way. Then every continental plate is raised by
+        one common amount, just enough that all of the continent is
+        continental-plate ground by a margin of sea: a coast is the middle of
+        a plate, as the Atlantic's are, and a boundary runs along one only
+        where the motions later put it there.
+
+        Measured on twelve seeds at Studio's resolution (packet
+        docs/scientific-evidence/deep-time-continent-plates-2026-09-25): the
+        share of coastline that is a plate boundary fell from 28% to 23% at
+        the era a world keeps and from 35% to 27% over the run, and the land
+        is no less varied. Growing each plate by its own need instead varied
+        plate sizes more but put boundaries back along the coasts, and let the
+        plate holding a far limb swell and take its neighbours' crust.
+        """
+        cfg = self.cfg
+        if cfg.plate_layout == "legacy":
+            return None, None
+        count = cfg.n_plates
+        carried = int(getattr(self, "continental_plate_count", 0))
+        rng = self._plate_reach_rng()
+        sigma = np.where(np.arange(count) < carried,
+                         float(cfg.continental_size_spread),
+                         float(cfg.plate_size_spread))
+        spread = rng.lognormal(0.0, 1.0, count) ** sigma / np.exp(0.5 * sigma ** 2)
+        scale = np.radians(float(cfg.ocean_plate_reach_deg))
+        reach = np.where(np.arange(count) < carried, 0.0, scale) + scale * 0.5 * spread
+        if not carried:
+            return reach, None
+        continental = np.arange(carried)
+        crust = self.initial_mask
+        xyz = self.grid.xyz
+        # The continent's share for each continental plate, with its own
+        # varied size: the reaches used for this split are the spread alone.
+        owner = plate_domain(self.noise, xyz[crust], self.plate_seed_xyz,
+                             reach=scale * 0.5 * spread, among=continental)
+        margin = np.radians(float(cfg.continental_margin_deg))
+        query = warp_field(self.noise, xyz[crust])
+        angles = np.arccos(np.clip(query @ self.plate_seed_xyz.T, -1.0, 1.0))
+        if carried < count:
+            # One common lift, so the split of the continent stays exactly as
+            # drawn; only the ocean plates are the competition.
+            ocean = (angles[:, carried:] - reach[carried:]).min(axis=1)
+            own = (angles[:, :carried] - reach[:carried]).min(axis=1)
+            reach[:carried] += max(0.0, float(np.max(own - ocean)) + margin)
+        labels = np.full(crust.shape, -1, dtype=np.int16)
+        labels[crust] = owner
+        return reach, labels
 
     def _terrane_labels(self, continental: np.ndarray) -> np.ndarray:
         candidates = self.grid.xyz[continental]
@@ -903,6 +1024,9 @@ class GeologicCycle:
     def _initial_state(self) -> GeologicState:
         g = self.grid
         plate_id = self._nearest_plate(g.xyz)
+        if self.continent_plate_id is not None:
+            plate_id = np.where(self.initial_mask, self.continent_plate_id,
+                                plate_id).astype(np.int16)
         crust_kind = np.where(self.initial_mask, CONTINENTAL, OCEANIC).astype(np.uint8)
         terrane_id = self._terrane_labels(self.initial_mask)
         ocean_age = 25.0 + 135.0 * normalize(
