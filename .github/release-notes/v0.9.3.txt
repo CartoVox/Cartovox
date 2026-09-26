@@ -24,6 +24,31 @@ yet.
 
 ## Maps and the Create sheet
 
+- **Species & varieties: a map for each crop, herd animal, wild animal and
+  plant.** A new map under Life & settlement shows where each of forty
+  species would thrive on this world: crops (wheat, rice, maize, potato,
+  coffee, tea, cacao, sugarcane, cotton, olive, grape vine, citrus, banana,
+  date palm), livestock (cattle, sheep, goats, pigs, horses, camels, yaks,
+  llamas, reindeer, water buffalo), wild animals (deer, wolves, bears,
+  bison, elephants, great cats, beavers, ibex, crocodiles) and wild plants
+  (oak, pine, birch, palms, bamboo, cacti, mangroves). Pick one from the
+  grouped Species list; the key names what it needs and how much of the
+  land it thrives on. Each is drawn from the world's temperature (the year,
+  the coldest and the warmest month), rain, altitude, forest, slope, soil
+  and real rivers: coffee keeps to frost-free tropical highlands, the date
+  palm to desert rivers, mangroves to warm shores, ibex to steep high
+  ground. It is habitat, not history: whether anyone brought cattle to a
+  continent is yours to decide. The Export menu's Mercator, Equal Earth,
+  Mollweide, Robinson and two-hemisphere PNGs draw the species you chose
+  (and any other map drawn on request with the choices on screen); they
+  used to refuse these maps.
+- **Key on the image.** Maps drawn on request (Species & varieties, Biomes,
+  Soils, the agricultural calendar and the rest) offer **Key on the image**
+  beside their download: the saved PNG gains a band beneath it with the
+  map's title, the choices it was drawn with, its colour scale or a swatch
+  for each class shown, and a line saying what it is. The map on screen
+  does not change, and the file is named for its choices
+  (`species_ranges_coffee_key.png`).
 - **The map grid lies on the map.** The square grid is drawn through the
   map's projection, so on Equal Earth, Robinson, Mollweide, Mercator and the
   two-hemisphere sheet its meridians curve with the world and stop at its

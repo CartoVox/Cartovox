@@ -585,6 +585,8 @@ HOME = {
 
     # --- export ----------------------------------------------------------
     "btn-download-current-map": "MODE:export",
+    # Beside the download it changes: draw the map's key under the picture.
+    "map-download-key": "MODE:export",
     "btn-open-current-map": "MODE:export",
     "btn-dl-mercator": "MODE:export",
     "btn-dl-robinson": "MODE:export",

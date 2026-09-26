@@ -56,7 +56,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # `geo_frame`.
 # Schema 30 says of every view whether its central meridian can be moved.
 # Schema 29 adds the geological survey and its optional structural evidence.
-MAP_CATALOG_SCHEMA_VERSION = 30
+# Schema 31 adds Species & varieties, one dynamic view with a species picker.
+MAP_CATALOG_SCHEMA_VERSION = 31
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -235,6 +236,7 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "landmarks_routes": "authored_override",
     "domestication": "heuristic",
     "agricultural_calendar": "proxy",
+    "species_ranges": "proxy",
 }
 
 EVIDENCE_CLASS_LIMITATIONS = {
@@ -281,6 +283,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "landmarks_routes": "Generated routes and author landmarks do not imply observed traffic or historical fact.",
     "domestication": "Modelled crop packages and spread ancestry are not a historical reconstruction.",
     "agricultural_calendar": "Four seasonal samples are not a monthly calendar, crop yield, or farm forecast.",
+    "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers; not a census of where a species lives, nor a yield or herd-size forecast.",
 }
 
 
@@ -554,6 +557,13 @@ STATIC_MAP_VIEWS = (
         "inspectable": True,
         "description": "Counts viable windows across four solved seasonal samples, then exposes each season plus cold, heat, moisture, soil/terrain, and domestication constraints. This is not a monthly planting calendar or crop-yield forecast.",
     },
+    {
+        "id": "species_ranges", "group": "life_society",
+        "title": "Species & varieties",
+        "filename": "__dynamic_species_ranges.png",
+        "inspectable": True,
+        "description": "Where each crop, herd animal, wild animal and plant would thrive — coffee, tea, cattle, reindeer, oak, crocodiles and more — from this world's temperature, rain, altitude, forest, slope, soil and rivers. Habitat, not history: whether anyone brought it here is yours to decide.",
+    },
 )
 
 
@@ -691,6 +701,7 @@ MAP_FIELD_UNITS = {
     "aridity_ratio": "x dry threshold",
     "settlement_attraction": "saved suitability index",
     "growing_window_count": "seasonal samples of 4",
+    "species_suitability": "habitat suitability 0-1",
     "growing_midwinter": "condition index",
     "growing_spring": "condition index",
     "growing_midsummer": "condition index",
@@ -792,6 +803,7 @@ VIEW_INVALIDATION_STAGES = {
     "domestication": ("domestication", "render"),
     "agricultural_calendar": (
         "climate", "hydrology", "surface", "domestication", "render"),
+    "species_ranges": ("climate", "hydrology", "biomes", "surface", "render"),
     "floodplain_exposure": (
         "hydrology", "civilization", "settlement", "lore", "render"),
     "maritime_accessibility": (

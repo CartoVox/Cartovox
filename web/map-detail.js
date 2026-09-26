@@ -46,6 +46,7 @@
         elements.mapResolutionBadge?.addEventListener?.(
           'click', handleBadgeClick);
         toggle?.addEventListener?.('click', handleExplanationToggle);
+        node('map-download-key')?.addEventListener?.('change', handleKeyToggle);
         setExplanationExpanded(false);
         return controller;
       }
@@ -59,6 +60,7 @@
         elements.mapResolutionBadge?.removeEventListener?.(
           'click', handleBadgeClick);
         toggle?.removeEventListener?.('click', handleExplanationToggle);
+        node('map-download-key')?.removeEventListener?.('change', handleKeyToggle);
         cancel();
         if (state.mapDetailStatusTimer) {
           clearTimeoutFn(state.mapDetailStatusTimer);
@@ -404,9 +406,24 @@
         });
       }
 
-      function downloadName(view, scale) {
-        const original = view.original_download_name
+      /* The choices a dynamic map was drawn with, for its file name: a coffee
+         map saves as species_ranges_coffee.png, not as one more
+         species_ranges_filtered.png. */
+      function choiceSuffix(view) {
+        if (!view?.dynamic || view.original_url) return '';
+        const filter = context.dynamicMapFilter?.(view) || {};
+        const values = (view.dynamic.parameters || [])
+          .map(parameter => filter.parameters?.[parameter.key] || parameter.default || '')
+          .filter(Boolean);
+        return values.map(value => String(value).replace(/[^a-z0-9-]+/gi, '-')).join('_');
+      }
+
+      function downloadName(view, scale, keyed = false) {
+        let original = view.original_download_name
           || view.download_name || `${view.id}.png`;
+        const choices = choiceSuffix(view);
+        if (choices) original = original.replace(/(_filtered)?\.png$/i, `_${choices}.png`);
+        if (keyed) original = original.replace(/\.png$/i, '_key.png');
         if (!Number.isInteger(Number(scale)) || Number(scale) <= 1) {
           return original;
         }
@@ -417,15 +434,27 @@
           : `${original}${suffix}.png`;
       }
 
+      /* A key can be drawn under any picture the server renders on request
+         (the dynamic views); a saved sheet is downloaded as it was made. */
+      let lastDrawing = null;
+      function handleKeyToggle() {
+        if (lastDrawing) updateDrawingActions(lastDrawing.view, lastDrawing.target);
+      }
+
       function updateDrawingActions(view, drawingTarget) {
         if (!view || !drawingTarget?.url) return;
+        lastDrawing = { view, target: drawingTarget };
         const original = drawingTarget.original !== false;
         const href = original
           ? (view.original_url || drawingTarget.url) : drawingTarget.url;
         const scale = Number(drawingTarget.scale) || originalScale(view);
+        const keyable = Boolean(view.dynamic) && !(original && view.original_url);
+        node('map-download-key-field')?.classList?.toggle?.('hidden', !keyable);
+        const keyed = keyable && Boolean(node('map-download-key')?.checked);
+        const downloadHref = keyed ? `${href}${href.includes('?') ? '&' : '?'}key=1` : href;
         context.setMapActionLink?.(elements.btnOpenCurrentMap, href);
         context.setMapActionLink?.(
-          elements.btnDownloadCurrentMap, href, downloadName(view, scale));
+          elements.btnDownloadCurrentMap, downloadHref, downloadName(view, scale, keyed));
         const openCopy = elements.btnOpenCurrentMap?.querySelector?.('span');
         const downloadCopy = elements.btnDownloadCurrentMap
           ?.querySelector?.('span');

@@ -79,6 +79,26 @@
         if (target) target.innerHTML = '';
       }
 
+      /* A parameter's choices, in <optgroup>s when its options name a group
+         (the species picker: crops, livestock, wild animals, wild plants). */
+      function parameterOptions(parameter, filter) {
+        const chosen = filter.parameters?.[parameter.key];
+        const option = row => `
+          <option value="${escape(row.key)}" ${row.key === chosen ? 'selected' : ''}>${
+            escape(row.label)}</option>`;
+        const rows = parameter.options || [];
+        if (!rows.some(row => row.group)) return rows.map(option).join('');
+        const groups = [];
+        rows.forEach(row => {
+          const name = String(row.group || 'Other');
+          let group = groups.find(entry => entry.name === name);
+          if (!group) { group = { name, rows: [] }; groups.push(group); }
+          group.rows.push(row);
+        });
+        return groups.map(group => `<optgroup label="${escape(group.name)}">${
+          group.rows.map(option).join('')}</optgroup>`).join('');
+      }
+
       function render(view) {
         if (!target) return;
         if (view?.dynamic?.mode === 'variants') {
@@ -125,10 +145,7 @@
                       <span>${escape(parameter.label)}</span>
                       <select data-map-parameter="${escape(parameter.key)}"
                               aria-label="${escape(parameter.label)}">
-                        ${(parameter.options || []).map(option => `
-                          <option value="${escape(option.key)}"
-                                  ${option.key === filter.parameters?.[parameter.key]
-                                    ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}
+                        ${parameterOptions(parameter, filter)}
                       </select>
                     </label>`).join('')}
                 </div>` : ''}
@@ -136,7 +153,7 @@
                 <section class="map-scenario-evidence" aria-live="polite">
                   <div>
                     <strong>${escape(selected.label)}</strong>
-                    <span>${escape(parameter.note || '')}</span>
+                    <span>${escape(selected.note || parameter.note || '')}</span>
                   </div>
                   <dl>
                     ${selected.metrics.map(metric => `

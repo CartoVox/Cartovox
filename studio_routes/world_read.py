@@ -95,7 +95,7 @@ def _dynamic_map_options(query: Query, control_spec: Mapping) -> dict:
     }
     for parameter in control_spec.get("parameters") or []:
         key = str(parameter.get("key") or "")
-        if key not in {"origin", "season", "direction", "sea_level_delta"}:
+        if key not in {"origin", "season", "direction", "sea_level_delta", "species"}:
             continue
         values = query.get(key) or ()
         options[key] = values[0] if values else parameter.get("default")
@@ -335,6 +335,26 @@ def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def _keyed(response: RouteResponse, view: str, control_spec: Mapping,
+           options: Mapping, query: Query) -> RouteResponse:
+    """With ``key=1``, the downloaded picture gains its key in a band beneath
+    it (world/map_key.py); otherwise it is returned as it came."""
+    if not query_flag(query, "key", False):
+        return response
+    if not isinstance(response, BinaryResponse) or response.content_type != "image/png":
+        return response
+    from world.map_catalog import STATIC_MAP_VIEWS
+    from world.map_key import append_key, describe
+    title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
+    key = describe(control_spec, title, variant=options.get("variant"),
+                   parameters={name: options.get(name) for name in
+                               ("origin", "season", "direction", "sea_level_delta", "species")
+                               if options.get(name) is not None},
+                   selected=options.get("selected_keys"))
+    return BinaryResponse(append_key(response.body, key), "image/png",
+                          cache_control=response.cache_control, body_etag=True)
+
+
 def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
     from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
@@ -342,9 +362,10 @@ def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
     view = query_value(query, "view", "") or ""
     try:
         control_spec = dynamic_map_spec(world_dir, view) or {}
-        body = render_dynamic_map(
-            world_dir, view, **_dynamic_map_options(query, control_spec))
-        return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
+        options = _dynamic_map_options(query, control_spec)
+        body = render_dynamic_map(world_dir, view, **options)
+        return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query),
+                      view, control_spec, options, query)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
@@ -385,10 +406,10 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
         if SCALED_VIEW_REGISTRY[view].get("dynamic_filter"):
             from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
             control_spec = dynamic_map_spec(world_dir, view) or {}
-            body = render_dynamic_map(
-                world_dir, view, scale=scale,
-                **_dynamic_map_options(query, control_spec))
-            return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
+            options = _dynamic_map_options(query, control_spec)
+            body = render_dynamic_map(world_dir, view, scale=scale, **options)
+            return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query),
+                          view, control_spec, options, query)
         if variant is None:
             target = render_scaled_source(world_dir, view, scale)
             etag = scaled_source_etag(world_dir, view, scale)

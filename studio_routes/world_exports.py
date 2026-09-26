@@ -55,6 +55,39 @@ def _saved_file(world_id: str, world_dir: str, relative_path: str, *,
         path, download_name=download_name, content_type=content_type)
 
 
+def _dynamic_projection_source(world_dir: str, view: str, query: Query):
+    """A map drawn on request (Species & varieties, Soils, the calendar...)
+    as the source for a projected export, drawn with the choices on screen:
+    the species, the property, the classes and overlays shown. It used to be
+    refused, and a species export would have had to fall back to a default.
+    Returns the source's path relative to the world folder, None when `view`
+    is not such a map, or a JsonResponse saying why it cannot be drawn."""
+    from world.dynamic_maps import DYNAMIC_VIEW_IDS, dynamic_map_spec, render_dynamic_map
+    if view not in DYNAMIC_VIEW_IDS:
+        return None
+    from studio_routes.world_read import _dynamic_map_options
+    try:
+        control_spec = dynamic_map_spec(world_dir, view) or {}
+        options = _dynamic_map_options(query, control_spec)
+        body = render_dynamic_map(world_dir, view, **options)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    # Named for its choices, so a coffee export is not a cattle one.
+    choices = [str(options.get(key)) for key in
+               ("species", "origin", "season", "direction", "sea_level_delta", "variant")
+               if options.get(key) not in (None, "")]
+    stem = "_".join([view, *(re.sub(r"[^A-Za-z0-9-]+", "-", value) for value in choices)])
+    relative = os.path.join("projection_sources", "dynamic", f"{stem}.png")
+    target = os.path.join(world_dir, relative)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target + ".tmp", "wb") as handle:
+        handle.write(body)
+    os.replace(target + ".tmp", target)
+    return relative
+
+
 def get_projection(world_id: str, world_dir: str, query: Query,
                    params: Mapping[str, str]) -> RouteResponse:
     projection_key = (
@@ -81,8 +114,13 @@ def get_projection(world_id: str, world_dir: str, query: Query,
     }
     relative_source = source_map.get(source_key)
     if not relative_source:
-        return JsonResponse({
-            "error": f"Unsupported {projection['name']} source"}, 400)
+        dynamic = _dynamic_projection_source(world_dir, source_key, query)
+        if isinstance(dynamic, JsonResponse):
+            return dynamic
+        if dynamic is None:
+            return JsonResponse({
+                "error": f"Unsupported {projection['name']} source"}, 400)
+        relative_source = dynamic
 
     source_path = os.path.realpath(os.path.join(world_dir, relative_source))
     if not source_path.startswith(world_dir + os.sep):

@@ -1760,6 +1760,10 @@ a { color: inherit; text-decoration: none; }
   line-height: 1.25;
 }
 .map-detail-status.is-error { color: var(--danger); }
+/* "Key on the image": a download option for maps drawn on request. */
+.map-download-key { display: inline-flex; align-items: center; gap: 5px; font-size: 0.75rem; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.map-download-key.hidden { display: none; }
+.map-download-key input { margin: 0; accent-color: var(--accent); }
 .map-browser-actions .btn.disabled,
 .map-browser-actions .btn[aria-disabled="true"] {
   opacity: .42;

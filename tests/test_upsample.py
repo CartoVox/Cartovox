@@ -148,6 +148,7 @@ class ResolutionContractTests(unittest.TestCase):
             "aridity_ratio": "continuous",
             "settlement_attraction": "continuous",
             "growing_window_count": "continuous",
+            "species_suitability": "continuous",
             "growing_midwinter": "continuous",
             "growing_spring": "continuous",
             "growing_midsummer": "continuous",

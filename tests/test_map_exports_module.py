@@ -390,3 +390,30 @@ def test_the_print_setup_asks_the_route_for_the_solid_it_describes():
     assert result["hidden"] is True
     assert result["opened"] == [["open", "/api/worlds/world-a/export/stl?print=solid&width_mm=150"
                                  "&relief_mm=10&base_mm=2&sea=floor&detail=quarter", "_blank"]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_map_drawn_on_request_exports_with_its_on_screen_choices():
+    """The user, 2026-09-26: "make the species map use the selected species
+    in exports too"."""
+    result = _run("""
+      const view={id:'species_ranges',dynamic:{mode:'variants'}};
+      const controller=exportsModule.create({...base,URLSearchParams,
+        currentMapView:()=>view,
+        mapViewUrl:()=>'/api/worlds/world-a/dynamic-map?view=species_ranges&projection=robinson'
+          +'&world_revision=r1&appearance=graphical&include=_none&variant=suitability&species=coffee&scale=3'});
+      const event={preventDefault(){}};
+      state.activeLayer='species_ranges';
+      controller.exportMercator(event);
+      controller.exportProjection(event,'robinson');
+      process.stdout.write(JSON.stringify(calls.filter(row=>row[0]==='open').map(row=>row[1])));
+    """)
+    mercator, robinson = result
+    for url in result:
+        assert "source=species_ranges" in url and "species=coffee" in url
+        assert "variant=suitability" in url and "include=_none" in url
+        for viewing in ("world_revision", "appearance", "scale=", "view="):
+            assert viewing not in url
+    assert mercator.startswith("/api/worlds/world-a/export/mercator?")
+    assert robinson.startswith("/api/worlds/world-a/export/projection?projection=robinson&")
+    assert robinson.count("projection=") == 1

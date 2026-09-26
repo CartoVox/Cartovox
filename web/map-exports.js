@@ -206,24 +206,45 @@
         node('btn-export-dropdown')?.setAttribute?.('aria-expanded', 'false');
       }
 
+      /* What a projected export draws: a saved sheet (relief, biomes, the
+         cartographic styles), or a map drawn on request with the choices on
+         screen -- the species, the property, the classes and overlays shown.
+         Null when the open map is neither. The choices go as the same query
+         the map itself was drawn with, less where it is viewed from. */
+      const VIEWING_PARAMETERS = new Set(['projection', 'centre_lon', 'caption',
+        'world_revision', 'appearance', 'appearance_revision', 'view', 'scale', 'key']);
+      function exportSource() {
+        const selected = state.activeLayer || 'relief';
+        if (selected === 'relief' || selected === 'biomes' || selected.startsWith('style_')) {
+          return { selected, choices: '' };
+        }
+        const view = context.currentMapView?.();
+        const address = view?.dynamic && view.id === selected ? context.mapViewUrl?.(view) : null;
+        if (!address) return null;
+        const params = new (context.URLSearchParams || URLSearchParams)(String(address).split('?')[1] || '');
+        const kept = [...params.entries()].filter(([name]) => !VIEWING_PARAMETERS.has(name));
+        const choices = kept.map(([name, value]) =>
+          `&${encodeURIComponent(name)}=${encodeURIComponent(value)}`).join('');
+        return { selected, choices };
+      }
+
       function exportMercator(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
           'Mercator export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (!worldId) return;
-        const selected = state.activeLayer || 'relief';
-        const supported = selected === 'relief' || selected === 'biomes'
-          || selected.startsWith('style_');
-        if (!supported) {
+        const source = exportSource();
+        if (!source) {
           announce(
             'unavailable', 'This map cannot be exported to Mercator',
-            'Mercator export is available for Relief, Biomes, and cartographic styles.',
+            'Mercator export is available for Relief, Biomes, the cartographic styles and the maps drawn on request.',
             'Choose a supported map view, then export again.');
           return;
         }
+        const { selected, choices } = source;
         openExternal(
-          `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}`,
+          `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}${choices}`,
           '_blank');
       }
 
@@ -238,18 +259,17 @@
           `${label} export needs a saved world`,
           'Open or generate a committed world before exporting it.');
         if (!worldId) return;
-        const selected = state.activeLayer || 'relief';
-        const supported = selected === 'relief' || selected === 'biomes'
-          || selected.startsWith('style_');
-        if (!supported) {
+        const source = exportSource();
+        if (!source) {
           announce(
             'unavailable', `This map cannot be exported to ${label}`,
-            'Projection export is available for Relief, Biomes, and cartographic styles.',
+            'Projection export is available for Relief, Biomes, the cartographic styles and the maps drawn on request.',
             'Choose a supported map view, then export again.');
           return;
         }
+        const { selected, choices } = source;
         openExternal(
-          `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}`,
+          `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}${choices}`,
           '_blank');
       }
 

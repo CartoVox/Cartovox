@@ -243,3 +243,33 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "mapDetailSelect?.addEventListener('change'" not in app
     assert "mapDetailSelect?.addEventListener?." in source
     assert "removeEventListener?." in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_dynamic_download_is_named_for_its_choices_and_can_carry_a_key():
+    result = _run("""
+      const keyBox=control('map-download-key');keyBox.checked=false;
+      const keyField=control('map-download-key-field');
+      controls['map-download-key']=keyBox;controls['map-download-key-field']=keyField;
+      const view={id:'species_ranges',download_name:'species_ranges_filtered.png',
+        dynamic:{mode:'variants',parameters:[{key:'species',default:'cattle'}]}};
+      const actions=[];
+      const controller=mapDetail.create({document,body:document.body,state:{},elements,Image,
+        storage:{},dynamicMapFilter:()=>({parameters:{species:'coffee'}}),
+        setMapActionLink:(link,href,name)=>actions.push([link.id,href,name||null])});
+      controller.init();
+      controller.updateDrawingActions(view,{url:'/api/worlds/w/dynamic-map?view=species_ranges&species=coffee',scale:1});
+      const plain=actions.filter(a=>a[0]==='download').at(-1);
+      const shown=!keyField.classList.contains('hidden');
+      keyBox.checked=true;[...keyBox.listeners.get('change')][0]();
+      const keyed=actions.filter(a=>a[0]==='download').at(-1);
+      const saved={id:'relief',original_url:'/relief.png',original_download_name:'relief.png'};
+      controller.updateDrawingActions(saved,{url:'/relief.png',scale:1});
+      const durable=actions.filter(a=>a[0]==='download').at(-1);
+      process.stdout.write(JSON.stringify({plain,keyed,durable,shown,
+        hiddenForDurable:keyField.classList.contains('hidden')}));
+    """)
+    assert result["plain"][2] == "species_ranges_coffee.png"
+    assert result["shown"] is True
+    assert result["keyed"][1].endswith("&key=1") and result["keyed"][2] == "species_ranges_coffee_key.png"
+    assert result["durable"][1] == "/relief.png" and result["hiddenForDurable"] is True

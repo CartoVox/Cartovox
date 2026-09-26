@@ -116,3 +116,25 @@ def test_module_loads_before_catalog_and_app_keeps_private_render_shims():
     assert "addEventListener" not in source
     assert "MAP_LAYER_LEGENDS" in source
     assert "PRECIPITATION_LEGEND" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_grouped_parameter_is_a_picker_with_optgroups_and_its_own_note():
+    result = _run("""
+      const controller=legendModule.create(base);
+      const view={id:'species_ranges',title:'Species & varieties',dynamic:{mode:'variants',
+        variants:[{key:'suitability',label:'Habitat suitability',minimum:0,maximum:1,gradient:['#fff','#040']}],
+        parameters:[{key:'species',label:'Species',default:'cattle',note:'General note',options:[
+          {key:'coffee',label:'Coffee',group:'Crops',note:'Frost-free highlands',
+           metrics:[{label:'Thrives on',value:1.2,unit:'% of land'}]},
+          {key:'tea',label:'Tea',group:'Crops',metrics:[{label:'Thrives on',value:4,unit:'% of land'}]},
+          {key:'cattle',label:'Cattle',group:'Livestock',metrics:[{label:'Thrives on',value:37,unit:'% of land'}]}]}]}};
+      filters.set('species_ranges',{variant:'suitability',parameters:{species:'coffee'}});
+      controller.render(view);
+      process.stdout.write(JSON.stringify({html:target.innerHTML}));
+    """)
+    html = result["html"]
+    assert html.count("<optgroup") == 2
+    assert '<optgroup label="Crops">' in html and '<optgroup label="Livestock">' in html
+    assert html.index("Coffee") < html.index("Livestock")
+    assert "Frost-free highlands" in html, "the chosen species' own note"

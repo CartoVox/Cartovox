@@ -384,6 +384,32 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             },
         ),
     },
+    # One map per species of crop, herd animal, wild animal and plant: where
+    # each would thrive from the saved climate, soil, relief and water
+    # (world/species_ranges.py). The species is a parameter, not a variant,
+    # so forty of them read as one picker rather than forty chips.
+    "species_ranges": {
+        "output": "__scaled_species_ranges.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
+            "precip_annual", "canopy", "soil_fertility", "soil_drainage",
+            "is_river", "lake", "drainage_km2", "biome_id"),
+        "primary_field": "species_suitability", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "species_ranges",
+        "recipe_version": 1,
+        "variants": (
+            {
+                "key": "suitability", "label": "Habitat suitability",
+                "field": "species_suitability", "unit": "0 cannot live · 1 thrives",
+                # Land it cannot live on keeps the plain relief, so the range
+                # reads as a shape on the world rather than a cream sheet.
+                "scalar": {"cmap": "YlGn", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True,
+                           "blend_start": 0.03, "blend_full": 0.35},
+                "gradient": ("#ffffe5", "#78c679", "#004529"),
+            },
+        ),
+    },
     "ridge_systems": {
         "output": "__scaled_ridge_systems.png", "renderer": "dynamic",
         "required_fields": (
@@ -844,6 +870,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "aridity_ratio": "continuous",
     "settlement_attraction": "continuous",
     "growing_window_count": "continuous",
+    "species_suitability": "continuous",
     "growing_midwinter": "continuous",
     "growing_spring": "continuous",
     "growing_midsummer": "continuous",

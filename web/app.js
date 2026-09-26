@@ -1403,6 +1403,9 @@ const mapExportsDomain = window.AtlasMapExports.create({
   loadArchive,
   loadWorld: worldId => loadWorldIntoStudio(worldId),
   visibleBounds: () => window.AtlasMapExtras?.instance?.visibleBounds?.() || null,
+  // Projected exports of a map drawn on request carry its on-screen choices.
+  currentMapView: () => currentMapView(),
+  mapViewUrl: view => mapViewUrl(view),
 });
 
 const mapMeasurementDomain = window.AtlasMapMeasurement.create({
