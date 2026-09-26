@@ -100,6 +100,9 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     # 6. Story_Hooks.md
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []))
 
+    # 6b. Diplomacy.md: the relations table, by stance.
+    _write_diplomacy(generated_dir, world_name, lore)
+
     # 7. Realms files
     blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
     for r in presentation["detailed_realms"]:
@@ -460,6 +463,7 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "- **[[Places of Power]]** & Magical Anomalies",
         "- **[[Religions]]**: faith questions and constrained suggestions",
         "- **[[Trade_and_Economy]]**: Caravan roads, currencies, and strategic resources",
+        "- **[[Diplomacy]]**: who is allied, at war, rival or vassal to whom",
         f"- **[[Story_Hooks]]**: {len(lore.get('story_hooks', []))} hooks that name places on the map",
         f"- **Cities & Settlements**: {len(stats.get('cradles', []))} capitals and "
         f"{len(stats.get('secondary_centres', []))} secondary centres, one page each.",
@@ -708,6 +712,42 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict):
         f.write("\n".join(lines))
 
 
+def _write_diplomacy(codex_dir: str, world_name: str, lore: dict):
+    """Who stands how toward whom, from the relations table (world/diplomacy.py)."""
+    from .diplomacy import LABELS, STANCES
+    table = lore.get("diplomacy") or {}
+    names = {str(row.get("id")): str(row.get("name")) for row in lore.get("realms") or [] if row.get("id")}
+    lines = [f"# Diplomacy of {world_name}", "",
+             "Every realm's stance toward every other. Set any of them in the lore editor's "
+             "*Relations between realms*; neutral pairs are not listed.", ""]
+    vassals = table.get("vassals") or []
+    if vassals:
+        lines.extend(["## Vassals and overlords", ""])
+        for row in vassals:
+            if row.get("vassal") in names and row.get("overlord") in names:
+                lines.append(f"- [[{names[row['vassal']]}]] is a vassal of [[{names[row['overlord']]}]]")
+        lines.append("")
+    pairs = table.get("pairs") or []
+    for stance in STANCES:
+        if stance == "neutral":
+            continue
+        rows = [row for row in pairs if row.get("stance") == stance
+                and row.get("a") in names and row.get("b") in names]
+        if not rows:
+            continue
+        lines.extend([f"## {LABELS[stance]}", ""])
+        for row in rows:
+            mark = " *(author)*" if row.get("authored") else ""
+            lines.append(f"- [[{names[row['a']]}]] and [[{names[row['b']]}]]{mark}")
+        lines.append("")
+    neutral = sum(1 for row in pairs if row.get("stance") == "neutral")
+    if neutral:
+        lines.extend([f"{neutral} further pair{'s are' if neutral != 1 else ' is'} neutral.", ""])
+    lines.extend(["---", "[[Overview]] | [[Other_Polities]]"])
+    with open(os.path.join(codex_dir, "Diplomacy.md"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+
+
 def _write_story_hooks(codex_dir: str, world_name: str, hooks: list):
     lines = [
         f"# Novel Story Hooks & Plot Seeds",
@@ -822,10 +862,20 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
         "",
         "## Foreign Relations & Diplomacy",
     ])
-    if realm.get("allies"):
-        lines.append(f"- **Allied Powers**: {', '.join('[[' + a + ']]' for a in realm['allies'])}")
-    if realm.get("rivals"):
-        lines.append(f"- **Rival States**: {', '.join('[[' + r + ']]' for r in realm['rivals'])}")
+    if realm.get("overlord"):
+        lines.append(f"- **Overlord**: [[{realm['overlord']}]]")
+    if realm.get("vassals"):
+        lines.append(f"- **Vassals**: {', '.join('[[' + v + ']]' for v in realm['vassals'])}")
+    if realm.get("relations"):
+        # Every stance but neutral, from the relations table (world/diplomacy.py).
+        from .diplomacy import notable
+        for label, names in notable(realm):
+            lines.append(f"- **{label}**: {', '.join('[[' + name + ']]' for name in names)}")
+    else:
+        if realm.get("allies"):
+            lines.append(f"- **Allied Powers**: {', '.join('[[' + a + ']]' for a in realm['allies'])}")
+        if realm.get("rivals"):
+            lines.append(f"- **Rival States**: {', '.join('[[' + r + ']]' for r in realm['rivals'])}")
     if realm.get("disputes"):
         lines.append("- **Active Disputes**:")
         for d in realm["disputes"]:

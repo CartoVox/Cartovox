@@ -4160,6 +4160,13 @@ input[type=range]::-moz-range-thumb {
 .le-arms-blazon { margin: 0; font-style: italic; color: var(--ink); }
 .le-arms-controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .le-arms-controls select { width: auto; }
+/* Relations of the chosen realm (web/diplomacy-editor.js). */
+.le-diplomacy-rows { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; margin: 6px 0; }
+.le-diplomacy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.75rem; }
+.le-diplomacy-row select, .le-diplomacy-overlord select { width: auto; max-width: 58%; }
+/* The lore editor is a narrow side panel: its buttons wrap rather than clip. */
+.le-diplomacy .btn-row, .le-arms .btn-row { flex-wrap: wrap; }
+.le-diplomacy-overlord { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
 /* A realm's arms (world/heraldry.py) stand at shield size, not map size. */
 .codex-figure img[src*="/file/arms/"],
 .ms-figure img[src*="/file/arms/"] { width: 140px; max-width: 40%; border: 0; border-radius: 0; background: none; }

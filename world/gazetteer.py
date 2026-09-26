@@ -1845,6 +1845,26 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _relations_section(lore: Mapping[str, Any]) -> Dict[str, Any]:
+    """The realm's stance toward the others (world/diplomacy.py), neutral left out."""
+    from .diplomacy import LABELS, STANCES
+    facts = []
+    if lore.get("overlord"):
+        facts.append(_fact("Overlord", str(lore["overlord"]), AUTHORED))
+    if lore.get("vassals"):
+        facts.append(_fact("Vassals", ", ".join(map(str, lore["vassals"])), AUTHORED))
+    grouped: Dict[str, List[Mapping[str, Any]]] = {}
+    for item in lore.get("relations") or []:
+        if isinstance(item, Mapping) and item.get("stance") not in (None, "neutral"):
+            grouped.setdefault(str(item["stance"]), []).append(item)
+    for stance in STANCES:
+        rows = grouped.get(stance)
+        if rows:
+            facts.append(_fact(LABELS[stance], ", ".join(str(row.get("name")) for row in rows),
+                               AUTHORED if any(row.get("authored") for row in rows) else DERIVED))
+    return _section("relations", "Relations", facts)
+
+
 def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     realm_names = world.names.get("realms") or {}
     name = realm_names.get(fid)
@@ -1881,6 +1901,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if arms and arms.get("blazon"):
         facts.insert(0, _fact("Arms", str(arms["blazon"]), AUTHORED if arms.get("authored") else DERIVED))
     dossier["sections"].append(_section("realm", "The realm", facts))
+    dossier["sections"].append(_relations_section(lore))
 
     geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
     facts = []

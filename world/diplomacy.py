@@ -1,0 +1,139 @@
+"""Relations between a world's realms: one stance for every pair, and vassalage.
+
+The lore forge already reads relations off the map: realms that share a
+border are rivals with a dispute, and two apart that share a language family
+are allies. This turns that into a table with a stance for every pair --
+alliance, friendly, neutral, suspicious, rivalry, war or no contact -- and
+lets an author set any of them, and say which realm is whose vassal.
+
+The author's choices are lore overrides (``diplomacy``: ``pairs`` keyed
+``"<id>|<id>"`` with the two realm ids sorted, and ``vassals`` mapping a
+vassal's id to its overlord's), applied after every other edit, so they
+survive rebuilds like any canon edit. Applying them writes each realm's
+``relations`` and keeps its ``allies`` and ``rivals`` lists in step with the
+table, so the Codex, the dossiers and the handbooks never say two things.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+#: From closest to most hostile; the order lists read in.
+STANCES = ("alliance", "friendly", "neutral", "suspicious", "rivalry", "war", "no contact")
+LABELS = {"alliance": "Allied", "friendly": "Friendly", "neutral": "Neutral",
+          "suspicious": "Suspicious", "rivalry": "Rivals", "war": "At war", "no contact": "No contact"}
+COLOURS = {"alliance": "#2e7d3a", "friendly": "#7fb069", "neutral": "#b8b2a2",
+           "suspicious": "#d9a441", "rivalry": "#d9772f", "war": "#b0271f", "no contact": "#6b6b6b"}
+MAX_PAIRS = 5000
+
+
+def pair_key(a: str, b: str) -> str:
+    first, second = sorted((str(a), str(b)))
+    return f"{first}|{second}"
+
+
+def clean_overrides(value: Any, realm_ids: Optional[set] = None) -> Dict[str, Any]:
+    """An author's diplomacy, with anything unusable left out (not an error)."""
+    value = value if isinstance(value, Mapping) else {}
+    pairs: Dict[str, str] = {}
+    for key, stance in list((value.get("pairs") or {}).items())[:MAX_PAIRS]:
+        parts = str(key).split("|")
+        if len(parts) != 2 or parts[0] == parts[1] or stance not in STANCES:
+            continue
+        if realm_ids is not None and not set(parts) <= realm_ids:
+            continue
+        pairs[pair_key(*parts)] = stance
+    vassals: Dict[str, str] = {}
+    for vassal, overlord in (value.get("vassals") or {}).items():
+        vassal, overlord = str(vassal), str(overlord or "")
+        if not overlord or vassal == overlord:
+            continue
+        if realm_ids is not None and not {vassal, overlord} <= realm_ids:
+            continue
+        vassals[vassal] = overlord
+    # No realm may end up its own overlord through a chain: a loop contradicts
+    # itself, so every realm in it loses its overlord (not just the first
+    # one found, which would depend on the order the edits were saved in).
+    looped = set()
+    for start in vassals:
+        path, cursor = [start], vassals.get(start)
+        while cursor is not None and cursor not in path:
+            path.append(cursor)
+            cursor = vassals.get(cursor)
+        if cursor is not None:
+            looped.update(path[path.index(cursor):])
+    return {"pairs": pairs, "vassals": {vassal: lord for vassal, lord in vassals.items() if vassal not in looped}}
+
+
+def generated(realms: List[Mapping[str, Any]]) -> Dict[str, str]:
+    """The stances the world's own lore implies, for every pair of realms.
+
+    Allies stay allied and bordering rivals stay rivals; realms of one people
+    are friendly; everything else is neutral until an author says otherwise.
+    """
+    by_name = {str(row.get("name")): str(row.get("id")) for row in realms if row.get("id")}
+    table: Dict[str, str] = {}
+    ids = [str(row["id"]) for row in realms if row.get("id")]
+    culture = {str(row["id"]): row.get("culture_id") for row in realms if row.get("id")}
+    for index, a in enumerate(ids):
+        for b in ids[index + 1:]:
+            table[pair_key(a, b)] = "friendly" if culture[a] and culture[a] == culture[b] else "neutral"
+    for row in realms:
+        own = str(row.get("id") or "")
+        for name in row.get("rivals") or []:
+            other = by_name.get(str(name))
+            if own and other and other != own:
+                table[pair_key(own, other)] = "rivalry"
+        for name in row.get("allies") or []:
+            other = by_name.get(str(name))
+            if own and other and other != own:
+                table[pair_key(own, other)] = "alliance"
+    return table
+
+
+def apply(lore: Dict[str, Any], overrides: Any) -> Dict[str, Any]:
+    """Write the relations into the lore, in place, and return the table.
+
+    Each realm gets ``relations`` (every other realm with its stance and
+    whether an author set it), ``overlord`` and ``vassals``, and its
+    ``allies`` and ``rivals`` follow the table (rivals include realms at war).
+    """
+    realms = [row for row in lore.get("realms") or [] if isinstance(row, dict) and row.get("id")]
+    ids = {str(row["id"]) for row in realms}
+    names = {str(row["id"]): str(row.get("name") or row["id"]) for row in realms}
+    mine = clean_overrides(overrides, ids)
+    table = generated(realms)
+    table.update(mine["pairs"])
+    rank = {stance: index for index, stance in enumerate(STANCES)}
+    for row in realms:
+        own = str(row["id"])
+        relations = []
+        for other in sorted(ids - {own}, key=lambda key: names[key].lower()):
+            key = pair_key(own, other)
+            relations.append({"id": other, "name": names[other], "stance": table.get(key, "neutral"),
+                              "authored": key in mine["pairs"]})
+        relations.sort(key=lambda item: (rank[item["stance"]], item["name"].lower()))
+        row["relations"] = relations
+        row["allies"] = [item["name"] for item in relations if item["stance"] == "alliance"]
+        row["rivals"] = [item["name"] for item in relations if item["stance"] in ("rivalry", "war")]
+        row["at_war"] = [item["name"] for item in relations if item["stance"] == "war"]
+        overlord = mine["vassals"].get(own)
+        row["overlord"] = names.get(overlord) if overlord else None
+        row["vassals"] = sorted((names[vassal] for vassal, lord in mine["vassals"].items() if lord == own),
+                                key=str.lower)
+    lore["diplomacy"] = {
+        "stances": [{"id": stance, "label": LABELS[stance], "colour": COLOURS[stance]} for stance in STANCES],
+        "pairs": [{"a": key.split("|")[0], "b": key.split("|")[1], "stance": stance,
+                   "authored": key in mine["pairs"]}
+                  for key, stance in sorted(table.items())],
+        "vassals": [{"vassal": vassal, "overlord": lord} for vassal, lord in sorted(mine["vassals"].items())],
+    }
+    return lore["diplomacy"]
+
+
+def notable(realm: Mapping[str, Any]) -> List[Tuple[str, List[str]]]:
+    """A realm's relations worth saying: every stance but neutral, in order."""
+    grouped: Dict[str, List[str]] = {}
+    for item in realm.get("relations") or []:
+        if item.get("stance") != "neutral":
+            grouped.setdefault(item["stance"], []).append(item["name"])
+    return [(LABELS[stance], grouped[stance]) for stance in STANCES if stance in grouped]

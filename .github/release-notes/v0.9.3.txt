@@ -162,6 +162,17 @@ yet.
   these arms**. A design that breaks the rule of tincture is refused with
   the reason. Kept arms are an ordinary lore edit, so they survive rebuilds
   and undo, and **Use the world's arms** goes back.
+- **Relations between realms.** Every pair of realms now has a stance:
+  allied, friendly, neutral, suspicious, rivals, at war or no contact. A
+  realm can also be another's vassal. The world starts them from its own
+  map and peoples: realms that share a border are rivals, the alliance the
+  lore found is kept, and two realms of one people are friendly. The lore
+  editor's **Relations of the chosen realm** sets its stance toward each
+  realm and its overlord, marks your choices, and **Use the world's
+  relations** takes them back. A loop of overlords is refused.
+  Relations are an ordinary lore edit. Each realm's allies and rivals follow
+  them, and they show on its dossier and Codex page, as does a new Codex
+  **Diplomacy** page listing every alliance, war, rivalry and vassalage.
 - **Bring your own lore.** A world can now write no lore of its own. The
   brief's *Peoples & magic* panel gains **Generated lore**: *Suggest lore
   for me*, as before, or *None: I bring my own*, and a thesis that says "I

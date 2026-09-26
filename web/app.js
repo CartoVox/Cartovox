@@ -478,6 +478,15 @@ const armsEditorDomain = window.AtlasArmsEditor.create({
 });
 armsEditorDomain.mount();
 
+// The chosen realm's stance toward the others, kept as a lore edit.
+const diplomacyEditorDomain = window.AtlasDiplomacyEditor.create({
+  document,
+  state,
+  escapeHtml,
+  save: label => loreEditorDomain.save(label),
+});
+diplomacyEditorDomain.mount();
+
 const landsBrowserDomain = window.AtlasLandsBrowser.create({
   document,
   state,

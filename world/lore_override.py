@@ -49,6 +49,9 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     "timeline": {"append": [], "eras": {}},
     "story_hooks": {"append": []},
     "notes": {},      # {slug: markdown} — the author's own articles
+    # {"pairs": {"<id>|<id>": stance}, "vassals": {vassal id: overlord id}}
+    # — relations between realms (world/diplomacy.py), applied last.
+    "diplomacy": {"pairs": {}, "vassals": {}},
 }
 
 
@@ -866,6 +869,10 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     else:
         out.pop("culture_name_conflicts", None)
 
+    # Relations between realms go last, once every name is final: the table
+    # rewrites each realm's allies and rivals from the stances.
+    from .diplomacy import apply as apply_diplomacy
+    apply_diplomacy(out, ov.get("diplomacy"))
     return ensure_lore_field_status(out)
 
 
