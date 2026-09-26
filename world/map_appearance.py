@@ -37,6 +37,55 @@ SEA_RAMP_STOPS = (
 )
 
 
+#: How the sea next to a coast is coloured. The ramp is palest at 0 m, which
+#: reads as a broad shallow shelf on a generated world. An imported silhouette
+#: has no shelf of its own -- its first ocean cells sit a few metres deep --
+#: so the same colour draws a thin bright ring around every coast (Delta V1
+#: feedback: "the seam outside the ocean borders"). Each option is the depth
+#: the colour ramp starts from, and how much of the seafloor's relief shading
+#: shows (an imported shelf is steep, so its lit slope glows too); "flat"
+#: paints every sea one colour.
+SHALLOWS = {
+    "glow": {"label": "Shelf glow", "note": "Shallow water is palest, deep water darkest.",
+             "floor_m": 0.0, "relief": 1.0},
+    "soft": {"label": "Soft shallows", "note": "The open sea keeps its depths; no bright ring hugs the coast.",
+             "floor_m": 2000.0, "relief": 0.35},
+    "flat": {"label": "Flat sea", "note": "Every sea one colour: no shelf, no depth.",
+             "floor_m": None, "relief": 0.0},
+}
+DEFAULT_SHALLOWS = "glow"
+#: The depth whose colour a flat sea takes.
+FLAT_SEA_DEPTH_M = -1500.0
+
+
+def normalise_shallows(value) -> str:
+    key = str(value or "").strip().lower()
+    return key if key in SHALLOWS else DEFAULT_SHALLOWS
+
+
+def shallows_options():
+    return [{"id": key, "label": spec["label"], "note": spec["note"]}
+            for key, spec in SHALLOWS.items()]
+
+
+def sea_colour_depth(elevation, shallows=DEFAULT_SHALLOWS):
+    """The depth each sea cell is coloured as, under a shallows choice.
+
+    Only the colour moves: the saved bathymetry, the land mask and every
+    reading of depth are untouched.
+    """
+    depth = np.minimum(np.asarray(elevation, dtype=float), 0.0)
+    floor = SHALLOWS[normalise_shallows(shallows)]["floor_m"]
+    if floor is None:
+        return np.full_like(depth, FLAT_SEA_DEPTH_M)
+    return np.minimum(depth, -floor) if floor else depth
+
+
+def sea_relief_shading(shallows=DEFAULT_SHALLOWS) -> float:
+    """How much seafloor relief shows through the sea colour (0 for flat)."""
+    return float(SHALLOWS[normalise_shallows(shallows)]["relief"])
+
+
 _LAND_HEIGHTS = [value for value, _ in LAND_RAMP_STOPS]
 _SEA_DEPTHS = [value for value, _ in SEA_RAMP_STOPS]
 MAP_STYLES = {

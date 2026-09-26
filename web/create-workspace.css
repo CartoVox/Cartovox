@@ -347,6 +347,52 @@ body.create-workspace-ready #app #tab-explorer #composer-options > summary {
 }
 
 /* Drawer and stage ------------------------------------------------------ */
+/* The sheet's actions follow its five steps (Delta V1 feedback): the setup
+   guide and Advanced settings on one row, Preview and Create beneath them,
+   pinned to the foot of the brief so they never scroll out of reach. */
+body.create-workspace-ready #app #tab-explorer .brief-panel > .brief-actions.create-brief-dock {
+  position: sticky;
+  bottom: -40px; /* the brief's own bottom padding */
+  z-index: 5;
+  display: block;
+  margin: 18px -22px -40px;
+  padding: 12px 22px 14px;
+  background: var(--sheet, var(--bg-raised));
+  border-top: 1px solid var(--rule, var(--line));
+  box-shadow: 0 -10px 18px -14px rgba(0, 0, 0, .45);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-open-checklist,
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-advanced-settings {
+  flex: 1 1 40%;
+  justify-content: center;
+  min-height: 34px;
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions .create-primary-actions {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 8px;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-primary-actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-primary-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
 body.create-workspace-ready #app #tab-explorer > .create-workspace {
   flex: 1 1 auto;
   display: flex;
@@ -712,6 +758,8 @@ body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-rou
   }
 
   body.create-workspace-ready #app #tab-explorer > .create-workspace { display: block; }
+  /* The page scrolls, not the brief: the dock pins to the screen's foot. */
+  body.create-workspace-ready #app #tab-explorer .brief-panel > .brief-actions.create-brief-dock { bottom: 0; }
   body.create-workspace-ready #app #tab-explorer .foundry-layout { grid-template-columns: minmax(0, 1fr); }
   body.create-workspace-ready #app #tab-explorer .brief-panel,
   body.create-workspace-ready #app #tab-explorer .candidate-stage { overflow: visible; }

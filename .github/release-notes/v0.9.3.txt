@@ -22,6 +22,23 @@ yet.
   inside the packages, where macOS, Windows and Debian need one, and in what
   a world records about the build that made it.
 
+## Maps and the Create sheet
+
+- **No bright ring round every coast.** The map's **View** menu gains
+  **Shallows**, beside **Map look**: *Shelf glow* as before, *Soft shallows*,
+  or *Flat sea*. An imported map has no continental shelf of its own, so its
+  first ocean cells sit a few metres deep, and the sea is palest there: every
+  coastline drew a thin pale seam, whatever the projection. Soft shallows
+  keeps the open sea's depths without it; Flat sea paints every sea one
+  colour, for a political map. The choice is saved with the world and
+  applies to the relief map and every filtered map; no saved depth changes.
+- **Create's actions follow its five steps.** Setup, Advanced settings,
+  Preview this seed and Create now sit under step 5 of the brief, pinned to
+  its foot so they never scroll away, instead of in a bar above the
+  previews where they read as a second set of steps.
+- **The Hotspot tool has its icon.** In the map's Tools grid it showed a
+  plain white square.
+
 ## Exports
 
 - **A bound atlas a print shop can take.** The bound atlas setup gains

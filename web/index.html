@@ -3907,6 +3907,15 @@
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
                     <span id="map-style-note" class="map-style-note" role="status" aria-live="polite">Physical rendering and map colors, saved with this world.</span>
+                    <label class="map-detail-control" for="map-shallows-select"
+                           title="How the sea next to a coast is coloured. Soft shallows or a flat sea remove the bright ring around imported coastlines.">
+                      <span>Shallows</span>
+                      <select id="map-shallows-select" disabled>
+                        <option value="glow">Shelf glow</option>
+                        <option value="soft">Soft shallows</option>
+                        <option value="flat">Flat sea</option>
+                      </select>
+                    </label>
                   </div>
                   <label id="map-projection-control" class="map-detail-control map-projection-control"
                          title="How this world's whole-world sheets are drawn. The stretched grid is the simulation's own; the others keep land its natural shape.">

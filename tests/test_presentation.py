@@ -48,7 +48,8 @@ class ChoiceTests(unittest.TestCase):
 
     def test_the_presentation_is_saved_beside_the_world_and_read_back(self):
         with tempfile.TemporaryDirectory() as world:
-            self.assertEqual(pr.load_presentation(world), {"projection": "equal-earth", "map_style": "natural"})
+            self.assertEqual(pr.load_presentation(world), {"projection": "equal-earth", "map_style": "natural",
+                                                           "shallows": "glow"})
             saved = pr.save_presentation(world, {"projection": "robinson"})
             self.assertEqual(saved["projection"], "robinson")
             with open(os.path.join(world, pr.PRESENTATION_FILE), encoding="utf-8") as handle:
@@ -56,6 +57,10 @@ class ChoiceTests(unittest.TestCase):
             self.assertEqual(pr.load_presentation(world)["projection"], "robinson")
             self.assertEqual(pr.save_presentation(world, {"projection": "nonsense"})["projection"],
                              "equal-earth")
+            self.assertEqual(pr.save_presentation(world, {"shallows": "flat"})["shallows"], "flat")
+            self.assertEqual(pr.load_presentation(world)["shallows"], "flat")
+            self.assertEqual(pr.load_presentation(world)["projection"], "equal-earth")
+            self.assertEqual(pr.save_presentation(world, {"shallows": "nonsense"})["shallows"], "glow")
 
 
 class MathsTests(unittest.TestCase):

@@ -919,10 +919,11 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
 def get_presentation(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.presentation import describe, load_presentation, projection_options
-    from world.map_appearance import style_options
+    from world.map_appearance import shallows_options, style_options
     current = load_presentation(world_dir)
     return JsonResponse({**current, "projection_detail": describe(current["projection"]),
-                         "options": projection_options(), "style_options": style_options()})
+                         "options": projection_options(), "style_options": style_options(),
+                         "shallows_options": shallows_options()})
 
 
 def _manuscript_error(exc: Exception) -> JsonResponse:

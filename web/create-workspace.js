@@ -50,8 +50,8 @@
     // Both doors, no route chosen: what the merged segment opens.
     const DOORS_ANY = 'any';
     /* Things that sit after the last numbered step without being part of it:
-       the sheet's actions and its message line. They stay outside the folds,
-       and the actions move to the strip. */
+       the sheet's actions and its message line. They stay outside the folds;
+       the actions row becomes the brief's pinned dock. */
     const FOLD_EXCLUDED = '.brief-actions, #brief-messages';
     // The settings-sheet elements each door's next action used to reveal.
     const DOOR_ELEMENTS = Object.freeze({
@@ -324,8 +324,8 @@
         if (guide) actions.appendChild(guide);
         // Advanced settings is the door to the other 329 controls, and it
         // sat at the bottom of the brief behind the last step's fold: closing
-        // "Tectonic intent" closed it too. It is a decision about this sheet,
-        // so it belongs on the line that holds this sheet's decisions.
+        // "Tectonic intent" closed it too. It stays with this sheet's other
+        // decisions, never inside a fold.
         const advanced = node('btn-advanced-settings');
         if (advanced) {
           advanced.classList.add('btn-sm');
@@ -333,7 +333,18 @@
         }
         const primary = toolbar.querySelector('.create-primary-actions');
         if (primary) actions.appendChild(primary);
-        strip.appendChild(actions);
+        // The actions follow the five numbered steps they act on (Delta V1
+        // feedback: above the previews they read as a second, unrelated set
+        // of steps). The brief's own action row sits after step 5, outside
+        // every fold, and is pinned to the bottom of the brief so Generate
+        // never scrolls away. Without a brief they keep the strip.
+        const dock = doc.querySelector?.('#tab-explorer .brief-panel > .brief-actions');
+        if (dock) {
+          dock.classList.add('create-brief-dock');
+          dock.appendChild(actions);
+        } else {
+          strip.appendChild(actions);
+        }
         strip.appendChild(stripToggle());
 
         contract.insertBefore(strip, contract.firstChild);

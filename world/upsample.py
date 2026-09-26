@@ -1560,7 +1560,9 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
 
             renderer = str(view_spec["renderer"])
             from .presentation import load_presentation
-            map_style = load_presentation(world_dir)["map_style"]
+            presentation = load_presentation(world_dir)
+            map_style = presentation["map_style"]
+            shallows = presentation["shallows"]
             if renderer == "dynamic":
                 cfg, saved = load_saved_config(world_dir)
                 with np.load(os.path.join(world_dir, "world_data.npz"),
@@ -1622,7 +1624,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     render_relief(
                         grid, cfg, elevation, land, hydro, temporary_path,
                         names=hydro.names, pnginfo=png_metadata,
-                        map_style=map_style, biome_id=biome_id, canopy=canopy)
+                        map_style=map_style, biome_id=biome_id, canopy=canopy,
+                        shallows=shallows)
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,

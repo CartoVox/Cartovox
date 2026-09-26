@@ -92,7 +92,8 @@ def _ramp(stops):
 
 #: The hypsometric breakpoints, named so a legend can be built from the
 #: same table the sheet is painted from rather than a copy of it.
-from .map_appearance import ramp_stops, ramp, grade_colors, normalise_map_style
+from .map_appearance import (ramp_stops, ramp, grade_colors, normalise_map_style,
+                             normalise_shallows, sea_colour_depth, sea_relief_shading)
 
 LAND_RAMP_STOPS, SEA_RAMP_STOPS = ramp_stops()
 LAND_RAMP = _ramp(LAND_RAMP_STOPS)
@@ -438,20 +439,25 @@ def _graphical_landcover(rgb, grid, elev, land, biome_id, canopy):
 
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
-                  canopy=None):
+                  canopy=None, shallows="glow"):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     map_style = normalise_map_style(map_style)
+    shallows = normalise_shallows(shallows)
+    # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
+    sea_relief = sea_relief_shading(shallows)
     land_stops, sea_stops = ramp_stops(map_style)
     rgb = np.where(land[..., None], ramp(np.maximum(elev, 0.0), land_stops),
-                   ramp(np.minimum(elev, 0.0), sea_stops))
+                   ramp(sea_colour_depth(elev, shallows), sea_stops))
     if map_style == "graphical":
         rgb = _graphical_landcover(
             rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
     if map_style == "classic":
-        shade = np.where(land, 0.42 + 0.78 * sh, 0.80 + 0.30 * sh)[..., None]
+        shade = np.where(land, 0.42 + 0.78 * sh,
+                         0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
         rgb *= shade
-        shelf = (~land) & (elev > -260.0)
-        rgb = np.where(shelf[..., None], rgb * .85 + np.array([110, 168, 190]) * .15, rgb)
+        if shallows == "glow":
+            shelf = (~land) & (elev > -260.0)
+            rgb = np.where(shelf[..., None], rgb * .85 + np.array([110, 168, 190]) * .15, rgb)
     else:
         # A broad fill light keeps ridges readable whichever way they run.
         fill = hillshade(grid, elev, cfg.hillshade_exaggeration * .7,
@@ -463,7 +469,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
         sea_contrast = .32 if map_style == "graphical" else .22
         shade = np.where(
             land, 1 + land_contrast * contrast,
-            1 + sea_contrast * contrast)
+            1 + sea_relief * sea_contrast * contrast)
         rgb *= shade[..., None]
         # Cool recesses and warm ridge light add depth without invented noise.
         shadow = np.clip(-contrast, 0, .6)[..., None]
@@ -472,7 +478,8 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                       else np.array([-9, 1, 13]))
         highlight_ink = (np.array([19, 13, 2]) if map_style == "graphical"
                          else np.array([14, 9, 1]))
-        rgb += shadow * shadow_ink + highlight * highlight_ink
+        rgb += np.where(land, 1.0, sea_relief)[..., None] * (
+            shadow * shadow_ink + highlight * highlight_ink)
         # Local elevation curvature supplies subtle rock texture from the
         # actual terrain. Longitude wraps; the grid handles the polar edges.
         local = (np.roll(elev, 1, 1) + np.roll(elev, -1, 1)
@@ -484,7 +491,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
             texture += np.tanh((elev - broad) / 650.0) * .045
         rgb *= (1 + np.where(
             land, texture * (1.65 if map_style == "graphical" else 1.0),
-            texture * (.75 if map_style == "graphical" else .3)))[..., None]
+            sea_relief * texture * (.75 if map_style == "graphical" else .3)))[..., None]
 
     # General-purpose relief uses a cartographic selection. The raw masks stay
     # on ``hydro`` for river clipping, inspection and every scientific export.
@@ -503,12 +510,14 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     # Graphical relief carries the reference's luminous shelf edge. It is
     # derived from the saved land mask and bathymetry, not a painted coastline
     # displaced from the simulation.
+    # The author's shallows choice can turn that edge off.
     if map_style == "graphical":
-        water_edge = (~land) & _neighbour_any(grid, land)
-        water_halo = (~land) & _neighbour_any(grid, water_edge)
-        shallow = ramp(np.array(-60.0), sea_stops)
-        rgb = np.where(water_halo[..., None], rgb * .87 + shallow * .13, rgb)
-        rgb = np.where(water_edge[..., None], rgb * .62 + shallow * .38, rgb)
+        if shallows == "glow":
+            water_edge = (~land) & _neighbour_any(grid, land)
+            water_halo = (~land) & _neighbour_any(grid, water_edge)
+            shallow = ramp(np.array(-60.0), sea_stops)
+            rgb = np.where(water_halo[..., None], rgb * .87 + shallow * .13, rgb)
+            rgb = np.where(water_edge[..., None], rgb * .62 + shallow * .38, rgb)
         coast = land & ~_neighbour_all(grid, land)
     else:
         nb = grid.neighbors8(land.astype(np.int8))

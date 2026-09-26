@@ -254,6 +254,12 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         if style not in MAP_STYLES:
             return JsonResponse({"error": "Unknown map style"}, 400)
         updates["map_style"] = style
+    if "shallows" in body:
+        from world.map_appearance import SHALLOWS
+        shallows = str(body["shallows"]).strip().lower()
+        if shallows not in SHALLOWS:
+            return JsonResponse({"error": "Unknown coastal shallows"}, 400)
+        updates["shallows"] = shallows
     requested = str((body or {}).get("projection") or "").strip().lower().replace("_", "-")
     if requested and requested not in PROJECTIONS:
         return JsonResponse({"error": "Unknown projection",
@@ -264,8 +270,10 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         current = save_presentation(world_dir, updates)
     except OSError as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    from world.map_appearance import shallows_options
     return JsonResponse({**current, "projection_detail": describe(current["projection"]),
-                         "options": projection_options(), "style_options": style_options()})
+                         "options": projection_options(), "style_options": style_options(),
+                         "shallows_options": shallows_options()})
 
 
 def patch_world(world_id: str, _world_dir: str, body: Body,

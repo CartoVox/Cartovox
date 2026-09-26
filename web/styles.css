@@ -9237,6 +9237,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-focus-map { --icn: var(--icn-focus); }
 #btn-map-measure { --icn: var(--icn-ruler); }
 #btn-lore-overlay { --icn: var(--icn-pin); }
+#btn-add-hotspot { --icn: var(--icn-hotspot); }
 #btn-climate-explain { --icn: var(--icn-climate); }
 #btn-region-lens { --icn: var(--icn-lens); }
 #btn-climate-lab { --icn: var(--icn-lab); }

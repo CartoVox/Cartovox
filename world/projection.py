@@ -188,10 +188,11 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
     output_path = os.path.join(source_dir, filename)
     from .presentation import load_presentation
     map_style = load_presentation(world_dir)["map_style"]
+    shallows = load_presentation(world_dir)["shallows"]
     if source_key == "relief":
         render_relief(grid, cfg, elevation, land, hydro, output_path,
                       names=hydro.names, map_style=map_style,
-                      biome_id=biome_id, canopy=canopy)
+                      biome_id=biome_id, canopy=canopy, shallows=shallows)
     else:
         render_biomes(
             grid, cfg, elevation, land, hydro, biome_id, canopy, output_path,

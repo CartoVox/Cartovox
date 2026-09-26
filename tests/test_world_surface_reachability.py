@@ -62,6 +62,7 @@ HOME = {
     "map-projection-select": "MODE:view",
 
     "map-style-select": "MODE:view",
+    "map-shallows-select": "MODE:view",
     "map-view-menu": PERSISTENT,
     "map-tools-menu": PERSISTENT,
 

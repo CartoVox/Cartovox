@@ -61,6 +61,7 @@
         elements.mapProjectionSelect?.addEventListener?.(
           'change', handleProjectionChange);
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
+        node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
         elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
         // A legend that opens under the Maps list moves the list's floor;
@@ -86,6 +87,7 @@
         creationVersion += 1;
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
+        node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         elements.mapCategoryBar?.removeEventListener?.(
@@ -1003,6 +1005,11 @@
             `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`).join('');
           styleSelect.value = presentation?.map_style || 'natural';
         }
+        const shallowsSelect = node('map-shallows-select');
+        if (shallowsSelect) {
+          shallowsSelect.disabled = disabled;
+          shallowsSelect.value = presentation?.shallows || 'glow';
+        }
         const active = options.find(option => option.id === presentation?.map_style);
         const swatches = node('map-style-swatches');
         if (swatches) swatches.innerHTML = (active?.swatches || [])
@@ -1035,7 +1042,7 @@
           panel.classList?.toggle('hidden', !busy);
         }
         node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
-        for (const id of ['map-projection-select', 'map-style-select']) {
+        for (const id of ['map-projection-select', 'map-style-select', 'map-shallows-select']) {
           node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
         }
       }
@@ -1109,6 +1116,8 @@
           if (select) select.disabled = !state.mapPresentation || !state.activeWorldId;
           const styleSelect = node('map-style-select');
           if (styleSelect) styleSelect.disabled = !state.mapPresentation?.style_options?.length || !state.activeWorldId;
+          const shallowsSelect = node('map-shallows-select');
+          if (shallowsSelect) shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId;
           const note = node('map-style-note');
           if (note?.textContent === 'Saving map appearance…') syncProjectionControl();
         }
@@ -1128,6 +1137,15 @@
 
       function handleMapStyleChange(event) {
         changeMapStyle(event.target?.value);
+      }
+
+      // The sea by a coast: a shelf glow, soft shallows or one flat colour.
+      function changeShallows(shallows) {
+        return changePresentation({ shallows: String(shallows || 'glow') });
+      }
+
+      function handleShallowsChange(event) {
+        changeShallows(event.target?.value);
       }
 
       async function loadMapCatalog() {
@@ -1238,7 +1256,7 @@
       }
 
       const controller = Object.freeze({
-        changeProjection, changeMapStyle, syncProjectionControl,
+        changeProjection, changeMapStyle, changeShallows, syncProjectionControl,
         init,
         dispose,
         setMapActionLink,

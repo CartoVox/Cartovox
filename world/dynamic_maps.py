@@ -663,8 +663,10 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         return spec
     from .presentation import load_presentation
     from .map_appearance import grade_hex
-    style = load_presentation(world_dir)["map_style"]
+    presentation = load_presentation(world_dir)
+    style = presentation["map_style"]
     spec["map_style"] = style
+    spec["shallows"] = presentation["shallows"]
     if view_id == "geological_survey":
         from .geological_survey import READING_NOTE
         spec["reading_note"] = READING_NOTE
@@ -677,15 +679,19 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
 
 
 def _neutral_geography(grid: Grid, elevation: np.ndarray,
-                       land: np.ndarray, map_style="natural") -> tuple[np.ndarray, np.ndarray]:
-    from .map_appearance import ramp, ramp_stops
+                       land: np.ndarray, map_style="natural",
+                       shallows="glow") -> tuple[np.ndarray, np.ndarray]:
+    from .map_appearance import ramp, ramp_stops, sea_colour_depth, sea_relief_shading
     sea_stops = ramp_stops(map_style)[1]
     shade = hillshade(grid, elevation, vert_exag=2.8)
     land_color = np.array([151.0, 150.0, 139.0])
+    relief = sea_relief_shading(shallows)
+    sea_shade = relief * shade + (1.0 - relief) * 0.75
     rgb = np.where(
         land[..., None],
         land_color * (0.68 + 0.42 * shade[..., None]),
-        ramp(np.minimum(elevation, 0.0), sea_stops) * (0.88 + 0.16 * shade[..., None]),
+        ramp(sea_colour_depth(elevation, shallows), sea_stops)
+        * (0.88 + 0.16 * sea_shade[..., None]),
     )
     return rgb, shade
 
@@ -1503,7 +1509,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if elevation.ndim != 2 or land.shape != elevation.shape:
             raise ValueError("saved map fields do not share a two-dimensional grid")
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
-        rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"])
+        rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
+                                        spec.get("shallows", "glow"))
 
         if spec.get("mode") in {"scalar", "variants"}:
             rgb = _paint_scalar(

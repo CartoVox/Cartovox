@@ -106,9 +106,10 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     data = read_json(os.path.join(world_dir, PRESENTATION_FILE), {}) or {}
     if not isinstance(data, Mapping):
         data = {}
-    from .map_appearance import normalise_map_style
+    from .map_appearance import normalise_map_style, normalise_shallows
     return {"projection": normalise_projection(data.get("projection")),
-            "map_style": normalise_map_style(data.get("map_style"))}
+            "map_style": normalise_map_style(data.get("map_style")),
+            "shallows": normalise_shallows(data.get("shallows"))}
 
 
 def appearance_revision(world_dir: str) -> str:
@@ -128,6 +129,9 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
     if "map_style" in updates:
         from .map_appearance import normalise_map_style
         current["map_style"] = normalise_map_style(updates["map_style"])
+    if "shallows" in updates:
+        from .map_appearance import normalise_shallows
+        current["shallows"] = normalise_shallows(updates["shallows"])
     os.makedirs(world_dir, exist_ok=True)
     atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
                       {"schema_version": 2, **current})

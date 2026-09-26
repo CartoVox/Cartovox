@@ -114,13 +114,12 @@ def _rect(page, selector):
         "el => { const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; }")
 
 
-def test_the_strip_holds_every_decision_on_two_lines(page):
+def test_the_strip_holds_the_route_on_two_lines(page):
     strip = _rect(page, "#create-contract")
     assert strip["height"] <= 150
     row = _rect(page, "#create-strip")
     assert row["height"] <= 64
-    for control in ("btn-open-checklist", "btn-quick-preview", "btn-generate-full",
-                    "create-route-title", "create-route-change"):
+    for control in ("create-route-title", "create-route-change"):
         box = _rect(page, f"#{control}")
         assert box["y"] >= row["y"] and box["y"] + box["height"] <= row["y"] + row["height"] + 1, control
     seed = _rect(page, "#create-contract .composer")
@@ -132,6 +131,41 @@ def test_the_strip_holds_every_decision_on_two_lines(page):
         "Generate", "Import/Draw"]
     assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
+
+
+def test_the_sheet_actions_follow_the_five_steps_and_stay_on_screen(page):
+    """Setup, Advanced settings, Preview and Create sit under step 5.
+
+    Delta V1 feedback: above the previews they read as a second set of
+    steps unrelated to the five in the brief. They are the brief's own
+    action row now -- after the last step, outside every fold, and pinned
+    to the foot of the brief so Generate never scrolls out of reach.
+    """
+    panel = page.locator("#tab-explorer .brief-panel")
+    dock = page.locator("#tab-explorer .brief-panel > .brief-actions.create-brief-dock")
+    assert dock.count() == 1
+    last_fold = page.locator('.brief-fold[data-brief-fold="step-5"]')
+    assert last_fold.evaluate(
+        "(fold) => !!(fold.compareDocumentPosition(document.querySelector('.create-brief-dock'))"
+        " & Node.DOCUMENT_POSITION_FOLLOWING)")
+    for control in ("btn-open-checklist", "btn-advanced-settings",
+                    "btn-quick-preview", "btn-generate-full"):
+        assert dock.locator(f"#{control}").count() == 1, control
+        assert page.locator(f"#{control}").evaluate("el => !el.closest('.brief-fold')"), control
+    assert page.locator("#create-strip .create-strip-actions").count() == 0
+    # Pinned: scrolled to the top or the bottom, all four stay inside the brief.
+    for position in ("0", "1e6"):
+        panel.evaluate(f"el => {{ el.scrollTop = {position}; }}")
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+        frame = _rect(page, "#tab-explorer .brief-panel")
+        for control in ("btn-open-checklist", "btn-advanced-settings",
+                        "btn-quick-preview", "btn-generate-full"):
+            box = _rect(page, f"#{control}")
+            assert box["y"] >= frame["y"] and box["y"] + box["height"] <= frame["y"] + frame["height"] + 1, (position, control)
+    # Folding every step keeps them too.
+    page.evaluate("() => document.querySelectorAll('.brief-fold').forEach(f => { f.open = false; })")
+    for control in ("btn-advanced-settings", "btn-generate-full"):
+        assert page.locator(f"#{control}").is_visible(), control
 
 
 def test_the_strip_folds_its_readouts_and_keeps_every_control(page):
@@ -408,7 +442,8 @@ def test_compact_create_stacks_the_strip_and_keeps_the_page_scrolling(page):
     seed = _rect(page, "#create-contract .composer")
     actions = _rect(page, ".create-primary-actions")
     assert seed["y"] + seed["height"] <= actions["y"] + 1
-    for control in ("btn-open-checklist", "btn-quick-preview", "btn-generate-full"):
+    for control in ("btn-open-checklist", "btn-advanced-settings",
+                    "btn-quick-preview", "btn-generate-full"):
         box = _rect(page, f"#{control}")
         assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control
     assert page.locator("#tab-explorer").evaluate("el => getComputedStyle(el).overflowY === 'auto'")
