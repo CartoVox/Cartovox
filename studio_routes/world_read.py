@@ -127,6 +127,19 @@ def get_calendar(_world_id: str, world_dir: str, query: Query,
     return JsonResponse(calendar)
 
 
+def get_arms(_world_id: str, world_dir: str, _query: Query,
+             _params: Mapping[str, str]) -> JsonResponse:
+    """Every realm's coat of arms: the design, its blazon, and its drawing."""
+    from world import heraldry
+    try:
+        heraldry.ensure(world_dir)
+        rows = heraldry.realm_arms(world_dir)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": f"The arms could not be drawn: {exc}"}, 400)
+    return JsonResponse({"realms": [{**row, "path": heraldry.path_for(row["id"])} for row in rows],
+                         "options": heraldry.options()})
+
+
 def get_domestication(_world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     return _saved_report(
@@ -1432,6 +1445,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/sculpt-field", "sculpt-field",
                  get_sculpt_field),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
+    _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
                  get_domestication),
     _world_route("/api/worlds/{world_id}/aquifers", "aquifers", get_aquifers),

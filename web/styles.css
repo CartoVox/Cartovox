@@ -4154,6 +4154,15 @@ input[type=range]::-moz-range-thumb {
 /* A figure restored into a Codex page: a plate or city plan from this world. */
 .codex-figure { margin: 14px 0 18px; }
 .codex-figure img { display: block; width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: var(--r); }
+/* The arms editor in the lore editor (web/arms-editor.js). */
+.le-arms-view { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px; }
+.le-arms-view img { width: 88px; height: auto; flex: none; }
+.le-arms-blazon { margin: 0; font-style: italic; color: var(--ink); }
+.le-arms-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.le-arms-controls select { width: auto; }
+/* A realm's arms (world/heraldry.py) stand at shield size, not map size. */
+.codex-figure img[src*="/file/arms/"],
+.ms-figure img[src*="/file/arms/"] { width: 140px; max-width: 40%; border: 0; border-radius: 0; background: none; }
 .codex-figure figcaption { margin-top: 6px; color: var(--ink-3); font: italic 0.75rem/1.4 var(--sans); }
 h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { margin-left: 10px; vertical-align: middle; font-style: normal; }
 .land-region-button, .land-neighbour-button, .land-back-button,

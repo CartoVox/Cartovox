@@ -1,0 +1,663 @@
+"""Coats of arms for a world's realms, and the blazon that describes each.
+
+Every realm gets arms drawn from its own world: the principal tincture is the
+colour the realm map paints it (a red realm bears gules, a blue one azure),
+and the charges come from what the realm is -- an anchor or a fish for a
+coast, a trimount or a tower for the mountains, a tree for the forest, a sun
+for the desert, a wavy line for a river realm, a crown for a monarchy, keys
+for merchant estates. The shield's shape is its culture's.
+
+Heraldry's one hard rule is kept: the rule of tincture. A metal (or,
+argent) is never laid on a metal, nor a colour on a colour. A divided field
+is one metal and one colour, and a charge laid across it is counterchanged
+(each part in the other's tincture). The blazon is written in the
+conventional order and words ("Azure, a fess wavy argent between three
+mullets or"), so an author can put it straight into a book.
+
+A design is a small plain dict (``clean_spec`` checks one), so an author can
+change any realm's arms field by field in the lore editor; the author's
+design is kept in the lore overrides and wins over the generated one. The
+drawn arms are written to ``arms/`` in the world folder, where dossiers, the
+Codex, the player vault and manuscripts pick them up.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import random
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+SCHEMA_VERSION = 1
+FOLDER = "arms"
+
+TINCTURES = {
+    "or": "#d9a92e", "argent": "#f1efe8",
+    "gules": "#b0271f", "azure": "#1f4f8f", "vert": "#2d7a3c",
+    "purpure": "#6c2f7c", "sable": "#1e1c1b",
+}
+METALS = ("or", "argent")
+COLOURS = ("gules", "azure", "vert", "purpure", "sable")
+
+SHAPES = ("heater", "french", "spanish", "kite")
+DIVISIONS = ("plain", "per pale", "per fess", "per bend", "per bend sinister", "per chevron",
+             "per saltire", "quarterly", "paly", "barry", "bendy", "chequy")
+ORDINARIES = ("fess", "pale", "bend", "bend sinister", "chevron", "cross", "saltire", "chief",
+              "bordure", "pile")
+LINES = ("plain", "wavy")
+CHARGES = ("mullet", "estoile", "crescent", "roundel", "annulet", "lozenge", "tower", "crown",
+           "key", "sword", "tree", "anchor", "sun", "trimount", "fish", "garb", "axe")
+ARRANGEMENTS = ("one", "two", "three")
+
+#: What the conventional blazon calls a roundel of each tincture.
+ROUNDELS = {"or": "bezant", "argent": "plate", "gules": "torteau", "azure": "hurt",
+            "vert": "pomme", "purpure": "golpe", "sable": "pellet"}
+PLURALS = {"mullet": "mullets", "estoile": "estoiles", "crescent": "crescents", "roundel": "roundels",
+           "annulet": "annulets", "lozenge": "lozenges", "tower": "towers", "crown": "crowns",
+           "key": "keys", "sword": "swords", "tree": "trees", "anchor": "anchors", "sun": "suns",
+           "trimount": "trimounts", "fish": "fishes", "garb": "garbs", "axe": "axes",
+           "bezant": "bezants", "plate": "plates", "torteau": "torteaux", "hurt": "hurts",
+           "pomme": "pommes", "golpe": "golpes", "pellet": "pellets"}
+NUMBERS = {1: "a", 2: "two", 3: "three"}
+COUNTS = {"one": 1, "two": 2, "three": 3}
+
+W, H = 200.0, 240.0
+
+
+def is_metal(tincture: str) -> bool:
+    return tincture in METALS
+
+
+def contrasting(tincture: str) -> Tuple[str, ...]:
+    """What may lie on a field of this tincture."""
+    return COLOURS if is_metal(tincture) else METALS
+
+
+# ---------------------------------------------------------------------------
+# A design: checking an author's, and making one from the world
+# ---------------------------------------------------------------------------
+
+def clean_spec(value: Any) -> Dict[str, Any]:
+    """An arms design, or ValueError naming what is wrong with it."""
+    if not isinstance(value, Mapping):
+        raise ValueError("Arms are a shield, a field and what lies on it")
+    shape = value.get("shape", "heater")
+    field = value.get("field") or {}
+    division = field.get("division", "plain")
+    tinctures = list(field.get("tinctures") or [])
+    if shape not in SHAPES:
+        raise ValueError(f"The shield is one of: {', '.join(SHAPES)}")
+    if division not in DIVISIONS:
+        raise ValueError("Choose a division of the field")
+    wanted = 1 if division == "plain" else 2
+    if len(tinctures) != wanted or not all(t in TINCTURES for t in tinctures):
+        raise ValueError("A plain field has one tincture; a divided field has two")
+    if wanted == 2 and is_metal(tinctures[0]) == is_metal(tinctures[1]):
+        raise ValueError("A divided field is one metal and one colour (the rule of tincture)")
+    spec: Dict[str, Any] = {"shape": shape, "field": {"division": division, "tinctures": tinctures}}
+    ordinary = value.get("ordinary")
+    if ordinary:
+        kind, line, tincture = ordinary.get("kind"), ordinary.get("line", "plain"), ordinary.get("tincture")
+        if division != "plain":
+            raise ValueError("Lay an ordinary on a plain field")
+        if kind not in ORDINARIES or line not in LINES or tincture not in TINCTURES:
+            raise ValueError("Choose the ordinary, its line and its tincture")
+        if line == "wavy" and kind not in ("fess", "pale", "bend", "bend sinister", "chief", "chevron"):
+            raise ValueError("Only a fess, pale, bend, chief or chevron is drawn wavy here")
+        if is_metal(tincture) == is_metal(tinctures[0]):
+            raise ValueError(f"A {kind} {tincture} on {tinctures[0]} breaks the rule of tincture")
+        spec["ordinary"] = {"kind": kind, "line": line, "tincture": tincture}
+    charge = value.get("charge")
+    if charge:
+        kind, arrangement, tincture = charge.get("kind"), charge.get("arrangement", "one"), charge.get("tincture")
+        if kind not in CHARGES or arrangement not in ARRANGEMENTS:
+            raise ValueError("Choose the charge and how many")
+        if division == "plain":
+            if tincture not in TINCTURES:
+                raise ValueError("Choose the charge's tincture")
+            # Charges lie on the field, or on a chief or pile, whichever is under them.
+            under = (spec["ordinary"]["tincture"]
+                     if spec.get("ordinary") and spec["ordinary"]["kind"] in ("chief", "pile", "cross", "saltire")
+                     else tinctures[0])
+            if is_metal(tincture) == is_metal(under):
+                raise ValueError(f"{PLURALS.get(kind, kind).capitalize()} {tincture} on {under} break the rule of tincture")
+        else:
+            tincture = "counterchanged"
+        spec["charge"] = {"kind": kind, "arrangement": arrangement, "tincture": tincture}
+    return spec
+
+
+def _nearest_tincture(hex_colour: str) -> str:
+    """The heraldic colour nearest a realm-map colour, by hue."""
+    try:
+        red, green, blue = (int(hex_colour.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except (ValueError, TypeError):
+        return "gules"
+    top, low = max(red, green, blue), min(red, green, blue)
+    if top - low < 0.08:
+        return "sable"
+    if top == red:
+        hue = ((green - blue) / (top - low)) % 6
+    elif top == green:
+        hue = (blue - red) / (top - low) + 2
+    else:
+        hue = (red - green) / (top - low) + 4
+    hue *= 60
+    if hue < 25 or hue >= 330:
+        return "gules"
+    if hue < 65:
+        return "or"
+    if hue < 165:
+        return "vert"
+    if hue < 255:
+        return "azure"
+    return "purpure"
+
+
+def _charges_for(context: Mapping[str, Any]) -> List[Tuple[str, float]]:
+    """Charges the realm's own land and rule suggest, with weights."""
+    pressures = context.get("pressures") or {}
+    geography = context.get("geography") or {}
+    pattern = str(pressures.get("settlement_pattern") or "").lower()
+    government = str(context.get("government") or "").lower()
+    biomes = " ".join(str(row.get("biome", "")) for row in geography.get("biomes") or []
+                      if isinstance(row, Mapping) and float(row.get("share_pct") or 0) >= 15).lower()
+    options: List[Tuple[str, float]] = [("mullet", 1.0), ("roundel", 0.8), ("lozenge", 0.6), ("annulet", 0.5),
+                                        ("crescent", 0.8), ("estoile", 0.6)]
+    coast = float(pressures.get("coast_distance_km") if pressures.get("coast_distance_km") is not None else 999)
+    if coast < 80 or any(word in pattern for word in ("port", "fish", "coast", "harbour", "sea")):
+        options += [("anchor", 3.0), ("fish", 2.5)]
+    if geography.get("ranges") or float(pressures.get("elevation_m") or 0) > 1200:
+        options += [("trimount", 2.5), ("tower", 2.0)]
+    if "forest" in biomes or "taiga" in biomes or "woodland" in biomes:
+        options += [("tree", 3.0)]
+    if "desert" in biomes or geography.get("deserts"):
+        options += [("sun", 2.5)]
+    if any(word in pattern for word in ("agrarian", "farm", "rice", "grain")):
+        options += [("garb", 2.5)]
+    if any(word in government for word in ("king", "crown", "monarch", "emperor", "empire", "queen", "throne")):
+        options += [("crown", 3.0)]
+    if any(word in government for word in ("merchant", "estates", "guild", "assembly", "republic", "league")):
+        options += [("key", 2.5), ("roundel", 1.5)]
+    if any(word in government for word in ("temple", "theocra", "sanctuary", "priest", "oracle")):
+        options += [("sun", 2.0), ("estoile", 2.0)]
+    if any(word in government for word in ("war", "clan", "chief", "horde", "martial", "military")):
+        options += [("sword", 2.5), ("axe", 2.0)]
+    return options
+
+
+def design(seed: int, context: Mapping[str, Any]) -> Dict[str, Any]:
+    """Generated arms for one realm: the same world always gives the same arms."""
+    rng = random.Random(f"{int(seed)}:{context.get('id')}:arms")
+    principal = _nearest_tincture(str(context.get("colour") or ""))
+    other = rng.choice(contrasting(principal))
+    shape = SHAPES[int(context.get("culture_index") or 0) % len(SHAPES)]
+    options = _charges_for(context)
+    kinds, weights = zip(*options)
+    charge = rng.choices(kinds, weights=weights)[0]
+    river = bool((context.get("geography") or {}).get("rivers"))
+    style = rng.random()
+    if style < 0.5:
+        # A plain field, an ordinary and charges.
+        ordinary_kinds = ["fess", "chevron", "bend", "pale", "chief", "cross", "saltire", "bordure", "pile"]
+        kind = rng.choice(ordinary_kinds)
+        line = "wavy" if river and kind in ("fess", "bend", "pale", "chief", "chevron") and rng.random() < 0.7 else "plain"
+        spec = {"shape": shape, "field": {"division": "plain", "tinctures": [principal]},
+                "ordinary": {"kind": kind, "line": line, "tincture": other}}
+        under = other if kind in ("chief", "pile", "cross", "saltire") else principal
+        count = "three" if kind in ("fess", "chevron", "bend", "pale", "chief", "bordure") else rng.choice(["one", "three"])
+        if kind in ("cross", "saltire"):
+            count = "one" if rng.random() < 0.3 else None
+        if count:
+            spec["charge"] = {"kind": charge, "arrangement": count, "tincture": rng.choice(contrasting(under))}
+    elif style < 0.8:
+        # A plain field and its charges alone.
+        count = rng.choice(["one", "one", "two", "three"])
+        spec = {"shape": shape, "field": {"division": "plain", "tinctures": [principal]},
+                "charge": {"kind": charge, "arrangement": count, "tincture": other}}
+    else:
+        division = rng.choice(["per pale", "per fess", "per bend", "per chevron", "quarterly", "per saltire",
+                               "paly", "barry", "chequy", "bendy"])
+        spec = {"shape": shape, "field": {"division": division, "tinctures": [principal, other]}}
+        if division in ("per pale", "per fess", "per bend", "per chevron") and rng.random() < 0.8:
+            spec["charge"] = {"kind": charge, "arrangement": "one", "tincture": "counterchanged"}
+    return clean_spec(spec)
+
+
+# ---------------------------------------------------------------------------
+# The blazon
+# ---------------------------------------------------------------------------
+
+def _charge_words(kind: str, count: int, tincture: str) -> str:
+    if kind == "roundel" and tincture in ROUNDELS:
+        noun = ROUNDELS[tincture]
+        return f"{NUMBERS[count]} {noun}" if count == 1 else f"{NUMBERS[count]} {PLURALS[noun]}"
+    noun = kind if count == 1 else PLURALS[kind]
+    article = NUMBERS[count]
+    if count == 1 and noun[0] in "aeiou":
+        article = "an"
+    return f"{article} {noun} {tincture}"
+
+
+def blazon(spec: Mapping[str, Any]) -> str:
+    """The arms in heraldry's own words."""
+    field = spec["field"]
+    division, tinctures = field["division"], field["tinctures"]
+    if division == "plain":
+        words = tinctures[0].capitalize()
+    elif division in ("quarterly",):
+        words = f"Quarterly {tinctures[0]} and {tinctures[1]}"
+    elif division in ("paly", "barry", "bendy", "chequy"):
+        words = f"{division.capitalize()} {tinctures[0]} and {tinctures[1]}"
+    else:
+        words = f"{division.capitalize()} {tinctures[0]} and {tinctures[1]}"
+    ordinary, charge = spec.get("ordinary"), spec.get("charge")
+    parts = []
+    if ordinary:
+        name = ordinary["kind"] + (" wavy" if ordinary["line"] == "wavy" else "")
+        article = "an" if name[0] in "aeiou" else "a"
+        ordinary_words = f"{article} {name} {ordinary['tincture']}"
+        if charge:
+            count = COUNTS[charge["arrangement"]]
+            charges = _charge_words(charge["kind"], count, charge["tincture"])
+            if ordinary["kind"] in ("chief", "pile", "cross", "saltire"):
+                parts.append(f"on {ordinary_words} {charges}")
+            elif ordinary["kind"] == "bordure":
+                parts.append(f"{charges} within {ordinary_words}")
+            else:
+                parts.append(f"{ordinary_words} between {charges}")
+        else:
+            parts.append(ordinary_words)
+    elif charge:
+        count = COUNTS[charge["arrangement"]]
+        if charge["tincture"] == "counterchanged":
+            noun = charge["kind"] if count == 1 else PLURALS[charge["kind"]]
+            article = "an" if count == 1 and noun[0] in "aeiou" else NUMBERS[count]
+            parts.append(f"{article} {noun} counterchanged")
+        else:
+            parts.append(_charge_words(charge["kind"], count, charge["tincture"]))
+    return words + (", " + ", ".join(parts) if parts else "") + "."
+
+
+# ---------------------------------------------------------------------------
+# Drawing
+# ---------------------------------------------------------------------------
+
+def _shield_path(shape: str) -> str:
+    if shape == "french":
+        return "M4,4 H196 V168 Q196,196 168,204 L100,236 L32,204 Q4,196 4,168 Z"
+    if shape == "spanish":
+        return "M4,4 H196 V150 A96,86 0 0 1 4,150 Z"
+    if shape == "kite":
+        return "M100,2 Q190,8 190,70 Q186,160 100,238 Q14,160 10,70 Q10,8 100,2 Z"
+    return "M4,4 H196 V110 C196,178 150,218 100,236 C50,218 4,178 4,110 Z"
+
+
+def _wave(x0, y0, x1, y1, amplitude=5.0, waves=6):
+    """Points along a wavy line from (x0, y0) to (x1, y1)."""
+    length = math.hypot(x1 - x0, y1 - y0)
+    nx, ny = -(y1 - y0) / length, (x1 - x0) / length
+    points = []
+    for index in range(waves * 8 + 1):
+        t = index / (waves * 8)
+        offset = amplitude * math.sin(t * waves * 2 * math.pi)
+        points.append((x0 + (x1 - x0) * t + nx * offset, y0 + (y1 - y0) * t + ny * offset))
+    return points
+
+
+def _band(x0, y0, x1, y1, width, wavy):
+    """A band of the given width along a line, as a polygon."""
+    length = math.hypot(x1 - x0, y1 - y0)
+    nx, ny = -(y1 - y0) / length * width / 2, (x1 - x0) / length * width / 2
+    if wavy:
+        top = _wave(x0 + nx, y0 + ny, x1 + nx, y1 + ny)
+        bottom = _wave(x0 - nx, y0 - ny, x1 - nx, y1 - ny)
+        points = top + bottom[::-1]
+    else:
+        points = [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)]
+    return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points) + " Z"
+
+
+def _ordinary_path(kind: str, line: str) -> str:
+    wavy = line == "wavy"
+    if kind == "fess":
+        return _band(-10, 104, 210, 104, 64, wavy)
+    if kind == "pale":
+        return _band(100, -10, 100, 250, 62, wavy)
+    if kind == "bend":
+        return _band(-20, -20, 220, 240, 58, wavy)
+    if kind == "bend sinister":
+        return _band(220, -20, -20, 240, 58, wavy)
+    if kind == "chief":
+        if wavy:
+            points = [(-10, -10), (210, -10)] + _wave(210, 72, -10, 72)
+            return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points) + " Z"
+        return "M-10,-10 H210 V72 H-10 Z"
+    if kind == "chevron":
+        return (_band(-10, 196, 100, 70, 44, wavy) + " " + _band(100, 70, 210, 196, 44, wavy))
+    if kind == "cross":
+        return _band(100, -10, 100, 250, 46, False) + " " + _band(-10, 100, 210, 100, 46, False)
+    if kind == "saltire":
+        return _band(-20, -20, 220, 240, 40, False) + " " + _band(220, -20, -20, 240, 40, False)
+    if kind == "pile":
+        return "M40,-10 H160 L100,190 Z"
+    if kind == "bordure":
+        return "M-20,-20 H220 V260 H-20 Z"
+    raise ValueError(kind)
+
+
+def _division_regions(division: str) -> List[str]:
+    """The field's second-tincture regions, as paths (the rest is the first)."""
+    if division == "per pale":
+        return ["M100,-10 H210 V250 H100 Z"]
+    if division == "per fess":
+        return ["M-10,110 H210 V250 H-10 Z"]
+    if division == "per bend":
+        return ["M-20,-20 L220,250 L-20,250 Z"]
+    if division == "per bend sinister":
+        return ["M220,-20 L-20,250 L220,250 Z"]
+    if division == "per chevron":
+        return ["M-10,250 L-10,196 L100,90 L210,196 L210,250 Z"]
+    if division == "per saltire":
+        return ["M-20,-20 L100,110 L-20,250 Z", "M220,-20 L100,110 L220,250 Z"]
+    if division == "quarterly":
+        return ["M100,-10 H210 V110 H100 Z", "M-10,110 H100 V250 H-10 Z"]
+    if division == "paly":
+        return [f"M{x},-10 H{x + 33.4} V250 H{x} Z" for x in (33.3, 100.0, 166.7)]
+    if division == "barry":
+        return [f"M-10,{y} H210 V{y + 30} H-10 Z" for y in (30, 90, 150, 210)]
+    if division == "bendy":
+        return [_band(-60 + k * 70, -20, 180 + k * 70, 240, 34, False) for k in (-2, -1, 0, 1)]
+    if division == "chequy":
+        cells = []
+        for row in range(6):
+            for col in range(5):
+                if (row + col) % 2:
+                    cells.append(f"M{col * 40},{row * 40} h40 v40 h-40 Z")
+        return cells
+    return []
+
+
+def _star(points: int, outer: float, inner: float, turn: float = -90) -> str:
+    coords = []
+    for index in range(points * 2):
+        radius = outer if index % 2 == 0 else inner
+        angle = math.radians(turn + index * 180 / points)
+        coords.append(f"{radius * math.cos(angle):.2f},{radius * math.sin(angle):.2f}")
+    return "M" + " L".join(coords) + " Z"
+
+
+def _charge_path(kind: str) -> str:
+    """A charge drawn about the origin, about 100 units across."""
+    if kind == "mullet":
+        return _star(5, 50, 20)
+    if kind == "estoile":
+        return _star(6, 50, 16)
+    if kind == "sun":
+        rays = _star(16, 50, 34)
+        return rays + " M26,0 A26,26 0 1 0 -26,0 A26,26 0 1 0 26,0 Z"
+    if kind == "crescent":
+        return "M-42,-22 A45,45 0 1 0 42,-22 A54,54 0 0 1 -42,-22 Z"
+    if kind == "roundel":
+        return "M44,0 A44,44 0 1 0 -44,0 A44,44 0 1 0 44,0 Z"
+    if kind == "annulet":
+        return "M44,0 A44,44 0 1 0 -44,0 A44,44 0 1 0 44,0 Z M28,0 A28,28 0 1 1 -28,0 A28,28 0 1 1 28,0 Z"
+    if kind == "lozenge":
+        return "M0,-52 L34,0 L0,52 L-34,0 Z"
+    if kind == "tower":
+        return ("M-30,48 V-20 H-36 V-46 H-24 V-34 H-12 V-46 H0 V-34 H12 V-46 H24 V-34 H36 V-20 H30 V48 Z "
+                "M-10,48 V22 A10,10 0 0 1 10,22 V48 Z")
+    if kind == "crown":
+        return ("M-46,30 L-50,-24 L-26,4 L-12,-34 L0,-6 L12,-34 L26,4 L50,-24 L46,30 Z "
+                "M-46,36 H46 V46 H-46 Z")
+    if kind == "key":
+        return ("M-8,-50 A22,22 0 1 0 8,-50 A22,22 0 1 0 -8,-50 Z M-7,-40 V50 H14 V38 H4 V28 H14 V18 H4 V-40 Z")
+    if kind == "sword":
+        return ("M-7,-50 L0,-62 L7,-50 V24 H-7 Z M-28,20 H28 V31 H-28 Z M-6,31 H6 V48 H-6 Z "
+                "M-10,50 A10,10 0 1 0 10,50 A10,10 0 1 0 -10,50 Z")
+    if kind == "tree":
+        return ("M0,-54 C30,-54 48,-30 40,-8 C54,6 40,30 16,26 L10,26 V52 H-10 V26 L-16,26 "
+                "C-40,30 -54,6 -40,-8 C-48,-30 -30,-54 0,-54 Z")
+    if kind == "anchor":
+        return ("M-6,-38 V38 C-22,36 -34,26 -38,10 L-48,16 L-40,-6 L-24,4 L-30,8 C-26,20 -18,26 -12,27 "
+                "V-38 Z M6,-38 V38 C22,36 34,26 38,10 L48,16 L40,-6 L24,4 L30,8 C26,20 18,26 12,27 V-38 Z "
+                "M-24,-34 H24 V-26 H-24 Z M-10,-48 A10,10 0 1 0 10,-48 A10,10 0 1 0 -10,-48 Z")
+    if kind == "trimount":
+        return ("M-56,46 Q-56,6 -34,6 Q-20,6 -17,16 Q-14,-34 0,-34 Q14,-34 17,16 Q20,6 34,6 Q56,6 56,46 Z")
+    if kind == "fish":
+        return ("M-50,0 C-30,-26 20,-28 36,-6 L54,-24 L50,0 L54,24 L36,6 C20,28 -30,26 -50,0 Z")
+    if kind == "garb":
+        ears = " ".join(
+            f"M{x - 7:.0f},{y:.0f} A7,17 0 1 0 {x + 7:.0f},{y:.0f} A7,17 0 1 0 {x - 7:.0f},{y:.0f} Z"
+            for x, y in ((-26, -24), (-13, -32), (0, -36), (13, -32), (26, -24)))
+        return (ears + " M-22,-12 L22,-12 L9,6 L9,14 L22,52 L-22,52 L-9,14 L-9,6 Z"
+                " M-17,4 H17 V14 H-17 Z")
+    if kind == "axe":
+        return ("M-5,-54 H5 V56 H-5 Z M5,-48 C34,-58 58,-34 52,2 C40,-12 22,-16 5,-12 Z "
+                "M-5,-40 L-22,-30 L-5,-22 Z")
+    raise ValueError(kind)
+
+
+def _placements(spec: Mapping[str, Any]) -> List[Tuple[float, float, float]]:
+    """Where the charges stand, and how large: (x, y, scale)."""
+    charge = spec["charge"]
+    count = COUNTS[charge["arrangement"]]
+    ordinary = (spec.get("ordinary") or {}).get("kind")
+    if ordinary == "chief":
+        return [(100.0 + dx, 36.0, 0.34) for dx in ((0,) if count == 1 else (-40, 40) if count == 2 else (-60, 0, 60))]
+    if ordinary == "pile":
+        return [(100.0, y, 0.4) for y in ((70,) if count == 1 else (40, 110) if count == 2 else (30, 80, 130))]
+    if ordinary in ("fess", "chevron"):
+        low = 186 if ordinary == "fess" else 176
+        spots = [(52.0, 40.0), (148.0, 40.0), (100.0, float(low))]
+        return [(x, y, 0.42) for x, y in spots[:count]] if count > 1 else [(100.0, 40.0, 0.42)]
+    if ordinary in ("bend", "bend sinister"):
+        if ordinary == "bend":
+            spots = [(150.0, 48.0), (52.0, 170.0), (160.0, 110.0)]
+        else:
+            spots = [(50.0, 48.0), (148.0, 170.0), (40.0, 110.0)]
+        return [(x, y, 0.42) for x, y in spots[:count]]
+    if ordinary == "pale":
+        spots = [(40.0, 70.0), (160.0, 70.0), (100.0, 204.0)]
+        return [(x, y, 0.36) for x, y in spots[:count]]
+    if ordinary == "bordure":
+        count_spots = {1: [(100.0, 106.0, 0.8)], 2: [(100.0, 64.0, 0.55), (100.0, 150.0, 0.55)],
+                       3: [(64.0, 70.0, 0.5), (136.0, 70.0, 0.5), (100.0, 150.0, 0.5)]}
+        return count_spots[count]
+    if ordinary in ("cross", "saltire"):
+        return [(100.0, 100.0, 0.34)]
+    spots = {1: [(100.0, 106.0, 1.0)], 2: [(100.0, 62.0, 0.62), (100.0, 158.0, 0.62)],
+             3: [(60.0, 66.0, 0.62), (140.0, 66.0, 0.62), (100.0, 154.0, 0.62)]}
+    return spots[count]
+
+
+def svg(spec: Mapping[str, Any], size: Optional[int] = None, title: str = "") -> str:
+    """The arms as a standalone SVG."""
+    spec = clean_spec(spec)
+    field = spec["field"]
+    first = TINCTURES[field["tinctures"][0]]
+    shield = _shield_path(spec["shape"])
+    # Ids are the document's: arms drawn side by side in one page (a gallery,
+    # a dossier, the editor) must not borrow each other's clip paths.
+    import hashlib
+    uid = "arms-" + hashlib.sha1(json.dumps([spec, title], sort_keys=True).encode()).hexdigest()[:10]
+    dimensions = f' width="{int(size)}" height="{int(size * H / W)}"' if size else ""
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}"{dimensions}>']
+    if title:
+        parts.append(f"<title>{_escape(title)}</title>")
+    parts.append(f'<defs><clipPath id="{uid}-shield"><path d="{shield}"/></clipPath>'
+                 f'<radialGradient id="{uid}-light" cx="35%" cy="25%" r="80%">'
+                 '<stop offset="0" stop-color="#fff" stop-opacity=".28"/>'
+                 '<stop offset=".55" stop-color="#fff" stop-opacity="0"/>'
+                 '<stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient>')
+    regions = _division_regions(field["division"])
+    if regions:
+        parts.append(f'<clipPath id="{uid}-second"><path d="{" ".join(regions)}"/></clipPath>')
+        parts.append(f'<clipPath id="{uid}-first"><path clip-rule="evenodd" d="M-40,-40 H240 V280 H-40 Z {" ".join(regions)}"/></clipPath>')
+    parts.append("</defs>")
+    parts.append(f'<g clip-path="url(#{uid}-shield)">')
+    parts.append(f'<rect x="-20" y="-20" width="{W + 40:.0f}" height="{H + 40:.0f}" fill="{first}"/>')
+    if regions:
+        second = TINCTURES[field["tinctures"][1]]
+        parts.append(f'<path d="{" ".join(regions)}" fill="{second}"/>')
+    ordinary = spec.get("ordinary")
+    if ordinary:
+        colour = TINCTURES[ordinary["tincture"]]
+        if ordinary["kind"] == "bordure":
+            parts.append(f'<path d="{shield}" fill="none" stroke="{colour}" stroke-width="44"/>')
+        else:
+            parts.append(f'<path d="{_ordinary_path(ordinary["kind"], ordinary["line"])}" fill="{colour}"/>')
+    charge = spec.get("charge")
+    if charge:
+        path = _charge_path(charge["kind"])
+        for x, y, scale in _placements(spec):
+            place = f'transform="translate({x:.1f} {y:.1f}) scale({scale:.3f})"'
+            if charge["tincture"] == "counterchanged":
+                a, b = (TINCTURES[t] for t in field["tinctures"])
+                parts.append(f'<g clip-path="url(#{uid}-first)"><path {place} d="{path}" fill="{b}" fill-rule="evenodd"/></g>')
+                parts.append(f'<g clip-path="url(#{uid}-second)"><path {place} d="{path}" fill="{a}" fill-rule="evenodd"/></g>')
+            else:
+                parts.append(f'<path {place} d="{path}" fill="{TINCTURES[charge["tincture"]]}" fill-rule="evenodd" '
+                             'stroke="#1e1c1b" stroke-opacity=".35" stroke-width="3"/>')
+    parts.append(f'<rect x="-20" y="-20" width="{W + 40:.0f}" height="{H + 40:.0f}" fill="url(#{uid}-light)"/>')
+    parts.append("</g>")
+    parts.append(f'<path d="{shield}" fill="none" stroke="#1e1c1b" stroke-width="5" stroke-linejoin="round"/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _escape(text: str) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;"))
+
+
+# ---------------------------------------------------------------------------
+# A world's arms
+# ---------------------------------------------------------------------------
+
+def _read(path: str, default):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return default
+
+
+def realm_contexts(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
+                   summary: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
+    """What each realm's arms are drawn from: its lore record and its land.
+
+    ``lore`` is the lore with the author's edits applied (so an ``arms``
+    field an author set is on the realm); both default to the world's files.
+    """
+    from .styles import REALM_PALETTE
+    if lore is None:
+        lore = _read(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    if summary is None:
+        summary = _read(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    geography = summary.get("realm_geography") or {}
+    cultures = [str(row.get("id")) for row in lore.get("cultures") or [] if isinstance(row, Mapping)]
+    rows = []
+    for index, realm in enumerate(lore.get("realms") or []):
+        if not isinstance(realm, Mapping) or not realm.get("id"):
+            continue
+        # The realm map's own index (realm owner v is key C{v+1} and palette v),
+        # read from the realm's provenance; ids alone are not always 1-based.
+        owner = (realm.get("provenance") or {}).get("realm_owner_id")
+        if not isinstance(owner, int):
+            number = str(realm["id"]).rsplit("_", 1)[-1]
+            owner = int(number) - 1 if number.isdigit() else None
+        key = f"C{owner + 1}" if isinstance(owner, int) and owner >= 0 else ""
+        palette = REALM_PALETTE[(owner if isinstance(owner, int) and owner >= 0 else index) % len(REALM_PALETTE)]
+        culture = str(realm.get("culture_id") or "")
+        rows.append({
+            "id": str(realm["id"]), "key": key, "name": str(realm.get("name") or realm["id"]),
+            "colour": "#%02x%02x%02x" % tuple(palette),
+            "culture_index": cultures.index(culture) if culture in cultures else 0,
+            "government": realm.get("government_type") or "",
+            "pressures": realm.get("pressures") or {},
+            "geography": geography.get(key) or {},
+            "arms": realm.get("arms"),
+        })
+    return rows
+
+
+def realm_arms(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
+               summary: Optional[Mapping[str, Any]] = None,
+               seed: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Every realm's arms: the author's where drawn, the world's otherwise."""
+    if seed is None:
+        config = _read(os.path.join(world_dir, "world_config.json"), {}) or {}
+        seed = int(config.get("seed") or 0)
+    rows = []
+    for context in realm_contexts(world_dir, lore, summary):
+        generated = design(seed, context)
+        spec = None
+        if isinstance(context.get("arms"), Mapping):
+            try:
+                spec = clean_spec(context["arms"])
+            except ValueError:
+                spec = None
+        rows.append({"id": context["id"], "key": context["key"], "name": context["name"],
+                     "authored": spec is not None, "spec": spec or generated, "generated": generated})
+    for row in rows:
+        row["blazon"] = blazon(row["spec"])
+    return rows
+
+
+def options() -> Dict[str, Any]:
+    """Everything the arms editor may offer, with the metals marked."""
+    return {"shapes": list(SHAPES), "divisions": list(DIVISIONS), "ordinaries": list(ORDINARIES),
+            "lines": list(LINES), "charges": list(CHARGES), "arrangements": list(ARRANGEMENTS),
+            "tinctures": [{"id": key, "colour": value, "metal": key in METALS} for key, value in TINCTURES.items()]}
+
+
+def path_for(realm_id: str) -> str:
+    return f"{FOLDER}/{realm_id}.svg"
+
+
+def write(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
+          summary: Optional[Mapping[str, Any]] = None, seed: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Draw every realm's arms into ``arms/``; returns what was drawn."""
+    from .manifest import atomic_write_json
+    rows = realm_arms(world_dir, lore, summary, seed)
+    folder = os.path.join(world_dir, FOLDER)
+    os.makedirs(folder, exist_ok=True)
+    keep = set()
+    for row in rows:
+        name = f"{row['id']}.svg"
+        keep.add(name)
+        text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+        target = os.path.join(folder, name)
+        if _read_text(target) != text:
+            temporary = target + ".tmp"
+            with open(temporary, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            os.replace(temporary, target)
+    for stale in os.listdir(folder):
+        if stale.endswith(".svg") and stale not in keep:
+            os.remove(os.path.join(folder, stale))
+    atomic_write_json(os.path.join(folder, "arms.json"), {
+        "schema_version": SCHEMA_VERSION,
+        "realms": [{key: row[key] for key in ("id", "key", "name", "authored", "blazon", "spec")} for row in rows]})
+    return rows
+
+
+def _read_text(path: str) -> Optional[str]:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def summary_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """What the world summary keeps of each realm's arms, for every reader."""
+    return [{"id": row["id"], "key": row["key"], "name": row["name"], "blazon": row["blazon"],
+             "authored": row["authored"], "path": path_for(row["id"])} for row in rows]
+
+
+def ensure(world_dir: str) -> None:
+    """Draw the arms once for a world that has none yet (built before them)."""
+    if not os.path.isfile(os.path.join(world_dir, FOLDER, "arms.json")) \
+            and os.path.isfile(os.path.join(world_dir, "world_lore.json")):
+        write(world_dir)

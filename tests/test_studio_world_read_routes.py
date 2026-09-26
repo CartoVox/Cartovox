@@ -26,8 +26,8 @@ def test_parameterized_world_registry_is_unique_and_governed():
     patterns = [route.pattern for route in WORLD_READ_ROUTES]
     # 65 before a chapter's journey and calendar figures gained their GET;
     # 67 once the live Sculptor loads the saved elevation as one packed body;
-    # 68 once World-map hotspots gained their GET.
-    assert len(patterns) == len(set(patterns)) == 68
+    # 68 once World-map hotspots gained their GET; 69 once realms' arms did.
+    assert len(patterns) == len(set(patterns)) == 69
     assert "/api/worlds/{world_id}/manuscript/chapter-figure" in patterns
     assert "/api/worlds/{world_id}/sculpt-field" in patterns
     inventory = {

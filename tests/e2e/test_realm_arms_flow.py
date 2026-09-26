@@ -1,0 +1,54 @@
+"""Realm arms: drawn from the world, changed in the lore editor within heraldry's rules, kept as canon."""
+import json
+import pytest
+from playwright.sync_api import expect
+from test_write_flow import _open_lore_editor
+pytestmark = pytest.mark.e2e
+
+
+def test_arms_are_shown_changed_refused_and_kept(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open_lore_editor(page)
+    arms = page.locator('#le-arms')
+    expect(arms).to_be_visible()
+    page.locator('#le-realm-select').select_option('realm_0')
+    blazon = page.locator('#le-arms-blazon')
+    expect(blazon).not_to_be_empty()
+    page.wait_for_function("document.getElementById('le-arms-image').naturalWidth > 0")
+    assert "world's colour" not in page.locator('#le-arms-origin').inner_text()
+
+    # A colour on a colour is refused, with the reason, and cannot be kept.
+    page.locator('#le-arms-division').select_option('plain')
+    page.locator('#le-arms-tincture').select_option('gules')
+    page.locator('#le-arms-ordinary').select_option('')
+    page.locator('#le-arms-charge').select_option('anchor')
+    page.locator('#le-arms-arrangement').select_option('one')
+    page.locator('#le-arms-charge-tincture').select_option('azure')
+    page.locator('#le-arms-status').filter(has_text='rule of tincture').wait_for()
+    expect(page.locator('#le-arms-keep')).to_be_disabled()
+
+    # A metal on the colour is fine: drawn, blazoned, and kept as the realm's arms.
+    page.locator('#le-arms-charge-tincture').select_option('or')
+    expect(blazon).to_have_text('Gules, an anchor or.')
+    expect(page.locator('#le-arms-keep')).to_be_enabled()
+    arms.screenshot(path=str(tmp_path / 'arms-editor.png'))
+    page.locator('#le-arms-keep').click()
+    page.locator('#le-arms-status').filter(has_text='Kept as the arms of Westreach').wait_for()
+    world = atlas_page.server.data_root / 'worlds' / 'world_professionalization'
+    kept = {row['id']: row for row in json.loads((world / 'arms' / 'arms.json').read_text())['realms']}
+    assert kept['realm_0']['authored'] and kept['realm_0']['blazon'] == 'Gules, an anchor or.'
+    expect(page.locator('#le-arms-origin')).to_have_text('Your arms for this realm.')
+
+    # The realm's dossier carries them, blazon and figure.
+    dossier = page.evaluate("fetch('/api/worlds/world_professionalization/gazetteer/entry?id=realms:C1').then(r => r.json())")
+    facts = [fact for section in dossier['sections'] for fact in section.get('facts') or []]
+    assert {'label': 'Arms', 'value': 'Gules, an anchor or.'}.items() <= next(f for f in facts if f['label'] == 'Arms').items()
+    assert dossier['figures'][0] == {'path': 'arms/realm_0.svg', 'label': 'Arms of Westreach', 'kind': 'arms'}
+
+    # And back to the world's own arms.
+    page.locator('#le-arms-world').click()
+    page.locator('#le-arms-status').filter(has_text="bears the world's arms again").wait_for()
+    kept = {row['id']: row for row in json.loads((world / 'arms' / 'arms.json').read_text())['realms']}
+    assert not kept['realm_0']['authored']

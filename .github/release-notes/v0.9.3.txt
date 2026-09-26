@@ -141,6 +141,27 @@ yet.
 
 ## Lore
 
+- **Coats of arms for every realm.** Each realm now bears arms drawn from
+  its own world:
+  - The main tincture is the colour the realm map gives it (a red realm
+    bears gules, a blue one azure).
+  - The charges come from what the realm is: an anchor or a fish for a
+    coast, a trimount or a tower for the mountains, a tree for the forest, a
+    sun for the desert, a wavy fess or bend for a river realm, a crown for a
+    kingdom, keys for merchant estates.
+  - The shield's shape is its culture's.
+  The arms keep heraldry's rule of tincture, and each comes with its blazon
+  written the way heralds write it ("Gules, a fess wavy argent between three
+  suns or"), ready to quote in a book. They appear:
+  - in the realm's dossier, first among its figures and with the blazon
+    among its facts;
+  - on its Codex page;
+  - in the Obsidian vault and in the player vault.
+  The lore editor has **Arms of the chosen realm**: change the shield, the
+  field, an ordinary and the charges, see them drawn as you go, and **Keep
+  these arms**. A design that breaks the rule of tincture is refused with
+  the reason. Kept arms are an ordinary lore edit, so they survive rebuilds
+  and undo, and **Use the world's arms** goes back.
 - **Bring your own lore.** A world can now write no lore of its own. The
   brief's *Peoples & magic* panel gains **Generated lore**: *Suggest lore
   for me*, as before, or *None: I bring my own*, and a thesis that says "I

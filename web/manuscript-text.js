@@ -255,8 +255,11 @@
     return FIGURE_RE.test(String(path || '').trim());
   }
 
+  /* A realm's arms (world/heraldry.py) are shown in the world panel's
+     dossiers but are not chapter figures: a manuscript export embeds PNG. */
+  const ARMS_RE = /^arms\/[A-Za-z0-9_-]+\.svg$/;
   function figureSrc(worldId, path) {
-    if (!worldId || !isFigurePath(path)) return null;
+    if (!worldId || !(isFigurePath(path) || ARMS_RE.test(String(path || '').trim()))) return null;
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
   }
 

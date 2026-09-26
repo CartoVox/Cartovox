@@ -1582,6 +1582,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # written once they are drawn. Written before them, a new world's codex
     # had no maps and a rebuild's showed the maps of the world it replaced.
     step("writing the codex vault and novel handbooks", phase="handbooks")
+    # Every realm's arms, drawn from the finished lore (an author's own
+    # design included) before the Codex that shows them.
+    from . import heraldry
+    stats["arms"] = heraldry.summary_rows(
+        heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))
     build_codex_vault(out_dir, lore_data, stats)
     build_handbooks(out_dir, lore_data, stats)
 

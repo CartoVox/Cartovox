@@ -1876,6 +1876,10 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     for alt in lore.get("government_alternatives") or []:
         if isinstance(alt, Mapping) and alt.get("type"):
             facts.append(_fact(f"Could be a {alt['type']}", f"{alt.get('description') or ''}" + (f" (ruler: {alt['ruler_title']})" if alt.get("ruler_title") else ""), SUGGESTION))
+    arms = next((row for row in world.summary.get("arms") or []
+                 if isinstance(row, Mapping) and row.get("id") == lore.get("id")), None)
+    if arms and arms.get("blazon"):
+        facts.insert(0, _fact("Arms", str(arms["blazon"]), AUTHORED if arms.get("authored") else DERIVED))
     dossier["sections"].append(_section("realm", "The realm", facts))
 
     geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
@@ -1933,6 +1937,8 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["pages"].append(handbook)
     if capital:
         dossier["figures"] = _figures_for(world, capital["id"], capital["name"])
+    if arms and os.path.isfile(os.path.join(world.dir, str(arms.get("path") or ""))):
+        dossier["figures"].insert(0, {"path": arms["path"], "label": f"Arms of {name}", "kind": "arms"})
     return _finish(world, dossier)
 
 

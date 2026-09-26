@@ -946,6 +946,8 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     atomic_write_json(lore_path, lore)
     summary["lore"] = lore
     summary["names"] = names
+    from . import heraldry
+    summary["arms"] = heraldry.summary_rows(heraldry.write(world_dir, lore=lore, summary=summary))
     atomic_write_json(summary_path, summary)
 
     # A city plan carries its city's, realm's and people's names in ink. When

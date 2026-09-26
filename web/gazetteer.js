@@ -36,8 +36,11 @@
     return String(path || '').split('/').map(encodeURIComponent).join('/');
   }
 
+  /* A realm's arms (world/heraldry.py): shown with the dossier, never inserted. */
+  const ARMS_RE = /^arms\/[A-Za-z0-9_-]+\.svg$/;
   function figureUrl(worldId, path) {
-    if (!worldId || !FIGURE_RE.test(String(path || '').trim())) return null;
+    const clean = String(path || '').trim();
+    if (!worldId || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean))) return null;
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
   }
 
@@ -189,7 +192,7 @@
     function figuresHtml(figures) {
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
-      return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)} <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button></figcaption></figure>`).join('')}</details>`;
+      return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
     function pagesHtml(pages) {

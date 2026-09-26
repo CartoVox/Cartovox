@@ -468,6 +468,16 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   },
 });
 
+// The arms of the realm chosen in the lore editor, kept as a lore edit.
+const armsEditorDomain = window.AtlasArmsEditor.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  save: label => loreEditorDomain.save(label),
+});
+armsEditorDomain.mount();
+
 const landsBrowserDomain = window.AtlasLandsBrowser.create({
   document,
   state,

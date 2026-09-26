@@ -44,8 +44,9 @@ def test_registries_are_unique_governed_and_match_examples():
     assert len(patterns) == len(set(patterns)) == 15
     world_patterns = [route.pattern for route in WORLD_ACTION_ROUTES]
     # 25 before the oblique camera, 26 before the sculpt quick look, 27
-    # before a settlement could be kept in place through rebuilds.
-    assert len(world_patterns) == len(set(world_patterns)) == 28
+    # before a settlement could be kept in place through rebuilds, 28 before
+    # a realm's arms could be previewed.
+    assert len(world_patterns) == len(set(world_patterns)) == 29
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     assert len(history) == len(set(history)) == 6
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}

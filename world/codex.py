@@ -101,11 +101,15 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []))
 
     # 7. Realms files
+    blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
     for r in presentation["detailed_realms"]:
+        arms_path = media.get(f"arms:{r.get('id')}")
         _write_realm_file(
             realms_dir, r, lore, culture_pages,
             _land_links_for_realm(
-                r, stats, land_pages, natural_region_links))
+                r, stats, land_pages, natural_region_links),
+            arms=({"path": f"../{arms_path}", "blazon": blazons.get(str(r.get("id")))}
+                  if arms_path else None))
 
     # 8. Cultures files
     for index, c in enumerate(lore.get("cultures", [])):
@@ -234,6 +238,20 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
         with open(target, "rb") as handle:
             digest = hashlib.file_digest(handle, "sha256").hexdigest()
         media[key] = quote(target_relative, safe="/")
+        records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
+    # Each realm's arms (world/heraldry.py), drawn before the vault is.
+    for row in stats.get("arms") or []:
+        relative = str(row.get("path") or "")
+        source = os.path.realpath(os.path.join(out_dir, relative))
+        if not relative.startswith("arms/") or not source.startswith(root + os.sep) or not os.path.isfile(source):
+            continue
+        target_relative = "assets/" + relative
+        target = os.path.join(generated_dir, target_relative)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
+        with open(target, "rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        media[f"arms:{row.get('id')}"] = quote(target_relative, safe="/")
         records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
     with open(os.path.join(generated_dir, "media-manifest.json"), "w", encoding="utf-8") as handle:
         json.dump({"schema_version": 1, "media": records, "not_included": missing}, handle, indent=2)
@@ -735,13 +753,18 @@ def _write_story_hooks(codex_dir: str, world_name: str, hooks: list):
 
 def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
                       culture_pages: Dict[str, Any],
-                      natural_region_links: list[str] | None = None):
+                      natural_region_links: list[str] | None = None,
+                      arms: Dict[str, Any] | None = None):
     culture_name = realm.get("culture_name", "")
     culture_target = culture_pages["by_id"].get(
         str(realm.get("culture_id") or ""), culture_name)
     government = lore_value(realm, "government_type")
     government_desc = lore_value(realm, "government_desc")
     lines = [f"# {realm['name']}", ""]
+    if arms:
+        lines.extend([f"![Arms of {realm['name']}]({arms['path']})", ""])
+        if arms.get("blazon"):
+            lines.append(f"**Arms**: *{arms['blazon']}*  ")
     if government is not None:
         suffix = f" — *{government_desc}*" if government_desc is not None else ""
         lines.append(f"**Government**: {government}{suffix}  ")

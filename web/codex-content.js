@@ -435,6 +435,20 @@ function cityPlanFigure(world, capital, figures) {
   return `\n[City plan of ${plan.name}](#atlas-figure-${index})\n`;
 }
 
+/* A realm's coat of arms (world/heraldry.py), from the world's own files. */
+function armsFigure(world, realm, figures) {
+  const rows = world?.summary?.arms || [];
+  const worldId = world?.id || world?.world_id;
+  const arms = Array.isArray(rows) && worldId ? rows.find(row => row?.id === realm?.id) : null;
+  if (!arms || !arms.path || !Array.isArray(figures)) return '';
+  const index = figures.push({
+    src: `/api/worlds/${encodeURIComponent(worldId)}/file/${arms.path}`,
+    alt: `Arms of ${realm.name}`,
+    caption: `Arms of ${realm.name}: ${arms.blazon}`,
+  }) - 1;
+  return `\n[Arms of ${realm.name}](#atlas-figure-${index})\n`;
+}
+
 function generateRealmsMarkdown(lore, world) {
   const presentation = politicalPresentation(lore);
   const figures = [];
@@ -457,7 +471,7 @@ ${presentation.detailed.map(r => {
       ? authorPrompt('What demeanor and private aim should this ruler carry?') : '';
     return `
 ## [[${r.name}]]
-
+${armsFigure(world, r, figures)}
 ${motto ? `*${motto}*` : ''}
 
 ${kv([

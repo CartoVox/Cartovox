@@ -41,6 +41,22 @@ def _world_route(pattern: str, suffix: str, adapter: RouteAdapter, *,
         adapter, requires_world)
 
 
+def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
+                      _context: Context) -> JsonResponse:
+    """Draw an author's arms design, or say which rule it breaks.
+
+    A design heraldry does not allow is a normal answer while an author is
+    choosing, not a failed request: it comes back as ``valid: false`` and the
+    reason.
+    """
+    from world import heraldry
+    try:
+        spec = heraldry.clean_spec(body.get("spec"))
+    except ValueError as exc:
+        return JsonResponse({"valid": False, "reason": str(exc)})
+    return JsonResponse({"valid": True, "spec": spec, "blazon": heraldry.blazon(spec), "svg": heraldry.svg(spec)})
+
+
 def post_lore_import(_world_id: str, world_dir: str, body: Body,
                      _context: Context) -> JsonResponse:
     from world import lore_import
@@ -742,6 +758,7 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
 
 WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
+    _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
     _world_route("/api/worlds/{world_id}/map-documents", "map-documents",
                  post_map_document),
     _world_route("/api/worlds/{world_id}/writing/import", "writing/import",

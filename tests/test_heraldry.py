@@ -1,0 +1,159 @@
+"""Realm arms (F-3 heraldry): the rule of tincture, blazons, drawings and a world's arms."""
+import json
+import random
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from world import heraldry as h
+
+
+def context(index, **extra):
+    return {"id": f"realm_{index}", "name": f"Realm {index}", "colour": "#bb6f65", "culture_index": index,
+            "government": "", "pressures": {}, "geography": {}, **extra}
+
+
+def test_every_generated_coat_keeps_the_rule_of_tincture():
+    rng = random.Random(3)
+    governments = ["Kingdom", "Merchant Republic", "Temple Oracle", "Warband Clan", "Assembly of Estates", ""]
+    patterns = ["fishing port", "rain-fed agrarian heartland", "pastoral steppe", "mining town"]
+    colours = ["#bb6f65", "#6889b7", "#9076b0", "#be9754", "#5b9781", "#a9678a", "#858f5e"]
+    seen = set()
+    for index in range(2000):
+        spec = h.design(rng.randrange(10**6), context(
+            index, colour=rng.choice(colours), government=rng.choice(governments),
+            pressures={"settlement_pattern": rng.choice(patterns), "coast_distance_km": rng.uniform(0, 400),
+                       "elevation_m": rng.uniform(0, 3000)},
+            geography={"rivers": ["R"] if rng.random() < .4 else [], "ranges": ["M"] if rng.random() < .4 else [],
+                       "biomes": [{"biome": rng.choice(["Temperate broadleaf forest", "Hot desert", "Tundra"]),
+                                   "share_pct": 40}]}))
+        assert h.clean_spec(spec) == spec
+        field = spec["field"]["tinctures"]
+        if len(field) == 2:
+            assert h.is_metal(field[0]) != h.is_metal(field[1])
+        ordinary, charge = spec.get("ordinary"), spec.get("charge")
+        if ordinary:
+            assert h.is_metal(ordinary["tincture"]) != h.is_metal(field[0])
+        if charge and charge["tincture"] != "counterchanged":
+            under = ordinary["tincture"] if ordinary and ordinary["kind"] in ("chief", "pile", "cross", "saltire") else field[0]
+            assert h.is_metal(charge["tincture"]) != h.is_metal(under)
+        seen.add(h.blazon(spec))
+    assert len(seen) > 1200          # varied, not a handful of stock coats
+
+
+def test_the_same_world_always_gives_the_same_arms_and_the_realm_colour_leads():
+    assert h.design(5, context(1)) == h.design(5, context(1))
+    assert h.design(5, context(1)) != h.design(6, context(1)) or h.design(5, context(2)) != h.design(5, context(1))
+    assert [h._nearest_tincture(c) for c in ("#bb6f65", "#6889b7", "#9076b0", "#be9754", "#5b9781")] == \
+        ["gules", "azure", "purpure", "or", "vert"]
+
+
+def test_a_sea_realm_bears_the_sea_and_a_crown_rules_a_kingdom():
+    kinds = {h.design(seed, context(1, pressures={"coast_distance_km": 10}, government="Kingdom")).get("charge", {}).get("kind")
+             for seed in range(200)}
+    assert {"anchor", "fish", "crown"} <= kinds
+
+
+@pytest.mark.parametrize("spec, words", [
+    ({"field": {"division": "plain", "tinctures": ["gules"]},
+      "ordinary": {"kind": "fess", "line": "wavy", "tincture": "argent"},
+      "charge": {"kind": "mullet", "arrangement": "three", "tincture": "or"}},
+     "Gules, a fess wavy argent between three mullets or."),
+    ({"field": {"division": "plain", "tinctures": ["azure"]},
+      "ordinary": {"kind": "chief", "line": "plain", "tincture": "argent"},
+      "charge": {"kind": "roundel", "arrangement": "three", "tincture": "gules"}},
+     "Azure, on a chief argent three torteaux."),
+    ({"field": {"division": "plain", "tinctures": ["vert"]}, "charge": {"kind": "anchor", "arrangement": "one", "tincture": "argent"}},
+     "Vert, an anchor argent."),
+    ({"field": {"division": "per pale", "tinctures": ["sable", "or"]}, "charge": {"kind": "tower", "arrangement": "one"}},
+     "Per pale sable and or, a tower counterchanged."),
+    ({"field": {"division": "plain", "tinctures": ["purpure"]},
+      "ordinary": {"kind": "bordure", "line": "plain", "tincture": "or"},
+      "charge": {"kind": "crescent", "arrangement": "two", "tincture": "argent"}},
+     "Purpure, two crescents argent within a bordure or."),
+    ({"field": {"division": "quarterly", "tinctures": ["gules", "argent"]}}, "Quarterly gules and argent."),
+])
+def test_blazons_read_as_heralds_write_them(spec, words):
+    assert h.blazon(h.clean_spec(spec)) == words
+
+
+@pytest.mark.parametrize("spec, message", [
+    ({"field": {"division": "plain", "tinctures": ["gules"]}, "charge": {"kind": "mullet", "tincture": "azure"}},
+     "rule of tincture"),
+    ({"field": {"division": "per pale", "tinctures": ["gules", "azure"]}}, "one metal and one colour"),
+    ({"field": {"division": "per fess", "tinctures": ["gules", "or"]},
+      "ordinary": {"kind": "fess", "tincture": "argent"}}, "plain field"),
+    ({"field": {"division": "plain", "tinctures": ["or"]},
+      "ordinary": {"kind": "saltire", "line": "wavy", "tincture": "gules"}}, "drawn wavy"),
+    ({"shape": "hexagon", "field": {"division": "plain", "tinctures": ["or"]}}, "shield"),
+])
+def test_arms_that_break_heraldry_are_refused_with_the_reason(spec, message):
+    with pytest.raises(ValueError, match=message):
+        h.clean_spec(spec)
+
+
+def test_drawings_are_whole_svg_that_can_sit_side_by_side():
+    one = h.svg(h.design(1, context(1)), size=100, title="Arms of Realm 1")
+    two = h.svg(h.design(2, context(2)), size=100)
+    for drawing in (one, two):
+        root = ET.fromstring(drawing)
+        assert root.tag.endswith("svg") and root.get("viewBox") == "0 0 200 240"
+    ids = lambda text: {element.get("id") for element in ET.fromstring(text).iter() if element.get("id")}
+    assert ids(one) and not ids(one) & ids(two)
+
+
+@pytest.fixture
+def world(tmp_path):
+    (tmp_path / "world_config.json").write_text(json.dumps({"seed": 991}))
+    (tmp_path / "world_summary.json").write_text(json.dumps({"realm_geography": {
+        "C1": {"rivers": ["The Long River"], "ranges": [], "deserts": [], "biomes": []}}}))
+    lore = {"cultures": [{"id": "culture_1"}, {"id": "culture_2"}],
+            "realms": [{"id": "realm_1", "name": "Grimvhorzad", "culture_id": "culture_2", "government_type": "Kingdom",
+                        "pressures": {"coast_distance_km": 20}},
+                       {"id": "realm_2", "name": "Herewald", "culture_id": "culture_1",
+                        "arms": {"shape": "kite", "field": {"division": "plain", "tinctures": ["vert"]},
+                                 "charge": {"kind": "tree", "arrangement": "one", "tincture": "or"}}}]}
+    (tmp_path / "world_lore.json").write_text(json.dumps(lore))
+    return tmp_path
+
+
+def test_a_worlds_arms_are_drawn_to_files_and_an_authors_design_wins(world):
+    rows = h.write(str(world))
+    by_id = {row["id"]: row for row in rows}
+    assert by_id["realm_2"]["authored"] and by_id["realm_2"]["blazon"] == "Vert, a tree or."
+    assert not by_id["realm_1"]["authored"] and by_id["realm_1"]["spec"]["shape"] == h.SHAPES[1]
+    assert (world / "arms" / "realm_1.svg").read_text().startswith("<svg")
+    saved = json.loads((world / "arms" / "arms.json").read_text())
+    assert [row["id"] for row in saved["realms"]] == ["realm_1", "realm_2"]
+    # A realm that is gone takes its drawing with it; the rows go to the summary.
+    (world / "arms" / "realm_9.svg").write_text("<svg/>")
+    h.write(str(world))
+    assert not (world / "arms" / "realm_9.svg").exists()
+    assert h.summary_rows(rows)[0] == {"id": "realm_1", "key": "C1", "name": "Grimvhorzad",
+                                       "blazon": by_id["realm_1"]["blazon"], "authored": False,
+                                       "path": "arms/realm_1.svg"}
+
+
+def test_the_routes_read_the_arms_and_draw_a_design(world):
+    from studio_routes.world_actions import post_arms_preview
+    from studio_routes.world_read import get_arms
+    listed = get_arms("w", str(world), {}, {}).body
+    assert [row["path"] for row in listed["realms"]] == ["arms/realm_1.svg", "arms/realm_2.svg"]
+    assert listed["options"]["tinctures"][0] == {"id": "or", "colour": h.TINCTURES["or"], "metal": True}
+    drawn = post_arms_preview("w", str(world), {"spec": {"field": {"division": "plain", "tinctures": ["sable"]},
+                                                          "charge": {"kind": "key", "arrangement": "two", "tincture": "or"}}}, {})
+    assert drawn.status == 200 and drawn.body["valid"] and drawn.body["blazon"] == "Sable, two keys or."
+    assert drawn.body["svg"].startswith("<svg")
+    refused = post_arms_preview("w", str(world), {"spec": {"field": {"division": "plain", "tinctures": ["sable"]},
+                                                            "charge": {"kind": "key", "tincture": "gules"}}}, {})
+    assert refused.status == 200 and not refused.body["valid"] and "rule of tincture" in refused.body["reason"]
+
+
+def test_the_codex_realm_page_shows_the_arms_and_their_blazon(tmp_path):
+    from world.codex import _write_realm_file
+    realm = {"name": "Grimvhorzad", "capital": "Zothfelak", "culture_name": "The Zothfi"}
+    _write_realm_file(str(tmp_path), realm, {}, {"by_id": {}},
+                      arms={"path": "../assets/arms/realm_1.svg", "blazon": "Gules, a mullet or."})
+    page = next(tmp_path.iterdir()).read_text()
+    assert "![Arms of Grimvhorzad](../assets/arms/realm_1.svg)" in page
+    assert "**Arms**: *Gules, a mullet or.*" in page

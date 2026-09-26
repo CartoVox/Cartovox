@@ -21,6 +21,7 @@ the vault, so a link never leads to a page the players do not have.
 from __future__ import annotations
 
 import io
+import os
 import json
 import re
 import zipfile
@@ -142,8 +143,17 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
         for entry in entries:
             dossier = build_gazetteer_entry(world_dir, entry["id"], world=world)
             folder = FOLDERS.get(entry.get("kind"), "Places")
-            archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md",
-                             page(dossier, names, hidden_names))
+            text = page(dossier, names, hidden_names)
+            arms = next((row for row in dossier.get("figures") or [] if row.get("kind") == "arms"), None)
+            source = os.path.join(world_dir, str(arms.get("path") or "")) if arms else ""
+            if arms and os.path.isfile(source):
+                # A realm's arms travel with its page, as the vault's own file.
+                image = f"Arms of {names[entry['id']]}.svg"
+                with open(source, "rb") as handle:
+                    archive.writestr(f"{root}/Arms/{image}", handle.read())
+                heading = f"# {dossier.get('name') or 'Untitled'}\n"
+                text = text.replace(heading, heading + f"\n![[{image}]]\n", 1)
+            archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md", text)
             counts[folder] = counts.get(folder, 0) + 1
         index = [f"# {title}", ""]
         summary = str(campaign.get("player_summary") or "").strip()
