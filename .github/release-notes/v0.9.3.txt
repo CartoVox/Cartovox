@@ -270,6 +270,24 @@ yet.
   it rather than its own, which took a Sketch world's 528-page vault from
   44 seconds to 3 with the same pages byte for byte (and more at Full, where
   each page used to hash the whole archive twice).
+- **At the table.** The Campaign desk has an **At the table** section for
+  running a campaign:
+  - **A clock** in the world's own calendar (day, year, month and season,
+    from its orbit and moon). **Next day** or **Advance** moves it.
+  - **Sessions**, numbered, with notes only you see. **Start the next
+    session** ends the one in play on today's date and keeps what the party
+    knows as a discovery snapshot, so the board can be put back to the end
+    of any session.
+  - **Tokens** for the party, armies and fleets. Place one on the map and
+    drag it; each day's move is kept as a dashed trail.
+  - **Quests** that remember the day they opened and closed, with separate
+    words for the players and notes for you.
+  - **Operation arrows** for advances, retreats, raids and supply lines,
+    drawn by clicking along the way.
+  Each keeps back from the players until you tick it (tokens start shown,
+  quests and arrows hidden). Player view, discovery snapshots and the player
+  handout follow those ticks: the handout shows where each token stands now,
+  the arrows, the quests in their player words, and the date.
 
 ## Writing
 

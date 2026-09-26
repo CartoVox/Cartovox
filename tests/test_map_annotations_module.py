@@ -108,8 +108,8 @@ def test_every_overlay_draws_through_the_shared_renderer():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert index.index('src="map-annotations.js"') < index.index('src="travel.js"')
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert app.count("annotations: window.AtlasMapAnnotations,") == 3
-    for name in ("campaign.js", "chronicle.js", "regional-projects.js"):
+    assert app.count("annotations: window.AtlasMapAnnotations,") == 4
+    for name in ("campaign.js", "campaign-table.js", "chronicle.js", "regional-projects.js"):
         source = (WEB / name).read_text(encoding="utf-8")
         assert "annotations.pathMarkup(" in source or "annotations.pointMarkup(" in source, name
         # No surface keeps its own copy of the plate projection any more.

@@ -9,7 +9,9 @@ app's player mode already applies:
   biome sheet the campaign shows players;
 * a place appears when the campaign shows its category, and a secret (an
   author landmark or a place of power) only once the campaign has revealed it;
-* journeys and campaign regions appear only when marked for players;
+* journeys and campaign regions appear only when marked for players, and so
+  do the table's tokens (where each stands now, not where it has been),
+  operation arrows and quests (by the words written for players);
 * the page is titled with the campaign's player title and says its player
   summary.
 
@@ -102,10 +104,51 @@ def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: fl
         title = html.escape(str(region.get("title") or "Region"))
         parts.append(f'<ellipse class="region" cx="{centre[0]}" cy="{centre[1]}" rx="{rx:.1f}" ry="{ry:.1f}">'
                      f'<title>{title}</title></ellipse>')
+    arrows: Dict[str, str] = {}
+    for operation in campaign.get("operations") or []:
+        if not operation.get("player_visible", False):
+            continue
+        coordinates = [pair for pair in operation.get("coordinates") or [] if len(pair) >= 2]
+        if len(coordinates) < 2:
+            continue
+        colour = html.escape(str(operation.get("colour") or "#b3352b"))
+        title = html.escape(str(operation.get("title") or "Operation"))
+        points = " ".join(_point(lon, lat, width, height) for lon, lat, *_ in coordinates)
+        # A marker takes the colours of where it is defined: one per colour.
+        marker = "handout-arrow-" + "".join(ch for ch in colour if ch.isalnum())
+        arrows[marker] = colour
+        parts.append(f'<g class="operation" stroke="{colour}"><title>{title}</title>'
+                     f'<polyline points="{points}" marker-end="url(#{marker})"/></g>')
+    for token in campaign.get("tokens") or []:
+        if not token.get("player_visible", True):
+            continue
+        x, y = _point(float(token["lon"]), float(token["lat"]), width, height).split(",")
+        colour = html.escape(str(token.get("colour") or "#d8a13a"))
+        name = html.escape(str(token.get("name") or "The party"))
+        size = max(6.0, width / 300.0)
+        parts.append(f'<g class="token" transform="translate({x} {y})"><title>{name}</title>'
+                     f'<circle r="{size:.1f}" fill="{colour}"/>'
+                     f'<text x="{size * 1.5:.1f}" y="{size * 0.5:.1f}" font-size="{size * 2.2:.1f}">{name}</text></g>')
     if not parts:
         return ""
+    arrow = "<defs>" + "".join(
+        f'<marker id="{marker}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" '
+        f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{colour}"/></marker>'
+        for marker, colour in arrows.items()) + "</defs>"
     return (f'<svg class="campaign-overlay" viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
-            f'aria-hidden="true">{"".join(parts)}</svg>')
+            f'aria-hidden="true">{arrow}{"".join(parts)}</svg>')
+
+
+def quest_lines(campaign: Mapping[str, Any]) -> List[str]:
+    """The quests the party knows of, in the words written for them."""
+    lines = []
+    for quest in campaign.get("quests") or []:
+        if not quest.get("player_visible", False):
+            continue
+        state = {"done": " (done)", "failed": " (failed)"}.get(quest.get("status"), "")
+        text = str(quest.get("player_text") or "").strip().rstrip(".;")
+        lines.append(f"{quest.get('title')}{state}" + (f": {text}" if text else ""))
+    return lines
 
 
 def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
@@ -133,10 +176,15 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     title = str(campaign.get("player_title") or "The known world")
     summary = str(campaign.get("player_summary") or "")
     radius = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
+    subtitle = f"{SOURCES[source][0]} · {len(rows)} known places"
+    if campaign.get("clock_label"):
+        subtitle += f" · {campaign['clock_label']}"
+    intro = summary or "Every pin on the map is a place the party knows. Pick one, or search below."
+    quests = quest_lines(campaign)
+    if quests:
+        intro += " Quests: " + "; ".join(quests) + "."
     data = {"world": title, "map": SOURCES[source][0], "places": rows, "groups": groups,
-            "width": sheet.width, "height": sheet.height,
-            "subtitle": f"{SOURCES[source][0]} · {len(rows)} known places",
-            "intro": summary or "Every pin on the map is a place the party knows. Pick one, or search below."}
+            "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro}
     page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius))
     return {"html": page, "places": len(rows), "source": relative, "campaign": campaign.get("id"),
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8"))}

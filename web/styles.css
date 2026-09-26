@@ -5842,6 +5842,64 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .campaign-pin.is-secret { opacity: .32; }
 .campaign-pin.is-secret circle { stroke-dasharray: 2 2; }
 
+/* The campaign table's layer (web/campaign-table.js): tokens take the pointer,
+   the rest of the layer lets the map's own journey handles through. */
+.campaign-map > #campaign-table-layer { pointer-events: none; }
+#campaign-table-layer.is-armed { pointer-events: all; cursor: crosshair; }
+#campaign-table-layer.is-dragging { pointer-events: all; cursor: grabbing; }
+.campaign-token { pointer-events: auto; cursor: grab; }
+#campaign-table-layer.is-armed .campaign-token,
+.campaign-player-mode .campaign-token { pointer-events: none; cursor: default; }
+.campaign-token circle {
+  fill: var(--campaign-colour);
+  stroke: #fff;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.campaign-token text {
+  fill: #fff;
+  paint-order: stroke;
+  stroke: rgba(8,10,14,.94);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.campaign-token.is-secret { opacity: .55; }
+.campaign-token-trail,
+.campaign-operation-line,
+.campaign-operation-draft { fill: none; stroke: var(--track-colour); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.campaign-token-trail { stroke-width: 2; stroke-dasharray: 5 4; opacity: .8; }
+.campaign-operation-line { stroke-width: 4; }
+.campaign-operation.is-retreat .campaign-operation-line { stroke-dasharray: 10 6; }
+.campaign-operation.is-supply .campaign-operation-line { stroke-width: 2.5; stroke-dasharray: 3 4; }
+.campaign-operation-draft { stroke-width: 3; stroke-dasharray: 6 5; }
+.campaign-operation-point circle { fill: #fff; stroke: #b3352b; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#campaign-table-panel > :not(summary) { margin: 0 10px 10px; }
+#campaign-table-panel .campaign-disclosure > :not(summary) { margin: 0 10px 10px; }
+.campaign-clock { display: grid; gap: 8px; }
+.campaign-clock strong { color: var(--ink); font-size: 0.8125rem; }
+.campaign-clock-days { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 0.6875rem; }
+.campaign-clock-days input { width: 5em; }
+.campaign-table-list { display: grid; }
+.campaign-table-row {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+}
+.campaign-table-row > input,
+.campaign-table-row > textarea { width: 100%; }
+.campaign-table-row .side-note { margin: 0; }
+.campaign-table-row > .btn { justify-self: start; }
+.campaign-table-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.campaign-table-line select { width: auto; }
+.campaign-table-line label { display: inline-flex; align-items: center; gap: 6px; }
+.campaign-table-line input[type=checkbox] { width: auto; height: auto; margin: 0; }
+.campaign-table-line input[type=color] { width: 30px; height: 24px; padding: 0; border: 0; background: none; }
+
 .campaign-player-footer {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

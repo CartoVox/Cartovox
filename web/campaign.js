@@ -645,6 +645,7 @@ function renderCampaignStudio() {
     renderCampaignMap(null);
     renderCampaignLinks(null);
     setCampaignStatus(state.activeWorldId ? 'No campaign profile yet.' : 'Open a generated world to begin.');
+    document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
     return;
   }
   el.title.textContent = campaign.player_title || campaign.name;
@@ -662,6 +663,8 @@ function renderCampaignStudio() {
   renderCampaignSnapshots(campaign);
   setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions${skippedRecordNote(state.campaignData)}`
     + (recoveredDraft ? ' · unsaved profile draft recovered' : ''));
+  // The table (web/campaign-table.js) draws its own layer over this map.
+  document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
 }
 
 // Player mode has to survive a reload.
@@ -778,6 +781,7 @@ function setCampaignPlayerMode(enabled, options = {}) {
   if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
   renderCampaignMap();
   renderCampaignLinks(activeCampaign());
+  document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
   if (options.persist !== false) savePlayerMode();
 }
 

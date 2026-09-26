@@ -378,6 +378,16 @@ const campaignDomain = window.AtlasCampaign.create({
   regionImageUrl,
 });
 
+// The campaign table: clock, sessions, tokens, quests and operation arrows.
+const campaignTableDomain = window.AtlasCampaignTable.create({
+  document,
+  state,
+  annotations: window.AtlasMapAnnotations,
+  campaign: campaignDomain,
+  escapeHtml,
+  requestConfirmation,
+});
+
 const chronicleDomain = window.AtlasChronicle.create({
   document,
   annotations: window.AtlasMapAnnotations,

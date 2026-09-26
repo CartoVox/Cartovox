@@ -30,14 +30,19 @@ class SnapshotStateTests(unittest.TestCase):
                     "player_title": "The known world",
                     "player_summary": "So far.",
                     "tracks": [{"id": "t1", "player_visible": False}],
-                    "regions": [{"id": "r1", "player_visible": True}]}
+                    "regions": [{"id": "r1", "player_visible": True}],
+                    "tokens": [{"id": "k1", "player_visible": True}],
+                    "quests": [{"id": "q1", "player_visible": False}],
+                    "operations": [{"id": "o1", "player_visible": True}]}
         state = discovery.capture(campaign, "Session 12")["state"]
         for field in discovery.LIST_FIELDS:
             self.assertEqual(state[field], campaign[field], field)
         for field, _limit in discovery.TEXT_FIELDS:
             self.assertEqual(state[field], campaign[field], field)
         self.assertEqual(state["visibility"],
-                         {"tracks": {"t1": False}, "regions": {"r1": True}})
+                         {"tracks": {"t1": False}, "regions": {"r1": True},
+                          "tokens": {"k1": True}, "quests": {"q1": False},
+                          "operations": {"o1": True}})
 
     def test_a_snapshot_without_readable_state_is_rejected(self):
         # An empty reveal state is indistinguishable from "knows nothing",

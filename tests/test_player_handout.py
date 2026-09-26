@@ -90,3 +90,26 @@ def test_the_route_sends_it_as_a_download(tmp_path, monkeypatch):
     response = get_player_handout("w1", str(world), {"campaign": ["c1"]}, {})
     assert response.download_name == "w1_player_handout.html"
     assert "The Known Coast" in (world / "exports" / "player-handout-c1.html").read_text()
+
+
+def test_the_tables_tokens_arrows_and_quests_reach_players_only_when_shown(tmp_path, monkeypatch):
+    world = _world(tmp_path, monkeypatch, clock={"day": 33},
+                   tokens=[{"id": "k1", "name": "The Company", "lat": 10, "lon": 20, "player_visible": True,
+                            "notes": "GM ONLY: one of them is the traitor",
+                            "trail": [{"day": 0, "lat": 0, "lon": 0}, {"day": 33, "lat": 10, "lon": 20}]},
+                           {"id": "k2", "name": "The Black Host", "lat": 5, "lon": 5, "player_visible": False}],
+                   operations=[{"id": "o1", "title": "The siege of Anchor", "coordinates": [[18, 9], [20, 10]],
+                                "player_visible": True},
+                               {"id": "o2", "title": "Night raid", "coordinates": [[1, 1], [2, 2]],
+                                "player_visible": False}],
+                   quests=[{"id": "q1", "title": "Find the ferryman", "status": "done", "player_visible": True,
+                            "player_text": "He waits at the salt stairs.", "notes": "GM ONLY: he is dead"},
+                           {"id": "q2", "title": "Unmask the traitor", "player_visible": False}])
+    page = player_handout.build(str(world))["html"]
+    data = _data(page)
+    for shown in ("The Company", "The siege of Anchor", "handout-arrow"):
+        assert shown in page, shown
+    for hidden in ("The Black Host", "Night raid", "Unmask the traitor", "GM ONLY", "traitor", "he is dead"):
+        assert hidden not in page, hidden
+    assert data["intro"].endswith("Quests: Find the ferryman (done): He waits at the salt stairs.")
+    assert "· Day 34 · year 1" in data["subtitle"]

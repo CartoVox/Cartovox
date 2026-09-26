@@ -1,0 +1,366 @@
+/* The campaign table (F-1): what a game master keeps between and during
+   sessions, beside the spoiler-safe player atlas.
+
+   A clock in the world's own calendar that advances a day or a stretch at a
+   time; numbered sessions with the game master's notes, each closed by a
+   discovery snapshot; tokens for the party and its enemies that leave a
+   trail one step a day as they are dragged; quests that remember when they
+   opened and closed; and operation arrows for marches, raids and supply
+   lines. Every record says whether the players see it, and player mode and
+   the player handout honour that (world/campaign.py, world/player_handout.py).
+
+   It draws on its own layer above the campaign map, so the map's own
+   overlay (revealed places, journeys and their drag handles) is untouched. */
+(function attachAtlasCampaignTable(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCampaignTable = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function campaignTableModule() {
+  'use strict';
+
+  const TOKEN_KINDS = [['party', 'Party'], ['army', 'Army'], ['fleet', 'Fleet'], ['unit', 'Unit'], ['marker', 'Marker']];
+  const QUEST_STATUSES = [['open', 'Open'], ['done', 'Done'], ['failed', 'Failed']];
+  const OPERATION_KINDS = [['advance', 'Advance'], ['retreat', 'Retreat'], ['raid', 'Raid'], ['supply', 'Supply line']];
+  const SVG = 'http://www.w3.org/2000/svg';
+
+  /* A pointer on the 1000 x 500 plate, back to a place: through the world's
+     presentation projection when one is active, as the plate was drawn. */
+  function unproject(x, y) {
+    const projection = globalThis.AtlasMapProjection;
+    if (projection?.isActive?.()) {
+      const point = projection.activeFromFraction(x / 1000, y / 500);
+      if (point) return [Number(point.lon.toFixed(4)), Number(point.lat.toFixed(4))];
+    }
+    return [Number((x / 1000 * 360 - 180).toFixed(4)), Number((90 - y / 500 * 180).toFixed(4))];
+  }
+
+  function options(rows, chosen) {
+    return rows.map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${label}</option>`).join('');
+  }
+
+  function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation}) {
+    const node = id => doc.getElementById(id);
+    let tool = null, draft = [], drag = null, mounted = false;
+
+    function status(text) { const line = node('campaign-table-status'); if (line) line.textContent = text; }
+    const active = () => campaign.active();
+    const playerMode = () => Boolean(state.campaignPlayerMode);
+
+    async function command(body, done) {
+      const current = active();
+      if (!current) return null;
+      try {
+        const result = await campaign.command({campaign_id: current.id, ...body});
+        if (done) status(done);
+        return result;
+      } catch (error) { status(error.message); return null; }
+    }
+
+    function mount() {
+      if (mounted) return;
+      const editor = node('campaign-editor');
+      const actions = editor?.querySelector('.campaign-editor-actions');
+      const overlay = node('campaign-map-overlay');
+      if (!editor || !actions || !overlay) return;
+      mounted = true;
+      const panel = doc.createElement('details');
+      panel.id = 'campaign-table-panel'; panel.className = 'campaign-disclosure'; panel.open = true;
+      panel.innerHTML = `
+        <summary>At the table</summary>
+        <div class="campaign-clock">
+          <strong id="campaign-clock-label" aria-live="polite">Day 1</strong>
+          <div class="btn-row">
+            <button type="button" id="campaign-clock-next" class="btn btn-ghost btn-sm">Next day</button>
+            <label class="campaign-clock-days"><span>Days</span>
+              <input id="campaign-clock-days" type="number" min="1" max="3650" step="1" value="7"></label>
+            <button type="button" id="campaign-clock-advance" class="btn btn-ghost btn-sm">Advance</button>
+          </div>
+          <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
+                  title="Ends the session in play today, keeps what the party knows as a discovery snapshot, and opens the next one">Start the next session</button>
+        </div>
+        <details class="campaign-disclosure"><summary>Sessions</summary>
+          <div id="campaign-sessions" class="campaign-table-list"></div></details>
+        <details class="campaign-disclosure" open><summary>Tokens</summary>
+          <p class="side-note">Place the party, an army or a fleet on the map, then drag it: each day's move is kept as its trail.</p>
+          <button type="button" id="campaign-token-add" class="btn btn-ghost btn-sm" aria-pressed="false">Place a token</button>
+          <div id="campaign-tokens" class="campaign-table-list"></div></details>
+        <details class="campaign-disclosure"><summary>Quests</summary>
+          <div class="campaign-snapshot-capture">
+            <input id="campaign-quest-title" maxlength="160" placeholder="Find the ferryman" aria-label="New quest">
+            <button type="button" id="campaign-quest-add" class="btn btn-ghost btn-sm">Add quest</button></div>
+          <div id="campaign-quests" class="campaign-table-list"></div></details>
+        <details class="campaign-disclosure"><summary>Operation arrows</summary>
+          <p class="side-note">Click along the way the force goes, then Finish the arrow.</p>
+          <button type="button" id="campaign-operation-draw" class="btn btn-ghost btn-sm" aria-pressed="false">Draw an arrow</button>
+          <div id="campaign-operations" class="campaign-table-list"></div></details>
+        <p id="campaign-table-status" class="side-note" role="status"></p>`;
+      actions.before(panel);
+      const layer = doc.createElementNS(SVG, 'svg');
+      layer.id = 'campaign-table-layer';
+      layer.setAttribute('viewBox', '0 0 1000 500');
+      layer.setAttribute('preserveAspectRatio', 'none');
+      layer.setAttribute('role', 'img');
+      layer.setAttribute('aria-label', 'Campaign tokens and operation arrows');
+      overlay.after(layer);
+      wire(panel, layer);
+      render();
+    }
+
+    function tokenMarkup(token, author) {
+      const trail = author && token.trail?.length > 1
+        ? annotations.pathMarkup(token.trail.map(step => [step.lon, step.lat]), {
+          line: 'campaign-token-trail', colourVar: annotations.COLOUR_VARIABLES.track, colour: token.colour})
+        : '';
+      const mark = annotations.pointMarkup(token.lon, token.lat, {
+        className: `campaign-token is-${token.kind}${token.player_visible ? '' : ' is-secret'}`,
+        colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour: token.colour, radius: 7, labelOffset: 11,
+        label: token.name, title: `${token.name}${author ? ' — drag to move it today' : ''}`,
+        attributes: author ? {'data-campaign-token': token.id} : {},
+      });
+      return trail + mark;
+    }
+
+    /* A marker is painted in the colours of where it is defined, not of the
+       line that uses it, so each arrow colour has its own head. */
+    const arrowId = colour => `campaign-arrow-${String(colour).replace(/[^0-9a-f]/gi, '')}`;
+    function arrowDefs(operations) {
+      const colours = [...new Set(operations.map(operation => operation.colour))];
+      return `<defs>${colours.map(colour => `<marker id="${arrowId(colour)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${escapeHtml(colour)}"></path></marker>`).join('')}</defs>`;
+    }
+
+    function operationMarkup(operation) {
+      return `<g class="campaign-operation is-${operation.kind}">`
+        + annotations.pathMarkup(operation.coordinates, {line: 'campaign-operation-line',
+          colourVar: annotations.COLOUR_VARIABLES.track, colour: operation.colour, title: operation.title})
+          .replace(/<polyline class="campaign-operation-line"/g, `<polyline class="campaign-operation-line" marker-end="url(#${arrowId(operation.colour)})"`)
+        + '</g>';
+    }
+
+    function renderLayer(current) {
+      const layer = node('campaign-table-layer');
+      if (!layer) return;
+      const author = !playerMode();
+      layer.classList.toggle('is-armed', author && Boolean(tool));
+      if (!current) { layer.innerHTML = ''; return; }
+      const shown = rows => (rows || []).filter(row => author || row.player_visible);
+      const sketch = author && tool === 'operation' && draft.length
+        ? annotations.pathMarkup(draft, {line: 'campaign-operation-draft', colourVar: annotations.COLOUR_VARIABLES.track, colour: '#b3352b'})
+          + draft.map(point => annotations.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
+        : '';
+      const operations = shown(current.operations);
+      layer.innerHTML = arrowDefs(operations) + operations.map(operationMarkup).join('')
+        + shown(current.tokens).map(token => tokenMarkup(token, author)).join('') + sketch;
+    }
+
+    function renderLists(current) {
+      if (!node('campaign-clock-label')) return;
+      node('campaign-clock-label').textContent = current ? current.clock_label || `Day ${(current.clock?.day || 0) + 1}` : 'No campaign';
+      const sessions = [...(current?.sessions || [])].reverse();
+      node('campaign-sessions').innerHTML = sessions.length ? sessions.map(session => `
+        <div class="campaign-table-row" data-session="${escapeHtml(session.id)}">
+          <strong>Session ${session.number}${session.title ? `: ${escapeHtml(session.title)}` : ''}</strong>
+          <span class="side-note">${session.end_day === null ? `from day ${session.start_day + 1}, in play` : `days ${session.start_day + 1}–${session.end_day + 1}`}</span>
+          <textarea rows="3" maxlength="8000" data-session-notes="${escapeHtml(session.id)}" aria-label="Notes for session ${session.number}" placeholder="What happened; only you see these notes">${escapeHtml(session.notes || '')}</textarea>
+        </div>`).join('') : '<p class="side-note">No sessions yet. Start the first one when the table sits down.</p>';
+      node('campaign-tokens').innerHTML = (current?.tokens || []).map(token => `
+        <div class="campaign-table-row" data-token="${escapeHtml(token.id)}">
+          <input maxlength="80" value="${escapeHtml(token.name)}" data-token-field="name" aria-label="Token name">
+          <div class="campaign-table-line">
+            <select data-token-field="kind" aria-label="Kind of token">${options(TOKEN_KINDS, token.kind)}</select>
+            <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour">
+            <label><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
+          </div>
+          <span class="side-note">${token.trail.length > 1 ? `${token.trail.length - 1} move${token.trail.length === 2 ? '' : 's'} since day ${token.trail[0].day + 1}` : `placed on day ${token.trail[0]?.day + 1 || 1}`}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-delete="${escapeHtml(token.id)}">Remove ${escapeHtml(token.name)}</button>
+        </div>`).join('');
+      node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
+        <div class="campaign-table-row" data-quest="${escapeHtml(quest.id)}">
+          <input maxlength="160" value="${escapeHtml(quest.title)}" data-quest-field="title" aria-label="Quest">
+          <div class="campaign-table-line">
+            <select data-quest-field="status" aria-label="Quest status">${options(QUEST_STATUSES, quest.status)}</select>
+            <label><input type="checkbox" data-quest-field="player_visible"${quest.player_visible ? ' checked' : ''}> Players know of it</label>
+          </div>
+          <input maxlength="600" value="${escapeHtml(quest.player_text || '')}" data-quest-field="player_text" aria-label="What the players are told" placeholder="What the players are told">
+          <textarea rows="2" maxlength="2000" data-quest-field="notes" aria-label="Your notes on ${escapeHtml(quest.title)}" placeholder="Your notes">${escapeHtml(quest.notes || '')}</textarea>
+          <span class="side-note">Opened day ${quest.opened_day + 1}${quest.closed_day === null ? '' : `, ${quest.status} day ${quest.closed_day + 1}`}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-quest-delete="${escapeHtml(quest.id)}">Remove ${escapeHtml(quest.title)}</button>
+        </div>`).join('');
+      node('campaign-operations').innerHTML = (current?.operations || []).map(operation => `
+        <div class="campaign-table-row" data-operation="${escapeHtml(operation.id)}">
+          <input maxlength="120" value="${escapeHtml(operation.title)}" data-operation-field="title" aria-label="Operation">
+          <div class="campaign-table-line">
+            <select data-operation-field="kind" aria-label="Kind of operation">${options(OPERATION_KINDS, operation.kind)}</select>
+            <label><input type="checkbox" data-operation-field="player_visible"${operation.player_visible ? ' checked' : ''}> Players see it</label>
+          </div>
+          <span class="side-note">Day ${operation.day + 1}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-operation-delete="${escapeHtml(operation.id)}">Remove ${escapeHtml(operation.title)}</button>
+        </div>`).join('');
+      const tokenButton = node('campaign-token-add'), arrowButton = node('campaign-operation-draw');
+      tokenButton.setAttribute('aria-pressed', String(tool === 'token'));
+      arrowButton.setAttribute('aria-pressed', String(tool === 'operation'));
+      arrowButton.textContent = tool === 'operation'
+        ? (draft.length >= 2 ? `Finish the arrow (${draft.length} points)` : 'Click the map to start the arrow') : 'Draw an arrow';
+      for (const control of node('campaign-table-panel').querySelectorAll('button, input, select, textarea'))
+        control.disabled = !current;
+    }
+
+    function render() {
+      if (!mounted) mount();
+      if (!mounted) return;
+      const current = active();
+      renderLayer(current);
+      // A campaign render while notes are being typed would wipe them; the
+      // lists catch up when the field is left (its change saves it).
+      const editing = doc.activeElement?.closest?.('#campaign-table-panel')
+        && /^(TEXTAREA|INPUT)$/.test(doc.activeElement.tagName) && doc.activeElement.type !== 'checkbox';
+      if (!editing) renderLists(current);
+    }
+
+    function arm(name) {
+      if (!active()) return;
+      if (tool === 'operation' && name === 'operation' && draft.length >= 2) { finishOperation(); return; }
+      tool = tool === name ? null : name;
+      draft = [];
+      status(tool === 'token' ? 'Click the map where the token stands.'
+        : tool === 'operation' ? 'Click along the way the force goes; Finish the arrow when it is drawn.' : '');
+      render();
+    }
+
+    async function finishOperation() {
+      const points = draft;
+      tool = null; draft = [];
+      const count = (active()?.operations || []).length + 1;
+      if (points.length < 2) { render(); return; }
+      await command({action: 'save_operation', operation: {title: `Operation ${count}`, coordinates: points}},
+                    'Arrow drawn. Players do not see it until you tick it.');
+      render();
+    }
+
+    function pointer(event, layer) {
+      const rect = layer.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000));
+      const y = Math.max(0, Math.min(500, (event.clientY - rect.top) / rect.height * 500));
+      return unproject(x, y);
+    }
+
+    const field = input => (input.type === 'checkbox' ? input.checked : input.value);
+
+    function wire(panel, layer) {
+      node('campaign-clock-next').addEventListener('click', () => command({action: 'advance_clock', days: 1}, 'A day passes.'));
+      node('campaign-clock-advance').addEventListener('click', () => {
+        const days = Math.round(Number(node('campaign-clock-days').value));
+        if (!Number.isFinite(days) || days < 1) { status('Advance by a whole number of days.'); return; }
+        command({action: 'advance_clock', days}, `${days} day${days === 1 ? '' : 's'} pass.`);
+      });
+      node('campaign-session-start').addEventListener('click', async () => {
+        const result = await command({action: 'start_session', played_on: new Date().toISOString().slice(0, 10)});
+        const current = result && active();
+        const session = current?.sessions?.[current.sessions.length - 1];
+        if (session) status(`Session ${session.number} begins on ${current.clock_label}.${session.number > 1 ? ` Session ${session.number - 1} was kept as a snapshot.` : ''}`);
+      });
+      node('campaign-token-add').addEventListener('click', () => arm('token'));
+      node('campaign-operation-draw').addEventListener('click', () => arm('operation'));
+      node('campaign-quest-add').addEventListener('click', async () => {
+        const input = node('campaign-quest-title');
+        const title = input.value.trim();
+        if (!title) { status('Name the quest first.'); return; }
+        if (await command({action: 'save_quest', quest: {title}}, 'Quest added. Players do not know of it until you tick it.')) input.value = '';
+      });
+      panel.addEventListener('change', event => {
+        const target = event.target, current = active();
+        if (!current) return;
+        const notes = target.closest('[data-session-notes]');
+        if (notes) {
+          const session = current.sessions.find(row => row.id === notes.dataset.sessionNotes);
+          if (session) command({action: 'save_session', session: {...session, notes: notes.value}}, 'Session notes saved.');
+          return;
+        }
+        for (const [kind, collection, action, key] of [['token', 'tokens', 'save_token', 'token'],
+          ['quest', 'quests', 'save_quest', 'quest'], ['operation', 'operations', 'save_operation', 'operation']]) {
+          const input = target.closest(`[data-${kind}-field]`);
+          if (!input) continue;
+          const row = target.closest(`[data-${kind}]`);
+          const record = current[collection].find(item => item.id === row?.dataset[kind]);
+          if (!record) return;
+          command({action, [key]: {...record, [input.dataset[`${kind}Field`]]: field(input)}}, 'Saved.');
+          return;
+        }
+      });
+      panel.addEventListener('click', async event => {
+        const current = active();
+        for (const [kind, collection, action, key] of [['token', 'tokens', 'delete_token', 'token_id'],
+          ['quest', 'quests', 'delete_quest', 'quest_id'], ['operation', 'operations', 'delete_operation', 'operation_id']]) {
+          const button = event.target.closest(`[data-${kind}-delete]`);
+          if (!button || !current) continue;
+          const record = current[collection].find(item => item.id === button.dataset[`${kind}Delete`]);
+          const name = record?.name || record?.title || kind;
+          if (!await requestConfirmation({eyebrow: 'Campaign', title: `Remove “${name}”?`,
+            description: 'It leaves the campaign table. The world is not changed.', confirmLabel: 'Remove'})) return;
+          command({action, [key]: button.dataset[`${kind}Delete`]}, `${name} removed.`);
+          return;
+        }
+      });
+      layer.addEventListener('pointerdown', event => {
+        if (playerMode()) return;
+        const mark = event.target.closest('[data-campaign-token]');
+        if (tool || !mark) return;
+        event.preventDefault();
+        // The layer lets the map's own handles through until a token is
+        // taken hold of; then it follows the pointer until it is let go.
+        layer.classList.add('is-dragging');
+        layer.setPointerCapture?.(event.pointerId);
+        drag = {pointerId: event.pointerId, id: mark.dataset.campaignToken, mark};
+      });
+      layer.addEventListener('pointermove', event => {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const rect = layer.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width * 1000, y = (event.clientY - rect.top) / rect.height * 500;
+        drag.mark.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+        drag.moved = true;
+      });
+      const finish = async event => {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const {id, moved} = drag;
+        drag = null;
+        layer.classList.remove('is-dragging');
+        if (!moved) return;
+        const [lon, lat] = pointer(event, layer);
+        const token = active()?.tokens?.find(row => row.id === id);
+        await command({action: 'move_token', token_id: id, lat, lon},
+                      `${token?.name || 'The token'} moved on ${active()?.clock_label || 'this day'}.`);
+      };
+      layer.addEventListener('pointerup', finish);
+      layer.addEventListener('pointercancel', finish);
+      layer.addEventListener('click', async event => {
+        if (playerMode() || !tool) return;
+        event.preventDefault();
+        const [lon, lat] = pointer(event, layer);
+        if (tool === 'token') {
+          tool = null;
+          const count = (active()?.tokens || []).length;
+          await command({action: 'save_token', token: {name: count ? `Token ${count + 1}` : 'The party', lat, lon}},
+                        'Token placed. Rename it in the list; drag it on the map to move it.');
+          render();
+          return;
+        }
+        draft.push([lon, lat]);
+        render();
+      });
+      layer.addEventListener('dblclick', event => {
+        if (tool === 'operation' && draft.length >= 2) { event.preventDefault(); finishOperation(); }
+      });
+      doc.addEventListener('keydown', event => {
+        if (!tool || event.key !== 'Escape' || playerMode()) return;
+        tool = null; draft = []; status('Cancelled.'); render();
+      });
+    }
+
+    // Every campaign render (and every switch into or out of player mode)
+    // redraws the table; the first one mounts it.
+    doc.addEventListener('atlas:campaign-rendered', render);
+    return Object.freeze({mount, render, unproject});
+  }
+
+  return {create, unproject};
+}));

@@ -30,6 +30,16 @@ REGION_KIND = anno.CIRCLE
 #: ceilings sit far above any hand-authored campaign.
 MAX_TRACKS = 400
 MAX_REGIONS = 400
+#: The table (F-1): what a game master tracks between and during sessions.
+MAX_SESSIONS = 300
+MAX_TOKENS = 120
+MAX_TRAIL = 300
+MAX_QUESTS = 300
+MAX_OPERATIONS = 300
+MAX_DAY = 1_000_000
+TOKEN_KINDS = ("party", "army", "fleet", "unit", "marker")
+QUEST_STATUSES = ("open", "done", "failed")
+OPERATION_KINDS = ("advance", "retreat", "raid", "supply")
 
 _text = anno.text
 _identifier = anno.identifier
@@ -49,6 +59,11 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "tracks": [],
         "regions": [],
         "snapshots": [],
+        "clock": {"day": 0, "start_day_of_year": 0.0},
+        "sessions": [],
+        "tokens": [],
+        "quests": [],
+        "operations": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -81,6 +96,15 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     campaign["snapshots"], _dropped = discovery.prune(
         anno.normalise_children(value.get("snapshots"), discovery.normalise,
                                 discovery.MAX_SNAPSHOTS + 1))
+    campaign["clock"] = _normalise_clock(value.get("clock"))
+    campaign["sessions"] = anno.normalise_children(
+        value.get("sessions"), _normalise_session, MAX_SESSIONS)
+    campaign["tokens"] = anno.normalise_children(
+        value.get("tokens"), _normalise_token, MAX_TOKENS)
+    campaign["quests"] = anno.normalise_children(
+        value.get("quests"), _normalise_quest, MAX_QUESTS)
+    campaign["operations"] = anno.normalise_children(
+        value.get("operations"), _normalise_operation, MAX_OPERATIONS)
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
@@ -209,6 +233,133 @@ def _normalise_region(value: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _day(value: Any, default: int = 0) -> int:
+    """A campaign day: a whole number of the world's own days from day 0."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(0, min(MAX_DAY, number))
+
+
+def _optional_day(value: Any) -> int | None:
+    return None if value is None or value == "" else _day(value)
+
+
+def _normalise_clock(value: Any) -> Dict[str, Any]:
+    """Where the campaign is in time: its day, and the day of the year it began on."""
+    value = value if isinstance(value, Mapping) else {}
+    return {"day": _day(value.get("day")),
+            "start_day_of_year": round(_number(value.get("start_day_of_year"), 0, 100000), 3)}
+
+
+def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
+    start = _day(value.get("start_day"))
+    end = _optional_day(value.get("end_day"))
+    return {
+        "id": _text(value.get("id"), 80) or _identifier("session"),
+        "number": max(1, int(_number(value.get("number"), 1, 100000, 1))),
+        "title": _text(value.get("title"), 120),
+        # The game master's own notes: never shown to players.
+        "notes": _text(value.get("notes"), 8000),
+        "played_on": _text(value.get("played_on"), 40),
+        "start_day": start,
+        "end_day": None if end is None else max(start, end),
+    }
+
+
+def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
+    kind = _text(value.get("kind"), 20)
+    trail = []
+    for row in (value.get("trail") or [])[-MAX_TRAIL:]:
+        if isinstance(row, Mapping):
+            try:
+                trail.append({"day": _day(row.get("day")),
+                              "lat": anno.latitude(row.get("lat")),
+                              "lon": anno.longitude(row.get("lon"))})
+            except ValueError:
+                continue
+    return {
+        "id": _text(value.get("id"), 80) or _identifier("token"),
+        "name": _text(value.get("name"), 80) or "The party",
+        "kind": kind if kind in TOKEN_KINDS else "party",
+        "colour": anno.colour(value.get("colour"), "#d8a13a"),
+        "lat": anno.latitude(value.get("lat")),
+        "lon": anno.longitude(value.get("lon")),
+        "player_visible": bool(value.get("player_visible", True)),
+        "notes": _text(value.get("notes"), 1200),
+        "trail": trail,
+    }
+
+
+def _normalise_quest(value: Mapping[str, Any]) -> Dict[str, Any]:
+    status = _text(value.get("status"), 20)
+    return {
+        "id": _text(value.get("id"), 80) or _identifier("quest"),
+        "title": _text(value.get("title"), 160) or "A new quest",
+        "status": status if status in QUEST_STATUSES else "open",
+        "notes": _text(value.get("notes"), 2000),
+        # What the players are told; the notes are the game master's.
+        "player_text": _text(value.get("player_text"), 600),
+        "player_visible": bool(value.get("player_visible", False)),
+        "feature_ids": anno.unique_strings(value.get("feature_ids") or [], limit=24),
+        "opened_day": _day(value.get("opened_day")),
+        "closed_day": _optional_day(value.get("closed_day")),
+    }
+
+
+def _normalise_operation(value: Mapping[str, Any]) -> Dict[str, Any]:
+    kind = _text(value.get("kind"), 20)
+    return {
+        "id": _text(value.get("id"), 80) or _identifier("operation"),
+        "title": _text(value.get("title"), 120) or "Operation",
+        "kind": kind if kind in OPERATION_KINDS else "advance",
+        "coordinates": anno.vertices(value.get("coordinates"), label="operation arrow", limit=200),
+        "colour": anno.colour(value.get("colour"), "#b3352b"),
+        "player_visible": bool(value.get("player_visible", False)),
+        "day": _day(value.get("day")),
+        "notes": _text(value.get("notes"), 800),
+    }
+
+
+def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any]) -> str:
+    """The campaign's date in the world's own calendar: day, year, month, season."""
+    import math
+    day = int(clock.get("day") or 0)
+    label = f"Day {day + 1}"
+    if not calendar:
+        return label
+    from .calendar import date_for_day
+    year_days = float(calendar["year"]["days"]) or 1.0
+    absolute = float(clock.get("start_day_of_year") or 0.0) + day
+    date = date_for_day(calendar, absolute)
+    label += f" · year {int(absolute // year_days) + 1}"
+    if "month_index" in date:
+        label += (f", month {int(date['month_index']) + 1}, "
+                  f"day {int(math.floor(date['day_of_month'])) + 1}")
+    if date.get("season"):
+        label += f" · northern {date['season']}"
+    return label
+
+
+def world_calendar(world_dir: str) -> Dict[str, Any] | None:
+    """The world's calendar, from its saved configuration; None if it cannot be read."""
+    try:
+        from .calendar import build_calendar
+        from .config import load_saved_config
+        cfg, _migration = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+        return build_calendar(cfg)
+    except Exception:  # noqa: BLE001 - a date label is a convenience
+        return None
+
+
+def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    calendar = world_calendar(world_dir)
+    for campaign in result.get("campaigns") or []:
+        campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {})
+    return result
+
+
 def track_shape(track: Mapping[str, Any]) -> Dict[str, Any]:
     """A campaign track in the shared geometry vocabulary."""
     return anno.line_shape(track)
@@ -238,7 +389,7 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
     }
     if create_default and not os.path.isfile(path):
         atomic_write_json(path, result)
-    return result
+    return _with_clock_labels(world_dir, result)
 
 
 def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
@@ -247,8 +398,10 @@ def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     active = anno.resolve_active(campaigns, data.get("active_id"))
     result = {"schema_version": SCHEMA_VERSION,
               "active_id": active, "campaigns": campaigns}
+    for campaign in campaigns:
+        campaign.pop("clock_label", None)
     atomic_write_json(os.path.join(world_dir, CAMPAIGN_FILE), result)
-    return {**result, "skipped_records": skipped}
+    return _with_clock_labels(world_dir, {**result, "skipped_records": skipped})
 
 
 def _find(data: Dict[str, Any], campaign_id: str) -> Dict[str, Any]:
@@ -314,6 +467,94 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             region_id = str(command.get("region_id") or "")
             campaign["regions"] = [row for row in campaign["regions"]
                                     if row["id"] != region_id]
+        elif action == "advance_clock":
+            days = int(_number(command.get("days"), -MAX_DAY, MAX_DAY, 1))
+            campaign["clock"]["day"] = _day(campaign["clock"]["day"] + days)
+        elif action == "set_clock":
+            campaign["clock"] = _normalise_clock({**campaign["clock"], **{
+                key: command[key] for key in ("day", "start_day_of_year") if key in command}})
+        elif action == "start_session":
+            # The session in play ends today, and the party's discoveries up to
+            # now are kept as a snapshot named after it, so the board can be
+            # put back to the end of any session.
+            today = campaign["clock"]["day"]
+            sessions = campaign["sessions"]
+            number = max((row["number"] for row in sessions), default=0) + 1
+            for row in sessions:
+                if row["end_day"] is None:
+                    row["end_day"] = max(row["start_day"], today)
+                    snapshot = discovery.capture(campaign, f"End of session {row['number']}"
+                                                 + (f": {row['title']}" if row["title"] else ""), "")
+                    campaign["snapshots"].append(snapshot)
+                    campaign["snapshots"], _dropped = discovery.prune(campaign["snapshots"])
+            sessions.append(_normalise_session({"number": number, "start_day": today,
+                                                "title": command.get("title") or "",
+                                                "played_on": command.get("played_on") or ""}))
+            campaign["sessions"] = sessions[-MAX_SESSIONS:]
+        elif action == "save_session":
+            session = _normalise_session(command.get("session") or {})
+            campaign["sessions"] = [session if row["id"] == session["id"] else row
+                                    for row in campaign["sessions"]]
+        elif action == "delete_session":
+            session_id = str(command.get("session_id") or "")
+            campaign["sessions"] = [row for row in campaign["sessions"] if row["id"] != session_id]
+        elif action == "save_token":
+            token = _normalise_token(command.get("token") or {})
+            old = next((row for row in campaign["tokens"] if row["id"] == token["id"]), None)
+            if old is None:
+                token["trail"] = [{"day": campaign["clock"]["day"], "lat": token["lat"], "lon": token["lon"]}]
+                campaign["tokens"] = (campaign["tokens"] + [token])[-MAX_TOKENS:]
+            else:
+                # Its path is its own history: an edit never rewrites where it went.
+                token["trail"], token["lat"], token["lon"] = old["trail"], old["lat"], old["lon"]
+                campaign["tokens"] = [token if row["id"] == token["id"] else row
+                                      for row in campaign["tokens"]]
+        elif action == "move_token":
+            token = next((row for row in campaign["tokens"]
+                          if row["id"] == str(command.get("token_id") or "")), None)
+            if token is None:
+                raise KeyError("Token not found")
+            token["lat"] = anno.latitude(command.get("lat"))
+            token["lon"] = anno.longitude(command.get("lon"))
+            step = {"day": campaign["clock"]["day"], "lat": token["lat"], "lon": token["lon"]}
+            # A token moved twice in a day ends the day where it was left.
+            if token["trail"] and token["trail"][-1]["day"] == step["day"] and len(token["trail"]) > 1:
+                token["trail"][-1] = step
+            else:
+                token["trail"].append(step)
+            token["trail"] = token["trail"][-MAX_TRAIL:]
+        elif action == "delete_token":
+            token_id = str(command.get("token_id") or "")
+            campaign["tokens"] = [row for row in campaign["tokens"] if row["id"] != token_id]
+        elif action == "save_quest":
+            quest = _normalise_quest(command.get("quest") or {})
+            old = next((row for row in campaign["quests"] if row["id"] == quest["id"]), None)
+            today = campaign["clock"]["day"]
+            if old is None:
+                quest["opened_day"], quest["closed_day"] = today, (None if quest["status"] == "open" else today)
+                campaign["quests"] = (campaign["quests"] + [quest])[-MAX_QUESTS:]
+            else:
+                quest["opened_day"] = old["opened_day"]
+                if quest["status"] == "open":
+                    quest["closed_day"] = None
+                elif old["status"] == "open" or old["closed_day"] is None:
+                    quest["closed_day"] = today
+                else:
+                    quest["closed_day"] = old["closed_day"]
+                campaign["quests"] = [quest if row["id"] == quest["id"] else row
+                                      for row in campaign["quests"]]
+        elif action == "delete_quest":
+            quest_id = str(command.get("quest_id") or "")
+            campaign["quests"] = [row for row in campaign["quests"] if row["id"] != quest_id]
+        elif action == "save_operation":
+            operation = _normalise_operation({"day": campaign["clock"]["day"],
+                                              **(command.get("operation") or {})})
+            campaign["operations"] = ([row for row in campaign["operations"]
+                                       if row["id"] != operation["id"]] + [operation])[-MAX_OPERATIONS:]
+        elif action == "delete_operation":
+            operation_id = str(command.get("operation_id") or "")
+            campaign["operations"] = [row for row in campaign["operations"]
+                                      if row["id"] != operation_id]
         elif action == "capture_snapshot":
             snapshot = discovery.capture(campaign,
                                          command.get("label") or "",
