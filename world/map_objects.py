@@ -225,9 +225,13 @@ def clean_objects(value, assets=None):
 
 
 LAYER_DEFAULT = {"id": "base", "name": "Base", "visible": True, "locked": False,
-                 "opacity": 1, "blend": "normal", "masks": []}
+                 "opacity": 1, "blend": "normal", "masks": [], "level": 0}
 DEFAULT_LAYERS = [LAYER_DEFAULT]
 MAX_LAYERS = 32
+#: A drawing layer's floor in a scene: 0 is the ground floor, 1 the floor
+#: above, -1 the cellar. A scene shows, renders and exports one floor at a
+#: time (``map_scene`` ``level``); a map that is not a scene has one floor.
+MIN_LEVEL, MAX_LEVEL = -5, 10
 
 
 def clean_layers(value, objects):
@@ -255,6 +259,10 @@ def clean_layers(value, objects):
         if item["blend"] not in LAYER_BLENDS:
             raise ValueError("unknown drawing layer blend mode")
         item["masks"] = clean_layer_masks(item["masks"])
+        if isinstance(item["level"], bool) or not isinstance(item["level"], (int, float)) \
+                or int(item["level"]) != item["level"] or not MIN_LEVEL <= item["level"] <= MAX_LEVEL:
+            raise ValueError(f"a drawing layer's floor is a whole number from {MIN_LEVEL} to {MAX_LEVEL}")
+        item["level"] = int(item["level"])
         seen.add(identifier)
         result.append({**item, "name": name.strip()})
     if "base" not in seen or any(item.get("layer", "base") not in seen for item in objects):
@@ -329,10 +337,29 @@ def group_state(item, groups):
     return hidden, locked
 
 
+def floor_of(item, appearance):
+    """The floor an object stands on: its drawing layer's."""
+    for layer in appearance.get("object_layers", DEFAULT_LAYERS):
+        if layer["id"] == item.get("layer", "base"):
+            return int(layer.get("level", 0))
+    return 0
+
+
+def shown_floor(appearance):
+    """The floor a scene shows, renders and exports."""
+    return int((appearance.get("scene") or {}).get("level", 0))
+
+
 def effective(item, appearance):
-    """An item's own flags with its groups' applied (its layer's are separate)."""
+    """An item's own flags with its groups' applied (its layer's are separate).
+
+    An object on a floor the scene does not show is not visible: every sheet,
+    shadow and tabletop export is of one floor at a time.
+    """
     hidden, locked = group_state(item, appearance.get("object_groups") or {})
-    return {**item, "visible": item["visible"] and not hidden, "locked": item["locked"] or locked}
+    elsewhere = floor_of(item, appearance) != shown_floor(appearance)
+    return {**item, "visible": item["visible"] and not hidden and not elsewhere,
+            "locked": item["locked"] or locked}
 
 
 def layered_objects(appearance):
@@ -542,8 +569,10 @@ def render_objects(window, cache):
         return art_cache[identifier]
 
     groups = window.plan["appearance"].get("object_groups") or {}
+    floor = shown_floor(window.plan["appearance"])
     for layer in window.plan["appearance"].get("object_layers", DEFAULT_LAYERS):
-        if not layer["visible"]:
+        # One floor at a time: the others are drawn when the scene shows them.
+        if not layer["visible"] or int(layer.get("level", 0)) != floor:
             continue
         layer_image = Image.new("RGBA", window.size)
         # Groups with their own opacity or blend, open around the current
@@ -675,11 +704,16 @@ def svg_document(appearance, width, height):
         map_reference.svg(parent,reference,width,height)
         parent = ET.SubElement(parent,"g",{"style":"isolation:isolate"})
     layers = appearance.get("object_layers", DEFAULT_LAYERS)
+    floor = shown_floor(appearance)
     for layer in layers:
+        # Every floor is kept in the file, each on its own layers; only the
+        # floor the scene shows is displayed, as in the rendered sheet.
+        shown = layer["visible"] and int(layer.get("level", 0)) == floor
         attrs = {"data-layer": layer["id"], "data-layer-name": layer["name"],
                  "data-locked": str(layer["locked"]).lower(),
+                 "data-floor": str(int(layer.get("level", 0))),
                  "data-mask-strokes": str(len(layer["masks"])), "opacity": str(layer["opacity"]),
-                 "display": "inline" if layer["visible"] else "none", "style": "isolation:isolate"}
+                 "display": "inline" if shown else "none", "style": "isolation:isolate"}
         if layer["blend"] != "normal":
             attrs["style"] += ";mix-blend-mode:" + layer["blend"]
         layer_group = ET.SubElement(parent, "g", attrs)

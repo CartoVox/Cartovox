@@ -279,7 +279,7 @@ DEFAULTS = {
     "scene_sun": {"enabled": False, "azimuth": 315.0, "altitude": 40.0,
                   "strength": .7, "quality": "full", "shade": "#1b1a17"},
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
-                       "opacity": 1, "blend": "normal", "masks": []}],
+                       "opacity": 1, "blend": "normal", "masks": [], "level": 0}],
     # Hide and Lock set on a whole artwork group, by group id; empty until
     # an author sets one.
     "object_groups": {},

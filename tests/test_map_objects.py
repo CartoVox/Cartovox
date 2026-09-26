@@ -366,3 +366,63 @@ def test_the_browser_checks_ends_and_corners_like_the_server():
     assert json.loads(result.stdout) == objects.clean_objects([
         {'id': 'wall', 'kind': 'path', 'points': [[-1, 0], [0, -1], [1, 0]],
          'cap': 'square', 'join': 'miter'}])
+
+
+# --- floors (a scene shows, renders and exports one floor at a time) --------
+
+def _floors(level):
+    upper = {**objects.LAYER_DEFAULT, 'id': 'upper', 'name': 'Floor 1 up', 'level': 1}
+    ground_box = item(id='ground-box', kind='rectangle', fill='#204080', stroke='#204080', size=10, x=30)
+    upper_box = item(id='upper-box', kind='rectangle', fill='#204080', stroke='#204080', size=10, x=70,
+                     layer='upper')
+    from world.cartography import DEFAULTS
+    return {'objects': [ground_box, upper_box],
+            'object_layers': [dict(objects.LAYER_DEFAULT), upper],
+            'scene': {**DEFAULTS['scene'], 'level': level}}
+
+
+def test_a_scene_renders_the_floor_it_shows_and_no_other(world):
+    row = 128
+    ground = _alpha(world, _floors(0))[row, :, 3]
+    upper = _alpha(world, _floors(1))[row, :, 3]
+    assert ground[:256].any() and not ground[256:].any()     # the ground box at x 30%
+    assert upper[256:].any() and not upper[:256].any()       # the upper box at x 70%
+
+
+def test_an_object_on_another_floor_is_not_visible_anywhere():
+    appearance = _floors(0)
+    shown = {entry['id']: objects.effective(entry, appearance)['visible'] for entry in appearance['objects']}
+    assert shown == {'ground-box': True, 'upper-box': False}
+    appearance['scene']['level'] = 1
+    assert objects.effective(appearance['objects'][1], appearance)['visible']
+
+
+@pytest.mark.parametrize('level', [1.5, 11, -6, True, '2'])
+def test_floor_numbers_are_whole_and_in_range(level):
+    from world.map_scene import clean
+    layers = [dict(objects.LAYER_DEFAULT), {**objects.LAYER_DEFAULT, 'id': 'x', 'name': 'X', 'level': level}]
+    with pytest.raises(ValueError):
+        objects.clean_layers(layers, [])
+    with pytest.raises(ValueError):
+        clean({'level': level})
+
+
+def test_the_browser_checks_floors_like_the_server():
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node is required')
+    script = '''
+      const api=require(process.argv[1]),scenes=require(process.argv[2]),catalog=JSON.parse(process.argv[3]);
+      const layers=api.validateLayers([{id:'base',name:'Base',visible:true,locked:false},
+        {id:'up',name:'Up',visible:true,locked:false,level:2}]);
+      let rejected=false;try{api.validateLayers([{id:'base',name:'Base',visible:true,locked:false,level:1.5}]);}catch(_){rejected=true;}
+      if(!rejected)throw Error('Accepted a fractional floor');
+      const scene=scenes.validate({level:'-1'},catalog.scene_defaults);
+      rejected=false;try{scenes.validate({level:11},catalog.scene_defaults);}catch(_){rejected=true;}
+      if(!rejected)throw Error('Accepted a floor out of range');
+      process.stdout.write(JSON.stringify({levels:layers.map(l=>l.level),scene:scene.level}));
+    '''
+    root = Path(__file__).resolve().parents[1] / 'web'
+    result = subprocess.run([node, '-e', script, str(root / 'render-objects.js'), str(root / 'render-scenes.js'),
+                             json.dumps(rs.catalog())], text=True, capture_output=True, check=True)
+    assert json.loads(result.stdout) == {'levels': [0, 2], 'scene': -1}

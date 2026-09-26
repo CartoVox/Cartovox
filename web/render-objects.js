@@ -109,7 +109,10 @@
     return result;
   }
 
-  const LAYER_DEFAULT = {id: 'base', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'normal', masks: []};
+  const LAYER_DEFAULT = {id: 'base', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'normal', masks: [], level: 0};
+  /* A drawing layer's floor in a scene (world/map_objects.py MIN_LEVEL..MAX_LEVEL). */
+  const MIN_LEVEL = -5, MAX_LEVEL = 10;
+  const floorName = level => level === 0 ? 'Ground floor' : level > 0 ? `Floor ${level} up` : `Cellar ${-level}`;
   const DEFAULT_LAYERS = [LAYER_DEFAULT];
   const MAX_LAYERS = 32;
   function validateLayers(value, items = []) {
@@ -127,6 +130,8 @@
       if (!isNumeric(layer.opacity) || Number(layer.opacity) < 0 || Number(layer.opacity) > 1) throw Error('Drawing layer opacity must be from 0 to 1.');
       if (!paintTools.layerBlends.includes(layer.blend)) throw Error('Unknown drawing layer blend mode.');
       layer.opacity = Number(layer.opacity);
+      if (!isNumeric(layer.level) || !Number.isInteger(Number(layer.level)) || Number(layer.level) < MIN_LEVEL || Number(layer.level) > MAX_LEVEL) throw Error(`A drawing layer's floor is a whole number from ${MIN_LEVEL} to ${MAX_LEVEL}.`);
+      layer.level = Number(layer.level);
       layer.masks = paintTools.validateLayerMasks(layer.masks);
       ids.add(layer.id);
       return {...layer, name: layer.name.trim()};
@@ -205,6 +210,10 @@
     const currentLight = () => lighting().lights.find(item => item.id === activeLight);
     const chosen = () => objects().filter(item => selection.has(item.id));
     const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
+    // The floor the scene shows; every layer says which floor it is on.
+    const shownFloor = () => Number(studio.appearance.scene?.level || 0);
+    const onShownFloor = layer => Number(layer?.level || 0) === shownFloor();
+    const floors = () => [...new Set([0, shownFloor(), ...drawingLayers().map(layer => Number(layer.level || 0))])].sort((a, b) => b - a);
     const layerOf = item => drawingLayers().find(layer => layer.id === (item?.layer ?? 'base'));
     const groupFlags = () => studio.appearance.object_groups || {};
     const groupHidden = item => groupState(item, groupFlags()).hidden;
@@ -550,8 +559,18 @@
         stage.append(composition);
       }
       const orderedItems = ordered();
+      // The floor below, faint and out of reach, so walls and stairs can be
+      // lined up with it. Only the shown floor can be selected or edited.
+      const below = drawingLayers().filter(layer => layer.visible && Number(layer.level || 0) === shownFloor() - 1);
+      if (below.length) {
+        const ghost = svg('g', {'data-floor-below': '', opacity: .22, 'pointer-events': 'none'}, composition);
+        const ids = new Set(below.map(layer => layer.id));
+        for (const item of orderedItems) {
+          if (item.visible && !groupHidden(item) && ids.has(item.layer ?? 'base')) drawObject(item, ghost, defs, spec, pixelScale);
+        }
+      }
       for (const layer of drawingLayers()) {
-        if (!layer.visible) continue;
+        if (!layer.visible || !onShownFloor(layer)) continue;
         const paintedLayer = layerMaskDrag?.layer.id === layer.id
           ? {...layer, masks: [...layer.masks, layerMaskDrag.stroke]} : layer;
         const attrs = {'data-drawing-layer': layer.id, opacity: layer.opacity, style: 'isolation:isolate'};
@@ -598,8 +617,10 @@
        this scene's walls and doors would (render-sight.js). */
     function sightBlockers() {
       return sightTools.blockers(objects(), {height: canvasHeight(), unit: studio.appearance.scene?.unit || 'ft',
-        sample: item => curves.sample(item), paths: item => paths(item, studio.catalog), hidden: item => groupHidden(item)
-          || !(drawingLayers().find(layer => layer.id === (item.layer ?? 'base'))?.visible ?? true)});
+        sample: item => curves.sample(item), paths: item => paths(item, studio.catalog), hidden: item => {
+          const layer = drawingLayers().find(value => value.id === (item.layer ?? 'base'));
+          return groupHidden(item) || !(layer?.visible ?? true) || !onShownFloor(layer);
+        }});
     }
     function drawSight(stage) {
       const width = 1000, height = canvasHeight(), blockers = sightBlockers();
@@ -997,12 +1018,14 @@
       for (const layer of [...drawingLayers()].reverse()) {
         const option = doc.createElement('option'); option.value = layer.id;
         const count = objects().filter(item => item.layer === layer.id).length;
-        option.textContent = `${layer.name} · ${count}${layer.visible ? '' : ' (hidden)'}${layer.locked ? ' (locked)' : ''}`;
+        option.textContent = `${layer.name} · ${count}${layer.visible ? '' : ' (hidden)'}${layer.locked ? ' (locked)' : ''}`
+          + (Number(layer.level || 0) ? ` · ${floorName(Number(layer.level))}` : '');
         list.append(option);
       }
       list.value = activeLayer;
       const layer = drawingLayers().find(layer => layer.id === activeLayer), index = drawingLayers().indexOf(layer);
       node('render-layer-name').value = layer.name;
+      if (node('render-layer-level')) node('render-layer-level').value = layer.level ?? 0;
       node('render-layer-visible').checked = layer.visible;
       node('render-layer-locked').checked = layer.locked;
       node('render-layer-opacity').value = layer.opacity;
@@ -1026,9 +1049,36 @@
       listen('render-drawing-layer', 'change', event => { cancelDrawing(); activeLayer = event.target.value; render(); });
       listen('btn-layer-add', 'click', () => editLayer(() => {
         const id = crypto.randomUUID();
-        studio.appearance.object_layers = [...drawingLayers(), {id, name: `Layer ${drawingLayers().length + 1}`, visible: true, locked: false, opacity: 1, blend: 'normal', masks: []}];
+        // A new layer joins the floor the scene shows.
+        studio.appearance.object_layers = [...drawingLayers(), {id, name: `Layer ${drawingLayers().length + 1}`, visible: true, locked: false, opacity: 1, blend: 'normal', masks: [], level: shownFloor()}];
         activeLayer = id;
       }, 'add drawing layer'));
+      listen('render-layer-level', 'change', event => {
+        const level = Math.round(Number(event.target.value));
+        if (!Number.isFinite(level) || level < MIN_LEVEL || level > MAX_LEVEL) { renderDrawingLayers(); return; }
+        editLayer(layer => { layer.level = level; }, 'move drawing layer to another floor');
+      });
+      listen('btn-floor-add', 'click', () => {
+        const top = Math.max(...drawingLayers().map(layer => Number(layer.level || 0)));
+        if (top >= MAX_LEVEL || drawingLayers().length >= MAX_LAYERS) return;
+        cancelDrawing();
+        change(() => {
+          const id = crypto.randomUUID(), level = top + 1;
+          studio.appearance.object_layers = [...drawingLayers(), {id, name: floorName(level), visible: true, locked: false, opacity: 1, blend: 'normal', masks: [], level}];
+          studio.appearance.scene = {...studio.appearance.scene, level};
+          activeLayer = id;
+        }, 'add a floor above');
+      });
+      listen('render-scene-level', 'change', event => {
+        const level = Number(event.target.value);
+        cancelDrawing();
+        change(() => {
+          studio.appearance.scene = {...studio.appearance.scene, level};
+          // Keep drawing on the floor now shown.
+          const here = drawingLayers().filter(layer => Number(layer.level || 0) === level);
+          if (here.length && !here.some(layer => layer.id === activeLayer)) activeLayer = here[here.length - 1].id;
+        }, 'show another floor');
+      });
       listen('btn-layer-rename', 'click', () => editLayer(layer => { layer.name = node('render-layer-name').value; }, 'rename drawing layer'));
       for (const key of ['visible', 'locked']) listen(`render-layer-${key}`, 'change', event => editLayer(
         layer => { layer[key] = event.target.checked; },
@@ -1099,10 +1149,10 @@
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
       const standing = objects().filter(item => item.visible && Number(item.height) > 0);
       const tallest = standing.reduce((best, item) => Math.max(best, Number(item.height)), 0);
-      // A shape has one height, and what was drawn is what stands. The stock
-      // interior draws its floor and its outer walls as a single filled
-      // rectangle, so a wall's height there turns the whole room into a solid
-      // block with everything in it buried. Said here, where it is fixable.
+      // A shape has one height, and what was drawn is what stands. A floor
+      // and its outer walls drawn as a single filled rectangle turn the whole
+      // room into a solid block with everything in it buried once it has a
+      // height. Said here, where it is fixable.
       const block = standing.find(item => item.fill !== 'none' && Number(item.size) >= 25);
       node('render-scene-sun-status').textContent = !standing.length
         ? `No shape has a height yet. Give one a height in ${scene.unit} under Draw and arrange, and it will cast a shadow.`
@@ -1416,6 +1466,15 @@
       renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
+      const floorList = node('render-scene-level');
+      if (floorList) {
+        floorList.replaceChildren(...floors().map(level => {
+          const option = doc.createElement('option'); option.value = String(level);
+          const count = drawingLayers().filter(layer => Number(layer.level || 0) === level).length;
+          option.textContent = `${floorName(level)}${count ? '' : ' (empty)'}`;
+          return option;
+        }));
+      }
       for (const key of Object.keys(scene)) if (key !== 'canvas') node(`render-scene-${key}`).value = scene[key];
       // A named canvas shows in the list; any other ratio as Other proportions.
       const named = sceneTools.named.includes(scene.canvas);

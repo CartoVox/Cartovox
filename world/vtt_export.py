@@ -444,6 +444,8 @@ def scene_features(appearance: Dict[str, Any]):
     from .map_objects import DOOR_SPAN
     features: List[Dict[str, Any]] = []
     for raw in appearance.get("objects") or []:
+        # A tabletop map is one floor, the one the scene shows: an object on
+        # another floor is not visible here (map_objects.effective).
         item = effective(raw, appearance)
         if item["visible"] and item["kind"] == "door":
             # A door is exported however tall it is drawn: it is the opening

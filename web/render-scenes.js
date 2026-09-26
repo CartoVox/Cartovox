@@ -25,6 +25,10 @@
     if(!['none','square','hex'].includes(item.grid)||!['ft','m','squares'].includes(item.unit))throw Error('Invalid scene grid or unit.');
     for(const [key,lo,hi]of [['columns',10,100],['opacity',0,1],['cell_size',1,100]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error(`Invalid scene ${key}.`);item[key]=Number(v);}
     if(!Number.isInteger(item.columns))throw Error('Scene columns must be a whole number.');
+    // The floor shown (world/map_scene.py level; layers carry theirs).
+    if(!Object.hasOwn(item,'level'))item.level=0;
+    if(!['string','number'].includes(typeof item.level)||String(item.level).trim()===''||!Number.isInteger(Number(item.level))||Number(item.level)<-5||Number(item.level)>10)throw Error('Invalid scene floor.');
+    item.level=Number(item.level);
     return item;
   }
   function scaleLabel(spec){

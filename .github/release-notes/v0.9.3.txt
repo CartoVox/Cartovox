@@ -113,6 +113,14 @@ yet.
   straight wall along itself, a house along its outline) in both, where it
   used to be exported as the square around it. The Keep interior layout
   has standing walls and a door in its dividing wall.
+- **Floors in a scene.** A scene can hold several floors: each drawing
+  layer says which floor it is on (0 the ground, 1 the floor above, -1 the
+  cellar), **Add a floor above** starts one, and **Floor shown** chooses the
+  floor the canvas edits, the sheet renders, the shadows fall on, line of
+  sight is checked on and a tabletop export carries -- one floor per
+  export, as tabletops expect. The floor below shows faintly under the one
+  you are drawing, so walls and stairs line up, and cannot be selected by
+  mistake. A scene without floors is one ground floor, as before.
 - **Line ends and corners.** A drawn path or shape now has **Line ends**
   (round, flat or square) and **Corners** (round, sharp or bevelled), so a
   wall or a road meets itself square instead of rounded. Sharp corners

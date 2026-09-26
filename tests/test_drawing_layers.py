@@ -14,7 +14,7 @@ from test_render_studio import world
 
 def layers():
     return [*objects.DEFAULT_LAYERS, {"id": "roof", "name": "Roofs", "visible": True, "locked": False,
-                                      "opacity": 1, "blend": "normal", "masks": []}]
+                                      "opacity": 1, "blend": "normal", "masks": [], "level": 0}]
 
 
 def test_legacy_maps_gain_base_without_changing_objects():

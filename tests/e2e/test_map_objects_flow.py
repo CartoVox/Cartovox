@@ -187,6 +187,13 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     page.locator('#render-drawing-status').filter(has_text='of the scene is in view').wait_for()
     page.locator('#render-object-mode').select_option('select')
     assert canvas.locator('[data-sight-shade]').count()==0
+    # Floors: a floor above is a new layer, shown at once, the ground faint under it.
+    page.locator('#btn-floor-add').click()
+    assert page.locator('#render-scene-level').input_value()=='1'
+    assert canvas.locator('[data-floor-below]').count()==1
+    page.locator('#render-scene-level').select_option('0')
+    assert canvas.locator('[data-floor-below]').count()==0
+    assert page.locator('#render-scene-level option').count()==2
     page.locator('#render-scene-grid').select_option('hex')
     page.locator('#render-scene-columns').fill('20')
     page.locator('#render-scene-cell_size').fill('10')

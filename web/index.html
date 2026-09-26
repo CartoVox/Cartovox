@@ -2905,6 +2905,10 @@
                       <label>Distance per cell <input id="render-scene-cell_size" type="number" min="1" max="100" step="1" value="5"></label>
                       <label>Scene unit <select id="render-scene-unit"><option value="ft">Feet</option><option value="m">Metres</option><option value="squares">Game squares</option></select></label>
                     </div>
+                    <div class="render-row">
+                      <label>Floor shown <select id="render-scene-level" title="The floor the canvas shows, renders and exports to a tabletop; the floor below is shown faintly to line things up"><option value="0">Ground floor</option></select></label>
+                      <button id="btn-floor-add" type="button" class="btn btn-ghost btn-sm" title="A new drawing layer one floor up, shown at once">Add a floor above</button>
+                    </div>
                     <button id="btn-scene-apply" type="button" class="btn btn-ghost btn-sm">Apply scene settings</button>
                     <p id="render-scene-status" class="side-note" role="status"></p>
                     <details class="render-scene-sun">
@@ -3021,6 +3025,7 @@
                     <label>Active drawing layer <select id="render-drawing-layer" aria-describedby="render-layer-status"></select></label>
                     <div class="render-row">
                       <label>Layer name <input id="render-layer-name" maxlength="80" value="Base"></label>
+                      <label>On floor <input id="render-layer-level" type="number" min="-5" max="10" step="1" value="0" title="0 is the ground floor, 1 the floor above, -1 the cellar"></label>
                       <button id="btn-layer-rename" type="button" class="btn btn-ghost btn-sm">Rename layer</button>
                     </div>
                     <div class="btn-row">

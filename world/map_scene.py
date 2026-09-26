@@ -5,7 +5,10 @@ import numpy as np
 from PIL import Image, ImageColor, ImageDraw
 
 CANVASES = {'wide': (2, 1), 'landscape': (3, 2), 'square': (1, 1), 'portrait': (2, 3), 'tall': (1, 2)}
-DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f6657', 'opacity':.3, 'cell_size':5, 'unit':'ft', 'canvas':'wide', 'space':'auto'}
+DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f6657', 'opacity':.3, 'cell_size':5, 'unit':'ft', 'canvas':'wide', 'space':'auto',
+           # The floor shown, rendered and exported; each drawing layer says
+           # which floor it is on (world/map_objects.py MIN_LEVEL..MAX_LEVEL).
+           'level':0}
 
 
 _RATIO = re.compile(r'([1-9][0-9]?):([1-9][0-9]?)')
@@ -59,6 +62,11 @@ def clean(value):
         if isinstance(result[key],bool): raise ValueError('scene settings must be numbers')
         result[key]=_number(result[key],lo,hi,'scene '+key)
     if result['columns']!=int(result['columns']):raise ValueError('scene columns must be a whole number')
+    from .map_objects import MAX_LEVEL, MIN_LEVEL
+    level=result['level']
+    if isinstance(level,bool) or not isinstance(level,(int,float)) or int(level)!=level or not MIN_LEVEL<=level<=MAX_LEVEL:
+        raise ValueError(f'the scene floor is a whole number from {MIN_LEVEL} to {MAX_LEVEL}')
+    result['level']=int(level)
     return result
 
 

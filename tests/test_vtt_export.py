@@ -420,3 +420,19 @@ def test_a_door_state_is_checked_on_both_sides():
                             text=True, capture_output=True, check=True)
     assert json.loads(result.stdout) == clean_objects([{"id": "door", "kind": "door",
                                                         "door_state": "locked"}])
+
+
+def test_a_tabletop_map_is_the_floor_the_scene_shows():
+    from world.map_objects import LAYER_DEFAULT
+    from world.vtt_export import scene_features, scene_plan
+    ground = _shape(id="ground", kind="path", points=[[-1, 0], [1, 0]], x=50, y=30, size=20, height=10)
+    upper = _shape(id="upper", kind="path", points=[[-1, 0], [1, 0]], x=50, y=70, size=20, height=10,
+                   layer="upper")
+    door = _shape(id="trap", kind="door", x=20, y=50, size=4, layer="upper")
+    appearance = _scene_appearance([ground, upper, door])
+    appearance["object_layers"] = [dict(LAYER_DEFAULT), {**LAYER_DEFAULT, "id": "upper", "name": "Up", "level": 1}]
+    names = lambda: sorted(f["properties"]["name"] for f in scene_features(appearance)[0]["features"])
+    assert names() == [ground["name"]]
+    appearance["scene"]["level"] = 1
+    assert names() == sorted([upper["name"], door["name"]])
+    assert scene_plan(appearance)["counts"]["doors"] == 1
