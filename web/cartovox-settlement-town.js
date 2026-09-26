@@ -9,7 +9,7 @@
 import {streams} from './cartovox-settlement-rng.js';
 import {area, centroid, dist, bbox} from './cartovox-settlement-geom.js';
 import {planSeed, chooseArchetype, approachLines, ARCHETYPES} from './cartovox-settlement-plan.js';
-import {buildStreetGraph, pruneToCore} from './cartovox-settlement-graph.js';
+import {buildStreetGraph, pruneToCore, dropEnclosed} from './cartovox-settlement-graph.js';
 import {extractFaces, eulerCheck} from './cartovox-settlement-faces.js';
 import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
@@ -22,7 +22,7 @@ function attempt(archetype,radius,seed,context){
  const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:context.axis,lots:context.lots});
  const approaches=approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach'));
  let graph=buildStreetGraph([...lines,...approaches]);
- const pruned=pruneToCore(graph);
+ const core=pruneToCore(graph),pruned=dropEnclosed(core.graph,core.spurs);
  graph=pruned.graph;
  if(!graph.edgeCount)return {graph,blocks:[],lots:[],buildings:[],spurs:[],anchors,axis,diagnostics:['The street plan produced no streets.']};
  const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'));

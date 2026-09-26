@@ -12,7 +12,8 @@
  * and near-zero angles between edges (which produce sliver faces and unusable lots).
  */
 import {pseudoAngle} from './cartovox-settlement-rng.js';
-import {UniformGrid, bbox, dist, segmentIntersect, sub, unit, dot, EPS} from './cartovox-settlement-geom.js';
+import {UniformGrid, bbox, dist, segmentIntersect, sub, unit, dot, pointInRing, EPS} from './cartovox-settlement-geom.js';
+import {extractFaces} from './cartovox-settlement-faces.js';
 
 export const CLASS={ROYAL:6,MAIN:5,TOWN:4,LOCAL:3,ALLEY:2,QUAY:4,PATH:1};
 
@@ -302,6 +303,54 @@ function mergeShallowAngles(graph,degrees){
  const meta=keep.map(e=>graph.emeta[e]),cls=keep.map(e=>graph.eclass[e]),w=keep.map(e=>graph.ewidth[e]);
  graph.ea=ea;graph.eb=eb;graph.emeta=meta;graph.eclass=cls;graph.ewidth=w;graph.csr=null;
  return graph;
+}
+
+/**
+ * Remove a street fragment that lies inside a face of another part of the network.
+ *
+ * A plan can come apart on an unlucky seed, and a loop left floating inside the rest of
+ * the town is not a hole in the face around it: the face's ring runs outside the loop,
+ * so that face's block covered the fragment's own blocks and both were built on. A block
+ * is one ring with no holes, so of the enclosing part and the enclosed one the smaller
+ * is dropped, with its dead-end spurs, and densification plans the face as a whole.
+ * Parts side by side, such as two banks of a river, each keep their own outer face.
+ */
+export function dropEnclosed(graph,spurs=[]){
+ const {label,count}=graph.components();
+ if(count<2)return {graph,spurs};
+ const {faces}=extractFaces(graph);
+ const size=new Int32Array(count);
+ for(let e=0;e<graph.edgeCount;e++)size[label[graph.ea[e]]]++;
+ const drop=new Set();
+ for(let c=0;c<count;c++){
+  const v=label.indexOf(c),at=graph.point(v);
+  for(const face of faces){
+   const host=label[face.nodes[0]];
+   if(host===c||!pointInRing(at,face.ring))continue;
+   drop.add(size[c]<=size[host]?c:host);
+   break;
+  }
+ }
+ if(!drop.size)return {graph,spurs};
+ const kept=new PlanarGraph(),remap=new Int32Array(graph.nodeCount).fill(-1),gone=new Set();
+ for(let v=0;v<graph.nodeCount;v++)if(drop.has(label[v]))gone.add(graph.x[v]+','+graph.y[v]);
+ for(let e=0;e<graph.edgeCount;e++){
+  if(drop.has(label[graph.ea[e]]))continue;
+  for(const v of [graph.ea[e],graph.eb[e]])if(remap[v]<0)remap[v]=kept.addNode(graph.x[v],graph.y[v]);
+  const k=kept.addEdge(remap[graph.ea[e]],remap[graph.eb[e]],graph.emeta[e]);
+  kept.eclass[k]=graph.eclass[e];kept.ewidth[k]=graph.ewidth[e];
+ }
+ // A spur chain hangs off the part it was pruned from; follow each chain to its tip.
+ const key=p=>p[0]+','+p[1];
+ let left=spurs;
+ for(let changed=true;changed;){
+  changed=false;
+  left=left.filter(s=>{
+   if(!gone.has(key(s.a))&&!gone.has(key(s.b)))return true;
+   gone.add(key(s.a));gone.add(key(s.b));changed=true;return false;
+  });
+ }
+ return {graph:kept,spurs:left};
 }
 
 /**

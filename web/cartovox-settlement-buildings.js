@@ -13,7 +13,7 @@
  * one box. That yields L, U and T plans, and it lets the renderer draw a roof from the
  * ranges instead of stretching a 64x64 symbol to fit whatever rectangle it was given.
  */
-import {area, centroid, orientedBox, dist, sub, add, unit, dot, lerp, pointInRing} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly} from './cartovox-settlement-geom.js';
 import {vary, gauss, pick} from './cartovox-settlement-rng.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 
@@ -56,6 +56,46 @@ function spanAt(local,depth){
  if(xs.length<2)return null;
  xs.sort((p,q)=>p-q);
  return [xs[0],xs[xs.length-1]];
+}
+
+/** Does a footprint stand inside a lot, to the millimetre: no corner out, no side crossing? */
+function fitsWithin(footprint,ring){
+ const tol=1e-3,next=(r,i)=>r[(i+1)%r.length];
+ for(let i=0;i<footprint.length;i++)for(let j=0;j<ring.length;j++){
+  if(crossesProperly(footprint[i],next(footprint,i),ring[j],next(ring,j),tol))return false;
+ }
+ return footprint.every(p=>pointInRing(p,ring)||ring.some((q,j)=>distToSegment(p,q,next(ring,j))<=tol));
+}
+
+/**
+ * The room a lot really has for a footprint spanning depths from..to around `centre`.
+ * The eight-sample fit is a good estimate of how big a building can be, not of where
+ * the lot's edges are: it never looks at the front line, and on a concave lot it spans
+ * the gap between two pieces. The sides are straight between corners, so the front, the
+ * back and both sides of every corner depth between them bound the room exactly.
+ */
+function roomFor(ring,origin,u,v,from,to,centre){
+ const local=ring.map(p=>{const d=sub(p,origin);return [dot(d,u),dot(d,v)];});
+ const step=1e-6,depths=[from+step,to-step];
+ for(const p of local)if(p[1]>from&&p[1]<to)depths.push(p[1]-step,p[1]+step);
+ let lo=-Infinity,hi=Infinity;
+ for(const depth of depths){
+  const xs=[];
+  for(let i=0;i<local.length;i++){
+   const a=local[i],b=local[(i+1)%local.length];
+   if((a[1]>depth)!==(b[1]>depth))xs.push(a[0]+(b[0]-a[0])*(depth-a[1])/(b[1]-a[1]));
+  }
+  xs.sort((p,q)=>p-q);
+  // the piece of the lot the footprint stands on, not the hull of every piece
+  let piece=null,miss=Infinity;
+  for(let i=0;i+1<xs.length;i+=2){
+   const off=xs[i]>centre?xs[i]-centre:xs[i+1]<centre?centre-xs[i+1]:0;
+   if(off<miss){miss=off;piece=[xs[i],xs[i+1]];}
+  }
+  if(!piece)return null;
+  lo=Math.max(lo,piece[0]);hi=Math.min(hi,piece[1]);
+ }
+ return hi>lo?[lo,hi]:null;
 }
 
 const rectRing=(cx,cy,w,d,u,v)=>{
@@ -188,11 +228,22 @@ export function buildingsFor(lots,streams,options={}){
    const trimmed=d*CAP;
    fit.lo+=(w-trimmed)/2;fit.hi-=(w-trimmed)/2;w=trimmed;
   }
-  const cu=(fit.lo+fit.hi)/2,cv=fit.base+d/2;
-  const cx=origin[0]+u[0]*cu+v[0]*cv,cy=origin[1]+u[1]*cu+v[1]*cv;
+  const centreOf=()=>{const cu=(fit.lo+fit.hi)/2,cv=fit.base+d/2;return [origin[0]+u[0]*cu+v[0]*cv,origin[1]+u[1]*cu+v[1]*cv];};
+  let [cx,cy]=centreOf();
   const form=pick(streams.streamFor('lot.form',lot.id),ward.forms);
   if(form==='stall')continue;
-  const built=compose(form,cx,cy,w,d,u,v,rng);
+  let built=compose(form,cx,cy,w,d,u,v,rng);
+  // A footprint the lot cannot hold stands on the neighbour's plot, so it is narrowed
+  // to the room the lot actually has. One that already fits is left exactly as it was.
+  if(!fitsWithin(built.ring,lot.ring)){
+   const room=roomFor(lot.ring,origin,u,v,fit.base,fit.base+d,(fit.lo+fit.hi)/2);
+   if(!room)continue;
+   fit.lo=Math.max(fit.lo,room[0]);fit.hi=Math.min(fit.hi,room[1]);w=fit.hi-fit.lo;
+   if(w<2.5)continue;
+   d=Math.min(d,w*CAP);
+   [cx,cy]=centreOf();
+   built=compose(form,cx,cy,w,d,u,v,rng);
+  }
   if(!built.ring||built.ring.length<3)continue;
   if(area(built.ring)<4)continue;
   out.push({

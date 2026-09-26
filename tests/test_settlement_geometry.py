@@ -125,18 +125,40 @@ for(let trial=0;trial<400;trial++){
 def test_inset_shrinks_preserves_winding_and_reports_collapse():
     node("""
 const square=[[0,0],[40,0],[40,40],[0,40]];
-const inset=G.insetVariable(square,[5,5,5,5]);
+const inset=G.insetVariable(square,[5,5,5,5])?.ring;
 assert.ok(inset,'a 40m square inset by 5m must survive');
 assert.ok(Math.abs(G.area(inset)-900)<1e-6,'expected a 30x30 core, got '+G.area(inset));
 assert.ok(G.shoelace(inset)>0,'inset must keep the winding');
 // per-edge distances: a wide street on one side only
-const uneven=G.insetVariable(square,[12,4,4,4]);
+const uneven=G.insetVariable(square,[12,4,4,4])?.ring;
 assert.ok(uneven);
 assert.ok(G.area(uneven)<G.area(inset),'a wider verge must remove more land');
 // over-inset must report collapse rather than invert the ring
 assert.equal(G.insetVariable(square,[25,25,25,25]),null);
 // a thin block collapses instead of becoming a bow tie
 assert.equal(G.insetVariable([[0,0],[60,0],[60,6],[0,6]],[5,5,5,5]),null);
+""")
+
+
+def test_inset_edges_stay_on_their_own_street_after_a_collapse():
+    node("""
+// The short top edge sits between converging sides; offset by these distances it
+// reverses and is dropped. Its neighbours must keep their own offset lines and report
+// which edge each one came from, or the block is tagged, and shaped, by the wrong street.
+const trapezoid=[[0,0],[60,0],[34,30],[26,30]],distances=[5,5,2,5];
+const inset=G.insetVariable(trapezoid,distances);
+assert.ok(inset,'the trapezoid must survive as a triangle');
+assert.deepEqual(inset.source,[0,1,3],'edge 2 collapsed; the others are the sources');
+assert.equal(inset.ring.length,inset.source.length);
+inset.ring.forEach((p,k)=>{
+ const q=inset.ring[(k+1)%inset.ring.length],s=inset.source[k],a=trapezoid[s],b=trapezoid[(s+1)%trapezoid.length];
+ for(const x of [p,q]){
+  const off=Math.abs(G.cross(G.sub(b,a),G.sub(x,a)))/G.dist(a,b);
+  assert.ok(Math.abs(off-distances[s])<1e-6,`edge ${k} must lie ${distances[s]} m off edge ${s}, found ${off}`);
+ }
+});
+// A clean offset reports its edges in order.
+assert.deepEqual(G.insetVariable([[0,0],[40,0],[40,40],[0,40]],[5,5,5,5]).source,[0,1,2,3]);
 """)
 
 

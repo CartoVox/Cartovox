@@ -6,7 +6,7 @@
  * different from that one" actually comes from: lot size, coverage, setback, building
  * forms and whether frontages align at all.
  */
-import {area, centroid, orientedBox, insetVariable, segmentIntersect, dist, sub, dot, unit, bbox, pointInRing} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, insetVariable, segmentIntersect, dist, sub, dot, unit, bbox, lerp, pointInRing} from './cartovox-settlement-geom.js';
 import {extractFaces} from './cartovox-settlement-faces.js';
 import {vary, qid} from './cartovox-settlement-rng.js';
 import {CLASS} from './cartovox-settlement-graph.js';
@@ -64,8 +64,11 @@ function splitEdge(graph,e,point){
 
 /**
  * Pick a chord across a face, perpendicular to its long axis.
- * Both endpoints lie on the face boundary, so the chord cannot cross any other edge
- * and planarity is preserved without re-planarising the whole graph.
+ * The chord runs between two consecutive crossings of the face boundary with the
+ * inside of the face between them, so it cannot cross any other edge and planarity is
+ * preserved without re-planarising the whole graph. On a concave face the cut line
+ * leaves and re-enters the face; joining its first crossing to its last would run
+ * outside the face and across other streets, and the blocks either side would overlap.
  */
 function chooseChord(graph,face,rng){
  const ring=face.ring;
@@ -87,12 +90,22 @@ function chooseChord(graph,face,rng){
    // Keep the cut clear of existing corners: a cut that lands on one makes a sliver.
    // An absolute margin is the meaningful test, not a fraction of a varying edge.
    const edgeLength=dist(a,b);
-   if(hit.u*edgeLength<3.5||(1-hit.u)*edgeLength<3.5)continue;
-   hits.push({half:face.half[i],edge:face.half[i]>>>1,point:hit.point,t:hit.t});
+   const clear=hit.u*edgeLength>=3.5&&(1-hit.u)*edgeLength>=3.5;
+   hits.push({half:face.half[i],edge:face.half[i]>>>1,point:hit.point,t:hit.t,clear});
   }
-  if(hits.length<2)continue;
   hits.sort((p,q)=>p.t-q.t);
-  const first=hits[0],last=hits[hits.length-1];
+  // A cut through a corner meets both of its edges at one point; count it once.
+  const crossings=hits.filter((h,i)=>!i||h.t-hits[i-1].t>1e-9);
+  // The stretch through the face's centre, or failing that the longest one inside.
+  let span=null;
+  for(let i=0;i+1<crossings.length;i++){
+   const a=crossings[i],b=crossings[i+1];
+   if(!pointInRing(lerp(a.point,b.point,.5),ring))continue;
+   const next={a,b,central:a.t<=.5&&b.t>=.5,length:b.t-a.t};
+   if(!span||next.central&&!span.central||next.central===span.central&&next.length>span.length)span=next;
+  }
+  if(!span||!span.a.clear||!span.b.clear)continue;
+  const first=span.a,last=span.b;
   if(first.edge===last.edge)continue;
   if(dist(first.point,last.point)<11)continue;
   return {a:first,b:last};
@@ -145,11 +158,13 @@ export function buildBlocks(graph,faces,options={}){
    const e=face.half[i]>>>1;
    return graph.ewidth[e]/2+verge;
   });
-  const inset=insetVariable(ring,distances,minArea);
-  if(!inset){dropped.push('collapsed');continue;}
-  // re-tag frontage: the inset keeps edge order for surviving edges
-  const streets=inset.map((_,i)=>{
-   const e=face.half[Math.min(i,face.half.length-1)]>>>1;
+  const offset=insetVariable(ring,distances,minArea);
+  if(!offset){dropped.push('collapsed');continue;}
+  // re-tag frontage: each inset edge fronts the street it was offset from, which is not
+  // the edge at the same position once a short edge has collapsed or the ring untangled
+  const inset=offset.ring;
+  const streets=offset.source.map(k=>{
+   const e=face.half[k]>>>1;
    return {edge:e,cls:graph.eclass[e],width:graph.ewidth[e],role:graph.emeta[e]?.role||''};
   });
   const c=centroid(inset);

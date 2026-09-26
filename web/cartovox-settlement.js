@@ -315,11 +315,28 @@ export function generate(input){
  // consume a landmark's site. Grid buckets keep collision checks local.
  const buckets=new Map(),largeReservations=[],cell=32;
  const keys=poly=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),result=[];for(let x=Math.floor(Math.min(...xs)/cell);x<=Math.floor(Math.max(...xs)/cell);x++)for(let y=Math.floor(Math.min(...ys)/cell);y<=Math.floor(Math.max(...ys)/cell);y++)result.push(x+','+y);return result;};
- const blocked=poly=>{
-  if(waters.some(w=>overlaps(poly,w)))return true;
-  const nearby=new Set(keys(poly).flatMap(k=>buckets.get(k)||[]));return [...nearby,...largeReservations].some(other=>overlaps(poly,other));
- };
+ const claimed=poly=>{const nearby=new Set(keys(poly).flatMap(k=>buckets.get(k)||[]));return [...nearby,...largeReservations].some(other=>overlaps(poly,other));};
+ const blocked=poly=>waters.some(w=>overlaps(poly,w))||claimed(poly);
  const reserve=(poly)=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);if((Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys))>20000){largeReservations.push(poly);return;}for(const key of keys(poly)){if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(poly);}};
+ const dry=poly=>!waters.length||!waters.some(w=>overlaps(poly,w));
+ // A ward decides what its buildings ARE, not just how they are shaped. This is how
+ // the civic buildings get placed now: the street plan reserves a prominent block for
+ // them, instead of a radial search hunting for a gap among the houses.
+ const civicOf=ward=>{
+  if(ward==='temple')return b.temple||village?'temple':'house';
+  if(ward==='manor')return b.citadel?'citadel':b.capital?'hall':'house';
+  return null;
+ };
+ // The plan's civic buildings are claimed first, so the landmark and water-source
+ // searches below step around them rather than landing on top of them.
+ const planned=town?town.buildings.map(built=>({built,poly:built.ring.map(([x,y])=>[round(x),round(y)])})).filter(({poly})=>poly.length>=3&&dry(poly)):[];
+ const civicSites=new Map();
+ for(const plan of planned){
+  // one civic building per reserved block; the rest of that block stays housing
+  const civic=civicOf(plan.built.ward);
+  if(!civic||civic==='house'||civicSites.has(plan.built.ward))continue;
+  civicSites.set(plan.built.ward,plan);reserve(plan.poly);
+ }
  const landmark=(kind,w,h,preferred)=>{
   for(let n=0;n<160;n++){const a=n*2.39996,r=preferred+Math.sqrt(n)*4,p=rotate(Math.cos(a)*r,Math.sin(a)*r),poly=ring(p[0],p[1],w,h,angle);if(!poly.every(p=>inside(p,buildBoundary))||blocked(poly)||roads.some(road=>road.points.some((q,j)=>j&&distance(p,road.points[j-1],q)<Math.hypot(w,h)/2+road.width/2)))continue;reserve(ring(p[0],p[1],w+8,h+8,angle));area(kind,poly,{angle,landmark:true});return true;}
   warnings.push(`No dry site could fit the requested ${kind}.`);return false;
@@ -343,31 +360,23 @@ export function generate(input){
   // Lots do not overlap by construction, so there is no rejection sampling here. The
   // old loop ran up to 240,000 candidates against an unindexed occupancy test.
   const wardAsset={craft:'workshop',townhouse:'townhouse',gentry:'courtyard',manor:'courtyard',temple:'temple',docks:'longhouse',slum:'cottage',toft:'longhouse',residential:'cottage'};
-  const dry=poly=>!waters.length||!waters.some(w=>overlaps(poly,w));
-  // A ward decides what its buildings ARE, not just how they are shaped. This is how
-  // the civic buildings get placed now: the street plan reserves a prominent block for
-  // them, instead of a radial search hunting for a gap among the houses.
-  const civicOf=ward=>{
-   if(ward==='temple')return b.temple||village?'temple':'house';
-   if(ward==='manor')return b.citadel?'citadel':b.capital?'hall':'house';
-   return null;
-  };
-  const civicUsed=new Set();
-  for(const built of town.buildings){
-   const poly=built.ring.map(([x,y])=>[round(x),round(y)]);
-   if(poly.length<3||!dry(poly))continue;
-   let kind=built.ward==='slum'?'shanty':'house';
-   const civic=civicOf(built.ward);
-   if(civic&&civic!=='house'&&!civicUsed.has(built.ward+':'+built.lot)){
-    // one civic building per reserved block; the rest of that block stays housing
-    if(!civicUsed.has(built.ward)){kind=civic;civicUsed.add(built.ward);}
-   }
-   reserve(poly);
+  // The plan's houses were laid out without knowing where the landmarks and water
+  // sources went, so they are what gives way. This runs before any house is reserved:
+  // houses in a row can share a wall and would otherwise block their own neighbours.
+  const civicPlans=new Set(civicSites.values()),displaced=new Set(planned.filter(plan=>!civicPlans.has(plan)&&claimed(plan.poly)));
+  for(const plan of planned){
+   const {built,poly}=plan;
+   // Drawn before the building can yield, so a displaced house leaves its neighbours'
+   // roofs as they were.
+   const variant=Math.floor(rng()*6);
+   if(displaced.has(plan))continue;
+   const kind=civicPlans.has(plan)?civicOf(built.ward):built.ward==='slum'?'shanty':'house';
+   if(!civicPlans.has(plan))reserve(poly);
    // Properties outweigh geometry in a big city's export, so defaults are omitted
    // rather than repeated on every one of twenty-five thousand buildings.
    const landmark=kind!=='house'&&kind!=='shanty';
    area(kind,poly,{
-    angle:Math.round(built.angle*1e4)/1e4,variant:Math.floor(rng()*6),ward:built.ward,
+    angle:Math.round(built.angle*1e4)/1e4,variant,ward:built.ward,
     asset:kind==='house'||kind==='shanty'?(wardAsset[built.ward]||'cottage'):kind,
     roof:{form:built.roof,ranges:built.ranges.map(r=>({cx:round(r.cx),cy:round(r.cy),w:round(r.w),d:round(r.d)}))},
     ...(built.frontage?{}:{frontage:false}),
@@ -389,8 +398,8 @@ export function generate(input){
     notes:'Open ground reserved by the street plan. Reshape or delete it to build here.',
    });
   }
-  if(b.temple&&!civicUsed.has('temple'))warnings.push('No block was prominent enough to reserve for a temple.');
-  if(b.citadel&&!civicUsed.has('manor'))warnings.push('No block was prominent enough to reserve for a citadel.');
+  if(b.temple&&!civicSites.has('temple'))warnings.push('No block was prominent enough to reserve for a temple.');
+  if(b.citadel&&!civicSites.has('manor'))warnings.push('No block was prominent enough to reserve for a citadel.');
  }
  const tries=town?0:Math.min(240000,target*24+300);
  for(let n=0;n<tries&&placed<target;n++){

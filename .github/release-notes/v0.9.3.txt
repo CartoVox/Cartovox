@@ -209,6 +209,16 @@ yet.
   showing, for a second screen; it follows every change as you make it.
   **Download the players' picture** saves the preview as the players see it.
   Each saved map and each floor keeps its own fog.
+- **Settlement plans without overlaps.** In the Settlement Studio,
+  generated houses and shanties could stand on a landmark (a village's
+  temple) or on a well, and planned buildings could overlap each other.
+  Civic buildings, landmarks and wells are now sited first and houses give
+  way to them. Buildings no longer cross streets on curved blocks, spill out
+  of their lots or sit where a block's inset folded over itself, and a
+  block's edge follows the street it actually runs along. Across 85 test
+  settlements the overlapping pairs went from 334 to none. The same seed now
+  gives a different layout, and a few settlements fall a little shorter of
+  their building target.
 - **Line ends and corners.** A drawn path or shape now has **Line ends**
   (round, flat or square) and **Corners** (round, sharp or bevelled), so a
   wall or a road meets itself square instead of rounded. Sharp corners

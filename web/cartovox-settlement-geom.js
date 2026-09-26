@@ -127,9 +127,11 @@ export function orientedBox(points){
 }
 
 /**
- * Clip a convex ring by a directed line, returning both sides.
+ * Clip a ring by a directed line, returning both sides.
  * `line` is {p, n}: the half-plane dot(x - p, n) >= 0 is the "positive" side.
- * Convex input only. Reflex blocks are decomposed before they reach here.
+ * Concave blocks do reach here. Where the line cuts such a ring more than twice, a side
+ * comes back as its pieces joined by zero-width runs along the line: the area is right,
+ * but a footprint must be held to its own piece (buildings.js roomFor).
  */
 export function clipByLine(ring,line){
  const {p,n}=line,pos=[],neg=[];
@@ -150,17 +152,40 @@ export function clipByLine(ring,line){
  * Inset a ring by a per-edge distance. Street widths differ per edge, so a single
  * offset is wrong. Offset each edge line, re-intersect neighbours, then repair any
  * edge whose direction reversed (that edge collapsed) and re-intersect around it.
+ * Returns {ring, source}, where source[k] is the index of the ring edge that inset
+ * edge k is offset from; collapsed edges, and untangling, mean k and source[k] differ.
  * Returns null when the whole ring collapses, which the caller treats as a paved
  * yard or a widened junction rather than a block.
+ *
+ * Repairing collapsed edges only looks at neighbours. Where a concave ring is thinner
+ * than its two verges, non-adjacent offsets cross and the ring folds over itself; at a
+ * hairpin reflex corner the two offset lines are nearly parallel and meet far beyond
+ * the ring. Either way the result spills over the ring's own streets onto the next
+ * block. An offset that comes out simple and inside the ring is returned untouched;
+ * one that does not is untangled. If it still leaves the ring the face is reported
+ * collapsed: holding a corner back would pull its edges off their offset lines, and a
+ * block edge that follows no street cannot be told which street it fronts.
  */
 export function insetVariable(ring,distances,minArea=1){
- const n=ring.length;
- if(n<3)return null;
+ if(ring.length<3)return null;
  const ccw=shoelace(ring)>0;
+ const offset=offsetRing(ring,distances,ccw);
+ const loop=offset&&untangle(offset,ccw);
+ return loop&&ringWithin(loop.ring,ring)&&area(loop.ring)>=minArea?loop:null;
+}
+
+/**
+ * Mitred offset of every edge. A collapsed edge is removed and its neighbours are
+ * re-intersected on their own offset lines. Building a neighbour's line to the next
+ * surviving corner instead ran it along a chord of the ring, parallel to no street,
+ * and cut the block short.
+ */
+function offsetRing(ring,distances,ccw){
+ const n=ring.length;
  let live=ring.map((_,i)=>i);
  for(let pass=0;pass<6;pass++){
   const lines=live.map((idx,k)=>{
-   const a=ring[idx],b=ring[live[(k+1)%live.length]];
+   const a=ring[idx],b=ring[(idx+1)%n];
    const e=unit(sub(b,a));
    if(len(e)<EPS)return null;
    // inward normal: left of the edge for a CCW ring
@@ -177,22 +202,61 @@ export function insetVariable(ring,distances,minArea=1){
    const t=cross(sub(cur.p,prev.p),cur.e)/den;
    out.push([prev.p[0]+prev.e[0]*t,prev.p[1]+prev.e[1]*t]);
   }
-  const kept=[],drop=[];
+  const drop=[];
   for(let k=0;k<out.length;k++){
    const a=out[k],b=out[(k+1)%out.length];
    if(!a||!b){drop.push(k);continue;}
-   const orig=unit(sub(ring[live[(k+1)%live.length]],ring[live[k]]));
-   if(dot(unit(sub(b,a)),orig)<0)drop.push(k);else kept.push(k);
+   const orig=unit(sub(ring[(live[k]+1)%n],ring[live[k]]));
+   if(dot(unit(sub(b,a)),orig)<0)drop.push(k);
   }
-  if(!drop.length){
-   const poly=out.filter(Boolean);
-   if(poly.length<3)return null;
-   return area(poly)<minArea?null:poly;
-  }
+  if(!drop.length)return out.length<3?null:{ring:out,source:live};
   live=live.filter((_,k)=>!drop.includes(k));
   if(live.length<3)return null;
  }
  return null;
+}
+
+/** Do segments ab and cd cross at a point interior to both, by more than `tol` metres? */
+export function crossesProperly(a,b,c,d,tol=1e-6){
+ const side=(p,q,r)=>cross(sub(q,p),sub(r,p))/(dist(p,q)||1);
+ const apart=(u,v)=>u>tol&&v<-tol||u<-tol&&v>tol;
+ return apart(side(a,b,c),side(a,b,d))&&apart(side(c,d,a),side(c,d,b));
+}
+
+/**
+ * Split a ring at its self-crossings and keep the largest simple loop wound the same
+ * way as the ring it was offset from. Loops wound the other way are where the offset
+ * folded over itself, and hold no land. Returns the input itself when it is simple.
+ * Each piece of a split edge keeps the source of the edge it was cut from.
+ */
+function untangle(offset,ccw){
+ const pending=[offset],loops=[];
+ for(let guard=0;pending.length&&guard<64;guard++){
+  const {ring,source}=pending.pop(),n=ring.length;
+  let hit=null;
+  for(let i=0;i<n&&!hit;i++)for(let j=i+2;j<n&&!hit;j++){
+   if(i===0&&j===n-1)continue;
+   const a=ring[i],b=ring[(i+1)%n],c=ring[j],d=ring[(j+1)%n];
+   if(crossesProperly(a,b,c,d))hit={i,j,point:segmentIntersect(a,b,c,d).point};
+  }
+  if(!hit){loops.push({ring,source});continue;}
+  const {i,j,point}=hit;
+  pending.push(
+   {ring:[point,...ring.slice(i+1,j+1)],source:[source[i],...source.slice(i+1,j),source[j]]},
+   {ring:[point,...ring.slice(j+1),...ring.slice(0,i+1)],source:[source[j],...source.slice(j+1),...source.slice(0,i),source[i]]},
+  );
+ }
+ let best=null;
+ for(const loop of loops)if(loop.ring.length>=3&&(shoelace(loop.ring)>0)===ccw&&(!best||area(loop.ring)>area(best.ring)))best=loop;
+ return best;
+}
+
+/** Is a simple ring inside another: no proper edge crossing and every corner inside. */
+function ringWithin(inner,outer){
+ for(let i=0;i<inner.length;i++)for(let j=0;j<outer.length;j++){
+  if(crossesProperly(inner[i],inner[(i+1)%inner.length],outer[j],outer[(j+1)%outer.length]))return false;
+ }
+ return inner.every(p=>pointInRing(p,outer));
 }
 
 /** Douglas-Peucker. Used on the emergent outline and on wall runs. */

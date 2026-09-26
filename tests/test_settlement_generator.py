@@ -28,6 +28,22 @@ async function generate(value=recipe){const result=await call('generate',{recipe
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
+# Strict polygon overlap for generated footprints. Corners strictly inside, or edges that
+# properly cross, with a centimetre of tolerance: a party wall shared by two row houses,
+# or a corner resting on a neighbour's outline, is contact and not overlap.
+STRICT_OVERLAP="""
+const EPS=.01,ring=f=>f.geometry.coordinates[0].slice(0,-1);
+const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+const gap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const within=(p,poly)=>{let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes&&poly.every((q,i)=>gap(p,q,poly[(i+1)%poly.length])>EPS);};
+// Signed distance of c from the line ab, so the tolerance is a length on every edge.
+const side=(a,b,c)=>cross(a,b,c)/(Math.hypot(b[0]-a[0],b[1]-a[1])||1);
+const straddles=(u,v)=>u>EPS&&v<-EPS||u<-EPS&&v>EPS;
+const crossing=(a,b,c,d)=>straddles(side(a,b,c),side(a,b,d))&&straddles(side(c,d,a),side(c,d,b));
+const overlap=(A,B)=>A.some(p=>within(p,B))||B.some(p=>within(p,A))||A.some((p,i)=>B.some((q,j)=>crossing(p,A[(i+1)%A.length],q,B[(j+1)%B.length])));
+"""
+
+
 def test_native_engine_has_no_bundled_external_engine_or_artwork():
     assert not VENDOR.exists()
     for name in ['cartovox-settlement-art.js','cartovox-settlement-shape.js','cartovox-settlement-paths.js','cartovox-settlement.js','cartovox-settlement-io.js','settlement-worker.js','settlement-generator.js']:
@@ -220,6 +236,89 @@ const all=r.source.geojson.features;const ids=all.map(f=>f.id);assert.equal(new 
 const after=await call('render-scene',{scene:r.semantic,palette:'night'});assert.equal(after.error,undefined);assert.deepEqual(r.source.geojson.features,all);
 recipe.settlement.waterContext={version:1,status:'measured',coordinateSpace:'local-metres',geometryErrorM:1,surveyRadiusM:10,bodies:[]};
 assert.match((await call('generate',{recipe})).error,/cover/);
+""")
+
+
+def test_houses_give_way_to_landmarks_and_water_sources():
+    worker(STRICT_OVERLAP+"""
+// Landmarks and water sources are sited before any lot is built on, so a house may
+// never stand on one. The default recipe at seed 42 is the crossroads village in which
+// three cottages were drawn across the landmark temple.
+const wells={version:1,basis:'authored',surface:'none',bearingDeg:0,riverWidthM:8,riverRegime:'unknown',lakeRegime:'unknown',pondCount:0,pondKind:'pond',springCount:2,wellCount:3,cisternCount:2,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:[]};
+const town={name:'Test town',population:3000,plaza:true,temple:true,trade:true,citadel:true,capital:true,shanty:true,walls:true,biome:'temperate',roadBearings:[0,120,240]};
+const cases=[];
+for(const layout of ['crossroads','linear','green','radial','organic','harbour','hilltop','twin']){
+ for(const seed of [3,42,1234])cases.push({...recipe,seed,layout,...(seed===3?{waterSystem:wells}:{})});
+ for(const seed of [7,99])cases.push({...recipe,seed,layout,settlement:town,...(seed===7?{waterSystem:wells}:{})});
+}
+let landmarks=0,sources=0;const faults=[];
+for(const value of cases){
+ const features=(await generate(value)).source.geojson.features;
+ const homes=features.filter(f=>['house','shanty'].includes(f.properties.kind));
+ const marks=features.filter(f=>f.properties.landmark&&['temple','market','hall','citadel'].includes(f.properties.kind));
+ const water=features.filter(f=>['well','spring','cistern'].includes(f.properties.kind));
+ landmarks+=marks.length;sources+=water.length;
+ assert.ok(homes.length>40,`${value.layout} ${value.seed}: only ${homes.length} homes`);
+ for(const home of homes)for(const site of [...marks,...water])if(overlap(ring(home),ring(site)))faults.push(`${value.settlement.name} ${value.layout} seed ${value.seed}: ${home.properties.kind} ${home.id} on ${site.properties.kind} ${site.id}`);
+}
+assert.ok(landmarks>=cases.length&&sources>=10,`too few sites to test: ${landmarks} landmarks, ${sources} water sources`);
+assert.deepEqual(faults,[],faults.length+' homes stand on a landmark or water source:\\n'+faults.slice(0,20).join('\\n'));
+""")
+
+
+def test_planned_buildings_never_overlap_each_other():
+    worker(STRICT_OVERLAP+"""
+// Every planned building stands on its own lot, lots tile their block, and blocks are
+// the faces of a planar street graph, so no two of them may overlap. The first three
+// recipes are the reported cases. The next two came apart into a street fragment lying
+// inside a face of the rest of the town. The rest spread the check over plans and sizes.
+const settlement={name:'Test plan',plaza:true,temple:true,biome:'temperate',roadBearings:[20,200,110]};
+const cases=[[99991,'organic',250],[42,'crossroads',900],[7,'organic',900],[5,'green',12000],
+ [7,'organic',3000,{trade:true,citadel:true,capital:true,shanty:true,walls:true,roadBearings:[0,120,240]}],[4,'linear',900,{trade:true}]];
+for(const layout of ['crossroads','linear','green','radial','organic','harbour','hilltop','twin'])for(const seed of [7,99991])for(const population of [250,3000])cases.push([seed,layout,population]);
+const faults=[];let checked=0;
+for(const [seed,layout,population,extra] of cases){
+ const features=(await generate({version:1,engine:'auto',seed,layout,settlement:{...settlement,population,...extra}})).source.geojson.features;
+ const planned=features.filter(f=>f.properties.ward),rings=planned.map(ring),cells=new Map();
+ checked+=planned.length;
+ rings.forEach((r,i)=>{const xs=r.map(p=>p[0]),ys=r.map(p=>p[1]);for(let x=Math.floor(Math.min(...xs)/16);x<=Math.floor(Math.max(...xs)/16);x++)for(let y=Math.floor(Math.min(...ys)/16);y<=Math.floor(Math.max(...ys)/16);y++){const k=x+','+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(i);}});
+ const seen=new Set();
+ for(const list of cells.values())for(let a=0;a<list.length;a++)for(let b=a+1;b<list.length;b++){
+  const i=Math.min(list[a],list[b]),j=Math.max(list[a],list[b]),key=i+':'+j;
+  if(seen.has(key))continue;seen.add(key);
+  if(overlap(rings[i],rings[j]))faults.push(`${layout} seed ${seed} population ${population}: ${planned[i].properties.ward} ${planned[i].id} overlaps ${planned[j].properties.ward} ${planned[j].id}`);
+ }
+}
+assert.ok(checked>5000,'too few planned buildings to test: '+checked);
+assert.deepEqual(faults,[],faults.length+' planned buildings overlap:\\n'+faults.slice(0,20).join('\\n'));
+""")
+
+
+def test_every_block_edge_is_tagged_with_the_street_it_runs_along():
+    worker("""
+// A block's edges carry the street they front, and lots, frontage alignment, setbacks
+// and ward access all read that tag. Each edge is offset from exactly one street, so the
+// street it is tagged with must run parallel to it.
+import {planTown} from './web/cartovox-settlement-town.js';
+const dir=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/l,(b[1]-a[1])/l];};
+const faults=[];let checked=0,blocks=0;
+for(const layout of ['crossroads','organic','radial','green','linear','hilltop'])for(const seed of [1,7,42])for(const population of [250,3000]){
+ const recipe={version:1,engine:'auto',seed,layout,settlement:{name:'Test plan',population,plaza:true,temple:true,biome:'temperate',roadBearings:[20,200,110]}};
+ const town=planTown(recipe,{axis:.1,water:[],archetype:layout});
+ for(const block of town.blocks){
+  blocks++;
+  const face=block.face.ring,half=block.face.half;
+  assert.equal(block.streets.length,block.ring.length);
+  block.ring.forEach((p,i)=>{
+   const q=block.ring[(i+1)%block.ring.length],k=half.findIndex(h=>(h>>>1)===block.streets[i].edge);
+   checked++;
+   const along=k<0?-1:(([u,v],[x,y])=>u*x+v*y)(dir(p,q),dir(face[k],face[(k+1)%face.length]));
+   if(along<.999)faults.push(`${layout} seed ${seed} population ${population}: block ${block.id} edge ${i} tagged with street ${block.streets[i].edge}, alignment ${along.toFixed(3)}`);
+  });
+ }
+}
+assert.ok(blocks>1000,'too few blocks to test: '+blocks);
+assert.deepEqual(faults,[],faults.length+' of '+checked+' block edges carry the wrong street:\\n'+faults.slice(0,15).join('\\n'));
 """)
 
 
