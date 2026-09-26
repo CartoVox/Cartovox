@@ -1,0 +1,138 @@
+"""Fog of war on a campaign's world map (F-1): the last step reaching a place decides."""
+import json
+import os
+
+import pytest
+
+from world import campaign as campaigns
+from world import campaign_fog as fog
+
+
+def on(*steps):
+    return {"enabled": True, "steps": [fog.clean_step(step) for step in steps]}
+
+
+def test_the_last_step_that_reaches_a_place_decides():
+    assert fog.visible({"enabled": False, "steps": []}, 10, 10)          # fog off: everything
+    assert not fog.visible(on(), 10, 10)                                  # fog on: nothing yet
+    seen = on({"op": "reveal", "kind": "circle", "points": [[10, 10]], "radius_km": 300})
+    assert fog.visible(seen, 11, 10) and not fog.visible(seen, 20, 10)
+    covered = on({"op": "reveal", "kind": "circle", "points": [[10, 10]], "radius_km": 300},
+                 {"op": "cover", "kind": "area", "points": [[10.5, 9], [12, 9], [12, 11], [10.5, 11]]})
+    assert fog.visible(covered, 9.5, 10) and not fog.visible(covered, 11, 10)
+
+
+def test_the_whole_world_is_one_area_walked_in_quarter_turns():
+    world = on({"op": "reveal", "kind": "area", "points": [[-180, 90], [-90, 90], [0, 90], [90, 90], [180, 90],
+                                                           [180, -90], [90, -90], [0, -90], [-90, -90], [-180, -90]]})
+    assert all(fog.visible(world, lon, lat) for lon in (-179, -45, 0, 90, 179.5) for lat in (-80, 0, 80))
+
+
+def test_areas_cross_the_date_line_and_paths_clear_a_corridor():
+    seam = on({"op": "reveal", "kind": "area", "points": [[170, -5], [-170, -5], [-170, 5], [170, 5]]})
+    assert fog.visible(seam, 179, 0) and fog.visible(seam, -179, 0) and not fog.visible(seam, 0, 0)
+    march = on({"op": "reveal", "kind": "path", "radius_km": 100, "points": [[0, 0], [20, 0]]})
+    # Halfway along the march, 80 km off it: seen. 200 km off it: not.
+    assert fog.visible(march, 10, 0.72) and not fog.visible(march, 10, 1.8)
+    assert not fog.visible(march, 25, 0)
+
+
+def test_bad_shapes_are_refused_one_step_at_a_time():
+    for bad in ({"op": "reveal", "kind": "area", "points": [[0, 0], [1, 1]]},
+                {"op": "hide", "kind": "circle", "points": [[0, 0]], "radius_km": 10},
+                {"op": "reveal", "kind": "circle", "points": [[0, 0]]}):
+        with pytest.raises(ValueError):
+            fog.clean_step(bad)
+    kept = fog.clean({"enabled": True, "steps": [{"op": "reveal", "kind": "circle", "points": [[0, 0]],
+                                                   "radius_km": 50}, {"op": "nonsense"}]})
+    assert len(kept["steps"]) == 1
+
+
+@pytest.fixture
+def world(tmp_path):
+    campaigns.update_campaigns(str(tmp_path), {"action": "create"})
+    return str(tmp_path)
+
+
+def act(world, **command):
+    data = campaigns.update_campaigns(world, command)
+    return next(row for row in data["campaigns"] if row["id"] == data["active_id"])
+
+
+def test_a_seeing_token_clears_the_fog_where_it_stands_and_where_it_goes(world):
+    act(world, action="set_fog", enabled=True)
+    token = act(world, action="save_token", token={"name": "Scouts", "lat": 0, "lon": 0,
+                                                   "reveal_km": 150})["tokens"][0]
+    campaign = act(world, action="move_token", token_id=token["id"], lat=0, lon=5)
+    campaign = act(world, action="move_token", token_id=token["id"], lat=2, lon=8)
+    steps = campaign["fog"]["steps"]
+    # One circle where it was placed, and one march that grew by a point a move.
+    assert [(row["kind"], len(row["points"])) for row in steps] == [("circle", 1), ("path", 3)]
+    assert fog.visible(campaign["fog"], 2.5, 0) and not fog.visible(campaign["fog"], 30, 30)
+    # Something else revealed in between: the next move starts a new march.
+    act(world, action="fog_step", step={"op": "reveal", "kind": "circle", "points": [[40, 40]], "radius_km": 50})
+    campaign = act(world, action="move_token", token_id=token["id"], lat=3, lon=9)
+    assert [row["kind"] for row in campaign["fog"]["steps"]] == ["circle", "path", "circle", "path"]
+    # A token that does not see, or fog that is off, clears nothing.
+    blind = act(world, action="save_token", token={"name": "Cart", "lat": 50, "lon": 50})["tokens"][-1]
+    before = len(act(world, action="move_token", token_id=blind["id"], lat=51, lon=51)["fog"]["steps"])
+    assert before == 4
+
+
+def test_undo_reset_and_snapshots_put_the_fog_back(world):
+    act(world, action="set_fog", enabled=True)
+    act(world, action="fog_step", step={"op": "reveal", "kind": "circle", "points": [[0, 0]], "radius_km": 100})
+    snapshot = act(world, action="capture_snapshot", label="Session 1")["snapshots"][-1]
+    act(world, action="replace_fog", steps=[])
+    campaign = act(world, action="restore_snapshot", snapshot_id=snapshot["id"])
+    assert len(campaign["fog"]["steps"]) == 1
+    # The snapshot keeps the fog through a save and a load.
+    stored = json.load(open(os.path.join(world, campaigns.CAMPAIGN_FILE)))
+    assert stored["campaigns"][0]["snapshots"][-1]["state"]["fog"]["steps"][0]["kind"] == "circle"
+    with pytest.raises(ValueError):
+        act(world, action="fog_step", step={"op": "reveal", "kind": "area", "points": [[0, 0]]})
+
+
+def test_the_handout_is_fogged_and_leaves_out_places_under_the_fog(tmp_path, monkeypatch):
+    from test_player_handout import _data, _world
+    from world import player_handout
+    world = _world(tmp_path, monkeypatch, fog={"enabled": True, "steps": [
+        {"op": "reveal", "kind": "circle", "points": [[20, 10]], "radius_km": 300}]})
+    page = player_handout.build(str(world))["html"]
+    names = [row["name"] for row in _data(page)["places"]]
+    # Anchor (20E 10N) is inside the reveal; the Glass Wood (5E 5N) is still fogged.
+    assert names == ["Anchor"]
+    assert 'mask="url(#campaign-fog-mask)"' in page and "<ellipse" in page
+
+
+def test_the_browser_reads_the_fog_exactly_as_the_server_does():
+    import random
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    rng = random.Random(4)
+    steps = [{"op": "reveal", "kind": "area", "points": [[170, -20], [-160, -20], [-160, 25], [170, 25]]}]
+    for _ in range(14):
+        lon, lat = rng.uniform(-180, 180), rng.uniform(-70, 70)
+        kind = rng.choice(["circle", "path", "area"])
+        op = rng.choice(["reveal", "reveal", "cover"])
+        if kind == "circle":
+            steps.append({"op": op, "kind": kind, "points": [[lon, lat]], "radius_km": rng.uniform(100, 3000)})
+        elif kind == "path":
+            steps.append({"op": op, "kind": kind, "radius_km": rng.uniform(50, 800),
+                          "points": [[lon + i * rng.uniform(-8, 8), lat + i * rng.uniform(-4, 4)] for i in range(4)]})
+        else:
+            size = rng.uniform(5, 40)
+            steps.append({"op": op, "kind": kind, "points": [[lon, lat], [lon + size, lat],
+                                                               [lon + size, lat + size / 2], [lon, lat + size / 2]]})
+    value = on(*steps)
+    points = [[rng.uniform(-180, 180), rng.uniform(-85, 85)] for _ in range(600)]
+    module = Path(__file__).resolve().parents[1] / "web" / "campaign-fog.js"
+    script = (f"const fog=require({json.dumps(str(module))});const data={json.dumps({'fog': value, 'points': points})};"
+              "process.stdout.write(JSON.stringify(data.points.map(p=>fog.visible(data.fog,p[0],p[1]))));")
+    browser = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    server = [fog.visible(value, lon, lat) for lon, lat in points]
+    assert browser == server and 50 < sum(server) < 550

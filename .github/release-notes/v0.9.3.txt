@@ -312,6 +312,16 @@ yet.
   quests and arrows hidden). Player view, discovery snapshots and the player
   handout follow those ticks: the handout shows where each token stands now,
   the arrows, the quests in their player words, and the date.
+- **Fog on the players' map.** A campaign can put fog of war on its world
+  map (**At the table** → **Fog on the players' map**). Players then see only
+  what has been revealed, and no place still under the fog: not in player
+  view, not in the player handout, not in the player vault. Reveal or cover
+  an area by dragging, reveal a distance around a token, or reveal or cover
+  everything, with undo. Give a token a distance it **sees** and it clears
+  the fog around itself and along the way it is dragged, so the party's
+  march uncovers the map. The fog is kept in discovery snapshots, so putting
+  the board back to the end of a session puts the fog back too. You see the
+  fog dimmed; players see it solid.
 
 ## Writing
 

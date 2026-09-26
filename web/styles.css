@@ -5941,6 +5941,13 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .campaign-operation.is-supply .campaign-operation-line { stroke-width: 2.5; stroke-dasharray: 3 4; }
 .campaign-operation-draft { stroke-width: 3; stroke-dasharray: 6 5; }
 .campaign-operation-point circle { fill: #fff; stroke: #b3352b; stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* The fog on the players' map: opaque for them, see-through for the author. */
+.campaign-map > #campaign-fog-layer { pointer-events: none; }
+.campaign-fog { fill: #0b0c0f; }
+.campaign-fog.is-author { opacity: .55; }
+.campaign-fog-box { fill: none; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.campaign-fog-box.is-reveal { stroke: #ffd58a; }
+.campaign-fog-box.is-cover { stroke: #e58f6b; }
 #campaign-table-panel > :not(summary) { margin: 0 10px 10px; }
 #campaign-table-panel .campaign-disclosure > :not(summary) { margin: 0 10px 10px; }
 .campaign-clock { display: grid; gap: 8px; }

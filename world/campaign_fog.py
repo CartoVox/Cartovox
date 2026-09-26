@@ -1,0 +1,235 @@
+"""Fog of war on a campaign's world map: what the party has explored.
+
+A campaign may turn fog on for its player map. The fog is the ordered steps
+that made it, each revealing or covering one shape in longitude and
+latitude, played over a covered world:
+
+* ``area`` -- a polygon, dragged on the map;
+* ``circle`` -- ``radius_km`` around one point (around a token, say);
+* ``path`` -- a corridor ``radius_km`` wide along a line: a token that
+  reveals as it moves adds its march here, one point per move.
+
+A place is visible to the players when the last step that reaches it
+revealed it; with fog off, everywhere is. Player mode, the player handout
+and the player vault read the same rule (``visible``), and the browser
+mirrors it in ``web/campaign-fog.js``. The fog is table state: discovery
+snapshots keep it, so putting the board back to the end of a session puts
+the fog back too.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Mapping, Optional, Sequence
+
+from . import annotations as anno
+
+OPS = ("reveal", "cover")
+KINDS = ("area", "circle", "path")
+MAX_STEPS = 1000
+MAX_POINTS = 300
+MAX_RADIUS_KM = 5000.0
+EARTH_RADIUS_KM = 6371.0
+
+
+def empty() -> Dict[str, Any]:
+    return {"enabled": False, "steps": []}
+
+
+def clean_step(value: Any) -> Dict[str, Any]:
+    """One fog step, or ValueError."""
+    if not isinstance(value, Mapping):
+        raise ValueError("A fog step is a shape to reveal or cover")
+    op, kind = value.get("op"), value.get("kind")
+    if op not in OPS or kind not in KINDS:
+        raise ValueError("A fog step reveals or covers an area, a circle or a path")
+    minimum = {"area": 3, "circle": 1, "path": 1}[kind]
+    points = anno.vertices(value.get("points"), minimum=minimum, limit=MAX_POINTS, label="fog shape")
+    step: Dict[str, Any] = {"op": op, "kind": kind, "points": [[round(lon, 4), round(lat, 4)] for lon, lat in points]}
+    if kind != "area":
+        step["radius_km"] = round(anno.number(value.get("radius_km"), 1.0, MAX_RADIUS_KM, "fog radius"), 1)
+    token = anno.text(value.get("token"), 80)
+    if token:
+        step["token"] = token
+    return step
+
+
+def clean(value: Any) -> Dict[str, Any]:
+    """A campaign's fog; anything unreadable in it is dropped, not the fog."""
+    if not isinstance(value, Mapping):
+        return empty()
+    steps = []
+    for row in (value.get("steps") or [])[-MAX_STEPS:]:
+        try:
+            steps.append(clean_step(row))
+        except (TypeError, ValueError):
+            continue
+    return {"enabled": bool(value.get("enabled", False)), "steps": steps}
+
+
+def _wrap(delta: float) -> float:
+    return (delta + 180.0) % 360.0 - 180.0
+
+
+def distance_km(a: Sequence[float], b: Sequence[float], radius_km: float = EARTH_RADIUS_KM) -> float:
+    """Great-circle distance between two [lon, lat] points."""
+    lon1, lat1, lon2, lat2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * radius_km * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _segment_km(point, a, b, radius_km):
+    """Distance from a point to a short segment, on the plane tangent at the point."""
+    km = math.pi * radius_km / 180.0
+    scale = math.cos(math.radians(point[1]))
+
+    def local(p):
+        return (_wrap(p[0] - point[0]) * scale * km, (p[1] - point[1]) * km)
+
+    (ax, ay), (bx, by) = local(a), local(b)
+    dx, dy = bx - ax, by - ay
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
+def _unwrapped(ring) -> list:
+    """The ring's longitudes made continuous, edge by edge, across the date line."""
+    xs = [float(ring[0][0])]
+    for point in ring[1:]:
+        xs.append(xs[-1] + _wrap(float(point[0]) - xs[-1]))
+    return xs
+
+
+def _inside_area(point, ring) -> bool:
+    x, y = point
+    xs = _unwrapped(ring)
+    for probe in (x, x + 360.0, x - 360.0):
+        hit = False
+        for i in range(len(ring)):
+            x1, y1 = xs[i], ring[i][1]
+            x2, y2 = xs[(i + 1) % len(ring)], ring[(i + 1) % len(ring)][1]
+            if (y1 > y) != (y2 > y) and probe < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                hit = not hit
+        if hit:
+            return True
+    return False
+
+
+def reaches(step: Mapping[str, Any], lon: float, lat: float,
+            radius_km: float = EARTH_RADIUS_KM) -> bool:
+    """Whether one fog step's shape covers the place at ``lon, lat``."""
+    point = (float(lon), float(lat))
+    points = step["points"]
+    if step["kind"] == "area":
+        return _inside_area(point, points)
+    reach = float(step["radius_km"])
+    if step["kind"] == "circle" or len(points) == 1:
+        return distance_km(point, points[0], radius_km) <= reach
+    return any(_segment_km(point, a, b, radius_km) <= reach for a, b in zip(points, points[1:]))
+
+
+def visible(fog: Optional[Mapping[str, Any]], lon: float, lat: float,
+            radius_km: float = EARTH_RADIUS_KM) -> bool:
+    """Whether the players can see this place: the last step reaching it decides."""
+    if not fog or not fog.get("enabled"):
+        return True
+    shown = False
+    for step in fog.get("steps") or []:
+        if reaches(step, lon, lat, radius_km):
+            shown = step["op"] == "reveal"
+    return shown
+
+
+def token_moved(fog: Dict[str, Any], token: Mapping[str, Any],
+                before: Sequence[float], after: Sequence[float]) -> None:
+    """Clear the way a revealing token went, in place.
+
+    A token's march is one ``path`` step that grows by a point a move, so a
+    long campaign does not spend its steps on every day's walk; it starts a
+    new one when something else has been revealed or covered since.
+    """
+    reach = float(token.get("reveal_km") or 0.0)
+    if not fog.get("enabled") or reach <= 0:
+        return
+    steps = fog["steps"]
+    last = steps[-1] if steps else None
+    point = [round(float(after[0]), 4), round(float(after[1]), 4)]
+    if (last and last["kind"] == "path" and last["op"] == "reveal" and last.get("token") == token["id"]
+            and last["radius_km"] == round(reach, 1) and len(last["points"]) < MAX_POINTS
+            and last["points"][-1] == [round(float(before[0]), 4), round(float(before[1]), 4)]):
+        last["points"].append(point)
+        return
+    steps.append(clean_step({"op": "reveal", "kind": "path", "radius_km": reach, "token": token["id"],
+                             "points": [list(before), point]}))
+    del steps[:-MAX_STEPS]
+
+
+def token_placed(fog: Dict[str, Any], token: Mapping[str, Any]) -> None:
+    """A revealing token shows the players what is around it where it stands."""
+    reach = float(token.get("reveal_km") or 0.0)
+    if fog.get("enabled") and reach > 0:
+        fog["steps"].append(clean_step({"op": "reveal", "kind": "circle", "radius_km": reach,
+                                        "token": token["id"], "points": [[token["lon"], token["lat"]]]}))
+        del fog["steps"][:-MAX_STEPS]
+
+
+
+def path_samples(points: Sequence[Sequence[float]], reach_km: float,
+                 radius_km: float = EARTH_RADIUS_KM, limit: int = 2000) -> list:
+    """Points every half ``reach_km`` along a path: circles there cover the corridor."""
+    out = [list(points[0])]
+    for a, b in zip(points, points[1:]):
+        count = max(1, min(400, math.ceil(distance_km(a, b, radius_km) / max(reach_km / 2.0, 1e-6))))
+        for index in range(1, count + 1):
+            t = index / count
+            out.append([a[0] + _wrap(b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+    return out[:limit]
+
+
+def svg_mask_shapes(step: Mapping[str, Any], width: float, height: float,
+                    radius_km: float = EARTH_RADIUS_KM) -> str:
+    """One step as mask shapes on a longitude x latitude sheet (black reveals)."""
+    fill = "black" if step["op"] == "reveal" else "white"
+
+    def x_of(lon):
+        return (lon + 180.0) / 360.0 * width
+
+    def y_of(lat):
+        return (90.0 - lat) / 180.0 * height
+
+    shapes = []
+    if step["kind"] == "area":
+        xs = [x_of(lon) for lon in _unwrapped(step["points"])]
+        ys = [y_of(p[1]) for p in step["points"]]
+        for shift in (-width, 0.0, width):
+            if max(xs) + shift < 0 or min(xs) + shift > width:
+                continue
+            points = " ".join(f"{x + shift:.1f},{y:.1f}" for x, y in zip(xs, ys))
+            shapes.append(f'<polygon points="{points}" fill="{fill}"/>')
+        return "".join(shapes)
+    reach = float(step["radius_km"])
+    degrees = reach / (math.pi * radius_km / 180.0)
+    centres = (step["points"][:1] if step["kind"] == "circle"
+               else path_samples(step["points"], reach, radius_km))
+    for lon, lat in centres:
+        rx = degrees / max(0.05, math.cos(math.radians(lat))) / 360.0 * width
+        ry = degrees / 180.0 * height
+        cx, cy = x_of(lon), y_of(lat)
+        for shift in (-width, 0.0, width):
+            if cx + shift + rx < 0 or cx + shift - rx > width:
+                continue
+            shapes.append(f'<ellipse cx="{cx + shift:.1f}" cy="{cy:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" fill="{fill}"/>')
+    return "".join(shapes)
+
+
+def svg_fog(fog: Optional[Mapping[str, Any]], width: float, height: float,
+            radius_km: float = EARTH_RADIUS_KM, colour: str = "#0b0c0f") -> str:
+    """The fog as SVG over a longitude x latitude sheet, or '' with fog off."""
+    if not fog or not fog.get("enabled"):
+        return ""
+    shapes = "".join(svg_mask_shapes(step, width, height, radius_km) for step in fog.get("steps") or [])
+    return (f'<defs><mask id="campaign-fog-mask" maskUnits="userSpaceOnUse" x="0" y="0" '
+            f'width="{width}" height="{height}"><rect width="{width}" height="{height}" fill="white"/>'
+            f'{shapes}</mask></defs><rect class="fog" width="{width}" height="{height}" fill="{colour}" '
+            f'mask="url(#campaign-fog-mask)"/>')

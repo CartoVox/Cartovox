@@ -425,10 +425,12 @@ function campaignSecretFeatures() {
 
 function campaignFeatureIsVisible(feature, campaign) {
   if (!campaign?.visible_lore_categories?.includes(feature.category)) return false;
-  if (feature.category === 'story_pins' || feature.category === 'wonders') {
-    return campaign.revealed_feature_ids?.includes(feature.id);
-  }
-  return true;
+  if ((feature.category === 'story_pins' || feature.category === 'wonders')
+      && !campaign.revealed_feature_ids?.includes(feature.id)) return false;
+  // A place still under the campaign's fog is as unknown as a secret
+  // (web/campaign-fog.js, world/campaign_fog.py).
+  const fog = globalThis.AtlasCampaignFog;
+  return !fog || fog.visible(campaign.fog, feature.lon, feature.lat, state.loreMapData?.planet?.radius_km || 6371);
 }
 
 function checkedCampaignValues(container, attribute) {

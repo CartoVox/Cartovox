@@ -49,11 +49,15 @@ def _file_name(name: str) -> str:
 
 def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str, Any]], Set[str]]:
     """The gazetteer entries the party knows, and the names it must not see."""
+    from .campaign_fog import visible as unfogged
     overlay = build_lore_overlay(world_dir)
+    radius_km = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
     shown: Set[str] = set()
     hidden_names: Set[str] = set()
     for feature in overlay.get("features") or []:
-        if visible(feature, campaign):
+        # A place still under the campaign's fog is as unknown as a secret.
+        if visible(feature, campaign) and unfogged(campaign.get("fog"), float(feature["lon"]),
+                                                    float(feature["lat"]), radius_km):
             shown.add(str(feature["id"]))
         elif feature.get("category") in ("wonders", "story_pins") and feature.get("name"):
             hidden_names.add(str(feature["name"]))

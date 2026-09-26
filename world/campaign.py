@@ -13,6 +13,7 @@ import time
 from typing import Any, Dict, Mapping
 
 from . import annotations as anno
+from . import campaign_fog
 from . import discovery
 from .manifest import atomic_write_json, read_json
 
@@ -64,6 +65,7 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "tokens": [],
         "quests": [],
         "operations": [],
+        "fog": campaign_fog.empty(),
         "created_at": now,
         "updated_at": now,
     }
@@ -105,6 +107,7 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         value.get("quests"), _normalise_quest, MAX_QUESTS)
     campaign["operations"] = anno.normalise_children(
         value.get("operations"), _normalise_operation, MAX_OPERATIONS)
+    campaign["fog"] = campaign_fog.clean(value.get("fog"))
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
@@ -288,6 +291,9 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
         "lon": anno.longitude(value.get("lon")),
         "player_visible": bool(value.get("player_visible", True)),
         "notes": _text(value.get("notes"), 1200),
+        # How far it sees: with the campaign's fog on, it clears that much of
+        # the map around itself and along the way it goes. 0 clears nothing.
+        "reveal_km": round(_number(value.get("reveal_km"), 0, 2000), 1),
         "trail": trail,
     }
 
@@ -504,18 +510,23 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             if old is None:
                 token["trail"] = [{"day": campaign["clock"]["day"], "lat": token["lat"], "lon": token["lon"]}]
                 campaign["tokens"] = (campaign["tokens"] + [token])[-MAX_TOKENS:]
+                campaign_fog.token_placed(campaign["fog"], token)
             else:
                 # Its path is its own history: an edit never rewrites where it went.
                 token["trail"], token["lat"], token["lon"] = old["trail"], old["lat"], old["lon"]
                 campaign["tokens"] = [token if row["id"] == token["id"] else row
                                       for row in campaign["tokens"]]
+                if token["reveal_km"] > old["reveal_km"]:
+                    campaign_fog.token_placed(campaign["fog"], token)
         elif action == "move_token":
             token = next((row for row in campaign["tokens"]
                           if row["id"] == str(command.get("token_id") or "")), None)
             if token is None:
                 raise KeyError("Token not found")
+            before = (token["lon"], token["lat"])
             token["lat"] = anno.latitude(command.get("lat"))
             token["lon"] = anno.longitude(command.get("lon"))
+            campaign_fog.token_moved(campaign["fog"], token, before, (token["lon"], token["lat"]))
             step = {"day": campaign["clock"]["day"], "lat": token["lat"], "lon": token["lon"]}
             # A token moved twice in a day ends the day where it was left.
             if token["trail"] and token["trail"][-1]["day"] == step["day"] and len(token["trail"]) > 1:
@@ -555,6 +566,16 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             operation_id = str(command.get("operation_id") or "")
             campaign["operations"] = [row for row in campaign["operations"]
                                       if row["id"] != operation_id]
+        elif action == "set_fog":
+            campaign["fog"]["enabled"] = bool(command.get("enabled"))
+        elif action == "fog_step":
+            if len(campaign["fog"]["steps"]) >= campaign_fog.MAX_STEPS:
+                raise ValueError("This fog has 1,000 steps. Reveal or cover everything, and go on.")
+            campaign["fog"]["steps"].append(campaign_fog.clean_step(command.get("step")))
+        elif action == "replace_fog":
+            if not isinstance(command.get("steps"), list):
+                raise ValueError("Send the fog's steps")
+            campaign["fog"]["steps"] = [campaign_fog.clean_step(row) for row in command["steps"]][-campaign_fog.MAX_STEPS:]
         elif action == "capture_snapshot":
             snapshot = discovery.capture(campaign,
                                          command.get("label") or "",

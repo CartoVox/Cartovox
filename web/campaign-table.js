@@ -94,8 +94,35 @@
           <p class="side-note">Click along the way the force goes, then Finish the arrow.</p>
           <button type="button" id="campaign-operation-draw" class="btn btn-ghost btn-sm" aria-pressed="false">Draw an arrow</button>
           <div id="campaign-operations" class="campaign-table-list"></div></details>
+        <details class="campaign-disclosure"><summary>Fog on the players' map</summary>
+          <label class="campaign-table-line"><input type="checkbox" id="campaign-fog-enabled"> Fog of war on the players' map</label>
+          <p class="side-note">Players see only what has been revealed, and no place under the fog. A token that sees (its km in the list) clears the way it goes.</p>
+          <div class="btn-row">
+            <button type="button" id="campaign-fog-reveal" class="btn btn-ghost btn-sm" aria-pressed="false">Reveal an area</button>
+            <button type="button" id="campaign-fog-cover" class="btn btn-ghost btn-sm" aria-pressed="false">Cover an area</button>
+          </div>
+          <div class="campaign-table-line">
+            <select id="campaign-fog-token" aria-label="Token to reveal around"></select>
+            <label class="campaign-clock-days"><span>km</span>
+              <input id="campaign-fog-radius" type="number" min="1" max="5000" step="10" value="200"></label>
+            <button type="button" id="campaign-fog-around" class="btn btn-ghost btn-sm">Reveal around it</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="campaign-fog-undo" class="btn btn-ghost btn-sm" disabled>Undo fog change</button>
+            <button type="button" id="campaign-fog-reveal-all" class="btn btn-ghost btn-sm">Reveal everything</button>
+            <button type="button" id="campaign-fog-cover-all" class="btn btn-ghost btn-sm">Cover everything</button>
+          </div>
+          <p id="campaign-fog-summary" class="side-note"></p></details>
         <p id="campaign-table-status" class="side-note" role="status"></p>`;
       actions.before(panel);
+      // The fog lies on the map picture, under the places and journeys the
+      // players are shown and under the table's tokens.
+      const fogLayer = doc.createElementNS(SVG, 'svg');
+      fogLayer.id = 'campaign-fog-layer';
+      fogLayer.setAttribute('viewBox', '0 0 1000 500');
+      fogLayer.setAttribute('preserveAspectRatio', 'none');
+      fogLayer.setAttribute('aria-hidden', 'true');
+      (node('campaign-map-image') || overlay).after(fogLayer);
       const layer = doc.createElementNS(SVG, 'svg');
       layer.id = 'campaign-table-layer';
       layer.setAttribute('viewBox', '0 0 1000 500');
@@ -137,11 +164,21 @@
         + '</g>';
     }
 
+    function renderFog(current) {
+      const layer = node('campaign-fog-layer');
+      if (!layer) return;
+      const fog = globalThis.AtlasCampaignFog;
+      layer.innerHTML = current && fog ? fog.svg(current.fog, annotations.projectWorld, {
+        radiusKm: state.loreMapData?.planet?.radius_km || 6371,
+        className: playerMode() ? 'campaign-fog' : 'campaign-fog is-author'}) : '';
+    }
+
     function renderLayer(current) {
       const layer = node('campaign-table-layer');
       if (!layer) return;
       const author = !playerMode();
       layer.classList.toggle('is-armed', author && Boolean(tool));
+      renderFog(current);
       if (!current) { layer.innerHTML = ''; return; }
       const shown = rows => (rows || []).filter(row => author || row.player_visible);
       const sketch = author && tool === 'operation' && draft.length
@@ -149,8 +186,9 @@
           + draft.map(point => annotations.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
         : '';
       const operations = shown(current.operations);
+      const box = author && fogDrag?.to ? fogBox(fogDrag.fromXY, fogDrag.toXY) : '';
       layer.innerHTML = arrowDefs(operations) + operations.map(operationMarkup).join('')
-        + shown(current.tokens).map(token => tokenMarkup(token, author)).join('') + sketch;
+        + shown(current.tokens).map(token => tokenMarkup(token, author)).join('') + sketch + box;
     }
 
     function renderLists(current) {
@@ -169,6 +207,7 @@
           <div class="campaign-table-line">
             <select data-token-field="kind" aria-label="Kind of token">${options(TOKEN_KINDS, token.kind)}</select>
             <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour">
+            <label class="campaign-clock-days"><span>Sees</span><input type="number" min="0" max="2000" step="10" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="How far ${escapeHtml(token.name)} sees, in km"><span>km</span></label>
             <label><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${token.trail.length > 1 ? `${token.trail.length - 1} move${token.trail.length === 2 ? '' : 's'} since day ${token.trail[0].day + 1}` : `placed on day ${token.trail[0]?.day + 1 || 1}`}</span>
@@ -196,6 +235,17 @@
           <span class="side-note">Day ${operation.day + 1}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-operation-delete="${escapeHtml(operation.id)}">Remove ${escapeHtml(operation.title)}</button>
         </div>`).join('');
+      const fog = current?.fog || {enabled: false, steps: []};
+      node('campaign-fog-enabled').checked = Boolean(fog.enabled);
+      node('campaign-fog-summary').textContent = fog.enabled
+        ? `Fog is on: ${fog.steps.length} reveal${fog.steps.length === 1 ? '' : 's'} and cover${fog.steps.length === 1 ? '' : 's'}.`
+        : 'Fog is off: players see the whole map.';
+      const tokenPick = node('campaign-fog-token'), picked = tokenPick.value;
+      tokenPick.innerHTML = (current?.tokens || []).map(token => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.name)}</option>`).join('')
+        || '<option value="">Place a token first</option>';
+      if ((current?.tokens || []).some(token => token.id === picked)) tokenPick.value = picked;
+      node('campaign-fog-reveal').setAttribute('aria-pressed', String(tool === 'fog-reveal'));
+      node('campaign-fog-cover').setAttribute('aria-pressed', String(tool === 'fog-cover'));
       const tokenButton = node('campaign-token-add'), arrowButton = node('campaign-operation-draw');
       tokenButton.setAttribute('aria-pressed', String(tool === 'token'));
       arrowButton.setAttribute('aria-pressed', String(tool === 'operation'));
@@ -203,6 +253,7 @@
         ? (draft.length >= 2 ? `Finish the arrow (${draft.length} points)` : 'Click the map to start the arrow') : 'Draw an arrow';
       for (const control of node('campaign-table-panel').querySelectorAll('button, input, select, textarea'))
         control.disabled = !current;
+      node('campaign-fog-undo').disabled = !current || !fogHistory.length;
     }
 
     function render() {
@@ -223,7 +274,9 @@
       tool = tool === name ? null : name;
       draft = [];
       status(tool === 'token' ? 'Click the map where the token stands.'
-        : tool === 'operation' ? 'Click along the way the force goes; Finish the arrow when it is drawn.' : '');
+        : tool === 'operation' ? 'Click along the way the force goes; Finish the arrow when it is drawn.'
+        : tool === 'fog-reveal' ? 'Drag across the map to reveal an area to the players.'
+        : tool === 'fog-cover' ? 'Drag across the map to cover an area again.' : '');
       render();
     }
 
@@ -235,6 +288,40 @@
       await command({action: 'save_operation', operation: {title: `Operation ${count}`, coordinates: points}},
                     'Arrow drawn. Players do not see it until you tick it.');
       render();
+    }
+
+    let fogDrag = null;
+    const fogHistory = [];
+
+    function plate(event, layer) {
+      const rect = layer.getBoundingClientRect();
+      return {x: Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000)),
+              y: Math.max(0, Math.min(500, (event.clientY - rect.top) / rect.height * 500))};
+    }
+
+    function fogBox(a, b) {
+      const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+      return `<rect class="campaign-fog-box is-${tool === 'fog-cover' ? 'cover' : 'reveal'}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"></rect>`;
+    }
+
+    /* The dragged box as a ring of places, along its edges, so it follows
+       the box however the map is projected. */
+    function fogRing(a, b) {
+      const [left, right] = [Math.min(a.x, b.x), Math.max(a.x, b.x)], [top, bottom] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+      const corners = [[left, top], [right, top], [right, bottom], [left, bottom]], ring = [];
+      corners.forEach(([x1, y1], index) => {
+        const [x2, y2] = corners[(index + 1) % 4];
+        for (let k = 0; k < 6; k++) ring.push(unproject(x1 + (x2 - x1) * k / 6, y1 + (y2 - y1) * k / 6));
+      });
+      return ring;
+    }
+
+    async function fogChange(body, done) {
+      const before = active()?.fog?.steps || [];
+      const result = await command(body, done);
+      if (result && body.action !== 'set_fog') { fogHistory.push(before); if (fogHistory.length > 30) fogHistory.shift(); }
+      render();
+      return result;
     }
 
     function pointer(event, layer) {
@@ -260,6 +347,31 @@
         if (session) status(`Session ${session.number} begins on ${current.clock_label}.${session.number > 1 ? ` Session ${session.number - 1} was kept as a snapshot.` : ''}`);
       });
       node('campaign-token-add').addEventListener('click', () => arm('token'));
+      node('campaign-fog-reveal').addEventListener('click', () => arm('fog-reveal'));
+      node('campaign-fog-cover').addEventListener('click', () => arm('fog-cover'));
+      node('campaign-fog-enabled').addEventListener('change', event => fogChange({action: 'set_fog', enabled: event.target.checked},
+        event.target.checked ? 'Fog is on: the players see only what you reveal.' : 'Fog is off: the players see the whole map.'));
+      node('campaign-fog-around').addEventListener('click', () => {
+        const token = active()?.tokens?.find(row => row.id === node('campaign-fog-token').value);
+        const reach = Number(node('campaign-fog-radius').value);
+        if (!token) { status('Place a token first.'); return; }
+        if (!(reach >= 1)) { status('Reveal at least a kilometre around it.'); return; }
+        fogChange({action: 'fog_step', step: {op: 'reveal', kind: 'circle', radius_km: reach, points: [[token.lon, token.lat]]}},
+                  `Revealed ${reach} km around ${token.name}.`);
+      });
+      // The whole world as one area, its edge walked in quarter turns: a ring
+      // is read edge by edge across the date line, so a single edge from
+      // -180 to 180 would be no width at all.
+      const WORLD = [[-180, 90], [-90, 90], [0, 90], [90, 90], [180, 90], [180, -90], [90, -90], [0, -90], [-90, -90], [-180, -90]];
+      node('campaign-fog-reveal-all').addEventListener('click', () => fogChange({action: 'replace_fog',
+        steps: [{op: 'reveal', kind: 'area', points: WORLD}]}, 'Everything revealed.'));
+      node('campaign-fog-cover-all').addEventListener('click', () => fogChange({action: 'replace_fog', steps: []}, 'Everything covered.'));
+      node('campaign-fog-undo').addEventListener('click', async () => {
+        if (!fogHistory.length) return;
+        const previous = fogHistory[fogHistory.length - 1];
+        if (await command({action: 'replace_fog', steps: previous}, 'Fog change undone.')) fogHistory.pop();
+        render();
+      });
       node('campaign-operation-draw').addEventListener('click', () => arm('operation'));
       node('campaign-quest-add').addEventListener('click', async () => {
         const input = node('campaign-quest-title');
@@ -303,6 +415,12 @@
       });
       layer.addEventListener('pointerdown', event => {
         if (playerMode()) return;
+        if (tool === 'fog-reveal' || tool === 'fog-cover') {
+          event.preventDefault();
+          layer.setPointerCapture?.(event.pointerId);
+          fogDrag = {pointerId: event.pointerId, fromXY: plate(event, layer), toXY: null};
+          return;
+        }
         const mark = event.target.closest('[data-campaign-token]');
         if (tool || !mark) return;
         event.preventDefault();
@@ -313,6 +431,7 @@
         drag = {pointerId: event.pointerId, id: mark.dataset.campaignToken, mark};
       });
       layer.addEventListener('pointermove', event => {
+        if (fogDrag && fogDrag.pointerId === event.pointerId) { fogDrag.toXY = fogDrag.to = plate(event, layer); renderLayer(active()); return; }
         if (!drag || drag.pointerId !== event.pointerId) return;
         const rect = layer.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width * 1000, y = (event.clientY - rect.top) / rect.height * 500;
@@ -320,6 +439,14 @@
         drag.moved = true;
       });
       const finish = async event => {
+        if (fogDrag && fogDrag.pointerId === event.pointerId) {
+          const box = {from: fogDrag.fromXY, to: plate(event, layer)}, op = tool === 'fog-cover' ? 'cover' : 'reveal';
+          fogDrag = null;
+          if (Math.abs(box.from.x - box.to.x) < 2 || Math.abs(box.from.y - box.to.y) < 2) { renderLayer(active()); return; }
+          await fogChange({action: 'fog_step', step: {op, kind: 'area', points: fogRing(box.from, box.to)}},
+                          op === 'reveal' ? 'Area revealed to the players.' : 'Area covered again.');
+          return;
+        }
         if (!drag || drag.pointerId !== event.pointerId) return;
         const {id, moved} = drag;
         drag = null;
@@ -335,6 +462,7 @@
       layer.addEventListener('click', async event => {
         if (playerMode() || !tool) return;
         event.preventDefault();
+        if (tool === 'fog-reveal' || tool === 'fog-cover') return;
         const [lon, lat] = pointer(event, layer);
         if (tool === 'token') {
           tool = null;

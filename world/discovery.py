@@ -64,6 +64,9 @@ def _state(campaign: Mapping[str, Any]) -> Dict[str, Any]:
             if isinstance(row, Mapping) and row.get("id")
         }
     state["visibility"] = visibility
+    # The fog on the players' map is what they have explored: kept whole.
+    from .campaign_fog import clean as clean_fog
+    state["fog"] = clean_fog(campaign.get("fog"))
     return state
 
 
@@ -104,6 +107,11 @@ def normalise(value: Mapping[str, Any]) -> Dict[str, Any]:
         }
         for collection in VISIBILITY_COLLECTIONS
     }
+    # Snapshots taken before the fog existed carry none, and restoring one
+    # leaves the fog as it is.
+    if isinstance(state.get("fog"), Mapping):
+        from .campaign_fog import clean as clean_fog
+        stored["fog"] = clean_fog(state["fog"])
     return {
         "id": anno.text(value.get("id"), 80) or anno.identifier("snapshot"),
         "label": anno.text(value.get("label"), MAX_LABEL)
@@ -136,6 +144,9 @@ def restore(campaign: Dict[str, Any], snapshot: Mapping[str, Any]) -> Dict[str, 
     if views and campaign.get("base_map_view") not in views:
         campaign["base_map_view"] = views[0]
 
+    if isinstance(state.get("fog"), Mapping):
+        from .campaign_fog import clean as clean_fog
+        campaign["fog"] = clean_fog(state["fog"])
     visibility = state.get("visibility") or {}
     changed = 0
     unknown = 0
@@ -191,7 +202,11 @@ def compare(before: Mapping[str, Any],
             elif not was[key] and now[key]:
                 shown.append({"collection": collection, "id": key})
     report["visibility"] = {"hidden": hidden, "shown": shown}
-    report["total_changes"] = (
+    fog_changed = (start.get("fog") or {}) != (end.get("fog") or {})
+    if fog_changed:
+        report["fog"] = {"steps_before": len((start.get("fog") or {}).get("steps") or []),
+                         "steps_after": len((end.get("fog") or {}).get("steps") or [])}
+    report["total_changes"] = int(fog_changed) + (
         sum(len(report[field]["added"]) + len(report[field]["removed"])
             for field in LIST_FIELDS)
         + len(report.get("changed_fields") or {})

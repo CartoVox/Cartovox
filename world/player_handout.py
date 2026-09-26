@@ -12,6 +12,8 @@ app's player mode already applies:
 * journeys and campaign regions appear only when marked for players, and so
   do the table's tokens (where each stands now, not where it has been),
   operation arrows and quests (by the words written for players);
+* with the campaign's fog on, the map is fogged where the party has not
+  been, and a place under the fog is not in the page at all;
 * the page is titled with the campaign's player title and says its player
   summary.
 
@@ -26,6 +28,7 @@ import html
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
+from . import campaign_fog
 from .campaign import load_campaigns
 from .interactive_map import SOURCES, _sheet, render_page
 from .lore_map import build_lore_overlay
@@ -72,8 +75,11 @@ def _point(lon: float, lat: float, width: int, height: int) -> str:
 
 
 def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: float) -> str:
-    """Player-visible journeys and regions, drawn over the sheet."""
+    """The fog, then player-visible journeys, regions and the table, over the sheet."""
     parts: List[str] = []
+    fog = campaign_fog.svg_fog(campaign.get("fog"), width, height, radius_km)
+    if fog:
+        parts.append(fog)
     for track in campaign.get("tracks") or []:
         if not track.get("player_visible", True):
             continue
@@ -159,8 +165,11 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     overlay = build_lore_overlay(world_dir)
     labels = {row["id"]: row["label"] for row in overlay.get("categories") or []}
     rows = []
+    radius_km = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
     for feature in overlay.get("features") or []:
         if not visible(feature, campaign):
+            continue
+        if not campaign_fog.visible(campaign.get("fog"), float(feature["lon"]), float(feature["lat"]), radius_km):
             continue
         rows.append({"id": str(feature["id"]), "name": str(feature.get("name") or ""),
                      "group": str(feature["category"]),
