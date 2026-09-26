@@ -2029,11 +2029,51 @@
         state.coverSurface = surface;
       }
 
+      /* Cover is what grows on land. Painting it on water was already refused,
+         but land that became water later -- the Water brush, Cut water, a
+         deleted range -- kept its forest or ice, still tinted over the sea
+         and still sent with the drawing (a tester: "removing land where used
+         a cover like ice and forest won't remove the cover"). Whatever turns
+         the ground to sea now clears the cover on it. Undo brings both back,
+         because a history entry holds the field and the cover together. */
+      function pruneCover(rect = null) {
+        const cover = state.cover;
+        const width = state.width;
+        const height = state.height;
+        if (!cover || cover.length !== width * height) return false;
+        const ground = shownField();
+        let x0 = 0; let x1 = width - 1; let y0 = 0; let y1 = height - 1;
+        if (rect) {
+          y0 = Math.max(0, rect.y0);
+          y1 = Math.min(height - 1, rect.y1);
+          if (rect.x0 >= 0 && rect.x1 < width) { x0 = rect.x0; x1 = rect.x1; }
+        }
+        const regions = state.regionMask;
+        const shown = state.coverShown;
+        let changed = false;
+        let regionsMoved = false;
+        for (let y = y0; y <= y1; y += 1) {
+          for (let x = x0; x <= x1; x += 1) {
+            const i = y * width + x;
+            if (!(ground[i] < SEA_LEVEL)) continue;
+            if (cover[i] !== COVER_NONE) { cover[i] = COVER_NONE; changed = true; }
+            // A drawn region only covers land, so its tint leaves with it too.
+            if (regions && shown && shown[i] !== COVER_NONE) regionsMoved = true;
+          }
+        }
+        if (changed || regionsMoved) {
+          state.coverShown = null;
+          rebuildCover();
+        }
+        return changed;
+      }
+
       function rebuildSurface(rect = null) {
         const existed = Boolean(state.surface);
         if (!ensureSurface()) return;
-        if (!existed) return;
+        if (!existed) { pruneCover(null); return; }
         rect = rect ? recomposite(rect) : (recomposite(null), null);
+        pruneCover(rect);
         paintRegion(state.shown, state.width, state.height,
           state.surfaceImage.data, table, rect);
         const ctx = state.surface.getContext('2d');

@@ -229,10 +229,6 @@ def test_printable_terrain_setup_downloads_a_closed_solid(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.evaluate("""() => {
-      window.__opened = [];
-      window.open = (url, target) => { window.__opened.push(url); return null; };
-    }""")
     page.locator("#btn-export-dropdown").click()
     page.locator("#btn-dl-print-stl").click()
     modal = page.locator("#print-stl-modal")
@@ -246,13 +242,18 @@ def test_printable_terrain_setup_downloads_a_closed_solid(atlas_page):
     page.locator("#print-stl-sea").select_option("floor")
     page.locator("#print-stl-detail").select_option("quarter")
     assert "About 120 × 60 × 15 mm" in plan.inner_text()
-    page.locator("#btn-print-stl-export").click()
+    # Saved from the app's own window (a new window reaches the system
+    # browser in the desktop app, which has no session): watch the request
+    # it makes and the file it saves.
+    with page.expect_request(lambda request: "/export/stl?" in request.url) as sent, \
+            page.expect_download(timeout=120_000) as saved:
+        page.locator("#btn-print-stl-export").click()
     modal.wait_for(state="hidden")
-    url = page.evaluate("window.__opened.at(-1)")
+    url = sent.value.url
     assert "/export/stl?print=solid&" in url and "width_mm=120" in url and "sea=floor" in url
-    response = page.request.get(atlas_page.server.url + url)
-    assert response.ok, response.text()
-    data = response.body()
+    assert page.context.pages == [page], "no second window"
+    with open(saved.value.path(), "rb") as handle:
+        data = handle.read()
     assert data[:80].startswith(b"CartoVox print; mm; 120x60x15;")
     (count,) = struct.unpack("<I", data[80:84])
     records = np.frombuffer(data[84:], dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]))
@@ -273,10 +274,6 @@ def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.evaluate("""() => {
-      window.__opened = [];
-      window.open = (url, target) => { window.__opened.push(url); return null; };
-    }""")
     page.locator("#btn-export-dropdown").click()
     page.locator("#btn-dl-hexcrawl").click()
     page.locator("#hexcrawl-modal").wait_for(state="visible")
@@ -287,13 +284,14 @@ def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
     assert page.locator("#btn-hexcrawl-export").is_disabled()
     page.locator("#hexcrawl-size").fill("800")
     page.locator("#hexcrawl-region").select_option("world")
-    page.locator("#btn-hexcrawl-export").click()
+    with page.expect_request(lambda request: "/export/hexcrawl?" in request.url) as sent, \
+            page.expect_download(timeout=120_000) as saved:
+        page.locator("#btn-hexcrawl-export").click()
     page.locator("#hexcrawl-modal").wait_for(state="hidden")
-    url = page.evaluate("window.__opened.at(-1)")
-    assert "/export/hexcrawl?size_km=800" in url
-    response = page.request.get(atlas_page.server.url + url)
-    assert response.ok, response.text()
-    with zipfile.ZipFile(io.BytesIO(response.body())) as bundle:
+    assert "/export/hexcrawl?size_km=800" in sent.value.url
+    with open(saved.value.path(), "rb") as handle:
+        body = handle.read()
+    with zipfile.ZipFile(io.BytesIO(body)) as bundle:
         assert "hexmap.svg" in bundle.namelist()
         rows = bundle.read("hexes.csv").decode().splitlines()
     assert rows[0].startswith("hex,column,row,latitude,longitude,terrain") and len(rows) > 10

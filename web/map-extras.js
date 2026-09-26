@@ -85,6 +85,71 @@
     };
   }
 
+  /* A square graticule drawn through the active projection, in plate units:
+     every `step` degrees a meridian and a parallel, sampled each degree so
+     they curve with an Equal Earth or Robinson sheet and end at the world's
+     own edge. A line is broken where it jumps across the sheet (the seam of a
+     turned map, the gap between Gott's two disks). Returns '' when no
+     projection is active: the plain sheet uses the cheaper pattern. */
+  function projectedGraticule(step, projection) {
+    if (!projection?.isActive?.()) return { lines: '', major: '' };
+    const spacing = Math.max(1, Number(step) || 10);
+    const centre = Number(projection.centreLongitude?.()) || 0;
+    const mercator = projection.activeId?.() === 'mercator';
+    const point = (lon, lat) => {
+      const f = projection.activeToFraction(lon, lat);
+      return [f.x * 1000, f.y * 500];
+    };
+    const trace = samples => {
+      let d = '';
+      let previous = null;
+      for (const [x, y] of samples) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) { previous = null; continue; }
+        const jump = previous && Math.hypot(x - previous[0], y - previous[1]) > 60;
+        d += `${!previous || jump ? ' M' : ' L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+        previous = [x, y];
+      }
+      return d;
+    };
+    // Meridians run between the seam's two sides, never on the seam itself.
+    const seam = centre - 180;
+    const meridian = lon => {
+      const samples = [];
+      for (let lat = -90; lat <= 90; lat += 1) samples.push(point(lon, lat));
+      return trace(samples);
+    };
+    const parallel = lat => {
+      const samples = [];
+      for (let k = 0; k <= 360; k += 1) samples.push(point(seam + Math.min(359.999, Math.max(0.001, k)), lat));
+      return trace(samples);
+    };
+    let lines = '';
+    const first = Math.ceil((seam + 0.001) / spacing) * spacing;
+    for (let lon = first; lon < seam + 360; lon += spacing) lines += meridian(lon);
+    lines += meridian(seam + 0.001) + meridian(seam + 359.999);
+    for (let lat = -90 + spacing; lat < 90; lat += spacing) {
+      if (mercator && Math.abs(lat) > 85) continue;
+      lines += parallel(lat);
+    }
+    return { lines: lines.trim(), major: `${meridian(0)} ${parallel(0)}`.trim() };
+  }
+
+  /* The world's outline on the active projection, for clipping a hex grid
+     to an oval sheet; '' where the sheet is its own outline. */
+  function projectedOutline(projection) {
+    const id = projection?.activeId?.();
+    if (!projection?.isActive?.() || !['equal-earth', 'robinson', 'mollweide'].includes(id)) return '';
+    const centre = Number(projection.centreLongitude?.()) || 0;
+    const points = [];
+    const add = (lon, lat) => {
+      const f = projection.activeToFraction(lon, lat);
+      points.push(`${(f.x * 1000).toFixed(1)},${(f.y * 500).toFixed(1)}`);
+    };
+    for (let lat = 90; lat >= -90; lat -= 1) add(centre - 179.999, lat);
+    for (let lat = -90; lat <= 90; lat += 1) add(centre + 179.999, lat);
+    return points.join(' ');
+  }
+
   function createApi(doc, win) {
     let active = false;
     let observer = null;
@@ -111,11 +176,29 @@
       return node;
     }
 
+    /* Where the picture is really drawn inside the stage: the image's own
+       laid-out box (transform-free, so zoom and pan carry the overlay with
+       it) with the sheet contained in it at its natural proportions. The
+       stage's size was only a stand-in for that box, and an overlay fitted
+       from it, or before the picture had a size, stayed on a stale box --
+       the tester's grid that stopped short of the map's edges until another
+       view happened to refit it. */
     function currentPlate() {
       const host = stage();
       const img = image();
       if (!host || !img) return null;
-      return plateBox(host.clientWidth, host.clientHeight, img.naturalWidth, img.naturalHeight);
+      const width = Number(img.offsetWidth) || host.clientWidth;
+      const height = Number(img.offsetHeight) || host.clientHeight;
+      const box = plateBox(width, height, img.naturalWidth, img.naturalHeight);
+      if (!img.offsetWidth) return box;
+      return { left: (Number(img.offsetLeft) || 0) + box.left, top: (Number(img.offsetTop) || 0) + box.top,
+        width: box.width, height: box.height };
+    }
+
+    /* Whether the picture in the stage has its size yet. */
+    function imageReady() {
+      const img = image();
+      return !img || !img.getAttribute?.('src') || Boolean(img.naturalWidth && img.naturalHeight);
     }
 
     function fitToPlate(node) {
@@ -1052,7 +1135,8 @@
       grid.nodes.mode = make('button', 'map-grid-mode', { type: 'button', text: 'Hex',
         'data-tip': 'Switch between a square graticule and a hex grid.' });
       grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: 'Off' });
-      grid.card.append(grid.nodes.title, grid.nodes.size, grid.nodes.mode, grid.nodes.off);
+      grid.nodes.note = make('span', 'map-grid-note', { role: 'status' });
+      grid.card.append(grid.nodes.title, grid.nodes.size, grid.nodes.mode, grid.nodes.off, grid.nodes.note);
       host.appendChild(grid.card);
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
         grid.card.addEventListener(type, event => event.stopPropagation());
@@ -1067,20 +1151,55 @@
       return grid.card;
     }
 
+    /* A composite or illustrated sheet (four globes, an atlas plate) is not
+       one map of the world in one projection, so no grid can lie true on it. */
+    function gridFitsView() {
+      const s = appState();
+      const view = (s.mapCatalog || []).find(row => row.id === s.activeLayer) || null;
+      return !view || view.inspectable !== false;
+    }
+
     function renderGrid() {
       if (!grid.svg) return;
       if (grid.mode === 'off') { grid.svg.setAttribute('hidden', ''); grid.svg.innerHTML = ''; return; }
-      const pattern = gridPatternMarkup(grid.mode, grid.size[grid.mode], planetRadiusKm());
-      grid.svg.innerHTML = `<defs><pattern id="map-grid-pattern" patternUnits="userSpaceOnUse" width="${pattern.width.toFixed(3)}" height="${pattern.height.toFixed(3)}">${pattern.shapes}</pattern></defs>`
-        + '<rect x="0" y="0" width="1000" height="500" fill="url(#map-grid-pattern)" />'
-        + (grid.mode === 'square' ? '<path class="map-grid-major" d="M 0 250 H 1000 M 500 0 V 500" />' : '');
+      const fits = gridFitsView();
+      grid.card?.classList?.toggle('is-unavailable', !fits);
+      if (grid.nodes.note) {
+        grid.nodes.note.textContent = fits ? ''
+          : 'No grid on this sheet: it is not one map of the world. Choose a single map, such as Physical relief.';
+      }
+      if (!fits) { grid.svg.setAttribute('hidden', ''); grid.svg.innerHTML = ''; return; }
+      const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+      const graticule = grid.mode === 'square'
+        ? projectedGraticule(grid.size.square, projection) : { lines: '' };
+      if (graticule.lines) {
+        grid.svg.innerHTML = `<path class="map-grid-lines" d="${graticule.lines}" />`
+          + `<path class="map-grid-major" d="${graticule.major}" />`;
+      } else {
+        const pattern = gridPatternMarkup(grid.mode, grid.size[grid.mode], planetRadiusKm());
+        const outline = grid.mode === 'hex' ? projectedOutline(projection) : '';
+        grid.svg.innerHTML = `<defs><pattern id="map-grid-pattern" patternUnits="userSpaceOnUse" width="${pattern.width.toFixed(3)}" height="${pattern.height.toFixed(3)}">${pattern.shapes}</pattern>`
+          + (outline ? `<clipPath id="map-grid-world"><polygon points="${outline}" /></clipPath>` : '')
+          + '</defs>'
+          + `<rect x="0" y="0" width="1000" height="500" fill="url(#map-grid-pattern)"${outline ? ' clip-path="url(#map-grid-world)"' : ''} />`
+          + (grid.mode === 'square' ? '<path class="map-grid-major" d="M 0 250 H 1000 M 500 0 V 500" />' : '');
+      }
       grid.svg.removeAttribute('hidden');
-      fitToPlate(grid.svg);
+      fitGrid();
       grid.nodes.size.replaceChildren();
       GRID_SIZES[grid.mode].forEach(([value, label]) => grid.nodes.size.appendChild(make('option', null, { value, text: label })));
       grid.nodes.size.value = grid.size[grid.mode];
       grid.nodes.title.textContent = grid.mode === 'hex' ? 'Hex grid' : 'Square grid';
       grid.nodes.mode.textContent = grid.mode === 'hex' ? 'Squares' : 'Hexes';
+    }
+
+    /* Until the picture has its size the grid waits unseen: drawn on a
+       guessed box it is the grid that stops short of the map. */
+    function fitGrid() {
+      if (!grid.svg) return;
+      if (!imageReady()) { grid.svg.setAttribute('data-waiting', ''); return; }
+      grid.svg.removeAttribute('data-waiting');
+      fitToPlate(grid.svg);
     }
 
     function rememberGrid() {
@@ -1120,11 +1239,16 @@
       syncMinimap();
       if (split.on) syncSplit();
       if (hd.on) fitHdImage();
-      if (grid.mode !== 'off') { fitToPlate(grid.svg); }
+      if (grid.mode !== 'off') fitGrid();
       if (time.on) {
         const lane = time.lanes[time.lane];
         if (lane?.kind === 'frames') fitToPlate(time.frame); else fitToPlate(time.overlay);
       }
+    }
+
+    /* A turned sheet puts every meridian somewhere else. */
+    function onMapTurned() {
+      if (grid.mode !== 'off') renderGrid();
     }
 
     function onImageLoad() {
@@ -1159,13 +1283,15 @@
       hudButton('btn-map-grid', 'Grid', 'Grid: cycle a square graticule, a hex grid sized in this world\'s kilometres, or none.')
         ?.addEventListener('click', cycleGrid);
       doc.addEventListener('keydown', onHdKey, true);
+      doc.addEventListener('cartovox:map-turned', onMapTurned);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
       }
       if (typeof win.ResizeObserver === 'function') {
         resizer = new win.ResizeObserver(onStageChange);
-        resizer.observe(host);
+        // The stage and the picture change size without the viewport doing so.
+        [host, st, image()].forEach(node => { if (node) resizer.observe(node); });
       }
       image()?.addEventListener('load', onImageLoad);
       let remembered = 'off';
@@ -1181,6 +1307,7 @@
       resizer?.disconnect();
       image()?.removeEventListener('load', onImageLoad);
       doc.removeEventListener('keydown', onHdKey, true);
+      doc.removeEventListener('cartovox:map-turned', onMapTurned);
       setPlaying(false);
       setHd(false);
     }
@@ -1191,7 +1318,8 @@
     });
   }
 
-  const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup };
+  const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup,
+    projectedGraticule, projectedOutline };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

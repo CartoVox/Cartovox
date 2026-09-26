@@ -1,0 +1,82 @@
+"""Map aids stay where they belong: the grid on the map, the dock off the
+Time strip. Both from a Delta V1 tester round (2026-09-26)."""
+
+import pytest
+
+
+pytestmark = pytest.mark.e2e
+
+
+def _boxes(page, selectors):
+    return page.evaluate("""(selectors) => Object.fromEntries(selectors.map(sel => {
+      const node = document.querySelector(sel);
+      if (!node || !node.getClientRects().length) return [sel, null];
+      const r = node.getBoundingClientRect();
+      return [sel, {left: r.left, top: r.top, right: r.right, bottom: r.bottom}];
+    }))""", selectors)
+
+
+def _overlap(a, b):
+    return not (a["right"] <= b["left"] or b["right"] <= a["left"]
+                or a["bottom"] <= b["top"] or b["bottom"] <= a["top"])
+
+
+def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("document.getElementById('btn-map-timeline').click()")
+    page.locator("#map-viewport .map-timeline").wait_for(state="visible")
+    page.wait_for_timeout(400)
+    boxes = _boxes(page, [".map-timeline", ".map-hud-tools", ".map-dock-readout",
+                          "#map-mouse-coords"])
+    strip = boxes[".map-timeline"]
+    assert strip
+    for selector in (".map-hud-tools", ".map-dock-readout", "#map-mouse-coords"):
+        box = boxes[selector]
+        if box is None:
+            continue
+        assert not _overlap(strip, box), f"{selector} covers the Time strip: {box} over {strip}"
+    page.evaluate("document.getElementById('btn-map-timeline').click()")
+    page.locator("#map-viewport .map-timeline").wait_for(state="hidden")
+
+
+def test_the_grid_covers_exactly_the_map_picture(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("document.getElementById('btn-map-grid').click()")
+    page.locator("#map-container .map-grid-overlay").wait_for(state="visible")
+    page.wait_for_function("() => document.getElementById('active-map-img')?.naturalWidth > 0")
+    page.wait_for_timeout(300)
+    fit = page.evaluate("""() => {
+      const img = document.getElementById('active-map-img');
+      const grid = document.querySelector('#map-container .map-grid-overlay').getBoundingClientRect();
+      const box = img.getBoundingClientRect();
+      const ratio = img.naturalWidth / img.naturalHeight;
+      let width = box.width, height = width / ratio;
+      if (height > box.height) { height = box.height; width = height * ratio; }
+      const plate = {left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height};
+      return {dx: Math.abs(grid.left - plate.left), dy: Math.abs(grid.top - plate.top),
+              dw: Math.abs(grid.width - plate.width), dh: Math.abs(grid.height - plate.height)};
+    }""")
+    assert max(fit.values()) <= 1.5, fit
+
+
+def test_exports_save_a_file_from_this_window(atlas_page):
+    """Delta V1 tester: "every time I try to create an svg it does nothing".
+    Exports went to window.open, which the desktop app hands to the system
+    browser, where there is no CartoVox session. They are fetched and saved
+    from the app's own window now."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    opened = []
+    page.context.on("page", lambda popup: opened.append(popup.url))
+    with page.expect_download(timeout=120_000) as caught:
+        page.evaluate("document.getElementById('btn-dl-svg').click()")
+    download = caught.value
+    assert download.suggested_filename.endswith("_world_map.svg")
+    path = download.path()
+    head = open(path, "rb").read(400).decode("utf-8", "replace")
+    assert "<svg" in head
+    assert opened == [], "no second window or browser tab"
+    page.locator(".interaction-notice.is-completed").filter(
+        has_text="world_map.svg").wait_for(state="visible")

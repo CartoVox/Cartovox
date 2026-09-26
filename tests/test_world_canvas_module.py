@@ -1344,3 +1344,32 @@ def test_a_lost_alt_key_up_does_not_leave_the_brush_inverted():
     assert result["held"] is True
     assert result["before"] < result["sea"] < result["after"], "Land paints land"
     assert result["inverted"] < result["after"], "Alt held on the pointer paints water"
+
+
+def test_removing_land_removes_the_cover_painted_on_it():
+    """Delta V1 tester: "removing land where used a cover like ice and forest
+    won't remove the cover, so after removing the land it stays"."""
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const s=controller.state;const stage=nodes['world-canvas-stage'];
+      const [sx,sy]=m.canvasToScreen(s.view,512,256);
+      const dab=tool=>{controller.setTool(tool);controller.setRadius(60);
+        stage.listeners.pointerdown({button:0,clientX:sx,clientY:sy,preventDefault(){}});
+        stage.listeners.pointerup({});flush();};
+      const painted=()=>{let n=0;for(const v of s.cover||[])if(v!==m.COVER_NONE)n+=1;return n;};
+      const shown=()=>{let n=0;for(const v of s.coverShown||[])if(v!==m.COVER_NONE)n+=1;return n;};
+      dab('land');dab('forest');
+      const before={painted:painted(),shown:shown()};
+      dab('water');
+      const after={painted:painted(),shown:shown(),centreSea:s.field[256*s.width+512]<m.SEA_LEVEL};
+      controller.undo();flush();
+      const undone={painted:painted()};
+      process.stdout.write(JSON.stringify({before,after,undone}));
+    """)
+    assert result["before"]["painted"] > 0 and result["before"]["shown"] > 0
+    assert result["after"]["centreSea"] is True
+    assert result["after"]["painted"] < result["before"]["painted"] * 0.2, "the sea keeps no forest"
+    assert result["after"]["shown"] == result["after"]["painted"]
+    assert result["undone"]["painted"] == result["before"]["painted"], "undo brings the forest back"

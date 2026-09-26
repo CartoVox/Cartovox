@@ -114,6 +114,9 @@
       function turn(centre, { settled = true } = {}) {
         if (!projection?.setCentre) return 0;
         const applied = projection.setCentre(centre);
+        // Overlays drawn in degrees (the map grid) follow the turn.
+        const Announce = context.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+        if (Announce) doc.dispatchEvent?.(new Announce('cartovox:map-turned', { detail: { centre: applied } }));
         if (tiles()) {
           render();
         } else if (settled && shownCentre(image()) !== quantised(applied)) {

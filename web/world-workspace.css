@@ -488,6 +488,12 @@ body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
   margin: 0;
   pointer-events: none;
 }
+/* The Time strip owns the bottom edge while it is open; the readings and
+   the View/Export dock stand on top of it rather than over it. The
+   clearance is the strip's own measured height (map-dock.js). */
+body.world-workspace-ready #app #tab-studio #map-viewport.has-timeline > .map-dock-layout {
+  bottom: var(--map-timeline-clearance, 174px);
+}
 
 /* The readout stack: the map's key as its own card, then one fixed line
    for coordinates and the hover reading. The key may grow with a class

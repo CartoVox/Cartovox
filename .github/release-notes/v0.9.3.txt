@@ -24,6 +24,22 @@ yet.
 
 ## Maps and the Create sheet
 
+- **The map grid lies on the map.** The square grid is drawn through the
+  map's projection, so on Equal Earth, Robinson, Mollweide, Mercator and the
+  two-hemisphere sheet its meridians curve with the world and stop at its
+  edge (a hex grid is clipped to the oval), and on a turned map it turns
+  with it. It fits the picture where the picture is really drawn, and waits
+  for a new map to load instead of showing on a guessed box: that was the
+  grid that stopped short of the map's edges until another view refitted
+  it. Composite sheets such as Four globe views get no grid, and the grid's
+  card says why. The card moved to the top centre, where the Planet panel
+  no longer hides it.
+- **The Time strip is no longer covered.** While it is open, the scale, the
+  coordinates and the View/Export dock stand above it instead of over it.
+- **Removing land removes its cover.** In Draw your world, forest, ice or
+  any other cover painted on land now goes when that land becomes water
+  (the Water brush, Cut water, a deleted range); it used to stay tinted over
+  the sea and was sent with the drawing. Undo brings both back.
 - **Draw your world: islands that merge, roughen and stay on the page.**
   Overlapping Islands strokes grow into one island instead of stacking as
   patchy domes, and **Rough edge** now frays island coasts (it was never
@@ -115,6 +131,15 @@ yet.
 
 ## Exports
 
+- **Exports save again in the desktop app.** SVG, GeoJSON, GeoPackage, KML,
+  STL, OBJ, glTF, the projected PNGs (Mercator, Equal Earth, Mollweide,
+  Robinson, two hemispheres), the hexcrawl sheet, the interactive map,
+  MBTiles, the vector and scientific zips, the codex and handbook zips and
+  the worldbook all did nothing: they were opened as a new window, which the
+  desktop app hands to the system browser, and that browser has no CartoVox
+  session. They are fetched and saved from CartoVox's own window now, with
+  a "Preparing your export…" notice while a large one is made, a "Saved …"
+  notice naming the file, and the server's reason when one cannot be made.
 - **A bound atlas a print shop can take.** The bound atlas setup gains
   **Page edges**: *White margins, for printing at home* as before, or *Full
   bleed and crop marks, for a print shop*. The second runs the atlas's

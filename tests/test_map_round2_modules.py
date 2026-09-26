@@ -149,3 +149,69 @@ def test_the_codex_search_field_keeps_room_for_its_icon():
     assert "--field-pad-left: 10px; --field-pad-right: 10px;" in redesign
     assert "#app .search-field { --field-pad-left: 32px; }" in redesign
 
+
+
+def test_the_square_grid_follows_the_projection_and_ends_at_the_worlds_edge():
+    """Delta V1 tester: the map grid "doesn't cover full map, a chunk from the
+    edge in each side". A straight lattice cannot lie on a Robinson or Equal
+    Earth sheet; the graticule is now drawn through the projection."""
+    result = _run(f"""
+      const projection=require({json.dumps((WEB / 'map-projection.js').as_posix())});
+      const out={{}};
+      for (const id of ['equirectangular','robinson','equal-earth','mollweide','mercator','gott']) {{
+        projection.setActive(id); projection.setCentre(0);
+        const g=extras.projectedGraticule(10, projection);
+        const nums=(g.lines.match(/-?[0-9.]+/g)||[]).map(Number);
+        const xs=nums.filter((_,i)=>i%2===0), ys=nums.filter((_,i)=>i%2===1);
+        out[id]={{empty:!g.lines, moves:(g.lines.match(/M/g)||[]).length,
+          minX:Math.min(...xs), maxX:Math.max(...xs), minY:Math.min(...ys), maxY:Math.max(...ys),
+          outline:Boolean(extras.projectedOutline(projection))}};
+      }}
+      projection.setActive('equirectangular'); projection.setCentre(40);
+      const turned=extras.projectedGraticule(10, projection);
+      out.turned={{empty:!turned.lines}};
+      process.stdout.write(JSON.stringify(out));
+    """)
+    assert result["equirectangular"]["empty"] is True, "the plain sheet keeps its pattern"
+    assert result["turned"]["empty"] is False, "a turned sheet's meridians move with it"
+    for id in ("robinson", "equal-earth", "mollweide", "mercator", "gott"):
+        row = result[id]
+        assert not row["empty"]
+        assert -0.5 <= row["minX"] and row["maxX"] <= 1000.5 and -0.5 <= row["minY"] and row["maxY"] <= 500.5, id
+        assert row["maxX"] - row["minX"] > 990, f"{id}: the grid reaches both edges of the world"
+    assert result["robinson"]["outline"] and result["mollweide"]["outline"]
+    assert not result["gott"]["outline"] and not result["mercator"]["outline"]
+
+
+def test_no_grid_on_a_composite_sheet_and_none_before_the_picture_has_a_size():
+    result = _run("""
+      globalThis.state = { activeLayer: 'globes', mapCatalog: [{ id: 'globes', inspectable: false }, { id: 'relief' }] };
+      const attrs = new Map();
+      const svg = { attributes: attrs, innerHTML: '', style: {},
+        setAttribute(n, v) { attrs.set(n, v); }, removeAttribute(n) { attrs.delete(n); }, hasAttribute(n) { return attrs.has(n); } };
+      const plain = () => ({ style: {}, hidden: false, children: [], dataset: {}, textContent: '',
+        classList: { values: new Set(), toggle(n, on) { on ? this.values.add(n) : this.values.delete(n); } },
+        setAttribute() {}, appendChild() {}, append() {}, addEventListener() {},
+        replaceChildren() {}, querySelectorAll() { return []; } });
+      const stage = plain(), viewport = plain();
+      const img = { naturalWidth: 0, naturalHeight: 0, offsetWidth: 800, offsetHeight: 400, offsetLeft: 0, offsetTop: 0,
+        getAttribute: n => (n === 'src' ? '/map.png' : null) };
+      stage.clientWidth = 800; stage.clientHeight = 400;
+      const doc = { createElementNS: () => svg, createElement: () => plain(),
+        getElementById: id => ({ 'map-container': stage, 'map-viewport': viewport, 'active-map-img': img }[id] || null),
+        querySelector: () => null };
+      const win = { localStorage: { getItem() { return null; }, setItem() {} }, addEventListener() {}, removeEventListener() {} };
+      const api = extras.create(doc, win);
+      api.setGrid('square');
+      const composite = { hidden: attrs.has('hidden') };
+      state.activeLayer = 'relief';
+      api.setGrid('square');
+      const loading = { hidden: attrs.has('hidden'), waiting: attrs.has('data-waiting') };
+      img.naturalWidth = 2000; img.naturalHeight = 1000; img.offsetLeft = 10; img.offsetTop = 20;
+      api.setGrid('square');
+      const ready = { waiting: attrs.has('data-waiting'), left: svg.style.left, top: svg.style.top, width: svg.style.width, height: svg.style.height };
+      process.stdout.write(JSON.stringify({ composite, loading, ready }));
+    """)
+    assert result["composite"]["hidden"] is True
+    assert result["loading"] == {"hidden": False, "waiting": True}
+    assert result["ready"] == {"waiting": False, "left": "10px", "top": "20px", "width": "800px", "height": "400px"}

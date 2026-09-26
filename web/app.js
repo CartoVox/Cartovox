@@ -417,7 +417,7 @@ const manuscriptDomain = window.AtlasManuscript.create({
   renderMarkdown: (target, markdown) => codexBrowserDomain.renderMarkdown(target, markdown),
   openCodexArticle: title => codexBrowserDomain.openArticle(title),
   openGazetteerInCodex: id => gazetteerDomain.show(id),
-  openExternal: (url, target) => window.open(url, target),
+  openExternal: openAppFile,
   print: () => window.print(),
   switchTab,
   focusMap: (latitude, longitude) => focusWorldMapCoordinate(latitude, longitude, 'relief', true),
@@ -452,7 +452,7 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   renderWorldDashboard,
   announceInteraction,
   followJob: () => restoreGenerationState(),
-  openExternal: (url, target) => window.open(url, target),
+  openExternal: openAppFile,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   // Natural regions are the Lands browser's; the editor borrows its
   // gazetteer, grouping and labels rather than keeping a second copy.
@@ -608,7 +608,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
     inspectMapCell(place.latitude, place.longitude, { focusSection: 'cell-section-why-here' });
   },
   announce: announceInteraction,
-  openExternal: (url, target) => window.open(url, target),
+  openExternal: openAppFile,
   switchTab,
 });
 
@@ -1125,7 +1125,7 @@ const createGenerationControlsDomain =
     // dropped without leaving Create.
     reviewImportMap: () => importWorkshopDomain.reviewMap(),
     removeImportMap: () => importWorkshopDomain.requestRemoveMap(),
-    openExternal: (url, target) => window.open(url, target),
+    openExternal: openAppFile,
   });
 
 const generationRunnerDomain = window.AtlasGenerationRunner.create({
@@ -1393,7 +1393,7 @@ const mapExportsDomain = window.AtlasMapExports.create({
   document,
   state,
   fetch: (...args) => window.fetch(...args),
-  openExternal: (url, target) => window.open(url, target),
+  openExternal: openAppFile,
   URL: window.URL,
   formatBytes: bytes => Formatting.bytes(bytes),
   setInterval: (...args) => window.setInterval(...args),
@@ -2002,6 +2002,54 @@ function renderProductState(host, config) {
   if (host) host.innerHTML = `<div class="empty-state"><p>${escapeHtml(
     config?.detail || config?.title || '')}</p></div>`;
   return host?.firstElementChild || null;
+}
+
+/* A file the app serves -- an export, a zip, the worldbook -- fetched in
+   this window and saved from here. It used to be handed to window.open, and
+   the desktop app sends a new window to the system browser, which has no
+   CartoVox session: the SVG, GeoJSON, KML, STL, glTF, projected PNG and zip
+   exports opened nothing at all (a Delta V1 tester: "every time I try to
+   create an svg it does nothing"). Fetching here keeps the session, says
+   that a slow export is being made, says why when the server refuses, and
+   saves under the name the server gives. Pages that are not files, and
+   anything outside /api/, still open as before. */
+async function openAppFile(url, target) {
+  const address = String(url || '');
+  if (!address.startsWith('/api/') || target === '_self') return window.open(address, target);
+  let filename = decodeURIComponent(address.split('?')[0].split('/').pop() || 'download');
+  const working = announceInteraction('loading', 'Preparing your export…',
+    'A large world can take a minute. It saves as soon as it is ready; you can keep working.');
+  try {
+    const response = await fetch(address, { credentials: 'same-origin' });
+    if (!response.ok) {
+      let reason = '';
+      try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
+      throw new Error(reason || `The server answered ${response.status}.`);
+    }
+    const disposition = response.headers?.get?.('Content-Disposition') || '';
+    const named = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+    if (named) filename = decodeURIComponent(named[1]);
+    const href = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Revoked later: the save may still be reading it after click returns.
+    setTimeout(() => URL.revokeObjectURL(href), 60000);
+    working?.remove?.();
+    announceInteraction('completed', `Saved ${filename}`,
+      'It is in your Downloads folder, or wherever your system saves downloads.');
+    return true;
+  } catch (error) {
+    working?.remove?.();
+    announceInteraction('failed', `Could not export ${filename}`,
+      error?.message || String(error), 'Try again; if it keeps failing, report it from Help.');
+    return false;
+  }
 }
 
 function announceInteraction(kind, title, detail = '', recovery = '') {
