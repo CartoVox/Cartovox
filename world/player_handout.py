@@ -29,7 +29,7 @@ import math
 from typing import Any, Dict, List, Mapping, Optional
 
 from . import campaign_fog
-from .campaign import load_campaigns
+from .campaign import load_campaigns, territory_in_force, world_realms
 from .interactive_map import SOURCES, _sheet, render_page
 from .lore_map import build_lore_overlay
 
@@ -74,12 +74,24 @@ def _point(lon: float, lat: float, width: int, height: int) -> str:
     return f"{(lon + 180.0) / 360.0 * width:.1f},{(90.0 - lat) / 180.0 * height:.1f}"
 
 
-def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: float) -> str:
-    """The fog, then player-visible journeys, regions and the table, over the sheet."""
+def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: float,
+             realms: Optional[Mapping[str, Mapping[str, str]]] = None) -> str:
+    """The fog, today's known borders, then player-visible journeys, regions and the table."""
     parts: List[str] = []
     fog = campaign_fog.svg_fog(campaign.get("fog"), width, height, radius_km)
     if fog:
         parts.append(fog)
+    for change in territory_in_force(campaign):
+        if not change.get("player_visible"):
+            continue
+        realm = (realms or {}).get(change.get("realm")) or {}
+        colour = html.escape(str(realm.get("colour") or "#8a8478"))
+        title = html.escape(str(change.get("title") or "Border change"))
+        first = change["points"][0][0]
+        points = " ".join(_point(first + ((lon - first + 180.0) % 360.0 - 180.0), lat, width, height)
+                          for lon, lat in change["points"])
+        parts.append(f'<polygon class="territory" points="{points}" fill="{colour}" fill-opacity=".38" '
+                     f'stroke="{colour}" stroke-dasharray="6 4"><title>{title}</title></polygon>')
     for track in campaign.get("tracks") or []:
         if not track.get("player_visible", True):
             continue
@@ -145,6 +157,17 @@ def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: fl
             f'aria-hidden="true">{arrow}{"".join(parts)}</svg>')
 
 
+def border_lines(campaign: Mapping[str, Any], realms: Mapping[str, Mapping[str, str]]) -> List[str]:
+    """Who holds what today, of the border changes the players know of."""
+    lines = []
+    for change in territory_in_force(campaign):
+        if not change.get("player_visible"):
+            continue
+        holder = (realms.get(change.get("realm")) or {}).get("name") or "no one"
+        lines.append(f"{change.get('title')}: held by {holder} since day {int(change['from_day']) + 1}")
+    return lines
+
+
 def quest_lines(campaign: Mapping[str, Any]) -> List[str]:
     """The quests the party knows of, in the words written for them."""
     lines = []
@@ -189,11 +212,15 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     if campaign.get("clock_label"):
         subtitle += f" · {campaign['clock_label']}"
     intro = summary or "Every pin on the map is a place the party knows. Pick one, or search below."
+    realms = {row["key"]: row for row in world_realms(world_dir)}
+    borders = border_lines(campaign, realms)
+    if borders:
+        intro += " Borders: " + "; ".join(borders) + "."
     quests = quest_lines(campaign)
     if quests:
         intro += " Quests: " + "; ".join(quests) + "."
     data = {"world": title, "map": SOURCES[source][0], "places": rows, "groups": groups,
             "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro}
-    page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius))
+    page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius, realms))
     return {"html": page, "places": len(rows), "source": relative, "campaign": campaign.get("id"),
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8"))}

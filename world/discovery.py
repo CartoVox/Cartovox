@@ -39,7 +39,7 @@ TEXT_FIELDS = (("base_map_view", 120), ("player_title", 120),
 #: Annotation collections whose per-record visibility is captured: the
 #: table's tokens, quests and operation arrows are shown or kept back the
 #: same way journeys and regions are.
-VISIBILITY_COLLECTIONS = ("tracks", "regions", "tokens", "quests", "operations")
+VISIBILITY_COLLECTIONS = ("tracks", "regions", "tokens", "quests", "operations", "territory")
 
 #: A campaign keeps this many snapshots. Beyond it the oldest are dropped,
 #: which is reported rather than silent — see `prune()`.

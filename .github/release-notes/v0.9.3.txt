@@ -347,6 +347,14 @@ yet.
   march uncovers the map. The fog is kept in discovery snapshots, so putting
   the board back to the end of a session puts the fog back too. You see the
   fog dimmed; players see it solid.
+- **Borders that change during a campaign.** **At the table** →
+  **Territory**: draw an area, choose the realm that holds it (or no one),
+  and it holds from the campaign's current day, in that realm's colour on the
+  map. **It ends today** closes it. The map always shows the borders in force
+  on the day the clock is on, so advancing the clock brings conquests and
+  losses in and out. Each change lists the towns inside it. Players learn of
+  a change once you tick it: then it is on their map, in discovery
+  snapshots, and in the handout, which says who holds what since which day.
 
 ## Writing
 

@@ -94,6 +94,13 @@
           <p class="side-note">Click along the way the force goes, then Finish the arrow.</p>
           <button type="button" id="campaign-operation-draw" class="btn btn-ghost btn-sm" aria-pressed="false">Draw an arrow</button>
           <div id="campaign-operations" class="campaign-table-list"></div></details>
+        <details class="campaign-disclosure"><summary>Territory</summary>
+          <p class="side-note">Draw an area a realm holds from today: the map shows the borders in force on the day the clock shows.</p>
+          <div class="campaign-table-line">
+            <select id="campaign-territory-realm" aria-label="Realm that holds it"></select>
+            <button type="button" id="campaign-territory-draw" class="btn btn-ghost btn-sm" aria-pressed="false">Draw a territory</button>
+          </div>
+          <div id="campaign-territory" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Fog on the players' map</summary>
           <label class="campaign-table-line"><input type="checkbox" id="campaign-fog-enabled"> Fog of war on the players' map</label>
           <p class="side-note">Players see only what has been revealed, and no place under the fog. A token that sees (its km in the list) clears the way it goes.</p>
@@ -164,6 +171,35 @@
         + '</g>';
     }
 
+    const realms = () => state.campaignData?.realms || [];
+    const realmOf = key => realms().find(row => row.key === key);
+    function realmOptions(chosen) {
+      return [['', 'No one (unclaimed)'], ...realms().map(row => [row.key, row.name])]
+        .map(([key, name]) => `<option value="${escapeHtml(key)}"${key === chosen ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('');
+    }
+    const inForce = (current, row) => row.from_day <= current.clock.day && (row.until_day === null || current.clock.day < row.until_day);
+
+    function territoryMarkup(change) {
+      const colour = realmOf(change.realm)?.colour || '#8a8478';
+      const fill = annotations.pathMarkup(change.points, {line: 'campaign-territory-area', closed: true,
+        colourVar: annotations.COLOUR_VARIABLES.region, colour, title: `${change.title} — ${realmOf(change.realm)?.name || 'no one'}`});
+      const lon = change.points.reduce((sum, point) => sum + point[0], 0) / change.points.length;
+      const lat = change.points.reduce((sum, point) => sum + point[1], 0) / change.points.length;
+      const label = annotations.pointMarkup(lon, lat, {className: 'campaign-territory-label', radius: 0, labelOffset: 0,
+        label: change.title});
+      return `<g class="campaign-territory${change.player_visible ? '' : ' is-secret'}">${fill}${label}</g>`;
+    }
+
+    /* The places of the world inside an area: its towns and capitals. */
+    function placesInside(points) {
+      const fog = globalThis.AtlasCampaignFog;
+      if (!fog) return [];
+      return (state.loreMapData?.features || [])
+        .filter(feature => ['capitals', 'settlements', 'ports'].includes(feature.category))
+        .filter(feature => fog.reaches({kind: 'area', points}, feature.lon, feature.lat))
+        .map(feature => feature.name);
+    }
+
     function renderFog(current) {
       const layer = node('campaign-fog-layer');
       if (!layer) return;
@@ -187,7 +223,14 @@
         : '';
       const operations = shown(current.operations);
       const box = author && fogDrag?.to ? fogBox(fogDrag.fromXY, fogDrag.toXY) : '';
-      layer.innerHTML = arrowDefs(operations) + operations.map(operationMarkup).join('')
+      const borders = shown(current.territory).filter(row => inForce(current, row));
+      const drafting = author && tool === 'territory' && draft.length
+        ? annotations.pathMarkup(draft.length >= 3 ? [...draft, draft[0]] : draft, {line: 'campaign-operation-draft',
+          colourVar: annotations.COLOUR_VARIABLES.track, colour: realmOf(node('campaign-territory-realm')?.value)?.colour || '#8a8478'})
+          + draft.map(point => annotations.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
+        : '';
+      layer.innerHTML = arrowDefs(operations) + borders.map(territoryMarkup).join('') + drafting
+        + operations.map(operationMarkup).join('')
         + shown(current.tokens).map(token => tokenMarkup(token, author)).join('') + sketch + box;
     }
 
@@ -235,6 +278,29 @@
           <span class="side-note">Day ${operation.day + 1}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-operation-delete="${escapeHtml(operation.id)}">Remove ${escapeHtml(operation.title)}</button>
         </div>`).join('');
+      const realmPick = node('campaign-territory-realm'), realmChosen = realmPick.value;
+      realmPick.innerHTML = realmOptions(realmChosen);
+      node('campaign-territory').innerHTML = (current?.territory || []).map(change => {
+        const places = placesInside(change.points);
+        const days = change.until_day === null ? `from day ${change.from_day + 1}` : `days ${change.from_day + 1}–${change.until_day}`;
+        return `
+        <div class="campaign-table-row" data-territory="${escapeHtml(change.id)}">
+          <input maxlength="120" value="${escapeHtml(change.title)}" data-territory-field="title" aria-label="Territory">
+          <div class="campaign-table-line">
+            <select data-territory-field="realm" aria-label="Held by">${realmOptions(change.realm)}</select>
+            <label><input type="checkbox" data-territory-field="player_visible"${change.player_visible ? ' checked' : ''}> Players know of it</label>
+          </div>
+          <span class="side-note">Held ${days}${inForce(current, change) ? ', in force today' : ''}.${places.length ? ` Inside: ${escapeHtml(places.slice(0, 8).join(', '))}${places.length > 8 ? ` and ${places.length - 8} more` : ''}.` : ''}</span>
+          <div class="campaign-table-line">
+            ${change.until_day === null ? `<button type="button" class="btn btn-ghost btn-sm" data-territory-end="${escapeHtml(change.id)}">It ends today</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-territory-delete="${escapeHtml(change.id)}">Remove ${escapeHtml(change.title)}</button>
+          </div>
+        </div>`;
+      }).join('');
+      const territoryButton = node('campaign-territory-draw');
+      territoryButton.setAttribute('aria-pressed', String(tool === 'territory'));
+      territoryButton.textContent = tool === 'territory'
+        ? (draft.length >= 3 ? `Finish the territory (${draft.length} points)` : 'Click the map around it') : 'Draw a territory';
       const fog = current?.fog || {enabled: false, steps: []};
       node('campaign-fog-enabled').checked = Boolean(fog.enabled);
       node('campaign-fog-summary').textContent = fog.enabled
@@ -271,12 +337,24 @@
     function arm(name) {
       if (!active()) return;
       if (tool === 'operation' && name === 'operation' && draft.length >= 2) { finishOperation(); return; }
+      if (tool === 'territory' && name === 'territory' && draft.length >= 3) { finishTerritory(); return; }
       tool = tool === name ? null : name;
       draft = [];
       status(tool === 'token' ? 'Click the map where the token stands.'
         : tool === 'operation' ? 'Click along the way the force goes; Finish the arrow when it is drawn.'
+        : tool === 'territory' ? 'Click around the area the realm holds; Finish the territory when it is drawn.'
         : tool === 'fog-reveal' ? 'Drag across the map to reveal an area to the players.'
         : tool === 'fog-cover' ? 'Drag across the map to cover an area again.' : '');
+      render();
+    }
+
+    async function finishTerritory() {
+      const points = draft, realm = node('campaign-territory-realm').value;
+      tool = null; draft = [];
+      if (points.length < 3) { render(); return; }
+      const name = realmOf(realm)?.name || 'no one';
+      await command({action: 'save_territory', territory: {title: `Held by ${name}`, realm, points}},
+                    `Territory drawn: held by ${name} from ${active()?.clock_label || 'today'}. Players do not know of it until you tick it.`);
       render();
     }
 
@@ -347,6 +425,7 @@
         if (session) status(`Session ${session.number} begins on ${current.clock_label}.${session.number > 1 ? ` Session ${session.number - 1} was kept as a snapshot.` : ''}`);
       });
       node('campaign-token-add').addEventListener('click', () => arm('token'));
+      node('campaign-territory-draw').addEventListener('click', () => arm('territory'));
       node('campaign-fog-reveal').addEventListener('click', () => arm('fog-reveal'));
       node('campaign-fog-cover').addEventListener('click', () => arm('fog-cover'));
       node('campaign-fog-enabled').addEventListener('change', event => fogChange({action: 'set_fog', enabled: event.target.checked},
@@ -389,7 +468,8 @@
           return;
         }
         for (const [kind, collection, action, key] of [['token', 'tokens', 'save_token', 'token'],
-          ['quest', 'quests', 'save_quest', 'quest'], ['operation', 'operations', 'save_operation', 'operation']]) {
+          ['quest', 'quests', 'save_quest', 'quest'], ['operation', 'operations', 'save_operation', 'operation'],
+          ['territory', 'territory', 'save_territory', 'territory']]) {
           const input = target.closest(`[data-${kind}-field]`);
           if (!input) continue;
           const row = target.closest(`[data-${kind}]`);
@@ -401,8 +481,16 @@
       });
       panel.addEventListener('click', async event => {
         const current = active();
+        const ending = event.target.closest('[data-territory-end]');
+        if (ending && current) {
+          const change = current.territory.find(row => row.id === ending.dataset.territoryEnd);
+          if (change) command({action: 'save_territory', territory: {...change, until_day: Math.max(change.from_day, current.clock.day)}},
+                              `${change.title} ends on ${current.clock_label}.`);
+          return;
+        }
         for (const [kind, collection, action, key] of [['token', 'tokens', 'delete_token', 'token_id'],
-          ['quest', 'quests', 'delete_quest', 'quest_id'], ['operation', 'operations', 'delete_operation', 'operation_id']]) {
+          ['quest', 'quests', 'delete_quest', 'quest_id'], ['operation', 'operations', 'delete_operation', 'operation_id'],
+          ['territory', 'territory', 'delete_territory', 'territory_id']]) {
           const button = event.target.closest(`[data-${kind}-delete]`);
           if (!button || !current) continue;
           const record = current[collection].find(item => item.id === button.dataset[`${kind}Delete`]);
@@ -477,6 +565,7 @@
       });
       layer.addEventListener('dblclick', event => {
         if (tool === 'operation' && draft.length >= 2) { event.preventDefault(); finishOperation(); }
+        if (tool === 'territory' && draft.length >= 3) { event.preventDefault(); finishTerritory(); }
       });
       doc.addEventListener('keydown', event => {
         if (!tool || event.key !== 'Escape' || playerMode()) return;

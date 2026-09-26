@@ -42,7 +42,7 @@ class SnapshotStateTests(unittest.TestCase):
         self.assertEqual(state["visibility"],
                          {"tracks": {"t1": False}, "regions": {"r1": True},
                           "tokens": {"k1": True}, "quests": {"q1": False},
-                          "operations": {"o1": True}})
+                          "operations": {"o1": True}, "territory": {}})
 
     def test_a_snapshot_without_readable_state_is_rejected(self):
         # An empty reveal state is indistinguishable from "knows nothing",

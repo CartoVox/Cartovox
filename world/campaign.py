@@ -37,6 +37,7 @@ MAX_TOKENS = 120
 MAX_TRAIL = 300
 MAX_QUESTS = 300
 MAX_OPERATIONS = 300
+MAX_TERRITORY = 400
 MAX_DAY = 1_000_000
 TOKEN_KINDS = ("party", "army", "fleet", "unit", "marker")
 QUEST_STATUSES = ("open", "done", "failed")
@@ -66,6 +67,7 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "quests": [],
         "operations": [],
         "fog": campaign_fog.empty(),
+        "territory": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -108,6 +110,8 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     campaign["operations"] = anno.normalise_children(
         value.get("operations"), _normalise_operation, MAX_OPERATIONS)
     campaign["fog"] = campaign_fog.clean(value.get("fog"))
+    campaign["territory"] = anno.normalise_children(
+        value.get("territory"), _normalise_territory, MAX_TERRITORY)
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
@@ -328,6 +332,47 @@ def _normalise_operation(value: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _normalise_territory(value: Mapping[str, Any]) -> Dict[str, Any]:
+    """A change of who holds an area, from one campaign day (until another)."""
+    start = _day(value.get("from_day"))
+    until = _optional_day(value.get("until_day"))
+    realm = _text(value.get("realm"), 20)
+    return {
+        "id": _text(value.get("id"), 80) or _identifier("territory"),
+        "title": _text(value.get("title"), 120) or "Border change",
+        # A realm key (C3, as the world names them), or "" for land no one holds.
+        "realm": realm if realm == "" or realm[:1] == "C" and realm[1:].isdigit() else "",
+        "points": anno.vertices(value.get("points"), minimum=3, limit=300, label="territory"),
+        "from_day": start,
+        "until_day": None if until is None else max(start, until),
+        # News of a border travels: players know of a change once you say so.
+        "player_visible": bool(value.get("player_visible", False)),
+        "notes": _text(value.get("notes"), 1200),
+    }
+
+
+def territory_in_force(campaign: Mapping[str, Any], day: int | None = None) -> list:
+    """The territory changes that hold on a campaign day (today by default)."""
+    today = int((campaign.get("clock") or {}).get("day") or 0) if day is None else int(day)
+    return [row for row in campaign.get("territory") or []
+            if row["from_day"] <= today and (row["until_day"] is None or today < row["until_day"])]
+
+
+def world_realms(world_dir: str) -> list:
+    """The world's realms as the map colours them: key, name and colour."""
+    from .styles import REALM_PALETTE
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = ((summary.get("names") or {}).get("realms") or {}) if isinstance(summary, Mapping) else {}
+    rows = []
+    for key, name in names.items():
+        if not (isinstance(key, str) and key[:1] == "C" and key[1:].isdigit()):
+            continue
+        index = int(key[1:]) - 1
+        red, green, blue = REALM_PALETTE[index % len(REALM_PALETTE)]
+        rows.append({"key": key, "name": str(name), "colour": f"#{red:02x}{green:02x}{blue:02x}"})
+    return sorted(rows, key=lambda row: int(row["key"][1:]))
+
+
 def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any]) -> str:
     """The campaign's date in the world's own calendar: day, year, month, season."""
     import math
@@ -363,6 +408,8 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
     calendar = world_calendar(world_dir)
     for campaign in result.get("campaigns") or []:
         campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {})
+    # What a territory change can be given to, and in which colour.
+    result["realms"] = world_realms(world_dir)
     return result
 
 
@@ -576,6 +623,14 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             if not isinstance(command.get("steps"), list):
                 raise ValueError("Send the fog's steps")
             campaign["fog"]["steps"] = [campaign_fog.clean_step(row) for row in command["steps"]][-campaign_fog.MAX_STEPS:]
+        elif action == "save_territory":
+            change = _normalise_territory({"from_day": campaign["clock"]["day"],
+                                           **(command.get("territory") or {})})
+            campaign["territory"] = ([row for row in campaign["territory"] if row["id"] != change["id"]]
+                                     + [change])[-MAX_TERRITORY:]
+        elif action == "delete_territory":
+            territory_id = str(command.get("territory_id") or "")
+            campaign["territory"] = [row for row in campaign["territory"] if row["id"] != territory_id]
         elif action == "capture_snapshot":
             snapshot = discovery.capture(campaign,
                                          command.get("label") or "",

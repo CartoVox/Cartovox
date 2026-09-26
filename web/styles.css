@@ -5941,6 +5941,28 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .campaign-operation.is-supply .campaign-operation-line { stroke-width: 2.5; stroke-dasharray: 3 4; }
 .campaign-operation-draft { stroke-width: 3; stroke-dasharray: 6 5; }
 .campaign-operation-point circle { fill: #fff; stroke: #b3352b; stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* Territory in force on the campaign's day, in the colour of the realm that holds it. */
+.campaign-territory-area {
+  fill: var(--region-colour, var(--ink-3));
+  fill-opacity: .32;
+  stroke: var(--region-colour, var(--ink-3));
+  stroke-width: 1.6;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.campaign-territory.is-secret { opacity: .6; }
+.campaign-territory-label text {
+  fill: #fff;
+  paint-order: stroke;
+  stroke: rgba(8,10,14,.94);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
 /* The fog on the players' map: opaque for them, see-through for the author. */
 .campaign-map > #campaign-fog-layer { pointer-events: none; }
 .campaign-fog { fill: #0b0c0f; }
