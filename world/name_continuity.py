@@ -471,14 +471,21 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
             "pairs": {**carried, "cities": dict(settlement_pairs)}}
 
 
-def _in_step(named: Dict[str, Any]) -> None:
-    """The lists that repeat a name say the name it has now."""
+def sync_site_names(named: Dict[str, Any]) -> None:
+    """Seas, enclosed waters and lakes are listed twice: by id (``O2``) and
+    as sites the atlas and gazetteer label. Site i is feature i; make each
+    site say the name its feature has now."""
     for listing, bucket, prefix in (("ocean_sites", "oceans", "O"), ("water_sites", "waters", "W"),
                                     ("lake_sites", "lakes", "K")):
         rows = named.get(bucket) or {}
         for index, record in enumerate(named.get(listing) or [], 1):
             if isinstance(record, dict) and isinstance(rows.get(f"{prefix}{index}"), str):
                 record["name"] = rows[f"{prefix}{index}"]
+
+
+def _in_step(named: Dict[str, Any]) -> None:
+    """The lists that repeat a name say the name it has now."""
+    sync_site_names(named)
     cities = named.get("cities") or {}
     for tongue in (named.get("tongues") or {}).values():
         if isinstance(tongue, dict) and isinstance(tongue.get("hearth_ids"), list):

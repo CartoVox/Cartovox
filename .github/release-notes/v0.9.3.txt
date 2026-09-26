@@ -195,6 +195,11 @@ yet.
   starts with an empty meaning for you to fill in. A renamed place with no
   meaning says "not recorded", no longer shows the old word's roots or
   pronunciation, and its gazetteer entry lists the name it was generated as.
+- **A renamed sea or lake is renamed everywhere.** Renaming an ocean, a bay
+  or a lake changed its name in the Codex, but its gazetteer entry, the
+  gazetteer search and the atlas labels still used the old name. They now
+  follow the rename. A world renamed earlier catches up the next time any
+  name or lore edit is saved.
 
 ## Exports
 

@@ -954,6 +954,10 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # author chose without one -- never the replaced name's meaning.
     from .naming import apply_name_meanings, load_name_choices
     apply_name_meanings(names, load_name_choices(world_dir))
+    # A renamed sea or lake is also listed as a site, which the gazetteer,
+    # the atlas and the map labels read; it kept the old name.
+    from .name_continuity import sync_site_names
+    sync_site_names(names)
     atomic_write_json(lore_path, lore)
     summary["lore"] = lore
     summary["names"] = names
