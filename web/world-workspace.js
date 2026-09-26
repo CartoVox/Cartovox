@@ -22,15 +22,27 @@
       Object.freeze({ id: 'world', label: 'World', icon: 'i-globe' }),
       Object.freeze({ id: 'maps', label: 'Maps', icon: 'i-atlas' }),
     ]);
+    // Listed in the Tools menu's order: TOOL_GROUPS below names them by
+    // position, so each control is written once.
     const ACTIONS = Object.freeze({
       tools: Object.freeze([
+        'btn-open-sculptor', 'btn-add-hotspot',
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain',
-        'btn-region-lens', 'btn-add-hotspot', 'btn-report-map', 'btn-turn-world',
-        'btn-open-voxels', 'btn-open-sculptor', 'btn-open-render',
+        'btn-region-lens', 'btn-turn-world', 'btn-open-voxels',
         'btn-climate-lab', 'btn-weather-year', 'btn-director-audit',
-        'btn-erosion-lab', 'btn-planet-advisor',
+        'btn-erosion-lab', 'btn-planet-advisor', 'btn-report-map',
+        'btn-open-render',
       ]),
     });
+    /* The Tools menu in three named groups, taken in turn from the list
+       above. A tester read the old single grid as "many ways to view the
+       map" and never found the one that changes it, so what changes the
+       world is named and listed first. */
+    const TOOL_GROUPS = Object.freeze([
+      Object.freeze({ title: 'Change the world', count: 2 }),
+      Object.freeze({ title: 'Look closer', count: 6 }),
+      Object.freeze({ title: 'Simulate, check and draw', count: 7 }),
+    ]);
     const PANEL_TASK = Object.freeze({
       'world-context-panel': 'world',
       'generated-map-library': 'maps',
@@ -396,15 +408,29 @@
         }
         // The trigger already says Tools; the popover only explains it.
         const head = element('p', 'world-task-copy',
-          'Inspect, measure, shape, render, and analyze the active world.');
+          'Sculpt changes the world; everything else reads it.');
         head.id = 'world-tools-copy';
         toolList.prepend(head);
-        for (const id of ACTIONS.tools) {
-          const control = node(id);
-          if (!control) continue;
-          control.classList.add('world-task-action');
-          toolList.appendChild(control);
-          restoreFocusToTools(control);
+        let taken = 0;
+        const order = TOOL_GROUPS.map(group => {
+          const ids = ACTIONS.tools.slice(taken, taken + group.count);
+          taken += group.count;
+          return { title: group.title, ids };
+        });
+        order.push({ title: '', ids: ACTIONS.tools.slice(taken) });
+        for (const group of order) {
+          const controls = group.ids.map(node).filter(Boolean);
+          if (!controls.length) continue;
+          // The controls stay direct children of the popover: tests and the
+          // dock reach them as `.map-dock-popover > #id`.
+          if (group.title) {
+            toolList.appendChild(element('p', 'world-tool-group', group.title));
+          }
+          for (const control of controls) {
+            control.classList.add('world-task-action');
+            toolList.appendChild(control);
+            restoreFocusToTools(control);
+          }
         }
         listen(toolList, 'click', handleActionChoice, true);
         listen(toolList, 'click', handleActionClick);
@@ -476,6 +502,38 @@
         const fullscreen = tools.querySelector('.map-fullscreen-toggle');
         if (fullscreen) tools.insertBefore(focus, fullscreen);
         else tools.appendChild(focus);
+        addEditMapAction(tools, focus);
+      }
+
+      /* "Edit map" on the dock itself. Sculpt is the only way to change a
+         saved world from here and it sat twelfth in a grid of instruments.
+         This is a second door to the same button, not a copy of its tool:
+         it clicks Sculpt and mirrors whether Sculpt can be used. */
+      function addEditMapAction(tools, focus) {
+        const sculptor = node(ACTIONS.tools[0]);  // Sculpt leads the list.
+        if (!sculptor || tools.querySelector('.world-dock-edit')) return;
+        const edit = element('button',
+          'btn btn-ghost btn-sm hud-action world-dock-edit', 'Edit map');
+        edit.type = 'button';
+        edit.dataset.worldEditMap = '';
+        edit.title = 'Sculpt the ground, place settlements and pins, describe regions';
+        edit.setAttribute('aria-controls', 'editor-toolbar');
+        const sync = () => {
+          edit.disabled = Boolean(sculptor.disabled);
+          edit.setAttribute('aria-expanded',
+            sculptor.getAttribute('aria-expanded') || 'false');
+        };
+        const watcher = new win.MutationObserver(sync);
+        watcher.observe(sculptor, {
+          attributes: true, attributeFilter: ['disabled', 'aria-expanded'],
+        });
+        observers.push(watcher);
+        sync();
+        listen(edit, 'click', event => {
+          event.preventDefault();
+          sculptor.click();
+        });
+        tools.insertBefore(edit, focus);
       }
 
       function buildShell() {

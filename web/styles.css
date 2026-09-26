@@ -2444,6 +2444,10 @@ a { color: inherit; text-decoration: none; }
 .settlement-authoring-control small {
   grid-column: 1 / -1; color: var(--ink-3); font-size: .625rem; line-height: 1.4;
 }
+.settlement-authoring-control .sculpt-inline-check { grid-column: 1 / -1; }
+.settlement-authoring-control .sculpt-inline-check input {
+  width: auto; min-width: 0; padding: 0; border: 0; background: none;
+}
 .sculpt-control-grid input[type=range] { width: 100%; }
 .sculpt-control-grid output { min-width: 64px; text-align: right; }
 .feature-selection-panel {
@@ -2838,6 +2842,7 @@ input[type=range]::-moz-range-thumb {
 }
 .sculpt-delta-overlay,
 .sculpt-result-overlay,
+.settlement-fit-overlay,
 .feature-selection-overlay,
 .sculpt-map-overlay {
   position: absolute; left: 0; top: 0; z-index: 1;
@@ -2851,6 +2856,7 @@ input[type=range]::-moz-range-thumb {
   z-index: 2; object-fit: fill; opacity: .7;
   filter: saturate(1.12) contrast(1.04);
 }
+.settlement-fit-overlay { z-index: 2; object-fit: fill; image-rendering: pixelated; }
 .feature-selection-overlay {
   z-index: 3; object-fit: fill;
   filter: drop-shadow(0 0 3px rgba(255, 222, 130, .7));
@@ -3149,6 +3155,28 @@ input[type=range]::-moz-range-thumb {
   display: flex; align-items: center; justify-content: space-between;
   pointer-events: none;
 }
+/* The Sculptor's messages: over the map's top edge, wrapped rather than
+   clipped, so a refusal can be read on any screen width. */
+.map-editor-feedback {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 6; box-sizing: border-box;
+  display: flex; align-items: flex-start; gap: 10px;
+  width: max-content; max-width: min(60ch, calc(100% - 24px));
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--accent); border-radius: var(--r-md);
+  background: var(--map-scrim); backdrop-filter: blur(8px); color: var(--ink);
+  box-shadow: var(--shadow-2);
+  font-size: 0.8125rem; line-height: 1.4;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.map-editor-feedback[hidden] { display: none; }
+.map-editor-feedback.is-problem { border-color: var(--warning); }
+.map-editor-feedback-text { flex: 1 1 auto; }
+.map-editor-feedback-close {
+  flex: 0 0 auto; border: 0; background: none; color: inherit;
+  font-size: 1rem; line-height: 1; padding: 0 2px; cursor: pointer; opacity: .75;
+}
+.map-editor-feedback-close:hover, .map-editor-feedback-close:focus-visible { opacity: 1; }
 /* Only the empty HUD space passes gestures through to the map. */
 .map-hud-view { pointer-events: auto; }
 .map-hud-tools { display: flex; align-items: center; gap: 7px; pointer-events: auto; }
@@ -3709,10 +3737,12 @@ input[type=range]::-moz-range-thumb {
   background: var(--bg-sunken);
   padding: 24px;
   display: grid;
-  place-items: center;
 }
-.atlas-zoom-wrap { transform-origin: center center; }
-#atlas-plate-img { display: block; max-width: 100%; box-shadow: var(--shadow-3); border-radius: 2px; }
+/* Auto margins centre the plate while it fits and let it overflow to the
+   right and bottom once zoomed past Fit, so every part stays scrollable.
+   The plate's width is set by the zoom; a max-width here held it at Fit. */
+.atlas-zoom-wrap { transform-origin: center center; margin: auto; }
+#atlas-plate-img { display: block; max-width: none; box-shadow: var(--shadow-3); border-radius: 2px; }
 
 /* ============================================================= settings == */
 
@@ -5130,6 +5160,34 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .thesis-vocabulary-group li small { color: var(--ink-3); }
 .thesis-vocabulary-notes { margin: 8px 0 0; padding-left: 18px; color: var(--ink-3); }
+/* A phrase is a button: click it to see what it does on its own. */
+.thesis-keyword {
+  display: grid; gap: 2px; width: 100%; padding: 3px 4px; text-align: left;
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.thesis-keyword:hover, .thesis-keyword:focus-visible {
+  border-color: var(--line); background: var(--bg-sunken);
+}
+.thesis-keyword-quote {
+  padding: 0; border: 0; background: none; color: var(--accent); font: inherit;
+  text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer;
+}
+.thesis-keyword-card {
+  margin: 6px 0 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-sunken);
+}
+.thesis-keyword-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.thesis-keyword-head strong { flex: 1 1 auto; min-width: 0; }
+.thesis-keyword-head button { flex: 0 0 auto; }
+.thesis-keyword-pair {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 8px 0;
+}
+.thesis-keyword-pair figure { margin: 0; }
+.thesis-keyword-pair img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); }
+.thesis-keyword-pair figcaption { margin-top: 3px; color: var(--ink-3); font-size: 0.75rem; }
+.thesis-keyword-note, .thesis-keyword-sets { margin: 6px 0 0; color: var(--ink-3); }
+.thesis-keyword-fields { margin: 4px 0 0; padding-left: 18px; color: var(--ink-3); font-size: 0.75rem; }
 
 /* Phrases the reading understood but did not act on. An echo is quieter
    than a cue because it asks nothing of the author; a clash borrows the

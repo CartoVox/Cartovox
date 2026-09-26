@@ -1980,8 +1980,9 @@
               <span class="eyebrow">Optional custom crust</span>
               <h3>Use the generated continent, or draw your own</h3>
               <p>The generated outline is ready to simulate. Open the drawing
-                 editor only when you want to reshape it; closing the editor
-                 does not start a run or change an existing timeline.</p>
+                 editor when you want to reshape it or place its plates yourself;
+                 closing the editor does not start a run or change an existing
+                 timeline.</p>
               <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button">Open custom drawing editor</button>
             </div>
 
@@ -1989,10 +1990,12 @@
               <div class="history-authoring-head">
                 <div>
                   <span class="field-label">1 · Shape the starting crust</span>
-                  <h3>Draw a supercontinent at map scale</h3>
+                  <h3>Draw a supercontinent at map scale, and place its plates</h3>
                   <p>White becomes continental crust; dark remains ocean. Draw
                      an outline and release to fill it, or close a boundary with
-                     the brush and fill its middle with one click.</p>
+                     the brush and fill its middle with one click. <strong>Place
+                     plates</strong> puts a plate where you click and drags out
+                     the way it moves.</p>
                 </div>
                 <div class="history-authoring-head-actions">
                   <span id="history-mask-state" class="badge">Loading generated outline…</span>
@@ -2053,6 +2056,12 @@
                    dark area inside an existing closed boundary. The brush wraps
                    across the left and right map edges; Undo and Redo keep up to
                    twelve drawing steps.</p>
+                <p><strong>Place plates</strong> marks where a plate is centred:
+                   click to place one, drag from it to set which way it moves,
+                   click it again to remove it. A plate placed on white carries
+                   continental crust; one placed on dark is an ocean plate. Up to
+                   the Major plates count can be placed; the rest are seeded as
+                   usual, and boundaries fall between neighbouring plates.</p>
               </details>
             </div>
 
@@ -2534,7 +2543,12 @@
                         <label for="editor-settlement-name">Name</label>
                         <input id="editor-settlement-name" type="text"
                                maxlength="80" placeholder="Generate automatically">
-                        <small>Sites below 20% suitability are protected from accidental placement.</small>
+                        <label class="sculpt-inline-check" for="editor-settlement-fit">
+                          <input id="editor-settlement-fit" type="checkbox" checked>
+                          Show where settlements fit
+                        </label>
+                        <small>Green land takes a settlement; dimmed land is below 20% suitability.
+                          A shore or river mouth counts the ground just inland.</small>
                       </div>
                     </div>
                     <section id="feature-selection-panel" class="feature-selection-panel" hidden
@@ -3579,6 +3593,8 @@
                      alt="Terrain-only preview after pending sculpt edits">
                 <img id="sculpt-delta-overlay" class="sculpt-delta-overlay hidden"
                      alt="" aria-hidden="true">
+                <img id="settlement-fit-overlay" class="settlement-fit-overlay hidden"
+                     alt="" aria-hidden="true">
                 <img id="feature-selection-overlay" class="feature-selection-overlay hidden"
                      alt="" aria-hidden="true">
                 <svg id="sculpt-map-overlay" class="sculpt-map-overlay hidden"
@@ -3871,6 +3887,12 @@
                           type="button" title="Put the measuring tool away">Done</button>
                 </div>
               </section>
+              <div id="map-editor-feedback" class="map-editor-feedback"
+                   role="status" aria-live="polite" hidden>
+                <span class="map-editor-feedback-text"></span>
+                <button class="map-editor-feedback-close" type="button"
+                        aria-label="Close this message">×</button>
+              </div>
               <div class="map-hud">
                 <span id="map-mouse-coords" class="hud-chip">Hover for coordinates</span>
                 <!-- Which drawing, and how densely it is drawn. Both are

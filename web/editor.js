@@ -121,8 +121,6 @@ class MapEditor {
     this.featureActionOverlay = null;
     this.featurePreviewOverlays = new Map();
     this._feedbackTimer = null;
-    this._feedbackRestoreText = null;
-    this._feedbackRestoreBorder = null;
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -248,6 +246,8 @@ class MapEditor {
         this.sliderValue(event.target), { fromSlider: true }));
     document.getElementById('editor-target-input')?.addEventListener(
       'change', event => this.setBrushTargetM(event.target.value, { manual: true }));
+    document.getElementById('editor-settlement-fit')?.addEventListener(
+      'change', () => this.refreshSettlementFit());
     document.getElementById('editor-target-auto')?.addEventListener(
       'change', event => {
         this.brushTargetAuto = Boolean(event.target.checked);
@@ -610,6 +610,7 @@ class MapEditor {
     if (this.isTerrainTool(tool)) this.ensureLive();
     this.updateToolControls();
     this.refreshImmediatePreview();
+    this.refreshSettlementFit();
     this.layoutLive();
     this.scheduleBrushCursor();
     return true;
@@ -770,6 +771,9 @@ class MapEditor {
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
       hint.classList.toggle('is-live', Boolean(narration));
       hint.hidden = !hint.textContent;
+    }
+    if (!this.settlementFitShown()) {
+      document.getElementById('settlement-fit-overlay')?.classList.add('hidden');
     }
     this.updateWorkflow();
   }
@@ -2368,7 +2372,7 @@ class MapEditor {
       this.refreshImmediatePreview();
       this.loadFeatureHighlight();
       if (!this.selectedFeature) {
-        this.flashFeedback('No editable feature was found at that location');
+        this.flashProblem('No editable feature was found at that location');
       }
     } catch (error) {
       if (sequence !== this._featureSelectionSequence
@@ -2676,7 +2680,7 @@ class MapEditor {
     const latitude = Number(anchor.latitude);
     const longitude = Number(anchor.longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      this.flashFeedback('This feature has no durable geographic anchor');
+      this.flashProblem('This feature has no durable geographic anchor');
       return;
     }
     const replacingBiome = feature.type === 'biome';
@@ -2745,7 +2749,7 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
       if (sequence === this._featureTerrainSequence) {
-        this.flashFeedback(error.message || 'Could not prepare that terrain edit');
+        this.flashProblem(error.message || 'Could not prepare that terrain edit');
       }
     } finally {
       if (sequence === this._featureTerrainSequence) {
@@ -2805,7 +2809,7 @@ class MapEditor {
         `Staged ${data.operation.feature_action_label} across ${data.summary.changed_cells} cells`);
     } catch (error) {
       if (sequence === this._featureClassSequence) {
-        this.flashFeedback(error.message
+        this.flashProblem(error.message
           || `Could not prepare that ${isRealm ? 'realm' : isFantasy ? 'magical-region' : 'biome'} edit`);
       }
     } finally {
@@ -2858,7 +2862,7 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
       if (sequence === this._featureClassSequence) {
-        this.flashFeedback(error.message || 'Could not prepare that route edit');
+        this.flashProblem(error.message || 'Could not prepare that route edit');
       }
     } finally {
       if (sequence === this._featureClassSequence) {
@@ -2911,7 +2915,7 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
       if (sequence === this._featureCivilizationSequence) {
-        this.flashFeedback(error.message || 'Could not keep that feature');
+        this.flashProblem(error.message || 'Could not keep that feature');
       }
     } finally {
       if (sequence === this._featureCivilizationSequence) {
@@ -2981,7 +2985,7 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
       if (sequence === this._featureCivilizationSequence) {
-        this.flashFeedback(
+        this.flashProblem(
           error.message || 'Could not move that settlement there');
       }
     } finally {
@@ -2990,6 +2994,50 @@ class MapEditor {
         this.renderFeatureSelection();
         this.updateToolControls();
       }
+    }
+  }
+
+  /* "Show where settlements fit": the land a placement would be accepted
+     on, fetched once per world revision while the Settlement tool is out. */
+  settlementFitShown() {
+    return this.activeTool === 'settlement'
+      && document.getElementById('editor-settlement-fit')?.checked !== false;
+  }
+
+  settlementFitKey() {
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    return `${this.currentWorldId}@${revision}`;
+  }
+
+  async refreshSettlementFit() {
+    if (!this.settlementFitShown()) { this.syncPreviewOverlay(); return; }
+    const worldId = this.currentWorldId;
+    const key = this.settlementFitKey();
+    if (!worldId || this.settlementFit?.key === key || this._settlementFitKey === key) {
+      this.syncPreviewOverlay();
+      return;
+    }
+    this._settlementFitKey = key;
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-civilization-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'fit' }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'could not read settlement suitability');
+      if (this._settlementFitKey !== key) return;
+      this.settlementFit = { key, overlay: data.overlay, share: data.land_share };
+    } catch (error) {
+      if (this._settlementFitKey === key) {
+        this.settlementFit = null;
+        this.flashProblem(`Could not show where settlements fit: ${error.message}`);
+      }
+    } finally {
+      if (this._settlementFitKey === key) this._settlementFitKey = null;
+      this.syncPreviewOverlay();
     }
   }
 
@@ -3034,7 +3082,7 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label} · ${score}% suitability`);
     } catch (error) {
       if (sequence === this._featureCivilizationSequence) {
-        this.flashFeedback(error.message || 'Could not place a settlement there');
+        this.flashProblem(error.message || 'Could not place a settlement there');
       }
     } finally {
       if (sequence === this._featureCivilizationSequence) {
@@ -3064,7 +3112,7 @@ class MapEditor {
         candidate.id === feature.id ? renamed : candidate);
       this.flashFeedback(`Renamed ${feature.name} to ${selected} everywhere`);
     } catch (error) {
-      this.flashFeedback(error.message || 'Could not rename that feature');
+      this.flashProblem(error.message || 'Could not rename that feature');
     } finally {
       this.featureCivilizationPending = false;
       this.renderFeatureSelection();
@@ -3811,13 +3859,14 @@ class MapEditor {
     const delta = document.getElementById('sculpt-delta-overlay');
     const result = document.getElementById('sculpt-result-overlay');
     const featureOverlay = document.getElementById('feature-selection-overlay');
+    const fitOverlay = document.getElementById('settlement-fit-overlay');
     const img = document.getElementById('active-map-img');
     if (!svg || !delta || !result || !featureOverlay || !img
         || !window.AtlasMapGeometry) return;
     const frame = editorAppBridge().currentGeoFrame?.() || null;
     const plate = window.AtlasMapGeometry.geoRectInLayout(img, frame);
     if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-    [svg, delta, result, featureOverlay].forEach(overlay => {
+    [svg, delta, result, featureOverlay, fitOverlay].filter(Boolean).forEach(overlay => {
       overlay.style.left = `${plate.left}px`;
       overlay.style.top = `${plate.top}px`;
       overlay.style.width = `${plate.width}px`;
@@ -3833,6 +3882,16 @@ class MapEditor {
       ? this.operationMarkup(proposed, -1, plate, { prospective: true })
         + this.gestureReadoutMarkup(plate) : '';
     const selectedFeature = this.featureSelectionMarkup(plate);
+    if (fitOverlay) {
+      const fit = this.settlementFitShown()
+        && this.settlementFit?.key === this.settlementFitKey() ? this.settlementFit : null;
+      if (fit?.overlay) {
+        if (fitOverlay.src !== fit.overlay) fitOverlay.src = fit.overlay;
+        fitOverlay.classList.remove('hidden');
+      } else {
+        fitOverlay.classList.add('hidden');
+      }
+    }
     const featureRaster = this.featureActionOverlay || this.selectedFeatureOverlay;
     if (featureRaster) {
       if (featureOverlay.src !== featureRaster) {
@@ -4260,7 +4319,7 @@ class MapEditor {
       if (!response.ok) throw new Error(body.error || 'the description could not be read');
       return body;
     } catch (error) {
-      this.flashFeedback(`Could not read that description: ${error.message}`);
+      this.flashProblem(`Could not read that description: ${error.message}`);
       return null;
     }
   }
@@ -4413,24 +4472,45 @@ class MapEditor {
       </div>`;
   }
 
-  flashFeedback(msg) {
-    const coordsHUD = document.getElementById('map-mouse-coords');
-    if (coordsHUD) {
-      if (this._feedbackRestoreText == null) {
-        this._feedbackRestoreText = coordsHUD.textContent;
-        this._feedbackRestoreBorder = coordsHUD.style.borderColor;
+  /* Editor messages have their own line over the map. They used to borrow
+     the coordinate chip, which every pointer movement rewrites and which is
+     one clipped line wide, so a refusal vanished before it could be read.
+     A problem stays until it is read: eight seconds or more for a long one,
+     held while the pointer rests on it, and closed with its own button. */
+  flashFeedback(msg, { problem = false } = {}) {
+    const box = document.getElementById('map-editor-feedback');
+    if (!box) return;
+    const text = box.querySelector('.map-editor-feedback-text') || box;
+    clearTimeout(this._feedbackTimer);
+    text.textContent = String(msg || '');
+    box.classList.toggle('is-problem', Boolean(problem));
+    box.setAttribute('role', problem ? 'alert' : 'status');
+    box.hidden = false;
+    const words = String(msg || '').split(/\s+/).length;
+    const hold = problem
+      ? Math.max(8000, words * 400)
+      : Math.max(2500, words * 250);
+    const close = () => {
+      if (box.matches(':hover')) {
+        this._feedbackTimer = setTimeout(close, 1000);
+        return;
       }
-      clearTimeout(this._feedbackTimer);
-      coordsHUD.textContent = `✨ ${msg}`;
-      coordsHUD.style.borderColor = 'var(--accent)';
-      this._feedbackTimer = setTimeout(() => {
-        coordsHUD.textContent = this._feedbackRestoreText || '';
-        coordsHUD.style.borderColor = this._feedbackRestoreBorder || '';
+      box.hidden = true;
+      this._feedbackTimer = null;
+    };
+    if (!box.dataset.bound) {
+      box.dataset.bound = '1';
+      box.querySelector('.map-editor-feedback-close')?.addEventListener('click', () => {
+        clearTimeout(this._feedbackTimer);
         this._feedbackTimer = null;
-        this._feedbackRestoreText = null;
-        this._feedbackRestoreBorder = null;
-      }, 2000);
+        box.hidden = true;
+      });
     }
+    this._feedbackTimer = setTimeout(close, hold);
+  }
+
+  flashProblem(msg) {
+    this.flashFeedback(msg, { problem: true });
   }
 
   rebuildSubmission() {

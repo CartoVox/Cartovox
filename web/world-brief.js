@@ -462,15 +462,23 @@
           ? `<small class="thesis-cue-fields" title="${escapeHtml(fields)}">${
             escapeHtml(fields)}</small>`
           : '';
-        const label = cue.field === 'must_have.continent_count'
-          ? (cue.current?.length ? 'Replace check' : 'Apply check') : 'Apply';
+        const label = String(cue.field).startsWith('must_have.')
+          ? (cue.replace_rules?.length ? 'Replace check' : 'Add check') : 'Apply';
         // An Advanced cue carries several fields, so the button addresses
         // the cue by the control it names rather than by a single value.
         const value = typeof cue.value === 'string'
           ? ` data-thesis-value="${escapeHtml(cue.value)}"` : '';
+        // A phrase from the vocabulary opens what it does on its own.
+        const index = (lastReading?.cues || []).indexOf(cue);
+        const field = String(cue.field || '');
+        const quote = index >= 0 && !field.startsWith('must_have.')
+          && !field.startsWith('climate_zones.')
+          ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
+               title="Show what this phrase does on its own">“${escapeHtml(cue.evidence)}”</button>`
+          : `“${escapeHtml(cue.evidence)}”`;
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
-            <span>“${escapeHtml(cue.evidence)}” reads as ${escapeHtml(cue.label)}</span>
+            <span>${quote} reads as ${escapeHtml(cue.label)}</span>
             ${cue.agrees
               ? '<em>set</em>'
               : `<button type="button" class="text-btn" data-thesis-apply="${
@@ -633,7 +641,15 @@
           if (!rows.length) return '';
           return `<details class="thesis-vocabulary-group">
             <summary><strong>${escapeHtml(title)}</strong> · ${rows.length}</summary>
-            <ul>${rows.map(row => `<li>
+            <ul>${rows.map((row, index) => PREVIEWABLE_KINDS.has(key) ? `<li>
+              <button type="button" class="thesis-keyword"
+                      data-keyword-kind="${escapeHtml(key)}" data-keyword-index="${index}"
+                      title="Show what this phrase does on its own">
+                <span class="thesis-vocabulary-phrases">${row.phrases
+                  .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
+                <small>${escapeHtml(row.reads_as || '')}</small>
+              </button>
+            </li>` : `<li>
               <span class="thesis-vocabulary-phrases">${row.phrases
                 .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
               <small>${escapeHtml(row.reads_as || '')}</small>
@@ -642,10 +658,124 @@
         };
         host.innerHTML = `
           <p class="thesis-vocabulary-intro">${total} phrase families. Any one
-            of the words below is enough; you do not have to use them all.</p>
+            of the words below is enough; you do not have to use them all.
+            Click a phrase to see what it does on its own.</p>
           ${VOCABULARY_SECTIONS.map(section).join('')}
           <ul class="thesis-vocabulary-notes">${(data.notes || []).map(note =>
             `<li>${escapeHtml(note)}</li>`).join('')}</ul>`;
+      }
+
+      /* One phrase on its own. The same seed and default brief are built
+         twice, with and without the phrase, so the difference is the
+         phrase and nothing else. Brief, planet and Advanced phrases can be
+         built; Must-have rules and unmodelled words only describe. */
+      const PREVIEWABLE_KINDS = new Set(['brief', 'planet', 'settings']);
+      let keywordVersion = 0;
+
+      async function loadVocabulary() {
+        if (vocabularyCache) return vocabularyCache;
+        const response = await request('/api/brief/vocabulary');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'could not read the vocabulary');
+        vocabularyCache = data;
+        return data;
+      }
+
+      /* Which vocabulary row a reading cue came from. */
+      function cueKeyword(cue, vocabulary) {
+        const kind = cue.kind === 'setting' ? 'settings' : cue.kind;
+        const rows = vocabulary?.[kind] || [];
+        const index = rows.findIndex(row => (kind === 'brief'
+          ? row.sets === cue.field && row.value === cue.value
+          : kind === 'planet' ? row.value === cue.value
+            : row.reads_as === cue.label));
+        return index >= 0 ? { kind, index } : null;
+      }
+
+      function keywordCardMarkup(data, evidence) {
+        const changed = Object.entries(data.changed || {});
+        const shown = changed.slice(0, 8).map(([field, move]) =>
+          `<li><code>${escapeHtml(field)}</code> ${escapeHtml(String(move.from))} → ${
+            escapeHtml(String(move.to))}</li>`).join('');
+        const more = changed.length > 8
+          ? `<li>and ${changed.length - 8} more settings</li>` : '';
+        const figure = (picture, caption) => `
+          <figure>
+            <img src="${escapeHtml(picture.image)}" alt="${escapeHtml(caption)}" width="360" height="180">
+            <figcaption>${escapeHtml(caption)} · ${picture.land_percent}% land</figcaption>
+          </figure>`;
+        return `
+          <div class="thesis-keyword-head">
+            <strong>“${escapeHtml(evidence || data.phrases?.[0] || '')}” reads as ${escapeHtml(data.reads_as || '')}</strong>
+            <button type="button" class="text-btn" data-keyword-close>Close</button>
+          </div>
+          ${data.changes_shape ? `<div class="thesis-keyword-pair">
+            ${figure(data.before, 'Default world')}
+            ${figure(data.after, 'With this phrase')}
+          </div>` : ''}
+          <p class="thesis-keyword-note">${escapeHtml(data.note || '')}</p>
+          ${changed.length ? `<p class="thesis-keyword-sets">It changes ${changed.length}
+            setting${changed.length === 1 ? '' : 's'}:</p>
+            <ul class="thesis-keyword-fields">${shown}${more}</ul>` : ''}`;
+      }
+
+      async function showKeyword(anchor, kind, index, evidence = '') {
+        if (!request || !anchor) return;
+        const version = ++keywordVersion;
+        doc.querySelectorAll?.('.thesis-keyword-card').forEach(card => card.remove());
+        const card = doc.createElement('div');
+        card.className = 'thesis-keyword-card';
+        card.setAttribute('role', 'region');
+        card.setAttribute('aria-label', 'What this phrase does');
+        card.setAttribute('aria-busy', 'true');
+        card.innerHTML = '<p class="thesis-keyword-note">Building the world with and without this phrase…</p>';
+        anchor.insertAdjacentElement('afterend', card);
+        try {
+          const response = await request('/api/brief/keyword-preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind, index: Number(index) }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'could not build the preview');
+          if (version !== keywordVersion) return;
+          card.innerHTML = keywordCardMarkup(data, evidence);
+        } catch (error) {
+          if (version !== keywordVersion) return;
+          card.innerHTML = `<p class="brief-message error" role="alert">${
+            escapeHtml(error.message || 'could not build the preview')}</p>
+            <button type="button" class="text-btn" data-keyword-close>Close</button>`;
+        } finally {
+          card.removeAttribute('aria-busy');
+        }
+      }
+
+      function onKeywordClick(event) {
+        const target = event.target;
+        if (target?.closest?.('[data-keyword-close]')) {
+          target.closest('.thesis-keyword-card')?.remove();
+          keywordVersion += 1;
+          return true;
+        }
+        const keyword = target?.closest?.('[data-keyword-kind]');
+        if (!keyword) return false;
+        showKeyword(keyword.closest('li') || keyword,
+          keyword.dataset.keywordKind, keyword.dataset.keywordIndex);
+        return true;
+      }
+
+      async function showCueKeyword(button) {
+        const cue = (lastReading?.cues || [])[Number(button.dataset.keywordCue)];
+        if (!cue) return;
+        try {
+          const keyword = cueKeyword(cue, await loadVocabulary());
+          if (keyword) {
+            showKeyword(button.closest('li') || button, keyword.kind, keyword.index,
+              cue.evidence);
+          }
+        } catch (_error) {
+          // The vocabulary is local; a failure here leaves the cue as it was.
+        }
       }
 
       async function toggleVocabulary() {
@@ -663,11 +793,7 @@
         if (vocabularyCache) return renderVocabulary(host, vocabularyCache);
         host.innerHTML = '<p class="thesis-vocabulary-intro">Reading the vocabulary…</p>';
         try {
-          const response = await request('/api/brief/vocabulary');
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'could not read the vocabulary');
-          vocabularyCache = data;
-          renderVocabulary(host, data);
+          renderVocabulary(host, await loadVocabulary());
         } catch (error) {
           host.innerHTML = `<p class="brief-message error" role="alert">${
             escapeHtml(error.message || 'could not read the vocabulary')}</p>`;
@@ -724,13 +850,13 @@
       async function applyCueRow(cue) {
         if (!cue) return false;
         const field = cue.field;
-        if (field === 'must_have.continent_count') {
+        if (String(field).startsWith('must_have.')) {
           const control = doc.getElementById?.('brief-must-have');
           if (!control) return false;
           const rules = control.value.split(',').map(rule => rule.trim()).filter(Boolean);
           const replaced = new Set(cue.replace_rules || []);
           control.value = [...new Set([...rules.filter(rule => !replaced.has(rule)),
-            cue.label])].join(', ');
+            cue.rule || cue.label])].join(', ');
         } else if (field === 'topology.archetype') {
           // A silhouette rebuilds the settings baseline, so it is awaited:
           // it may ask the author first, and it may be declined.
@@ -810,6 +936,12 @@
 
       function onReadingClick(event) {
         const target = event.target;
+        if (onKeywordClick(event)) return;
+        const cueButton = target?.closest?.('[data-keyword-cue]');
+        if (cueButton) {
+          showCueKeyword(cueButton);
+          return;
+        }
         const apply = target?.closest?.('[data-thesis-apply]');
         if (apply) {
           applyCue(apply.dataset.thesisApply, apply.dataset.thesisValue);
@@ -849,6 +981,7 @@
           onReadingToggle, true);
         listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
         listen(doc.getElementById?.('btn-brief-vocabulary'), 'click', toggleVocabulary);
+        listen(doc.getElementById?.('brief-vocabulary'), 'click', onKeywordClick);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
           onDomesticationChange);
         listen(doc.getElementById?.('btn-advanced-settings'), 'click',

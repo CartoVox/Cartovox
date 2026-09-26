@@ -240,7 +240,20 @@ body.world-workspace-ready #app #tab-studio .workbench-close:focus-visible {
   background: var(--dock-bg-hover);
 }
 
-/* Focus map keeps its own name and icon and stands beside Fullscreen. */
+/* The Tools menu's group names: full width, between the tiles. */
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group {
+  grid-column: 1 / -1;
+  margin: 2px 0 -2px;
+  padding: 0 2px;
+  color: var(--dock-ink-3);
+  font: 600 .6875rem/1.2 var(--sans);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+/* Edit map and Focus map keep their names and icons beside Fullscreen. */
+body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit { --icn: var(--icn-sculpt); }
+body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
 body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
   order: 0;
   flex: 0 0 auto;
@@ -886,7 +899,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   body.world-workspace-ready #app #tab-studio .world-task-button span {
     font-size: .625rem;
   }
-  /* Focus map keeps its icon and accessible name; the label goes. */
+  /* Focus map and Edit map keep their icons and accessible names; the labels go. */
+  body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
   body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
     width: 32px;
     min-width: 32px;

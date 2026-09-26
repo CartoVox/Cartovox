@@ -11,6 +11,7 @@ from typing import Any, Mapping
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .feature_edits import MIN_AUTHOR_SUITABILITY, author_site_fit
 from .manifest import load_manifest, read_json
 
 
@@ -25,7 +26,7 @@ _AUTHOR_TIERS = {
     "regional": ("s", "Regional centre"),
     "town": ("t", "Town"),
 }
-_MIN_AUTHOR_SUITABILITY = 0.20
+_MIN_AUTHOR_SUITABILITY = MIN_AUTHOR_SUITABILITY
 
 
 def settlement_reference(
@@ -98,6 +99,67 @@ def _preview(shape: tuple[int, int], source: tuple[int, int] | None,
     return f"data:image/png;base64,{encoded}"
 
 
+def settlement_fit_grid(suitability, land) -> np.ndarray:
+    """``author_site_fit`` for every cell at once (NaN at sea)."""
+    scores = np.asarray(suitability, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    ground = np.where(land & np.isfinite(scores), scores, -np.inf)
+    padded = np.pad(ground, ((1, 1), (0, 0)), constant_values=-np.inf)
+    wet = np.pad(~land, ((1, 1), (0, 0)), constant_values=False)
+    best = np.full(ground.shape, -np.inf)
+    shore = np.zeros(ground.shape, dtype=bool)
+    for dr in (0, 1, 2):
+        rows = padded[dr:dr + ground.shape[0]]
+        water = wet[dr:dr + ground.shape[0]]
+        for dc in (-1, 0, 1):
+            best = np.maximum(best, np.roll(rows, -dc, axis=1))
+            shore |= np.roll(water, -dc, axis=1)
+    fit = np.where(shore, best, np.where(np.isfinite(ground), ground, -np.inf))
+    return np.where(land & np.isfinite(fit), fit, np.nan)
+
+
+def settlement_fit_overlay(world_dir: str) -> dict[str, Any]:
+    """Where the author may place a settlement, as a map-sized overlay.
+
+    Land that passes the same check a placement is refused by is tinted;
+    land that fails is dimmed; sea and occupied cells stay clear.
+    """
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    data_path = os.path.join(world_dir, "world_data.npz")
+    with np.load(data_path, allow_pickle=False) as saved:
+        if "land" not in saved.files or saved["land"].ndim != 2:
+            raise ValueError("This world has no saved land surface")
+        if "suitability" not in saved.files:
+            raise ValueError("This world has no settlement-suitability scores")
+        land = np.asarray(saved["land"], dtype=bool)
+        suitability = np.asarray(saved["suitability"], dtype=float)
+    fit = settlement_fit_grid(suitability, land)
+    passes = land & (fit >= _MIN_AUTHOR_SUITABILITY)
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    for group, _tier in _GROUPS.values():
+        for row in summary.get(group) or []:
+            if isinstance(row, Mapping):
+                r, c = int(row.get("row", -1)), int(row.get("col", -1))
+                if 0 <= r < land.shape[0] and 0 <= c < land.shape[1]:
+                    passes[r, c] = False
+    rgba = np.zeros((*land.shape, 4), dtype=np.uint8)
+    rgba[land & ~passes] = (24, 18, 16, 120)
+    rgba[passes] = (102, 214, 142, 110)
+    stream = io.BytesIO()
+    Image.fromarray(rgba, "RGBA").save(stream, format="PNG", optimize=True)
+    encoded = base64.b64encode(stream.getvalue()).decode("ascii")
+    land_cells = int(land.sum())
+    return {
+        "schema_version": 1,
+        "active_revision": revision,
+        "overlay": f"data:image/png;base64,{encoded}",
+        "threshold": _MIN_AUTHOR_SUITABILITY,
+        "land_share": (round(float(passes.sum()) / land_cells, 4)
+                       if land_cells else 0.0),
+    }
+
+
 def build_settlement_feature_operation(
         world_dir: str, feature_id: str | None, action: str, *,
         target_latitude: float | None = None,
@@ -161,14 +223,15 @@ def build_settlement_feature_operation(
     if target in occupied:
         raise ValueError("Another settlement already occupies that cell")
 
-    target_score = (float(suitability[target])
+    target_score = (author_site_fit(suitability, land, *target)
                     if suitability is not None else None)
     if target_score is None or not np.isfinite(target_score):
         raise ValueError("This world has no settlement-suitability score here")
     if target_score < _MIN_AUTHOR_SUITABILITY:
         raise ValueError(
             "Settlement suitability must be at least 20%; "
-            f"this location is {max(0.0, target_score) * 100:.0f}%")
+            f"this location is {max(0.0, target_score) * 100:.0f}%. "
+            "Show where settlements fit highlights the land that qualifies.")
 
     placement_basis = None
     if action == "add" and tier_key == "auto":

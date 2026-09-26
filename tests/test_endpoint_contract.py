@@ -202,8 +202,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # the Delta usage batch (POST /api/usage), 179 before the GeoPackage and
     # the textured glTF terrain, 181 before a campaign's player vault, 182
     # before a settlement could be kept in place through rebuilds, 183 before
-    # a saved world could take its generated lore out (or ask for it again).
-    assert len(actions) == 184
+    # a saved world could take its generated lore out (or ask for it again),
+    # 184 before a thesis phrase could be previewed on its own.
+    assert len(actions) == 185
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

@@ -108,17 +108,20 @@ def test_cell_retries_only_a_source_change_with_a_bounded_settle_window(tmp_path
         response = _dispatch(tmp_path, "cell", query)
         assert response.status == 200 and response.body == {"fresh": True}
         assert inspect.call_count == 3
-        assert [call.args for call in sleep.call_args_list] == [(0.025,), (0.075,)]
+        assert [call.args for call in sleep.call_args_list] == [(0.05,), (0.1,)]
     with (
         patch("world.cell_inspector.inspect_world_cell",
               side_effect=WorldChangedError()) as inspect,
         patch("time.sleep") as sleep,
     ):
+        # Retries are bounded by three seconds, not by a count: a read hashes
+        # the archive twice, which on a slow disk outlasts short fixed pauses.
         assert _dispatch(tmp_path, "cell", query).status == 400
-        assert inspect.call_count == 4
-        assert [call.args for call in sleep.call_args_list] == [
-            (0.025,), (0.075,), (0.15,)
-        ]
+        pauses = [call.args[0] for call in sleep.call_args_list]
+        assert pauses[:4] == [0.05, 0.1, 0.2, 0.4]
+        assert all(pause <= 0.5 for pause in pauses)
+        assert 2.0 <= sum(pauses) <= 3.0
+        assert inspect.call_count == len(pauses) + 1
     with (
         patch("world.cell_inspector.inspect_world_cell",
               side_effect=ValueError("invalid coordinates")) as inspect,

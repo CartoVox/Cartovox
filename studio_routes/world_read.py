@@ -521,18 +521,23 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
     try:
         latitude = float(query_value(query, "lat", ""))
         longitude = float(query_value(query, "lon", ""))
-        for delay in (0.0, 0.025, 0.075, 0.15):
-            if delay:
-                time.sleep(delay)
+        # A read hashes the whole archive twice, which on a slow disk takes
+        # longer than the old 25-150 ms pauses, so the retries are bounded by
+        # time rather than by count: keep starting fresh reads, with growing
+        # pauses, for up to three seconds while a completed edit settles.
+        deadline = time.monotonic() + 3.0
+        delay, paused = 0.05, 0.0
+        while True:
             try:
                 cell = inspect_world_cell(world_dir, latitude, longitude)
                 break
             except WorldChangedError:
-                if delay == 0.15:
+                if (paused + delay > 3.0
+                        or time.monotonic() + delay > deadline):
                     raise
-                # Windows can keep the replacement window open beyond one
-                # immediate retry. Wait briefly for the completed edit, then
-                # start a fresh read without retrying unrelated failures.
+                time.sleep(delay)
+                paused += delay
+                delay = min(delay * 2, 0.5)
         return JsonResponse(cell)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)

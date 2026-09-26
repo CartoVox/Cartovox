@@ -29,6 +29,39 @@ import numpy as np
 from .edit_schema import enabled_operations
 
 
+MIN_AUTHOR_SUITABILITY = 0.20
+
+
+def author_site_fit(suitability, land, row: int, col: int) -> float:
+    """The suitability an author-placed settlement is judged by.
+
+    The saved score is smoothed with the sea counted as zero, so a shore or
+    river-mouth cell reads well below the ground one cell inland. A town on
+    the shore draws on that ground, so a cell that touches water is judged by
+    the best land cell around it (itself and its eight neighbours, wrapping
+    east-west). A cell with no water beside it keeps its own score.
+    """
+    scores = np.asarray(suitability, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    height, width = scores.shape
+    own = float(scores[row, col]) if land[row, col] else float("nan")
+    best = own
+    shore = False
+    for dr in (-1, 0, 1):
+        r = row + dr
+        if not 0 <= r < height:
+            continue
+        for dc in (-1, 0, 1):
+            c = (col + dc) % width
+            if not land[r, c]:
+                shore = True
+                continue
+            value = float(scores[r, c])
+            if np.isfinite(value) and not value <= best:
+                best = value
+    return best if shore else own
+
+
 def anchor_cell(grid, operation: Mapping[str, Any]) -> tuple[int, int]:
     """Resolve an operation's geographic point to the current grid cell."""
     latitude = operation.get("lat")
@@ -319,7 +352,9 @@ def apply_civilization_feature_changes(
                 continue
             suitability = getattr(civilization, "suitability", None)
             if (suitability is not None
-                    and float(np.asarray(suitability, dtype=float)[target]) < 0.20):
+                    and not author_site_fit(
+                        suitability, civilization.land, *target)
+                    >= MIN_AUTHOR_SUITABILITY):
                 reports.append(_result(
                     operation, "destination_below_suitability",
                     reason="Settlement suitability is below 20%"))

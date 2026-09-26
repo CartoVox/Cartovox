@@ -22,10 +22,17 @@ _lock = threading.Lock()
 
 
 class WorldChangedError(ValueError):
-    """A saved-cell read overlapped a change to its source world."""
+    """A saved-cell read overlapped a change to its source world.
 
-    def __init__(self):
-        super().__init__('The world changed while reading cell data. Try again.')
+    ``reason`` names the check that failed, so a report of this message says
+    which one: the archive's bytes, the file under the path, or the revision.
+    """
+
+    def __init__(self, reason: str = ''):
+        self.reason = reason
+        detail = f' ({reason})' if reason else ''
+        super().__init__(
+            f'The world changed while reading cell data{detail}. Try again.')
 
 
 def clear_cache():
@@ -65,7 +72,12 @@ def _put(key, tile):
 
 
 def _stamp(stat):
-    return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    # Which file, how long, when last written. Not the change time: macOS and
+    # Linux move st_ctime for metadata alone -- an extended attribute, a
+    # permission, a sync client marking the file uploaded -- so a world whose
+    # bytes never changed was refused on every click. The content digest is
+    # what decides that the bytes are the same; this only notices a rewrite.
+    return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
 
 
 def _path_stamp(path):
@@ -161,6 +173,21 @@ def _revision_token(path):
         return None
 
 
+def _check_unchanged(stream, digest, before, path, path_before, revision):
+    """Refuse a finished read if anything it depended on moved under it."""
+    if _digest(stream) != digest:
+        raise WorldChangedError('archive bytes changed during the read')
+    if _stamp(os.fstat(stream.fileno())) != before:
+        raise WorldChangedError('archive written during the read')
+    try:
+        if _path_stamp(path) != path_before:
+            raise WorldChangedError('archive replaced during the read')
+        if _revision_token(path) != revision:
+            raise WorldChangedError('world revision changed during the read')
+    except FileNotFoundError:
+        raise WorldChangedError('archive removed during the read') from None
+
+
 @contextmanager
 def open_cell_data(path):
     """Pin one archive; refuse a result if it or the revision changes mid-read."""
@@ -178,23 +205,14 @@ def open_cell_data(path):
         before = _stamp(os.fstat(stream.fileno()))
         digest = _digest(stream)
         if _stamp(os.fstat(stream.fileno())) != before:
-            raise WorldChangedError()
+            raise WorldChangedError('archive written while it was hashed')
         stream.seek(0)
         with np.load(stream, allow_pickle=False) as saved:
             data = _CellData(saved, (path, digest))
             yield data
         # Windows ctime can mean creation time. Check content again so even an
         # in-place edit that preserves all timestamps cannot poison a cache key.
-        content_unchanged = _digest(stream) == digest
-        try:
-            unchanged = (content_unchanged
-                         and _stamp(os.fstat(stream.fileno())) == before
-                         and _path_stamp(path) == path_before
-                         and _revision_token(path) == revision)
-        except FileNotFoundError:
-            unchanged = False
-        if not unchanged:
-            raise WorldChangedError()
+        _check_unchanged(stream, digest, before, path, path_before, revision)
         for key, tile in data.pending.items():
             _put(key, tile)
 
@@ -236,17 +254,8 @@ def pinned_cell_data(path):
         before = _stamp(os.fstat(stream.fileno()))
         digest = _digest(stream)
         if _stamp(os.fstat(stream.fileno())) != before:
-            raise WorldChangedError()
+            raise WorldChangedError('archive written while it was hashed')
         stream.seek(0)
         with np.load(stream, allow_pickle=False) as saved:
             yield _PinnedCellData(saved)
-        content_unchanged = _digest(stream) == digest
-        try:
-            unchanged = (content_unchanged
-                         and _stamp(os.fstat(stream.fileno())) == before
-                         and _path_stamp(path) == path_before
-                         and _revision_token(path) == revision)
-        except FileNotFoundError:
-            unchanged = False
-        if not unchanged:
-            raise WorldChangedError()
+        _check_unchanged(stream, digest, before, path, path_before, revision)

@@ -314,10 +314,12 @@ CAPABILITY_TOUR: tuple = (
         # stuff. There should be a basic tools overview."
         "id": "tools_overview",
         "label": "See what the tools are",
-        "summary": "Open the Tools menu on the map: every instrument that "
-                   "reads or edits this world, in one list. Nothing in it "
-                   "changes the world until you ask it to, so it is safe to "
-                   "open each one and look.",
+        "summary": "Open the Tools menu on the map. Change the world "
+                   "holds Sculpt, where you reshape the ground, place "
+                   "settlements and describe regions (Edit map on the dock "
+                   "opens it too); the rest look closer, simulate and check. "
+                   "Nothing changes the world until you apply it, so it is "
+                   "safe to open each one and look.",
         "tab": "studio",
         # The static container, not the `<details>` the dock builds at
         # runtime: a task has to name a control that can be verified to

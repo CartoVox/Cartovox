@@ -112,6 +112,16 @@ def get_brief_vocabulary() -> JsonResponse:
     return JsonResponse(vocabulary())
 
 
+def post_brief_keyword_preview(body: Mapping[str, Any]) -> JsonResponse:
+    """One thesis phrase on its own: the default world with and without it."""
+    from world.keyword_preview import preview_request
+
+    try:
+        return JsonResponse(preview_request(body))
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:
     """Compose the selected planet profile and geography preset."""
 

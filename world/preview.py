@@ -112,6 +112,21 @@ def image_to_base64(img: Image.Image, format: str = "JPEG", quality: int = 85) -
 # Core Preview Generator
 # ---------------------------------------------------------------------------
 
+def structure_for_config(cfg: PlanetConfig, seed: int):
+    """The tectonic stage alone, recentred the way a build recentres it."""
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    rng = np.random.default_rng(seed)
+    tec = Tectonics(grid, cfg, rng)
+    elev = tec.run()
+    land = tec.land
+    if cfg.center_continents:
+        shift = best_seam_shift(grid, land, cfg.seam_window_km)
+        if shift:
+            recenter_fields(tec, shift, grid.h, grid.w)
+            elev, land = tec.elevation, tec.land
+    return grid, tec, elev, land
+
+
 def generate_preview(
     seed: int,
     preset: str = "balanced",
@@ -138,19 +153,8 @@ def generate_preview(
     cfg = apply_dict_overrides(cfg, overrides)
 
 
-    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
-    rng = np.random.default_rng(seed)
-    
-    tec = Tectonics(grid, cfg, rng)
-    elev = tec.run()
-    land = tec.land
-    
-    if cfg.center_continents:
-        shift = best_seam_shift(grid, land, cfg.seam_window_km)
-        if shift:
-            recenter_fields(tec, shift, grid.h, grid.w)
-            elev, land = tec.elevation, tec.land
-            
+    grid, tec, elev, land = structure_for_config(cfg, seed)
+
     # Measure geography
     area = grid.cell_area_km2
     total_area = grid.total_area_km2

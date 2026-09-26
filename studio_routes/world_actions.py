@@ -565,8 +565,11 @@ def _feature_operation(build: Callable[..., Any]) -> JsonResponse:
 def post_feature_civilization_operation(_world_id: str, world_dir: str,
                                         body: Body,
                                         _context: Context) -> JsonResponse:
-    from world.feature_civilization import build_settlement_feature_operation
+    from world.feature_civilization import (
+        build_settlement_feature_operation, settlement_fit_overlay)
 
+    if body.get("action") == "fit":
+        return _feature_operation(lambda: settlement_fit_overlay(world_dir))
     return _feature_operation(lambda: build_settlement_feature_operation(
         world_dir,
         body.get("feature_id"),

@@ -38,6 +38,45 @@ yet.
   previews where they read as a second set of steps.
 - **The Hotspot tool has its icon.** In the map's Tools grid it showed a
   plain white square.
+- **The map says how to change it.** The dock gains **Edit map**, beside
+  **Focus map**: it opens the Sculptor, where the ground is reshaped,
+  settlements placed and regions described. The **Tools** menu is in three
+  named groups, *Change the world*, *Look closer* and *Simulate, check and
+  draw*, instead of one grid of fifteen instruments in which the only one
+  that changes the world sat twelfth. The tool tour's first step says which
+  is which.
+- **"A single continent with an inland sea" is not a clash.** The thesis
+  read both as the world's silhouette and reported the second phrase as
+  disagreeing with the first. Now the continent takes the silhouette and
+  the inland sea becomes a Must-have check, **Add check**, which every
+  candidate world is measured against (an enclosed sea of at least
+  0.35 M km²). An inland sea on its own still sets the Inland Sea
+  silhouette. Tried first and dropped: flooding more interior basins moved
+  a single continent's interior water by about 6% across eight seeds, and
+  the wrong way in other settings, because the land total is held.
+- **Click a thesis phrase to see what it does.** Each phrase the reading
+  quotes, and each phrase in **Which words does it know?**, opens a card
+  with the same seed built twice, once from the default brief and once
+  with only that phrase, and lists the settings it moves. About a third of
+  the phrases change the shape of the land; for the rest (climate, rivers,
+  peoples, magic, story) the card says the shape preview cannot show them
+  and lists what they change. A card takes about three seconds.
+- **Deep Time says where plates are placed.** The drawing editor's heading
+  and its help name **Place plates**: click to put a plate down, drag to
+  set which way it moves, and a plate placed on drawn crust carries a
+  continent.
+- **The atlas zooms past Fit.** Zooming in on an atlas plate, a settlement
+  plan included, changed the percentage but not the picture, which stayed
+  the width of the window. It now grows and scrolls, and every edge can be
+  reached.
+- **Inspecting a cell no longer fails on an unchanged world.** "The world
+  changed while reading cell data" could come back on every click although
+  nothing had changed: the check also compared the file's change time,
+  which macOS and Linux move for metadata alone (a permission, an extended
+  attribute, a sync client marking the file). The file's content and the
+  world's revision decide now. Retries run for up to three seconds rather
+  than a quarter of a second, and when a read is still refused the message
+  says which check failed.
 
 ## Lore
 
@@ -212,6 +251,22 @@ yet.
   land around it behind the edge. The other side is untouched. Tick *Raise
   the right-hand side*, or hold Alt, to raise the other side instead. The
   live map shows it as you draw, and the rebuild applies the same shape.
+- **A refused settlement says why, and stays long enough to read.** The
+  Sculptor's messages borrowed the coordinate readout, which every mouse
+  movement rewrote and which was one clipped line wide on a small screen.
+  They have their own panel over the map now, wrapped to fit; a refusal
+  stays at least eight seconds, longer while the pointer rests on it, and
+  closes with its own button.
+- **Settlements can stand on the shore and at river mouths.** Settlement
+  suitability is averaged with its neighbours, and the sea counts as zero,
+  so a coastal cell read well below the land one cell inland and was
+  refused below 20%. A cell that touches water is now judged by the best
+  land around it; inland cells keep their own score, and the rebuild
+  applies the same rule as the preview.
+- **Show where settlements fit.** While the Settlement tool is out, the
+  land that takes a settlement is tinted green and the land below 20% is
+  dimmed. It is on by default and has its own switch under the rank and
+  name.
 - **A story pin no longer simulates the planet again.** Placing a pin used
   to run the whole world again, from tectonics through climate, rivers,
   biomes, towns and roads, before drawing one new place into the names,

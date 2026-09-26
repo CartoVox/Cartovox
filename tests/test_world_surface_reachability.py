@@ -177,6 +177,7 @@ HOME = {
     "editor-roughness-slider": "MODE:sculpt",
     "editor-settlement-tier": "MODE:sculpt",
     "editor-settlement-name": "MODE:sculpt",
+    "editor-settlement-fit": "MODE:sculpt",
     "btn-undo-edit": "MODE:sculpt",
     "btn-redo-edit": "MODE:sculpt",
     "btn-clear-edits": "MODE:sculpt",

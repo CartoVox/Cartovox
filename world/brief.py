@@ -177,6 +177,11 @@ EXAMPLE_THESES = {
 #: beside the thesis. Two further tables follow — one for the planet profile,
 #: one for the Advanced sheet — because a thesis says far more than twelve
 #: controls can hold, and silence used to be the only answer to the rest.
+#: The must-have an inner sea becomes when another silhouette holds the
+#: geography. Its words are the ones the story contract measures
+#: (``metrics.RULE_PHRASES``: enclosed sea of at least 0.35 M km²).
+INNER_SEA_RULE = "an inland sea"
+
 THESIS_CUES = (
     # --- the silhouette ---------------------------------------------------
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
@@ -1019,6 +1024,18 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             evidence = negated
         brief_claims.setdefault(field, []).append(
             (match.start(), value, label, evidence))
+    # An inner sea is a feature a single continent can hold, not only a
+    # silhouette of its own. When the thesis names another silhouette too,
+    # that one takes the geography and the sea becomes a must-have check the
+    # world is searched for, instead of a clash the author has to resolve.
+    silhouettes = brief_claims.get("topology.archetype") or []
+    inner_sea = sorted(claim for claim in silhouettes
+                       if claim[1] == "inland_sea")
+    if inner_sea and len(inner_sea) < len(silhouettes):
+        brief_claims["topology.archetype"] = [
+            claim for claim in silhouettes if claim[1] != "inland_sea"]
+    else:
+        inner_sea = []
     brief_hits: Dict[str, Any] = {}
     for field, claims in brief_claims.items():
         # One control, one request: the phrase the author wrote first wins.
@@ -1129,6 +1146,23 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "current": current,
             "agrees": all(_same_setting(current[name], value)
                           for name, value in values.items()),
+        })
+
+    if inner_sea:
+        start, _value, _label, evidence = inner_sea[0]
+        rules = [str(rule.get("rule", "") if isinstance(rule, dict) else rule)
+                 for rule in brief.get("must_have") or []]
+        held = [rule for rule in rules
+                if re.search(r"\b(inner|inland|enclosed|land-?locked) sea\b",
+                             rule, re.I)]
+        cues.append({
+            "kind": "brief", "at": start,
+            "field": "must_have.inland_sea", "control": "brief-must-have",
+            "value": INNER_SEA_RULE, "rule": INNER_SEA_RULE,
+            "label": "an inland sea inside it — a must-have the world is "
+                     "searched for",
+            "evidence": evidence, "current": held, "agrees": bool(held),
+            "replace_rules": [],
         })
 
     from .story_contract import continent_suggestion
