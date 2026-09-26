@@ -163,3 +163,57 @@ def test_dialog_module_owns_escape_backdrop_cancel_and_boolean_resolution():
     assert "event.key === 'Escape'" in source
     assert "[data-cancel-text-input]" in source
     assert "parentDialog.inert = true" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_text_dialog_can_ask_a_second_question_and_hides_it_after():
+    """Naming a place asks what the name means, in the same dialog."""
+    result = _run_dialogs("""
+        return (async () => {
+          const make = id => ({ id, value: '', textContent: '', placeholder: '',
+            hidden: new Set(['hidden']), attrs: {}, handlers: {},
+            classList: null, addEventListener(type, fn) { this.handlers[type] = fn; },
+            setAttribute(n, v) { this.attrs[n] = v; }, removeAttribute() {},
+            getAttribute() { return null; }, focus() {}, setSelectionRange() {} });
+          const controls = {};
+          for (const id of ['modal','form','eyebrow','title','description','value',
+                            'textarea','submit','second-label','second']) {
+            const c = make(id);
+            c.classList = { add: n => c.hidden.add(n), remove: n => c.hidden.delete(n),
+              contains: n => c.hidden.has(n),
+              toggle: (n, on) => on ? c.hidden.add(n) : c.hidden.delete(n) };
+            controls[id] = c;
+          }
+          controls.modal.querySelectorAll = () => [];
+          const document = { activeElement: null, addEventListener() {},
+            removeEventListener() {},
+            getElementById: id => ({ 'text-input-second-label': controls['second-label'],
+                                     'text-input-second': controls.second })[id] || null };
+          const controller = dialogs.create({ document, requestAnimationFrame: fn => fn(),
+            elements: {
+              textInputModal: controls.modal, textInputEyebrow: controls.eyebrow,
+              textInputForm: controls.form, textInputTitle: controls.title,
+              textInputDescription: controls.description, textInputValue: controls.value,
+              textInputTextarea: controls.textarea, textInputSubmit: controls.submit } });
+          controller.init();
+          const asked = controller.text({ title: 'Name it', initial: 'Copper',
+            second: { label: 'What it means (optional)', initial: 'red hill' } });
+          const shown = { label: controls['second-label'].textContent,
+                          value: controls.second.value,
+                          hidden: controls.second.hidden.has('hidden') };
+          controls.value.value = 'Emberfall';
+          controls.second.value = 'ember + fall';
+          controls.form.handlers.submit({ preventDefault() {} });
+          const answer = await asked;
+          const plain = controller.text({ title: 'Plain' });
+          const plainHidden = controls.second.hidden.has('hidden');
+          controls.value.value = 'Just this';
+          controls.form.handlers.submit({ preventDefault() {} });
+          return { shown, answer, plainHidden, plain: await plain };
+        })();
+    """)
+    assert result["shown"] == {"label": "What it means (optional)",
+                               "value": "red hill", "hidden": False}
+    assert result["answer"] == {"value": "Emberfall", "second": "ember + fall"}
+    assert result["plainHidden"] is True
+    assert result["plain"] == "Just this"

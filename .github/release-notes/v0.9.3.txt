@@ -185,6 +185,16 @@ yet.
   lore**: the story is rebuilt from the saved simulation, so the terrain,
   climate and places stay exactly as they are and your own lore edits are
   applied again on top. *Suggest lore again* puts it back.
+- **A name means what you say it means.** Renaming a place used to leave the
+  old name's meaning behind in the Codex, the gazetteer and the handbooks.
+  Now a suggested name from the Naming studio brings the meaning it was
+  offered with, and **Write my own & lock** asks what your name means
+  (optional). Every card in the Naming studio has **Edit meaning** (or
+  **Add meaning**), so you can change a meaning without renaming. In
+  **Rename everything** the Meaning column is editable, and a changed name
+  starts with an empty meaning for you to fill in. A renamed place with no
+  meaning says "not recorded", no longer shows the old word's roots or
+  pronunciation, and its gazetteer entry lists the name it was generated as.
 
 ## Exports
 

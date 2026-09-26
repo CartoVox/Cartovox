@@ -1002,14 +1002,18 @@ def _etymology_block(rec) -> list:
     """The three lines a named place carries in the vault: roots, sense, sound."""
     if not rec:
         return []
-    roots = " + ".join(f"*{r['form']}* (“{r['meaning']}”)"
-                       for r in rec.get("roots", []) if r.get("form"))
+    # A renamed place is no longer the word these roots and sounds describe.
+    renamed = bool(rec.get("renamed"))
+    roots = "" if renamed else " + ".join(
+        f"*{r['form']}* (“{r['meaning']}”)" for r in rec.get("roots", []) if r.get("form"))
     out = []
     if roots:
         out.append(f"**Etymology**: {roots}")
     if rec.get("gloss"):
         out.append(f"**The name means**: {rec['gloss']}")
-    say = " · ".join(x for x in (rec.get("say"), rec.get("ipa")) if x)
+    elif rec.get("meaning_source") == "unrecorded":
+        out.append("**The name means**: not recorded")
+    say = "" if renamed else " · ".join(x for x in (rec.get("say"), rec.get("ipa")) if x)
     if say:
         out.append(f"**Said**: {say}")
     if rec.get("exonym") and rec["exonym"].lower() not in str(rec.get("name", "")).lower():
@@ -1082,7 +1086,7 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
                                    for r in rec.get("roots", []) if r.get("form"))
                 lines.append(f"| **{rec['name']}** | "
                              f"{_BUCKET_LABEL.get(bucket, bucket)} | "
-                             f"{roots or '—'} | {rec.get('gloss', '—')} | "
+                             f"{roots or '—'} | {rec.get('generated_gloss', rec.get('gloss', '—'))} | "
                              f"{rec.get('say', '—')} |")
             lines.append("")
     lines += ["---", "[[Overview]]"]

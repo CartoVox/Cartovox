@@ -28,6 +28,25 @@ let textInputUnderlayState = null;
 // backdrop dismissal and aria wiring this modal already had — which the
 // native confirm() it replaces could not be given at all.
 let textInputMode = 'text';
+// A second answer the text dialog may ask for (a name's meaning); when it
+// does, it resolves { value, second } instead of the bare value.
+let textInputSecond = false;
+
+function secondControls() {
+  return { label: document.getElementById?.('text-input-second-label') || null,
+           input: document.getElementById?.('text-input-second') || null };
+}
+
+function showSecond(second) {
+  const { label, input } = secondControls();
+  textInputSecond = Boolean(second && input);
+  label?.classList?.toggle('hidden', !textInputSecond);
+  input?.classList?.toggle('hidden', !textInputSecond);
+  if (!textInputSecond) return;
+  if (label) label.textContent = second.label || 'Also';
+  input.value = second.initial || '';
+  input.placeholder = second.placeholder || '';
+}
 
 function closeTextInputModal(value = null) {
   if (!elements.textInputModal || !textInputResolver) return;
@@ -60,6 +79,10 @@ function setupTextInputModal() {
     if (textInputMode === 'confirm') return closeTextInputModal(true);
     const control = elements.textInputTextarea.classList.contains('hidden')
       ? elements.textInputValue : elements.textInputTextarea;
+    if (textInputSecond) {
+      closeTextInputModal({ value: control.value, second: secondControls().input?.value || '' });
+      return;
+    }
     closeTextInputModal(control.value);
   });
   elements.textInputModal.querySelectorAll('[data-cancel-text-input]').forEach(button => {
@@ -106,6 +129,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   elements.textInputSubmit.textContent = confirmLabel;
   elements.textInputValue.classList.add('hidden');
   elements.textInputTextarea.classList.add('hidden');
+  showSecond(null);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);
@@ -131,7 +155,7 @@ function focusWhenShown(control, select = false) {
   if (document.activeElement !== control) requestFrame(apply);
 }
 
-function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false }) {
+function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null }) {
   if (!elements.textInputModal) return Promise.resolve(null);
   if (textInputResolver) closeTextInputModal(null);
   textInputMode = 'text';
@@ -146,6 +170,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   elements.textInputTextarea.classList.toggle('hidden', !multiline);
   const control = multiline ? elements.textInputTextarea : elements.textInputValue;
   control.value = initial || '';
+  showSecond(second);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(control, true);

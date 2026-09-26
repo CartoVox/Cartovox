@@ -17,6 +17,7 @@ writing prompt that merely follows from the measurements.
 
 from __future__ import annotations
 
+import copy
 import math
 import os
 import re
@@ -336,7 +337,13 @@ class _World:
 
     @cached_property
     def names(self) -> dict:
-        return self.summary.get("names") or {}
+        names = self.summary.get("names") or {}
+        if not isinstance(names.get("etymology"), dict):
+            return names
+        # A world renamed before meanings followed names still carries the
+        # generated gloss in its summary; read it as it would be saved now.
+        from .naming import apply_name_meanings, load_name_choices
+        return apply_name_meanings(copy.deepcopy(names), load_name_choices(self.dir))
 
     @cached_property
     def lore(self) -> dict:
@@ -928,30 +935,47 @@ def _name_section(world: _World, bucket: str, fid: str, name: str) -> Tuple[Opti
     record = (world.etymology.get(bucket) or {}).get(fid) or {}
     registry = world.registry.get(f"{bucket}:{fid}") or {}
     facts = []
+    # The roots and the sound belong to the generated word; a renamed place
+    # would otherwise be "said" as, and "mean", a name it no longer has.
+    renamed = bool(record.get("renamed"))
     pronunciation = {
-        "say": record.get("say") or registry.get("pronunciation"),
-        "ipa": record.get("ipa"),
+        "say": None if renamed else record.get("say") or registry.get("pronunciation"),
+        "ipa": None if renamed else record.get("ipa"),
         "gloss": record.get("gloss") or registry.get("gloss"),
         "language": record.get("lang") or registry.get("language"),
-        "roots": [dict(form=r.get("form"), meaning=r.get("meaning"))
-                  for r in (record.get("roots") or []) if isinstance(r, Mapping) and r.get("form")],
-        "exonym": record.get("exonym"),
+        "roots": [] if renamed else [
+            dict(form=r.get("form"), meaning=r.get("meaning"))
+            for r in (record.get("roots") or []) if isinstance(r, Mapping) and r.get("form")],
+        # A renamed place's generated name is not what outsiders call it.
+        "exonym": None if renamed and record.get("exonym") == record.get("name")
+        else record.get("exonym"),
         "status": registry.get("status"),
     }
     if pronunciation["say"]:
         facts.append(_fact("Said", " · ".join(x for x in (pronunciation["say"], pronunciation["ipa"]) if x), DERIVED))
+    meaning_source = record.get("meaning_source") or registry.get("meaning_source")
     if pronunciation["gloss"]:
-        facts.append(_fact("The name means", pronunciation["gloss"], DERIVED))
+        facts.append(_fact("The name means", pronunciation["gloss"],
+                           AUTHORED if meaning_source == "author" else DERIVED))
+    elif meaning_source == "unrecorded":
+        facts.append(_fact("The name means", "not recorded", DERIVED,
+                           "add one in the Naming studio or Rename everything"))
     if pronunciation["roots"]:
         facts.append(_fact("Roots", " + ".join(f"{r['form']} “{r['meaning']}”" for r in pronunciation["roots"]), DERIVED))
     if pronunciation["language"]:
         facts.append(_fact("Tongue", str(pronunciation["language"]).title(), DERIVED))
     if pronunciation["exonym"] and str(pronunciation["exonym"]).casefold() != name.casefold():
         facts.append(_fact("Outsiders call it", pronunciation["exonym"], DERIVED))
-    if registry.get("status") == "authored" or registry.get("canonical") not in (None, registry.get("generated")):
-        if registry.get("generated") and registry.get("canonical") != registry.get("generated"):
-            facts.append(_fact("Generated as", registry["generated"], DERIVED,
-                               "renamed by the author; the canonical name is the one shown"))
+    generated_as = None
+    if registry.get("generated") and registry.get("canonical") not in (None, registry["generated"]):
+        generated_as = registry["generated"]
+    elif renamed and record.get("name") and record["name"] != name:
+        generated_as = record["name"]
+    if generated_as:
+        old_meaning = record.get("generated_gloss")
+        facts.append(_fact("Generated as", generated_as, DERIVED,
+                           "renamed by the author; the canonical name is the one shown"
+                           + (f". It meant “{old_meaning}”" if old_meaning else "")))
     alternatives = [alt.get("name") for alt in (registry.get("alternatives") or [])
                     if isinstance(alt, Mapping) and alt.get("name")]
     if alternatives:

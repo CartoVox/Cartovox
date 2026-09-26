@@ -2184,6 +2184,9 @@ function setupDelegatedActions() {
           control.hasAttribute('data-name-suggestion')
             ? control.dataset.nameSuggestion : undefined);
         break;
+      case 'name-meaning':
+        codexContentDomain.editNameMeaning(control.dataset.entityId);
+        break;
       case 'apply-name-batch':
         applySuggestedNameBatch();
         break;

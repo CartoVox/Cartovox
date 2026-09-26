@@ -394,6 +394,10 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             choice = (choices.get("entities") or {}).get(entity_id, {})
             canonical = choice.get("selected") or generated_name
             etymology = (etymologies.get(bucket) or {}).get(key, {})
+            root_gloss = " + ".join(root.get("meaning", "")
+                                    for root in etymology.get("roots", []) if root.get("meaning"))
+            meaning, meaning_source = effective_meaning(
+                choice, etymology, canonical, root_gloss)
             record = {
                 "id": entity_id,
                 "type": bucket,
@@ -405,8 +409,9 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 "scope": "major" if major else "local",
                 "language": etymology.get("lang"),
                 "stem": etymology.get("stem"),
-                "gloss": " + ".join(root.get("meaning", "")
-                                    for root in etymology.get("roots", []) if root.get("meaning")),
+                "gloss": meaning,
+                "meaning_source": meaning_source,
+                "generated_gloss": root_gloss,
                 "pronunciation": etymology.get("pronunciation") or etymology.get("ipa"),
                 "phonetic_key": phonetic_key(canonical),
                 "alternatives": [],

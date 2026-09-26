@@ -743,7 +743,11 @@ function generateNamingStudio(world, actionTargets = []) {
   const recordCard = record => `<article class="name-record ${(record.conflicts?.length || record.review_warnings?.length) ? 'has-conflict' : ''}">
 <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.scope)} · ${escapeHtml(record.feature_id)}</span>
 <h3>${escapeHtml(record.canonical)}</h3>
-<p>${escapeHtml(record.gloss || 'Meaning not yet recorded')} ${record.language ? `· ${escapeHtml(record.language)}` : ''}</p>
+<p>${record.gloss ? escapeHtml(record.gloss) : 'Meaning not yet recorded'}${
+  record.meaning_source === 'author' ? ' <em>(your meaning)</em>' : ''} ${
+  record.language ? `· ${escapeHtml(record.language)}` : ''} · ${trustedActionLink(actionTargets, {
+    uiAction: 'name-meaning', entityId: record.id,
+  }, record.gloss ? 'Edit meaning' : 'Add meaning', 'text-btn')}</p>
 ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
 ${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">review · ${escapeHtml(w.message || 'Famous-name match requires author review.')}</span>`).join('')}</div>` : ''}
 <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
@@ -920,18 +924,26 @@ async function applySuggestedNameBatch() {
 
 async function lockName(entityId, suggested, options = {}) {
   if (!state.activeWorldId) return;
-  const selected = suggested || await requestTextInput({
+  // A name of the author's own is asked for with what it means: a suggested
+  // name brings its own meaning, and a typed one used to keep the replaced
+  // name's (a tester: "how do you change the meaning of names?").
+  const answer = suggested ? null : await requestTextInput({
     title: options.title || 'Lock a canonical name',
     description: options.description
       || 'Choose the name that every lore and text export should use.',
     initial: options.initial || '',
     confirmLabel: options.confirmLabel || 'Lock name',
+    second: { label: 'What it means (optional)', initial: '',
+              placeholder: 'e.g. “the stone ford”, or leave it blank' },
   });
+  const selected = suggested || (typeof answer === 'string' ? answer : answer?.value);
   if (!selected) return null;
+  const meaning = String(answer?.second || '').trim();
   try {
     const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entity_id: entityId, selected, locked: true })
+      body: JSON.stringify({ entity_id: entityId, selected, locked: true,
+                             ...(meaning ? { meaning } : {}) })
     });
     if (!response.ok) throw new Error((await response.json()).error || 'name save failed');
     await refreshWorldData();
@@ -946,6 +958,39 @@ async function lockName(entityId, suggested, options = {}) {
     return null;
   }
 };
+
+/* Say what a name means without renaming it. The name stays as it is (and
+   stays unlocked if it was); only its meaning becomes the author's. */
+async function editNameMeaning(entityId) {
+  if (!state.activeWorldId) return null;
+  const registry = state.activeWorldData?.summary?.name_registry
+    || state.activeWorldData?.name_registry || {};
+  const record = (registry.records || []).find(row => row.id === entityId);
+  if (!record) return null;
+  const meaning = await requestTextInput({
+    title: `What does ${record.canonical} mean?`,
+    description: 'Its meaning in codex pages, the gazetteer, handbooks and exports. Leave it empty to say it is not recorded.',
+    initial: record.gloss || '',
+    confirmLabel: 'Save meaning',
+  });
+  if (meaning === null || meaning === undefined) return null;
+  try {
+    const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entity_id: entityId, selected: record.canonical,
+                             locked: record.status === 'locked', meaning: String(meaning).trim() }),
+    });
+    if (!response.ok) throw new Error((await response.json()).error || 'meaning save failed');
+    await refreshWorldData();
+    state.activeCodexView = 'names';
+    renderActiveCodexView();
+    return String(meaning).trim();
+  } catch (error) {
+    announceInteraction('failed', 'Meaning was not saved', error.message,
+      'The name and its previous meaning are unchanged.');
+    return null;
+  }
+}
 
 // ==========================================================================
 
@@ -998,6 +1043,7 @@ async function lockName(entityId, suggested, options = {}) {
       handleInlineAnswer,
       applySuggestedNameBatch,
       lockName,
+      editNameMeaning,
       restoreReleasedName,
       loreFieldValue,
       politicalPresentation,

@@ -155,8 +155,12 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
         overrides = get_lore_overrides(world_dir)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
+    # An author's meaning travels with the name; absent, a suggested
+    # alternative brings its own and any other new name has none.
+    meaning = body.get("meaning") if "meaning" in body else None
     choice = choose_name(
-        world_dir, entity_id, selected, body.get("locked", True))
+        world_dir, entity_id, selected, body.get("locked", True),
+        meaning=None if meaning is None else str(meaning))
     bucket, feature_id = entity_id.split(":", 1)
     overrides.setdefault("renames", {}).setdefault(
         bucket, {})[feature_id] = selected

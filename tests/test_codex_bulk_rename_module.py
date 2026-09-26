@@ -151,3 +151,74 @@ def test_the_panel_is_wired_where_the_markdown_pipeline_cannot_reach():
     markup = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert 'data-view="renames"' in markup
     assert "codex-bulk-rename.js" in markup
+
+
+def test_a_meaning_is_read_from_the_registry():
+    assert _run("return sheet.meaningOf(records[2]);") == "running water"
+    assert _run("return sheet.meaningOf({});") == ""
+
+
+def test_meaning_edits_are_sent_with_the_name_they_belong_to():
+    """A meaning-only edit sends the current name back with it; a renamed
+    row whose meaning was left alone sends no meaning, so a suggested name
+    still brings its own."""
+    source = textwrap.dedent(f"""
+        const sheet = require({json.dumps((WEB / 'codex-bulk-rename.js').as_posix())});
+        const records = {json.dumps(RECORDS)};
+        const handlers = {{}};
+        const rows = {{}};
+        const rowFor = id => (rows[id] ||= {{
+          classList: {{ toggle() {{}} }},
+          was: {{ textContent: '' }},
+          meaning: {{ value: records.find(r => r.id === id).gloss, placeholder: '' }},
+          querySelector(selector) {{
+            return selector === '.bulk-rename-was' ? this.was : this.meaning;
+          }},
+        }});
+        const host = {{ innerHTML: '',
+          querySelector: selector => {{
+            const id = selector.match(/data-rename-row="(.*)"/)?.[1];
+            return id ? rowFor(id) : null;
+          }},
+          addEventListener: (type, fn) => {{ handlers[type] = fn; }} }};
+        const input = (attr, id, value) => ({{ value, dataset: {{ [attr]: id }},
+          closest: selector => selector === `[data-${{attr === 'renameMeaning'
+            ? 'rename-meaning' : 'rename-entity'}}]` ? input(attr, id, value) : null }});
+        const sent = [];
+        const controller = sheet.create({{
+          host: () => host,
+          state: {{ activeWorldId: 'w', activeWorldData: {{ name_registry: {{ records }} }} }},
+          fetch: async (url, options) => {{
+            sent.push(...JSON.parse(options.body).selections);
+            return {{ ok: true, json: async () => ({{}}) }};
+          }},
+        }}).init();
+        handlers.input({{ target: input('renameMeaning', 'cities:C3', ' a river ford ') }});
+        handlers.input({{ target: input('renameEntity', 'cities:C4', 'Harrowgate') }});
+        handlers.input({{ target: input('renameMeaning', 'oceans:O1', 'drowned water') }});
+        // Renaming empties the meaning box: the old meaning is not carried.
+        const renamedBox = {{ ...rowFor('cities:C4').meaning }};
+        handlers.input({{ target: input('renameEntity', 'continents:L1', 'Arn') }});
+        handlers.input({{ target: input('renameMeaning', 'continents:L1', '') }});
+        const blankIsNoEdit = controller.pendingCount();
+        handlers.input({{ target: input('renameMeaning', 'continents:L1', 'the eagle') }});
+        const pending = controller.pendingCount();
+        controller.apply().then(() => process.stdout.write(JSON.stringify({{
+          pending, blankIsNoEdit, renamedBox, sent, after: controller.pendingCount() }})));
+    """)
+    process = subprocess.run([NODE, "-e", source], capture_output=True,
+                             text=True, timeout=60)
+    assert process.returncode == 0, process.stderr
+    result = json.loads(process.stdout)
+    # Typing a meaning back to what it was is not a change, and neither is
+    # leaving a renamed row's emptied box empty.
+    assert result["blankIsNoEdit"] == 3
+    assert result["pending"] == 3
+    assert result["renamedBox"] == {"value": "",
+                                    "placeholder": "A new name — say what it means"}
+    assert sorted(result["sent"], key=lambda row: row["entity_id"]) == [
+        {"entity_id": "cities:C3", "selected": "Duinirhos", "meaning": "a river ford"},
+        {"entity_id": "cities:C4", "selected": "Harrowgate"},
+        {"entity_id": "continents:L1", "selected": "Arn", "meaning": "the eagle"},
+    ]
+    assert result["after"] == 0

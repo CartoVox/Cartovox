@@ -950,6 +950,10 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # returns.
     _rewrite_derived_exports(world_dir, subs)
 
+    # What each name means now: an author's meaning, or none for a name the
+    # author chose without one -- never the replaced name's meaning.
+    from .naming import apply_name_meanings, load_name_choices
+    apply_name_meanings(names, load_name_choices(world_dir))
     atomic_write_json(lore_path, lore)
     summary["lore"] = lore
     summary["names"] = names

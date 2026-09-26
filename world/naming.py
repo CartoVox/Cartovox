@@ -283,9 +283,10 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
         selected = str(selection.get("selected") or "").strip()
         if ":" not in entity_id or not selected:
             raise ValueError("Every batch name needs an entity_id and selected value")
-        choices["entities"].setdefault(entity_id, {})
-        choices["entities"][entity_id].update({
-            "selected": selected, "locked": bool(locked)})
+        entry = choices["entities"].setdefault(entity_id, {})
+        previous = entry.get("selected")
+        entry.update({"selected": selected, "locked": bool(locked)})
+        _record_meaning(world_dir, entity_id, entry, previous, selection.get("meaning"))
         applied.append({"entity_id": entity_id, "selected": selected})
     if not applied:
         raise ValueError("Choose at least one name")
@@ -380,6 +381,10 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             choice = (choices.get("entities") or {}).get(entity_id, {})
             canonical = choice.get("selected") or generated_name
             etymology = (etymologies.get(bucket) or {}).get(key, {})
+            root_gloss = " + ".join(root.get("meaning", "")
+                                    for root in etymology.get("roots", []) if root.get("meaning"))
+            meaning, meaning_source = effective_meaning(
+                choice, etymology, canonical, root_gloss)
             record = {
                 "id": entity_id,
                 "type": bucket,
@@ -391,8 +396,11 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 "scope": "major" if major else "local",
                 "language": etymology.get("lang"),
                 "stem": etymology.get("stem"),
-                "gloss": " + ".join(root.get("meaning", "")
-                                    for root in etymology.get("roots", []) if root.get("meaning")),
+                "gloss": meaning,
+                # "author", "suggested", "generated", or "unrecorded" for a
+                # chosen name nobody has said the meaning of yet.
+                "meaning_source": meaning_source,
+                "generated_gloss": root_gloss,
                 "pronunciation": etymology.get("pronunciation") or etymology.get("ipa"),
                 "phonetic_key": phonetic_key(canonical),
                 "alternatives": [],
@@ -551,12 +559,130 @@ def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[s
 
 
 def choose_name(world_dir: str, entity_id: str, selected: str,
-                locked: bool = True) -> Dict[str, Any]:
+                locked: bool = True, meaning: Optional[str] = None) -> Dict[str, Any]:
+    """Lock a name, with what it means.
+
+    ``meaning`` is the author's own (an empty string says "no meaning
+    recorded"). Left out, a suggested alternative brings the meaning it was
+    offered with, and any other new name has none rather than keeping the
+    old name's: a tester renamed a town and it went on "meaning" what the
+    generated name had meant."""
     selected = str(selected or "").strip()
     if not selected:
         raise ValueError("A chosen name cannot be empty")
     choices = load_name_choices(world_dir)
-    choices["entities"].setdefault(entity_id, {})
-    choices["entities"][entity_id].update({"selected": selected, "locked": bool(locked)})
+    entry = choices["entities"].setdefault(entity_id, {})
+    previous = entry.get("selected")
+    entry.update({"selected": selected, "locked": bool(locked)})
+    _record_meaning(world_dir, entity_id, entry, previous, meaning)
     save_name_choices(world_dir, choices)
-    return choices["entities"][entity_id]
+    return entry
+
+
+#: A meaning is a phrase, not a page.
+MAX_MEANING_CHARS = 200
+
+
+def clean_meaning(value: Any) -> str:
+    return " ".join(str(value or "").split())[:MAX_MEANING_CHARS]
+
+
+def _record_meaning(world_dir: str, entity_id: str, entry: Dict[str, Any],
+                    previous: Optional[str], meaning: Any) -> None:
+    """Keep a name choice's meaning in step with its name."""
+    if meaning is not None:
+        entry["meaning"] = clean_meaning(meaning)
+        entry.pop("meaning_from", None)
+        return
+    if previous == entry.get("selected"):
+        return
+    offered = _offered_meaning(world_dir, entity_id, entry.get("selected") or "")
+    if offered is not None:
+        entry["meaning"] = offered
+        entry["meaning_from"] = "suggestion"
+    else:
+        entry.pop("meaning", None)
+        entry.pop("meaning_from", None)
+
+
+def _offered_meaning(world_dir: str, entity_id: str, selected: str) -> Optional[str]:
+    """The gloss a suggested alternative was offered with, if `selected` is
+    one of this name's suggestions."""
+    registry = read_json(os.path.join(world_dir, REGISTRY_FILE), {}) or {}
+    for record in registry.get("records") or []:
+        if not isinstance(record, dict) or record.get("id") != entity_id:
+            continue
+        for alternative in record.get("alternatives") or []:
+            if isinstance(alternative, dict) and alternative.get("name") == selected:
+                return clean_meaning(alternative.get("gloss"))
+    return None
+
+
+def effective_meaning(choice: Optional[Dict[str, Any]], etymology: Optional[Dict[str, Any]],
+                      current_name: Optional[str], generated: Optional[str]) -> tuple:
+    """What a name means now, and whose word that is.
+
+    Returns ``(meaning, source)``: the author's meaning ("author"), the
+    meaning a chosen suggestion was offered with ("suggested"), the
+    generated gloss while the name is still the generated one ("generated"),
+    or "" for a name the author chose without saying ("unrecorded")."""
+    choice = choice or {}
+    if "meaning" in choice:
+        source = "suggested" if choice.get("meaning_from") == "suggestion" else "author"
+        return clean_meaning(choice.get("meaning")), source
+    if is_renamed(choice, etymology, current_name):
+        return "", "unrecorded"
+    return str(generated or ""), "generated"
+
+
+def is_renamed(choice: Optional[Dict[str, Any]], etymology: Optional[Dict[str, Any]],
+               current_name: Optional[str]) -> bool:
+    """Whether a name is no longer the word its etymology describes."""
+    selected = (choice or {}).get("selected")
+    generated_name = (etymology or {}).get("name")
+    if selected and selected != generated_name:
+        return True
+    return bool(current_name and generated_name and current_name != generated_name)
+
+
+def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Make every etymology record say what its name means now, in place.
+
+    The codex, gazetteer, handbooks and exports all read a name's meaning
+    from ``names["etymology"]``, which is written once from the generated
+    name. A rename left it there. The generated gloss is kept beside it as
+    ``generated_gloss`` so this can be applied again, and undone, safely."""
+    entities = (choices or {}).get("entities") or {}
+    etymologies = (names or {}).get("etymology") or {}
+    for bucket, records in etymologies.items():
+        if not isinstance(records, dict):
+            continue
+        current_bucket = names.get(bucket)
+        for key, record in records.items():
+            if not isinstance(record, dict):
+                continue
+            if bucket == "world":
+                current = names.get("world") if isinstance(names.get("world"), str) else None
+                entity_id = "world:world"
+            else:
+                current = current_bucket.get(key) if isinstance(current_bucket, dict) else None
+                entity_id = f"{bucket}:{key}"
+            generated = record.get("generated_gloss", record.get("gloss"))
+            choice = entities.get(entity_id)
+            meaning, source = effective_meaning(choice, record, current, generated)
+            # The roots and the sound describe the generated word; a renamed
+            # place shows them as what it was once called, not as its own.
+            if is_renamed(choice, record, current):
+                record["renamed"] = True
+            else:
+                record.pop("renamed", None)
+            if source == "generated":
+                record.pop("generated_gloss", None)
+                record.pop("meaning_source", None)
+                if generated is not None:
+                    record["gloss"] = generated
+                continue
+            record["generated_gloss"] = generated or ""
+            record["gloss"] = meaning
+            record["meaning_source"] = source
+    return names

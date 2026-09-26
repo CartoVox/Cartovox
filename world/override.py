@@ -1356,7 +1356,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     generated_names = named  # apply_name_choices returns a separate deep copy
     from .lore_override import save_generated_names
     save_generated_names(out_dir, generated_names)
+    # A locked name carries its own meaning into every page and export, not
+    # the generated name's (world/naming.py apply_name_meanings).
     named = apply_name_choices(named, load_name_choices(out_dir))
+    from .naming import apply_name_meanings
+    apply_name_meanings(named, load_name_choices(out_dir))
     if published["terrain_import"] is not None:
         # Drawn borders seeded realms; say how much of each the realm holds,
         # by the names the locks above put on the map.

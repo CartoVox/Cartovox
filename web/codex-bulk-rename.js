@@ -81,6 +81,11 @@
       return out;
     }
 
+    /** What a record's name means as the registry reports it now. */
+    function meaningOf(record) {
+      return String(record?.gloss || '');
+    }
+
     /** Whether typing `value` over `record` is a change worth sending. */
     function isEdit(record, value) {
       const text = String(value ?? '');
@@ -97,6 +102,9 @@
       /* Only what the author actually changed. A row they typed in and then
          typed back is not an edit, so the count never overstates the act. */
       const edits = new Map();
+      /* A name's meaning, typed beside it (a tester: "how do you change the
+         meaning of names in Rename everything?" -- it could not be). */
+      const meanings = new Map();
       let filterType = 'all';
       let query = '';
       let busy = false;
@@ -132,10 +140,31 @@
         return edits.has(record.id) ? edits.get(record.id) : nameOf(record);
       }
 
+      function changedIds() {
+        return new Set([...edits.keys(), ...meanings.keys()]);
+      }
+
+      /* A new name does not inherit the old one's meaning, so its box is
+         emptied while the name is changed rather than suggesting it will. */
+      function meaningBaseline(record) {
+        return edits.has(record.id) ? '' : meaningOf(record);
+      }
+
+      function meaningShown(record) {
+        return meanings.has(record.id) ? meanings.get(record.id) : meaningBaseline(record);
+      }
+
+      function meaningPlaceholder(record) {
+        if (edits.has(record.id)) return 'A new name — say what it means';
+        return record.meaning_source === 'unrecorded'
+          ? 'Not recorded — say what it means' : 'What it means';
+      }
+
       function rowHtml(record) {
         const current = nameOf(record);
         const value = pendingFor(record);
-        const changed = value !== current;
+        const meaning = meaningShown(record);
+        const changed = value !== current || meanings.has(record.id);
         return `<tr class="bulk-rename-row${changed ? ' is-changed' : ''}"
                     data-rename-row="${escapeHtml(record.id)}">
           <td class="bulk-rename-kind">${escapeHtml(label(record.type))}</td>
@@ -147,7 +176,13 @@
           </td>
           <td class="bulk-rename-was">${changed
             ? `was ${escapeHtml(current)}` : ''}</td>
-          <td class="bulk-rename-gloss">${escapeHtml(record.gloss || '')}</td>
+          <td class="bulk-rename-gloss">
+            <input type="text" value="${escapeHtml(meaning)}"
+                   data-rename-meaning="${escapeHtml(record.id)}"
+                   aria-label="What ${escapeHtml(current)} means"
+                   placeholder="${escapeHtml(meaningPlaceholder(record))}"
+                   maxlength="200" spellcheck="true">
+          </td>
         </tr>`;
       }
 
@@ -163,14 +198,16 @@
         const shown = rows();
         const byType = counts();
         const options = ['all', ...byType.keys()];
-        const changed = edits.size;
+        const changed = changedIds().size;
         target.innerHTML = `
           <div class="bulk-rename" data-bulk-rename>
             <h1>Rename everything</h1>
             <p class="bulk-rename-intro">Every named thing in this world, in one
-              place. Type over any name and apply them together — each one is
-              recorded against its feature, so regenerating the world cannot
-              take it back. The Naming studio beside this is for names that
+              place. Type over any name, or what it means, and apply them
+              together — each one is recorded against its feature, so
+              regenerating the world cannot take it back. A suggested name
+              keeps the meaning it came with; a name of your own means what
+              you say it does. The Naming studio beside this is for names that
               clash; this is for names you already have.</p>
             <div class="bulk-rename-bar">
               <label class="bulk-rename-filter">
@@ -209,7 +246,31 @@
 
       /* Typing. The row is marked as it changes rather than on apply, so the
          author can see at a glance which ones they have touched. */
+      function markRow(id, record) {
+        const row = host()?.querySelector?.(`[data-rename-row="${id}"]`);
+        row?.classList?.toggle('is-changed', edits.has(id) || meanings.has(id));
+        const was = row?.querySelector?.('.bulk-rename-was');
+        if (was) was.textContent = edits.has(id) ? `was ${nameOf(record)}` : '';
+        const meaning = row?.querySelector?.('[data-rename-meaning]');
+        if (meaning && !meanings.has(id)) {
+          meaning.value = meaningBaseline(record);
+          meaning.placeholder = meaningPlaceholder(record);
+        }
+      }
+
       function onInput(event) {
+        const meaningInput = event.target?.closest?.('[data-rename-meaning]');
+        if (meaningInput) {
+          const id = meaningInput.dataset.renameMeaning;
+          const record = records().find(row => row.id === id);
+          if (!record) return;
+          const value = String(meaningInput.value || '');
+          if (value.trim() !== meaningBaseline(record).trim()) meanings.set(id, value);
+          else meanings.delete(id);
+          markRow(id, record);
+          syncBar();
+          return;
+        }
         const input = event.target?.closest?.('[data-rename-entity]');
         if (input) {
           const id = input.dataset.renameEntity;
@@ -218,10 +279,7 @@
           const value = String(input.value || '');
           if (isEdit(record, value)) edits.set(id, value);
           else edits.delete(id);
-          const row = input.closest('[data-rename-row]');
-          row?.classList?.toggle('is-changed', edits.has(id));
-          const was = row?.querySelector?.('.bulk-rename-was');
-          if (was) was.textContent = edits.has(id) ? `was ${nameOf(record)}` : '';
+          markRow(id, record);
           syncBar();
           return;
         }
@@ -244,7 +302,7 @@
         const count = target?.querySelector?.('.bulk-rename-count');
         const apply = target?.querySelector?.('[data-rename-apply]');
         const revert = target?.querySelector?.('[data-rename-revert]');
-        const changed = edits.size;
+        const changed = changedIds().size;
         if (count) {
           count.textContent = changed
             ? `${changed} name${changed === 1 ? '' : 's'} changed` : 'No changes yet';
@@ -265,10 +323,17 @@
       }
 
       async function apply() {
-        if (busy || !edits.size || !state.activeWorldId) return false;
-        const selections = Array.from(edits, ([entity_id, selected]) =>
-          ({ entity_id, selected: String(selected).trim() }))
-          .filter(row => row.selected);
+        if (busy || !changedIds().size || !state.activeWorldId) return false;
+        const byId = new Map(records().map(record => [record.id, record]));
+        const selections = Array.from(changedIds(), entity_id => {
+          const record = byId.get(entity_id);
+          const row = { entity_id,
+            selected: String(edits.has(entity_id) ? edits.get(entity_id) : nameOf(record)).trim() };
+          // A meaning left as it was is not sent, so a suggested name still
+          // brings its own; an edited one is the author's, even if emptied.
+          if (meanings.has(entity_id)) row.meaning = String(meanings.get(entity_id)).trim();
+          return row;
+        }).filter(row => row.selected);
         busy = true;
         syncBar();
         let done = 0;
@@ -284,7 +349,7 @@
             done += (result.applied || slice).length;
             // Clear as they land, so a failure halfway leaves the boxes that
             // did not save still filled in and still countable.
-            for (const row of slice) edits.delete(row.entity_id);
+            for (const row of slice) { edits.delete(row.entity_id); meanings.delete(row.entity_id); }
           }
           await context.refreshWorldData?.();
           announce('completed', `${done} name${done === 1 ? '' : 's'} applied`,
@@ -302,8 +367,9 @@
       }
 
       function revert() {
-        if (!edits.size) return;
+        if (!changedIds().size) return;
         edits.clear();
+        meanings.clear();
         render();
       }
 
@@ -327,17 +393,18 @@
           entry.target.removeEventListener?.(entry.type, entry.handler);
         }
         edits.clear();
+        meanings.clear();
         initialized = false;
       }
 
       const controller = Object.freeze({
         init, dispose, render, apply, revert,
-        pendingCount: () => edits.size,
+        pendingCount: () => changedIds().size,
         isInitialized: () => initialized,
       });
       return controller;
     }
 
-    return { create, visible, tally, batches, isEdit, nameOf, label,
-             BATCH_LIMIT, VISIBLE_LIMIT, TYPE_LABELS };
+    return { create, visible, tally, batches, isEdit, meaningOf,
+             nameOf, label, BATCH_LIMIT, VISIBLE_LIMIT, TYPE_LABELS };
   }));
