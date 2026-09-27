@@ -633,6 +633,7 @@ function downloadTrackWeather(track) {
 function renderCampaignStudio() {
   const el = campaignElements();
   const campaign = activeCampaign();
+  renderCampaignTemplates();
   const recoveredDraft = renderCampaignEditor(campaign);
   el.playerControls?.classList.toggle('hidden', !campaign);
   el.playerSummary?.classList.toggle('hidden', !campaign);
@@ -848,6 +849,65 @@ async function saveCampaignProfile() {
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
+/* Campaign templates (world/campaign_templates.py): a setup kept in the
+   data root, for any world to start a campaign from. */
+function renderCampaignTemplates() {
+  const list = document.getElementById('campaign-templates');
+  if (!list) return;
+  const templates = state.campaignData?.templates || [];
+  list.innerHTML = templates.length ? templates.map(row => `
+    <div class="campaign-template" data-template="${escapeHtml(row.id)}">
+      <span><strong>${escapeHtml(row.title)}</strong><small>${row.tokens} token${row.tokens === 1 ? '' : 's'} · ${row.quests} quest${row.quests === 1 ? '' : 's'}</small></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-template-start="${escapeHtml(row.id)}">Start a campaign from it</button>
+      <button type="button" class="icon-btn" data-template-delete="${escapeHtml(row.id)}" aria-label="Delete the template ${escapeHtml(row.title)}">×</button>
+    </div>`).join('') : '<p class="side-note">No templates yet.</p>';
+}
+
+async function saveCampaignTemplate() {
+  const campaign = activeCampaign();
+  if (!campaign) return;
+  const title = await requestTextInput({
+    title: 'Save this setup as a template',
+    description: 'Its players’ title and introduction, maps, lore, fog, season, tokens and quests; not its places.',
+    initial: campaign.name, confirmLabel: 'Save template',
+  });
+  if (!title) return;
+  try {
+    const result = await campaignCommand({ action: 'save_template', campaign_id: campaign.id, title });
+    setCampaignStatus(`Template “${result.template?.title || title}” saved. Any world can start a campaign from it.`);
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function campaignTemplateAction(event) {
+  const start = event.target.closest('[data-template-start]');
+  const remove = event.target.closest('[data-template-delete]');
+  const row = (state.campaignData?.templates || []).find(item =>
+    item.id === (start?.dataset.templateStart || remove?.dataset.templateDelete));
+  if (!row) return;
+  if (start) {
+    const name = await requestTextInput({
+      title: `A campaign from “${row.title}”`,
+      description: 'Its tokens start at this world’s first capital; move them where the story begins.',
+      initial: row.title, confirmLabel: 'Create campaign',
+    });
+    if (!name) return;
+    try {
+      await campaignCommand({ action: 'create_from_template', template_id: row.id, name });
+      if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+      setCampaignStatus(`Campaign “${name}” started from “${row.title}”.`);
+    } catch (error) { setCampaignStatus(error.message, true); }
+    return;
+  }
+  if (!await requestConfirmation({
+    eyebrow: 'Campaign templates', title: `Delete the template “${row.title}”?`,
+    description: 'Campaigns already started from it are not touched.', confirmLabel: 'Delete template',
+  })) return;
+  try {
+    await campaignCommand({ action: 'delete_template', template_id: row.id, campaign_id: activeCampaign()?.id });
+    setCampaignStatus(`Template “${row.title}” deleted.`);
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
 async function createCampaignProfile() {
   if (!state.activeWorldId) return;
   const name = await requestTextInput({
@@ -951,6 +1011,8 @@ function setupCampaignStudio() {
     } catch (error) { setCampaignStatus(error.message, true); }
   });
   listen(el.create, 'click', createCampaignProfile);
+  listen(document.getElementById('campaign-template-save'), 'click', saveCampaignTemplate);
+  listen(document.getElementById('campaign-templates'), 'click', campaignTemplateAction);
   listen(el.emptyAction, 'click', () => {
     if (!state.activeWorldId) {
       switchTab('archive');

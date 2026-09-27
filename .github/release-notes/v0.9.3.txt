@@ -471,6 +471,14 @@ yet.
 
 ## Campaigns
 
+- **Campaign templates.** The campaign desk's **Templates** keeps a
+  campaign's setup to start another from, in any world. It keeps what the
+  players are called and told, which maps and lore they see, whether the fog
+  is on, the season the clock starts in, the tokens (by name, kind, colour
+  and sight) and the quests, opened again. Places stay with their world: a
+  campaign started from a template has no tracks, fog or territory yet, and
+  its tokens wait at the world's first capital to be moved. **Start a
+  campaign from it** and **Delete** sit beside each template.
 - **A Codex for the players.** A campaign gains **Download player vault**
   beside the player handout: an Obsidian vault of what the party knows. The
   world's lands, seas, ranges, rivers, lakes, deserts, continents, realms,

@@ -410,6 +410,9 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
         campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {})
     # What a territory change can be given to, and in which colour.
     result["realms"] = world_realms(world_dir)
+    # Campaign setups kept to start from, shared by every world.
+    from .campaign_templates import list_templates
+    result["templates"] = list_templates()
     return result
 
 
@@ -473,6 +476,15 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
         campaign = _new_campaign(command.get("name") or "New campaign")
         data["campaigns"].append(campaign)
         data["active_id"] = campaign["id"]
+    elif action == "create_from_template":
+        from .campaign_templates import campaign_from
+        campaign = _normalise_campaign(campaign_from(str(command.get("template_id") or ""), world_dir,
+                                                     command.get("name")))
+        data["campaigns"].append(campaign)
+        data["active_id"] = campaign["id"]
+    elif action == "delete_template":
+        from .campaign_templates import delete as delete_template
+        delete_template(str(command.get("template_id") or ""))
     elif not data["campaigns"]:
         raise ValueError("Create a campaign profile first")
     elif action == "activate":
@@ -490,7 +502,10 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
     else:
         campaign = _find(data, str(command.get("campaign_id")
                                    or data.get("active_id") or ""))
-        if action == "update":
+        if action == "save_template":
+            from .campaign_templates import save as save_template
+            report = {"template": save_template(campaign, command.get("title") or campaign.get("name"))}
+        elif action == "update":
             updates = command.get("updates") or {}
             merged = {**campaign, **copy.deepcopy(dict(updates))}
             campaign.update(_normalise_campaign(merged))
@@ -660,7 +675,9 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             raise ValueError("Unknown campaign action")
         campaign["updated_at"] = int(time.time())
     result = save_campaigns(world_dir, data)
-    if report is not None:
+    if report is not None and "template" in report:
+        result["template"] = report["template"]
+    elif report is not None:
         result["snapshot_report"] = report
     return result
 

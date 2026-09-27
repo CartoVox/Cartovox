@@ -4177,6 +4177,11 @@ input[type=range]::-moz-range-thumb {
   border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 0.6875rem; }
 .le-market-good .icon-btn { min-width: 20px; min-height: 20px; }
 .le-market textarea { resize: vertical; min-height: 2.6em; font-size: 0.75rem; }
+/* Campaign templates (web/campaign.js). */
+.campaign-template-list { display: grid; gap: 6px; margin-top: 8px; }
+.campaign-template { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.75rem; }
+.campaign-template > span { display: grid; flex: 1 1 8em; min-width: 0; }
+.campaign-template small { color: var(--ink-3); }
 /* The web of relations (web/relations-graph.js). */
 .relations-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 0.75rem; color: var(--ink-2); }
 .relations-filters input { width: auto; min-height: 0; }
