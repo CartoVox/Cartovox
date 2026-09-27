@@ -6,7 +6,7 @@ import copy
 import os
 import re
 import time
-from typing import Any, Dict, Mapping
+from typing import Any, Dict, List, Mapping
 
 from . import annotations as anno
 from .lore_map import build_lore_overlay
@@ -106,6 +106,31 @@ def _measured_evidence(value: Any) -> list[Dict[str, str]]:
     return output
 
 
+#: "Westhaven → Saltmere": the arrow an author types between a name and the
+#: one that replaced it.
+_RENAME_ARROW = re.compile(r"\s*(?:→|->|=>)\s*")
+
+
+def _renames(value: Any) -> List[Dict[str, str]]:
+    """The names an event changes, each {from, to}, from rows or "Old → New"."""
+    output: List[Dict[str, str]] = []
+    for row in value if isinstance(value, (list, tuple)) else []:
+        if isinstance(row, Mapping):
+            old, new = row.get("from"), row.get("to")
+        else:
+            parts = _RENAME_ARROW.split(str(row or ""), maxsplit=1)
+            old, new = (parts + [""])[:2]
+        old, new = _presentation_text(old, 120), _presentation_text(new, 120)
+        if not old or not new or old.casefold() == new.casefold():
+            continue
+        if any(item["from"] == old and item["to"] == new for item in output):
+            continue
+        output.append({"from": old, "to": new})
+        if len(output) >= 20:
+            break
+    return output
+
+
 def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
     event_type = str(value.get("type") or "other")
     if event_type not in EVENT_TYPES:
@@ -129,6 +154,9 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         # Places this event ends (a sack, a flood), by name: a chapter set
         # later that is there or names them is flagged by the continuity checks.
         "ends": anno.unique_strings(value.get("ends"), limit=20, width=120, clean=_presentation_text),
+        # Names this event changes ("Westhaven → Saltmere"): a chapter set
+        # before it that already uses the new name is flagged.
+        "renames": _renames(value.get("renames")),
         "source_event_id": _text(value.get("source_event_id"), 120) or None,
         "canon_status": _text(value.get("canon_status"), 60) or "author_canon",
         "author_question": _presentation_text(

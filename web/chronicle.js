@@ -173,6 +173,7 @@ function chronicleElements() {
     eraEnd: document.getElementById('chronicle-era-end'),
     eventYear: document.getElementById('chronicle-event-year'),
     eventEnds: document.getElementById('chronicle-event-ends'),
+    eventRenames: document.getElementById('chronicle-event-renames'),
     eventEnd: document.getElementById('chronicle-event-end'),
     scale: document.getElementById('chronicle-scale'),
     compare: document.getElementById('chronicle-compare'),
@@ -596,6 +597,7 @@ function clearChronicleEventForm() {
   if (el.eventYear) el.eventYear.value = '';
   if (el.eventEnd) el.eventEnd.value = '';
   if (el.eventEnds) el.eventEnds.value = '';
+  if (el.eventRenames) el.eventRenames.value = '';
   if (el.saveEvent) el.saveEvent.disabled = true;
   if (el.drawStatus) el.drawStatus.textContent = 'Add a title, then draw its location or path.';
   renderChronicleMap();
@@ -615,6 +617,7 @@ function editChronicleEvent(event, era = null) {
   if (el.eventYear) el.eventYear.value = Number.isFinite(event.year) ? String(event.year) : '';
   if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
   if (el.eventEnds) el.eventEnds.value = (event.ends || []).join(', ');
+  if (el.eventRenames) el.eventRenames.value = (event.renames || []).map(row => `${row.from} → ${row.to}`).join(', ');
   state.historicalDrawPoints = event.geometry?.type === 'point'
     ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
     : [...(event.geometry?.coordinates || [])];
@@ -731,6 +734,7 @@ function setupChronicle() {
         colour: typeRow?.colour, persistent: el.eventPersistent.checked,
         year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
         ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
+        renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
       }});
       clearChronicleEventForm();
       setChronicleStatus('Historical event saved to this era.');

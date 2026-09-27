@@ -140,3 +140,31 @@ def test_a_place_the_chronicle_ends_and_a_dead_character_are_flagged_in_later_sc
     assert kinds == [("s1", "death"), ("s1", "gone")]
     gone = next(issue for issue in issues if issue["kind"] == "gone")
     assert "The Sack of Eastmere ended in year 30" in gone["message"]
+
+
+def test_a_name_used_before_the_chronicle_gives_it_is_flagged(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.manuscript import list_manuscript, save_chapter, set_scene_details, update_manuscript, continuity_report
+    world = str(build_professionalization_world(tmp_path))
+    era = load_historical_map(world)["eras"][0]["id"]
+    update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+        "id": "event_charter", "type": "other", "title": "The Salt Charter", "year": 30,
+        "renames": ["Westhaven → Saltmere", "Eastmere -> Eastmere", {"from": "Old Ford", "to": "Kingsbridge"}, "no arrow"],
+        "geometry": {"type": "point", "coordinates": [1, 1]}}})
+    saved = load_historical_map(world)["eras"][0]["events"][-1]["renames"]
+    assert saved == [{"from": "Westhaven", "to": "Saltmere"}, {"from": "Old Ford", "to": "Kingsbridge"}]
+    book = update_manuscript(world, {"action": "create_book", "title": "Before"})["book"]["id"]
+    update_manuscript(world, {"action": "create_chapter", "book": book, "title": "Harbour"})
+    chapter = list_manuscript(world)["books"][0]["chapters"][0]["file"]
+    save_chapter(world, book, chapter, "<!-- atlas:scene id=s1 -->\nThe boats came into Saltmere at dusk.\n"
+                                       "<!-- atlas:scene id=s2 -->\nYears on, [[Saltmere]] thrived; Saltmereans too.\n"
+                                       "<!-- atlas:scene id=s3 -->\nNobody said Saltmereish then.\n")
+    set_scene_details(world, book, chapter, "s1", {"year": 12})
+    set_scene_details(world, book, chapter, "s2", {"year": 30})
+    set_scene_details(world, book, chapter, "s3", {"year": 5})
+    issues = continuity_report(world, book)["chapters"][0]["scene_issues"]
+    later = [issue for issue in issues if issue["kind"] == "later-name"]
+    # Set before the charter and saying the new name: flagged. In its year,
+    # or only a longer word that starts with it: not.
+    assert [issue["scene"] for issue in later] == ["s1"]
+    assert "says Saltmere, a name Westhaven took only in year 30 (The Salt Charter)" in later[0]["message"]

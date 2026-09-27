@@ -260,7 +260,8 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
     place's seasonal temperature and rain share for the scene's season;
     daylight and moon words against the sky the scene card describes for
     that place and day; and a scene dated before its viewpoint character's
-    (or a linked character's) stated birth year is flagged.
+    (or a linked character's) stated birth year is flagged, as is one that
+    already uses a name the Chronicle gives a place only in a later year.
     """
     from .. import gazetteer as gz
     from ..calendar import date_for_day, is_moonless
@@ -302,6 +303,10 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
         endings = _endings(world_dir)
     except Exception:  # noqa: BLE001 - a world without a chronicle ends nothing
         endings = {}
+    try:
+        renamings = _renamings(world_dir)
+    except Exception:  # noqa: BLE001 - nor renames anything
+        renamings = []
     previous = None
     for scene in scenes:
         label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get("title") else "")
@@ -393,8 +398,38 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                     issues.append({"scene": scene["id"], "label": label, "kind": "gone",
                                    "message": f"is set in year {int(scene['year'])} at or about {place}, which "
                                               f"{ended['title']} ended in year {ended['year']}."})
+        if scene.get("year") is not None and renamings:
+            # A name the Chronicle gives a place in a later year, already
+            # used here (whole word, as written).
+            text = segments.get(scene["id"], "")
+            for renaming in renamings:
+                if scene["year"] < renaming["year"] and re.search(
+                        rf"(?<!\w){re.escape(renaming['to'])}(?!\w)", text):
+                    issues.append({"scene": scene["id"], "label": label, "kind": "later-name",
+                                   "message": f"is set in year {int(scene['year'])} but says {renaming['to']}, a name "
+                                              f"{renaming['from']} took only in year {renaming['year']} "
+                                              f"({renaming['title']})."})
         previous = {"day": day, "year": scene.get("year"), "entry": entry} if (day is not None or entry is not None) else previous
     return issues
+
+
+def _renamings(world_dir: str) -> list[dict[str, Any]]:
+    """Names the canon Chronicle changes (an event's ``renames``), each with its year.
+
+    A name given more than once counts from the first year it was given."""
+    from ..historical_maps import load_historical_map
+    first: dict[str, dict[str, Any]] = {}
+    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+        for event in era.get("events") or []:
+            year = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
+            if not isinstance(year, int) or event.get("canon_status") == "generated_proposal":
+                continue
+            for row in event.get("renames") or []:
+                key = str(row.get("to") or "").strip().casefold()
+                if key and (key not in first or year < first[key]["year"]):
+                    first[key] = {"from": row["from"], "to": row["to"], "year": year,
+                                  "title": str(event.get("title") or "an event")}
+    return list(first.values())
 
 
 def _endings(world_dir: str) -> dict[str, dict[str, Any]]:

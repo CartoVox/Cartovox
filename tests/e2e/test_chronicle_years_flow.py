@@ -30,6 +30,7 @@ def open_chronicle_with_a_war(province_page):
     page.locator("#chronicle-event-title").fill("The Salt War")
     page.locator("#chronicle-event-year").fill("20")
     page.locator("#chronicle-event-end").fill("35")
+    page.locator("#chronicle-event-renames").fill("Westhaven → Saltmere")
     page.locator("#chronicle-start-drawing").click()
     overlay = page.locator("#chronicle-map-overlay")
     box = overlay.bounding_box()
@@ -51,6 +52,7 @@ def test_a_war_is_dated_scrubbed_and_compared(province_page, tmp_path):
     saved = json.loads((world / "historical_map.json").read_text())
     war = next(row for row in saved["eras"][0]["events"] if row["title"] == "The Salt War")
     assert (war["year"], war["end_year"]) == (20, 35) and saved["eras"][0]["end_year"] == 100
+    assert war["renames"] == [{"from": "Westhaven", "to": "Saltmere"}]
 
     page.locator("#chronicle-scale").select_option("year")
     timeline = page.locator("#chronicle-timeline")

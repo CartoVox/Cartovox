@@ -567,6 +567,10 @@ yet.
   30"). They also flag a scene set after its viewpoint character, or a
   character it links, died (from the character page's **died**), beside
   the check for scenes before a character was born.
+- **Names before their time.** A Chronicle event can also record the names
+  it changes (**Names it changes**, such as "Westhaven → Saltmere"). The
+  book's checks flag a scene set before that year that already uses the
+  new name ("says Saltmere, a name Westhaven took only in year 30").
 - **Where each place and person appears.** Every dossier now ends with **In
   your books**: each chapter that names the place or person, and how often
   (whole words, as written; a character's aliases count). It also lists the
