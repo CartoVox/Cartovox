@@ -210,8 +210,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # 191 before the Planet panel's tallest peak and deepest trench asked the
     # gazetteer where they are, 192 before the realms' outlines (the map
     # tinted by relations), 193 before the web of relations, 194 before the
-    # reader's companion (which also reads the gazetteer's index by name).
-    assert len(actions) == 196
+    # reader's companion (which also reads the gazetteer's index by name),
+    # 196 before a name could be asked for by what it means.
+    assert len(actions) == 197
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

@@ -6125,6 +6125,29 @@
       </form>
     </div>
 
+    <!-- A name by what it should mean (web/name-by-meaning.js). -->
+    <div id="name-meaning-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="name-meaning-title" aria-describedby="name-meaning-intro" aria-hidden="true">
+      <div class="modal-content name-meaning-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Name by meaning</span>
+            <h2 id="name-meaning-title">A name that means…</h2>
+          </div>
+          <button type="button" class="close-modal" data-name-meaning-close aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="side-note" id="name-meaning-intro"></p>
+          <form id="name-meaning-form" class="name-meaning-ask">
+            <label class="travel-field"><span>What should it mean?</span>
+              <input id="name-meaning-words" type="text" maxlength="120" autocomplete="off" placeholder="e.g. black harbour"></label>
+            <button type="submit" id="name-meaning-find" class="btn btn-primary btn-sm">Find names</button>
+          </form>
+          <div id="name-meaning-results" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- ============================================== Tester report ==== -->
     <!-- Feedback in minutes: the tester points at the place, says what they
          expected, and everything reproducible is collected for them. Nothing
@@ -6675,6 +6698,7 @@
   <script src="reader-packet.js" defer></script>
   <script src="narrative-impact.js" defer></script>
   <script src="place-canon.js" defer></script>
+  <script src="name-by-meaning.js" defer></script>
   <script src="lands-browser.js" defer></script>
   <script src="codex-content.js" defer></script>
   <script src="codex-rename.js" defer></script>

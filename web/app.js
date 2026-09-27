@@ -525,6 +525,17 @@ const placeCanonDomain = window.AtlasPlaceCanon.create({
   save: label => loreEditorDomain.save(label),
   load: () => loreEditorDomain.load(),
   openDossier: id => openGazetteerEntry(id),
+  nameByMeaning: id => nameByMeaningDomain.show(id),
+});
+
+// A name asked for by what it should mean (web/name-by-meaning.js); the one
+// chosen is locked like any written name, with its meaning.
+const nameByMeaningDomain = window.AtlasNameByMeaning.create({
+  document,
+  state,
+  escapeHtml,
+  fetch: (...args) => window.fetch(...args),
+  choose: (entityId, name, meaning) => codexContentDomain.lockName(entityId, name, { meaning }),
 });
 
 // The web of relations, drawn in the Codex (web/relations-graph.js).
@@ -2273,6 +2284,9 @@ function setupDelegatedActions() {
         break;
       case 'name-meaning':
         codexContentDomain.editNameMeaning(control.dataset.entityId);
+        break;
+      case 'name-by-meaning':
+        nameByMeaningDomain.show(control.dataset.entityId);
         break;
       case 'apply-name-batch':
         applySuggestedNameBatch();

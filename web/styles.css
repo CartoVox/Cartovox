@@ -4598,6 +4598,17 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .modal-foot { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; }
 
 .text-input-content { width: min(520px, 100%); }
+/* A name asked for by its meaning (web/name-by-meaning.js). */
+.name-meaning-content { width: min(720px, 100%); }
+.name-meaning-ask { display: flex; gap: 10px; align-items: flex-end; margin: 10px 0; }
+.name-meaning-ask .travel-field { flex: 1; }
+.name-meaning-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+.name-meaning-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; align-content: start; }
+.name-meaning-card h3 { margin: 0; font-size: 1rem; }
+.name-meaning-card p { margin: 0; font-size: 0.8125rem; }
+.name-meaning-say span { color: var(--ink-3); }
+.name-meaning-warn { color: var(--warning); }
+.name-meaning-card .btn { justify-self: start; margin-top: 4px; }
 .text-input-body { display: grid; gap: 9px; }
 #text-input-description, .sculpt-rebuild-review { white-space: pre-line; }
 /* A dialog's description keeps the line breaks its caller wrote. The import

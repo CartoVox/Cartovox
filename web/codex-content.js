@@ -762,6 +762,9 @@ ${record.review_warnings?.length ? trustedActionLink(actionTargets, {
 ${trustedActionLink(actionTargets, {
     uiAction: 'lock-name', entityId: record.id,
   }, 'Write my own & lock', 'btn btn-ghost btn-sm')}
+${trustedActionLink(actionTargets, {
+    uiAction: 'name-by-meaning', entityId: record.id,
+  }, 'Name it by meaning', 'btn btn-ghost btn-sm')}
 </article>`;
   const groupedReview = groups.filter(group => group.records.length).map((group, index) => `<details class="name-review-group" ${index === 0 ? 'open' : ''}>
 <summary><strong>${escapeHtml(group.title)}</strong><span>${group.records.length}</span></summary>
@@ -938,7 +941,8 @@ async function lockName(entityId, suggested, options = {}) {
   });
   const selected = suggested || (typeof answer === 'string' ? answer : answer?.value);
   if (!selected) return null;
-  const meaning = String(answer?.second || '').trim();
+  // A name found by its meaning (web/name-by-meaning.js) brings that meaning.
+  const meaning = String(answer?.second || options.meaning || '').trim();
   try {
     const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },

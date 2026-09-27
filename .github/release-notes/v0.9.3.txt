@@ -285,6 +285,17 @@ yet.
   world already says. **Keep it** saves what you wrote as your own lore, so
   the place's dossier and Codex page say it and it survives rebuilds.
   **Open its dossier** goes to the town's page.
+- **Name a place by what it should mean.** Every card in the Naming studio
+  has **Name it by meaning**, and so does the map's **Write about it**
+  drawer for a town. Say it in plain words ("black harbour", "iron ford",
+  "wolf") and the place's own tongue offers names built from its roots for
+  those words, each shown with how it is said. Every name says which root
+  carries which word. When the tongue has no root for a word, it uses the
+  nearest in sense and says so, and a word with nothing near it is left
+  out and named. A name another place already has, or one that sounds like
+  it, is marked. **Use this name** locks it with that meaning, and the
+  map's wording for the place is kept ("The Reach of …"). Your own tongues
+  work too.
 
 ## Exports
 

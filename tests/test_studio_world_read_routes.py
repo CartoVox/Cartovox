@@ -28,8 +28,8 @@ def test_parameterized_world_registry_is_unique_and_governed():
     # 67 once the live Sculptor loads the saved elevation as one packed body;
     # 68 once World-map hotspots gained their GET; 69 once realms' arms did;
     # 70 once the realms' outlines did (the map tinted by relations); 71 once
-    # the web of relations did.
-    assert len(patterns) == len(set(patterns)) == 71
+    # the web of relations did; 72 once a name could be asked for by meaning.
+    assert len(patterns) == len(set(patterns)) == 72
     assert "/api/worlds/{world_id}/manuscript/chapter-figure" in patterns
     assert "/api/worlds/{world_id}/sculpt-field" in patterns
     inventory = {

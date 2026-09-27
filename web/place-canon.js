@@ -52,7 +52,7 @@
   }
 
   function create(context) {
-    const {document: doc, state, escapeHtml, save, load, fields, openDossier} = context;
+    const {document: doc, state, escapeHtml, save, load, fields, openDossier, nameByMeaning} = context;
     let open = null, status = '';
     const drawer = () => doc.getElementById('place-canon-drawer');
 
@@ -92,6 +92,7 @@
           <div class="btn-row">
             <button type="button" class="btn btn-primary btn-sm" data-canon-keep>Keep it</button>
             <button type="button" class="btn btn-ghost btn-sm" data-canon-dossier>Open its dossier</button>
+            ${open.where.bucket === 'settlements' && nameByMeaning ? '<button type="button" class="btn btn-ghost btn-sm" data-canon-rename>Name it by meaning</button>' : ''}
           </div>
           <p class="side-note" id="place-canon-status" role="status">${escapeHtml(status)}</p>
         </div>`;
@@ -119,6 +120,7 @@
       if (!panel || !panel.contains(event.target)) return;
       if (event.target.closest('[data-canon-close]')) close();
       else if (event.target.closest('[data-canon-keep]')) keep();
+      else if (event.target.closest('[data-canon-rename]') && open) nameByMeaning?.(`cities:${open.where.key}`);
       else if (event.target.closest('[data-canon-dossier]') && open) {
         const id = open.where.bucket === 'settlements' ? `cities:${open.where.key}` : null;
         if (id) openDossier?.(id);

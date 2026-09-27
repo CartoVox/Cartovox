@@ -673,6 +673,20 @@ def get_names(_world_id: str, world_dir: str, _query: Query,
     })
 
 
+def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """Names for one place that mean what the author asks, in its tongue."""
+    from world.name_by_meaning import suggest
+
+    try:
+        return JsonResponse(suggest(world_dir, query_value(query, "entity", ""),
+                                    query_value(query, "meaning", "")))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_travel_places(_world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     try:
@@ -1515,6 +1529,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  get_lore_overrides),
     _world_route("/api/worlds/{world_id}/names", "names", get_names),
+    _world_route("/api/worlds/{world_id}/names/by-meaning", "names/by-meaning",
+                 get_names_by_meaning),
     _world_route("/api/worlds/{world_id}/travel/places", "travel/places",
                  get_travel_places),
     _world_route("/api/worlds/{world_id}/classification", "classification",
