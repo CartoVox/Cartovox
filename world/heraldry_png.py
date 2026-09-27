@@ -8,6 +8,7 @@ with Pillow, supersampled and scaled down so the edges are smooth.
 """
 from __future__ import annotations
 
+import functools
 import io
 import math
 import re
@@ -165,10 +166,17 @@ class _Canvas:
         return out
 
     def paint(self, where: np.ndarray, colour: str, opacity: float = 1.0) -> None:
+        # Only the painted pixels change: arithmetic over the whole canvas left
+        # every other pixel as it was and cost most of a build's arms.
         rgb = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255.0
-        a = where.astype(np.float32) * opacity
-        self.rgb = self.rgb * (1 - a[..., None]) + rgb * a[..., None]
-        self.alpha = np.maximum(self.alpha, a)
+        rows, cols = np.flatnonzero(where.any(axis=1)), np.flatnonzero(where.any(axis=0))
+        if not rows.size:
+            return
+        box = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+        a, inside, rgb_box, alpha_box = np.float32(opacity), where[box], self.rgb[box], self.alpha[box]
+        value = rgb if opacity == 1.0 else rgb_box * (1 - a) + rgb * a
+        np.copyto(rgb_box, value, where=inside[..., None])
+        np.maximum(alpha_box, a, out=alpha_box, where=inside)
 
 
 def _erode(mask: np.ndarray, radius: float) -> np.ndarray:
@@ -183,6 +191,18 @@ def _dilate(mask: np.ndarray, radius: float) -> np.ndarray:
     size = max(1, int(round(radius * 2)) | 1)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     return cv2.dilate(mask.astype(np.uint8), kernel).astype(bool)
+
+
+@functools.lru_cache(maxsize=4)
+def _lighting(w: int, h: int) -> Tuple[np.ndarray, np.ndarray]:
+    """The gradient's light and shade over a canvas, the same for every shield."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.hypot((xx - 0.35 * w) / (0.8 * w), (yy - 0.25 * h) / (0.8 * h)).clip(0, 1)
+    light = np.where(r < 0.55, 0.28 * (1 - r / 0.55), 0.0)
+    dark = np.where(r > 0.55, 0.22 * (r - 0.55) / 0.45, 0.0)
+    light.setflags(write=False)
+    dark.setflags(write=False)
+    return light, dark
 
 
 def png(spec: Mapping[str, Any], width: int = 400) -> bytes:
@@ -217,16 +237,25 @@ def png(spec: Mapping[str, Any], width: int = 400) -> bytes:
             else:
                 canvas.paint(shape, hd.TINCTURES[charge["tincture"]])
                 canvas.paint(shape & ~_erode(shape, 1.5 * scale), "#1e1c1b", 0.35)
-    # The light of the SVG's radial gradient: bright upper left, dark rim.
-    yy, xx = np.mgrid[0:canvas.h, 0:canvas.w].astype(np.float32)
-    r = np.hypot((xx - 0.35 * canvas.w) / (0.8 * canvas.w), (yy - 0.25 * canvas.h) / (0.8 * canvas.h)).clip(0, 1)
-    light = np.where(r < 0.55, 0.28 * (1 - r / 0.55), 0.0)
-    dark = np.where(r > 0.55, 0.22 * (r - 0.55) / 0.45, 0.0)
-    inside = shield.astype(np.float32)
-    canvas.rgb = canvas.rgb * (1 - light[..., None] * inside[..., None]) + light[..., None] * inside[..., None]
-    canvas.rgb = canvas.rgb * (1 - dark[..., None] * inside[..., None])
-    canvas.paint(_dilate(shield, 2.5 * scale) & ~_erode(shield, 2.5 * scale), "#1e1c1b")
-    image = Image.fromarray(np.dstack([canvas.rgb * 255, canvas.alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+    # The light of the SVG's radial gradient (bright upper left, dark rim),
+    # then the shield's outline, a band of rows at a time: the whole canvas in
+    # double precision at once was the largest allocation of a world build.
+    light, dark = _lighting(canvas.w, canvas.h)
+    outline = _dilate(shield, 2.5 * scale) & ~_erode(shield, 2.5 * scale)
+    ink = np.array([int("1e1c1b"[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255.0
+    out = np.empty((canvas.h, canvas.w, 4), np.uint8)
+    for start in range(0, canvas.h, 128):
+        rows = slice(start, start + 128)
+        inside = shield[rows].astype(np.float32)[..., None]
+        lit, shade = light[rows][..., None], dark[rows][..., None]
+        rgb = canvas.rgb[rows] * (1 - lit * inside) + lit * inside
+        rgb = rgb * (1 - shade * inside)
+        edge = outline[rows]
+        rgb[edge] = ink
+        alpha = canvas.alpha[rows].copy()
+        alpha[edge] = np.maximum(alpha[edge], np.float32(1.0))
+        out[rows] = np.dstack([rgb * 255, alpha * 255]).clip(0, 255).astype(np.uint8)
+    image = Image.fromarray(out, "RGBA")
     image = image.resize((width, int(round(width * hd.H / hd.W))), Image.LANCZOS)
     buffer = io.BytesIO()
     image.save(buffer, "PNG", optimize=True)

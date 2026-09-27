@@ -963,6 +963,10 @@ below is new or fixed since Delta V1.
   variable it had not set yet at that point, and the error was swallowed.
 - `fantasy_intensity` is saved as float32, like every other float field in
   `world_data.npz`.
+- Drawing every realm's arms as a picture, which each new world does,
+  takes about a third of the time and much less memory: only the painted
+  part of the shield is touched, and the light is laid on a band of rows at
+  a time. The pictures are the same, byte for byte.
 - The Delta service trims the admin password and its secret before
   comparing them, and answers "not set on this service" when no admin
   password exists instead of "Not authorised". Both reached cartovox.org on

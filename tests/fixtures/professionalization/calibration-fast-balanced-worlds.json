@@ -37,16 +37,16 @@
       "robust_low": 7.380757
     },
     "build_seconds": {
-      "material_tolerance": 0.649287,
-      "median": 13.534062,
-      "robust_high": 14.265387,
-      "robust_low": 12.41028
+      "material_tolerance": 0.663503,
+      "median": 15.421386,
+      "robust_high": 16.33427,
+      "robust_low": 14.438548
     },
     "canonical_bytes": {
-      "material_tolerance": 756717.855,
-      "median": 25223928.5,
-      "robust_high": 25943420.5,
-      "robust_low": 24845839.0
+      "material_tolerance": 842192.88,
+      "median": 28073096.0,
+      "robust_high": 29033214.0,
+      "robust_low": 27769255.0
     },
     "closed_basin_share": {
       "material_tolerance": 0.002856,
@@ -325,16 +325,16 @@
       "robust_low": 15.536959
     },
     "output_bytes": {
-      "material_tolerance": 1775505.24,
-      "median": 59183508.0,
-      "robust_high": 60422756.0,
-      "robust_low": 58597095.5
+      "material_tolerance": 1503993.96,
+      "median": 50133132.0,
+      "robust_high": 51600806.0,
+      "robust_low": 49656668.0
     },
     "peak_rss_mb": {
-      "material_tolerance": 21.6675,
-      "median": 722.25,
-      "robust_high": 722.25,
-      "robust_low": 669.390625
+      "material_tolerance": 22.764375,
+      "median": 758.8125,
+      "robust_high": 808.710938,
+      "robust_low": 756.234375
     },
     "plate_count": {
       "material_tolerance": 0.45,
@@ -355,10 +355,10 @@
       "robust_low": 0.003268
     },
     "realm_balance": {
-      "material_tolerance": 0.018807,
-      "median": 0.468306,
-      "robust_high": 0.507395,
-      "robust_low": 0.45366
+      "material_tolerance": 0.017375,
+      "median": 0.445474,
+      "robust_high": 0.472216,
+      "robust_low": 0.422573
     },
     "realm_count": {
       "material_tolerance": 2.625,
