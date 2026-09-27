@@ -4439,6 +4439,10 @@
               </div>
               <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
               <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
+              <div class="chronicle-years">
+                <label class="travel-field"><span>From year</span><input id="chronicle-era-start" type="number" step="1" inputmode="numeric"></label>
+                <label class="travel-field"><span>To year</span><input id="chronicle-era-end" type="number" step="1" inputmode="numeric"></label>
+              </div>
               <label class="travel-field"><span>Era summary</span><textarea id="chronicle-era-summary" rows="3" maxlength="3000"></textarea></label>
               <label class="travel-field"><span>Base map</span><select id="chronicle-base-map"></select></label>
               <div class="chronicle-era-actions">
@@ -4450,6 +4454,10 @@
                 <div>
                   <label class="travel-field"><span>Event kind</span><select id="chronicle-event-type"></select></label>
                   <label class="travel-field"><span>Title</span><input id="chronicle-event-title" maxlength="180"></label>
+                  <div class="chronicle-years">
+                    <label class="travel-field"><span>Year</span><input id="chronicle-event-year" type="number" step="1" inputmode="numeric" placeholder="when the era begins"></label>
+                    <label class="travel-field"><span>Until</span><input id="chronicle-event-end" type="number" step="1" inputmode="numeric" placeholder="its era's end"></label>
+                  </div>
                   <label class="travel-field"><span>Description</span><textarea id="chronicle-event-description" rows="4" maxlength="3000"></textarea></label>
                   <label class="travel-field"><span>Participants · comma separated</span><input id="chronicle-event-participants" maxlength="800"></label>
                   <label class="travel-field"><span>Geometry</span>
@@ -4474,6 +4482,8 @@
               <div class="chronicle-playback-controls">
                 <button type="button" id="chronicle-play" class="btn btn-primary btn-sm" disabled>▶ Play</button>
                 <label><input id="chronicle-cumulative" type="checkbox" checked> Persistent consequences</label>
+                <label class="chronicle-scale">Read by <select id="chronicle-scale" aria-label="Read the chronicle by era or by year">
+                  <option value="era">Era</option><option value="year">Year</option></select></label>
               </div>
             </header>
             <div id="chronicle-map" class="chronicle-map" data-map-surface
@@ -4496,9 +4506,12 @@
             <div class="chronicle-timeline-panel">
               <div><span id="chronicle-position">Era 0 of 0</span><strong id="chronicle-year">Undated</strong></div>
               <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Chronicle era of people and realms">
+              <label class="chronicle-compare hidden">Compare with year <input id="chronicle-compare" type="number" step="1" inputmode="numeric"
+                     aria-label="Compare the chronicle with another year"></label>
             </div>
             <div class="chronicle-lower">
-              <section><span class="eyebrow">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
+              <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
+              <section id="chronicle-changes-panel" class="hidden"><span class="eyebrow" id="chronicle-changes-heading">Between the years</span><div id="chronicle-changes" class="chronicle-changes"></div></section>
               <section><span class="eyebrow">Playback legend</span><div id="chronicle-legend" class="chronicle-legend"></div></section>
             </div>
           </div>

@@ -5,6 +5,86 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleModule() {
   'use strict';
 
+  /* ---- The chronicle in years (world/historical_maps.py dates eras and
+     events). Every event holds from its year until its end year; one with
+     no end holds for the rest of its era, or for good if its consequences
+     persist; an event with no year happens when its era begins. ---- */
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+
+  function eraStarts(eras) {
+    return (eras || []).map(era => {
+      if (finite(era.start_year)) return era.start_year;
+      const years = (era.events || []).map(event => event.year).filter(finite);
+      return years.length ? Math.min(...years) : null;
+    });
+  }
+
+  function spans(eras) {
+    const list = eras || [];
+    const starts = eraStarts(list);
+    const rows = [];
+    list.forEach((era, index) => {
+      const start = starts[index];
+      const next = starts.slice(index + 1).find(finite);
+      const years = (era.events || []).flatMap(event => [event.year, event.end_year]).filter(finite);
+      let eraEnd = finite(era.end_year) ? era.end_year : finite(next) ? next
+        : years.length ? Math.max(...years) + 1 : finite(start) ? start + 1 : null;
+      if (finite(start) && finite(eraEnd) && eraEnd <= start) eraEnd = start + 1;
+      (era.events || []).forEach(event => {
+        const from = finite(event.year) ? event.year : start;
+        if (!finite(from)) return;
+        let until = finite(event.end_year) ? event.end_year
+          : event.persistent ? Infinity : finite(eraEnd) && eraEnd > from ? eraEnd : from + 1;
+        if (until <= from) until = from + 1;
+        rows.push({event, era, eraIndex: index, start: from, end: until, eraStart: start, eraEnd});
+      });
+    });
+    return rows;
+  }
+
+  /* The first and last year the chronicle knows, or null when it is undated. */
+  function yearRange(eras) {
+    const rows = spans(eras);
+    const starts = rows.map(row => row.start).concat((eras || []).map(era => era.start_year).filter(finite));
+    if (!starts.length) return null;
+    // To the last year anything is known to hold, an era's own end included.
+    const ends = rows.map(row => row.end).concat((eras || []).map(era => era.end_year)).filter(finite);
+    const min = Math.min(...starts);
+    const max = Math.max(...starts, ...ends.map(end => end - 1));
+    return {min, max: Math.max(min, max)};
+  }
+
+  /* What holds in a year. Without persistent consequences, a lasting event
+     shows only within its own era. */
+  function atYear(eras, year, {cumulative = true} = {}) {
+    return spans(eras).filter(row => {
+      // A proposal nobody has accepted is not history yet: it shows in its
+      // own era only, as it does when the chronicle is read by era.
+      const confined = row.end === Infinity
+        && (!cumulative || row.event.canon_status === 'generated_proposal') && finite(row.eraEnd);
+      const end = confined ? Math.max(row.eraEnd, row.start + 1) : row.end;
+      return row.start <= year && year < end;
+    });
+  }
+
+  /* What began and what ended between two years. */
+  function compareYears(eras, from, to, options = {}) {
+    const before = new Map(atYear(eras, from, options).map(row => [row.event.id, row]));
+    const after = new Map(atYear(eras, to, options).map(row => [row.event.id, row]));
+    return {
+      began: [...after.values()].filter(row => !before.has(row.event.id)),
+      ended: [...before.values()].filter(row => !after.has(row.event.id)),
+      held: [...after.values()].filter(row => before.has(row.event.id)),
+    };
+  }
+
+  /* The era a year falls in (the last that has begun by then). */
+  function eraAt(eras, year) {
+    let found = -1;
+    eraStarts(eras).forEach((start, index) => { if (finite(start) && start <= year) found = index; });
+    return found;
+  }
+
   function create(context = {}) {
     const document = context.document || {};
     const state = context.state || {};
@@ -84,7 +164,41 @@ function chronicleElements() {
     startDrawing: document.getElementById('chronicle-start-drawing'),
     saveEvent: document.getElementById('chronicle-save-event'),
     drawStatus: document.getElementById('chronicle-draw-status'),
+    eraStart: document.getElementById('chronicle-era-start'),
+    eraEnd: document.getElementById('chronicle-era-end'),
+    eventYear: document.getElementById('chronicle-event-year'),
+    eventEnd: document.getElementById('chronicle-event-end'),
+    scale: document.getElementById('chronicle-scale'),
+    compare: document.getElementById('chronicle-compare'),
+    changesPanel: document.getElementById('chronicle-changes-panel'),
+    changes: document.getElementById('chronicle-changes'),
+    changesHeading: document.getElementById('chronicle-changes-heading'),
+    eventsHeading: document.getElementById('chronicle-events-heading'),
   };
+}
+
+/* An input's whole year, or null when it is empty. */
+function yearInput(input) {
+  const text = String(input?.value ?? '').trim();
+  if (!text) return null;
+  const number = Math.round(Number(text));
+  return Number.isFinite(number) ? number : null;
+}
+
+const byYear = () => state.chronicleScale === 'year' && Boolean(yearRange(state.historicalMapData?.eras));
+
+function chronicleYearNow() {
+  const range = yearRange(state.historicalMapData?.eras);
+  if (!range) return null;
+  const year = Number.isFinite(state.chronicleYear) ? state.chronicleYear : range.min;
+  state.chronicleYear = Math.max(range.min, Math.min(range.max, year));
+  return state.chronicleYear;
+}
+
+/* The year the chronicle is compared with, when one is set. */
+function comparedYear() {
+  const year = yearInput(chronicleElements().compare);
+  return byYear() && year !== null ? year : null;
 }
 
 function activeHistoricalEra() {
@@ -150,9 +264,9 @@ function chronicleMapViews() {
     view.available && view.layout === 'world-map' && view.url);
 }
 
-function chronicleEventGeometry(event, historical = false) {
+function chronicleEventGeometry(event, historical = false, change = '') {
   const geometry = event.geometry || {};
-  const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}`;
+  const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}${change ? ` is-${change}` : ''}`;
   // One renderer for every mark on a map: the same projection and seam
   // handling as a campaign track or a regional route.
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
@@ -176,6 +290,22 @@ function visibleChronicleEvents() {
   const eras = state.historicalMapData?.eras || [];
   const current = state.historicalEraIndex;
   const cumulative = chronicleElements().cumulative?.checked;
+  if (byYear()) {
+    // Read by year: what holds in the chosen year; with a second year, what
+    // began and ended between them as well.
+    const year = chronicleYearNow();
+    const other = comparedYear();
+    const options = {cumulative};
+    if (other === null) {
+      return atYear(eras, year, options).map(row => ({event: row.event, historical: row.eraIndex < current, era: row.era}));
+    }
+    const changes = compareYears(eras, other, year, options);
+    return [
+      ...changes.held.map(row => ({event: row.event, historical: row.eraIndex < current, era: row.era})),
+      ...changes.began.map(row => ({event: row.event, historical: false, era: row.era, change: 'began'})),
+      ...changes.ended.map(row => ({event: row.event, historical: false, era: row.era, change: 'ended'})),
+    ];
+  }
   const rows = [];
   eras.forEach((era, eraIndex) => {
     (era.events || []).forEach(event => {
@@ -247,11 +377,16 @@ function renderChronicleMap() {
   }
   const events = visibleChronicleEvents();
   el.overlay.innerHTML = events.map(row =>
-    chronicleEventGeometry(row.event, row.historical)).join('') + chronicleDraftMarkup();
+    chronicleEventGeometry(row.event, row.historical, row.change)).join('') + chronicleDraftMarkup();
 }
 
 function renderChronicle() {
   const data = state.historicalMapData;
+  // Read by year, the era shown is the one the year falls in.
+  if (byYear()) {
+    const index = eraAt(data.eras, chronicleYearNow());
+    if (index >= 0) state.historicalEraIndex = index;
+  }
   const era = activeHistoricalEra();
   const el = chronicleElements();
   const hasWorld = Boolean(state.activeWorldId);
@@ -267,7 +402,10 @@ function renderChronicle() {
       ? 'Initialize from Lore to keep its timeline identities, or add a first authored era without changing the simulation.'
       : 'Open a generated world to create historical-map playback.';
     el.play.disabled = true;
-    el.timeline.max = '0'; el.timeline.value = '0';
+    el.timeline.min = '0'; el.timeline.max = '0'; el.timeline.value = '0';
+    if (el.scale) { el.scale.value = 'era'; el.scale.disabled = true; }
+    el.compare?.closest('.chronicle-compare')?.classList.add('hidden');
+    el.changesPanel?.classList.add('hidden');
     el.position.textContent = 'Era 0 of 0'; el.year.textContent = 'Undated';
     el.events.innerHTML = '<p class="side-note">No events mapped yet.</p>';
     el.legend.innerHTML = '';
@@ -283,6 +421,8 @@ function renderChronicle() {
     `<option value="${escapeHtml(row.id)}" ${index === state.historicalEraIndex ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
   el.eraTitle.value = era.title;
   el.eraYear.value = era.year_label;
+  if (el.eraStart) el.eraStart.value = Number.isFinite(era.start_year) ? String(era.start_year) : '';
+  if (el.eraEnd) el.eraEnd.value = Number.isFinite(era.end_year) ? String(era.end_year) : '';
   el.eraSummary.value = era.summary || '';
   const views = chronicleMapViews();
   el.baseMap.innerHTML = views.map(view =>
@@ -291,23 +431,68 @@ function renderChronicle() {
     `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
   el.heading.textContent = era.title;
   el.summary.textContent = era.summary || 'An authored era of the world.';
-  el.timeline.max = String(Math.max(0, data.eras.length - 1));
-  el.timeline.value = String(state.historicalEraIndex);
-  el.position.textContent = `Era ${state.historicalEraIndex + 1} of ${data.eras.length}`;
-  el.year.textContent = era.year_label;
-  el.play.disabled = data.eras.length < 2;
-  el.events.innerHTML = era.events?.length ? era.events.map(event => {
+  const range = yearRange(data.eras);
+  if (!range) state.chronicleScale = 'era';
+  if (el.scale) {
+    el.scale.disabled = !range;
+    el.scale.value = byYear() ? 'year' : 'era';
+    if (!range) el.scale.dataset.disabledReason = 'Give an era or an event a year to read the chronicle by year.';
+    else delete el.scale.dataset.disabledReason;
+  }
+  el.compare?.closest('.chronicle-compare')?.classList.toggle('hidden', !byYear());
+  let listed = era.events || [];
+  if (byYear()) {
+    const year = chronicleYearNow();
+    el.timeline.min = String(range.min);
+    el.timeline.max = String(range.max);
+    el.timeline.value = String(year);
+    el.timeline.setAttribute('aria-label', 'Chronicle year');
+    el.position.textContent = `Year ${year}`;
+    el.year.textContent = `${era.title} · ${era.year_label}`;
+    el.play.disabled = range.max <= range.min;
+    listed = atYear(data.eras, year, {cumulative: el.cumulative?.checked}).map(row => row.event);
+    if (el.eventsHeading) el.eventsHeading.textContent = `Events in year ${year}`;
+  } else {
+    el.timeline.min = '0';
+    el.timeline.max = String(Math.max(0, data.eras.length - 1));
+    el.timeline.value = String(state.historicalEraIndex);
+    el.timeline.setAttribute('aria-label', 'Chronicle era of people and realms');
+    el.position.textContent = `Era ${state.historicalEraIndex + 1} of ${data.eras.length}`;
+    el.year.textContent = era.year_label;
+    el.play.disabled = data.eras.length < 2;
+    if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
+  }
+  renderChronicleChanges();
+  const yearText = event => Number.isFinite(event.year)
+    ? ` · ${event.year}${Number.isFinite(event.end_year) ? `–${event.end_year}` : ''}` : '';
+  el.events.innerHTML = listed.length ? listed.map(event => {
     const pending = event.canon_status === 'generated_proposal';
     const status = pending ? ' · awaiting acceptance'
       : event.canon_status === 'author_canon' ? ' · author canon' : '';
     return `
-    <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}${status}</small></span></button>${pending ? `<button type="button" class="chronicle-accept" data-chronicle-accept-event="${escapeHtml(event.id)}">Accept</button>` : ''}<button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`;
+    <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}${status}</small></span></button>${pending ? `<button type="button" class="chronicle-accept" data-chronicle-accept-event="${escapeHtml(event.id)}">Accept</button>` : ''}<button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`;
   }).join('')
-    : '<p class="side-note">No events in this era. Add one from the author panel.</p>';
+    : `<p class="side-note">${byYear() ? 'Nothing recorded holds in this year.' : 'No events in this era. Add one from the author panel.'}</p>`;
   el.legend.innerHTML = (data.event_types || []).map(row =>
     `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('');
   renderChronicleMap();
   setChronicleStatus(`${data.eras.length} eras · ${data.eras.reduce((sum, row) => sum + row.events.length, 0)} mapped or recorded events${skippedRecordNote(data)}`);
+}
+
+/* What began and ended between the compared year and the chosen one. */
+function renderChronicleChanges() {
+  const el = chronicleElements();
+  const other = comparedYear();
+  if (!el.changesPanel) return;
+  el.changesPanel.classList.toggle('hidden', other === null);
+  if (other === null) return;
+  const year = chronicleYearNow();
+  const changes = compareYears(state.historicalMapData.eras, other, year, {cumulative: el.cumulative?.checked});
+  const names = rows => rows.map(row => escapeHtml(row.event.title)).join(', ') || 'nothing';
+  el.changesHeading.textContent = `Between year ${other} and year ${year}`;
+  el.changes.innerHTML = `<p><strong>Began:</strong> ${names(changes.began)}</p>
+    <p><strong>Ended:</strong> ${names(changes.ended)}</p>
+    <p><strong>Held throughout:</strong> ${names(changes.held)}</p>`;
 }
 
 function stopChroniclePlayback() {
@@ -320,6 +505,22 @@ function stopChroniclePlayback() {
 function toggleChroniclePlayback() {
   if (state.chroniclePlaybackTimer) return stopChroniclePlayback();
   const eras = state.historicalMapData?.eras || [];
+  if (byYear()) {
+    // By year, a playback crosses the whole chronicle in about sixty steps.
+    const range = yearRange(eras);
+    if (!range || range.max <= range.min) return;
+    const step = Math.max(1, Math.round((range.max - range.min) / 60));
+    if (chronicleYearNow() >= range.max) state.chronicleYear = range.min;
+    renderChronicle();
+    const el = chronicleElements();
+    el.play.textContent = '❚❚ Pause'; el.play.setAttribute('aria-pressed', 'true');
+    state.chroniclePlaybackTimer = setIntervalTimer(() => {
+      if (chronicleYearNow() >= range.max) { stopChroniclePlayback(); return; }
+      state.chronicleYear = Math.min(range.max, chronicleYearNow() + step);
+      renderChronicle();
+    }, 400);
+    return;
+  }
   if (eras.length < 2) return;
   const el = chronicleElements();
   if (state.historicalEraIndex >= eras.length - 1) {
@@ -342,24 +543,31 @@ function clearChronicleEventForm() {
   state.historicalDrawPoints = [];
   state.historicalDrawing = false;
   state.historicalEditingEventId = null;
+  state.historicalEditingEraId = null;
   if (el.eventTitle) el.eventTitle.value = '';
   if (el.eventDescription) el.eventDescription.value = '';
   if (el.eventParticipants) el.eventParticipants.value = '';
   if (el.eventPersistent) el.eventPersistent.checked = false;
+  if (el.eventYear) el.eventYear.value = '';
+  if (el.eventEnd) el.eventEnd.value = '';
   if (el.saveEvent) el.saveEvent.disabled = true;
   if (el.drawStatus) el.drawStatus.textContent = 'Add a title, then draw its location or path.';
   renderChronicleMap();
 }
 
-function editChronicleEvent(event) {
+function editChronicleEvent(event, era = null) {
   const el = chronicleElements();
   state.historicalEditingEventId = event.id;
+  // The era it belongs to, which read by year need not be the one shown.
+  state.historicalEditingEraId = era?.id || null;
   el.eventType.value = event.type;
   el.eventTitle.value = event.title;
   el.eventDescription.value = event.description || '';
   el.eventParticipants.value = (event.participants || []).join(', ');
   el.eventGeometry.value = event.geometry?.type || 'point';
   el.eventPersistent.checked = Boolean(event.persistent);
+  if (el.eventYear) el.eventYear.value = Number.isFinite(event.year) ? String(event.year) : '';
+  if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
   state.historicalDrawPoints = event.geometry?.type === 'point'
     ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
     : [...(event.geometry?.coordinates || [])];
@@ -416,6 +624,7 @@ function setupChronicle() {
     try {
       await historicalMapCommand({ action: 'update_era', era_id: era.id, updates: {
         title: el.eraTitle.value, year_label: el.eraYear.value,
+        start_year: yearInput(el.eraStart), end_year: yearInput(el.eraEnd),
         summary: el.eraSummary.value,
       }});
       setChronicleStatus('Historical era saved.');
@@ -452,7 +661,8 @@ function setupChronicle() {
   });
   listen(document.getElementById('chronicle-cancel-event'), 'click', clearChronicleEventForm);
   listen(el.saveEvent, 'click', async () => {
-    const era = activeHistoricalEra();
+    const era = (state.historicalMapData?.eras || []).find(row => row.id === state.historicalEditingEraId)
+      || activeHistoricalEra();
     if (!era || !el.eventTitle.value.trim()) return;
     const geometryType = el.eventGeometry.value;
     const required = geometryType === 'point' ? 1 : geometryType === 'line' ? 2 : 3;
@@ -472,6 +682,7 @@ function setupChronicle() {
         participants: el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean),
         geometry: { type: geometryType, coordinates },
         colour: typeRow?.colour, persistent: el.eventPersistent.checked,
+        year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
       }});
       clearChronicleEventForm();
       setChronicleStatus('Historical event saved to this era.');
@@ -491,14 +702,28 @@ function setupChronicle() {
   });
   listen(el.timeline, 'input', () => {
     stopChroniclePlayback();
-    state.historicalEraIndex = Number(el.timeline.value);
+    if (byYear()) state.chronicleYear = Number(el.timeline.value);
+    else state.historicalEraIndex = Number(el.timeline.value);
     clearChronicleEventForm();
     renderChronicle();
   });
-  listen(el.cumulative, 'change', renderChronicleMap);
+  listen(el.scale, 'change', () => {
+    stopChroniclePlayback();
+    state.chronicleScale = el.scale.value;
+    // Reading by year starts where the chosen era begins.
+    const era = activeHistoricalEra();
+    if (byYear()) state.chronicleYear = spans([era]).map(row => row.start).concat(era?.start_year ?? []).filter(Number.isFinite)[0] ?? null;
+    renderChronicle();
+  });
+  listen(el.compare, 'input', renderChronicle);
+  listen(el.cumulative, 'change', renderChronicle);
   listen(el.play, 'click', toggleChroniclePlayback);
   listen(el.events, 'click', async event => {
-    const era = activeHistoricalEra();
+    // Read by year, the list holds events of earlier eras too.
+    const id = event.target.closest('[data-chronicle-edit-event],[data-chronicle-accept-event],[data-chronicle-delete-event]');
+    const wanted = id && (id.dataset.chronicleEditEvent || id.dataset.chronicleAcceptEvent || id.dataset.chronicleDeleteEvent);
+    const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === wanted))
+      || activeHistoricalEra();
     const edit = event.target.closest('[data-chronicle-edit-event]');
     const accept = event.target.closest('[data-chronicle-accept-event]');
     const remove = event.target.closest('[data-chronicle-delete-event]');
@@ -514,7 +739,7 @@ function setupChronicle() {
     }
     if (edit) {
       const row = era?.events.find(item => item.id === edit.dataset.chronicleEditEvent);
-      if (row) editChronicleEvent(row);
+      if (row) editChronicleEvent(row, era);
     }
     if (remove && era) {
       const row = (era.events || []).find(event => event.id === remove.dataset.chronicleDeleteEvent);
@@ -558,5 +783,5 @@ function setupChronicle() {
     return controller;
   }
 
-  return { create };
+  return { create, spans, yearRange, atYear, compareYears, eraAt };
 }));

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import time
 from typing import Any, Dict, Mapping
 
@@ -30,6 +31,28 @@ EVENT_KINDS = (anno.POINT, anno.LINE, anno.AREA)
 
 MAX_EVENTS = 400
 MAX_ERAS = 120
+#: The years a chronicle can be dated across, either side of year 0.
+YEAR_LIMIT = 10_000_000
+_YEAR = re.compile(r"^\s*(?:year\s+|y\.?\s*)?([-−]?\d{1,8})(?!\d)", re.IGNORECASE)
+
+
+def _year(value: Any) -> int | None:
+    """A year the chronicle can place in time, or None when it is undated.
+
+    A number, or text that starts with one ("340", "Year 12", "-80 BR");
+    words alone ("Deep time", "The present") stay undated, since reading a
+    year into them would invent one.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = int(value)
+    else:
+        match = _YEAR.match(str(value or ""))
+        if not match:
+            return None
+        number = int(match.group(1).replace("−", "-"))
+    return number if -YEAR_LIMIT <= number <= YEAR_LIMIT else None
 
 _id = anno.identifier
 _text = anno.text
@@ -99,6 +122,10 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         "geometry": _geometry(value.get("geometry"), event_type),
         "colour": anno.colour(value.get("colour"), fallback),
         "persistent": bool(value.get("persistent", False)),
+        # When it happened, and until when it held (exclusive); an event
+        # without a year happens when its era begins.
+        "year": _year(value.get("year")),
+        "end_year": _year(value.get("end_year")),
         "source_event_id": _text(value.get("source_event_id"), 120) or None,
         "canon_status": _text(value.get("canon_status"), 60) or "author_canon",
         "author_question": _presentation_text(
@@ -116,6 +143,11 @@ def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
         "id": _text(value.get("id"), 100) or _id("era"),
         "title": _presentation_text(value.get("title") or value.get("era"), 160) or f"Era {order + 1}",
         "year_label": _presentation_text(value.get("year_label") or value.get("year"), 100) or "Undated",
+        # The era's years, for scrubbing the chronicle by year: given, or
+        # read from a label that starts with a number.
+        "start_year": _year(value.get("start_year")) if value.get("start_year") not in (None, "")
+        else _year(value.get("year_label") or value.get("year")),
+        "end_year": _year(value.get("end_year")),
         "summary": _presentation_text(value.get("summary"), 3000),
         "order": max(0, int(value.get("order", order))),
         "events": events,

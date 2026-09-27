@@ -68,7 +68,8 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 18
+    # 18, plus the reading scale and the compared year (read by year).
+    assert len(result["added"]) == 20
     assert result["removed"][0] == ["clear", 47]
     assert result["removed"][1:] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])

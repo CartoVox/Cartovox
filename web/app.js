@@ -122,6 +122,10 @@ const state = {
   historicalDrawPoints: [],
   historicalDrawing: false,
   historicalEditingEventId: null,
+  historicalEditingEraId: null,
+  // The Chronicle read by era or by year (web/chronicle.js), and the year.
+  chronicleScale: 'era',
+  chronicleYear: null,
   cartographerPacks: null,
   nameBatchSuggestions: [],
   activeCartographerPack: null,

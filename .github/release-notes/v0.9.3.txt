@@ -490,6 +490,18 @@ yet.
 
 ## Writing
 
+- **The Chronicle reads by year.** Eras have **From year** and **To year**
+  (an era labelled "Year 300" is dated for you), and events have a **Year**
+  and an **Until**. Set **Read by → Year** above the map and the slider
+  crosses the years. The map and the list then show what holds in the
+  chosen year:
+  - a war from its first year to its last;
+  - an event with no end, for the rest of its era;
+  - a lasting consequence, for good.
+  Put a year in **Compare with year** and the map marks what began since
+  (glowing) and what ended (dashed), with the lists beneath. Playback steps
+  through the years. Reading by era is unchanged, and undated eras still
+  work as before.
 - **Drag a chapter to reorder the book.** Grab a chapter in the binder and
   drop it above or below another; a bar shows where it lands. With a
   chapter focused, Alt+Up and Alt+Down move it too. The open chapter's
