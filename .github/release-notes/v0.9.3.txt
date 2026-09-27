@@ -196,6 +196,22 @@ yet.
   more, smaller ones. Names and descriptions are ordinary lore edits and
   survive rebuilds. A world made before this has its provinces from
   **Divide every realm** in the same place.
+- **Armies and fleets.** Every realm now keeps regiments at its capital and
+  its provincial seats, and a fleet at its greatest port (two, if it has
+  many ports). The world sizes them as suggestions: about one in a hundred
+  of the realm's people under arms, more under a warlord and fewer under
+  merchants. Open grassland and desert give it more horsemen, and forest
+  and mountain more bowmen and foot. So do the words in its culture's
+  military: horse, bow, pike or siege. They show:
+  - in the realm's dossier (*Armies and fleets*, with the number under arms);
+  - on its Codex page;
+  - on the dossier of each town that holds a garrison or a fleet;
+  - on the map under **Landmarks → Armies and fleets**.
+  The lore editor's **Armies of the chosen realm** renames them, moves them
+  to another town, sets their foot, archers, horse and siege (or warships,
+  transports and marines), takes notes, disbands them and raises new ones.
+  Your changes are ordinary lore edits, so they survive rebuilds, and **Use
+  the world's armies** goes back. Armies stay out of the player vault.
 - **Bring your own lore.** A world can now write no lore of its own. The
   brief's *Peoples & magic* panel gains **Generated lore**: *Suggest lore
   for me*, as before, or *None: I bring my own*, and a thesis that says "I

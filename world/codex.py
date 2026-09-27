@@ -851,6 +851,7 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
             ", ".join(natural_region_links),
         ])
     lines.extend(_province_lines(lore, realm))
+    lines.extend(_army_lines(lore, realm))
     strength = lore_value(realm, "strategic_strength")
     vulnerability = lore_value(realm, "strategic_vulnerability")
     posture = [f"- **Strength**: {strength}"] if strength is not None else []
@@ -909,6 +910,23 @@ def _province_lines(lore: dict, realm: dict) -> list[str]:
                      f" · {int(row.get('area_km2') or 0):,} km² ({float(row.get('share_pct') or 0):g}% of the realm)")
         if row.get("description"):
             lines.append(f"  - {row['description']}")
+    return lines
+
+
+def _army_lines(lore: dict, realm: dict) -> list[str]:
+    """A realm's regiments and fleets (world/regiments.py), armies first."""
+    from .regiments import describe, of_realm
+    rows = sorted(of_realm(lore, realm.get("id")), key=lambda row: (row.get("kind") != "army", -int(row.get("total") or 0)))
+    if not rows:
+        return []
+    lines = ["", "## Armies & Fleets", ""]
+    if not any(row.get("authored") for row in rows):
+        lines.append("> Suggested from the realm's towns and ground; change them in the lore editor.")
+        lines.append("")
+    for row in rows:
+        lines.append(f"- **{row.get('name')}** — {describe(row)}, at {row.get('station_name')}")
+        if row.get("notes"):
+            lines.append(f"  - {row['notes']}")
     return lines
 
 

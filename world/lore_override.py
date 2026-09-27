@@ -55,6 +55,9 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # {"size": "fewer"|"balanced"|"more", "edits": {province id: {name,
     # description}}} — the realms' provinces (world/provinces.py).
     "provinces": {"size": "balanced", "edits": {}},
+    # {"edits": {id: {name, station, units, notes}}, "added": [...],
+    # "removed": [ids]} — the realms' armies (world/regiments.py).
+    "regiments": {"edits": {}, "added": [], "removed": []},
 }
 
 
@@ -872,9 +875,12 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     else:
         out.pop("culture_name_conflicts", None)
 
-    # Provinces take their seats' final names, or the author's own.
+    # Provinces take their seats' final names, or the author's own, and the
+    # armies their stations' and the author's changes.
     from .provinces import apply as apply_provinces
+    from .regiments import apply as apply_regiments
     apply_provinces(out, ov.get("provinces"), names)
+    apply_regiments(out, ov.get("regiments"), names)
 
     # Relations between realms go last, once every name is final: the table
     # rewrites each realm's allies and rivals from the stances.
@@ -933,9 +939,16 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
         generated_for_subs = copy.deepcopy(lore)
 
     # The provinces are the world's division as written beside it (divided
-    # again here if the author asked for another size).
-    from .provinces import rows_for as province_rows
-    lore["provinces"] = province_rows(world_dir, lore, ov.get("provinces"))
+    # again here if the author asked for another size); the armies stand at
+    # their seats.
+    from .provinces import geometry_for as province_geometry
+    from .regiments import generated as generated_regiments, stations as regiment_stations
+    division = province_geometry(world_dir, lore, ov.get("provinces"))
+    lore["provinces"] = division.get("provinces") or []
+    lore["regiments"] = generated_regiments(lore, summary, division.get("realms") or {},
+                                            summary.get("names") or {})
+    lore["realm_settlements"] = regiment_stations(division.get("realms") or {}, summary,
+                                                  summary.get("names") or {})
     generated_for_subs = copy.deepcopy(lore)
 
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),

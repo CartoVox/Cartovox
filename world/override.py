@@ -1475,6 +1475,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         seed=int(cfg.seed), size=provinces.clean_overrides(author_lore.get("provinces"))["size"],
         names=named, specs=installed_specs())
     lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
+    from .regiments import generated as generated_regiments, stations as regiment_stations
+    lore_data["regiments"] = generated_regiments(lore_data, stats, province_geometry["realms"], named)
+    lore_data["realm_settlements"] = regiment_stations(province_geometry["realms"], stats, named)
     lore_data = apply_lore_overrides(lore_data, author_lore, names=named)
     stats["lore"] = lore_data
     # Everything above is recomputed in memory, apart from a few small files

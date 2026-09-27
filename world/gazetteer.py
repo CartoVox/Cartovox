@@ -1794,6 +1794,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if province:
         facts.append(_fact("Province", str(province.get("name")) + (", its seat" if province.get("seat_id") == fid else ""),
                            AUTHORED if province.get("authored") else DERIVED))
+
     if data.get("port"):
         facts.append(_fact("Harbour", "a working port; ships call here", DERIVED))
     if _num(data.get("coast_distance_km")) is not None:
@@ -1816,6 +1817,13 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if written:
         dossier["sections"].append(written)
     dossier["sections"].append(_section("place", "The place", facts))
+    # Who holds the town: its own section, which a player vault leaves out.
+    from .regiments import at_station, describe
+    dossier["sections"].append(_section("armies", "Garrison", [
+        _fact("Garrison" if regiment.get("kind") == "army" else "Fleet",
+              f"{regiment.get('name')}: {describe(regiment)}",
+              AUTHORED if regiment.get("authored") else SUGGESTION)
+        for regiment in at_station(world.lore, fid)]))
     name_section, pronunciation = _name_section(world, "cities", fid, name)
     dossier["pronunciation"] = pronunciation
     dossier["sections"].append(name_section)
@@ -1926,6 +1934,24 @@ def _provinces_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict
     return _section("provinces", "Provinces", facts)
 
 
+def _armies_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The realm's regiments and fleets (world/regiments.py): the world's are suggestions."""
+    from .regiments import describe, of_realm
+    rows = sorted(of_realm(world.lore, str(realm.get("id") or "")),
+                  key=lambda row: (row.get("kind") != "army", -int(row.get("total") or 0)))
+    if not rows:
+        return None
+    men = sum(int(row.get("total") or 0) for row in rows)
+    ships = sum(int((row.get("units") or {}).get("warships") or 0) for row in rows)
+    facts = [_fact("Under arms", f"{men:,}" + (f", and {ships:,} warships" if ships else ""),
+                   AUTHORED if any(row.get("authored") for row in rows) else SUGGESTION)]
+    for row in rows:
+        # The author's notes ride as the note, which a player vault leaves out.
+        facts.append(_fact(str(row.get("name")), f"{describe(row)} · at {row.get('station_name')}",
+                           AUTHORED if row.get("authored") else SUGGESTION, str(row.get("notes") or "")))
+    return _section("armies", "Armies and fleets", facts)
+
+
 def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     realm_names = world.names.get("realms") or {}
     name = realm_names.get(fid)
@@ -1964,6 +1990,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["sections"].append(_section("realm", "The realm", facts))
     dossier["sections"].append(_relations_section(lore))
     dossier["sections"].append(_provinces_section(world, lore))
+    dossier["sections"].append(_armies_section(world, lore))
 
     geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
     facts = []

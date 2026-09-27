@@ -94,7 +94,8 @@ def page(dossier: Mapping[str, Any], included: Mapping[str, str],
         gloss = f" — “{said['gloss']}”" if said.get("gloss") else ""
         lines += [f"*{said['say']}*{gloss}", ""]
     for section in dossier.get("sections") or []:
-        if str(section.get("id") or "").startswith("story"):
+        # Story material is the GM's, and so is what a realm has under arms.
+        if str(section.get("id") or "").startswith("story") or section.get("id") == "armies":
             continue
         facts = [fact for fact in section.get("facts") or []
                  if fact.get("value") not in (None, "")

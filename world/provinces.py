@@ -29,7 +29,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-SCHEMA_VERSION = 1
+#: 2 records every realm's settlements beside its provinces (world/regiments.py).
+SCHEMA_VERSION = 2
 FILE = "provinces.json"
 RASTER = "provinces.npz"
 
@@ -368,7 +369,7 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
     rows: List[Dict[str, Any]] = []
     ruled = realm >= 0
     if not ruled.any():
-        return _geometry(size, (h, w), rows, []), raster
+        return _geometry(size, (h, w), rows, [], {}), raster
     k = _coarsening(int(ruled.sum()), w)
     lat = 90.0 - (np.arange(h) + 0.5) * 180.0 / h
     cell_km2 = (2.0 * math.pi * radius_km / w) * (math.pi * radius_km / h) * np.cos(np.radians(lat))
@@ -378,6 +379,9 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
         if 0 <= place["row"] < h and 0 <= place["col"] < w and realm[place["row"], place["col"]] >= 0:
             by_realm.setdefault(int(realm[place["row"], place["col"]]), []).append(place)
     lore_realms = _realm_rows(lore)
+    # Which settlements stand on each realm's ground, divided or not.
+    held = {str(lore_realms[value]["id"]): [row["id"] for row in by_realm.get(value) or []]
+            for value in sorted(lore_realms)}
     for value in sorted(lore_realms):
         cands = by_realm.get(value) or []
         lore_realm = lore_realms[value]
@@ -417,12 +421,12 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
         if len(rows) - base < 2:          # a flood that left one province divided nothing
             raster[raster >= base] = -1
             del rows[base:]
-    return _geometry(size, (h, w), rows, borders(raster, rows)), raster
+    return _geometry(size, (h, w), rows, borders(raster, rows), held), raster
 
 
-def _geometry(size: str, shape, rows, lines) -> Dict[str, Any]:
+def _geometry(size: str, shape, rows, lines, held) -> Dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "size": size, "shape": [int(shape[0]), int(shape[1])],
-            "provinces": rows, "borders": lines}
+            "provinces": rows, "borders": lines, "realms": held}
 
 
 # ---------------------------------------------------------------------------
@@ -579,18 +583,22 @@ def divide_saved_world(world_dir: str, lore: Mapping[str, Any], size: str = "bal
                   names=summary.get("names") or {}, specs=specs_from_world_dir(world_dir))
 
 
-def rows_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> List[Dict[str, Any]]:
-    """The world's provinces as divided, dividing it again first if the size
-    the author asked for is not the one on disk (or it was never divided)."""
+def geometry_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> Dict[str, Any]:
+    """The world's division as on disk, divided again first if the size the
+    author asked for is not the one there (or it was never divided)."""
     size = clean_overrides(overrides)["size"]
     geometry = read(world_dir)
     if geometry is None or geometry.get("size") != size:
         divided = divide_saved_world(world_dir, lore, size)
         if divided is None:
-            return copy.deepcopy((geometry or {}).get("provinces") or [])
+            return copy.deepcopy(geometry or {})
         geometry, raster = divided
         write(world_dir, geometry, raster)
-    return copy.deepcopy(geometry.get("provinces") or [])
+    return copy.deepcopy(geometry)
+
+
+def rows_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> List[Dict[str, Any]]:
+    return geometry_for(world_dir, lore, overrides).get("provinces") or []
 
 
 def options() -> Dict[str, Any]:

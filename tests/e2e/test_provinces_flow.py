@@ -43,7 +43,8 @@ def province_page(atlas_page):
         remove()
 
 
-def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):
+def open_and_divide(province_page):
+    """Open the province world in the lore editor and divide it, as an author first would."""
     page = province_page.page
     page.get_by_role("button", name="Open Province Test World", exact=True).click()
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
@@ -52,8 +53,7 @@ def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):
     page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
     province_page.open_workspace("write", "dossier")
     _open_lore_editor(page)
-    group = page.locator("#le-provinces")
-    expect(group).to_be_visible()
+    expect(page.locator("#le-provinces")).to_be_visible()
     # The lore editor fills its realms once the world's lore is in.
     page.locator("#le-realm-select").select_option("realm_0")
     keep = page.locator("#le-provinces-keep")
@@ -61,6 +61,13 @@ def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):
     expect(keep).to_have_text("Divide every realm")
     keep.click()
     page.locator("#le-provinces-status").filter(has_text="Every realm divided: 2 provinces in Westreach").wait_for()
+
+
+def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):
+    page = province_page.page
+    open_and_divide(province_page)
+    group = page.locator("#le-provinces")
+    keep = page.locator("#le-provinces-keep")
     expect(page.locator("#le-provinces .le-province")).to_have_count(2)
     page.locator('[data-province-name="province_C1"]').fill("The Harbour Shire")
     page.locator('[data-province-description="province_C1"]').fill("Where the charter was signed.")

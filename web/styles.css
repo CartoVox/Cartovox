@@ -4165,7 +4165,19 @@ input[type=range]::-moz-range-thumb {
 .le-diplomacy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.75rem; }
 .le-diplomacy-row select, .le-diplomacy-overlord select { width: auto; max-width: 58%; }
 /* The lore editor is a narrow side panel: its buttons wrap rather than clip. */
-.le-diplomacy .btn-row, .le-arms .btn-row, .le-provinces .btn-row { flex-wrap: wrap; }
+.le-diplomacy .btn-row, .le-arms .btn-row, .le-provinces .btn-row, .le-regiments .btn-row { flex-wrap: wrap; }
+/* Armies of the chosen realm (web/regiment-editor.js). */
+.le-regiments-rows { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; margin: 6px 0; }
+.le-regiment { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.le-regiment[data-removed="true"] { opacity: .45; }
+.le-regiment-head { display: flex; gap: 6px; align-items: center; }
+.le-regiment-head input { flex: 1 1 auto; min-width: 0; }
+.le-regiment-station { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
+.le-regiment-station select { width: auto; max-width: 65%; }
+.le-regiment-units { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+.le-regiment-units label { display: grid; gap: 2px; font-size: 0.6875rem; color: var(--ink-3); }
+.le-regiment textarea { resize: vertical; min-height: 2.6em; font-size: 0.75rem; }
+.le-regiment-meta { font-size: 0.6875rem; color: var(--ink-3); }
 /* Provinces of the chosen realm (web/province-editor.js). */
 .le-provinces-rows { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; margin: 6px 0; }
 .le-province { display: grid; gap: 3px; }

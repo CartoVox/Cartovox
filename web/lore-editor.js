@@ -79,7 +79,8 @@ function emptyOverrides() {
            trade: {}, places_of_power: {}, timeline: { append: [], eras: {} },
            story_hooks: { append: [] }, presentation: { political_detail: null },
            notes: {}, diplomacy: { pairs: {}, vassals: {} },
-           provinces: { size: 'balanced', edits: {} } };
+           provinces: { size: 'balanced', edits: {} },
+           regiments: { edits: {}, added: [], removed: [] } };
 }
 
 async function loadLoreOverrides() {

@@ -498,6 +498,16 @@ const provinceEditorDomain = window.AtlasProvinceEditor.create({
 });
 provinceEditorDomain.mount();
 
+// The chosen realm's regiments and fleets, changed as lore edits.
+const regimentEditorDomain = window.AtlasRegimentEditor.create({
+  document,
+  state,
+  escapeHtml,
+  save: label => loreEditorDomain.save(label),
+  changed: () => { state.loreMapData = null; renderLoreOverlay(); loadWorldExploration({ force: true }); },
+});
+regimentEditorDomain.mount();
+
 const landsBrowserDomain = window.AtlasLandsBrowser.create({
   document,
   state,

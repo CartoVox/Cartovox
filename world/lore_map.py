@@ -30,6 +30,9 @@ CATEGORIES = (
     # Each realm's provinces: the borders between them and their names.
     {"id": "provinces", "label": "Provinces", "colour": "#e6d3a3",
      "default": False, "geometry": "line"},
+    # Each realm's regiments and fleets, where they are stationed.
+    {"id": "regiments", "label": "Armies and fleets", "colour": "#d7826b",
+     "default": False, "geometry": "point"},
     {"id": "capitals", "label": "Capitals", "colour": "#e4b85f",
      "default": True, "geometry": "point"},
     {"id": "settlements", "label": "Settlements", "colour": "#d8d1bf",
@@ -112,6 +115,8 @@ def _icon(category: str, properties: Mapping[str, Any]) -> str:
         return "settlement"
     if category == "author_labels":
         return "label"
+    if category == "regiments":
+        return "fleet" if properties.get("kind") == "fleet" else "regiment"
     if any(word in kind for word in ("fort", "citadel", "castle", "keep")):
         return "fortress"
     if any(word in kind for word in ("ruin", "lost", "abandoned")):
@@ -481,6 +486,25 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         label["label_kind"] = "province"
         label["area_km2"] = int(row.get("area_km2") or 0)   # the larger keeps its name where two meet
         features.append(label)
+
+    # Armies and fleets (world/regiments.py), at the settlements they hold.
+    from .provinces import settlements as summary_settlements
+    from .regiments import describe
+    stations = {row["id"]: row for row in summary_settlements(summary)}
+    for row in (lore or {}).get("regiments") or [] if isinstance(lore, Mapping) else []:
+        place = stations.get(str(row.get("station"))) if isinstance(row, Mapping) else None
+        if not place:
+            continue
+        realm = next((item.get("name") for item in lore.get("realms") or []
+                      if isinstance(item, Mapping) and item.get("id") == row.get("realm_id")), None)
+        marker = _feature(
+            str(row["id"]), str(row.get("name")), "regiments", place["lat"], place["lon"],
+            source="regiments", properties={"kind": row.get("kind"), "realm": realm},
+            lore={"summary": f"{describe(row)}, stationed at {row.get('station_name')}"
+                             + (f" for {realm}." if realm else "."),
+                  "canon_status": "author_canon" if row.get("authored") else "generated",
+                  "codex_view": "realms"})
+        features.append(marker)
 
     from .lore_import import mapped_pages
     imported, import_warnings = mapped_pages(world_dir)
