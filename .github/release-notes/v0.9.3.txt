@@ -28,14 +28,13 @@ below is new or fixed since Delta V1.
 ## Maps and the Create sheet
 
 - **Butterfly maps for sea charts.** Two new projections, in **Map
-  appearance → Projection**, the Create sheet and **Export**:
-  - **Cahill butterfly**: the globe laid on the eight faces of an
-    octahedron and unfolded round the North Pole into four wings.
-  - **Waterman butterfly**: the same octahedron with its corners cut, so the
-    cuts fall at sea and continents and oceans keep their shapes better
-    still.
-  Within each face a great circle, a ship's shortest course, is a straight
-  line, and the oceans stay whole. The map grid bends with every face and
+  appearance → Projection**, the Create sheet and **Export**. The **Cahill
+  butterfly** lays the globe on the eight faces of an octahedron and
+  unfolds it round the North Pole into four wings; the **Waterman
+  butterfly** cuts the octahedron's corners, so the cuts fall at sea and
+  continents and oceans keep their shapes better still. Within each face a
+  great circle, a ship's shortest course, is a straight line, and the
+  oceans stay whole. The map grid bends with every face and
   breaks at the folds, a hex grid stays inside the faces, and overlays,
   hover readings and the Sculptor land where the butterfly puts them.
 - **Mercator that looks like a world map.** Mercator was a Web Mercator
@@ -49,7 +48,6 @@ below is new or fixed since Delta V1.
   pole and parallels are circles. It also redraws the moment the
   projection changes, so it can no longer be left behind as a flat
   rectangle laid over the disks, and a hex grid is clipped to the two disks.
-
 - **Find the highest peak and the deepest trench.** In the Planet panel,
   **Tallest peak** and **Deepest trench** now have **Show on map**: the map
   zooms to the spot, marks it and opens its details. Both are also in the
@@ -177,22 +175,17 @@ below is new or fixed since Delta V1.
 ## Lore
 
 - **Coats of arms for every realm.** Each realm now bears arms drawn from
-  its own world:
-  - The main tincture is the colour the realm map gives it (a red realm
-    bears gules, a blue one azure).
-  - The charges come from what the realm is: an anchor or a fish for a
-    coast, a trimount or a tower for the mountains, a tree for the forest, a
-    sun for the desert, a wavy fess or bend for a river realm, a crown for a
-    kingdom, keys for merchant estates.
-  - The shield's shape is its culture's.
-  The arms keep heraldry's rule of tincture, and each comes with its blazon
-  written the way heralds write it ("Gules, a fess wavy argent between three
-  suns or"), ready to quote in a book. They appear:
-  - in the realm's dossier, first among its figures and with the blazon
-    among its facts;
-  - on its Codex page;
-  - in the Obsidian vault and in the player vault.
-  The lore editor has **Arms of the chosen realm**: change the shield, the
+  its own world. The main tincture is the colour the realm map gives it (a
+  red realm bears gules, a blue one azure); the charges come from what the
+  realm is (an anchor or a fish for a coast, a trimount or a tower for the
+  mountains, a tree for the forest, a sun for the desert, a wavy fess or
+  bend for a river realm, a crown for a kingdom, keys for merchant
+  estates); and the shield's shape is its culture's. The arms keep
+  heraldry's rule of tincture, and each comes with its blazon written the
+  way heralds write it ("Gules, a fess wavy argent between three suns or"),
+  ready to quote in a book. They appear in the realm's dossier, first among
+  its figures and with the blazon among its facts, on its Codex page, and
+  in the Obsidian vault and the player vault. The lore editor has **Arms of the chosen realm**: change the shield, the
   field, an ordinary and the charges, see them drawn as you go, and **Keep
   these arms**. A design that breaks the rule of tincture is refused with
   the reason. Kept arms are an ordinary lore edit, so they survive rebuilds
@@ -212,12 +205,10 @@ below is new or fixed since Delta V1.
   them, and they show on its dossier and Codex page, as does a new Codex
   **Diplomacy** page listing every alliance, war, rivalry and vassalage.
 - **The web of relations.** The Codex has a new **Web of relations** page
-  that draws every relation the world records as one graph:
-  - each realm's stance toward the others, and its vassals;
-  - the people each realm belongs to;
-  - the families written on character pages;
-  - the relationships you drew between imported notes.
-  An imported note merged with a realm is that realm in the graph. Each
+  that draws every relation the world records as one graph: each realm's
+  stance toward the others and its vassals, the people each realm belongs
+  to, the families written on character pages, and the relationships you
+  drew between imported notes. An imported note merged with a realm is that realm in the graph. Each
   kind can be turned off. Friendly ties between realms of one people wait
   until you ask for them. Click a name to open its dossier.
 - **Relations on the map.** **Landmarks → Relations of** picks a realm, and
