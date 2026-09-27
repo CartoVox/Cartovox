@@ -273,8 +273,20 @@ def _lore_eras(world_dir: str) -> list[dict]:
     return eras
 
 
+def _realm_growth(value: Any) -> Dict[str, Any]:
+    """When the realms grew from their seats to their borders, read by year.
+
+    The simulation drew each realm by flooding out from its seat, nearest
+    ground first; the Chronicle spreads that order over these years."""
+    value = value if isinstance(value, Mapping) else {}
+    start, end = _year(value.get("start_year")), _year(value.get("end_year"))
+    if start is not None and end is not None and end <= start:
+        end = start + 1
+    return {"enabled": bool(value.get("enabled")), "start_year": start, "end_year": end}
+
+
 def _payload(world_dir: str, eras: list[dict], active_id: str | None,
-             base_map_view: str) -> Dict[str, Any]:
+             base_map_view: str, realm_growth: Any = None) -> Dict[str, Any]:
     eras.sort(key=lambda row: (row["order"], row["created_at"]))
     for order, era in enumerate(eras):
         era["order"] = order
@@ -284,6 +296,7 @@ def _payload(world_dir: str, eras: list[dict], active_id: str | None,
         "schema_version": SCHEMA_VERSION,
         "active_era_id": active_id,
         "base_map_view": _text(base_map_view, 100) or "style_realms",
+        "realm_growth": _realm_growth(realm_growth),
         "eras": eras,
         "event_types": [{"id": key, **value} for key, value in EVENT_TYPES.items()],
     }
@@ -366,7 +379,7 @@ def load_historical_map(world_dir: str, branch: str | None = None) -> Dict[str, 
     wanted = branch or _text(raw.get("active_branch_id"), 100) or CANON
     line = next((row for row in lines if row["id"] == wanted), lines[0])
     result = _payload(world_dir, copy.deepcopy(line["eras"]), line["active_era_id"],
-                      raw.get("base_map_view") or "style_realms")
+                      raw.get("base_map_view") or "style_realms", raw.get("realm_growth"))
     result["branch_id"] = line["id"]
     result["branches"] = [_summary(row) for row in lines]
     result["skipped_records"] = skipped
@@ -395,8 +408,11 @@ def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, An
         for row in lines:
             if row["id"] == branch_id:
                 row["eras"], row["active_era_id"] = active_eras, _text(data.get("active_era_id"), 100)
-    canon = _payload(world_dir, canon_eras, canon_active, data.get("base_map_view") or "style_realms")
+    canon = _payload(world_dir, canon_eras, canon_active, data.get("base_map_view") or "style_realms",
+                     data.get("realm_growth"))
     stored = {key: canon[key] for key in ("schema_version", "active_era_id", "base_map_view", "eras")}
+    if canon["realm_growth"]["enabled"] or canon["realm_growth"]["start_year"] is not None:
+        stored["realm_growth"] = canon["realm_growth"]
     branches = [{key: row[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
                                             "active_era_id", "eras")}
                 for row in lines if row["id"] != CANON]
@@ -500,6 +516,8 @@ def update_historical_map(world_dir: str,
         data["active_era_id"] = era["id"]
     elif action == "set_base_map":
         data["base_map_view"] = _text(command.get("base_map_view"), 100) or "style_realms"
+    elif action == "set_realm_growth":
+        data["realm_growth"] = _realm_growth(command.get("realm_growth"))
     elif action == "delete_era":
         era_id = _text(command.get("era_id"), 100)
         _find_era(data, era_id)

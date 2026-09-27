@@ -65,6 +65,23 @@ def _window_sum(values, radius):
     return down[2 * radius + 1:] - down[:-2 * radius - 1]
 
 
+def fit_reach(reach, realm):
+    """A realm reach grid (km from each realm's seat) fitted to the realm grid.
+
+    Ground outside every realm has none. Ground a realm holds that its own
+    flood did not reach first (a smoothed frontier, an author's border, a
+    realm edit) is taken last: it counts as lying at that realm's farthest
+    reach."""
+    reach = np.where(realm >= 0, reach, np.nan).astype(np.float32)
+    for value in np.unique(realm[realm >= 0]):
+        mine = realm == value
+        gap = mine & ~np.isfinite(reach)
+        if gap.any():
+            known = reach[mine & np.isfinite(reach)]
+            reach[gap] = float(known.max()) if known.size else 0.0
+    return reach
+
+
 def smooth_frontiers(realm, land, coarsen):
     """Round off the staircase a coarse flood leaves on every frontier.
 
@@ -597,6 +614,7 @@ class Settlements:
         cfg, g = self.cfg, self.g
         if not cfg.build_realms or not self.civ.cradles:
             self.realm = np.full(self.land.shape, -1, np.int16)
+            self.realm_reach_km = np.full(self.land.shape, np.nan, np.float32)
             return self.realm
 
         k = max(1, int(cfg.road_coarsen))
@@ -800,6 +818,16 @@ class Settlements:
         self.realm_seats = [c for c, _ in seeds]
         self.absorbed_seats = absorbed
 
+        # How far from its seat the flood took each piece of ground, in the
+        # kilometres its own travel cost stands for: the order the realms grew
+        # in, which the Chronicle reads as time. Only recorded; nothing below
+        # reads it.
+        seed_rates = np.concatenate([np.asarray(rates, float), np.full(
+            max(0, len(seeds) - len(rates)), float(np.median(rates)))])
+        with np.errstate(invalid="ignore", divide="ignore"):
+            reach_c = np.where(owner >= 0, dist / np.maximum(
+                seed_rates[np.maximum(owner, 0)], 1e-9), np.nan)
+
         # Wilderness.
         #
         # A fixed cost ceiling cannot produce it: the same number that leaves a
@@ -892,6 +920,7 @@ class Settlements:
             # whether its first rebuild would number them the same way.
             self.seat_renumbering = {"natural": [seat for seat, _ in seeds], "order": None}
         self.realm = realm.astype(np.int16)
+        self.realm_reach_km = self._reach_grid(reach_c, k)
 
         actual_ruled = float(
             g.cell_area_km2[(self.realm >= 0) & self.land].sum()
@@ -910,6 +939,14 @@ class Settlements:
                 fixed_realm_count if fixed_claims
                 else int(np.unique(claims[claims >= 0]).size))
         return self.realm
+
+    def _reach_grid(self, reach_c, k):
+        """The coarse reach at full resolution, on the realms' final ground."""
+        H, W = self.land.shape
+        full = np.repeat(np.repeat(reach_c, k, axis=0), k, axis=1)[:H, :W]
+        if full.shape != (H, W):
+            full = np.pad(full, ((0, H - full.shape[0]), (0, W - full.shape[1])), mode="edge")
+        return fit_reach(full, self.realm)
 
     def _keep_seat_numbers(self, realm, seeds, absorbed, cradles):
         """Renumber the minor realms so each still-same seat has its old number."""

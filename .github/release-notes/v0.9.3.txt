@@ -574,6 +574,15 @@ yet.
   set, and opens its dossier. It works in the Codex gazetteer and in the
   Write tab's World panel. A name that a page or a place already has is
   not offered.
+- **Watch the realms grow.** Read the Chronicle by year and turn on **The
+  realms grow from their seats**, then give the years they grew over. The
+  Chronicle map then shows each realm as it stood in the chosen year: only
+  the ground within so many kilometres of its seat, taken in the order the
+  simulation's own realms took it, nearest ground first. The ground no
+  realm holds yet is shaded. From the last year on, the realms stand at
+  their borders. A world made before this release shows nothing until it
+  is rebuilt; the rebuild records how far each realm reached, and changes
+  nothing else.
 - **Names before their time.** A Chronicle event can also record the names
   it changes (**Names it changes**, such as "Westhaven → Saltmere"). The
   book's checks flag a scene set before that year that already uses the

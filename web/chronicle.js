@@ -83,6 +83,18 @@
     return compareLines(eras, from, eras, to, options);
   }
 
+  /* How far every realm had grown from its seat in a year, in km, when the
+     Chronicle spreads the realms' growth over `growth`'s years; null when
+     it does not (not asked, undated, or the realms already stand at their
+     borders). Stepped, so a playing timeline asks for few shapes. */
+  function growthReach(growth, year, maxReach, steps = 40) {
+    if (!growth?.enabled || !finite(maxReach) || maxReach <= 0 || !finite(year)) return null;
+    const {start_year: start, end_year: end} = growth;
+    if (!finite(start) || !finite(end) || end <= start || year >= end) return null;
+    const share = Math.max(0, (year - start) / (end - start));
+    return Math.round(Math.floor(share * steps) / steps * maxReach);
+  }
+
   /* The era a year falls in (the last that has begun by then). */
   function eraAt(eras, year) {
     let found = -1;
@@ -174,6 +186,10 @@ function chronicleElements() {
     eventYear: document.getElementById('chronicle-event-year'),
     eventEnds: document.getElementById('chronicle-event-ends'),
     eventRenames: document.getElementById('chronicle-event-renames'),
+    growthToggle: document.getElementById('chronicle-realm-growth'),
+    growthStart: document.getElementById('chronicle-growth-start'),
+    growthEnd: document.getElementById('chronicle-growth-end'),
+    growthNote: document.getElementById('chronicle-growth-note'),
     eventEnd: document.getElementById('chronicle-event-end'),
     scale: document.getElementById('chronicle-scale'),
     compare: document.getElementById('chronicle-compare'),
@@ -263,6 +279,7 @@ async function loadHistoricalMap(options = {}) {
     return;
   }
   setChronicleStatus('Reading authored historical eras…');
+  forgetGrowth();
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`);
     const result = await response.json();
@@ -396,8 +413,127 @@ function renderChronicleMap() {
     el.empty?.classList.remove('hidden');
   }
   const events = visibleChronicleEvents();
-  el.overlay.innerHTML = events.map(row =>
+  el.overlay.innerHTML = growthMarkup() + events.map(row =>
     chronicleEventGeometry(row.event, row.historical, row.change)).join('') + chronicleDraftMarkup();
+  renderGrowthNote();
+}
+
+/* ---- The realms grow: the simulation drew each realm by flooding out
+   from its seat, nearest ground first (world_data's realm_reach_km); read
+   by year, the Chronicle spreads that order over the author's years. ---- */
+const growth = {worldId: null, available: null, max: 0, byReach: new Map(), loading: new Set()};
+
+function loadGrowth(reach) {
+  const worldId = state.activeWorldId;
+  const key = reach === null ? 'base' : reach;
+  if (!worldId || typeof request !== 'function' || growth.loading.has(key)) return;
+  growth.loading.add(key);
+  const suffix = reach === null ? '' : `?reach_km=${reach}`;
+  request(`/api/worlds/${encodeURIComponent(worldId)}/realm-shapes` + suffix)
+    .then(response => response.json().then(body => ({ok: response.ok, body})))
+    .then(({ok, body}) => {
+      if (!ok || state.activeWorldId !== worldId) return;
+      if (growth.worldId !== worldId) Object.assign(growth, {worldId, byReach: new Map()});
+      growth.available = Boolean(body.growth);
+      growth.max = Number(body.max_reach_km) || 0;
+      if (reach !== null) growth.byReach.set(reach, body);
+      renderChronicleMap();
+    })
+    .catch(() => {})
+    .finally(() => growth.loading.delete(key));
+}
+
+function forgetGrowth() {
+  Object.assign(growth, {worldId: null, available: null, max: 0, byReach: new Map()});
+}
+
+function currentGrowth() {
+  const setting = state.historicalMapData?.realm_growth;
+  if (!byYear() || !setting?.enabled) return {setting: null};
+  if (growth.worldId !== state.activeWorldId || growth.available === null) {
+    loadGrowth(null);
+    return {setting, pending: true};
+  }
+  if (!growth.available) return {setting, missing: true};
+  return {setting, reach: growthReach(setting, chronicleYearNow(), growth.max)};
+}
+
+function ringsPath(rings) {
+  return (rings || []).map(ring => annotations.segments(densify(ring), annotations.projectWorld)
+    .map(points => `M${annotations.pointsAttribute(points).split(' ').join(' L')}Z`).join('')).join('');
+}
+
+/* A traced ring closed and walked in steps of a few degrees: its straight
+   runs are long, and a projection bends them (and a run longer than half the
+   world would read as a crossing of the seam). */
+function densify(ring, step = 4) {
+  const out = [];
+  const points = ring.length ? [...ring, ring[0]] : [];
+  points.forEach((point, index) => {
+    if (index === 0) { out.push(point); return; }
+    const [lon0, lat0] = points[index - 1];
+    const [lon1, lat1] = point;
+    const parts = Math.max(1, Math.ceil(Math.max(Math.abs(lon1 - lon0), Math.abs(lat1 - lat0)) / step));
+    for (let part = 1; part <= parts; part += 1) {
+      out.push([lon0 + (lon1 - lon0) * part / parts, lat0 + (lat1 - lat0) * part / parts]);
+    }
+  });
+  return out;
+}
+
+function growthMarkup() {
+  const now = currentGrowth();
+  if (!now.setting || now.reach === null || now.reach === undefined) return '';
+  const shapes = growth.byReach.get(now.reach);
+  if (!shapes) { loadGrowth(now.reach); return ''; }
+  const unheld = (shapes.unheld || []).length
+    ? `<path class="chronicle-unheld" fill-rule="evenodd" d="${ringsPath(shapes.unheld)}"><title>No realm's yet</title></path>` : '';
+  const held = (shapes.realms || []).map(realm =>
+    `<path class="chronicle-held" fill-rule="evenodd" d="${ringsPath(realm.rings)}"><title>${escapeHtml(realm.name)}</title></path>`).join('');
+  return `<g class="chronicle-growth" data-reach-km="${now.reach}">${unheld}${held}</g>`;
+}
+
+function renderGrowthNote() {
+  const el = chronicleElements();
+  if (!el.growthNote) return;
+  const now = currentGrowth();
+  let text = '';
+  if (now.missing) text = 'This world was built before its realms’ growth was recorded. Rebuild it to watch them grow.';
+  else if (now.setting && now.reach !== null && now.reach !== undefined) {
+    text = `Each realm holds the ground within ${formatKm(now.reach)} of its seat, in the order the simulation’s realms took it. The shaded ground is nobody’s yet.`;
+  } else if (now.setting && !now.pending) text = 'The realms stand at their borders.';
+  el.growthNote.textContent = text;
+  el.growthNote.classList.toggle('hidden', !text);
+}
+
+/* Saved one at a time, each reading the controls as they are when it goes,
+   so a year typed and the switch clicked straight after cannot undo it. */
+let growthSaves = Promise.resolve();
+let growthPending = 0;
+
+function saveRealmGrowth() {
+  growthPending += 1;
+  growthSaves = growthSaves.then(async () => {
+    const el = chronicleElements();
+    const range = yearRange(state.historicalMapData?.eras);
+    const start = yearInput(el.growthStart);
+    const end = yearInput(el.growthEnd);
+    const realm_growth = {
+      enabled: Boolean(el.growthToggle?.checked),
+      start_year: start ?? range?.min ?? null,
+      end_year: end ?? range?.max ?? null,
+    };
+    try {
+      await historicalMapCommand({action: 'set_realm_growth', realm_growth}, {render: growthPending === 1});
+      if (growthPending === 1) {
+        setChronicleStatus(realm_growth.enabled
+          ? `The realms grow from year ${realm_growth.start_year} to year ${realm_growth.end_year}.`
+          : 'The realms stand at their borders in every year.');
+      }
+    } catch (error) { setChronicleStatus(error.message, true); }
+    finally { growthPending -= 1; }
+  });
+  return growthSaves;
 }
 
 function renderChronicle() {
@@ -461,6 +597,17 @@ function renderChronicle() {
     else delete el.scale.dataset.disabledReason;
   }
   el.compare?.closest('.chronicle-compare')?.classList.toggle('hidden', !byYear());
+  el.growthToggle?.closest('.chronicle-growth-controls')?.classList.toggle('hidden', !byYear());
+  if (el.growthToggle && !growthPending) {
+    const setting = data.realm_growth || {};
+    el.growthToggle.checked = Boolean(setting.enabled);
+    if (document.activeElement !== el.growthStart && el.growthStart) {
+      el.growthStart.value = Number.isFinite(setting.start_year) ? String(setting.start_year) : '';
+    }
+    if (document.activeElement !== el.growthEnd && el.growthEnd) {
+      el.growthEnd.value = Number.isFinite(setting.end_year) ? String(setting.end_year) : '';
+    }
+  }
   let listed = era.events || [];
   if (byYear()) {
     const year = chronicleYearNow();
@@ -813,6 +960,9 @@ function setupChronicle() {
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.cumulative, 'change', renderChronicle);
+  listen(el.growthToggle, 'change', saveRealmGrowth);
+  listen(el.growthStart, 'change', saveRealmGrowth);
+  listen(el.growthEnd, 'change', saveRealmGrowth);
   listen(el.play, 'click', toggleChroniclePlayback);
   listen(el.events, 'click', async event => {
     // Read by year, the list holds events of earlier eras too.
@@ -879,5 +1029,5 @@ function setupChronicle() {
     return controller;
   }
 
-  return { create, spans, yearRange, atYear, compareYears, compareLines, eraAt };
+  return { create, spans, yearRange, atYear, compareYears, compareLines, eraAt, growthReach };
 }));

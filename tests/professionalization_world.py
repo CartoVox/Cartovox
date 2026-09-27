@@ -72,6 +72,9 @@ def _saved_fields() -> dict[str, np.ndarray]:
     realm = np.full((HEIGHT, WIDTH), -1, dtype=np.int16)
     realm[land & (xx < 19)] = 0
     realm[land & (xx >= 19)] = 1
+    # How far each realm grew from its capital to take the ground (km).
+    realm_reach = np.where(realm == 0, np.hypot(yy - 12, xx - 8) * 400.0,
+                           np.where(realm == 1, np.hypot(yy - 12, xx - 28) * 400.0, np.nan))
     is_river = land & (xx == 14)
     drainage = np.where(is_river, 18_000.0, np.where(land, 800.0, 0.0))
     suitability = np.where(land, 0.68, 0.0).astype(np.float32)
@@ -90,6 +93,7 @@ def _saved_fields() -> dict[str, np.ndarray]:
         "elevation": elevation.astype(np.float32),
         "biome_id": biome,
         "realm": realm,
+        "realm_reach_km": realm_reach.astype(np.float32),
         "is_river": is_river,
         "drainage_km2": drainage.astype(np.float32),
         "lake": np.zeros((HEIGHT, WIDTH), dtype=bool),

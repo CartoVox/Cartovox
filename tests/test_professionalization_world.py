@@ -30,7 +30,9 @@ def test_fixture_is_semantically_deterministic(tmp_path):
           np.load(second / "world_data.npz", allow_pickle=False) as right):
         assert left.files == right.files
         for field in left.files:
-            assert np.array_equal(left[field], right[field]), field
+            # Ground outside every realm has no reach (NaN), the same in both.
+            assert np.array_equal(left[field], right[field],
+                                  equal_nan=left[field].dtype.kind == "f"), field
     for filename in (
         "01_relief.png", "02_biomes.png", "03_globes.png",
         "styles/style_modern.png", "plates/00-world.png",

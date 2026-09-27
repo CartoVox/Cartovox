@@ -168,3 +168,51 @@ def test_a_name_used_before_the_chronicle_gives_it_is_flagged(tmp_path):
     # or only a longer word that starts with it: not.
     assert [issue["scene"] for issue in later] == ["s1"]
     assert "says Saltmere, a name Westhaven took only in year 30 (The Salt Charter)" in later[0]["message"]
+
+
+def test_the_realms_grow_over_the_years_the_author_gives(tmp_path):
+    world = str(tmp_path)
+    saved = update_historical_map(world, {"action": "set_realm_growth", "realm_growth": {
+        "enabled": True, "start_year": "Year 40", "end_year": 10}})
+    # An end before the start is the year after it; the setting survives a reload.
+    assert saved["realm_growth"] == {"enabled": True, "start_year": 40, "end_year": 41}
+    assert load_historical_map(world)["realm_growth"] == saved["realm_growth"]
+    off = update_historical_map(world, {"action": "set_realm_growth", "realm_growth": {"enabled": False}})
+    assert off["realm_growth"] == {"enabled": False, "start_year": None, "end_year": None}
+    assert "realm_growth" not in json.loads((tmp_path / "historical_map.json").read_text())
+
+    node = shutil.which("node")
+    if not node:
+        return
+    script = """const c=require('./web/chronicle.js');
+const g={enabled:true,start_year:100,end_year:200};
+process.stdout.write(JSON.stringify([c.growthReach(g,50,2000),c.growthReach(g,100,2000),c.growthReach(g,150,2000),
+  c.growthReach(g,199,2000),c.growthReach(g,200,2000),c.growthReach({...g,enabled:false},150,2000),c.growthReach(g,150,0)]));"""
+    out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    # Before the start every realm is its seat; halfway, half its reach; at the end, its borders.
+    assert out == [0, 0, 1000, 1950, None, None, None]
+
+
+def test_the_saved_world_knows_how_far_each_realm_grew(tmp_path):
+    import numpy as np
+    from world.realm_shapes import realm_shapes
+    from world.settlement import fit_reach
+    realm = np.full((20, 40), -1, np.int16)
+    realm[5:15, 5:15] = 0
+    realm[5:15, 20:35] = 1
+    reach = np.full(realm.shape, np.nan, np.float32)
+    for r in range(20):
+        for c in range(40):
+            reach[r, c] = abs(r - 10) * 100 + abs(c - 10) * 100 if c < 18 else abs(r - 10) * 100 + abs(c - 27) * 100
+    reach[5, 34] = np.nan                                   # held, but never reached first
+    fitted = fit_reach(reach, realm)
+    assert np.isnan(fitted[0, 0]) and fitted[5, 34] == np.nanmax(reach[realm == 1])
+    (tmp_path / "world_lore.json").write_text(json.dumps({"realms": [{"id": "realm_1", "name": "West"},
+                                                                      {"id": "realm_2", "name": "East"}]}))
+    np.savez_compressed(tmp_path / "world_data.npz", realm=realm, realm_reach_km=reach)
+    whole = realm_shapes(str(tmp_path))
+    assert whole["growth"] is True and whole["max_reach_km"] == float(np.nanmax(fitted))
+    early = realm_shapes(str(tmp_path), 250)
+    assert early["reach_km"] == 250 and early["unheld"] and {row["name"] for row in early["realms"]} == {"West", "East"}
+    np.savez_compressed(tmp_path / "world_data.npz", realm=realm)
+    assert realm_shapes(str(tmp_path), 250)["growth"] is False

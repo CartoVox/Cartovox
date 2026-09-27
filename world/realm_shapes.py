@@ -11,7 +11,7 @@ from __future__ import annotations
 import functools
 import json
 import os
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -108,27 +108,54 @@ def trace(realm: np.ndarray, owners: Dict[int, Dict[str, str]]) -> Dict[str, Any
     return {"schema_version": 1, "shape": [hq, wq], "realms": rows}
 
 
-@functools.lru_cache(maxsize=8)
-def _cached(path: str, stamp: Tuple[int, int], owners_json: str) -> Dict[str, Any]:
+@functools.lru_cache(maxsize=48)
+def _cached(path: str, stamp: Tuple[int, int], owners_json: str,
+            reach_km: Optional[int] = None) -> Dict[str, Any]:
     with np.load(path, allow_pickle=False) as data:
         realm = np.asarray(data["realm"])
+        reach = np.asarray(data["realm_reach_km"]) if "realm_reach_km" in data.files else None
     owners = {int(key): value for key, value in json.loads(owners_json).items()}
-    return trace(realm, owners)
+    from .settlement import fit_reach
+    if reach is None:
+        out = trace(realm, owners)
+        out["growth"] = False
+        return out
+    fitted = fit_reach(reach, realm)
+    held = np.isfinite(fitted)
+    if reach_km is None:
+        out = trace(realm, owners)
+    else:
+        # The realms as they stood when each had grown this far from its
+        # seat, and the ground they had yet to take, as one shape.
+        out = trace(np.where(held & (fitted <= reach_km), realm, -1), owners)
+        later = trace(np.where(held & (fitted > reach_km), 0, -1).astype(np.int16), {0: {"id": "later"}})
+        out["unheld"] = later["realms"][0]["rings"] if later["realms"] else []
+        out["reach_km"] = reach_km
+    out["growth"] = True
+    out["max_reach_km"] = round(float(fitted[held].max()), 1) if held.any() else 0.0
+    return out
 
 
-def realm_shapes(world_dir: str) -> Dict[str, Any]:
-    """Every realm of the saved world as rings, keyed by its lore id."""
+def realm_shapes(world_dir: str, reach_km: Optional[float] = None) -> Dict[str, Any]:
+    """Every realm of the saved world as rings, keyed by its lore id.
+
+    With ``reach_km``, each realm as it stood when it had grown that far from
+    its seat (the flood that drew the realms took the nearest ground first),
+    and ``unheld``, the ground they had yet to take."""
     path = os.path.join(world_dir, "world_data.npz")
     try:
         with np.load(path, allow_pickle=False) as data:
             if "realm" not in data.files:
-                return {"schema_version": 1, "shape": [0, 0], "realms": []}
+                return {"schema_version": 1, "shape": [0, 0], "realms": [], "growth": False}
     except (OSError, ValueError):
-        return {"schema_version": 1, "shape": [0, 0], "realms": []}
+        return {"schema_version": 1, "shape": [0, 0], "realms": [], "growth": False}
     from .manifest import read_json
     from .provinces import _realm_rows
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     owners = {value: {"id": str(row["id"]), "key": f"C{value + 1}", "name": str(row.get("name") or row["id"])}
               for value, row in _realm_rows(lore).items()}
     stat = os.stat(path)
-    return _cached(path, (int(stat.st_mtime_ns), int(stat.st_size)), json.dumps(owners, sort_keys=True))
+    if reach_km is not None and not np.isfinite(float(reach_km)):
+        raise ValueError("A reach is a number of kilometres")
+    reach = None if reach_km is None else max(0, int(round(float(reach_km))))
+    return _cached(path, (int(stat.st_mtime_ns), int(stat.st_size)), json.dumps(owners, sort_keys=True), reach)

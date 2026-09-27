@@ -70,3 +70,35 @@ def test_a_war_is_dated_scrubbed_and_compared(province_page, tmp_path):
     expect(page.locator("#chronicle-changes-heading")).to_have_text("Between year 25 and year 40")
     expect(overlay.locator(".chronicle-war.is-ended")).to_have_count(1)
     page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "chronicle-by-year.png"))
+
+
+def test_the_realms_grow_from_their_seats(province_page, tmp_path):
+    page = open_chronicle_with_a_war(province_page)
+    overlay = page.locator("#chronicle-map-overlay")
+    page.locator("#chronicle-scale").select_option("year")
+    expect(page.locator(".chronicle-growth-controls")).to_be_visible()
+    page.locator("#chronicle-growth-start").fill("1")
+    page.locator("#chronicle-growth-end").fill("90")
+    page.locator("#chronicle-realm-growth").check()
+    page.locator("#chronicle-status").filter(has_text="The realms grow from year 1 to year 90").wait_for()
+    world = province_page.server.data_root / "worlds" / WORLD_ID
+    saved = json.loads((world / "historical_map.json").read_text())
+    assert saved["realm_growth"] == {"enabled": True, "start_year": 1, "end_year": 90}
+
+    timeline = page.locator("#chronicle-timeline")
+    timeline.fill("25")
+    growth = overlay.locator(".chronicle-growth")
+    expect(growth).to_have_count(1)
+    expect(growth.locator(".chronicle-unheld")).to_have_count(1)
+    expect(growth.locator(".chronicle-held")).to_have_count(2)
+    assert int(growth.get_attribute("data-reach-km")) > 0
+    expect(page.locator("#chronicle-growth-note")).to_contain_text("of its seat")
+    page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "realms-growing.png"))
+    reach_early = int(growth.get_attribute("data-reach-km"))
+    timeline.fill("75")
+    expect(growth).not_to_have_attribute("data-reach-km", str(reach_early))
+    assert int(growth.get_attribute("data-reach-km")) > reach_early
+    # From the end year on the realms stand at their borders and nothing is drawn.
+    timeline.fill("95")
+    expect(growth).to_have_count(0)
+    expect(page.locator("#chronicle-growth-note")).to_have_text("The realms stand at their borders.")

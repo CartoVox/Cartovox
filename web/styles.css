@@ -6352,6 +6352,16 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-branch-row { display: grid; gap: 6px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .chronicle-branch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .chronicle-compare select { width: auto; min-height: 0; }
+/* The realms growing from their seats, read by year (web/chronicle.js). */
+.chronicle-timeline-panel .chronicle-growth-controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--ink-3); font-size: 0.6875rem; }
+.chronicle-timeline-panel .chronicle-growth-controls.hidden { display: none; }
+.chronicle-growth-controls label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.chronicle-growth-controls input[type="checkbox"] { margin: 0; }
+.chronicle-growth-controls input[type="number"] { width: 6.5em; min-height: 0; }
+.chronicle-growth-controls p { flex-basis: 100%; margin: 0; }
+.chronicle-growth { pointer-events: none; }
+.chronicle-unheld { fill: var(--map-scrim-strong); fill-opacity: .72; stroke: none; }
+.chronicle-held { fill: none; stroke: var(--accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .chronicle-draft-point { fill: #fff; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .chronicle-timeline-panel {
   display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center;

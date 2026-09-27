@@ -4533,6 +4533,14 @@
               <label class="chronicle-compare hidden">Compare with year <input id="chronicle-compare" type="number" step="1" inputmode="numeric"
                      aria-label="Compare the chronicle with another year">
                 in <select id="chronicle-compare-branch" aria-label="The history to compare with"></select></label>
+              <div class="chronicle-growth-controls hidden">
+                <label><input id="chronicle-realm-growth" type="checkbox"> The realms grow from their seats</label>
+                <label>from year <input id="chronicle-growth-start" type="number" step="1" inputmode="numeric"
+                       aria-label="The year the realms began to grow"></label>
+                <label>to year <input id="chronicle-growth-end" type="number" step="1" inputmode="numeric"
+                       aria-label="The year the realms reached their borders"></label>
+                <p id="chronicle-growth-note" class="side-note hidden" role="status"></p>
+              </div>
             </div>
             <div class="chronicle-lower">
               <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>

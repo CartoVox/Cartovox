@@ -127,12 +127,14 @@ def get_calendar(_world_id: str, world_dir: str, query: Query,
     return JsonResponse(calendar)
 
 
-def get_realm_shapes(_world_id: str, world_dir: str, _query: Query,
+def get_realm_shapes(_world_id: str, world_dir: str, query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
-    """Every realm's ground as outlines, for tinting the map by relations."""
+    """Every realm's ground as outlines, for tinting the map by relations;
+    with ``reach_km``, as the realms stood when each had grown that far."""
     from world.realm_shapes import realm_shapes
     try:
-        return JsonResponse(realm_shapes(world_dir))
+        reach = query_value(query, "reach_km", "")
+        return JsonResponse(realm_shapes(world_dir, float(reach) if reach else None))
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": f"The realms could not be traced: {exc}"}, 400)
 
