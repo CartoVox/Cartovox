@@ -13,6 +13,7 @@ import {WARDS} from './cartovox-settlement-blocks.js';
 import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settlement-geom.js';
 import {builtOutline,surveyedWall} from './cartovox-settlement-outline.js';
 import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './cartovox-settlement-paths.js';
+import {foodPlan,foodReport,GRANARY_T} from './cartovox-settlement-food.js';
 export {waterReport} from './cartovox-settlement-water.js';
 export const VERSION='2.0.0';
 export const PALETTES={
@@ -37,7 +38,7 @@ const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundr
 // Quarters an author may assign to a drawn district. Open ground is included so a
 // square or a green can be carved out of built-up blocks.
 export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
-export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
 const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
 const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
@@ -532,12 +533,78 @@ export function generate(input){
  const bridgeLimit=village?1:b.population>=10000?4:b.population>=3000?3:2;
  const crossings=selectBridgeCrossings(roads,riverWaters,{limit:bridgeLimit,minSeparation:Math.max(35,radius*.2)});
  for(const [index,crossing] of crossings.entries())path('bridge',crossing.points.map(p=>p.map(round)),{width:crossing.road.width+3,class:'river-crossing',role:'planned-river-crossing',source_road:crossing.road.id,name:`River bridge ${index+1}`});
+ // Bread and water (cartovox-settlement-food.js): granaries for the town's reserve,
+ // mills to grind it, and in a dry land channels from its water to its farms. Last
+ // and from their own stream, so every feature above keeps its place and identity.
+ const food=foodPlan(recipe,{village}),foodRng=random(recipe.seed^0x2f00d5);
+ const shuffled=list=>{const out=list.slice();for(let i=out.length-1;i>0;i--){const j=Math.floor(foodRng()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;};
+ const spaced=(candidates,count,gap,build)=>{const taken=[];for(const spot of candidates){if(taken.length>=count)break;if(taken.some(q=>Math.hypot(q[0]-spot.at[0],q[1]-spot.at[1])<gap))continue;if(build(spot))taken.push(spot.at);}return taken.length;};
+ const fits=poly=>within(poly)&&!poly.some(q=>wet(q))&&sceneryClear(poly);
+ let granaries=0,mills=0,channels=0;
+ if(food.granaries){
+  // Where the carts come in: beside a road at the town's edge, the main roads first.
+  const [w,d]=food.granarySize==='great'?[30,14]:[14,10],main=[],other=[];
+  for(const road of roads){
+   if(road.class==='lane')continue;
+   for(let j=1;j<road.points.length;j++){const a=road.points[j-1],z=road.points[j],heading=Math.atan2(z[1]-a[1],z[0]-a[0]);
+    for(const t of [.2,.4,.6,.8]){const x=a[0]+(z[0]-a[0])*t,y=a[1]+(z[1]-a[1])*t,r=Math.hypot(x,y);if(r<radius*.85||r>radius*1.5)continue;
+     for(const side of [-1,1])for(const gap of [3,12]){const off=side*(road.width/2+d/2+gap);(['royal','main','town','market'].includes(road.class)?main:other).push({at:[x-Math.sin(heading)*off,y+Math.cos(heading)*off],heading});}}}
+  }
+  granaries=spaced([...shuffled(main),...shuffled(other)],food.granaries,Math.max(40,w*2),({at,heading})=>{
+   const poly=ring(at[0],at[1],w,d,heading);if(!fits(poly))return false;
+   reserve(poly);area('granary',poly,{asset:'granary',angle:heading,store_size:food.granarySize,capacity_t:GRANARY_T[food.granarySize],name:`Granary ${granaries+1}`,notes:'Holds part of the town’s grain reserve (an illustrative capacity).'});granaries++;return true;
+  });
+ }
+ if(food.mills){
+  if(riverWaters.length){
+   // A watermill stands on the bank above or below the town, its wheel in the stream.
+   const spots=[];
+   for(const poly of riverWaters){const cx=poly.reduce((s,q)=>s+q[0],0)/poly.length,cy=poly.reduce((s,q)=>s+q[1],0)/poly.length;
+    for(let i=0;i<poly.length;i++){const a=poly[i],z=poly[(i+1)%poly.length],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2],r=Math.hypot(...mid);if(r<radius*1.05||r>half*.8)continue;
+     const len=Math.hypot(z[0]-a[0],z[1]-a[1])||1;let nx=-(z[1]-a[1])/len,ny=(z[0]-a[0])/len;if((mid[0]-cx)*nx+(mid[1]-cy)*ny<0){nx=-nx;ny=-ny;}
+     spots.push({at:[mid[0]+nx*7,mid[1]+ny*7],heading:Math.atan2(z[1]-a[1],z[0]-a[0])});}}
+   mills=spaced(shuffled(spots),Math.min(food.mills,3),80,({at,heading})=>{const poly=ring(at[0],at[1],12,10,heading);if(!fits(poly))return false;reserve(poly);area('watermill',poly,{asset:'watermill',angle:heading,name:`Watermill ${mills+1}`});mills++;return true;});
+  }
+  if(!mills){
+   // A windmill stands in the open between the town and its fields.
+   const spots=[];
+   for(let ringIndex=0;ringIndex<4;ringIndex++)for(let k=0;k<36;k++){const a=k/36*Math.PI*2+ringIndex*.09,r=radius*(1.08+ringIndex*.1);spots.push({at:[Math.cos(a)*r,Math.sin(a)*r],heading:0});}
+   mills=spaced(shuffled(spots),food.mills,60,({at})=>{const poly=ring(at[0],at[1],11,11,0);if(!fits(poly))return false;reserve(poly);area('windmill',poly,{asset:'windmill',angle:0,name:`Windmill ${mills+1}`});mills++;return true;});
+  }
+ }
+ if(food.dry&&farming.groups.length){
+  // A farm near water is watered along its own lane: a channel from the nearest bank
+  // runs beside the lane out to its fields. No bank gives more than four, so a pond
+  // does not become the hub of a wheel; farms farther off are left to wells and rain.
+  const sources=objects.filter(f=>f.properties.kind==='water'&&!['coast','authored'].includes(f.properties.water_kind)).map((f,index)=>({index,points:f.geometry.coordinates[0]}));
+  const lanes=new Map(objects.filter(f=>f.properties.kind==='road'&&f.properties.class==='farm-access').map(f=>[f.id,f.geometry.coordinates]));
+  const reach=Math.max(120,radius*.5),served=new Map();
+  const through=(a,z)=>distance([0,0],a,z)<radius*1.02||wallBoundary.some((q,j)=>segmentsMeet(a,z,q,wallBoundary[(j+1)%wallBoundary.length]));
+  const standing=objects.filter(f=>f.geometry.type==='Polygon'&&['house','shanty','temple','hall','citadel','market','granary','windmill','watermill','dock'].includes(f.properties.kind)).map(f=>f.geometry.coordinates[0]);
+  const hitsBuilding=points=>points.slice(1).some((z,i)=>{const a=points[i];return standing.some(poly=>poly.slice(1).some((q,j)=>segmentsMeet(a,z,poly[j],q))||inside(z,poly));});
+  for(const group of farming.groups){
+   if(channels>=16||!sources.length)break;
+   const lane=lanes.get(group.access);if(!lane||lane.length<2)continue;
+   // The lane shifted to one side, so the channel runs beside it rather than on it.
+   const beside=lane.map((q,i)=>{const a=lane[Math.max(0,i-1)],z=lane[Math.min(lane.length-1,i+1)],len=Math.hypot(z[0]-a[0],z[1]-a[1])||1;return [q[0]-(z[1]-a[1])/len*3.5,q[1]+(z[0]-a[0])/len*3.5];});
+   let best=null;
+   for(const source of sources){if((served.get(source.index)||0)>=4)continue;for(const q of source.points)beside.forEach((p,i)=>{const dd=Math.hypot(p[0]-q[0],p[1]-q[1]);if(dd<=reach&&(!best||dd<best.dd))best={dd,from:q,i,source};});}
+   if(!best||through(best.from,beside[best.i]))continue;
+   const onward=best.i<beside.length/2?beside.slice(best.i):beside.slice(0,best.i+1).reverse();
+   const points=[best.from,...onward].map(q=>q.map(round));
+   if(pathLength(points)<12||hitsBuilding(points))continue;
+   path('channel',points,{width:2.5,role:'irrigation',farm_id:group.id,name:'Irrigation channel',notes:'Water led from the nearest river, lake or pond beside this farm’s lane to its fields.'});
+   served.set(best.source.index,(served.get(best.source.index)||0)+1);channels++;
+  }
+ }
+ if(food.granaries&&granaries<food.granaries)warnings.push(`Granaries: ${granaries} of ${food.granaries} could be sited beside the main roads.`);
  if(placed<target)warnings.push(`Building target: ${placed} placed out of ${target}; ${target-placed} could not fit.`);
  const water=waterReport(recipe,objects);
  if(water.status==='no-visible-source')warnings.push('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.');
  if(water.status==='groundwater-capacity-gap')warnings.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
  if(water.groundwater.renewable===false)warnings.push('The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.');
- const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,water,landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:target-placed},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
+ const foodSupply=foodReport(recipe,objects);
+ const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:target-placed},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
  const scene={format:'cartovox-settlement-scene',version:1,name:b.name,seed:recipe.seed,population:b.population,bounds:{x:-half,y:-half,width:half*2,height:half*2},features:objects,recipe};
  const svg=renderScene(scene),geojson={type:'FeatureCollection',metadata,features:objects};
  return {source:{format:'cartovox-settlement-source',version:1,svg,geojson},semantic:scene,diagnostics:{kind:village?'village':'settlement',version:VERSION,degraded:[],water,metadata,warnings}};
@@ -558,12 +625,12 @@ export function renderScene(scene,overrides={}){
  const roofCount=scene.features.filter(f=>f.properties&&f.properties.roof).length;
  const roofDetail=roofCount<=2500,roofChimneys=roofCount<=1200,roofSimple=roofCount>9000;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
- const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','aquifer','road','water','plaza','quay','yard','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','bridge','wall','tower','gatehouse','gate'];
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','plaza','quay','yard','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order)for(const f of scene.features){if(f.properties?.kind!==kind||f.properties.hidden)continue;const g=f.geometry,props=f.properties,p={...basePaint};for(const [key,value] of Object.entries(props.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown feature colour.');p[key]=colour(value);}
   const start=pieces.length;try {
   if(g.type==='LineString'){const pts=coordinates(g.coordinates,2,'Line');
    const glyph=r.skin?.glyphs?.[kind];if(symbols&&glyph){const start=pts[0],end=pts[pts.length-1],x=(start[0]+end[0])/2,y=(start[1]+end[1])/2,scale=Math.max(4,Math.hypot(end[0]-start[0],end[1]-start[1]))/64;pieces.push(`<g transform="translate(${round(x)} ${round(y)}) scale(${round(scale)})">`);for(const shape of glyph)pieces.push(polygon(coordinates(shape.points,3,'Glyph'),colour(shape.fill),shape.stroke?colour(shape.stroke):p.ink));pieces.push('</g>');continue;}
-pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='road'?p.road:kind==='bridge'?p.roof:kind==='shrub'?mix(p.land,p.ink,.25):p.ink}" stroke-width="${number(props.width||4,.1,100,'Line width')}" stroke-linecap="round" stroke-linejoin="round"/>`);if(kind==='road')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.ink}" opacity=".15" stroke-width=".5"/>`);continue;}
+pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='road'?p.road:kind==='bridge'?p.roof:kind==='channel'?p.water:kind==='shrub'?mix(p.land,p.ink,.25):p.ink}" stroke-width="${number(props.width||4,.1,100,'Line width')}" stroke-linecap="round" stroke-linejoin="round"/>`);if(kind==='road')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.ink}" opacity=".15" stroke-width=".5"/>`);continue;}
   if(g.type!=='Polygon')throw Error('Unsupported geometry in scene.');const poly=coordinates(g.coordinates[0],3,'Polygon'),xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
   // A house glyph covers every dwelling unless the skin names shanty separately.
   // An author replacing the house artwork means dwellings, not one feature kind.

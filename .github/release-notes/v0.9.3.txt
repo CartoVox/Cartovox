@@ -452,6 +452,19 @@ yet.
   stay. Streets are joined up again so a kept building still has a way in.
   The status says how many features were kept and how many gave way. Before,
   a new plan replaced every edit.
+- **Bread and water.** A generated settlement now has granaries, mills
+  and, in a dry land, irrigation:
+  - Granaries hold half a year's grain for the whole town. They stand
+    beside a road at the town's edge, where the carts come in.
+  - A river turns a watermill on the bank. Otherwise windmills stand
+    between the town and its fields.
+  - Where rain is scarce, farms near a river, lake or pond get a channel
+    running beside their lane out to the fields.
+  A line under the land budget says how many months of bread the granaries
+  hold, how many mills grind it, and how many farms are watered. Irrigation
+  channels, granaries and mills can be drawn or edited by hand like
+  anything else. Everything else in a plan is exactly as it was. Settlements
+  under 100 people have none.
 - **How the town grew.** Under the Settlement Studio's review map, **How
   the town grew** steps back through four stages: the first settlement at
   the market crossroads, the early town along the main roads, the growing
