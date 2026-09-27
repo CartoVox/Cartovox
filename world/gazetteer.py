@@ -1031,6 +1031,44 @@ def _lexicon(world: _World, language: str, limit: int = 48) -> List[dict]:
     return [{"form": form, "meaning": meaning} for form, meaning in rows[:limit]]
 
 
+def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[dict], str]:
+    """Given names this tongue would give a character, and the tongue's name.
+
+    Built the way the world builds its people's names (blood, rank and the
+    sacred), from the tongue's own roots, the same every time for this world;
+    names a character page or a place already has are passed over."""
+    from .names import Language, _stable_hash, family_label, installed_tongues
+    from .tongues import specs_from_world_dir
+    import numpy as np
+    taken = {str(value).casefold() for bucket in world.names.values() if isinstance(bucket, Mapping)
+             for value in bucket.values() if isinstance(value, str)}
+    try:
+        from .manuscript.characters import list_characters
+        taken |= {str(row.get("name") or "").casefold() for row in list_characters(world.dir)}
+    except Exception:  # noqa: BLE001 - a world with no character pages yet
+        pass
+    seed = _stable_hash(("character-names", language, str(world.config.get("seed") or ""))) % (2 ** 31)
+    rows: List[dict] = []
+    with installed_tongues(specs_from_world_dir(world.dir)):
+        try:
+            speaker = Language(language, seed)
+        except KeyError:
+            return [], ""
+        label = str(family_label(language))
+        for index in range(count * 4):
+            made = speaker.compose(np.random.default_rng(seed + index * 7919), "person")
+            name = str(made.get("name") or "")
+            if not name or name.casefold() in taken:
+                continue
+            taken.add(name.casefold())
+            rows.append({"name": name, "say": made.get("say") or "",
+                         "meaning": " + ".join(str(root.get("meaning") or "") for root in made.get("roots") or []
+                                               if root.get("meaning"))})
+            if len(rows) >= count:
+                break
+    return rows, label
+
+
 def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
                       fallback: Optional[Mapping[str, Any]] = None) -> List[dict]:
     """Climate, seasons, water and ground at one point, from the saved cell."""
@@ -2228,6 +2266,7 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["sections"].append(_section("naming", "Naming a character", paragraphs=[
         "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, "
         "and check it against the sound-alike list of any place it will share a page with."], status=PROMPT))
+    dossier["person_names"], dossier["tongue_label"] = _person_names(world, fid)
     page = world.page_for("root", "Tongues")
     if page:
         dossier["pages"].append(page)

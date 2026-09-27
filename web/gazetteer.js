@@ -118,7 +118,8 @@
 
   /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
      escaper; `figureSrc` maps a figure path to a URL or null. */
-  function renderers({ escapeHtml, figureSrc = () => null, canInsertFigure = false, openAll = false } = {}) {
+  function renderers({ escapeHtml, figureSrc = () => null, canInsertFigure = false, openAll = false,
+                      canAddCharacter = false } = {}) {
     const esc = escapeHtml || (value => String(value ?? ''));
 
     function badgeHtml(status, statuses) {
@@ -235,6 +236,14 @@
       return `<details class="ms-section" open><summary>Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
     }
 
+    /* A tongue's given names for a character, each a page away. */
+    function personNamesHtml(dossier) {
+      const rows = dossier.person_names || [];
+      if (!rows.length) return '';
+      const tongue = dossier.tongue_label || dossier.name || '';
+      return `<details class="ms-section" open><summary>Names for a character <small>in ${esc(tongue)}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">Given names this tongue would give, from its own roots.${canAddCharacter ? ' Add one and it has a character page whose tongue is this one.' : ''}</p></details>`;
+    }
+
     function pagesHtml(pages) {
       if (!pages?.length) return '';
       return `<details class="ms-section"><summary>Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(row.label || 'Page')}</small></button>`).join('')}</div></details>`;
@@ -270,6 +279,7 @@
       parts.push(chipsSectionHtml('Within reach', dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
       parts.push(chipsSectionHtml('Connected', dossier.related, row => row.relation || '', true));
       parts.push(lexiconHtml(dossier.lexicon));
+      parts.push(personNamesHtml(dossier));
       parts.push(figuresHtml(dossier.figures));
       parts.push(pagesHtml(dossier.pages));
       for (const text of dossier.caveats || []) parts.push(`<p class="ms-caveat">${esc(text)}</p>`);
@@ -502,6 +512,7 @@
     function paint() {
       return renderers({
         escapeHtml, figureSrc: path => figureUrl(view.worldId, path), canInsertFigure: false, openAll: true,
+        canAddCharacter: typeof request === 'function',
       });
     }
 
@@ -614,6 +625,11 @@
         loadPage({ title: page.textContent || '', path: page.dataset.openPage, label: '' });
         return true;
       }
+      const character = event.target?.closest?.('[data-add-character]');
+      if (character && target?.contains?.(character)) {
+        addCharacter(character.dataset.addCharacter, character.dataset.characterTongue, character);
+        return true;
+      }
       const action = event.target?.closest?.('[data-gazetteer-action]');
       if (action && target?.contains?.(action)) {
         const kind = action.dataset.gazetteerAction;
@@ -631,6 +647,28 @@
         return true;
       }
       return false;
+    }
+
+    /* A name from a tongue's dossier becomes a character page (the book's
+       own create_character), then its dossier opens. */
+    async function addCharacter(name, tongue, button) {
+      const worldId = forWorld();
+      if (!worldId || !name) return;
+      if (button) button.disabled = true;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/manuscript`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'create_character', name, fields: tongue ? { tongue } : {} }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.character) throw new Error(body.error || 'The character page could not be made.');
+        announce('completed', 'Character page made', `${body.character.name} now has a page under codex/characters, in ${tongue || 'this tongue'}.`);
+        await loadIndex({ force: true });
+        if (state.activeWorldId === worldId) await open(`characters:${body.character.id}`);
+      } catch (error) {
+        announce('failed', 'No character page made', error.message);
+        if (button) button.disabled = false;
+      }
     }
 
     function onInput(event) {

@@ -567,6 +567,13 @@ yet.
   30"). They also flag a scene set after its viewpoint character, or a
   character it links, died (from the character page's **died**), beside
   the check for scenes before a character was born.
+- **Characters named in a tongue.** A tongue's gazetteer entry now offers
+  eight given names in that tongue, built from its own roots the way the
+  world names its people, each with how it is said and what it means.
+  **Add as character** makes a character page with that name and its tongue
+  set, and opens its dossier. It works in the Codex gazetteer and in the
+  Write tab's World panel. A name that a page or a place already has is
+  not offered.
 - **Names before their time.** A Chronicle event can also record the names
   it changes (**Names it changes**, such as "Westhaven → Saltmere"). The
   book's checks flag a scene set before that year that already uses the

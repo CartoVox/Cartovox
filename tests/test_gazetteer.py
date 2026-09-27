@@ -597,3 +597,20 @@ def test_a_sea_crossed_by_a_lane_saved_in_parts_still_opens(world: Path):
     path.write_text(json.dumps(features), encoding="utf-8")
     sea = build_gazetteer_entry(str(world), "waters:W1")
     assert _facts(sea, "sea")["Sea lanes"]["value"] == "The Grey Passage"
+
+
+def test_a_tongue_offers_names_for_a_character_and_passes_over_taken_ones(world: Path):
+    from world import gazetteer as gz
+    from world.manuscript.characters import create_character
+    names, label = gz._person_names(gz._World(str(world)), "vahlen")
+    assert label == "Vahlen" and len(names) == 8
+    assert all(row["name"] and row["say"] and row["meaning"] for row in names)
+    assert len({row["name"] for row in names}) == 8
+    # The same world gives the same names; one made a character page is not offered again.
+    assert gz._person_names(gz._World(str(world)), "vahlen")[0] == names
+    create_character(str(world), names[0]["name"], {"tongue": "Vahlen"})
+    again, _ = gz._person_names(gz._World(str(world)), "vahlen")
+    assert names[0]["name"] not in {row["name"] for row in again} and again[0] == names[1]
+    # A tongue the naming engine does not know offers none.
+    tongue = build_gazetteer_entry(str(world), "tongues:seatongue")
+    assert tongue["person_names"] == [] and tongue["tongue_label"] == ""

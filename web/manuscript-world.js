@@ -185,6 +185,7 @@
         escapeHtml,
         figureSrc: path => figureSrc(view.worldId, path),
         canInsertFigure: Boolean(view.chapter),
+        canAddCharacter: Boolean(view.worldId),
       });
     }
 
@@ -329,7 +330,16 @@
         const page = event?.target?.closest?.('[data-open-page]');
         if (page) { openLinkTarget(page.dataset.openPage); return; }
         const figure = event?.target?.closest?.('[data-insert-figure]');
-        if (figure && !figure.disabled) insertFigure(figure.dataset.insertFigure, figure.dataset.caption || '');
+        if (figure && !figure.disabled) { insertFigure(figure.dataset.insertFigure, figure.dataset.caption || ''); return; }
+        const character = event?.target?.closest?.('[data-add-character]');
+        if (character && !character.disabled) {
+          character.disabled = true;
+          const tongue = character.dataset.characterTongue || '';
+          hub.createCharacter(character.dataset.addCharacter, tongue ? { tongue } : {}).then(made => {
+            if (made) openGazetteerEntry(`characters:${made.id}`);
+            else character.disabled = false;
+          });
+        }
       });
       listen(el(ids.sideBrief), 'click', () => { copyBrief(); });
       listen(el(ids.sidePin), 'click', () => { pinBriefToNotes(); });

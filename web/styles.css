@@ -9881,6 +9881,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-lexicon { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 10px 8px; font-size: 0.75rem; }
 .ms-lexicon span { white-space: nowrap; color: var(--ink-2); }
 .ms-lexicon b { color: var(--ink); }
+.ms-person-names { list-style: none; margin: 0 10px 6px; padding: 0; display: grid; gap: 4px; font-size: 0.8125rem; }
+.ms-person-names li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ms-person-names small { color: var(--ink-3); }
+.ms-person-names .btn { margin-left: auto; }
 .ms-figure { margin: 0 10px 10px; display: grid; gap: 6px; }
 .ms-figure img { width: 100%; height: auto; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg-raised); }
 .ms-figure figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: 0.75rem; }
