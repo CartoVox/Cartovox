@@ -541,6 +541,12 @@ yet.
 
 ## Writing
 
+- **Where each place and person appears.** Every dossier now ends with **In
+  your books**: each chapter that names the place or person, and how often
+  (whole words, as written; a character's aliases count). It also lists the
+  scenes set there, and, for a character, the scenes told from their point
+  of view. It is read from your books each time, so it is always current.
+  Player vaults and readers' companions leave it out.
 - **Old names in your books.** Renaming a place changes it everywhere in
   the world at once, but a chapter you wrote earlier still says the old
   name. The Codex's **Old names in your books** lists every name this world

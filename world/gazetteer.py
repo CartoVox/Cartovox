@@ -407,6 +407,15 @@ class _World:
                 if isinstance(row, Mapping) and row.get("id")}
 
     @cached_property
+    def books_text(self) -> List[dict]:
+        """The author's books, read once per reading of the world (the scene index)."""
+        from .manuscript.appearances import books_text
+        try:
+            return books_text(self.dir)
+        except (OSError, ValueError):
+            return []
+
+    @cached_property
     def features(self) -> List[dict]:
         report = self._json("world_features.geojson", {}) or {}
         return [row for row in (report.get("features") or []) if isinstance(row, Mapping)]
@@ -1761,8 +1770,32 @@ def _imported_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[s
     return _section("imported", "Your imported notes", paragraphs=paragraphs, status=AUTHORED) if rows else None
 
 
+def _books_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Where the entry appears in the author's books (world/manuscript/appearances.py)."""
+    from .manuscript.appearances import appearances
+    aliases: List[str] = []
+    if dossier.get("kind") == "characters":
+        from .manuscript.characters import list_characters
+        person = next((row for row in list_characters(world.dir) if f"characters:{row['id']}" == dossier.get("id")), None)
+        aliases = list((person or {}).get("aliases") or [])
+    try:
+        found = appearances(world.dir, str(dossier.get("id") or ""), str(dossier.get("name") or ""), aliases,
+                            world.books_text)
+    except (OSError, ValueError):
+        return None
+    facts = []
+    for row in found["chapters"]:
+        bits = [f"named {row['mentions']} time{'' if row['mentions'] == 1 else 's'}"] if row["mentions"] else []
+        for scene in row["scenes"]:
+            bits.append(f"scene {scene['title'] or scene['id']} ({scene['role']})")
+        facts.append(_fact(f"{row['book_title']}: {row['chapter_title'] or row['chapter']}", "; ".join(bits), AUTHORED))
+    dossier["appearances"] = found
+    return _section("books", "In your books", facts)
+
+
 def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     dossier["sections"].insert(0, _imported_section(world, dossier))
+    dossier["sections"].append(_books_section(world, dossier))
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])
     dossier["pages"] = _uniq(dossier["pages"])
