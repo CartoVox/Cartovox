@@ -58,6 +58,9 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # {"edits": {id: {name, station, units, notes}}, "added": [...],
     # "removed": [ids]} — the realms' armies (world/regiments.py).
     "regiments": {"edits": {}, "added": [], "removed": []},
+    # {"edits": {market id: {added, removed, famous_for, notes}}} — the
+    # world's markets and their goods (world/markets.py).
+    "markets": {"edits": {}},
 }
 
 
@@ -881,12 +884,23 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     from .regiments import apply as apply_regiments
     apply_provinces(out, ov.get("provinces"), names)
     apply_regiments(out, ov.get("regiments"), names)
+    # Markets reckon their prices once every market holds the author's goods.
+    from .markets import apply as apply_markets
+    apply_markets(out, ov.get("markets"), names)
 
     # Relations between realms go last, once every name is final: the table
     # rewrites each realm's allies and rivals from the stances.
     from .diplomacy import apply as apply_diplomacy
     apply_diplomacy(out, ov.get("diplomacy"))
     return ensure_lore_field_status(out)
+
+
+def _planet_radius_km(world_dir: str) -> float:
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        return float(config.get("radius_km") or 6100.0)
+    except (TypeError, ValueError):
+        return 6100.0
 
 
 def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans: bool = False) -> Dict[str, Any]:
@@ -949,6 +963,9 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
                                             summary.get("names") or {})
     lore["realm_settlements"] = regiment_stations(division.get("realms") or {}, summary,
                                                   summary.get("names") or {})
+    from .markets import generated as generated_markets
+    lore["markets"] = generated_markets(lore, summary, division.get("realms") or {}, summary.get("names") or {},
+                                        _planet_radius_km(world_dir))
     generated_for_subs = copy.deepcopy(lore)
 
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),

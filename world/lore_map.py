@@ -30,6 +30,9 @@ CATEGORIES = (
     # Each realm's provinces: the borders between them and their names.
     {"id": "provinces", "label": "Provinces", "colour": "#e6d3a3",
      "default": False, "geometry": "line"},
+    # The world's markets and what they sell.
+    {"id": "markets", "label": "Markets", "colour": "#c9b458",
+     "default": False, "geometry": "point"},
     # Each realm's regiments and fleets, where they are stationed.
     {"id": "regiments", "label": "Armies and fleets", "colour": "#d7826b",
      "default": False, "geometry": "point"},
@@ -117,6 +120,8 @@ def _icon(category: str, properties: Mapping[str, Any]) -> str:
         return "label"
     if category == "regiments":
         return "fleet" if properties.get("kind") == "fleet" else "regiment"
+    if category == "markets":
+        return "market"
     if any(word in kind for word in ("fort", "citadel", "castle", "keep")):
         return "fortress"
     if any(word in kind for word in ("ruin", "lost", "abandoned")):
@@ -505,6 +510,19 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                   "canon_status": "author_canon" if row.get("authored") else "generated",
                   "codex_view": "realms"})
         features.append(marker)
+
+    # Markets (world/markets.py): what each sells and what it is famous for.
+    for row in (lore or {}).get("markets") or [] if isinstance(lore, Mapping) else []:
+        if not isinstance(row, Mapping) or not isinstance(row.get("lat"), (int, float)):
+            continue
+        sells = ", ".join(item["label"] for item in (row.get("sells") or [])[:4])
+        features.append(_feature(
+            str(row["id"]), f"Market of {row.get('name')}", "markets", float(row["lat"]), float(row["lon"]),
+            source="markets", properties={"kind": row.get("tier")},
+            lore={"summary": (f"Sells {sells}." if sells else "Sells little of its own.")
+                             + (f" Famous for {row['famous_for']}." if row.get("famous_for") else ""),
+                  "canon_status": "author_canon" if row.get("authored") else "generated",
+                  "codex_view": "realms"}))
 
     from .lore_import import mapped_pages
     imported, import_warnings = mapped_pages(world_dir)

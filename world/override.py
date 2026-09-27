@@ -1478,6 +1478,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from .regiments import generated as generated_regiments, stations as regiment_stations
     lore_data["regiments"] = generated_regiments(lore_data, stats, province_geometry["realms"], named)
     lore_data["realm_settlements"] = regiment_stations(province_geometry["realms"], stats, named)
+    from .markets import generated as generated_markets
+    lore_data["markets"] = generated_markets(lore_data, stats, province_geometry["realms"], named,
+                                             float(cfg.radius_km))
     lore_data = apply_lore_overrides(lore_data, author_lore, names=named)
     stats["lore"] = lore_data
     # Everything above is recomputed in memory, apart from a few small files

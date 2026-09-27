@@ -1,0 +1,124 @@
+"""Goods and markets (F-3): what each place makes, where it is sold, and what it costs elsewhere."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from world import markets, provinces
+from tests.test_provinces import world as province_world
+
+
+def marketed(**extra_towns):
+    realm, elevation, summary, lore = province_world()
+    for row in summary["towns"] + summary["cradles"] + summary["secondary_centres"]:
+        row.update({"biome": "Temperate grassland", "kind": "rain-fed agrarian heartland"})
+    summary["secondary_centres"].append({**summary["towns"][2]})              # Dunmere becomes a regional centre too
+    summary["names"]["cities"]["s2"] = "Dunmere Market"
+    summary["cradles"][0].update({"port": True, "biome": "Mediterranean woodland"})
+    summary["secondary_centres"][0].update({"port": True, "kind": "maritime / archipelagic"})
+    summary["towns"][4].update({"primary_resource_id": 6, "resource_prospectivity": 0.8})   # Farrow: precious metal
+    geometry, _raster = provinces.divide(realm, elevation, None, summary, lore, radius_km=6100.0, seed=7)
+    lore["provinces"] = json.loads(json.dumps(geometry["provinces"]))
+    # A small planet, so the three markets are within a caravan's reach of one another.
+    lore["markets"] = markets.generated(lore, summary, geometry["realms"], summary["names"], radius_km=2000.0)
+    return summary, lore
+
+
+def test_a_place_makes_the_goods_of_its_ground_its_people_its_rock_and_its_harbour():
+    assert markets.made_at({"biome": "Mediterranean woodland", "kind": "steppe margin / pastoral", "port": True}) == [
+        "wine", "oil", "fruit", "horses", "wool", "hides", "dairy", "fish"]
+    assert "bullion" in markets.made_at({"primary_resource_id": 6, "resource_prospectivity": 0.5})
+    assert "bullion" not in markets.made_at({"primary_resource_id": 6, "resource_prospectivity": 0.1})
+    assert markets.made_at({}) == []
+
+
+def test_towns_bring_their_goods_to_their_own_realms_market_and_distance_sets_the_price():
+    summary, lore = marketed()
+    markets.apply(lore, {}, summary["names"])
+    by_id = {row["id"]: row for row in lore["markets"]}
+    assert set(by_id) == {"market_C1", "market_s1", "market_s2"}
+    capital, east, dunmere = by_id["market_C1"], by_id["market_s1"], by_id["market_s2"]
+    assert capital["realm_id"] == dunmere["realm_id"] == "realm_a" and east["realm_id"] == "realm_b"
+    assert capital["tier"] == "great market" and east["tier"] == "market"
+    # Every western town trades inside its realm; the east has only its own market.
+    assert sorted(capital["towns"] + dunmere["towns"]) == ["t1", "t2", "t3", "t4", "t5"] and east["towns"] == []
+    assert "bullion" in dunmere["supply"] and "bullion" not in capital["supply"]
+    assert capital["prices"]["wine"]["word"] == "cheap" and dunmere["prices"]["wine"]["word"] != "cheap"
+    assert capital["prices"]["bullion"]["from"] == "market_s2"
+    assert dunmere["famous_for"] == "silver and gold"
+    assert any(item["good"] == "wine" for item in east["buys"]) or east["prices"]["wine"]["word"] in ("cheap", "fair")
+    trade = markets.realm_trade(lore, "realm_a")
+    assert "silver and gold" in trade["exports"]
+
+
+def test_a_good_an_author_adds_is_cheaper_at_the_neighbours_too():
+    summary, lore = marketed()
+    markets.apply(lore, {}, summary["names"])
+    before = next(row for row in lore["markets"] if row["id"] == "market_s1")["prices"].get("spices")
+    assert before is None                                   # nobody makes spices
+    markets.apply(lore, {"edits": {"market_C1": {"added": ["spices", "bogus"], "removed": ["wine"],
+                                                  "famous_for": "  Saffron  fairs ", "notes": "The spice fair."}}},
+                  {"cities": {"C1": "Newhaven"}})
+    by_id = {row["id"]: row for row in lore["markets"]}
+    capital, east = by_id["market_C1"], by_id["market_s1"]
+    assert "spices" in capital["supply"] and "wine" not in capital["supply"] and capital["authored"]
+    assert capital["name"] == "Newhaven" and capital["famous_for"] == "Saffron fairs"
+    assert east["prices"]["spices"]["from"] == "market_C1"
+    assert capital["added"] == ["spices"] and capital["removed"] == ["wine"]
+    markets.apply(lore, {}, {"cities": {}})                  # taking the edit away restores the world's goods
+    assert "wine" in next(row for row in lore["markets"] if row["id"] == "market_C1")["supply"]
+
+
+def test_the_codex_the_dossiers_and_the_map_carry_the_markets(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.gazetteer import build_gazetteer_entry
+    from world.lore_map import build_lore_overlay
+    from world.lore_override import reapply_to_world, save_lore_overrides
+
+    world_dir = build_professionalization_world(tmp_path)
+    summary_path = world_dir / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["towns"] = [{"row": 7, "col": 6, "lat": 90.0 - 7.5 * 7.5, "lon": -180.0 + 6.5 * 7.5, "suitability": 0.6,
+                         "kind": "steppe margin / pastoral", "biome": "Temperate grassland"}]
+    summary["cradles"][0]["biome"] = "Mediterranean woodland"
+    summary["names"]["cities"]["t1"] = "Northwick"
+    summary_path.write_text(json.dumps(summary))
+    save_lore_overrides(str(world_dir), {"markets": {"edits": {"market_C1": {"famous_for": "Harbour wine",
+                                                                             "notes": "Tariffs at the quay."}}}})
+    reapply_to_world(str(world_dir))
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    assert [row["id"] for row in lore["markets"]] == ["market_C1", "market_s1"]
+    page = (world_dir / "codex" / "_generated" / "Trade_and_Economy.md").read_text()
+    assert "## Markets" in page and "- **[[Westhaven]]** (great market) — sells " in page and "Harbour wine" in page
+    city = build_gazetteer_entry(str(world_dir), "cities:C1")
+    market = {row["label"]: row for row in next(part for part in city["sections"] if part["id"] == "market")["facts"]}
+    assert market["Famous for"]["value"] == "Harbour wine" and market["Famous for"]["note"] == "Tariffs at the quay."
+    assert "wine" in market["Sells"]["value"]
+    town = build_gazetteer_entry(str(world_dir), "cities:t1")
+    trades = next(part for part in town["sections"] if part["id"] == "market")["facts"][0]
+    assert trades["value"] == "Westhaven, its nearest market"
+    realm = build_gazetteer_entry(str(world_dir), "realms:C1")
+    assert any(part["id"] == "trade" for part in realm["sections"])
+    overlay = build_lore_overlay(str(world_dir))
+    names = {row["name"]: row for row in overlay["features"] if row["category"] == "markets"}
+    assert names["Market of Westhaven"]["icon"] == "market" and "Harbour wine" in names["Market of Westhaven"]["summary"]
+
+
+def test_the_browser_knows_the_same_goods_and_keeps_only_the_authors_changes():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "market-editor.js"
+    script = f"""const m=require({json.dumps(str(module))});
+const after=m.nextOverrides({{edits:{{market_s9:{{notes:'x'}}}}}},[
+  {{id:'market_C1',world:['wine','oil'],goods:['wine','spices'],famous:'wine',generatedFamous:'wine',notes:''}},
+  {{id:'market_s1',world:['fish'],goods:['fish'],famous:'Salt fish of the quay',generatedFamous:'salt fish',notes:' n '}},
+  {{id:'market_s2',world:['grain'],goods:['grain'],famous:'grain',generatedFamous:'grain',notes:''}}]);
+process.stdout.write(JSON.stringify([m.GOODS,after,m.withoutMarkets(after,['market_C1'])]));"""
+    goods, after, back = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert goods == [[key, value[0]] for key, value in markets.GOODS.items()]
+    assert after == {"edits": {"market_s9": {"notes": "x"}, "market_C1": {"added": ["spices"], "removed": ["oil"]},
+                               "market_s1": {"famous_for": "Salt fish of the quay", "notes": "n"}}}
+    assert back == {"edits": {"market_s9": {"notes": "x"}, "market_s1": {"famous_for": "Salt fish of the quay", "notes": "n"}}}

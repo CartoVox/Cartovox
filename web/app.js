@@ -508,6 +508,16 @@ const regimentEditorDomain = window.AtlasRegimentEditor.create({
 });
 regimentEditorDomain.mount();
 
+// The chosen realm's markets and their goods, changed as lore edits.
+const marketEditorDomain = window.AtlasMarketEditor.create({
+  document,
+  state,
+  escapeHtml,
+  save: label => loreEditorDomain.save(label),
+  changed: () => { state.loreMapData = null; renderLoreOverlay(); loadWorldExploration({ force: true }); },
+});
+marketEditorDomain.mount();
+
 const landsBrowserDomain = window.AtlasLandsBrowser.create({
   document,
   state,

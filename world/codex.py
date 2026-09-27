@@ -95,7 +95,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     _write_religions(generated_dir, world_name, lore.get("religions", []))
 
     # 5. Trade_and_Economy.md
-    _write_trade(generated_dir, world_name, lore.get("trade", {}))
+    _write_trade(generated_dir, world_name, lore.get("trade", {}), lore.get("markets") or [])
 
     # 6. Story_Hooks.md
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []))
@@ -670,7 +670,7 @@ def _write_religions(codex_dir: str, world_name: str, religions: list):
         f.write("\n".join(lines))
 
 
-def _write_trade(codex_dir: str, world_name: str, trade: dict):
+def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | None = None):
     lines = [f"# Trade, Resources, and Economy", ""]
     currency = lore_value(trade, "currency_system")
     if currency is not None:
@@ -707,6 +707,21 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict):
                 f"| **{route['name']}** | [[{route['origin']}]] | "
                 f"[[{route['destination']}]] | {route['goods_traded']} | "
                 f"{route['major_hazard']} |")
+
+    # Every market's goods (world/markets.py): reckoned from what the land
+    # around it makes and how far the rest must come.
+    if markets:
+        lines.extend(["", "## Markets", "",
+                      "> What each market's towns make, and the dearest goods it brings in. "
+                      "Prices follow distance from where a good is made.", ""])
+        for market in markets:
+            sells = ", ".join(item["label"] for item in market.get("sells") or []) or "little of its own"
+            buys = ", ".join(f"{item['label']} (from [[{item['from_name']}]])" for item in (market.get("buys") or [])[:4])
+            lines.append(f"- **[[{market.get('name')}]]** ({market.get('tier')}) — sells {sells}"
+                         + (f"; buys {buys}" if buys else "")
+                         + (f". Famous for {market['famous_for']}." if market.get("famous_for") else "."))
+            if market.get("notes"):
+                lines.append(f"  - {market['notes']}")
 
     with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

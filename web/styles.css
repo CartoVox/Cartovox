@@ -4165,7 +4165,18 @@ input[type=range]::-moz-range-thumb {
 .le-diplomacy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.75rem; }
 .le-diplomacy-row select, .le-diplomacy-overlord select { width: auto; max-width: 58%; }
 /* The lore editor is a narrow side panel: its buttons wrap rather than clip. */
-.le-diplomacy .btn-row, .le-arms .btn-row, .le-provinces .btn-row, .le-regiments .btn-row { flex-wrap: wrap; }
+.le-diplomacy .btn-row, .le-arms .btn-row, .le-provinces .btn-row, .le-regiments .btn-row,
+.le-markets .btn-row { flex-wrap: wrap; }
+/* Markets of the chosen realm (web/market-editor.js). */
+.le-markets-rows { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; margin: 6px 0; }
+.le-market { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 0.75rem; }
+.le-market-meta { color: var(--ink-3); font-size: 0.6875rem; }
+.le-market-famous { display: grid; gap: 2px; font-size: 0.6875rem; color: var(--ink-3); }
+.le-market-goods { display: flex; flex-wrap: wrap; gap: 4px; }
+.le-market-good { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 0.6875rem; }
+.le-market-good .icon-btn { min-width: 20px; min-height: 20px; }
+.le-market textarea { resize: vertical; min-height: 2.6em; font-size: 0.75rem; }
 /* Armies of the chosen realm (web/regiment-editor.js). */
 .le-regiments-rows { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; margin: 6px 0; }
 .le-regiment { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

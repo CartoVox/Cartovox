@@ -212,6 +212,27 @@ yet.
   transports and marines), takes notes, disbands them and raises new ones.
   Your changes are ordinary lore edits, so they survive rebuilds, and **Use
   the world's armies** goes back. Armies stay out of the player vault.
+- **Goods and markets.** Every place now makes the goods of its ground:
+  - its biome: wine and oil from Mediterranean woodland, furs from the taiga;
+  - its way of life: a river valley grows grain and flax, a steppe margin
+    breeds horses;
+  - the rock beneath it, where the prospect is good: iron, copper, silver
+    and gold, salt;
+  - fish, where it has a harbour.
+  Capitals and regional centres are markets, and every town sells at the
+  nearest market of its own realm. A market sells what its towns make and
+  buys the dearest goods it can reach. Each good's price follows how far it
+  must travel from the nearest market that sells it, half as far by sea
+  between two ports. Markets show:
+  - on the town's dossier (sells, buys with where from, famous for; a town
+    says which market it trades at);
+  - on the realm's dossier, as its exports and imports;
+  - on the Codex **Trade and Economy** page;
+  - on the map under **Landmarks → Markets**.
+  The lore editor's **Markets of the chosen realm** adds and strikes goods,
+  says what a market is famous for and takes notes. A good you add to one
+  market is cheaper at its neighbours too. **Use the world's markets** goes
+  back.
 - **Bring your own lore.** A world can now write no lore of its own. The
   brief's *Peoples & magic* panel gains **Generated lore**: *Suggest lore
   for me*, as before, or *None: I bring my own*, and a thesis that says "I

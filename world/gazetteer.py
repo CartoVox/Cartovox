@@ -1817,6 +1817,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if written:
         dossier["sections"].append(written)
     dossier["sections"].append(_section("place", "The place", facts))
+    dossier["sections"].append(_market_section(world, fid))
     # Who holds the town: its own section, which a player vault leaves out.
     from .regiments import at_station, describe
     dossier["sections"].append(_section("armies", "Garrison", [
@@ -1952,6 +1953,33 @@ def _armies_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[st
     return _section("armies", "Armies and fleets", facts)
 
 
+def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """What the realm's markets sell that is dear elsewhere, and what they must buy."""
+    from .markets import realm_trade
+    trade = realm_trade(world.lore, str(realm.get("id") or ""))
+    return _section("trade", "Trade", [
+        _fact("Exports", ", ".join(trade["exports"]), DERIVED, "made here and dear in other realms' markets"),
+        _fact("Imports", ", ".join(trade["imports"]), DERIVED, "dear or rare in every market of the realm")])
+
+
+def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
+    """The market a settlement is, or trades at (world/markets.py)."""
+    from .markets import market_of
+    market = market_of(world.lore, fid)
+    if not market:
+        return None
+    if market.get("settlement") != fid:
+        return _section("market", "Market", [_fact("Trades at", f"{market.get('name')}, its nearest market", DERIVED)])
+    status = AUTHORED if market.get("authored") else DERIVED
+    facts = [_fact("Market", f"a {market.get('tier')} for {len(market.get('towns') or [])} towns", DERIVED),
+             _fact("Famous for", str(market.get("famous_for") or ""), status, str(market.get("notes") or "")),
+             _fact("Sells", ", ".join(item["label"] for item in market.get("sells") or []), status),
+             _fact("Buys", "; ".join(f"{item['label']} ({item['word']}, from {item['from_name']})"
+                                    for item in market.get("buys") or []), DERIVED,
+                   "the dearest goods it can reach; price follows distance from where a good is made")]
+    return _section("market", "Market", facts)
+
+
 def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     realm_names = world.names.get("realms") or {}
     name = realm_names.get(fid)
@@ -1991,6 +2019,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["sections"].append(_relations_section(lore))
     dossier["sections"].append(_provinces_section(world, lore))
     dossier["sections"].append(_armies_section(world, lore))
+    dossier["sections"].append(_trade_section(world, lore))
 
     geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
     facts = []
