@@ -698,6 +698,18 @@ below is new or fixed since Delta V1.
 
 ## Sculpting and rebuilds
 
+- **Straight lines and polygons.** Every paint brush has a new **Stroke**
+  choice: **Freehand** as before, **Straight line** or **Polygon**. A
+  straight line is dragged from one end to the other and stays straight on
+  the sheet you are drawing on, whatever the projection; hold Shift to snap
+  it to 15° steps. For a polygon, click each corner, then click the first
+  corner again or press Enter, and the brush fills the shape with a hard
+  edge: Raise lifts a platform, Flatten levels one to its Target height,
+  Land and Sea make an island or a harbour with corners, and Forest,
+  Clearing, Smooth, Terrace and Mountains work inside it too. Shift squares
+  the next edge, Backspace takes a corner back and Escape abandons the
+  shape. Cliff keeps to lines, because a cliff rises on one side of one.
+  Asked for by a tester building a floating city with straight walls.
 - **Select finds the town, landmark or place of power you clicked.** In
   the Sculptor, Select only offered a town or city when the click landed in
   its exact saved cell, and a marker covers several of them on screen, so a

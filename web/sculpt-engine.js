@@ -471,6 +471,9 @@
       pressure: ['none', 'strength', 'size', 'both'].includes(op.pressure)
         ? op.pressure : 'none',
       side: op.side === 'right' ? 'right' : 'left',
+      // A filled polygon's corners (world/sculpt_stroke.py: fill "polygon").
+      polygon: op.fill === 'polygon' && op.tool !== 'cliff'
+        ? nodes.map(node => ({ lat: node[0], lon: node[1] })) : null,
       seed: pathSeed((op.path || []).map(node => ({ lat: node.lat, lon: node.lon })),
         op.detail_seed),
     };
@@ -519,6 +522,7 @@
       touch. `segmentRange` limits evaluation to segments [from, to) so a
       live stroke can add one segment at a time. */
   function strokeWeights(grid, params, weights, segmentFrom = 0, side = null) {
+    if (params.polygon) return polygonWeights(grid, params.polygon, weights);
     const { nodes, radiusKm, hardness, pressure } = params;
     const sizeByPressure = pressure === 'size' || pressure === 'both';
     const strengthByPressure = pressure === 'strength' || pressure === 'both';
@@ -584,6 +588,19 @@
         }
       });
       if (span) { r0 = Math.min(r0, span[0]); r1 = Math.max(r1, span[1]); }
+    }
+    return Number.isFinite(r0) ? [r0, r1] : null;
+  }
+
+  /** A filled polygon: weight 1 in every cell inside it (polygon_weights). */
+  function polygonWeights(grid, corners, weights) {
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    for (const index of polygonCells(grid, corners)) {
+      weights[index] = 1;
+      const row = Math.floor(index / grid.w);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
     }
     return Number.isFinite(r0) ? [r0, r1] : null;
   }
@@ -1381,6 +1398,8 @@
     levelLand,
     levelHeight,
     capCells,
+    polygonCorners,
+    polygonCells,
     hasSoftEdge,
     softenKeptEdges,
     smoothKm,

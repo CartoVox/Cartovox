@@ -77,6 +77,8 @@ class MapEditor {
     this.brushKeepCoast = false;
     this.brushCliffFlip = false;   // a cliff raises its right-hand side
     this.brushPressure = 'strength';
+    // How a brush is drawn: freehand, a straight line, or a filled polygon.
+    this.strokeShape = 'freehand';
     this.toolMemory = {};
     this.gesture = null;
     this.live = window.AtlasSculptLive ? new window.AtlasSculptLive.LiveSculpt({
@@ -225,6 +227,14 @@ class MapEditor {
       this.updateToolControls();
     });
     regionHint();
+
+    // A brush is drawn freehand, as a straight line, or as a filled polygon.
+    document.getElementById('editor-stroke-shape')?.addEventListener('change', event => {
+      if (['polygon', 'line'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the shape');
+      this.strokeShape = ['line', 'polygon'].includes(event.target.value)
+        ? event.target.value : 'freehand';
+      this.updateToolControls();
+    });
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
@@ -666,6 +676,13 @@ class MapEditor {
     return this.altHeld && profile?.invert ? profile.invert : this.activeTool;
   }
 
+  /** How the active brush is drawn. A cliff rises beside a line, so it has
+      no filled polygon. */
+  brushShape(tool = this.activeTool) {
+    if (this.strokeShape === 'polygon' && tool === 'cliff') return 'freehand';
+    return this.strokeShape;
+  }
+
   brushState(tool = this.activeTool) {
     const inverted = tool !== this.activeTool;
     const profile = window.AtlasSculptPreview?.toolProfile(tool) || {};
@@ -738,6 +755,18 @@ class MapEditor {
     // until then it is a control that does nothing, which is the kind of
     // control a tester reports as broken.
     if (!this.penSeen) controls.delete('pressure');
+    if (profile.kind === 'paint') controls.add('stroke-shape');
+    const strokeShape = document.getElementById('editor-stroke-shape');
+    if (strokeShape) {
+      const polygon = strokeShape.querySelector('option[value="polygon"]');
+      if (polygon) polygon.disabled = this.activeTool === 'cliff';
+      strokeShape.value = this.brushShape();
+      const hint = document.getElementById('editor-stroke-shape-hint');
+      if (hint) hint.textContent = ({
+        line: 'Drag from end to end; hold Shift to snap the angle',
+        polygon: 'Click each corner; click the first again or press Enter to fill it',
+      })[this.brushShape()] || 'Paint as the hand moves';
+    }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
@@ -769,7 +798,12 @@ class MapEditor {
     const hint = document.getElementById('sculpt-gesture-hint');
     if (hint) {
       const narration = this.gestureNarration();
-      hint.textContent = narration
+      const shaped = this.isBrushTool() ? ({
+        line: 'Drag a straight line · Shift snaps the angle · Space-drag pans',
+        polygon: 'Click each corner · click the first or press Enter to fill it · '
+          + 'Shift squares an edge · Backspace takes one back',
+      })[this.brushShape()] : '';
+      hint.textContent = narration || shaped
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
       hint.classList.toggle('is-live', Boolean(narration));
       hint.hidden = !hint.textContent;
@@ -1125,20 +1159,24 @@ class MapEditor {
     return Math.max(this.brushRadiusKm * 0.12, cellKm * 0.35, 1);
   }
 
-  beginPaintStroke(event, point) {
-    if (!this.live?.ready) {
-      this.ensureLive();
-      this.flashFeedback(this.live?.error
-        ? `The live terrain is unavailable: ${this.live.error.message}`
-        : 'Loading the saved terrain — paint again in a moment');
-      return;
-    }
-    const tool = this.effectiveBrushTool();
+  /** True when the live terrain can take a stroke; otherwise it starts
+      loading and says so. */
+  liveReadyForBrush() {
+    if (this.live?.ready) return true;
+    this.ensureLive();
+    this.flashFeedback(this.live?.error
+      ? `The live terrain is unavailable: ${this.live.error.message}`
+      : 'Loading the saved terrain — paint again in a moment');
+    return false;
+  }
+
+  /** The record a stroke of `tool` starts from, begun at `point`. */
+  brushStrokeTemplate(tool, point) {
     const template = window.AtlasSculptPreview.strokeTemplate(
       tool, this.brushState(tool));
-    if (!template) return;
+    if (!template) return null;
     delete template.label;
-    if (tool === 'flatten' && this.brushTargetAuto) {
+    if (tool === 'flatten' && this.brushTargetAuto && point) {
       const height = this.live.heightAt(point.lat, point.lon);
       if (Number.isFinite(height)) template.target_m = Math.round(height);
     }
@@ -1146,6 +1184,14 @@ class MapEditor {
       template.guided_repair = structuredClone(this.guidedRepair);
       this.guidedRepair = null;
     }
+    return template;
+  }
+
+  beginPaintStroke(event, point) {
+    if (!this.liveReadyForBrush()) return;
+    const tool = this.effectiveBrushTool();
+    const template = this.brushStrokeTemplate(tool, point);
+    if (!template) return;
     this.live.beginStroke(template);
     this.gesture = {
       tool, phase: 'paint', last: null, count: 0, truncated: false,
@@ -1193,7 +1239,12 @@ class MapEditor {
         this.addPaintNodeForce(gesture, gesture.lastEvent, gesture.lastPoint);
       }
     }
-    const record = this.live.endStroke();
+    this.keepStroke(gesture.tool, this.live.endStroke(),
+      gesture.truncated ? ' · stopped at the stroke limit; lift and carry on' : '');
+  }
+
+  /** A finished live stroke becomes a pending edit. */
+  keepStroke(tool, record, note = '') {
     if (!record) {
       this.updateToolControls();
       return;
@@ -1202,14 +1253,126 @@ class MapEditor {
       'elevation_nudges', record);
     this.live.adoptId(prepared);
     this.recordOperation('elevation_nudges', prepared);
-    const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
+    const profile = window.AtlasSculptPreview.toolProfile(tool);
     const planet = this.live.grid.radiusKm;
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
       prepared.path, planet) || 0;
     const described = prepared.path.length > 1
-      ? `${editorDisplayUnit('distance-km', length, 0)} stroke` : 'one dab';
-    this.flashFeedback(`${profile.name} · ${described}`
-      + (gesture.truncated ? ' · stopped at the stroke limit; lift and carry on' : ''));
+      ? `${editorDisplayUnit('distance-km', length, 0)} ${note === 'line' ? 'straight line' : 'stroke'}`
+      : 'one dab';
+    this.flashFeedback(`${profile.name} · ${described}${note === 'line' ? '' : note}`);
+    this.updateToolControls();
+    this.scheduleBrushCursor();
+  }
+
+  /* ----- straight lines and filled polygons ------------------------------
+
+     A tester building a floating city needed walls that were straight and
+     platforms with corners, which a hand on a trackpad cannot draw. Both are
+     ordinary stroke records. A straight line is a stroke whose points run
+     evenly along a line straight on the sheet the author is drawing on
+     (whatever its projection), so the brush sweeps it exactly as a steady
+     hand would. A polygon is a stroke that fills the shape its corners
+     outline (fill: "polygon", world/sculpt_stroke.py), hard-edged, with the
+     same brush: Raise lifts it, Flatten levels it, Forest plants it. */
+
+  /** The map sheet on screen, for turning points into places and back. */
+  sheetRect() {
+    const img = document.getElementById('active-map-img');
+    if (!img || !window.AtlasMapGeometry) return null;
+    return window.AtlasMapGeometry.geoRectForImage(
+      img, editorAppBridge().currentGeoFrame?.() || null);
+  }
+
+  /** `point` turned about `anchor` on screen to the nearest 15 degrees. */
+  snapAngle(anchor, point) {
+    const rect = this.sheetRect();
+    const geometry = window.AtlasMapGeometry;
+    const a = rect && geometry.latLonToPoint(rect, anchor.lat, anchor.lon);
+    const b = rect && geometry.latLonToPoint(rect, point.lat, point.lon);
+    if (!a || !b) return point;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(length > 0)) return point;
+    const step = Math.PI / 12;
+    const angle = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / step) * step;
+    const snapped = geometry.pointToLatLon(rect, a.x + length * Math.cos(angle),
+      a.y + length * Math.sin(angle), { clamp: true });
+    return snapped ? { lat: Number(snapped.lat.toFixed(4)), lon: Number(snapped.lon.toFixed(4)) }
+      : point;
+  }
+
+  /** Points from `a` to `b`, straight on the sheet as drawn, no further
+      apart on the ground than the brush's paint spacing. */
+  straightLineNodes(a, b) {
+    const rect = this.sheetRect();
+    const geometry = window.AtlasMapGeometry;
+    const start = rect && geometry.latLonToPoint(rect, a.lat, a.lon);
+    const end = rect && geometry.latLonToPoint(rect, b.lat, b.lon);
+    const round = point => ({ lat: Math.round(point.lat * 1000) / 1000,
+      lon: Math.round(point.lon * 1000) / 1000, p: 1 });
+    if (!start || !end) return [round(a)];
+    const at = t => geometry.pointToLatLon(rect, start.x + (end.x - start.x) * t,
+      start.y + (end.y - start.y) * t, { clamp: true });
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+    // The ground the line covers, measured along it on the sheet.
+    const probe = [];
+    for (let k = 0; k <= 64; k += 1) { const point = at(k / 64); if (point) probe.push(point); }
+    const km = probe.length > 1 ? geometry.pathDistanceKm(probe, planet) : 0;
+    const spacing = this.paintSpacingKm();
+    if (km < spacing * 0.25) return [round(a)];
+    const limit = (window.AtlasSculptEngine?.MAX_STROKE_NODES || 1500) - 1;
+    const count = Math.max(1, Math.min(limit, Math.ceil(km / spacing)));
+    const nodes = [];
+    for (let k = 0; k <= count; k += 1) {
+      const point = k === 0 ? a : k === count ? b : at(k / count);
+      if (!point) continue;
+      const node = round(point);
+      const last = nodes[nodes.length - 1];
+      if (!last || last.lat !== node.lat || last.lon !== node.lon) nodes.push(node);
+    }
+    return nodes;
+  }
+
+  beginStraightLine(event, point) {
+    if (!this.liveReadyForBrush()) return;
+    const tool = this.effectiveBrushTool();
+    const template = this.brushStrokeTemplate(tool, point);
+    if (!template) return;
+    const anchor = { lat: point.lat, lon: point.lon };
+    this.gesture = { tool, phase: 'line', template, anchor, current: anchor,
+      anchorClient: { x: event.clientX, y: event.clientY } };
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  finishStraightLine() {
+    const gesture = this.gesture;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    if (!gesture || !this.live?.ready) return;
+    this.live.beginStroke(gesture.template);
+    for (const node of this.straightLineNodes(gesture.anchor, gesture.current)) {
+      this.live.addNode(node);
+    }
+    this.refreshImmediatePreview();
+    this.keepStroke(gesture.tool, this.live.endStroke(), 'line');
+  }
+
+  /** Close a brush polygon: one filled stroke of the tool it was begun with. */
+  fillPolygon(gesture) {
+    if (!this.live?.ready) return;
+    const corners = gesture.points.map(point => ({ lat: point.lat, lon: point.lon }));
+    if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
+      this.flashFeedback('A filled polygon cannot go all the way round a pole');
+      return;
+    }
+    const template = this.brushStrokeTemplate(gesture.tool, corners[0]);
+    if (!template) return;
+    delete template.pressure;
+    const record = { ...template, fill: 'polygon', path: corners };
+    this.recordOperation('elevation_nudges', record);
+    const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
+    this.flashFeedback(`${profile.name} · filled polygon, ${corners.length} corners`);
     this.updateToolControls();
     this.scheduleBrushCursor();
   }
@@ -1252,28 +1415,37 @@ class MapEditor {
     const focused = document.activeElement;
     if (focused?.closest?.('input, textarea, select')) focused.blur();
     const gesture = this.gesture;
+    const brush = this.isBrushTool();
     if (gesture?.phase !== 'polygon') {
-      this.gesture = { tool: 'region', phase: 'polygon', shape: 'polygon',
+      if (brush && !this.liveReadyForBrush()) return;
+      // A brush polygon keeps the tool it was begun with (Alt inverts it).
+      this.gesture = { tool: brush ? this.effectiveBrushTool() : 'region',
+        phase: 'polygon', shape: 'polygon',
         points: [corner], current: corner, firstClient: { x: event.clientX, y: event.clientY } };
     } else {
       const near = Math.hypot(event.clientX - gesture.firstClient.x, event.clientY - gesture.firstClient.y) <= 12;
       if (near && gesture.points.length >= 3) { this.finishPolygon(); return; }
-      if (gesture.points.length >= 64) { this.flashFeedback('A drawn region holds at most 64 corners — press Enter to close it'); return; }
-      gesture.points.push(corner);
-      gesture.current = corner;
+      if (gesture.points.length >= 64) { this.flashFeedback(`A drawn ${brush ? 'polygon' : 'region'} holds at most 64 corners — press Enter to close it`); return; }
+      const placed = event.shiftKey
+        ? this.snapAngle(gesture.points[gesture.points.length - 1], corner) : corner;
+      gesture.points.push(placed);
+      gesture.current = placed;
     }
     this.pointerCoordinate = point;
     this.flashFeedback(this.gestureNarration());
+    this.updateToolControls();
     this.refreshImmediatePreview();
   }
 
   finishPolygon() {
     const gesture = this.gesture;
     if (gesture?.phase !== 'polygon') return;
-    if (gesture.points.length < 3) { this.flashFeedback('A drawn region needs at least three corners'); return; }
-    const region = { shape: 'polygon', points: gesture.points.map(p => ({ ...p })), ...this.polygonCentre(gesture.points) };
+    const what = gesture.tool === 'region' ? 'region' : 'polygon';
+    if (gesture.points.length < 3) { this.flashFeedback(`A drawn ${what} needs at least three corners`); return; }
     this.gesture = null;
     this.refreshImmediatePreview();
+    if (gesture.tool !== 'region') { this.fillPolygon(gesture); return; }
+    const region = { shape: 'polygon', points: gesture.points.map(p => ({ ...p })), ...this.polygonCentre(gesture.points) };
     this.promptRegionBrief(region);
   }
 
@@ -1386,7 +1558,11 @@ class MapEditor {
       this.capturePointer(event);
       this.pointerCoordinate = point;
       this._pointerClient = { x: event.clientX, y: event.clientY };
-      if (event.shiftKey) this.beginResize(event, point);
+      const shape = this.brushShape();
+      // In a polygon Shift squares the next edge; everywhere else it resizes.
+      if (shape === 'polygon') this.addPolygonCorner(event, point);
+      else if (event.shiftKey) this.beginResize(event, point);
+      else if (shape === 'line') this.beginStraightLine(event, point);
       else this.beginPaintStroke(event, point);
       return;
     }
@@ -1549,8 +1725,21 @@ class MapEditor {
     if (gesture.phase === 'polygon') {
       const point = this.mapCoordinate(event, true);
       if (point) {
-        gesture.current = { lat: point.lat, lon: point.lon };
+        const last = gesture.points[gesture.points.length - 1];
+        gesture.current = event.shiftKey && gesture.tool !== 'region'
+          ? this.snapAngle(last, point) : { lat: point.lat, lon: point.lon };
         this.pointerCoordinate = point;
+        this.refreshImmediatePreview();
+      }
+      return;
+    }
+    if (gesture.phase === 'line') {
+      const point = this.mapCoordinate(event, true);
+      if (point) {
+        gesture.current = event.shiftKey ? this.snapAngle(gesture.anchor, point)
+          : { lat: point.lat, lon: point.lon };
+        this.pointerCoordinate = gesture.current;
+        this.updateToolControls();
         this.refreshImmediatePreview();
       }
       return;
@@ -1621,6 +1810,11 @@ class MapEditor {
     if (gesture.phase === 'paint') {
       if (event?.type === 'pointercancel') this.cancelPaintStroke();
       else this.finishPaintStroke();
+      return;
+    }
+    if (gesture.phase === 'line') {
+      if (event?.type === 'pointercancel') this.cancelGesture('Cancelled the line');
+      else this.finishStraightLine();
       return;
     }
     if (gesture.phase === 'resize') {
@@ -1714,8 +1908,11 @@ class MapEditor {
         this.flashFeedback('Cancelled the stroke');
         return;
       }
-      this.cancelGesture(this.gesture.phase === 'region' || this.gesture.phase === 'polygon'
-        ? 'Cancelled the region' : 'Cancelled the placement');
+      const drawn = this.gesture.phase === 'polygon' && this.gesture.tool !== 'region';
+      this.cancelGesture(drawn ? 'Cancelled the polygon'
+        : this.gesture.phase === 'line' ? 'Cancelled the line'
+          : this.gesture.phase === 'region' || this.gesture.phase === 'polygon'
+            ? 'Cancelled the region' : 'Cancelled the placement');
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (this.gesture.phase === 'polygon') this.finishPolygon();
@@ -1724,7 +1921,9 @@ class MapEditor {
     } else if (event.key === 'Backspace' && this.gesture.phase === 'polygon') {
       event.preventDefault();
       this.gesture.points.pop();
-      if (!this.gesture.points.length) this.cancelGesture('Cancelled the region');
+      if (!this.gesture.points.length) {
+        this.cancelGesture(this.gesture.tool === 'region' ? 'Cancelled the region' : 'Cancelled the polygon');
+      }
       else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
     } else if (event.key === 'Backspace' && this.gesture.phase === 'path') {
       event.preventDefault();
@@ -1927,9 +2126,20 @@ class MapEditor {
     }
     if (gesture.phase === 'polygon') {
       const count = gesture.points.length;
-      return `${count} corner${count === 1 ? '' : 's'} — `
-        + (count >= 3 ? 'click the first corner or press Enter to close the shape'
-          : 'click the next corner');
+      const brush = gesture.tool !== 'region';
+      return `${brush ? `${preview.toolProfile(gesture.tool).name} polygon · ` : ''}`
+        + `${count} corner${count === 1 ? '' : 's'} — `
+        + (count >= 3 ? `click the first corner or press Enter to ${brush ? 'fill' : 'close'} the shape`
+          : 'click the next corner') + (brush ? '; Shift squares the edge' : '');
+    }
+    if (gesture.phase === 'line') {
+      const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+      const nodes = this.straightLineNodes(gesture.anchor, gesture.current);
+      const length = nodes.length > 1
+        ? window.AtlasMapGeometry.pathDistanceKm?.(nodes, planet) || 0 : 0;
+      return `${preview.toolProfile(gesture.tool).name} · straight line`
+        + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''}`
+        + ' — release to paint it, Shift snaps the angle, Esc cancels';
     }
     if (gesture.phase === 'region') {
       const region = this.regionFromGesture(gesture);
@@ -3599,12 +3809,14 @@ class MapEditor {
             : '';
         const filter = operation.affect && operation.affect !== 'all'
           ? ` · ${operation.affect} only` : '';
+        const filled = operation.fill === 'polygon';
         button.textContent = `${index + 1} · ${toolName} · `
-          + (length >= 1 ? `${editorDisplayUnit('distance-km', length, 0)} stroke`
-            : 'one dab')
-          + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`
+          + (filled ? `filled polygon, ${operation.path?.length || 0} corners`
+            : (length >= 1 ? `${editorDisplayUnit('distance-km', length, 0)} stroke`
+              : 'one dab')
+              + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`)
           + change + filter + (operation.keep_coast ? ' · coast kept' : '');
-        button.title = 'Show where this stroke ran';
+        button.title = filled ? 'Show the polygon it fills' : 'Show where this stroke ran';
       } else if (preview.isRange(operation)) {
         const nodes = preview.rangeNodes(operation);
         const run = planet ? preview.rangeLengthKm(operation, planet) : 0;
@@ -3751,6 +3963,19 @@ class MapEditor {
     const path = (operation.path || []).map(node => ({
       lat: Number(node.lat), lon: Number(node.lon) }));
     if (!path.length || !planet) return '';
+    const kind = ({ raise: 'raise', mountains: 'raise', land: 'raise',
+      lower: 'lower', sea: 'lower' })[operation.tool] || 'smooth';
+    return `<g class="sculpt-operation is-stroke is-${kind} is-selected">`
+      + `${this.strokeOutlineMarkup(operation, path, planet, plate)}</g>`;
+  }
+
+  /** A stroke's line and its reach at both ends, or a filled polygon's edge. */
+  strokeOutlineMarkup(operation, path, planet, plate) {
+    const preview = window.AtlasSculptPreview;
+    if (operation.fill === 'polygon') {
+      return this.pathMarkup(preview.footprintSegments({ polygon: path }, planet, 1),
+        plate, 'sculpt-footprint is-nominal');
+    }
     const line = path.length > 1
       ? this.pathMarkup(window.AtlasMapGeometry.greatCircleSegments(path, 1.5),
         plate, 'sculpt-crest') : '';
@@ -3758,26 +3983,35 @@ class MapEditor {
       this.pathMarkup(preview.footprintSegments(
         { lat: node.lat, lon: node.lon, radius_km: operation.radius_km }, planet, 1),
       plate, 'sculpt-footprint is-nominal')).join('');
+    return line + ends;
+  }
+
+  /** A straight line being dragged out: the line and the brush at each end. */
+  lineGestureMarkup(plate) {
+    const gesture = this.gesture;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    if (!gesture?.anchor || !planet) return '';
+    const path = this.straightLineNodes(gesture.anchor, gesture.current);
+    const segments = window.AtlasMapGeometry.splitAtAntimeridian(path)
+      .filter(segment => segment.length > 1);
     const kind = ({ raise: 'raise', mountains: 'raise', land: 'raise',
-      lower: 'lower', sea: 'lower' })[operation.tool] || 'smooth';
-    return `<g class="sculpt-operation is-stroke is-${kind} is-selected">${line}${ends}</g>`;
+      lower: 'lower', sea: 'lower' })[gesture.template?.tool] || 'smooth';
+    const ends = [path[0], path[path.length - 1]].map(node =>
+      this.pathMarkup(window.AtlasSculptPreview.footprintSegments(
+        { lat: node.lat, lon: node.lon, radius_km: gesture.template?.radius_km }, planet, 1),
+      plate, 'sculpt-footprint is-nominal')).join('');
+    return `<g class="sculpt-operation is-stroke is-${kind} is-prospective">`
+      + `${this.pathMarkup(segments, plate, 'sculpt-crest')}${ends}</g>`;
   }
 
   /** A pending forest or clearing: its line and end caps, always on. */
   woodlandMarkup(operation, plate) {
-    const preview = window.AtlasSculptPreview;
     const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
     const path = (operation.path || []).map(node => ({
       lat: Number(node.lat), lon: Number(node.lon) }));
     if (!path.length || !planet) return '';
-    const line = path.length > 1
-      ? this.pathMarkup(window.AtlasMapGeometry.greatCircleSegments(path, 1.5),
-        plate, 'sculpt-crest') : '';
-    const ends = [path[0], path[path.length - 1]].map(node =>
-      this.pathMarkup(preview.footprintSegments(
-        { lat: node.lat, lon: node.lon, radius_km: operation.radius_km }, planet, 1),
-      plate, 'sculpt-footprint is-nominal')).join('');
-    return `<g class="sculpt-operation is-stroke is-${operation.tool}">${line}${ends}</g>`;
+    return `<g class="sculpt-operation is-stroke is-${operation.tool}">`
+      + `${this.strokeOutlineMarkup(operation, path, planet, plate)}</g>`;
   }
 
   /** A described region's outline, pending or being dragged out. */
@@ -3971,7 +4205,9 @@ class MapEditor {
     const regions = this.previewVisible
       ? (this.pendingEdits.region_briefs || []).map(brief =>
         this.regionMarkup(brief, plate, { label: brief.name || '' })).join('') : '';
-    const dragging = this.gesture?.phase === 'region' || this.gesture?.phase === 'polygon'
+    const dragging = this.gesture?.phase === 'line'
+      ? this.lineGestureMarkup(plate) + this.gestureReadoutMarkup(plate)
+      : this.gesture?.phase === 'region' || this.gesture?.phase === 'polygon'
       ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true, open: true })
         + this.gestureReadoutMarkup(plate)
       : this.pendingRegion

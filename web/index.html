@@ -2460,6 +2460,15 @@
                         </select>
                         <output id="editor-region-hint">Drag on the map to size it</output>
                       </label>
+                      <label class="slider" data-sculpt-control="stroke-shape" hidden>
+                        <span title="Paint freehand, drag a straight line, or click the corners of a polygon for the brush to fill with a hard edge">Stroke</span>
+                        <select id="editor-stroke-shape">
+                          <option value="freehand">Freehand</option>
+                          <option value="line">Straight line</option>
+                          <option value="polygon">Polygon</option>
+                        </select>
+                        <output id="editor-stroke-shape-hint">Paint as the hand moves</output>
+                      </label>
                       <label class="slider" data-sculpt-control="radius" hidden>
                         <span title="Brush radius on the ground. [ and ] resize; Shift-drag on the map resizes too.">Size</span>
                         <input type="range" id="editor-radius-slider" min="0" max="1000" step="1" value="560" data-scale="log" data-min="10" data-max="1500">

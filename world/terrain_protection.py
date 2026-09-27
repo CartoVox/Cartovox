@@ -13,15 +13,18 @@ from .sphere import Grid
 MAX_POLYGON_VERTICES = 200
 
 
-def protection_polygon(operation: Mapping[str, Any]) -> list[tuple[float, float]]:
+def protection_polygon(operation: Mapping[str, Any], what: str = "A kept area"
+                       ) -> list[tuple[float, float]]:
     """A drawn area's corners as (lat, lon), longitudes unwrapped from the first.
 
     Unwrapped, a shape drawn across the date line is one shape. A shape that
     goes all the way round a pole has no inside on this map, so it is refused.
+    ``what`` names the shape in the errors (a filled sculpt polygon uses this
+    too).
     """
     points = operation.get("polygon")
     if not isinstance(points, list) or not 3 <= len(points) <= MAX_POLYGON_VERTICES:
-        raise ValueError(f"A kept area needs 3 to {MAX_POLYGON_VERTICES} corners")
+        raise ValueError(f"{what} needs 3 to {MAX_POLYGON_VERTICES} corners")
     corners = []
     for point in points:
         try:
@@ -45,7 +48,7 @@ def protection_polygon(operation: Mapping[str, Any]) -> list[tuple[float, float]
     while closing < -180.0:
         closing += 360.0
     if abs(unwrapped[-1][1] + closing - unwrapped[0][1]) > 1e-9:
-        raise ValueError("A kept area cannot go all the way round a pole")
+        raise ValueError(f"{what} cannot go all the way round a pole")
     return unwrapped
 
 

@@ -414,6 +414,27 @@ def test_a_drawn_kept_area_holds_in_both_engines(scope):
     ])
 
 
+@pytest.mark.parametrize("tool", [
+    "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
+    "land", "sea", "terrace"])
+def test_a_filled_polygon_is_the_same_ground_in_both_engines(tool):
+    """A polygon stroke fills the cells a drawn kept area keeps, hard-edged,
+    with every brush that moves ground."""
+    stroke = dict(STROKE, tool=tool, fill="polygon", path=POLYGONS["concave"],
+                  target_m=250.0 if tool == "land" else
+                  (-600.0 if tool == "sea" else 400.0), step_m=300.0,
+                  scale_km=900.0 if tool == "noise" else 0.0)
+    _assert_same([stroke])
+
+
+@pytest.mark.parametrize("name", ["over the date line", "near a pole"])
+def test_a_filled_polygon_over_the_seam_or_near_a_pole_agrees(name):
+    _assert_same([dict(STROKE, tool="raise", fill="polygon", path=POLYGONS[name],
+                       affect="land", keep_coast=True),
+                  dict(STROKE, tool="flatten", fill="polygon", target_m=1200,
+                       path=POLYGONS[name])])
+
+
 def _valley_footprint(width=180, height=90):
     """A winding channel two cells wide, crossing the seam, as a kept valley."""
     from world.terrain_footprint import encode_mask

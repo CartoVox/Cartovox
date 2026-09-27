@@ -19,6 +19,13 @@ Within one stroke the weights combine by *maximum*, not by sum. Going back over
 the same line inside one movement does not dig twice; lifting the pen and
 drawing again does, exactly as a second pass of a real brush would.
 
+A stroke may instead *fill* the shape its points outline (``fill:
+"polygon"``): the path is then a polygon's corners, joined by edges straight
+in latitude and longitude, and every cell whose centre lies inside takes the
+full weight -- a hard edge, the way a drawn wall or a floating city's rim is
+hard. Which cells are inside is the rule a drawn kept area already uses
+(``terrain_protection.polygon_mask``), which the browser mirrors cell for cell.
+
 Nothing here reads or writes a world directory.
 """
 
@@ -50,6 +57,9 @@ AFFECT = ("all", "land", "sea")
 PRESSURE = ("none", "strength", "size", "both")
 #: Which side of a cliff's line rises, relative to the drawing direction.
 CLIFF_SIDES = ("left", "right")
+#: How a stroke's points are read: a line swept by the brush, or the corners
+#: of a shape it fills.
+FILLS = ("line", "polygon")
 #: A cliff's face is one grid cell wide, or this share of the brush when
 #: that is wider, so a big brush still reads as a scarp and not a slope.
 CLIFF_FACE_SHARE = 0.05
@@ -258,6 +268,17 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
     side = str(operation.get("side") or "left")
     if side not in CLIFF_SIDES:
         raise ValueError("A cliff rises on the left or the right of its line")
+    fill = str(operation.get("fill") or "line")
+    if fill not in FILLS:
+        raise ValueError("A painted stroke is a line or a filled polygon")
+    polygon = None
+    if fill == "polygon":
+        if tool == "cliff":
+            raise ValueError("A cliff rises along a line; draw it as a stroke, not a polygon")
+        from .terrain_protection import protection_polygon
+        polygon = protection_polygon(
+            {"polygon": [{"lat": lat, "lon": lon} for lat, lon, _ in nodes]},
+            what="A filled polygon")
     params = {
         "tool": tool,
         "nodes": nodes,
@@ -277,6 +298,8 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
         "keep_coast": bool(operation.get("keep_coast", False)),
         "pressure": pressure_mode,
         "side": side,
+        "fill": fill,
+        "polygon": polygon,
         "seed": detail_seed(operation),
     }
     return params
@@ -360,6 +383,8 @@ def stroke_weights(grid, params: Mapping[str, Any]
     lies on the other segment's low side, so "any segment says left" would
     spill the cliff round every corner.
     """
+    if params.get("polygon"):
+        return polygon_weights(grid, params["polygon"])
     nodes = params["nodes"]
     radius_km = float(params["radius_km"])
     hardness = float(params["hardness"])
@@ -429,6 +454,17 @@ def stroke_weights(grid, params: Mapping[str, Any]
     if cliff:
         weights *= cliff_face(nearest, cliff_face_km(grid, radius_km))
     return weights, first, last
+
+
+def polygon_weights(grid, corners) -> Tuple[np.ndarray, int, int]:
+    """A filled polygon's weights: 1 in every cell inside it, 0 elsewhere."""
+    from .terrain_protection import polygon_mask
+    mask = polygon_mask(grid, corners)
+    rows = np.nonzero(mask.any(axis=1))[0]
+    if not rows.size:
+        return np.zeros((1, grid.w), dtype=np.float64), 0, 0
+    first, last = int(rows[0]), int(rows[-1])
+    return mask[first:last + 1].astype(np.float64), first, last
 
 
 def stroke_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
@@ -576,6 +612,9 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
     """A plain-language line for lists and reviews."""
     params = validate_stroke(operation)
     nodes = params["nodes"]
+    if params["fill"] == "polygon":
+        return (f"{params['tool']} · polygon, {len(nodes)} corners"
+                f" · {round(params['radius_km']):,} km brush")
     length = 0.0
     for index in range(1, len(nodes)):
         a = _unit(nodes[index - 1][0], nodes[index - 1][1])

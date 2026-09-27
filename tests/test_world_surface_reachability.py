@@ -169,6 +169,7 @@ HOME = {
     "editor-pressure-select": "MODE:sculpt",
     "sculpt-shortcuts": "MODE:sculpt",
     "editor-region-shape": "MODE:sculpt",
+    "editor-stroke-shape": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-strength-slider": "MODE:sculpt",
     "editor-bearing-slider": "MODE:sculpt",
