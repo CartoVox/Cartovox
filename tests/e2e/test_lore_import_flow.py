@@ -285,3 +285,23 @@ def test_an_imported_page_is_edited_in_place_and_the_edit_can_be_undone(atlas_pa
     page.get_by_label('Page text for Harbor').fill('# Harbor\nnot kept\n')
     page.get_by_role('button',name='Cancel editing',exact=True).click()
     expect(view).not_to_contain_text('not kept')
+
+
+def test_an_imported_page_is_merged_with_the_worlds_own_realm(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    note=tmp_path/'westreach.md';note.write_text('# Westreach\nThe harbour council keeps its charter in a salt chest.\n',encoding='utf-8')
+    page.get_by_label('Choose lore files').set_input_files(note)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    status=page.locator('#lore-import-status');expect(status).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read Westreach',exact=True).click()
+    page.get_by_role('button',name='Find it in the world',exact=True).click()
+    expect(status).to_contain_text('Choose what this page is in the world.')
+    page.get_by_role('button',name='This is Westreach · Realm',exact=True).click()
+    expect(status).to_contain_text('Merged with Westreach')
+    expect(page.locator('#lore-import-page')).to_contain_text('The world’s own: Westreach')
+    dossier=page.evaluate("fetch('/api/worlds/world_professionalization/gazetteer/entry?id=realms:C1').then(r => r.json())")
+    section=next(row for row in dossier['sections'] if row['id']=='imported')
+    assert 'salt chest' in section['paragraphs'][0]
+    page.get_by_role('button',name='Undo merge',exact=True).click()
+    expect(status).to_contain_text('Merge undone.')

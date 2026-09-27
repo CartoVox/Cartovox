@@ -10,6 +10,8 @@
     let pageView=null,reviewFocus='',entityFilter='all',relationshipFocus=false;
     // The page being edited and what has been typed so far, kept across redraws.
     let editing=null,editingText='';
+    // The world's own entries a page could be merged with, keyed batch:page.
+    let mergeMatches=null;
     const recordTypes=['note','place','character','faction','event','item','creature'];
     // What a CSV column can be; the first seven are one column each.
     const columnRoles=[['title','Title'],['kind','Kind'],['body','Page text'],['aliases','Aliases (separated by ;)'],['links','Links'],['latitude','Latitude'],['longitude','Longitude'],['field','Keep as a field'],['skip','Leave out']];
@@ -109,6 +111,19 @@
         if(operation==='set'){editing=null;editingText='';pageView={id:pageId,report:data.report};reviewFocus='lore-page-edit';message='Page text saved. Undo page edit takes it back; the original file stays with the import.';}
         else{editing=null;message=operation==='undo'?'Page edit undone.':'Page edit redone.';}};
     });}
+    /* Merging an imported page with the world's own place, people or person
+       (world/lore_merges.py): suggestions by name, then the author's pick. */
+    function findMatches(pageId){const id=opened.report.id;return run(async world=>{
+      const data=await api({action:'merge-suggest',id,page_id:pageId},world);
+      return()=>{mergeMatches={key:`${id}:${pageId}`,rows:data.suggestions||[]};pageView={id:pageId,report:opened.report};reviewFocus='lore-page-merge';
+        message=data.suggestions?.length?'Choose what this page is in the world.':'Nothing in the world has this page’s name or aliases.';};
+    });}
+    function saveMerge(pageId,entity){const id=opened.report.id;return run(async world=>{
+      const data=await api({action:entity?'merge':'unmerge',id,page_id:pageId,entity},world);
+      if(state.activeWorldId===world)context.locationsChanged?.();
+      return()=>{opened={...data,trash:false};mergeMatches=null;pageView={id:pageId,report:data.report};reviewFocus='lore-page-merge';
+        const merged=data.merges?.[pageId];message=merged?`Merged with ${merged.name}: its dossier now carries this page.`:'Merge undone. The page and the world’s entry stand apart again.';};
+    });}
     function saveLocation(pageId,operation,point,index){const id=opened.report.id,revision=opened.revision;return run(async world=>{
       const data=await api({action:'location',id,revision,page_id:pageId,operation,point,index},world);
       if(state.activeWorldId===world)context.locationsChanged?.();
@@ -169,6 +184,19 @@
           start.id='lore-page-edit';edit.append(start);
         }
         target.append(edit);
+        const merge=element('div',null,{class:'lore-page-merge'});
+        const merged=(opened.merges||{})[page.id];
+        if(merged){
+          merge.append(element('p',`The world’s own: ${merged.name} (${merged.kind_label||merged.kind}). Its dossier carries this page.`));
+          const undo=button('Undo merge',()=>saveMerge(page.id,null));undo.id='lore-page-merge';merge.append(undo);
+        }else{
+          const find=button('Find it in the world',()=>findMatches(page.id));find.id='lore-page-merge';merge.append(find);
+          if(mergeMatches?.key===`${report.id}:${page.id}`){
+            for(const row of mergeMatches.rows){const pick=button(`This is ${row.name} · ${row.kind_label||row.kind}`,()=>saveMerge(page.id,row.id));pick.dataset.mergeEntity=row.id;merge.append(pick);}
+            if(!mergeMatches.rows.length)merge.append(element('p','Nothing in the world has this page’s name or aliases.'));
+          }
+        }
+        target.append(merge);
       }
       if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),previewMentions:reviewMentions,relateMentions:value=>saveRelationship(page.id,{operation:'add-links',source:value.source.id,token:value.token}),open:openRelated,refresh:refreshRelationships});
       const shown=withFigures(page,report);

@@ -1745,7 +1745,24 @@ def _base(kind: str, fid: str, name: str, subtitle: str = "", lat: Any = None,
     }
 
 
+def _imported_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Imported pages the author merged with this entry (world/lore_merges.py)."""
+    from .lore_merges import pages_for
+    rows = pages_for(world.dir, str(dossier.get("id") or ""))
+    paragraphs = []
+    for row in rows:
+        dossier["pages"].append({"path": row["path"], "title": row["title"], "label": "Imported note"})
+        # The page's first paragraph, front matter and headings left out.
+        text = re.sub(r"^---\n.*?\n---\n", "", row["text"], flags=re.S)
+        text = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
+        body = [part.strip() for part in text.split("\n\n") if part.strip()]
+        first = _clean_markdown_links(" ".join(body[0].split())) if body else "no text yet"
+        paragraphs.append(f"{row['title']}: {first[:600]}" + ("…" if len(first) > 600 else ""))
+    return _section("imported", "Your imported notes", paragraphs=paragraphs, status=AUTHORED) if rows else None
+
+
 def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
+    dossier["sections"].insert(0, _imported_section(world, dossier))
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])
     dossier["pages"] = _uniq(dossier["pages"])

@@ -930,7 +930,9 @@ def read(root, identifier, trash=False):
         _relink(root, identifier, report, edited)
     from .lore_relationships import read_state, export_records, relationship_context
     relationships = read_state(folder, report)
+    from .lore_merges import for_batch
     return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations),relationships=relationships,relationship_records=export_records(report,relationships),relationship_context=relationship_context(root,report,relationships),
+                merges=for_batch(root,identifier),
                 edits=dict(edited=edited, undo=len(edits['undo']), redo=len(edits['redo'])))
 
 
@@ -1221,6 +1223,11 @@ def mapped_pages(root):
     try: folder = safe_folder(root, ACTIVE)
     except ValueError as error: return [], [str(error)]
     if not folder.exists(): return features, warnings
+    # A note merged with the world's own place and given no pin of its own
+    # sits where that place is (world/lore_merges.py).
+    from .lore_merges import _read as read_merges
+    merges = read_merges(root)['merges']
+    places = None
     for child in sorted(folder.iterdir()):
         if not re.fullmatch(r'lore-[a-f0-9]{32}', child.name): continue
         try:
@@ -1232,7 +1239,16 @@ def mapped_pages(root):
             for page in report['pages']:
                 # Pin 0 keeps the page's own feature id; each further pin is
                 # its own marker, numbered, pointing at the same page.
-                for number, point in enumerate(pins(state, page['id'])):
+                points = pins(state, page['id'])
+                merged = merges.get(child.name+':'+page['id'])
+                if not points and merged and page['id'] in report.get('selected', []):
+                    if places is None:
+                        from .gazetteer import build_gazetteer_index
+                        places = {row['id']: row for row in build_gazetteer_index(root).get('entries') or []}
+                    entry = places.get(merged.get('entity')) or {}
+                    if isinstance(entry.get('lat'), (int, float)) and isinstance(entry.get('lon'), (int, float)):
+                        points = [dict(lat=float(entry['lat']), lon=float(entry['lon']))]
+                for number, point in enumerate(points):
                     features.append(dict(id='imported_'+child.name+'_'+page['id']+(f'_pin{number + 1}' if number else ''),
                         batch_id=child.name, page_id=page['id'], name=page['title'], pin=number + 1,
                         kind=page['kind'], entity_type=page.get('entity_type', 'note'), **point))

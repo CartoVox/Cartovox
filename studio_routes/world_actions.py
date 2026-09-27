@@ -88,6 +88,15 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.edit_page(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), markdown=body.get('markdown'),
                 operation=body.get('operation', 'set'))
+        elif action in ('merge-suggest', 'merge', 'unmerge'):
+            # An imported page merged with the world's own entry (world/lore_merges.py).
+            from world import lore_merges
+            if action == 'merge-suggest':
+                result = lore_merges.suggestions(world_dir, body.get('id'), body.get('page_id'))
+            else:
+                lore_merges.merge(world_dir, body.get('id'), body.get('page_id'),
+                                  body.get('entity') if action == 'merge' else None)
+                result = lore_import.read(world_dir, body.get('id'), False)
         elif action in ('trash', 'restore'):
             result = lore_import.move(world_dir, body.get('id'), body.get('revision'), action == 'restore')
         elif action in ('read', 'originals'):
@@ -96,7 +105,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = getattr(lore_import, action)(world_dir, body.get('id'), body.get('trash', False))
         else:
             raise ValueError('Unknown lore import action')
-        if action in ('commit', 'trash', 'restore', 'location', 'edit-page'):
+        if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'merge', 'unmerge'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except lore_import.Conflict as error:

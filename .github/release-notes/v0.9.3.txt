@@ -308,6 +308,15 @@ yet.
 
 ## Importing
 
+- **Imported notes join the world's own places.** An imported page has
+  **Find it in the world**. It lists the world's places, realms and
+  characters named by the page's title or its aliases ("Kingdom of
+  Eastmark" finds Eastmark), and only those of a fitting kind: a place
+  record is offered places, a faction realms and peoples. Pick one to merge
+  them. The world's dossier then leads with **Your imported notes** and
+  links the page, and a merged note with no pin of its own sits on the map
+  where its place is. **Undo merge** separates them again. Neither the page
+  nor the generated place is changed.
 - **Guide layers: a heightmap and a biome map beside your main map.** Under
   **Guide layers** in the import review, add a **Heightmap** (a grey image,
   white high, or a grid in metres) and a **Biome or colour map** of the same
