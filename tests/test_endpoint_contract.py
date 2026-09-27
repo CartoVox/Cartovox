@@ -209,8 +209,8 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # draws it itself), 189 before the atlas memory allowance's GET and POST,
     # 191 before the Planet panel's tallest peak and deepest trench asked the
     # gazetteer where they are, 192 before the realms' outlines (the map
-    # tinted by relations).
-    assert len(actions) == 193
+    # tinted by relations), 193 before the web of relations.
+    assert len(actions) == 194
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

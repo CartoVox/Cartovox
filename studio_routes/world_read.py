@@ -137,6 +137,16 @@ def get_realm_shapes(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": f"The realms could not be traced: {exc}"}, 400)
 
 
+def get_relations_graph(_world_id: str, world_dir: str, _query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Every recorded relation in the world as one graph (world/relations_graph.py)."""
+    from world.relations_graph import graph
+    try:
+        return JsonResponse(graph(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": f"The web of relations could not be read: {exc}"}, 400)
+
+
 def get_arms(_world_id: str, world_dir: str, _query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
     """Every realm's coat of arms: the design, its blazon, and its drawing."""
@@ -1457,6 +1467,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
     _world_route("/api/worlds/{world_id}/realm-shapes", "realm-shapes", get_realm_shapes),
+    _world_route("/api/worlds/{world_id}/relations-graph", "relations-graph", get_relations_graph),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
                  get_domestication),
     _world_route("/api/worlds/{world_id}/aquifers", "aquifers", get_aquifers),

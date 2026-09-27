@@ -515,6 +515,16 @@ const regimentEditorDomain = window.AtlasRegimentEditor.create({
 });
 regimentEditorDomain.mount();
 
+// The web of relations, drawn in the Codex (web/relations-graph.js).
+const relationsGraphDomain = window.AtlasRelationsGraph.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  host: () => elements.dossierContent,
+  openEntry: id => openGazetteerEntry(id),
+});
+
 // The chosen realm's markets and their goods, changed as lore edits.
 const marketEditorDomain = window.AtlasMarketEditor.create({
   document,
@@ -652,6 +662,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   renderBulkDescribe: () => { codexBulkDescribeDomain.init(); codexBulkDescribeDomain.render(); },
   renderLands: renderLandsView,
   renderGazetteer: () => gazetteerDomain.render(),
+  renderRelationsGraph: () => relationsGraphDomain.render(),
   primeGazetteer: () => gazetteerDomain.prime(),
   resolveGazetteer: title => gazetteerDomain.resolveName(title),
   openGazetteer: id => gazetteerDomain.show(id),

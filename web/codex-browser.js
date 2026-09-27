@@ -290,6 +290,10 @@
         context.renderGazetteer?.();
         return;
       }
+      if (view === 'relations') {
+        context.renderRelationsGraph?.();
+        return;
+      }
       // Renders itself: the markdown pipeline sanitises inputs and buttons
       // away, which is right for untrusted lore and wrong for a form.
       if (view === 'renames') {

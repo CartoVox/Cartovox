@@ -4177,6 +4177,16 @@ input[type=range]::-moz-range-thumb {
   border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 0.6875rem; }
 .le-market-good .icon-btn { min-width: 20px; min-height: 20px; }
 .le-market textarea { resize: vertical; min-height: 2.6em; font-size: 0.75rem; }
+/* The web of relations (web/relations-graph.js). */
+.relations-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 0.75rem; color: var(--ink-2); }
+.relations-filters input { width: auto; min-height: 0; }
+.relations-graph { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-sunken); }
+.relations-edge { stroke: var(--edge); stroke-width: 1.4; stroke-opacity: .7; }
+.relations-edge.is-people { stroke-dasharray: 3 4; }
+.relations-node circle { fill: var(--node); stroke: var(--bg-sunken); stroke-width: 2; }
+.relations-node text { fill: var(--ink); font-size: 14px; paint-order: stroke fill; stroke: var(--bg-sunken); stroke-width: 3px; stroke-linejoin: round; }
+.relations-node.is-entry { cursor: pointer; }
+.relations-node.is-entry:hover circle, .relations-node.is-entry:focus circle { stroke: var(--accent); }
 /* Armies of the chosen realm (web/regiment-editor.js). */
 .le-regiments-rows { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; margin: 6px 0; }
 .le-regiment { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

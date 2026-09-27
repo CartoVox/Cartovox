@@ -185,6 +185,15 @@ yet.
   Relations are an ordinary lore edit. Each realm's allies and rivals follow
   them, and they show on its dossier and Codex page, as does a new Codex
   **Diplomacy** page listing every alliance, war, rivalry and vassalage.
+- **The web of relations.** The Codex has a new **Web of relations** page
+  that draws every relation the world records as one graph:
+  - each realm's stance toward the others, and its vassals;
+  - the people each realm belongs to;
+  - the families written on character pages;
+  - the relationships you drew between imported notes.
+  An imported note merged with a realm is that realm in the graph. Each
+  kind can be turned off. Friendly ties between realms of one people wait
+  until you ask for them. Click a name to open its dossier.
 - **Relations on the map.** **Landmarks → Relations of** picks a realm, and
   every other realm on the map is tinted by its stance toward it: allied in
   green, at war in red, rivals in orange, and so on, with a key beneath. The
