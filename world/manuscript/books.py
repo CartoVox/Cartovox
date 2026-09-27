@@ -953,6 +953,10 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"saved": save_chapter(
             world_dir, book, chapter, command.get("markdown"),
             base_version=command.get("base_version"))}
+    elif action == "impact_review":
+        # Where the books still use a name the world has changed (impact.py).
+        from .impact import review
+        result = {"impact": review(world_dir)}
     else:
         raise ManuscriptError("Unknown manuscript action")
     return {**result, "manuscript": list_manuscript(world_dir)}

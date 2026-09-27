@@ -541,6 +541,15 @@ yet.
 
 ## Writing
 
+- **Old names in your books.** Renaming a place changes it everywhere in
+  the world at once, but a chapter you wrote earlier still says the old
+  name. The Codex's **Old names in your books** lists every name this world
+  was made with and has since changed, wherever a book still uses it (whole
+  words, as written). Each entry shows the chapters, how often the name
+  appears, and a line or two of context. **Change them in <book>** replaces
+  it in those chapters through the book's own Replace, so each chapter
+  keeps its previous text in history. Leave one alone where a character
+  still says the old name on purpose.
 - **The Chronicle reads by year.** Eras have **From year** and **To year**
   (an era labelled "Year 300" is dated for you), and events have a **Year**
   and an **Until**. Set **Read by → Year** above the map and the slider

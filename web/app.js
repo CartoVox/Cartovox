@@ -534,6 +534,15 @@ const readerPacketDomain = window.AtlasReaderPacket.create({
   host: () => elements.dossierContent,
 });
 
+// Where the books still use a name the world has changed (web/narrative-impact.js).
+const narrativeImpactDomain = window.AtlasNarrativeImpact.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  host: () => elements.dossierContent,
+});
+
 // The chosen realm's markets and their goods, changed as lore edits.
 const marketEditorDomain = window.AtlasMarketEditor.create({
   document,
@@ -673,6 +682,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   renderGazetteer: () => gazetteerDomain.render(),
   renderRelationsGraph: () => relationsGraphDomain.render(),
   renderReaderPacket: () => readerPacketDomain.render(),
+  renderNarrativeImpact: () => { narrativeImpactDomain.reset(); narrativeImpactDomain.render(); },
   primeGazetteer: () => gazetteerDomain.prime(),
   resolveGazetteer: title => gazetteerDomain.resolveName(title),
   openGazetteer: id => gazetteerDomain.show(id),

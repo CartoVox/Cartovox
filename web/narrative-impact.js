@@ -1,0 +1,104 @@
+/* Old names in your books (world/manuscript/impact.py): where a chapter
+   still uses a name the world has since changed, and a way to change it,
+   book by book, through the book's own Replace (history kept). */
+(function attachAtlasNarrativeImpact(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasNarrativeImpact = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function narrativeImpactModule() {
+  'use strict';
+
+  /* One row per changed name and book: the chapters it is in, and how often. */
+  function group(found) {
+    const rows = new Map();
+    for (const hit of found || []) {
+      const key = `${hit.old}\u0000${hit.book}`;
+      if (!rows.has(key)) rows.set(key, {old: hit.old, new: hit.new, type: hit.type, book: hit.book,
+        book_title: hit.book_title, chapters: [], count: 0, snippets: []});
+      const row = rows.get(key);
+      row.chapters.push({file: hit.chapter, title: hit.chapter_title, count: hit.count});
+      row.count += hit.count;
+      if (row.snippets.length < 2) row.snippets.push(...hit.snippets.slice(0, 2 - row.snippets.length));
+    }
+    return [...rows.values()].sort((a, b) => b.count - a.count || a.old.localeCompare(b.old));
+  }
+
+  function create(context) {
+    const {document: doc, state, escapeHtml, host} = context;
+    const request = context.fetch;
+    let review = null, loadedFor = null, busy = false, status = '';
+    const url = () => `/api/worlds/${encodeURIComponent(state.activeWorldId)}/manuscript`;
+
+    async function command(body) {
+      const response = await request(url(), {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)});
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || 'The books could not be read.');
+      return result;
+    }
+
+    async function load() {
+      const world = state.activeWorldId;
+      try {
+        const result = await command({action: 'impact_review'});
+        if (state.activeWorldId !== world) return;
+        review = result.impact;
+      } catch (error) { review = {found: [], renamed: 0, error: error.message}; }
+      loadedFor = world;
+      render();
+    }
+
+    async function change(row) {
+      if (busy) return;
+      busy = true;
+      status = `Changing “${row.old}” to “${row.new}” in ${row.book_title}…`;
+      render();
+      try {
+        const result = await command({action: 'replace_book', book: row.book, find: row.old, replace: row.new,
+          case: true, whole: true, chapters: row.chapters.map(chapter => chapter.file)});
+        const total = Number(result.replaced?.replaced || 0);
+        status = `Changed ${total} “${row.old}” to “${row.new}” in ${row.book_title}. Each chapter keeps its previous text in history.`;
+        loadedFor = null;
+        busy = false;
+        await load();
+        return;
+      } catch (error) { status = error.message; }
+      busy = false;
+      render();
+    }
+
+    function render() {
+      const target = host();
+      if (!target) return;
+      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note">Open a world to read its books against its names.</p>'; return; }
+      if (loadedFor !== state.activeWorldId || !review) {
+        target.innerHTML = '<p class="side-note">Reading your books for names the world has changed…</p>';
+        if (loadedFor !== state.activeWorldId) { loadedFor = state.activeWorldId; load(); }
+        return;
+      }
+      const rows = group(review.found);
+      target.innerHTML = `
+        <section class="impact-view" aria-label="Old names in your books">
+          <h2>Old names in your books</h2>
+          <p class="side-note">A name you changed is changed everywhere in the world at once, but a chapter written before still says the old one. These are the names this world was made with and has since changed, where your books still use them (whole words, as written). Change them book by book, or leave them where a character still says the old name on purpose.</p>
+          ${review.error ? `<p class="side-note">${escapeHtml(review.error)}</p>` : ''}
+          ${rows.length ? rows.map((row, index) => `
+            <article class="impact-row">
+              <h3>${escapeHtml(row.old)} → ${escapeHtml(row.new)} <small>${row.count} time${row.count === 1 ? '' : 's'} in ${escapeHtml(row.book_title)}</small></h3>
+              <p class="impact-chapters">${row.chapters.map(chapter => `${escapeHtml(chapter.title || chapter.file)} ×${chapter.count}`).join(' · ')}</p>
+              ${row.snippets.map(text => `<blockquote>${escapeHtml(text)}</blockquote>`).join('')}
+              <button type="button" class="btn btn-ghost btn-sm" data-impact-change="${index}"${busy ? ' disabled' : ''}>Change them in ${escapeHtml(row.book_title)}</button>
+            </article>`).join('')
+            : `<p class="side-note" id="impact-none">${review.renamed ? 'Your books use none of the names this world has changed.' : 'This world has changed none of its names.'}</p>`}
+          <p id="impact-status" class="side-note" role="status">${escapeHtml(status)}</p>
+        </section>`;
+      target.querySelectorAll('[data-impact-change]').forEach(button =>
+        button.addEventListener('click', () => change(rows[Number(button.dataset.impactChange)])));
+    }
+
+    return Object.freeze({render, reset: () => { review = null; loadedFor = null; }});
+  }
+
+  return {create, group};
+}));

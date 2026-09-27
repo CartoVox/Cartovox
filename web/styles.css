@@ -4188,6 +4188,12 @@ input[type=range]::-moz-range-thumb {
 .reader-groups { display: grid; gap: 10px; margin: 8px 0; }
 .reader-group { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; font-size: 0.75rem; }
 .reader-group legend small { color: var(--ink-3); }
+/* Old names in your books (web/narrative-impact.js). */
+.impact-row { border-top: 1px solid var(--line); padding: 10px 0; }
+.impact-row h3 { margin: 0 0 4px; font-size: 0.9375rem; }
+.impact-row h3 small { color: var(--ink-3); font-weight: 400; font-size: 0.75rem; }
+.impact-chapters { margin: 0 0 6px; font-size: 0.75rem; color: var(--ink-2); }
+.impact-row blockquote { margin: 4px 0; padding-left: 10px; border-left: 2px solid var(--line-strong); font-size: 0.8125rem; color: var(--ink-2); }
 /* The web of relations (web/relations-graph.js). */
 .relations-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 0.75rem; color: var(--ink-2); }
 .relations-filters input { width: auto; min-height: 0; }
