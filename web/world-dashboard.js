@@ -42,7 +42,35 @@
         doc.removeEventListener?.('click', handleBuildRecordDisclosure);
       }
 
+      /* Centre the map on the world's highest or deepest point. Where it
+         is comes from the gazetteer, which finds it in the saved grid. */
+      async function locateExtreme(which) {
+        const worldId = state.activeWorldId;
+        if (!worldId || !request || !['highest', 'deepest'].includes(which)) return false;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(`extremes:${which}`)}`);
+          if (!response.ok) return false;
+          const dossier = await response.json();
+          const where = dossier?.location;
+          if (state.activeWorldId !== worldId || !where) return false;
+          context.focusMap?.(Number(where.lat), Number(where.lon), {
+            label: dossier.name || '', detail: dossier.subtitle || '',
+            glyph: which === 'highest' ? '▲' : '▼',
+          });
+          return true;
+        } catch (error) {
+          logWarn(`Could not find the ${which} point`, error);
+          return false;
+        }
+      }
+
       function handleBuildRecordDisclosure(event) {
+        const extreme = event.target?.closest?.('[data-world-extreme]');
+        if (extreme) {
+          locateExtreme(extreme.dataset.worldExtreme);
+          return;
+        }
         const randomButton = event.target?.closest?.('[data-reseed-random]');
         if (randomButton) {
           const input = randomButton.closest('[data-reseed-panel]')?.querySelector('[data-reseed-seed]');
@@ -71,12 +99,22 @@
           { label: 'Usable belt', val: value(stats.usable_land_pct, '%') },
           { label: 'Polar land', val: value(stats.polar_land_pct, '%') },
           { label: 'North / south', val: value(stats.northern_hemisphere_pct, '% N') },
-          { label: 'Tallest peak', val: displayUnit('length-m', stats.highest_peak_m, 0) },
-          { label: 'Deepest trench', val: displayUnit('length-m', stats.deepest_trench_m, 0) },
+          { label: 'Tallest peak', val: displayUnit('length-m', stats.highest_peak_m, 0),
+            locate: stats.highest_peak_m != null ? 'highest' : '' },
+          { label: 'Deepest trench', val: displayUnit('length-m', stats.deepest_trench_m, 0),
+            locate: stats.deepest_trench_m != null ? 'deepest' : '' },
         ];
         if (!elements.worldStatsStrip) return;
-        elements.worldStatsStrip.innerHTML = chips.map(chip =>
-          `<div class="stat-cell">
+        /* The two extremes are buttons: a tester asked for "an easy way to
+           locate the highest peak and deepest depth". */
+        elements.worldStatsStrip.innerHTML = chips.map(chip => chip.locate
+          ? `<button type="button" class="stat-cell stat-cell-locate" data-world-extreme="${chip.locate}"
+                     title="Show the ${chip.locate} point on the map">
+               <span class="figure-label">${chip.label}</span>
+               <span class="figure-value">${chip.val}</span>
+               <span class="figure-action">Show on map</span>
+             </button>`
+          : `<div class="stat-cell">
              <span class="figure-label">${chip.label}</span>
              <span class="figure-value">${chip.val}</span>
            </div>`
@@ -996,6 +1034,7 @@
         init,
         dispose,
         renderStats,
+        locateExtreme,
         render,
         upgradeResolution,
         loadBuildRecord,

@@ -206,8 +206,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # 184 before a thesis phrase could be previewed on its own, 185 before a
     # settlement scene's buildings could be stepped inside, 186 before a
     # scene's fog of war and its players' view (which reads the saved map and
-    # draws it itself), 189 before the atlas memory allowance's GET and POST.
-    assert len(actions) == 191
+    # draws it itself), 189 before the atlas memory allowance's GET and POST,
+    # 191 before the Planet panel's tallest peak and deepest trench asked the
+    # gazetteer where they are.
+    assert len(actions) == 192
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

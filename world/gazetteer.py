@@ -46,6 +46,7 @@ STATUS_LABELS = {
 # kind, singular label, group shown as a filter chip
 KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("world", "World", "world"),
+    ("extremes", "Highest or deepest point", "world"),
     ("cities", "Settlement", "places"),
     ("realms", "Realm", "peoples"),
     ("cultures", "Culture", "peoples"),
@@ -65,7 +66,7 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
-    "characters": 0, "cities": 0, "world": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
+    "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "cultures": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5,
 }
@@ -587,6 +588,15 @@ class _World:
         return (h, w) if h > 0 and w > 0 else (720, 1440)
 
     @cached_property
+    def extremes(self) -> Dict[str, Any]:
+        """Where the highest and the deepest cells are (world/extremes.py)."""
+        try:
+            from .extremes import world_extremes
+            return world_extremes(self.dir)
+        except (OSError, ValueError, KeyError):
+            return {"highest": None, "deepest": None}
+
+    @cached_property
     def calendar(self) -> dict:
         try:
             from .calendar import build_calendar
@@ -697,6 +707,11 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
 
     entries.append(_entry("world", "world", world.world_name,
                           "the planet, its sky and its calendar"))
+    for fid, point in world.extremes.items():
+        if point:
+            label, subtitle, aliases = _extreme_words(fid, point)
+            entries.append(_entry("extremes", fid, label, subtitle, point["lat"], point["lon"],
+                                  aliases=aliases))
 
     for row in world.settlements:
         data = row["data"]
@@ -2532,6 +2547,11 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
         _fact("Tilt", f"{_fmt(planet.get('axial_tilt_deg'), 1)}° — {'strong' if (_num(planet.get('axial_tilt_deg')) or 0) > 28 else 'mild' if (_num(planet.get('axial_tilt_deg')) or 0) < 18 else 'earthlike'} seasons", DERIVED),
     ]
     dossier["sections"].append(_section("planet", "The planet", facts))
+    for fid, point in world.extremes.items():
+        if point:
+            label, subtitle, _aliases = _extreme_words(fid, point)
+            dossier["related"].append({"id": f"extremes:{fid}", "name": label,
+                                       "kind": "extremes", "relation": subtitle})
     dossier["sections"].append(_sky(world, 0.0, None))
     counts = [
         _fact("Continents", str(len([r for r in (summary.get('landmasses') or []) if (_num(r.get('area_km2')) or 0) >= 2.0e6])), DERIVED),
@@ -2563,6 +2583,120 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
         page = world.page_for("root", stem)
         if page:
             dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+#: Search words for the two extremes, beyond their titles.
+EXTREME_ALIASES = {
+    "highest": ("highest peak", "tallest peak", "tallest mountain", "summit",
+                "roof of the world", "top of the world"),
+    "deepest": ("deepest trench", "deepest depth", "lowest point", "ocean floor",
+                "abyss", "bottom of the sea"),
+}
+
+
+def _extreme_words(fid: str, point: Mapping[str, Any]) -> Tuple[str, str, Tuple[str, ...]]:
+    if fid == "highest":
+        return ("Highest point", f"{_m(point.get('elevation_m'))} above the sea",
+                EXTREME_ALIASES["highest"])
+    return ("Deepest point", f"{_m(abs(_num(point.get('elevation_m')) or 0))} below the sea",
+            EXTREME_ALIASES["deepest"])
+
+
+def _peak_range(world: _World, point: Mapping[str, Any]) -> Optional[Tuple[str, str]]:
+    """The named range whose summit this is: the one whose recorded summit
+    is this height, nearest first; failing that, the nearest range that
+    reaches this far."""
+    lat, lon, height = point.get("lat"), point.get("lon"), _num(point.get("elevation_m"))
+    names = world.names.get("ranges") or {}
+    candidates = []
+    for index, row in enumerate(world.summary.get("mountain_ranges") or [], 1):
+        name = names.get(f"M{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        rlat, rlon = _parse_coord(row.get("centroid"))
+        if rlat is None:
+            continue
+        distance = _haversine_km(lat, lon, rlat, rlon, world.radius_km)
+        summit = _num(row.get("max_elev_m"))
+        same = summit is not None and height is not None and abs(summit - height) <= 1.0
+        reach = max(400.0, (_num(row.get("length_km")) or 0.0) * 0.5)
+        if same or distance <= reach:
+            candidates.append((0 if same else 1, distance, f"M{index}", str(name)))
+    if not candidates:
+        return None
+    _rank, _distance, fid, name = min(candidates)
+    return fid, name
+
+
+def _nearest_water(world: _World, point: Mapping[str, Any]) -> Optional[Tuple[str, str, float]]:
+    """The nearest named ocean, sea or bay to a point at sea."""
+    h, w = _grid_shape(world)
+    best = None
+    for kind, listing, prefix in (("oceans", "ocean_sites", "O"), ("waters", "water_sites", "W")):
+        for index, site in enumerate(world.names.get(listing) or [], 1):
+            if not isinstance(site, Mapping) or not site.get("name"):
+                continue
+            slat, slon = _num(site.get("lat")), _num(site.get("lon"))
+            if slat is None or slon is None:
+                slat, slon = _rowcol_latlon(site.get("row"), site.get("col"), h, w)
+            if slat is None:
+                continue
+            distance = _haversine_km(point["lat"], point["lon"], slat, slon, world.radius_km)
+            if best is None or distance < best[2]:
+                best = (f"{kind}:{prefix}{index}", str(site["name"]), distance)
+    return best
+
+
+def _extreme_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    point = world.extremes.get(fid) if fid in ("highest", "deepest") else None
+    if not point:
+        raise KeyError(f"No {fid!r} point in this world")
+    name, subtitle, _aliases = _extreme_words(fid, point)
+    lat, lon = point["lat"], point["lon"]
+    dossier = _base("extremes", fid, name, subtitle, lat, lon)
+    height = _num(point.get("elevation_m")) or 0.0
+    facts = [
+        _fact("Height" if fid == "highest" else "Depth",
+              f"{_m(abs(height))} {'above' if height >= 0 else 'below'} the sea"),
+        _fact("Where", _coord(lat, lon)),
+    ]
+    if fid == "highest":
+        found = _peak_range(world, point)
+        if found:
+            facts.append(_fact("In", found[1], DERIVED, "the named range this summit belongs to"))
+            dossier["related"].append({"id": f"ranges:{found[0]}", "name": found[1],
+                                       "kind": "ranges", "relation": "its range"})
+    else:
+        found = _nearest_water(world, point)
+        if found:
+            facts.append(_fact("Nearest named water", f"{found[1]}, {_km(found[2])} away", DERIVED))
+            kind = found[0].split(":", 1)[0]
+            dossier["related"].append({"id": found[0], "name": found[1], "kind": kind,
+                                       "relation": "nearest named water"})
+    tied = int(point.get("tied_cells") or 1)
+    if tied > 1:
+        patches = int(point.get("tied_patches") or 1)
+        facts.append(_fact(
+            "Shared by", f"{_fmt(tied)} cells at this {'height' if fid == 'highest' else 'depth'}"
+            + (f" in {patches} patches" if patches > 1 else ""), MEASURED,
+            "marked at the heart of the largest patch"))
+        dossier["caveats"].append(
+            f"{_fmt(tied)} cells of the saved map share this {'height' if fid == 'highest' else 'depth'}, "
+            "so there is no single point; the mark sits at the heart of the largest patch of them. "
+            "An imported heightmap or a floor on the sea depth makes flat extremes like this.")
+    other = "deepest" if fid == "highest" else "highest"
+    if world.extremes.get(other):
+        other_name, _sub, _ = _extreme_words(other, world.extremes[other])
+        dossier["related"].append({"id": f"extremes:{other}", "name": other_name,
+                                   "kind": "extremes", "relation": "the other extreme"})
+    section = _section("extreme", "The point", facts)
+    dossier["sections"].append(section)
+    cell = _landmark_common(world, dossier, lat, lon, name=name)
+    boundary = ((cell or {}).get("surface") or {}).get("boundary") or {}
+    if boundary.get("code") and boundary.get("name") and section:
+        section["facts"].insert(2, _fact("Setting", str(boundary["name"]), DERIVED,
+                                         "the plate boundary under this cell"))
     return _finish(world, dossier)
 
 
@@ -2628,6 +2762,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
     kind, fid = _resolve_entry(world, entry_id)
     if kind == "world":
         return _world_dossier(world)
+    if kind == "extremes":
+        return _extreme_dossier(world, fid)
     if kind == "cities":
         return _settlement_dossier(world, fid)
     if kind == "realms":

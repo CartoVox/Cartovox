@@ -434,7 +434,7 @@
               const detail = String(options.selectionDetail || '').trim();
               elements.cellInspectorBody.innerHTML = `
                 <aside class="cell-map-selection" aria-label="Selected map marker">
-                  <span>Selected numbered place</span>
+                  <span>Selected place</span>
                   <strong>${escapeHtml(options.selectionLabel)}</strong>
                   ${detail ? `<p>${escapeHtml(detail)}</p>` : ''}
                 </aside>${elements.cellInspectorBody.innerHTML}`;

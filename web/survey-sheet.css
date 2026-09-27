@@ -758,6 +758,18 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio .world-stats-strip { gap: 8px 14px; margin-top: 8px; }
 #app #tab-studio .stat-cell .figure-label { font-size: 0.59375rem; letter-spacing: .10em; font-stretch: 88%; color: var(--dock-ink-3); }
 #app #tab-studio .stat-cell .figure-value { font: 400 0.78125rem/1.3 var(--mono); color: var(--dock-ink); }
+/* The tallest peak and the deepest trench take you there. */
+#app #tab-studio .stat-cell-locate {
+  align-items: flex-start; text-align: left; padding: 0; margin: 0;
+  background: none; border: 0; color: inherit; font: inherit; cursor: pointer;
+}
+#app #tab-studio .stat-cell-locate .figure-action {
+  font-size: 0.59375rem; letter-spacing: .06em; color: var(--dock-ink-3);
+  text-decoration: underline; text-underline-offset: 2px;
+}
+#app #tab-studio .stat-cell-locate:hover .figure-action,
+#app #tab-studio .stat-cell-locate:focus-visible .figure-action { color: var(--dock-ink); }
+#app #tab-studio .stat-cell-locate:focus-visible { outline: 2px solid var(--dock-ink-3); outline-offset: 2px; }
 
 /* the scale: a caption, then figures either side of the ramp */
 #app #tab-studio #map-layer-legend { padding: 0; }

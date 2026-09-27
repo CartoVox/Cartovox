@@ -24,6 +24,15 @@ yet.
 
 ## Maps and the Create sheet
 
+- **Find the highest peak and the deepest trench.** In the Planet panel,
+  **Tallest peak** and **Deepest trench** now have **Show on map**: the map
+  zooms to the spot, marks it and opens its details. Both are also in the
+  gazetteer: search "highest peak" or "deepest trench". Each entry gives the
+  height or depth, the range the summit belongs to or the nearest named sea,
+  and the climate there. Where many cells share the extreme (a clamped
+  imported heightmap, or a sea floor at its limit), the entry says how many,
+  and the mark goes at the heart of the largest patch. **Show on map** in
+  the gazetteer now marks every place it takes you to.
 - **Species & varieties: a map for each crop, herd animal, wild animal and
   plant.** A new map under Life & settlement shows where each of forty
   species would thrive on this world: crops (wheat, rice, maize, potato,

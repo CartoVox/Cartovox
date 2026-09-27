@@ -578,7 +578,12 @@
         const kind = action.dataset.gazetteerAction;
         if (kind === 'copy') copyBrief();
         else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {
-          focusMap(view.dossier.location.lat, view.dossier.location.lon);
+          // A marker on the spot: a writer looking for "the highest peak"
+          // should not have to find the middle of the screen.
+          focusMap(view.dossier.location.lat, view.dossier.location.lon, {
+            label: view.dossier.name || '', detail: view.dossier.subtitle || '',
+            glyph: { 'extremes:highest': '▲', 'extremes:deepest': '▼' }[view.dossier.id] || '',
+          });
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
           openInManuscript(view.dossier.id);
         } else if (kind === 'back') back();

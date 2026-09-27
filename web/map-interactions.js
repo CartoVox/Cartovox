@@ -208,6 +208,39 @@
         if (visible) syncMapPointOverlay();
       }
 
+      /* One marker for a point the author asked to be taken to (the world's
+         highest or deepest point). It shares the numbered markers' layer and
+         look, and goes when the map view is redrawn or another point is
+         located. */
+      function showFocusMarker(marker) {
+        const overlay = elements.mapPointOverlay;
+        if (!overlay) return;
+        overlay.querySelector?.('.map-focus-marker')?.remove?.();
+        if (!marker) {
+          if (!overlay.querySelector?.('.map-point-marker')) overlay.classList?.add('hidden');
+          return;
+        }
+        const latitude = Number(marker.latitude);
+        const longitude = Number(marker.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+        overlay.insertAdjacentHTML?.('beforeend', `
+          <g class="map-point-marker map-focus-marker is-active" tabindex="0" role="button"
+             data-map-point="focus"
+             data-lat="${latitude}" data-lon="${longitude}"
+             data-map-point-label="${escape(marker.label || '')}"
+             data-map-point-detail="${escape(marker.detail || '')}"
+             data-inspector-section=""
+             aria-pressed="true"
+             aria-label="${escape(marker.label || 'Located point')}. ${escape(marker.detail || '')}. Open details">
+            <circle class="map-point-hit" r="20"></circle>
+            <circle class="map-point-affordance" r="12"></circle>
+            <text class="map-point-label" aria-hidden="true">${escape(marker.glyph || '')}</text>
+            <title>${escape(marker.label || 'Located point')}${marker.detail ? ` — ${escape(marker.detail)}` : ''}</title>
+          </g>`);
+        overlay.classList?.remove('hidden');
+        syncMapPointOverlay();
+      }
+
       function syncMapPointOverlay() {
         const overlay = elements.mapPointOverlay;
         const image = elements.activeMapImg;
@@ -706,9 +739,10 @@
       }
 
       function focusCoordinate(
-        latitude, longitude, layer = 'relief', inspectCell = true,
+        latitude, longitude, layer = 'relief', inspectCell = true, marker = null,
       ) {
         if (!state.activeWorldId) return;
+        showFocusMarker(null);
         const requestedView = state.mapCatalog?.find(view =>
           view.id === layer && view.available && view.inspectable !== false);
         const targetLayer = requestedView?.id || 'relief';
@@ -740,9 +774,13 @@
           state.mapPan = next.pan;
           clampPan();
           updateTransform();
+          if (marker) showFocusMarker({ ...marker, latitude, longitude });
           if (inspectCell) {
             context.inspectMapCell?.(
-              Number(latitude), Number(longitude));
+              Number(latitude), Number(longitude), marker ? {
+                selectionLabel: marker.label || '',
+                selectionDetail: marker.detail || '',
+              } : undefined);
           }
         };
         const image = elements.activeMapImg;
@@ -763,6 +801,7 @@
         currentGeoRect,
         mapEventTargetsInterface,
         renderMapInteractionPoints,
+        showFocusMarker,
         syncMapPointOverlay,
         activateMapPoint,
         clampPan,

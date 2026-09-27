@@ -294,7 +294,7 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     by_id = {row["id"]: row for row in index["entries"]}
     assert index["world"] == "Testland"
     assert {row["id"] for row in index["kinds"]} == {
-        "world", "cities", "realms", "cultures", "tongues", "continents", "lands",
+        "world", "extremes", "cities", "realms", "cultures", "tongues", "continents", "lands",
         "ranges", "deserts", "biomes", "rivers", "lakes", "waters", "powers",
     }
     assert by_id["cities:C1"]["subtitle"] == "Capital · Kingdom of the Vale · Temperate broadleaf forest"

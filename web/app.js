@@ -649,7 +649,8 @@ const gazetteerDomain = window.AtlasGazetteer.create({
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
   selectView: view => codexBrowserDomain.openView(view),
-  focusMap: (latitude, longitude) => focusWorldMapCoordinate(latitude, longitude, 'relief', true),
+  focusMap: (latitude, longitude, marker) =>
+    focusWorldMapCoordinate(latitude, longitude, 'relief', true, marker),
   copyText: text => navigator.clipboard.writeText(text),
   announce: announceInteraction,
   renderMarkdown: (target, markdown) => codexBrowserDomain.renderMarkdown(target, markdown),
@@ -1256,6 +1257,8 @@ const worldDashboardDomain = window.AtlasWorldDashboard.create({
   escapeHtml,
   value: num,
   displayUnit,
+  focusMap: (latitude, longitude, marker) =>
+    focusWorldMapCoordinate(latitude, longitude, 'relief', true, marker),
   bestMapDrawingsPreferred,
   requestConfirmation,
   requestTextInput,
