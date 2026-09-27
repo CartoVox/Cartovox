@@ -8,6 +8,7 @@
   const renderKeys = new WeakMap();
   const owner = () => window.mapEditor?.currentWorldId;
   const message = text => {node('rebuild-draft-status').textContent = text;};
+  const trackWork = (task, options) => window.AtlasInteractionState?.track ? window.AtlasInteractionState.track(document, task, options) : task();
   const current = (world, ticket) => owner() === world && epoch === ticket;
   async function api(world, body) {
     const response = await fetch(`/api/worlds/${world}/rebuild-drafts`, {
@@ -48,7 +49,7 @@
     const detail=entries.map(([bucket,total])=>`${total} ${names[bucket]?.[total===1?0:1]||bucket}`).join(', ');
     return `${impact.canon_transfer_count} reviewed canon transfers are included: ${detail}. Only the listed authored fields move; generated and measured anchors stay with their entities. Lore, Codex pages and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}`;
   }
-  async function act(world, row, action) {
+  async function act(world, row, action, control = null) {
     if (busy || owner() !== world) return;
     const ticket = epoch;
     const adopted = row.status === 'accepted' && row.adopted;
@@ -75,7 +76,9 @@
       if (!accepted || !current(world, ticket)) return;
     }
     busy = true; refreshSequence++; message('Updating draft…');
-    try {const result=await api(world, {action, id:row.id}); if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.'
+    // The card's own button carries the spinner; the status line below says what is happening.
+    const working={accept:'Saving…',adopt:'Replacing…','restore-original':'Restoring…',cancel:'Cancelling…',discard:'Discarding…'}[action]||'Working…';
+    try {const result=await trackWork(()=>api(world, {action, id:row.id}),{control,working,notice:{title:action==='accept'?'Still saving the rebuilt copy':action==='adopt'?'Still replacing the world':'Still updating the draft',detail:'The draft files are being handed over. This finishes on its own; you can keep working elsewhere.'}}); if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.'
       : action === 'adopt' ? ['started','queued'].includes(result.status)?'Replacing the world in the background. Keep Atlas running while names, lore and exports are prepared.':'World replaced by its rebuilt draft. The original is kept until you let it go.'
       : action === 'restore-original' ? 'The original world is back.' : 'Draft updated.');
       if (current(world,ticket) && ['adopt','restore-original'].includes(action) && !['started','queued'].includes(result.status)) window.AtlasEditorBridge?.reloadWorld?.(world);}
@@ -218,21 +221,21 @@
       const actions=document.createElement('div'); actions.className='btn-row';
       const blocked=row.stale || !!row.report?.continuity?.reference_impact?.blocked_count;
       if(row.status === 'ready') {
-        button(actions,'Save rebuilt copy',()=>act(world,row,'accept'),blocked).classList.add('rebuild-accept');
-        button(actions,'Replace this world',()=>act(world,row,'adopt'),blocked).classList.add('rebuild-adopt');
+        button(actions,'Save rebuilt copy',event=>act(world,row,'accept',event.currentTarget),blocked).classList.add('rebuild-accept');
+        button(actions,'Replace this world',event=>act(world,row,'adopt',event.currentTarget),blocked).classList.add('rebuild-adopt');
       }
       if(row.status === 'accepted' && row.adopted) {
         paragraph(card, row.original_kept
           ? 'This world was replaced by the rebuilt draft. The original is kept beside the draft until you let it go.'
           : 'This world was replaced by the rebuilt draft.');
         if(row.original_kept) {
-          button(actions,'Put the original back',()=>act(world,row,'restore-original')).classList.add('rebuild-restore');
-          button(actions,'Let the original go',()=>act(world,row,'discard'));
+          button(actions,'Put the original back',event=>act(world,row,'restore-original',event.currentTarget)).classList.add('rebuild-restore');
+          button(actions,'Let the original go',event=>act(world,row,'discard',event.currentTarget));
         }
       }
       else if(row.status === 'accepted') {const link=document.createElement('a'); link.className='btn btn-ghost btn-sm'; link.href='/?scene_world='+encodeURIComponent(row.target_id); link.textContent='Open rebuilt copy'; actions.append(link);}
-      else if(['building','queued'].includes(row.status)) button(actions,'Cancel draft build',()=>act(world,row,'cancel'));
-      else if(!['saving','restored'].includes(row.status)) button(actions,'Discard draft',()=>act(world,row,'discard'));
+      else if(['building','queued'].includes(row.status)) button(actions,'Cancel draft build',event=>act(world,row,'cancel',event.currentTarget));
+      else if(!['saving','restored'].includes(row.status)) button(actions,'Discard draft',event=>act(world,row,'discard',event.currentTarget));
       card.append(actions); content.append(card);
     }
     host.replaceChildren(content);
@@ -260,11 +263,11 @@
     if(key!==JSON.stringify(window.mapEditor.rebuildSubmission())) {message('The edits changed during confirmation. Review them and try again.'); return;}
     busy=true; refreshSequence++; node('btn-build-draft').disabled=true; message('Starting isolated rebuild…');
     if(!retrySubmission || retrySubmission.key!==key) retrySubmission={key,id:crypto.randomUUID().replaceAll('-','')};
-    try {const result=await api(world,{...submission,action:'start',id:retrySubmission.id}); retrySubmission=null; if(current(world,ticket)) message(['started','queued','building'].includes(result.status) ? 'Draft started. Pending edits remain on your original world.' : 'Previous request found. Review its status below; use Build comparison draft again for a new run.');}
+    try {const result=await trackWork(()=>api(world,{...submission,action:'start',id:retrySubmission.id}),{control:node('btn-build-draft'),working:'Starting…',notice:{title:'Still starting the comparison draft',detail:'The world is being copied so the rebuild can run beside it. The draft list updates once it starts.'}}); retrySubmission=null; if(current(world,ticket)) message(['started','queued','building'].includes(result.status) ? 'Draft started. Pending edits remain on your original world.' : 'Previous request found. Review its status below; use Build comparison draft again for a new run.');}
     catch(error) {if(error.serverResponse) retrySubmission=null; if(current(world,ticket)) message(error.serverResponse ? error.message : `${error.message} Refresh drafts before retrying; the build may already have started.`);}
     finally {busy=false; node('btn-build-draft').disabled=false; if(current(world,ticket)) await refresh(false);}
   });
-  node('btn-refresh-drafts').addEventListener('click',()=>refresh());
+  node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));
   panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else clearTimeout(timer);});
   window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>refresh(),0);}};
 })();

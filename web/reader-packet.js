@@ -34,6 +34,12 @@
     const request = context.fetch;
     let entries = null, loadedFor = null, chosen = new Set(), parts = new Set(PARTS.map(([id]) => id));
     let filter = '', title = '', status = '';
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(doc, task, options)
+      : (typeof task === 'function' ? task() : task);
 
     async function load() {
       const world = state.activeWorldId;
@@ -51,7 +57,13 @@
       status = 'Writing the companion…';
       render();
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(world)}/export/reader-packet?${query(chosen, parts, title)}`);
+        // The status line says what is happening; the button says it is
+        // still happening, and holds against a second press.
+        const response = await trackWork(
+          () => request(`/api/worlds/${encodeURIComponent(world)}/export/reader-packet?${query(chosen, parts, title)}`),
+          { control: host()?.querySelector?.('#reader-download'),
+            notice: { title: 'Still writing the companion',
+                      detail: 'Every chosen page is being written; the download starts when it finishes.' } });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw Error(body.error || 'The companion could not be written.');

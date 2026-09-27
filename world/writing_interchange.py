@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence
 from xml.etree import ElementTree as ET
 
+from . import scrivener_project
 from .manifest import atomic_write_json, read_json
 
 try:
@@ -60,7 +61,8 @@ MAX_WRITING_CHARS = 32 * 1024 * 1024
 MAX_PDF_TEXT_CHARS = MAX_WRITING_CHARS
 MAX_IMPORTED_CHAPTERS = 5_000
 TARGET_EXTENSIONS = {
-    "scrivener": {".docx", ".md", ".markdown", ".opml", ".pdf", ".rtf", ".txt"},
+    # ".zip" is a whole Scrivener project (.scriv), read from its binder.
+    "scrivener": {".docx", ".md", ".markdown", ".opml", ".pdf", ".rtf", ".txt", ".zip"},
     "ellipsus": {".docx", ".md", ".markdown", ".txt"},
 }
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -1584,6 +1586,44 @@ def _decode_writing(raw: bytes, extension: str) -> str:
     return raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
 
 
+def _without_scene_markers(markdown: str) -> str:
+    from .manuscript.scenes import SCENE_MARKER_RE
+
+    return SCENE_MARKER_RE.sub("* * *", markdown).strip()
+
+
+def section_words(markdown: str) -> int:
+    """Words in a chapter, not counting its scene markers."""
+    from .manuscript.scenes import SCENE_MARKER_RE
+
+    return len(SCENE_MARKER_RE.sub("", markdown).split())
+
+
+def scrivener_sections(files: Mapping[str, bytes]) -> list[dict[str, Any]]:
+    """A Scrivener project's Draft as manuscript chapters (see scrivener_project)."""
+    from .manuscript.scenes import scene_marker
+
+    sections = scrivener_project.read_project(
+        files,
+        rtf_to_markdown=lambda raw: _join_drop_caps(_portable_markdown(_rtf_to_markdown(raw))),
+        scene_marker=scene_marker)
+    if len(sections) > MAX_IMPORTED_CHAPTERS:
+        raise ValueError(f"Writing file contains more than {MAX_IMPORTED_CHAPTERS} chapters")
+    return sections
+
+
+def scrivener_folder_upload(rows: Any) -> tuple[bytes, str]:
+    """A project picked as a folder: its files zipped as one original.
+
+    Returns the zip and a ``<Project>.scriv.zip`` name for it, so the rest of
+    the import treats it exactly as a zipped project.
+    """
+    files, folder = scrivener_project.files_from_list(rows, decode_data_url)
+    if not folder.lower().endswith(".scriv"):
+        folder = f"{folder}.scriv"
+    return scrivener_project.zip_files(files, folder), f"{folder}.zip"
+
+
 def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, Any]:
     """Validate and decode once so storage and manuscript creation agree."""
     source = _target(source)
@@ -1598,10 +1638,19 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         accepted = ", ".join(sorted(TARGET_EXTENSIONS[source]))
         raise ValueError(f"{source.title()} import accepts {accepted}")
     stem = _safe_stem(original_name)
-    markdown = _join_drop_caps(_portable_markdown(_decode_writing(raw, extension))).strip()
-    if not markdown:
-        raise ValueError("The selected file does not contain readable writing")
-    sections = split_writing_chapters(markdown, stem)
+    if extension == ".zip":
+        # A Scrivener project: its binder already says where every chapter
+        # begins, so nothing is guessed from headings.
+        stem = _safe_stem(re.sub(r"\.scriv$", "", Path(original_name).stem, flags=re.I))
+        sections = scrivener_sections(scrivener_project.files_from_zip(raw))
+        markdown = "\n\n".join(
+            f"# {section['title']}\n\n{_without_scene_markers(section['markdown'])}"
+            for section in sections).strip()
+    else:
+        markdown = _join_drop_caps(_portable_markdown(_decode_writing(raw, extension))).strip()
+        if not markdown:
+            raise ValueError("The selected file does not contain readable writing")
+        sections = split_writing_chapters(markdown, stem)
     return {
         "source": source,
         "raw": raw,

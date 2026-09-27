@@ -381,9 +381,184 @@
     return 'high';
   }
 
+  /* ---- Work in progress ------------------------------------------------
+     Anything the author starts that the app then waits on says so. track()
+     marks the control that started it busy (a spinner, disabled against a
+     second press, optionally a "Working…" label that grows a clock after a
+     couple of seconds), dims the region the answer will fill, and holds a
+     "still working" notice if the wait runs long; all of it ends however the
+     task ends. activity() drives the thin bar along the top of the window
+     that any tracked task, or any request that takes a while, raises. */
+  const BUSY_CLOCK_AFTER_MS = 2000;
+  const BUSY_NOTICE_AFTER_MS = 6000;
+  const BUSY_REASON = 'Working on it. This comes back when it finishes.';
+  const ACTIVITY_SHOW_AFTER_MS = 600;
+
+  const activityState = new WeakMap();
+
+  function activityFor(doc) {
+    if (!doc?.body) return null;
+    let entry = activityState.get(doc);
+    if (entry) return entry;
+    entry = { count: 0, timer: null, bar: null };
+    activityState.set(doc, entry);
+    return entry;
+  }
+
+  function activityBar(doc, entry) {
+    if (entry.bar?.isConnected) return entry.bar;
+    const bar = doc.getElementById('app-activity-bar') || doc.createElement('div');
+    bar.id = 'app-activity-bar';
+    bar.className = 'app-activity-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    if (!bar.isConnected) doc.body.appendChild(bar);
+    entry.bar = bar;
+    return bar;
+  }
+
+  /** Count one piece of work in progress; call the returned function once
+      when it ends. The bar shows only for work that outlasts a blink. */
+  function activity(doc) {
+    const entry = activityFor(doc);
+    if (!entry) return () => {};
+    entry.count += 1;
+    if (entry.count === 1 && !entry.timer) {
+      entry.timer = setTimeout(() => {
+        entry.timer = null;
+        if (entry.count > 0) {
+          activityBar(doc, entry).classList.add('is-active');
+          doc.body.classList.add('app-is-working');
+        }
+      }, ACTIVITY_SHOW_AFTER_MS);
+    }
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      entry.count = Math.max(0, entry.count - 1);
+      if (entry.count) return;
+      clearTimeout(entry.timer);
+      entry.timer = null;
+      entry.bar?.classList.remove('is-active');
+      doc.body.classList.remove('app-is-working');
+    };
+  }
+
+  function formatElapsed(ms) {
+    const seconds = Math.floor(ms / 1000);
+    if (seconds < 60) return `${seconds} s`;
+    return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`;
+  }
+
+  function busyControl(doc, control, working) {
+    const saved = {
+      nodes: Array.from(control.childNodes),
+      disabled: controlIsDisabled(control),
+      busy: control.getAttribute('aria-busy'),
+    };
+    control.classList.add('is-busy');
+    control.setAttribute('aria-busy', 'true');
+    // Through setDisabled, so the disabled-reason tooltip says why and the
+    // observer that mirrors disabled to aria-disabled stays in step.
+    setDisabled(control, true, BUSY_REASON);
+    const spinner = doc.createElement('span');
+    spinner.className = 'busy-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const label = working ? doc.createElement('span') : null;
+    if (label) {
+      label.className = 'busy-label';
+      label.textContent = working;
+      control.replaceChildren(spinner, label);
+    } else {
+      control.insertBefore(spinner, control.firstChild);
+    }
+    return {
+      tick(elapsed) {
+        if (label && elapsed >= BUSY_CLOCK_AFTER_MS) {
+          label.textContent = `${working} ${formatElapsed(elapsed)}`;
+        }
+      },
+      restore() {
+        control.classList.remove('is-busy');
+        if (saved.busy === null) control.removeAttribute('aria-busy');
+        else control.setAttribute('aria-busy', saved.busy);
+        if (label) control.replaceChildren(...saved.nodes);
+        else spinner.remove();
+        // Hand the control back as it was; whatever the caller decides next
+        // (for instance "nothing left to apply") runs after this. A control
+        // that was already disabled is re-disabled natively so its own
+        // reason, not the busy one, explains it again.
+        setDisabled(control, false);
+        if (saved.disabled) {
+          if ('disabled' in control) control.disabled = true;
+          else setDisabled(control, true);
+        }
+      },
+    };
+  }
+
+  /**
+   * Run ``task`` (a function returning a promise, or a promise) and show that
+   * it is working until it settles. Resolves or rejects exactly as the task.
+   *
+   * options.control  a button (or list) that started the work
+   * options.working  its label while working, e.g. 'Saving…' (it keeps its
+   *                  own label, with a spinner, when omitted)
+   * options.region   an element (or list) the answer will fill; dimmed
+   * options.notice   { title, detail, after } for the held notice shown when
+   *                  the wait outlasts ``after`` ms (default 6 s); false for
+   *                  none
+   * options.onTick   called each second with the elapsed milliseconds
+   */
+  async function track(doc, task, options = {}) {
+    const list = value => (Array.isArray(value) ? value : [value]).filter(Boolean);
+    const started = Date.now();
+    const endActivity = activity(doc);
+    const controls = list(options.control).map(control => busyControl(doc, control, options.working || ''));
+    const regions = list(options.region).map(region => {
+      const busy = region.getAttribute('aria-busy');
+      region.setAttribute('aria-busy', 'true');
+      region.classList.add('busy-region');
+      return () => {
+        region.classList.remove('busy-region');
+        if (busy === null) region.removeAttribute('aria-busy');
+        else region.setAttribute('aria-busy', busy);
+      };
+    });
+    const noticeOptions = options.notice === false ? null : (options.notice || {});
+    let notice = null;
+    const tick = () => {
+      const elapsed = Date.now() - started;
+      controls.forEach(control => control.tick(elapsed));
+      options.onTick?.(elapsed);
+      if (noticeOptions && !notice
+          && elapsed >= Number(noticeOptions.after ?? BUSY_NOTICE_AFTER_MS)) {
+        notice = notify(doc, {
+          kind: 'loading',
+          title: noticeOptions.title || 'Still working',
+          detail: noticeOptions.detail
+            || 'This one takes a little longer. It is still working; you can keep going elsewhere.',
+        }, { duration: 0 });
+      }
+    };
+    const ticker = setInterval(tick, 1000);
+    try {
+      return await (typeof task === 'function' ? task() : task);
+    } finally {
+      clearInterval(ticker);
+      notice?.remove();
+      regions.forEach(restore => restore());
+      controls.forEach(control => control.restore());
+      endActivity();
+    }
+  }
+
   return Object.freeze({
     KINDS,
     DEFAULT_DISABLED_REASONS,
+    track,
+    activity,
+    formatElapsed,
     normalize,
     markup,
     render,

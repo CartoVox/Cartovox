@@ -55,6 +55,12 @@
 
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(window.document, task, options)
+      : (typeof task === 'function' ? task() : task);
     const { document, storage, escapeHtml, announceInteraction, schedule, cancel } = deps;
 
     const api = (...args) => hub.api(...args);
@@ -845,14 +851,16 @@
       const book = currentBook();
       if (!data || !book) return null;
       const { tables, files } = reportFiles(data);
-      const result = await runCommand({
+      const result = await trackWork(() => runCommand({
         action: 'save_report', book: book.id,
         report: {
           scope: data.scope, files,
           data: { scope: data.scope, title: data.title, generated_at: Math.floor(Date.now() / 1000),
                   overview: data.summary.overview, tables, books: (data.columns || []).map(column => column.title) },
         },
-      });
+      }), { control: el(ids.insightsSave), working: 'Saving…',
+            notice: { title: 'Still saving the Insights report',
+                      detail: 'The tables are being written beside the book\'s exports.' } });
       if (!result?.report) return null;
       announceInteraction('completed', 'Insights report saved',
         `${result.report.files.length} files under ${result.report.path} in the world folder.`);

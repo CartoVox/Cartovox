@@ -156,6 +156,13 @@
         return payloadFor(director.applied);
       }
 
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : task();
+
       async function loadCatalog() {
         if (director.catalog) return director.catalog;
         if (catalogPromise) return catalogPromise;
@@ -866,27 +873,36 @@
         label.textContent = parts.length ? parts.join(' · ') : 'nothing pinned';
       }
 
+      /* The button that asked for the check carries the spinner while the
+         problems host says so: Check, or Apply when it checks first. */
+      let checkAskedBy = null;
       async function check(source = director.doc) {
+        const control = checkAskedBy || doc.getElementById?.('btn-director-check') || null;
+        checkAskedBy = null;
         const host = doc.getElementById?.('director-problems');
         if (!host) return null;
         const checkedDraft = cloneDocument(source);
         const version = ++checkVersion;
         host.textContent = 'Checking…';
         try {
-          const response = await request('/api/tectonic-director/preflight', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              tectonic_intent: documentForServer(checkedDraft),
-              n_plates: Number(
-                doc.getElementById?.('cfg-n_plates')?.value) || 0,
-              n_cratons: Number(
-                doc.getElementById?.('cfg-n_cratons')?.value) || 0,
-              n_hotspots: Number(
-                doc.getElementById?.('cfg-n_hotspots')?.value) || 0,
-            }),
-          });
-          const data = await response.json();
+          const { response, data } = await trackWork(async () => {
+            const answer = await request('/api/tectonic-director/preflight', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tectonic_intent: documentForServer(checkedDraft),
+                n_plates: Number(
+                  doc.getElementById?.('cfg-n_plates')?.value) || 0,
+                n_cratons: Number(
+                  doc.getElementById?.('cfg-n_cratons')?.value) || 0,
+                n_hotspots: Number(
+                  doc.getElementById?.('cfg-n_hotspots')?.value) || 0,
+              }),
+            });
+            return { response: answer, data: await answer.json() };
+          }, { control, working: control?.id === 'btn-director-apply' ? 'Applying…' : 'Checking…',
+            notice: { title: 'Still checking the tectonic draft',
+              detail: 'Every plate and margin is read against the others before the answer shows.' } });
           if (!response.ok) {
             throw new Error(data.error || 'that intent could not be read');
           }
@@ -935,6 +951,7 @@
 
       async function apply() {
         const candidate = snapshot();
+        checkAskedBy = doc.getElementById?.('btn-director-apply') || null;
         const data = await check(candidate);
         if (!data || JSON.stringify(candidate) !== JSON.stringify(director.doc)) {
           return null;

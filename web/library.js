@@ -23,6 +23,21 @@
     const request = context.fetch;
     let initialized = false;
 
+    /* Every Library action that waits on the server says so on the control
+       that started it. Node tests run this module with no window, so the
+       task simply runs there. */
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(document, task, options)
+      : (typeof task === 'function' ? task() : task);
+
+    function cardControl(action, worldId) {
+      const id = typeof CSS !== 'undefined' && CSS.escape
+        ? CSS.escape(String(worldId)) : String(worldId).replace(/"/g, '\\"');
+      return elements.archiveGrid?.querySelector?.(
+        `[data-ui-action="${action}"][data-world-id="${id}"]`) || null;
+    }
+
     function escapeHtml(value) {
       return formatting.escapeHtml(value);
     }
@@ -276,6 +291,9 @@
 
     async function loadArchive() {
       elements.archiveGrid?.setAttribute?.('aria-busy', 'true');
+      // The shelf already on screen breathes while it is re-listed, so a
+      // refresh after a delete or restore is not a silent pause.
+      elements.archiveGrid?.classList?.add?.('busy-region');
       try {
         const response = await request('/api/worlds');
         const data = await response.json();
@@ -287,20 +305,28 @@
         renderLoadFailure(error);
       } finally {
         elements.archiveGrid?.removeAttribute?.('aria-busy');
+        elements.archiveGrid?.classList?.remove?.('busy-region');
       }
       await loadTrash();
     }
 
-    async function trashCommand(action, body = {}) {
+    async function trashCommand(action, body = {}, feedback = {}) {
       const el = trashElements();
       try {
-        const response = await request(`/api/trash/${action}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
+        const data = await trackWork(async () => {
+          const response = await request(`/api/trash/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          const answer = await response.json();
+          if (!response.ok) throw new Error(answer.error || 'That trash action failed');
+          return answer;
+        }, {
+          control: feedback.control, working: feedback.working,
+          notice: feedback.notice
+            || { title: 'Still working on the trash', detail: 'Moving project folders takes a moment on a slow disk. The trash is being updated.' },
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'That trash action failed');
         renderTrash(data.trash);
         return data;
       } catch (error) {
@@ -320,7 +346,13 @@
         description: `This frees ${total} and cannot be undone.`,
         confirmLabel: 'Delete permanently',
       })) return;
-      const result = await trashCommand('empty');
+      const result = await trashCommand('empty', {}, {
+        control: el.empty, working: 'Emptying…',
+        notice: { title: 'Still emptying the trash', detail: 'Deleting the project folders takes a moment on a slow disk. Nothing else is touched.' },
+      });
+      // The busy state hands the button back as it was; the trash it just
+      // emptied is what decides whether it stays usable.
+      if (el.empty) el.empty.disabled = !(state.trashData?.entries?.length);
       if (result && el.status) {
         el.status.textContent =
           `Removed ${result.removed} project${result.removed === 1 ? '' : 's'} · `
@@ -333,10 +365,13 @@
       const restore = event.target.closest('[data-trash-restore]');
       if (restore) {
         const result = await trashCommand(
-          'restore', { entry_id: restore.getAttribute('data-trash-restore') });
+          'restore', { entry_id: restore.getAttribute('data-trash-restore') },
+          { control: restore, working: 'Restoring…',
+            notice: { title: 'Still restoring the project', detail: 'Its folder is being moved back into the library.' } });
         if (result) {
           // Both surfaces finish before the result is announced, so the
           // background trash refresh cannot erase the confirmation.
+          if (el.status) el.status.textContent = 'Restored; listing the library again…';
           await loadArchive();
           if (el.status) {
             el.status.textContent = result.renamed
@@ -358,11 +393,15 @@
           + 'be undone.',
         confirmLabel: 'Delete permanently',
       })) return;
-      await trashCommand('delete', { entry_id: entryId });
+      await trashCommand('delete', { entry_id: entryId },
+        { control: remove, working: 'Deleting…',
+          notice: { title: 'Still deleting the project', detail: 'Its folder is being removed for good.' } });
     }
 
     const handlers = {
-      refresh: () => loadTrash(),
+      refresh: () => trackWork(loadTrash, {
+        control: trashElements().refresh, working: 'Refreshing…', notice: false,
+      }),
       empty: () => emptyTrash(),
       list: event => handleTrashClick(event),
     };
@@ -403,13 +442,18 @@
         confirmLabel: 'Adopt safely',
       })) return;
       try {
-        const response = await request(`/api/worlds/${worldId}/migrate`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        await trackWork(async () => {
+          const response = await request(`/api/worlds/${worldId}/migrate`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'migration failed');
+          await loadArchive();
+          await context.openWorld(worldId);
+        }, {
+          control: cardControl('migrate-world', worldId), working: 'Adopting…',
+          notice: { title: 'Still adopting the world', detail: 'Its source files are being backed up and rewritten in the current format, then the world opens.' },
         });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'migration failed');
-        await loadArchive();
-        await context.openWorld(worldId);
       } catch (error) {
         context.announce(
           'failed', 'World could not be adopted', error.message,
@@ -419,12 +463,16 @@
 
     async function toggleFavorite(worldId, isFavorite) {
       try {
-        await request(`/api/worlds/${worldId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ is_favorite: isFavorite }),
-        });
-        await loadArchive();
+        // Icon-only, so the spinner alone says the star is being saved and
+        // the shelf re-listed.
+        await trackWork(async () => {
+          await request(`/api/worlds/${worldId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_favorite: isFavorite }),
+          });
+          await loadArchive();
+        }, { control: cardControl('favorite-world', worldId), notice: false });
       } catch (error) {
         context.logError?.('Failed to toggle favorite:', error);
       }
@@ -438,15 +486,20 @@
         confirmLabel: 'Move to trash',
       })) return;
       try {
-        const response = await request(`/api/worlds/${worldId}`, {
-          method: 'DELETE',
+        await trackWork(async () => {
+          const response = await request(`/api/worlds/${worldId}`, {
+            method: 'DELETE',
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) {
+            throw new Error(result.error || 'The project could not be moved to trash');
+          }
+          if (state.activeWorldId === worldId) context.clearActiveWorld();
+          await loadArchive();
+        }, {
+          control: cardControl('delete-world', worldId),
+          notice: { title: 'Still moving the project to Trash', detail: 'A large project folder takes a moment to move. It stays recoverable from Trash.' },
         });
-        const result = await response.json();
-        if (!response.ok || !result.success) {
-          throw new Error(result.error || 'The project could not be moved to trash');
-        }
-        if (state.activeWorldId === worldId) context.clearActiveWorld();
-        await loadArchive();
       } catch (error) {
         context.logError?.('Failed to delete world:', error);
         context.announce(

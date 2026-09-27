@@ -5,6 +5,13 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionalProjectsModule() {
   'use strict';
 
+  // Node tests build this module with a stand-in document and no window;
+  // there the work simply runs without the busy state.
+  const trackWork = (task, options) => (typeof window !== 'undefined'
+    && window.AtlasInteractionState?.track)
+    ? window.AtlasInteractionState.track(document, task, options)
+    : (typeof task === 'function' ? task() : task);
+
   function create(context = {}) {
     const document = context.document || {};
     const annotations = context.annotations
@@ -214,14 +221,19 @@ function setRegionalProjectStatus(message, isError = false) {
   target.classList.toggle('is-error', Boolean(isError));
 }
 
+// options.busy names the control (or region) that started the command, so
+// it shows the work until the answer is back (interaction-state.js track).
 async function regionalProjectCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error('Open a generated world first');
-  const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(command),
-  });
-  const result = await response.json();
+  const send = async () => {
+    const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    return { response: answer, result: await answer.json() };
+  };
+  const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
   if (!response.ok) throw new Error(result.error || 'Could not update the regional project');
   result.worldId = state.activeWorldId;
   state.regionalProjectData = result;
@@ -441,7 +453,7 @@ async function createRegionalProjectFromLens() {
       lat: region.center.lat, lon: region.center.lon,
       radius_km: region.radius_km,
       view: document.getElementById('region-view')?.value || 'relief',
-    });
+    }, { busy: { control: document.getElementById('btn-promote-region-project'), working: 'Creating…' } });
     setRegionalProjectTool('inspect');
     switchTab('region-project');
     setRegionalProjectStatus('Child map created from the committed parent world.');
@@ -456,7 +468,7 @@ async function saveRegionalProject() {
     await regionalProjectCommand({ action: 'update', project_id: project.id, updates: {
       title: el.title.value, description: el.description.value,
       notes: el.notes.value, view: el.view.value,
-    }});
+    }}, { busy: { control: el.save, working: 'Saving…' } });
     clearRegionalProjectDraft(project);
     renderRegionalProjectStudio();
     setRegionalProjectStatus('Regional child map saved.');
@@ -476,14 +488,14 @@ async function finishRegionalRoute() {
     await regionalProjectCommand({ action: 'save_route', project_id: project.id, route: {
       id: `route_${Date.now().toString(36)}`, title,
       coordinates: state.regionalRouteDraft, player_visible: true,
-    }});
+    }}, { busy: { control: regionalProjectElements().routeFinish, working: 'Saving…' } });
     clearRegionalRouteDraft(project);
     setRegionalProjectTool('inspect');
     setRegionalProjectStatus('Regional route saved. Drag its gold handles to refine it.');
   } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
-async function editRegionalPin(pin) {
+async function editRegionalPin(pin, control = null) {
   const project = activeRegionalProject();
   const title = await requestTextInput({
     title: 'Edit local pin', description: 'Rename this child-map location.',
@@ -496,10 +508,10 @@ async function editRegionalPin(pin) {
   });
   if (summary === null) return;
   await regionalProjectCommand({ action: 'save_pin', project_id: project.id,
-    pin: { ...pin, title, summary } });
+    pin: { ...pin, title, summary } }, { busy: { control, working: 'Saving…' } });
 }
 
-async function editRegionalRoute(route) {
+async function editRegionalRoute(route, control = null) {
   const project = activeRegionalProject();
   const title = await requestTextInput({
     title: 'Edit regional route', description: 'Rename this authored path.',
@@ -512,7 +524,7 @@ async function editRegionalRoute(route) {
   });
   if (notes === null) return;
   await regionalProjectCommand({ action: 'save_route', project_id: project.id,
-    route: { ...route, title, notes } });
+    route: { ...route, title, notes } }, { busy: { control, working: 'Saving…' } });
 }
 
 function setupRegionalProjects() {
@@ -523,7 +535,8 @@ function setupRegionalProjects() {
   listen(el.editor, 'change', saveRegionalProjectDraft);
   listen(document.getElementById('region-project-back'), 'click', () => switchTab('studio'));
   listen(el.select, 'change', async () => {
-    try { await regionalProjectCommand({ action: 'activate', project_id: el.select.value }); }
+    // A select cannot carry a spinner; the editor it is about to refill dims.
+    try { await regionalProjectCommand({ action: 'activate', project_id: el.select.value }, { busy: { region: el.editor } }); }
     catch (error) { setRegionalProjectStatus(error.message, true); }
   });
   listen(el.save, 'click', saveRegionalProject);
@@ -535,7 +548,8 @@ function setupRegionalProjects() {
     const project = activeRegionalProject();
     if (!project) return;
     try {
-      await regionalProjectCommand({ action: 'refresh_inherited_features', project_id: project.id });
+      await regionalProjectCommand({ action: 'refresh_inherited_features', project_id: project.id },
+        { busy: { control: el.refresh, working: 'Refreshing…' } });
       setRegionalProjectStatus('Parent-world feature links refreshed.');
     } catch (error) { setRegionalProjectStatus(error.message, true); }
   });
@@ -548,7 +562,8 @@ function setupRegionalProjects() {
       confirmLabel: 'Delete child map',
     })) return;
     try {
-      await regionalProjectCommand({ action: 'delete', project_id: project.id });
+      await regionalProjectCommand({ action: 'delete', project_id: project.id },
+        { busy: { control: el.remove, working: 'Deleting…' } });
       clearRegionalProjectDraft(project);
       clearRegionalRouteDraft(project);
     }
@@ -605,10 +620,11 @@ function setupRegionalProjects() {
       });
       if (!title) return;
       try {
+        // The click was on the map; the pin list it lands in is what dims.
         await regionalProjectCommand({ action: 'save_pin', project_id: project.id, pin: {
           id: `pin_${Date.now().toString(36)}`, title,
           lon: coordinate[0], lat: coordinate[1], player_visible: true,
-        }});
+        }}, { busy: { region: el.pins } });
         setRegionalProjectTool('inspect');
       } catch (error) { setRegionalProjectStatus(error.message, true); }
     }
@@ -626,6 +642,7 @@ function setupRegionalProjects() {
     if (!drag || !project || drag.pointerId !== event.pointerId) return;
     state.regionalRouteDrag = null;
     try {
+      setRegionalProjectStatus('Saving the route geometry…');
       await regionalProjectCommand({ action: 'save_route', project_id: project.id, route: drag.route });
       setRegionalProjectStatus('Regional route geometry updated.');
     } catch (error) { setRegionalProjectStatus(error.message, true); }
@@ -645,7 +662,7 @@ function setupRegionalProjects() {
     const remove = event.target.closest('[data-regional-delete-pin]');
     if (edit) {
       const pin = project?.pins.find(row => row.id === edit.dataset.regionalEditPin);
-      if (pin) await editRegionalPin(pin);
+      if (pin) await editRegionalPin(pin, edit);
     }
     if (remove && project) {
       const pin = project.pins?.find(row => row.id === remove.dataset.regionalDeletePin);
@@ -655,7 +672,8 @@ function setupRegionalProjects() {
         description: 'It leaves this child map.',
         confirmLabel: 'Delete pin',
       })) return;
-      await regionalProjectCommand({ action: 'delete_pin', project_id: project.id, pin_id: remove.dataset.regionalDeletePin });
+      await regionalProjectCommand({ action: 'delete_pin', project_id: project.id, pin_id: remove.dataset.regionalDeletePin },
+        { busy: { control: remove } });
     }
   });
   listen(el.routes, 'click', async event => {
@@ -664,7 +682,7 @@ function setupRegionalProjects() {
     const remove = event.target.closest('[data-regional-delete-route]');
     if (edit) {
       const route = project?.routes.find(row => row.id === edit.dataset.regionalEditRoute);
-      if (route) await editRegionalRoute(route);
+      if (route) await editRegionalRoute(route, edit);
     }
     if (remove && project) {
       const route = project.routes?.find(row => row.id === remove.dataset.regionalDeleteRoute);
@@ -674,7 +692,8 @@ function setupRegionalProjects() {
         description: 'It leaves this child map.',
         confirmLabel: 'Delete route',
       })) return;
-      await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute });
+      await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute },
+        { busy: { control: remove } });
     }
   });
   listen(el.routes, 'change', async event => {
@@ -682,7 +701,8 @@ function setupRegionalProjects() {
     const toggle = event.target.closest('[data-regional-route-visible]');
     const route = project?.routes.find(row => row.id === toggle?.dataset.regionalRouteVisible);
     if (route) await regionalProjectCommand({ action: 'save_route', project_id: project.id,
-      route: { ...route, player_visible: toggle.checked } });
+      route: { ...route, player_visible: toggle.checked } },
+    { busy: { region: toggle.closest('div'), notice: false } });
   });
   return controller;
 }

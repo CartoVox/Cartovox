@@ -94,6 +94,16 @@
 
   function create(context = {}) {
     const doc = context.document || {};
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(doc, task, options)
+      : (typeof task === 'function' ? task() : task);
+    const previewList = id => {
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
+      return doc.querySelector?.(`.tongue-card[data-tongue-id="${escaped}"] .tongue-names`) || null;
+    };
     const state = context.state || {};
     const request = context.fetch;
     const escapeHtml = context.escapeHtml || (value => String(value));
@@ -279,12 +289,15 @@
         return;
       }
       try {
-        const response = await request('/api/tongues/preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tongue, seed: entry.seed, count: 12 }),
-        });
-        const data = await response.json();
+        // The last names stay in view, dimmed, while the next are built.
+        const { response, data } = await trackWork(async () => {
+          const answer = await request('/api/tongues/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tongue, seed: entry.seed, count: 12 }),
+          });
+          return { response: answer, data: await answer.json() };
+        }, { region: previewList(tongue.id), notice: false });
         if (!response.ok) throw new Error(data.error || 'could not preview the tongue');
         if (version !== entry.version) return;
         entry.names = data.names || [];

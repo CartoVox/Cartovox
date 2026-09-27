@@ -220,7 +220,20 @@ def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):
     page.locator('#hotspot-note').fill('Down the stairs behind the customs house.')
     artifact = Path('out/test-artifacts/hotspots'); artifact.mkdir(parents=True, exist_ok=True)
     page.locator('#lore-feature-card').screenshot(path=str(artifact / f'editor-{atlas_page.viewport["name"]}.png'))
-    page.get_by_role('button', name='Save hotspot', exact=True).click()
+    # The press shows on the button itself until the server answers: a
+    # spinner, aria-busy, and no second press.
+    held = []
+    def hold(route):
+        if route.request.method == 'PATCH': held.append(route)
+        else: route.continue_()
+    page.route('**/hotspots', hold)
+    save = page.locator('#hotspot-editor button[type="submit"]')
+    save.click()
+    page.wait_for_function('document.querySelector(\'#hotspot-editor button[type="submit"]\')?.getAttribute("aria-busy") === "true"')
+    assert save.locator('.busy-spinner').count() == 1 and save.is_disabled()
+    while not held: page.wait_for_timeout(50)
+    held[0].continue_()
+    page.unroute('**/hotspots', hold)
     marker = page.locator('.lore-marker[aria-label="Salt stairs"]')
     marker.wait_for()
     saved = json.loads((world / 'world_hotspots.json').read_text())

@@ -1767,6 +1767,12 @@
       const onApply = typeof context.onApply === 'function'
         ? context.onApply : null;
       const table = colourTable();
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : task();
 
       const state = {
         open: false,
@@ -5108,22 +5114,25 @@
         const format = node('world-canvas-save-format')?.value || 'png';
         if (format !== 'png') {
           const button = node('world-canvas-download');
-          if (button) button.disabled = true;
           try {
             const fetch = context.fetch || win.fetch.bind(win);
-            const response = await fetch('/api/world-canvas/export', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ format, data_url: result.data_url }),
-            });
-            const data = await response.json();
+            // The server builds the mesh or tile set from the drawing; the
+            // button shows it is working and waits for it.
+            const { response, data } = await trackWork(async () => {
+              const answer = await fetch('/api/world-canvas/export', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ format, data_url: result.data_url }),
+              });
+              return { response: answer, data: await answer.json() };
+            }, { control: button, working: 'Saving…',
+              notice: { title: 'Still saving the drawing',
+                detail: `The ${format.toUpperCase()} is being built from the drawing on the server.` } });
             if (!response.ok) throw new Error(data.error || 'Could not save this drawing.');
             result = data;
           } catch (error) {
             const status = node('world-canvas-status');
             if (status) status.textContent = error.message;
             return false;
-          } finally {
-            if (button) button.disabled = false;
           }
         }
         if (typeof context.download === 'function') {

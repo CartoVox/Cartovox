@@ -230,8 +230,12 @@ def create_chapters(world_dir: str, book: Any,
         if len(text.encode("utf-8")) > MAX_CHAPTER_BYTES:
             raise ManuscriptError(f"{stem} is larger than 4 MB")
         used.add(stem.casefold())
+        # An import may bring the chapter's card with it (a Scrivener
+        # synopsis, notes and scene titles); normalising bounds every field.
         row = _normalise_chapter({
             "file": stem, "title": stem, "updated_at": updated_at,
+            **{key: chapter[key] for key in ("synopsis", "notes", "scenes")
+               if chapter.get(key)},
         })
         prepared.append((stem, path, text, row))
 

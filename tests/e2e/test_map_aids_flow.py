@@ -82,6 +82,33 @@ def test_exports_save_a_file_from_this_window(atlas_page):
         has_text="world_map.svg").wait_for(state="visible")
 
 
+def test_an_export_says_it_is_working_on_the_export_button(atlas_page):
+    """The menu closes as soon as a format is chosen, so the Export button
+    is what says the file is being made: a spinner, "Exporting…" and
+    aria-busy while the request is held, its own label again once the
+    file has saved."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    button = page.locator("#btn-export-dropdown")
+    resting = button.inner_text()
+    held = []
+    page.route("**/export/svg**", lambda route: held.append(route))
+    page.evaluate("document.getElementById('btn-dl-svg').click()")
+    button.locator(".busy-spinner").wait_for(state="attached")
+    assert button.get_attribute("aria-busy") == "true"
+    assert "Exporting…" in button.inner_text()
+    assert button.is_disabled()
+    page.wait_for_timeout(100)
+    assert held, "the export request was sent while the button showed it"
+    with page.expect_download(timeout=120_000):
+        held[0].continue_()
+    page.unroute("**/export/svg**")
+    button.locator(".busy-spinner").wait_for(state="detached")
+    assert button.get_attribute("aria-busy") is None
+    assert button.inner_text() == resting
+    assert button.is_enabled()
+
+
 GRID_STATE = """() => {
   const svg = document.querySelector('#map-container .map-grid-overlay');
   const lines = svg.querySelector('.map-grid-lines');

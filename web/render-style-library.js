@@ -54,9 +54,15 @@
       entries=result.entries;ready=true;if(preferred)selected=preferred;render();
       status(`${result.count} / ${result.max_entries} saved styles, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
     }
-    async function run(action){
+    /* The pressed button and the list say the library is being read or
+       written. Guarded: the unit tests run this module without a window. */
+    const track=(action,control)=>(typeof window!=='undefined'&&window.AtlasInteractionState?.track)
+      ?window.AtlasInteractionState.track(doc,action,{control,region:node('style-library-list'),
+        notice:{title:'Still working in the style library',detail:'Saved styles are read and written on this device.'}})
+      :action();
+    async function run(action,control=null){
       if(busy||!alive)return;busy=true;sync();
-      try{await action();}catch(error){status(error.message);}
+      try{await track(action,control);}catch(error){status(error.message);}
       finally{busy=false;if(alive)sync();}
     }
     function save(){return run(async()=>{
@@ -66,7 +72,7 @@
       if(!alive)return;
       node('style-library-save-name').value='';node('style-library-save-tags').value='';node('style-library-filter').value='active';node('style-library-search').value='';
       await refreshData(result.entry.id);status(`Saved “${result.entry.name}”. It can be used in any map or scene; no artwork changed.`);
-    });}
+    },node('btn-style-library-save'));}
     function mutate(action){return run(async()=>{
       const entry=current();if(!entry)return;
       const body={action,id:entry.id,revision:entry.revision,name:node('style-library-name').value,tags:node('style-library-tags').value};
@@ -77,7 +83,7 @@
       await json('/api/style-library',body);if(!alive)return;
       await refreshData();
       status(action==='trash'?'Moved to the style trash. Choose Trash to restore it. Styled artwork is unchanged.':action==='restore'?'Restored. Choose Saved styles to use it.':action==='delete'?'Saved style permanently removed. Styled artwork is unchanged.':'Saved the name and tags. Artwork already styled with it is unchanged.');
-    });}
+    },node('btn-style-library-'+action));}
     function exportAll(){return run(async()=>{
       const documentValue=await json('/api/style-library?export=1');if(!alive)return;
       if(!documentValue.styles.length){status('There are no saved styles to export. Styles in the trash are not exported.');return;}
@@ -85,7 +91,7 @@
       const link=doc.createElement('a');link.href=url;link.download='cartovox-saved-styles.json';
       doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
       status(`Exported ${documentValue.styles.length} saved style${documentValue.styles.length===1?'':'s'} as one portable file.`);
-    });}
+    },node('btn-style-library-export'));}
     function importFile(event){
       const file=event.target.files?.[0];event.target.value='';if(!file)return;
       return run(async()=>{
@@ -100,7 +106,7 @@
     function init(){
       if(!node('style-library-panel'))return;
       listen('style-library-panel','toggle',()=>{if(node('style-library-panel').open&&!ready)run(()=>refreshData());});
-      listen('btn-style-library-refresh','click',()=>run(()=>refreshData()));
+      listen('btn-style-library-refresh','click',()=>run(()=>refreshData(),node('btn-style-library-refresh')));
       listen('style-library-search','input',render);listen('style-library-filter','change',render);
       listen('style-library-list','change',event=>{selected=event.target.value;render();});
       listen('btn-style-library-save','click',save);

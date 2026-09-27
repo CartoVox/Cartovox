@@ -4766,7 +4766,7 @@
                   <button id="btn-import-writing" class="btn btn-ghost btn-sm">Choose file</button>
                 </div>
                 <input id="writing-import-file" type="file" hidden
-                       accept=".docx,.md,.markdown,.opml,.rtf,.txt">
+                       accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
                 <p id="writing-import-status" class="side-note" role="status">
                   Originals are kept; imported text becomes an author-owned Codex page.
                 </p>
@@ -4908,7 +4908,10 @@
               <button type="button" id="manuscript-import-book" class="btn btn-ghost btn-sm"
                       title="Bring in a whole manuscript: CartoVox reads its chapter breaks and makes a book of them">Import book</button>
               <input id="manuscript-import-file" type="file" hidden
-                     accept=".pdf,.docx,.md,.markdown,.opml,.rtf,.txt">
+                     accept=".pdf,.docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
+              <button type="button" id="manuscript-import-scrivener" class="btn btn-ghost btn-sm"
+                      title="Choose your Scrivener project (.scriv): its chapters, scenes, synopses and notes come with it">Import Scrivener</button>
+              <input id="manuscript-import-folder" type="file" hidden webkitdirectory multiple>
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm">Rename</button>
               <button type="button" id="manuscript-delete-book" class="btn btn-ghost btn-sm">Trash book</button>
             </div>
@@ -6781,6 +6784,7 @@
   <script src="globe.js" defer></script>
   <script src="sculpt-engine.js" defer></script>
   <script src="sculpt-live.js" defer></script>
+  <script src="overlay-projection.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="rebuild-location-maps.js" defer></script>
   <script src="rebuild-map-browser.js" defer></script>

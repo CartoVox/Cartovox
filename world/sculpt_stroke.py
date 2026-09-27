@@ -353,6 +353,40 @@ def _row_band(grid, points: Sequence[np.ndarray], reach: float
     return max(0, first), min(grid.h - 1, last)
 
 
+def _segment_columns(grid, points: Sequence[np.ndarray], reach: float):
+    """Columns (full-width indices, west to east, wrapping) that every cap of
+    angular radius ``reach`` round ``points`` stays inside, or None for all.
+
+    A cap centred at latitude phi spans asin(sin reach / cos phi) of longitude
+    at its widest; one cell of margin each side keeps the window a superset
+    of the capsule, so the cells it leaves out would have weighed exactly 0.
+    """
+    step = 2.0 * math.pi / grid.w
+    lons: List[float] = []
+    halves: List[float] = []
+    for point in points:
+        lat = math.asin(min(1.0, max(-1.0, float(point[2]))))
+        lon = math.atan2(float(point[1]), float(point[0]))
+        if abs(lat) + reach >= math.pi / 2 - step:
+            return None
+        ratio = math.sin(reach) / math.cos(lat)
+        if ratio >= 1.0:
+            return None
+        if lons:
+            # Unwrap next to the first point: a segment's points are close.
+            lon += 2.0 * math.pi * round((lons[0] - lon) / (2.0 * math.pi))
+        lons.append(lon)
+        halves.append(math.asin(ratio) + step)
+    west = min(lon - half for lon, half in zip(lons, halves))
+    east = max(lon + half for lon, half in zip(lons, halves))
+    # Column c's centre is -pi + (c + 0.5) * step.
+    first = int(math.floor((west + math.pi) / step - 0.5)) - 1
+    last = int(math.ceil((east + math.pi) / step - 0.5)) + 1
+    if last - first + 1 >= grid.w:
+        return None
+    return np.arange(first, last + 1) % grid.w
+
+
 def cliff_face_km(grid, radius_km: float) -> float:
     """Width of the scarp: one cell, or a small share of a big brush."""
     return max(math.pi * grid.radius_km / grid.h, radius_km * CLIFF_FACE_SHARE)
@@ -405,17 +439,28 @@ def stroke_weights(grid, params: Mapping[str, Any]
 
     band_points: List[np.ndarray] = []
     band_pad = 0.0
+    windows = []
     for a, b in segments:
         points, pad = _slerp_points(vectors[a], vectors[b], reach * 0.5)
         band_points.extend(points)
         band_pad = max(band_pad, pad)
+        windows.append((_row_band(grid, points, reach + pad),
+                        _segment_columns(grid, points, reach + pad)))
     first, last = _row_band(grid, band_points, reach + band_pad)
-    xyz = grid.xyz[first:last + 1]
-    weights = np.zeros(xyz.shape[:2], dtype=np.float64)
+    weights = np.zeros((last - first + 1, grid.w), dtype=np.float64)
     # Signed distance to the nearest segment, positive on the rising side.
-    nearest = np.full(xyz.shape[:2], np.inf, dtype=np.float64) if cliff else None
+    nearest = np.full(weights.shape, np.inf, dtype=np.float64) if cliff else None
 
-    for a, b in segments:
+    # Each segment is evaluated only over the cells its capsule can reach, as
+    # the browser's engine does: a cell outside weighs exactly 0 and is never
+    # any cell-with-weight's nearest segment, so the field is unchanged and a
+    # long stroke no longer costs its segment count times the whole band.
+    for (a, b), ((top, bottom), columns) in zip(segments, windows):
+        rows = slice(top - first, bottom - first + 1)
+        cells = (rows, slice(None)) if columns is None else (rows, columns)
+        xyz = grid.xyz[top:bottom + 1]
+        if columns is not None:
+            xyz = xyz[:, columns]
         start, end = vectors[a], vectors[b]
         pa, pb = nodes[a][2], nodes[b][2]
         chord = end - start
@@ -447,10 +492,11 @@ def stroke_weights(grid, params: Mapping[str, Any]
         weight = falloff(distance / (radius_km * size), hardness)
         if strength_by_pressure:
             weight = weight * pressure
-        np.maximum(weights, weight, out=weights)
+        weights[cells] = np.maximum(weights[cells], weight)
         if cliff:
-            closer = distance < np.abs(nearest)
-            nearest = np.where(closer, side * distance, nearest)
+            held = nearest[cells]
+            closer = distance < np.abs(held)
+            nearest[cells] = np.where(closer, side * distance, held)
     if cliff:
         weights *= cliff_face(nearest, cliff_face_km(grid, radius_km))
     return weights, first, last

@@ -22,6 +22,12 @@
       let initialized = false;
       let loadPromise = null;
       let resolveVersion = 0;
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : (typeof task === 'function' ? task() : task);
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -100,14 +106,18 @@
         if (!card) return;
         const requestVersion = ++resolveVersion;
         try {
-          const response = await request('/api/planet-classes/resolve', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              planet_profile: taxonomy.profile,
-              geography: geographyForResolve(),
-            }),
-          });
-          const data = await response.json();
+          // The card keeps the previous planet's reading, dimmed, until the
+          // new pair resolves; a resolve is quick, so no held notice.
+          const { response, data } = await trackWork(async () => {
+            const answer = await request('/api/planet-classes/resolve', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                planet_profile: taxonomy.profile,
+                geography: geographyForResolve(),
+              }),
+            });
+            return { response: answer, data: await answer.json() };
+          }, { region: card, notice: false });
           if (!response.ok) {
             throw new Error(data.error || 'that combination is not buildable');
           }

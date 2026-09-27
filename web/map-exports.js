@@ -88,6 +88,12 @@
       const setIntervalFn = context.setInterval || setInterval;
       const clearIntervalFn = context.clearInterval || clearInterval;
       const now = context.now || (() => Date.now());
+      // Work the author starts and then waits on says so on the control that
+      // started it. Guarded: the unit tests run this module without a window.
+      const trackWork = context.track || ((task, options) =>
+        (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
+          ? window.AtlasInteractionState.track(doc, task, options)
+          : (typeof task === 'function' ? task() : task));
       const listeners = [];
       let initialized = false;
       let operationVersion = 0;
@@ -210,6 +216,22 @@
         node('btn-export-dropdown')?.setAttribute?.('aria-expanded', 'false');
       }
 
+      /* The menu closes as soon as a format is chosen, so the Export button
+         is what stays on screen to say the file is being made. The download
+         helper shows its own "Preparing your export…" notice for the first
+         seconds; the held notice takes over once that one has gone. */
+      function exportWork(what, task) {
+        return trackWork(task, {
+          control: node('btn-export-dropdown'),
+          working: 'Exporting…',
+          notice: {
+            after: 8000,
+            title: `Still exporting ${what}`,
+            detail: 'A large world takes a while to write. The file saves as soon as it is ready; you can keep working.',
+          },
+        });
+      }
+
       /* What a projected export draws: a saved sheet (relief, biomes, the
          cartographic styles), or a map drawn on request with the choices on
          screen -- the species, the property, the classes and overlays shown.
@@ -247,9 +269,9 @@
           return;
         }
         const { selected, choices } = source;
-        openExternal(
+        exportWork('the Mercator map', () => openExternal(
           `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}${choices}`,
-          '_blank');
+          '_blank'));
       }
 
       function exportProjection(event, projection) {
@@ -272,9 +294,9 @@
           return;
         }
         const { selected, choices } = source;
-        openExternal(
+        exportWork(`the ${label} map`, () => openExternal(
           `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}${choices}`,
-          '_blank');
+          '_blank'));
       }
 
       async function saveJsonResponse(response, worldId, suffix) {
@@ -367,16 +389,18 @@
           'Tectonic provenance needs a saved world',
           'Open or generate a committed world before downloading its report.');
         if (!worldId) return;
-        const response = await request(
-          `/api/worlds/${worldId}/file/tectonic_provenance.json`);
-        if (!response.ok) {
-          announce(
-            'unavailable', 'Tectonic provenance was not recorded',
-            'This world predates the tectonic provenance report.',
-            'Re-simulate it once to create and save that report.');
-          return;
-        }
-        await saveJsonResponse(response, worldId, 'tectonic_provenance');
+        await exportWork('the tectonic provenance report', async () => {
+          const response = await request(
+            `/api/worlds/${worldId}/file/tectonic_provenance.json`);
+          if (!response.ok) {
+            announce(
+              'unavailable', 'Tectonic provenance was not recorded',
+              'This world predates the tectonic provenance report.',
+              'Re-simulate it once to create and save that report.');
+            return;
+          }
+          await saveJsonResponse(response, worldId, 'tectonic_provenance');
+        });
       }
 
       async function downloadOrbit(event) {
@@ -385,16 +409,18 @@
           'Orbital provenance needs a saved world',
           'Open or generate a committed world before downloading its report.');
         if (!worldId) return;
-        const response = await request(
-          `/api/worlds/${worldId}/file/orbital_forcing.json`);
-        if (!response.ok) {
-          announce(
-            'unavailable', 'Orbital provenance was not recorded',
-            'This world predates the orbital provenance report.',
-            'Re-simulate it once to create and save that report.');
-          return;
-        }
-        await saveJsonResponse(response, worldId, 'orbital_forcing');
+        await exportWork('the orbital provenance report', async () => {
+          const response = await request(
+            `/api/worlds/${worldId}/file/orbital_forcing.json`);
+          if (!response.ok) {
+            announce(
+              'unavailable', 'Orbital provenance was not recorded',
+              'This world predates the orbital provenance report.',
+              'Re-simulate it once to create and save that report.');
+            return;
+          }
+          await saveJsonResponse(response, worldId, 'orbital_forcing');
+        });
       }
 
       async function downloadHealth(event) {
@@ -403,22 +429,26 @@
           'Simulation health needs a saved world',
           'Open or generate a committed world before downloading its report.');
         if (!worldId) return;
-        const response = await request(`/api/worlds/${worldId}/health`);
-        if (!response.ok) {
-          announce(
-            'unavailable', 'Simulation health was not recorded',
-            'A simulation health report is not available for this world.',
-            'Re-simulate the world to run the current validation checks.');
-          return;
-        }
-        await saveJsonResponse(response, worldId, 'simulation_health');
+        await exportWork('the simulation health report', async () => {
+          const response = await request(`/api/worlds/${worldId}/health`);
+          if (!response.ok) {
+            announce(
+              'unavailable', 'Simulation health was not recorded',
+              'A simulation health report is not available for this world.',
+              'Re-simulate the world to run the current validation checks.');
+            return;
+          }
+          await saveJsonResponse(response, worldId, 'simulation_health');
+        });
       }
       function exportSvg(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
           'SVG export needs a saved world',
           'Open or generate a committed world before exporting it.');
-        if (worldId) openExternal(`/api/worlds/${worldId}/export/svg`, '_blank');
+        if (worldId) {
+          exportWork('the SVG map', () => openExternal(`/api/worlds/${worldId}/export/svg`, '_blank'));
+        }
       }
 
       function exportTerrainMesh(event, kind) {
@@ -426,9 +456,13 @@
         const worldId = requireWorld('Terrain export needs a saved world',
           'Open or generate a committed world before exporting terrain.');
         if (worldId) {
-          if (kind === 'stl') openExternal(`/api/worlds/${worldId}/export/stl`, '_blank');
-          else if (kind === 'glb') openExternal(`/api/worlds/${worldId}/export/glb`, '_blank');
-          else openExternal(`/api/worlds/${worldId}/export/obj`, '_blank');
+          if (kind === 'stl') {
+            exportWork('the STL terrain', () => openExternal(`/api/worlds/${worldId}/export/stl`, '_blank'));
+          } else if (kind === 'glb') {
+            exportWork('the glTF terrain', () => openExternal(`/api/worlds/${worldId}/export/glb`, '_blank'));
+          } else {
+            exportWork('the OBJ terrain', () => openExternal(`/api/worlds/${worldId}/export/obj`, '_blank'));
+          }
         }
       }
 
@@ -495,7 +529,8 @@
         const options = printOptions();
         const query = ['width_mm', 'relief_mm', 'base_mm', 'sea', 'detail']
           .map(key => `${key}=${encodeURIComponent(options[key])}`).join('&');
-        openExternal(`/api/worlds/${worldId}/export/stl?print=solid&${query}`, '_blank');
+        exportWork('the printable terrain',
+          () => openExternal(`/api/worlds/${worldId}/export/stl?print=solid&${query}`, '_blank'));
         announce('completed', 'Printable terrain requested',
           `A closed solid of about ${plan.size_mm.join(' × ')} mm`
             + (plan.exaggeration ? `, heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '.'));
@@ -559,7 +594,8 @@
         if (!worldId || plan.error || !plan.within_limit) return false;
         const size = encodeURIComponent(node('hexcrawl-size').value);
         const where = region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '';
-        openExternal(`/api/worlds/${worldId}/export/hexcrawl?size_km=${size}${where}`, '_blank');
+        exportWork('the hexcrawl sheet',
+          () => openExternal(`/api/worlds/${worldId}/export/hexcrawl?size_km=${size}${where}`, '_blank'));
         announce('completed', 'Hexcrawl requested', `${plan.hexes.toLocaleString('en-US')} hexes as a table, a hex map and a note on how they were read.`);
         closeHexSetup();
         return true;
@@ -570,7 +606,9 @@
         const worldId = requireWorld(
           'KML export needs a saved world',
           'Open or generate a committed world before exporting it.');
-        if (worldId) openExternal(`/api/worlds/${worldId}/export/kml`, '_blank');
+        if (worldId) {
+          exportWork('the KML places', () => openExternal(`/api/worlds/${worldId}/export/kml`, '_blank'));
+        }
       }
 
       /* One file of layers (land, capitals, roads, rivers, …) in the world's
@@ -580,7 +618,9 @@
         const worldId = requireWorld(
           'GeoPackage export needs a saved world',
           'Open or generate a committed world before exporting it.');
-        if (worldId) openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank');
+        if (worldId) {
+          exportWork('the GeoPackage', () => openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank'));
+        }
       }
 
       function exportInteractive(event) {
@@ -588,7 +628,10 @@
         const worldId = requireWorld(
           'The interactive map needs a saved world',
           'Open or generate a committed world before exporting it.');
-        if (worldId) openExternal(`/api/worlds/${worldId}/export/interactive?source=relief`, '_blank');
+        if (worldId) {
+          exportWork('the interactive map',
+            () => openExternal(`/api/worlds/${worldId}/export/interactive?source=relief`, '_blank'));
+        }
       }
 
       function exportTiles(event) {
@@ -596,7 +639,10 @@
         const worldId = requireWorld(
           'Map tiles need a saved world',
           'Open or generate a committed world before exporting it.');
-        if (worldId) openExternal(`/api/worlds/${worldId}/export/mbtiles?source=relief`, '_blank');
+        if (worldId) {
+          exportWork('the map tiles',
+            () => openExternal(`/api/worlds/${worldId}/export/mbtiles?source=relief`, '_blank'));
+        }
       }
 
       function exportGeoJson(event) {
@@ -605,7 +651,8 @@
           'GeoJSON export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (worldId) {
-          openExternal(`/api/worlds/${worldId}/export/geojson`, '_blank');
+          exportWork('the GeoJSON features',
+            () => openExternal(`/api/worlds/${worldId}/export/geojson`, '_blank'));
         }
       }
 
@@ -830,7 +877,8 @@
           'Vector bundle export needs a saved world',
           'Open or generate a committed world before exporting its vector data.');
         if (worldId) {
-          openExternal(`/api/worlds/${worldId}/export/vector_zip`, '_blank');
+          exportWork('the vector bundle',
+            () => openExternal(`/api/worlds/${worldId}/export/vector_zip`, '_blank'));
         }
       }
 
@@ -840,8 +888,8 @@
           'Scientific bundle export needs a saved world',
           'Open or generate a committed world before exporting its measured data.');
         if (worldId) {
-          openExternal(
-            `/api/worlds/${worldId}/export/scientific_zip`, '_blank');
+          exportWork('the scientific bundle', () => openExternal(
+            `/api/worlds/${worldId}/export/scientific_zip`, '_blank'));
         }
       }
 
@@ -851,13 +899,15 @@
           'Project backup needs a saved world',
           'Open a committed world before exporting its project backup.');
         if (worldId) {
-          if (context.flushDocuments && !await context.flushDocuments()) {
-            announce('unavailable', 'Map changes could not be saved',
-              'The backup was not started.', 'Return to Render Studio to retry saving or export your recipe.');
-            return;
-          }
-          openExternal(
-            `/api/worlds/${worldId}/export/project_backup`, context.flushDocuments ? '_self' : '_blank');
+          await exportWork('the project backup', async () => {
+            if (context.flushDocuments && !await context.flushDocuments()) {
+              announce('unavailable', 'Map changes could not be saved',
+                'The backup was not started.', 'Return to Render Studio to retry saving or export your recipe.');
+              return;
+            }
+            await openExternal(
+              `/api/worlds/${worldId}/export/project_backup`, context.flushDocuments ? '_self' : '_blank');
+          });
         }
       }
 
@@ -886,12 +936,20 @@
           button.textContent = 'Importing project…';
         }
         try {
-          const response = await request('/api/project-backup/import', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/zip' },
-            body: file,
+          // The label above stays while the imported world then opens; the
+          // spinner and clock cover the upload and unpacking.
+          const { response, result } = await trackWork(async () => {
+            const answer = await request('/api/project-backup/import', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/zip' },
+              body: file,
+            });
+            return { response: answer, result: await answer.json() };
+          }, {
+            control: button, working: 'Importing project…',
+            notice: { title: 'Still importing the project backup',
+                      detail: 'A large backup takes a while to unpack. Existing worlds are not changed.' },
           });
-          const result = await response.json();
           if (version !== operationVersion || !initialized) return;
           if (!response.ok) {
             throw new Error(result.error || 'Project import failed');

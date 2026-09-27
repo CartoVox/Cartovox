@@ -281,3 +281,33 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
     artifact.mkdir(parents=True, exist_ok=True)
     page.locator('#map-container').screenshot(
         path=str(artifact / f'polygon-region-{atlas_page.viewport["name"]}.png'))
+
+
+def test_a_slow_review_shows_it_is_working_and_clears_after(atlas_page):
+    page=open_sculpt(atlas_page); place(page)
+    held=[]
+    page.route('**/sculpt-review',lambda route: held.append(route))
+    page.clock.install()
+    button=page.locator('#btn-apply-resimulate')
+    resting=button.inner_text()
+    button.click()
+    page.wait_for_function('window.mapEditor._reviewInFlight')
+    assert button.inner_text().startswith('Reviewing')
+    page.clock.run_for(9000)
+    assert button.inner_text()=='Reviewing… 9 s'
+    assert '9 s so far' in page.locator('#editor-edit-plan').inner_text()
+    notice=page.locator('.interaction-notice.is-loading',has_text='Still reviewing 1 edit')
+    notice.wait_for(state='visible')
+    # The notice stays while the review works, not the shared 7 s.
+    page.clock.run_for(20000)
+    assert notice.is_visible()
+    assert button.inner_text()=='Reviewing… 29 s'
+    artifact = Path('out/test-artifacts/sculpt-review')
+    artifact.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(artifact / f'slow-review-{atlas_page.viewport["name"]}.png'))
+    response=held[0].fetch(); held[0].fulfill(response=response)
+    wait_review(page)
+    assert notice.count()==0
+    assert button.inner_text()==resting
+    page.locator('#text-input-modal .modal-foot').get_by_role('button',name='Cancel',exact=True).click()
+    page.wait_for_function('!window.mapEditor._reviewInFlight')

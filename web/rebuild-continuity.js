@@ -21,10 +21,11 @@
     const review=text(area,'button','Review scene reconnection');review.type='button';review.className='btn btn-ghost btn-sm';
     const controls=document.createElement('div');area.append(controls);
     async function request(body){const url=`/api/scenes/${encodeURIComponent(row.scene_id)}/link`+(body?'':`?rebuild_world_id=${encodeURIComponent(row.target_world_id)}`);const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]').content},body:JSON.stringify(body)}:{});const data=await response.json();if(!response.ok)throw Error(data.error||'Scene reconnection failed');return data;}
+    const trackWork=(task,options)=>window.AtlasInteractionState?.track?window.AtlasInteractionState.track(document,task,options):task();
     review.addEventListener('click',async()=>{
       review.disabled=true;controls.replaceChildren();status.textContent='Checking current scene and rebuilt world…';
       try{
-        const proposal=await request();
+        const proposal=await trackWork(()=>request(),{control:review,working:'Checking…',notice:{title:'Still checking the scene link',detail:'The saved scene and the rebuilt world are being compared.'}});
         if(proposal.already_reconnected){status.textContent='Already reconnected: '+proposal.current.message;review.hidden=true;return;}
         const describe=link=>[link.world_name||link.world_id,link.region_name,link.feature_name].filter(Boolean).join(' → ');
         text(controls,'p','Saved context: '+describe(proposal.original));
@@ -35,7 +36,7 @@
         if(choice)choice.addEventListener('change',()=>{save.disabled=!choice.value;});
         status.textContent='Nothing has changed. Reconnect only after reviewing the destination. The former link will remain as saved source context.';
         save.addEventListener('click',async()=>{save.disabled=true;review.disabled=true;if(choice)choice.disabled=true;
-          try{const result=await request({rebuild_world_id:row.target_world_id,revision:proposal.revision,proof:proposal.proof,region_choice:choice?.value||'clear'});controls.replaceChildren();status.textContent='Scene reconnected: '+result.message+'. Its former link is retained as source context.';review.hidden=true;}
+          try{const result=await trackWork(()=>request({rebuild_world_id:row.target_world_id,revision:proposal.revision,proof:proposal.proof,region_choice:choice?.value||'clear'}),{control:save,working:'Reconnecting…',notice:{title:'Still reconnecting the scene',detail:'The scene link is being rewritten against the rebuilt world.'}});controls.replaceChildren();status.textContent='Scene reconnected: '+result.message+'. Its former link is retained as source context.';review.hidden=true;}
           catch(error){status.textContent=error.message+' Review the current link again before retrying.';controls.replaceChildren();}
           finally{review.disabled=false;}
         });

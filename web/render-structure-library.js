@@ -54,9 +54,15 @@
       entries=result.entries;ready=true;if(preferred)selected=preferred;render();
       status(`${result.count} / ${result.max_entries} entries · ${(result.bytes/1048576).toFixed(1)} / ${Math.round(result.max_bytes/1048576)} MiB, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
     }
-    async function run(action){
+    /* The pressed button and the list say the library is being read or
+       written. Guarded: the unit tests run this module without a window. */
+    const track=(action,control)=>(typeof window!=='undefined'&&window.AtlasInteractionState?.track)
+      ?window.AtlasInteractionState.track(doc,action,{control,region:node('structure-library-list'),
+        notice:{title:'Still working in the structure library',detail:'Saved structures are read and written on this device; one with many images takes a moment.'}})
+      :action();
+    async function run(action,control=null){
       if(busy||!alive)return;busy=true;sync();
-      try{await action();}catch(error){status(error.message+' Refresh the library to retry.');}
+      try{await track(action,control);}catch(error){status(error.message+' Refresh the library to retry.');}
       finally{busy=false;if(alive)sync();}
     }
     async function read(entry){
@@ -89,7 +95,7 @@
       }
       saveFile('cartovox-structure-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});
       status(`Exported ${archived.length} saved structure${archived.length===1?'':'s'} to one library file. Trash is not included.`);
-    });}
+    },node('btn-library-export-all'));}
     function batches(items){
       const out=[];let batch=[],bytes=0;
       for(const item of items){
@@ -135,7 +141,7 @@
       if(!alive)return;
       node('structure-library-filter').value='active';node('structure-library-search').value='';
       await refreshData(result.entry.id);status(`Saved ${result.entry.name} to the shared structure library. Map artwork is unchanged.`);
-    });}
+    },node(fromSelection?'btn-library-save-selection':'btn-library-save-loaded'));}
     function mutate(action){return run(async()=>{
       const entry=current();if(!entry)return;
       const body={action,id:entry.id,revision:entry.revision,name:node('structure-library-name').value,tags:node('structure-library-tags').value};
@@ -146,11 +152,11 @@
       status('Updating library…');await json('/api/structure-library',body);if(!alive)return;
       await refreshData();
       status(action==='trash'?'Moved to library trash. Choose Trash to restore it. Placed copies are unaffected.':action==='restore'?'Restored. Choose Saved structures to use it.':action==='delete'?'Library entry permanently removed. Placed copies are unaffected.':'Saved library name and tags. Existing placements and already loaded copies keep their own names.');
-    });}
+    },node('btn-library-'+action));}
     function init(){
       if(!node('structure-library-panel'))return;
       listen('structure-library-panel','toggle',()=>{if(node('structure-library-panel').open&&!ready)run(()=>refreshData());});
-      listen('btn-library-refresh','click',()=>run(()=>refreshData()));
+      listen('btn-library-refresh','click',()=>run(()=>refreshData(),node('btn-library-refresh')));
       listen('structure-library-search','input',render);listen('structure-library-filter','change',render);
       listen('structure-library-list','change',event=>{selected=event.target.value;render();});
       listen('btn-library-save-selection','click',()=>save(true));listen('btn-library-save-loaded','click',()=>save(false));
@@ -159,9 +165,9 @@
         const value=await read(entry);if(!alive)return;
         if(owner()!==previousOwner||loadVersion()!==previousLoad){status('Map or loaded structure changed during loading. Choose Load saved structure again in this map.');return;}
         onLoad(value);status(`Loaded ${value.name}. Use Place on canvas or Place at center above.`);
-      }));
+      },node('btn-library-load')));
       listen('btn-library-export-all','click',exportAll);listen('structure-library-import','change',importFile);
-      listen('btn-library-export','click',()=>run(async()=>{const entry=current();if(!entry)return;const value=await read(entry);if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}}));
+      listen('btn-library-export','click',()=>run(async()=>{const entry=current();if(!entry)return;const value=await read(entry);if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}},node('btn-library-export')));
       for(const action of ['metadata','trash','restore','delete'])listen('btn-library-'+action,'click',()=>mutate(action));
       listen('structure-library-preview','error',()=>{node('structure-library-preview').hidden=true;status('Preview unavailable. Refresh or export the saved structure to inspect it.');});
       render();

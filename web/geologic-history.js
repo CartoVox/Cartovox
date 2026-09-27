@@ -213,6 +213,13 @@
         ].filter(Boolean).join(' · ');
       }
 
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : task();
+
       /* Every history the library holds, newest first, in one select, so a
          history simulated last week is as easy to reopen as the last one.
          Until now only the newest came back, and only on the next launch. */
@@ -238,10 +245,18 @@
 
       async function openSavedHistory(historyId) {
         if (!historyId) return null;
-        const response = await request(
-          `/api/geologic-history/${encodeURIComponent(historyId)}`);
-        if (!response.ok) throw new Error('That geological history is missing.');
-        const history = await response.json();
+        if (elements.historyRunStatus) {
+          elements.historyRunStatus.textContent = 'Reopening that history…';
+        }
+        // The frames on show belong to the previous history until the new
+        // one arrives; dim them rather than leave them looking current.
+        const history = await trackWork(async () => {
+          const response = await request(
+            `/api/geologic-history/${encodeURIComponent(historyId)}`);
+          if (!response.ok) throw new Error('That geological history is missing.');
+          return response.json();
+        }, { region: elements.historyResult, notice: { title: 'Still reopening the history',
+          detail: 'Every era of the saved history is being read back.' } });
         showGeologicHistory(history);
         if (elements.historyRunStatus) {
           const config = history.config || {};
@@ -945,16 +960,19 @@
           const snapshot = historySnapshot();
           const history = state.activeGeologicHistory;
           if (!snapshot || !history) return;
-          elements.btnSelectEra.disabled = true;
           try {
-            const response = await request(
-              `/api/geologic-history/${encodeURIComponent(history.id)}/select`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ age_myr: snapshot.age_myr }),
-              });
-            const result = await response.json();
+            const { response, result } = await trackWork(async () => {
+              const answer = await request(
+                `/api/geologic-history/${encodeURIComponent(history.id)}/select`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ age_myr: snapshot.age_myr }),
+                });
+              return { response: answer, result: await answer.json() };
+            }, { control: elements.btnSelectEra, working: 'Keeping this era…',
+              notice: { title: 'Still keeping this era',
+                detail: 'The chosen era is being written as the foundation for the finished world.' } });
             if (!response.ok) {
               throw new Error(result.error || 'era selection failed');
             }

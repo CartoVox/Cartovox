@@ -19,6 +19,17 @@ const InteractionState = window.AtlasInteractionState;
 // local server process. A page on another origin cannot add this header without
 // a CORS preflight, and CartoVox deliberately rejects such preflights.
 const atlasNativeFetch = window.fetch.bind(window);
+// A request that outlasts a blink raises the activity bar along the top of
+// the window, so no wait looks like a click that did nothing. Background
+// reporting stays quiet.
+const QUIET_REQUEST_PATHS = /^\/api\/usage(\/|$)/;
+function withActivity(requestUrl, request) {
+  if (requestUrl.origin !== window.location.origin
+      || QUIET_REQUEST_PATHS.test(requestUrl.pathname)) return request;
+  const end = InteractionState?.activity?.(document);
+  if (end) request.then(end, end);
+  return request;
+}
 window.fetch = (input, init = {}) => {
   const requestUrl = new URL(
     typeof input === 'string' ? input : input.url,
@@ -35,9 +46,9 @@ window.fetch = (input, init = {}) => {
       init.headers || (typeof input !== 'string' ? input.headers : undefined),
     );
     headers.set('X-Atlas-Session', ATLAS_SESSION_TOKEN);
-    return atlasNativeFetch(input, { ...init, headers });
+    return withActivity(requestUrl, atlasNativeFetch(input, { ...init, headers }));
   }
-  return atlasNativeFetch(input, init);
+  return withActivity(requestUrl, atlasNativeFetch(input, init));
 };
 
 // A Delta build counts which controls are used and reports script errors;
@@ -1909,7 +1920,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const link = event.target.closest?.('a[href^="/scene-studio.html"]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
     event.preventDefault();
-    if (await renderStudioDomain.flush()) location.href = link.href;
+    // Unsaved map documents are written first; the link shows that instead
+    // of looking like a click that went nowhere. Usually there is nothing to
+    // write, so no held notice.
+    const saved = await trackWork(() => renderStudioDomain.flush(),
+      { control: link, notice: false });
+    if (saved) location.href = link.href;
   });
   setWorldUIState('empty');
   InteractionState?.setupDisabledExplanations(document);
@@ -2137,8 +2153,12 @@ async function openAppFile(url, target) {
   const address = String(url || '');
   if (!address.startsWith('/api/') || target === '_self') return window.open(address, target);
   let filename = decodeURIComponent(address.split('?')[0].split('/').pop() || 'download');
-  const working = announceInteraction('loading', 'Preparing your export…',
-    'A large world can take a minute. It saves as soon as it is ready; you can keep working.');
+  // Held until the file is saved: the shared notice would leave after 7 s,
+  // long before a large export is ready.
+  const working = InteractionState?.notify?.(document, {
+    kind: 'loading', title: 'Preparing your export…',
+    detail: 'A large world can take a minute. It saves as soon as it is ready; you can keep working.',
+  }, { duration: 0 });
   try {
     const response = await fetch(address, { credentials: 'same-origin' });
     if (!response.ok) {
@@ -2174,6 +2194,14 @@ async function openAppFile(url, target) {
 
 function announceInteraction(kind, title, detail = '', recovery = '') {
   return InteractionState?.notify?.(document, { kind, title, detail, recovery });
+}
+
+/* Work the author starts and then waits on says so on the control that
+   started it and the region it will fill (interaction-state.js). Without the
+   helper the task simply runs, so nothing here depends on it. */
+function trackWork(task, options = {}) {
+  if (InteractionState?.track) return InteractionState.track(document, task, options);
+  return typeof task === 'function' ? task() : task;
 }
 
 function setupDelegatedActions() {
@@ -2227,13 +2255,13 @@ function setupDelegatedActions() {
         reuseWorldRecipe();
         break;
       case 'replicate-world':
-        worldRecipeDomain.replicateWorld(state.activeWorldId);
+        worldRecipeDomain.replicateWorld(state.activeWorldId, { control });
         break;
       case 'reseed-world':
         worldDashboardDomain.reseedWorld();
         break;
       case 'export-world-recipe':
-        worldRecipeDomain.exportWorld(state.activeWorldId);
+        worldRecipeDomain.exportWorld(state.activeWorldId, { control });
         break;
       case 'restore-revision':
         restoreRevision(control.dataset.revisionId);
@@ -2296,7 +2324,7 @@ function setupDelegatedActions() {
           control.dataset.nameSuggestion, control.dataset.entityId);
         break;
       case 'open-world':
-        loadWorldIntoStudio(control.dataset.worldId);
+        loadWorldIntoStudio(control.dataset.worldId, { control });
         break;
       case 'favorite-world':
         toggleFavorite(
@@ -3636,97 +3664,114 @@ async function migrateLegacyWorld(worldId) {
 }
 
 async function loadWorldIntoStudio(worldId, options = {}) {
-  try {
-    // A range input can still be inside the short draft debounce when the
-    // author opens or imports a world. Commit that pending sheet before the
-    // saved-world preset is allowed to touch the shared controls.
-    flushSettingsDraft();
-    const res = await fetch(`/api/worlds/${worldId}`);
-    const world = await res.json();
-    if (!res.ok) throw new Error(world.error || 'Could not open that world');
-    if (world.ready === false && !world.legacy) {
-      throw new Error(world.project_status === 'generating'
-        ? 'This world is still generating. It can be opened after its first save completes.'
-        : 'This world has no completed save and cannot be opened safely.');
-    }
-    cancelCandidatePreview({ hide: true });
-    const changedWorld = state.activeWorldId !== world.id;
-    if (changedWorld) discardWorldMapFocus();
-    state.activeWorldId = world.id;
-    setWorldUIState('saved');
-    state.activeSeed = world.seed;
-    state.activeWorldData = world;
-    document.getElementById('world-scenes').href = '/scene-studio.html?world_id=' + encodeURIComponent(world.id);
-    voxelViewer.syncWorld();
-    refreshNationBriefVocabulary(world.id);
-    if (changedWorld) setMapMeasureEnabled(false);
-    else refreshMapMeasurementVisibility();
-    state.previewReturnWorldId = null;
-    localStorage.setItem('fantasymap.activeWorldId', world.id);
-    window.mapEditor?.activateWorld(world.id);
+  // Opening a world is the detail request plus every panel that follows it,
+  // and a big world's panels take a while: the Open button that started it
+  // says so until the whole of it lands. A thumbnail button has no text, so
+  // it shows the spinner alone. Callers with no control (startup, the
+  // command palette, a rebuilt draft) still dim the dashboard.
+  const control = options.control || null;
+  const name = state.savedWorlds.find(world => world.id === worldId)?.name;
+  return trackWork(async () => {
+    try {
+      // A range input can still be inside the short draft debounce when the
+      // author opens or imports a world. Commit that pending sheet before the
+      // saved-world preset is allowed to touch the shared controls.
+      flushSettingsDraft();
+      const res = await fetch(`/api/worlds/${worldId}`);
+      const world = await res.json();
+      if (!res.ok) throw new Error(world.error || 'Could not open that world');
+      if (world.ready === false && !world.legacy) {
+        throw new Error(world.project_status === 'generating'
+          ? 'This world is still generating. It can be opened after its first save completes.'
+          : 'This world has no completed save and cannot be opened safely.');
+      }
+      cancelCandidatePreview({ hide: true });
+      const changedWorld = state.activeWorldId !== world.id;
+      if (changedWorld) discardWorldMapFocus();
+      state.activeWorldId = world.id;
+      setWorldUIState('saved');
+      state.activeSeed = world.seed;
+      state.activeWorldData = world;
+      document.getElementById('world-scenes').href = '/scene-studio.html?world_id=' + encodeURIComponent(world.id);
+      voxelViewer.syncWorld();
+      refreshNationBriefVocabulary(world.id);
+      if (changedWorld) setMapMeasureEnabled(false);
+      else refreshMapMeasurementVisibility();
+      state.previewReturnWorldId = null;
+      localStorage.setItem('fantasymap.activeWorldId', world.id);
+      window.mapEditor?.activateWorld(world.id);
     
-    elements.headerSeedInput.value = world.seed;
-    syncPresetUI(world.preset);
-    // `world.brief` remains available through activeWorldData for the saved
-    // world's dashboard. It must not replace activeBrief: that object and its
-    // localStorage record are the draft for the *next* world in Create.
-    // Opening a world is inspection, not an implicit "clone this recipe"
-    // action. Loading its resolved config here used to contaminate the next
-    // generation (including preview-sized grids and solver budgets).
-    await loadSettingsSchema({ reset: true });
-    elements.activeWorldTitle.textContent = world.name;
-    updateActiveWorldBadge(world);
-    if (changedWorld) {
-      state.loreMapData = null;
-      state.regionCatalog = null;
-      state.activeRegion = null;
-      state.landGazetteer = null;
-      state.landGazetteerLoadingWorldId = null;
-      state.activeLandRegionId = null;
-      state.landRegionDetails = new Map();
-      state.landRegionLoading = new Set();
-      state.campaignData = null;
-      state.regionalProjectData = null;
-      state.regionalRouteDraft = [];
-      state.historicalMapData = null;
-      state.historicalEraIndex = 0;
-      stopChroniclePlayback();
-      // Leave the presentation, but keep the saved state. On a page load the
-      // world is "switched" from nothing to the open world, and clearing here
-      // wiped the very record restorePlayerMode() needs.
-      setCampaignPlayerMode(false, { persist: false });
-      state.cartographerPacks = null;
-      state.activeLoreFeatureId = null;
-      elements.regionExplorer?.classList.add('hidden');
-      closeLoreFeature();
-    }
-    await loadMapCatalog();
-    await loadTravelLab({ force: true });
-    await loadWorldExploration({ force: changedWorld });
-    await loadCampaigns({ force: true });
-    await loadRegionalProjects({ force: true });
-    await loadHistoricalMap({ force: true });
-    // Startup restores the last world asynchronously. An author can reach
-    // Manuscript before that request completes; its first load then correctly
-    // sees no world, but without this handoff it stays empty after the world
-    // arrives. Refresh only when that desk is actually open.
-    if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
-      await loadManuscript({ force: true });
-    }
-    renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
-    renderWorldDashboard(world);
-    loadSimulationHealth(world);
-    renderActiveCodexView();
-    loadLoreOverrides();
-    loadAtlasPlates();
-    restoreWorldPanelArrangement();
+      elements.headerSeedInput.value = world.seed;
+      syncPresetUI(world.preset);
+      // `world.brief` remains available through activeWorldData for the saved
+      // world's dashboard. It must not replace activeBrief: that object and its
+      // localStorage record are the draft for the *next* world in Create.
+      // Opening a world is inspection, not an implicit "clone this recipe"
+      // action. Loading its resolved config here used to contaminate the next
+      // generation (including preview-sized grids and solver budgets).
+      await loadSettingsSchema({ reset: true });
+      elements.activeWorldTitle.textContent = world.name;
+      updateActiveWorldBadge(world);
+      if (changedWorld) {
+        state.loreMapData = null;
+        state.regionCatalog = null;
+        state.activeRegion = null;
+        state.landGazetteer = null;
+        state.landGazetteerLoadingWorldId = null;
+        state.activeLandRegionId = null;
+        state.landRegionDetails = new Map();
+        state.landRegionLoading = new Set();
+        state.campaignData = null;
+        state.regionalProjectData = null;
+        state.regionalRouteDraft = [];
+        state.historicalMapData = null;
+        state.historicalEraIndex = 0;
+        stopChroniclePlayback();
+        // Leave the presentation, but keep the saved state. On a page load the
+        // world is "switched" from nothing to the open world, and clearing here
+        // wiped the very record restorePlayerMode() needs.
+        setCampaignPlayerMode(false, { persist: false });
+        state.cartographerPacks = null;
+        state.activeLoreFeatureId = null;
+        elements.regionExplorer?.classList.add('hidden');
+        closeLoreFeature();
+      }
+      await loadMapCatalog();
+      await loadTravelLab({ force: true });
+      await loadWorldExploration({ force: changedWorld });
+      await loadCampaigns({ force: true });
+      await loadRegionalProjects({ force: true });
+      await loadHistoricalMap({ force: true });
+      // Startup restores the last world asynchronously. An author can reach
+      // Manuscript before that request completes; its first load then correctly
+      // sees no world, but without this handoff it stays empty after the world
+      // arrives. Refresh only when that desk is actually open.
+      if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
+        await loadManuscript({ force: true });
+      }
+      renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
+      renderWorldDashboard(world);
+      loadSimulationHealth(world);
+      renderActiveCodexView();
+      loadLoreOverrides();
+      loadAtlasPlates();
+      restoreWorldPanelArrangement();
     
-    if (options.restoreTab !== false) switchTab('studio');
-    renderCapabilityTour();
-  } catch (err) {
-    console.error('Failed to load world into studio:', err);
-  }
-};
+      if (options.restoreTab !== false) switchTab('studio');
+      renderCapabilityTour();
+    } catch (err) {
+      console.error('Failed to load world into studio:', err);
+    }
+  }, {
+    control,
+    working: control?.textContent?.trim() ? 'Opening…' : undefined,
+    region: elements.worldDashboard,
+    notice: {
+      title: name ? `Still opening ${name}` : 'Still opening this world',
+      detail: 'A large world has many panels to fill. It is opening; nothing else is needed.',
+    },
+  });
+}
 
 function updateActiveWorldBadge(world) {
   voxelViewer.syncWorld(world);
@@ -4060,21 +4105,30 @@ async function resetAllCreateInputs() {
   });
   if (!confirmed) return false;
 
-  if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
-  createGenerationControlsDomain.resetPreferences();
-  syncPresetUI('balanced');
-  await loadSettingsSchema({ reset: true });
-  applyStarterBrief('balanced', true);
-  await planetClassificationDomain.reset();
-  nationBriefDomain.clear();
-  tectonicDirectorDomain.clearAll();
-  clearTerrainImport();
-  worldCanvasDomain.clearDraft();
-  clearDomesticationIntent();
-  forgetSettingsDraft();
-  setRecipeStatus('All pending Create inputs returned to built-in defaults.');
-  renderCreateContractInputs();
-  loadCreationChecklist();
+  // The preset's schema and the planet's composition come back from the
+  // server, so the button says so rather than sitting still under the
+  // closed dialog. Quick by nature; no held notice.
+  await trackWork(async () => {
+    if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
+    createGenerationControlsDomain.resetPreferences();
+    syncPresetUI('balanced');
+    await loadSettingsSchema({ reset: true });
+    applyStarterBrief('balanced', true);
+    await planetClassificationDomain.reset();
+    nationBriefDomain.clear();
+    tectonicDirectorDomain.clearAll();
+    clearTerrainImport();
+    worldCanvasDomain.clearDraft();
+    clearDomesticationIntent();
+    forgetSettingsDraft();
+    setRecipeStatus('All pending Create inputs returned to built-in defaults.');
+    renderCreateContractInputs();
+    loadCreationChecklist();
+  }, {
+    control: document.getElementById('btn-reset-create-defaults'),
+    working: 'Resetting…',
+    notice: false,
+  });
   return true;
 }
 

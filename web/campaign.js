@@ -78,6 +78,13 @@
     return lines.join('\n');
   }
 
+  // Node tests build this module with a stand-in document and no window;
+  // there the work simply runs without the busy state.
+  const trackWork = (task, options) => (typeof window !== 'undefined'
+    && window.AtlasInteractionState?.track)
+    ? window.AtlasInteractionState.track(document, task, options)
+    : (typeof task === 'function' ? task() : task);
+
   function create(context = {}) {
     const document = context.document || {};
     const state = context.state || {};
@@ -354,14 +361,19 @@ function setCampaignStatus(message, isError = false) {
   target.classList.toggle('is-error', Boolean(isError));
 }
 
+// options.busy names the control (or region) that started the command, so
+// it shows the work until the answer is back (interaction-state.js track).
 async function campaignCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error('Open a generated world first');
-  const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(command),
-  });
-  const result = await response.json();
+  const send = async () => {
+    const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    return { response: answer, result: await answer.json() };
+  };
+  const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
   if (!response.ok) throw new Error(result.error || 'Could not update the campaign');
   result.worldId = state.activeWorldId;
   state.campaignData = result;
@@ -726,12 +738,19 @@ async function downloadPlayerHandout() {
   if (!campaign || !worldId) return;
   setCampaignStatus('Building the player handout…');
   try {
-    const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-handout?campaign=${encodeURIComponent(campaign.id)}`);
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw Error(body.error || 'The player handout could not be built.');
-    }
-    const url = URL.createObjectURL(await response.blob());
+    const blob = await trackWork(async () => {
+      const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-handout?campaign=${encodeURIComponent(campaign.id)}`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw Error(body.error || 'The player handout could not be built.');
+      }
+      return response.blob();
+    }, {
+      control: campaignElements().handout, working: 'Building…',
+      notice: { title: 'Still building the player handout',
+        detail: 'The page is written from every layer the players can see. It is still being built.' },
+    });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `${String(campaign.player_title || campaign.name || 'Player handout').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.html`;
@@ -753,12 +772,19 @@ async function downloadPlayerVault() {
   if (!campaign || !worldId) return;
   setCampaignStatus('Writing the player vault…');
   try {
-    const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-vault?campaign=${encodeURIComponent(campaign.id)}`);
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw Error(body.error || 'The player vault could not be written.');
-    }
-    const url = URL.createObjectURL(await response.blob());
+    const blob = await trackWork(async () => {
+      const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-vault?campaign=${encodeURIComponent(campaign.id)}`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw Error(body.error || 'The player vault could not be written.');
+      }
+      return response.blob();
+    }, {
+      control: campaignElements().vault, working: 'Writing…',
+      notice: { title: 'Still writing the player vault',
+        detail: 'Every player-visible article is written into the vault. It is still being packed.' },
+    });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `${String(campaign.player_title || campaign.name || 'Player').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — player vault.zip`;
@@ -841,7 +867,7 @@ async function saveCampaignProfile() {
         visible_lore_categories: checkedCampaignValues(el.loreCategories, 'data-campaign-lore-category'),
         revealed_feature_ids: checkedCampaignValues(el.featureReveals, 'data-campaign-feature'),
       },
-    });
+    }, { busy: { control: el.save, working: 'Saving…' } });
     clearCampaignDraft(campaign);
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     renderCampaignStudio();
@@ -873,7 +899,9 @@ async function saveCampaignTemplate() {
   });
   if (!title) return;
   try {
-    const result = await campaignCommand({ action: 'save_template', campaign_id: campaign.id, title });
+    const result = await campaignCommand({ action: 'save_template', campaign_id: campaign.id, title }, {
+      busy: { control: document.getElementById('campaign-template-save'), working: 'Saving…' },
+    });
     setCampaignStatus(`Template “${result.template?.title || title}” saved. Any world can start a campaign from it.`);
   } catch (error) { setCampaignStatus(error.message, true); }
 }
@@ -892,7 +920,8 @@ async function campaignTemplateAction(event) {
     });
     if (!name) return;
     try {
-      await campaignCommand({ action: 'create_from_template', template_id: row.id, name });
+      await campaignCommand({ action: 'create_from_template', template_id: row.id, name },
+        { busy: { control: start, working: 'Creating…' } });
       if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
       setCampaignStatus(`Campaign “${name}” started from “${row.title}”.`);
     } catch (error) { setCampaignStatus(error.message, true); }
@@ -903,13 +932,18 @@ async function campaignTemplateAction(event) {
     description: 'Campaigns already started from it are not touched.', confirmLabel: 'Delete template',
   })) return;
   try {
-    await campaignCommand({ action: 'delete_template', template_id: row.id, campaign_id: activeCampaign()?.id });
+    await campaignCommand({ action: 'delete_template', template_id: row.id, campaign_id: activeCampaign()?.id },
+      { busy: { control: remove } });
     setCampaignStatus(`Template “${row.title}” deleted.`);
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
 async function createCampaignProfile() {
   if (!state.activeWorldId) return;
+  const el = campaignElements();
+  // New campaign is hidden until a first campaign exists; before that the
+  // empty state's own button is the one the author pressed.
+  const control = el.create && !el.create.classList?.contains('hidden') ? el.create : el.emptyAction;
   const name = await requestTextInput({
     title: 'New campaign profile',
     description: 'This creates a separate set of player-visible layers, discoveries and routes.',
@@ -917,7 +951,7 @@ async function createCampaignProfile() {
   });
   if (!name) return;
   try {
-    await campaignCommand({ action: 'create', name });
+    await campaignCommand({ action: 'create', name }, { busy: { control, working: 'Creating…' } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     setCampaignStatus('Campaign created. Choose what its players can see.');
   } catch (error) { setCampaignStatus(error.message, true); }
@@ -954,7 +988,7 @@ async function saveTravelRouteToCampaign() {
           + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
         weather,
       },
-    });
+    }, { busy: { control: document.getElementById('travel-save-campaign'), working: 'Saving…' } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     switchTab('campaign');
     setCampaignStatus(weather
@@ -985,7 +1019,7 @@ async function saveActiveRegionToCampaign() {
         view: document.getElementById('region-view')?.value || 'relief',
         player_visible: true,
       },
-    });
+    }, { busy: { control: document.getElementById('btn-save-region-campaign'), working: 'Linking…' } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     setCampaignStatus('Region linked to the active campaign.');
   } catch (error) { setCampaignStatus(error.message, true); }
@@ -1006,11 +1040,13 @@ function setupCampaignStudio() {
   listen(el.editor, 'change', saveCampaignDraft);
   listen(el.select, 'change', async () => {
     try {
-      await campaignCommand({ action: 'activate', campaign_id: el.select.value });
+      // A select cannot carry a spinner; the desk it is about to refill dims.
+      await campaignCommand({ action: 'activate', campaign_id: el.select.value },
+        { busy: { region: el.editor } });
       if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     } catch (error) { setCampaignStatus(error.message, true); }
   });
-  listen(el.create, 'click', createCampaignProfile);
+  listen(el.create, 'click', () => createCampaignProfile());
   listen(document.getElementById('campaign-template-save'), 'click', saveCampaignTemplate);
   listen(document.getElementById('campaign-templates'), 'click', campaignTemplateAction);
   listen(el.emptyAction, 'click', () => {
@@ -1035,7 +1071,7 @@ function setupCampaignStudio() {
       const result = await campaignCommand({
         action: 'capture_snapshot', campaign_id: campaign.id,
         label: el.snapshotLabel?.value || '',
-      });
+      }, { busy: { control: el.snapshotCapture, working: 'Saving…' } });
       if (el.snapshotLabel) el.snapshotLabel.value = '';
       const dropped = Number(result.snapshot_report?.dropped_oldest || 0);
       setCampaignStatus(dropped
@@ -1051,7 +1087,8 @@ function setupCampaignStudio() {
     if (!campaign) return;
     try {
       if (button.dataset.snapshotDiff) {
-        await loadSnapshotDiff(button.dataset.snapshotDiff);
+        await trackWork(() => loadSnapshotDiff(button.dataset.snapshotDiff),
+          { control: button, working: 'Comparing…' });
         return;
       }
       if (button.dataset.snapshotDelete) {
@@ -1062,13 +1099,14 @@ function setupCampaignStudio() {
         })) return;
         await campaignCommand({ action: 'delete_snapshot',
           campaign_id: campaign.id,
-          snapshot_id: button.dataset.snapshotDelete });
+          snapshot_id: button.dataset.snapshotDelete }, { busy: { control: button } });
         setCampaignStatus('Snapshot deleted.');
         return;
       }
       const result = await campaignCommand({ action: 'restore_snapshot',
         campaign_id: campaign.id,
-        snapshot_id: button.dataset.snapshotRestore });
+        snapshot_id: button.dataset.snapshotRestore },
+      { busy: { control: button, working: 'Restoring…' } });
       const report = result.snapshot_report || {};
       const newer = Number(report.records_newer_than_snapshot || 0);
       setCampaignStatus(`Restored '${report.label}'. `
@@ -1085,7 +1123,8 @@ function setupCampaignStudio() {
       confirmLabel: 'Delete campaign',
     })) return;
     try {
-      await campaignCommand({ action: 'delete', campaign_id: campaign.id });
+      await campaignCommand({ action: 'delete', campaign_id: campaign.id },
+        { busy: { control: el.remove, working: 'Deleting…' } });
       clearCampaignDraft(campaign);
     }
     catch (error) { setCampaignStatus(error.message, true); }
@@ -1127,6 +1166,7 @@ function setupCampaignStudio() {
     if (!drag || drag.pointerId !== event.pointerId) return;
     state.campaignTrackDrag = null;
     try {
+      setCampaignStatus('Saving the journey path…');
       await campaignCommand({ action: 'save_track', campaign_id: activeCampaign().id, track: drag.track });
       if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
       setCampaignStatus('Authored journey path updated.');
@@ -1162,7 +1202,8 @@ function setupCampaignStudio() {
         description: 'The players lose it from their table. The world is not changed.',
         confirmLabel: 'Delete region',
       })) return;
-      await campaignCommand({ action: 'delete_region', campaign_id: campaign.id, region_id: remove.dataset.campaignDeleteRegion });
+      await campaignCommand({ action: 'delete_region', campaign_id: campaign.id, region_id: remove.dataset.campaignDeleteRegion },
+        { busy: { control: remove } });
     }
   });
   listen(el.tracks, 'change', async event => {
@@ -1171,7 +1212,8 @@ function setupCampaignStudio() {
     const track = campaign?.tracks?.find(row => row.id === input?.dataset.campaignTrackVisible);
     if (!track) return;
     await campaignCommand({ action: 'save_track', campaign_id: campaign.id,
-      track: { ...track, player_visible: input.checked } });
+      track: { ...track, player_visible: input.checked } },
+    { busy: { region: input.closest('.campaign-link-row'), notice: false } });
   });
   listen(el.tracks, 'click', async event => {
     const campaign = activeCampaign();
@@ -1190,7 +1232,8 @@ function setupCampaignStudio() {
       description: 'Its route leaves the campaign. The world is not changed.',
       confirmLabel: 'Delete journey',
     })) return;
-    await campaignCommand({ action: 'delete_track', campaign_id: campaign.id, track_id: remove.dataset.campaignDeleteTrack });
+    await campaignCommand({ action: 'delete_track', campaign_id: campaign.id, track_id: remove.dataset.campaignDeleteTrack },
+      { busy: { control: remove } });
   });
   return controller;
 }

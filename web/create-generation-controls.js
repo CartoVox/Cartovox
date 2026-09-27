@@ -542,7 +542,15 @@
           const worldId = elements.generationModal?.dataset?.jobWorldId;
           const destination = elements.generationModal?.dataset?.jobDestination;
           if (worldId && state.activeWorldId !== worldId) {
-            await context.openWorld?.(worldId);
+            // Reading the finished world takes a moment; the button says
+            // so rather than sitting there as if the click had missed.
+            const open = () => context.openWorld?.(worldId);
+            await (typeof interactionState?.track === 'function'
+              ? interactionState.track(doc, open, {
+                control: elements.btnViewGeneratedWorld, working: 'Opening…',
+                notice: { title: 'Still opening the world', detail: 'Its maps and dossier are being read from the library.' },
+              })
+              : open());
           }
           elements.generationModal?.classList?.add('hidden');
           switchTab(destination === 'atlas' ? 'atlas' : 'studio');

@@ -33,6 +33,12 @@
       let loadVersion = 0;
       let loadTimer = null;
 
+      // Node tests have no window; the task simply runs there.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+          && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : (typeof task === 'function' ? task() : task);
+
       function node(id) {
         return doc.getElementById?.(id) || null;
       }
@@ -349,7 +355,9 @@
             renderCreateRoute();
             return;
           }
-          await applyCreateRoute();
+          // The last answer asks the server to resolve the route before the
+          // sheet changes; the choice pressed spins meanwhile.
+          await trackWork(() => applyCreateRoute(), { control: button, notice: false });
         });
         listen(elements.back, 'click', () => {
           Object.assign(route, workflow.backRoute(route));

@@ -347,6 +347,12 @@
         || (callback => setTimeout(callback, 16));
       const win = context.window
         || (typeof globalThis !== 'undefined' ? globalThis : null);
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : task();
 
       const state = {
         open: false,
@@ -725,18 +731,24 @@
       async function autoTrace() {
         if (!state.landMask || state.tracing) return false;
         const request = revision;
-        state.tracing = true;
-        syncControls();
+        const button = node('import-viewer-auto-trace');
         try {
-          const image = await loadImage(state.landMask);
-          if (request !== revision) return false;
-          const scratch = createCanvas();
-          const ctx = scratch?.getContext?.('2d');
-          if (!image || !scratch || !ctx) {
-            setStatusOnce('The coastline mask could not be read.');
-            return false;
-          }
-          return traceImage(image, image.naturalWidth || image.width, image.naturalHeight || image.height);
+          // Decoding the mask and walking its outlines is one long
+          // synchronous stretch; the button says so from the first frame.
+          return await trackWork(async () => {
+            state.tracing = true;
+            syncControls();
+            const image = await loadImage(state.landMask);
+            if (request !== revision) return false;
+            await new Promise(resolve => raf(() => resolve()));
+            const scratch = createCanvas();
+            const ctx = scratch?.getContext?.('2d');
+            if (!image || !scratch || !ctx) {
+              setStatusOnce('The coastline mask could not be read.');
+              return false;
+            }
+            return traceImage(image, image.naturalWidth || image.width, image.naturalHeight || image.height);
+          }, { control: button, working: 'Tracing…', notice: false });
         } finally {
           if (request === revision) { state.tracing = false; syncControls(); }
         }

@@ -342,6 +342,12 @@
     let initialized = false;
     let sequence = 0;
     let indexPromise = null;
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(doc, task, options)
+      : (typeof task === 'function' ? task() : task);
 
     const view = {
       worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
@@ -654,13 +660,17 @@
     async function addCharacter(name, tongue, button) {
       const worldId = forWorld();
       if (!worldId || !name) return;
-      if (button) button.disabled = true;
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/manuscript`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'create_character', name, fields: tongue ? { tongue } : {} }),
-        });
-        const body = await response.json().catch(() => ({}));
+        // The button says it is working; on success the dossier replaces it.
+        const { response, body } = await trackWork(async () => {
+          const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/manuscript`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'create_character', name, fields: tongue ? { tongue } : {} }),
+          });
+          return { response: answer, body: await answer.json().catch(() => ({})) };
+        }, { control: button, working: 'Making the page…',
+             notice: { title: `Still making a page for ${name}`,
+                       detail: 'The character page is being written into the world\'s codex.' } });
         if (!response.ok || !body.character) throw new Error(body.error || 'The character page could not be made.');
         announce('completed', 'Character page made', `${body.character.name} now has a page under codex/characters, in ${tongue || 'this tongue'}.`);
         await loadIndex({ force: true });

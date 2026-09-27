@@ -92,6 +92,12 @@
       const removeListeners = [];
       let initialized = false;
       let busy = false;
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(doc, task, options)
+        : (typeof task === 'function' ? task() : task);
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -140,10 +146,15 @@
         return true;
       }
 
-      async function exportWorld(worldId) {
+      async function exportWorld(worldId, options = {}) {
         if (!worldId) return null;
         try {
-          const recipe = await fetchWorldRecipe(worldId);
+          // The Codex owns the button (passed as options.control); the recipe
+          // packs the foundation map, so a held notice covers a long read.
+          const recipe = await trackWork(() => fetchWorldRecipe(worldId), {
+            control: options.control, working: options.control ? 'Exporting…' : '',
+            notice: { title: 'Still packing the world recipe',
+                      detail: 'The seed, settings and foundation map are being written into one file.' } });
           if (!download(recipe)) throw new Error('Could not start the download.');
           const notes = (recipe.notes || []).length
             ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
@@ -243,8 +254,10 @@
         if (!worldId || busy) return null;
         let result;
         try {
-          const recipe = await fetchWorldRecipe(worldId);
-          result = await inspect(recipe);
+          result = await trackWork(async () => inspect(await fetchWorldRecipe(worldId)), {
+            control: options.control, working: options.control ? 'Reading…' : '',
+            notice: { title: 'Still reading the world recipe',
+                      detail: 'The recipe is being read and checked before it is offered to Create.' } });
         } catch (error) {
           setStatus(error.message);
           announce('failed', 'World recipe could not be opened', error.message,
@@ -281,7 +294,9 @@
         }
         let result;
         try {
-          result = await inspect(raw);
+          result = await trackWork(() => inspect(raw), {
+            notice: { title: 'Still checking the recipe',
+                      detail: 'The recipe is being checked against this build before it is offered to Create.' } });
         } catch (error) {
           setStatus(error.message);
           return null;

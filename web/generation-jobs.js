@@ -188,7 +188,17 @@
       details: () => context.generationModal?.classList.remove('hidden'),
       open: async () => {
         const destination = dock.destination;
-        if (dock.worldId) await context.openWorld(dock.worldId);
+        if (dock.worldId) {
+          // Reading a finished world takes a moment; the button says so
+          // rather than sitting there as if the click had missed.
+          const open = () => context.openWorld(dock.worldId);
+          await (typeof interactionState?.track === 'function'
+            ? interactionState.track(doc, open, {
+              control: elements().open, working: 'Opening…',
+              notice: { title: 'Still opening the world', detail: 'Its maps and dossier are being read from the library.' },
+            })
+            : open());
+        }
         context.switchTab(destination);
         forget();
         hide();

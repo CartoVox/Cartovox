@@ -158,6 +158,25 @@
       });
     }
 
+    /* The files of a Scrivener project the import reads: its binder, and
+       each document's text, synopsis and notes in either layout (the same
+       list as world/scrivener_project.py). Media, snapshots and search
+       indexes stay on the author's disk. */
+    const SCRIVENER_PART = /(?:^|\/)(?:[^/]+\.scrivx|Files\/Data\/[^/]+\/(?:content\.rtf|synopsis\.txt|notes\.rtf)|Files\/Docs\/\d+(?:\.rtf|_synopsis\.txt|_notes\.rtf))$/i;
+
+    function scrivenerProject(files) {
+      const all = Array.from(files || []);
+      const binder = all.find(part => /\.scrivx$/i.test(part.name));
+      if (!binder) return null;
+      const path = String(binder.webkitRelativePath || binder.name);
+      const folder = path.includes('/') ? path.split('/').slice(0, -1).join('/') : '';
+      const name = (folder.split('/').pop() || binder.name.replace(/\.scrivx$/i, '')).replace(/\.scriv$/i, '');
+      return {
+        name: `${name}.scriv`,
+        projectFiles: all.filter(part => SCRIVENER_PART.test(String(part.webkitRelativePath || part.name))),
+      };
+    }
+
     function setImportStatus(message, isError = false) {
       const status = el(ids.importStatus);
       if (!status) return;
@@ -206,20 +225,27 @@
     async function importChapter(file, mode = 'chapter') {
       const book = currentBook();
       if (!view.worldId || !file) return null;
-      const buttons = [el(ids.importWriting), el(ids.importBook)];
+      const buttons = [el(ids.importWriting), el(ids.importBook), el(ids.importScrivener)];
       const input = el(ids.importFile);
       for (const button of buttons) { if (button) button.disabled = true; }
       setImportStatus(`Importing ${file.name}…`);
       try {
         if (!await flush()) return null;
-        const dataUrl = await writingFileData(file);
-        const title = String(file.name || 'Imported writing').replace(/\.(?:pdf|docx|markdown|md|opml|rtf|txt)$/i, '');
+        // A Scrivener project picked as a folder travels as its binder and
+        // document files; anything else (a zipped .scriv included) as itself.
+        const upload = file.projectFiles
+          ? { files: await Promise.all(file.projectFiles.map(async part => ({
+            path: part.webkitRelativePath || part.name, data_url: await writingFileData(part),
+          }))) }
+          : { filename: file.name, data_url: await writingFileData(file) };
+        const title = String(file.name || 'Imported writing')
+          .replace(/\.(?:pdf|docx|markdown|md|opml|rtf|txt|zip)$/i, '').replace(/\.scriv$/i, '');
         const endpoint = `/api/worlds/${encodeURIComponent(view.worldId)}/writing/import`;
         const send = extra => api(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            source: 'scrivener', filename: file.name, data_url: dataUrl,
+            source: 'scrivener', ...upload,
             chapter_title: title, book_title: title, ...extra,
           }),
         });
@@ -266,6 +292,8 @@
         return null;
       } finally {
         if (input) { input.value = ''; delete input.dataset.importMode; }
+        const folder = el(ids.importFolder);
+        if (folder) folder.value = '';
         for (const button of buttons) {
           if (button) button.disabled = !view.worldId;
         }
@@ -545,7 +573,9 @@
       }
       if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
       const url = manuscriptUrl(worldId, '/export', { book: book.id, format });
-      openExternal(url, '_self');
+      // Fetched like every other export, so the wait shows a held notice
+      // and ends with "Saved …" rather than a silent navigation.
+      openExternal(url, '_blank');
       return url;
     }
 
@@ -576,7 +606,7 @@
       }
       const newBook_ = el(ids.newBook);
       if (newBook_) newBook_.disabled = !view.worldId;
-      for (const id of [ids.importWriting, ids.importBook]) {
+      for (const id of [ids.importWriting, ids.importBook, ids.importScrivener]) {
         const control = el(id);
         if (control) control.disabled = !view.worldId;
       }
@@ -644,7 +674,23 @@
       listen(el(ids.importBook), 'click', () => { chooseFile('book'); });
       listen(el(ids.importFile), 'change', event => {
         const file = event?.target?.files?.[0];
-        if (file) importChapter(file, event.target.dataset.importMode || 'chapter');
+        if (!file) return;
+        // A zipped .scriv (what macOS uploads when the package is picked) is
+        // a whole book whichever door opened the dialog.
+        const project = /\.zip$/i.test(file.name);
+        importChapter(file, project ? 'book' : (event.target.dataset.importMode || 'chapter'));
+      });
+      listen(el(ids.importScrivener), 'click', () => { el(ids.importFolder)?.click?.(); });
+      listen(el(ids.importFolder), 'change', event => {
+        const files = event?.target?.files;
+        if (!files?.length) return;
+        const project = scrivenerProject(files);
+        if (!project) {
+          setImportStatus('That folder is not a Scrivener project. Choose the .scriv folder itself.', true);
+          event.target.value = '';
+          return;
+        }
+        importChapter(project, 'book');
       });
       listen(el(ids.renameBook), 'click', () => { renameBook(); });
       listen(el(ids.deleteBook), 'click', () => { deleteBook(); });

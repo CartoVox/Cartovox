@@ -8,6 +8,13 @@
   function erosionLabModule() {
     'use strict';
 
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(document, task, options)
+      : (typeof task === 'function' ? task() : task);
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -342,11 +349,15 @@
         const version = ++acceptVersion;
         status.textContent = 'Starting the re-simulation…';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/erosion-lab/accept`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ settings: erosion.settings }) });
-          const data = await response.json();
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/erosion-lab/accept`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ settings: erosion.settings }) });
+            return { response: answer, data: await answer.json() };
+          }, { control: doc.getElementById?.('btn-erosion-accept'), working: 'Starting…',
+            notice: { title: 'Still starting the re-simulation',
+              detail: 'The erosion settings are being handed to the world. Progress shows below once it runs.' } });
           if (!response.ok) {
             throw new Error(data.error || 'the re-simulation could not start');
           }
@@ -431,13 +442,18 @@
             clearOverlay();
             return;
           }
+          const note = doc.getElementById?.('erosion-note');
+          // The panel opens empty on its first visit; say so until the
+          // controls arrive, and leave the note blank afterwards as before.
+          const firstOpen = !erosion.catalog && note && !note.textContent;
+          if (firstOpen) note.textContent = 'Loading the Erosion Lab…';
           try {
-            await loadCatalog();
+            await trackWork(() => loadCatalog(), { region: note, notice: false });
             if (!initialized) return;
+            if (firstOpen) note.textContent = '';
             renderControls();
             renderOverlayButtons();
           } catch (error) {
-            const note = doc.getElementById?.('erosion-note');
             if (note && initialized) note.textContent = error.message;
           }
         });

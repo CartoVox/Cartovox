@@ -335,7 +335,11 @@
         const value = proposal(); value.appearance.showcase_review = review;
         button.disabled = true;
         apply(value, `retain ${brief.label.toLowerCase()} review`);
-        await renderSettings(value);
+        // The bundle's own progress line takes over once it has started.
+        await ((typeof window !== 'undefined' && window.AtlasInteractionState?.track)
+          ? window.AtlasInteractionState.track(doc, () => renderSettings(value),
+            {control: button, working: 'Starting the bundle…', notice: false})
+          : renderSettings(value));
         node('render-showcase-status').textContent = 'Review saved with the map. The retained render bundle is being created; its manifest includes the scores and correction note.';
       } catch (error) { message(error.message); }
       finally { if (alive) button.disabled = false; }

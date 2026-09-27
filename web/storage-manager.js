@@ -67,6 +67,12 @@
     let plan = null;
     let listeners = [];
 
+    // DOM-free tests have no window; the task simply runs there.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(doc, task, options)
+      : (typeof task === 'function' ? task() : task);
+
     function element(id) { return doc.getElementById(id); }
 
     function listen(target, event, handler) {
@@ -153,12 +159,17 @@
       if (Number.isFinite(size) && size > 0) body.cache_max_bytes = Math.round(size * 1024 * 1024);
       if (Number.isFinite(age) && age > 0) body.cache_max_age_days = Math.round(age);
       try {
-        const response = await request('/api/storage/policy', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not save');
+        // The other storage actions narrate themselves on the status line;
+        // this one said nothing until the answer came back.
+        const result = await trackWork(async () => {
+          const response = await request('/api/storage/policy', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          const answer = await response.json();
+          if (!response.ok) throw new Error(answer.error || 'Could not save');
+          return answer;
+        }, { control: element('btn-storage-save-policy'), working: 'Saving…', notice: false });
         say('Retention preference saved. Cache beyond the limit is trimmed automatically.');
         return result.policy;
       } catch (error) {

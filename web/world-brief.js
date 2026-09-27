@@ -71,6 +71,12 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(doc, task, options)
+        : (typeof task === 'function' ? task() : task);
       const state = context.state || {};
       const request = context.fetch;
       const storage = context.storage || {
@@ -942,13 +948,17 @@
           showCueKeyword(cueButton);
           return;
         }
+        // Applying a silhouette or planet reloads the settings sheet, so the
+        // button says it is working; the re-read then redraws the cues.
         const apply = target?.closest?.('[data-thesis-apply]');
         if (apply) {
-          applyCue(apply.dataset.thesisApply, apply.dataset.thesisValue);
+          trackWork(() => applyCue(apply.dataset.thesisApply, apply.dataset.thesisValue),
+            { control: apply, notice: false });
           return;
         }
-        if (target?.closest?.('[data-thesis-apply-all]')) {
-          applyAllCues();
+        const applyAll = target?.closest?.('[data-thesis-apply-all]');
+        if (applyAll) {
+          trackWork(() => applyAllCues(), { control: applyAll, notice: false });
           return;
         }
         if (target?.closest?.('[data-thesis-example]')) useExample();

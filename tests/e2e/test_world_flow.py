@@ -121,9 +121,26 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     page.locator("#travel-mode").select_option("foot")
     page.locator("#travel-season").select_option("annual")
     page.locator("#travel-profile").select_option("balanced")
+    # The solver walks the whole saved grid: while it works the button says so
+    # and the results it will fill are marked busy; both come back after.
+    held = []
+    page.route("**/api/worlds/*/travel/route", lambda route: held.append(route))
+    solve = page.locator("#travel-solve")
     page.get_by_role("button", name="Calculate journey", exact=True).click()
+    page.wait_for_function(
+        "() => document.getElementById('travel-solve').getAttribute('aria-busy') === 'true'")
+    assert solve.is_disabled()
+    assert solve.locator(".busy-spinner").count() == 1
+    assert solve.inner_text().strip() == "Calculating…"
+    assert page.locator("#travel-results").get_attribute("aria-busy") == "true"
+    held[0].fulfill(response=held[0].fetch())
+    page.unroute("**/api/worlds/*/travel/route")
     page.locator("#travel-results").get_by_text(
         "Estimated time", exact=True).wait_for(state="visible")
+    assert solve.get_attribute("aria-busy") is None
+    assert solve.inner_text().strip() == "Calculate journey"
+    assert solve.locator(".busy-spinner").count() == 0
+    assert page.locator("#travel-results").get_attribute("aria-busy") is None
     assert "Westhaven" in page.locator("#travel-title").inner_text()
     assert "Eastmere" in page.locator("#travel-title").inner_text()
     # The journal travels as a spreadsheet, one row per entry, in degrees.

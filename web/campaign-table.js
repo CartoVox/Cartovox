@@ -47,11 +47,13 @@
     const active = () => campaign.active();
     const playerMode = () => Boolean(state.campaignPlayerMode);
 
-    async function command(body, done) {
+    // ``busy`` names the button that asked, so it shows the work until the
+    // answer is back (interaction-state.js track, through campaign.command).
+    async function command(body, done, busy = null) {
       const current = active();
       if (!current) return null;
       try {
-        const result = await campaign.command({campaign_id: current.id, ...body});
+        const result = await campaign.command({campaign_id: current.id, ...body}, busy ? {busy} : {});
         if (done) status(done);
         return result;
       } catch (error) { status(error.message); return null; }
@@ -394,9 +396,9 @@
       return ring;
     }
 
-    async function fogChange(body, done) {
+    async function fogChange(body, done, busy = null) {
       const before = active()?.fog?.steps || [];
-      const result = await command(body, done);
+      const result = await command(body, done, busy);
       if (result && body.action !== 'set_fog') { fogHistory.push(before); if (fogHistory.length > 30) fogHistory.shift(); }
       render();
       return result;
@@ -412,14 +414,17 @@
     const field = input => (input.type === 'checkbox' ? input.checked : input.value);
 
     function wire(panel, layer) {
-      node('campaign-clock-next').addEventListener('click', () => command({action: 'advance_clock', days: 1}, 'A day passes.'));
+      node('campaign-clock-next').addEventListener('click', () => command({action: 'advance_clock', days: 1}, 'A day passes.',
+        {control: node('campaign-clock-next'), working: 'Advancing…'}));
       node('campaign-clock-advance').addEventListener('click', () => {
         const days = Math.round(Number(node('campaign-clock-days').value));
         if (!Number.isFinite(days) || days < 1) { status('Advance by a whole number of days.'); return; }
-        command({action: 'advance_clock', days}, `${days} day${days === 1 ? '' : 's'} pass.`);
+        command({action: 'advance_clock', days}, `${days} day${days === 1 ? '' : 's'} pass.`,
+          {control: node('campaign-clock-advance'), working: 'Advancing…'});
       });
       node('campaign-session-start').addEventListener('click', async () => {
-        const result = await command({action: 'start_session', played_on: new Date().toISOString().slice(0, 10)});
+        const result = await command({action: 'start_session', played_on: new Date().toISOString().slice(0, 10)}, null,
+          {control: node('campaign-session-start'), working: 'Starting…'});
         const current = result && active();
         const session = current?.sessions?.[current.sessions.length - 1];
         if (session) status(`Session ${session.number} begins on ${current.clock_label}.${session.number > 1 ? ` Session ${session.number - 1} was kept as a snapshot.` : ''}`);
@@ -436,19 +441,21 @@
         if (!token) { status('Place a token first.'); return; }
         if (!(reach >= 1)) { status('Reveal at least a kilometre around it.'); return; }
         fogChange({action: 'fog_step', step: {op: 'reveal', kind: 'circle', radius_km: reach, points: [[token.lon, token.lat]]}},
-                  `Revealed ${reach} km around ${token.name}.`);
+                  `Revealed ${reach} km around ${token.name}.`, {control: node('campaign-fog-around'), working: 'Revealing…'});
       });
       // The whole world as one area, its edge walked in quarter turns: a ring
       // is read edge by edge across the date line, so a single edge from
       // -180 to 180 would be no width at all.
       const WORLD = [[-180, 90], [-90, 90], [0, 90], [90, 90], [180, 90], [180, -90], [90, -90], [0, -90], [-90, -90], [-180, -90]];
       node('campaign-fog-reveal-all').addEventListener('click', () => fogChange({action: 'replace_fog',
-        steps: [{op: 'reveal', kind: 'area', points: WORLD}]}, 'Everything revealed.'));
-      node('campaign-fog-cover-all').addEventListener('click', () => fogChange({action: 'replace_fog', steps: []}, 'Everything covered.'));
+        steps: [{op: 'reveal', kind: 'area', points: WORLD}]}, 'Everything revealed.', {control: node('campaign-fog-reveal-all'), working: 'Revealing…'}));
+      node('campaign-fog-cover-all').addEventListener('click', () => fogChange({action: 'replace_fog', steps: []}, 'Everything covered.',
+        {control: node('campaign-fog-cover-all'), working: 'Covering…'}));
       node('campaign-fog-undo').addEventListener('click', async () => {
         if (!fogHistory.length) return;
         const previous = fogHistory[fogHistory.length - 1];
-        if (await command({action: 'replace_fog', steps: previous}, 'Fog change undone.')) fogHistory.pop();
+        if (await command({action: 'replace_fog', steps: previous}, 'Fog change undone.',
+          {control: node('campaign-fog-undo'), working: 'Undoing…'})) fogHistory.pop();
         render();
       });
       node('campaign-operation-draw').addEventListener('click', () => arm('operation'));
@@ -456,7 +463,8 @@
         const input = node('campaign-quest-title');
         const title = input.value.trim();
         if (!title) { status('Name the quest first.'); return; }
-        if (await command({action: 'save_quest', quest: {title}}, 'Quest added. Players do not know of it until you tick it.')) input.value = '';
+        if (await command({action: 'save_quest', quest: {title}}, 'Quest added. Players do not know of it until you tick it.',
+          {control: node('campaign-quest-add'), working: 'Adding…'})) input.value = '';
       });
       panel.addEventListener('change', event => {
         const target = event.target, current = active();

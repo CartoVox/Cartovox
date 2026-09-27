@@ -25,6 +25,12 @@
       const openCanvas = typeof context.openCanvas === 'function'
         ? context.openCanvas : (() => false);
       const FileReaderClass = context.FileReader;
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : task();
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
       const cleanup = {
@@ -576,6 +582,7 @@
         reader.onerror = () => {
           if (status) status.textContent = 'The browser could not read that guide.';
         };
+        if (status) status.textContent = `Reading ${file.name}…`;
         reader.readAsDataURL(file);
         return true;
       }
@@ -1367,6 +1374,8 @@
         reader.onerror = () => {
           if (status) status.textContent = 'The browser could not read that image.';
         };
+        // A large file takes a moment to read before anything else shows.
+        if (status) status.textContent = `Reading ${file.name}…`;
         reader.readAsDataURL(file);
         return true;
       }
@@ -1688,7 +1697,14 @@
           // The measurement boxes answer on `change`, not on this click.
           if (target.closest?.('[data-import-measure]')) return;
           if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
-          if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
+          const trace = target.closest?.('[data-import-trace]');
+          if (trace) {
+            // The window opens once both images have decoded; the button
+            // that asked for it shows the wait.
+            trackWork(() => openViewer('trace'),
+              { control: trace, working: 'Opening…', notice: false });
+            return;
+          }
           if (target.closest?.('[data-import-untrace]')) {
             confirmThen({
               eyebrow: 'Existing map',
@@ -1702,8 +1718,12 @@
           if (zoom) {
             // The two thumbnails show different things and open one window.
             // It opens showing whichever of them was pressed.
-            openViewer('inspect',
-                       zoom.hasAttribute?.('data-world-placement') ? 'preview' : 'source');
+            const emphasis = zoom.hasAttribute?.('data-world-placement') ? 'preview' : 'source';
+            // A thumbnail dims while the window it opens is prepared; the
+            // Zoom button carries a spinner instead.
+            trackWork(() => openViewer('inspect', emphasis), zoom.tagName === 'IMG'
+              ? { region: zoom, notice: false }
+              : { control: zoom, working: 'Opening…', notice: false });
             return;
           }
           if (target.closest?.('[data-import-legend-reset]')) {

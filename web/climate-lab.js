@@ -17,6 +17,13 @@
       Object.freeze(['atmospheric_greenhouse_c', 'Greenhouse warming']),
     ]);
 
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(document, task, options)
+      : (typeof task === 'function' ? task() : task);
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -50,11 +57,17 @@
         if (!worldId || !readout) return;
         const version = ++seasonsVersion;
         const layer = layerSelect?.value || 'temperature';
+        if (!readout.textContent) readout.textContent = 'Reading the year…';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/climate-seasons`
-            + `?layer=${encodeURIComponent(layer)}`);
-          const data = await response.json();
+          // The readout keeps the previous layer's words while the next one
+          // is read, so it dims rather than going blank.
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/climate-seasons`
+              + `?layer=${encodeURIComponent(layer)}`);
+            return { response: answer, data: await answer.json() };
+          }, { region: readout, notice: { title: 'Still reading the year',
+            detail: 'The seasonal frames are being sampled from this world.' } });
           if (!response.ok) throw new Error(data.error || 'could not read the year');
           if (!currentWorld(version, seasonsVersion, worldId)) return;
           climate.frames = data;
@@ -108,11 +121,15 @@
         const version = ++comparisonVersion;
         host.innerHTML = '<p class="side-note">Solving the climate twice…</p>';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/climate-compare`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ changes: { [parameter]: Number(raw) } }) });
-          const data = await response.json();
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/climate-compare`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ changes: { [parameter]: Number(raw) } }) });
+            return { response: answer, data: await answer.json() };
+          }, { control: doc.getElementById?.('btn-climate-compare'), working: 'Comparing…',
+            notice: { title: 'Still comparing climates',
+              detail: 'Both climates are solved over the whole world before the difference shows.' } });
           if (!response.ok) throw new Error(data.error || 'could not compare');
           if (!currentWorld(version, comparisonVersion, worldId)) return;
           const changed = Object.values(data.changed || {})[0];
@@ -137,11 +154,15 @@
         const version = ++reviewVersion;
         host.textContent = 'Gathering the evidence…';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/climate-review`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ locations: [], note: '' }) });
-          const data = await response.json();
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/climate-review`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ locations: [], note: '' }) });
+            return { response: answer, data: await answer.json() };
+          }, { control: doc.getElementById?.('btn-climate-review'), working: 'Writing…',
+            notice: { title: 'Still writing the climate review',
+              detail: 'The checks and the fitted response are being gathered beside this world.' } });
           if (!response.ok) throw new Error(data.error || 'could not write the bundle');
           if (!currentWorld(version, reviewVersion, worldId)) return;
           const checks = data.review?.plausibility?.checks?.length || 0;

@@ -32,6 +32,15 @@ function editorEscapeHtml(value) {
   })[char]);
 }
 
+/* Show that a wait the author started is working (spinner and clock on the
+   button, dimmed answer region, a held notice if it runs long); without the
+   shared helper the work simply runs. */
+function editorTrackWork(task, options) {
+  return window.AtlasInteractionState?.track
+    ? window.AtlasInteractionState.track(document, task, options)
+    : task();
+}
+
 /* Direct placement on the map. A click still places the brush exactly as the
    panel describes it; pressing and holding hands the same numbers to the
    pointer, because "how wide is 250 km here" is a question the map answers
@@ -40,6 +49,10 @@ const GESTURE_MOVE_PX = 4;      // a click is not a drag until it travels
 const GESTURE_HOLD_MS = 180;    // ...or is held still for this long
 const GESTURE_METRES_PER_PX = 10;
 const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
+// A rebuild review measures the pending batch before anything starts: it says
+// it is still working after REVIEW_NOTICE_AFTER_S and gives up after this.
+const REVIEW_TIMEOUT_MS = 180000;
+const REVIEW_NOTICE_AFTER_S = 8;
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
 
 /* One key per tool, matching the Draw canvas where the two share a tool
@@ -259,6 +272,8 @@ class MapEditor {
       'change', event => this.setBrushTargetM(event.target.value, { manual: true }));
     document.getElementById('editor-settlement-fit')?.addEventListener(
       'change', () => this.refreshSettlementFit());
+    // Overlays drawn in degrees follow a turned sheet (overlay-projection.js).
+    document.addEventListener('cartovox:map-turned', () => this.syncPreviewOverlay());
     document.getElementById('editor-target-auto')?.addEventListener(
       'change', event => {
         this.brushTargetAuto = Boolean(event.target.checked);
@@ -2311,18 +2326,19 @@ class MapEditor {
     }
     const sequence = (this._quickLookSequence || 0) + 1;
     this._quickLookSequence = sequence;
-    if (button) {
-      button.disabled = true;
-      button.textContent = 'Solving climate, rivers and biomes…';
-    }
-    host.setAttribute('aria-busy', 'true');
     try {
-      const response = await fetch(
-        `/api/worlds/${encodeURIComponent(worldId)}/sculpt-quick-look`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ active_revision: this.currentRevision(), ...operations }),
-        });
-      const data = await response.json();
+      const { response, data } = await editorTrackWork(async () => {
+        const answer = await fetch(
+          `/api/worlds/${encodeURIComponent(worldId)}/sculpt-quick-look`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ active_revision: this.currentRevision(), ...operations }),
+          });
+        return { response: answer, data: await answer.json() };
+      }, {
+        control: button, working: 'Solving climate, rivers and biomes…', region: host,
+        notice: { title: 'Still solving the quick look',
+          detail: 'Climate, rivers and biomes are solved coarsely twice, with and without your pending edits.' },
+      });
       if (!response.ok) throw new Error(data.error || 'The quick look failed');
       if (sequence !== this._quickLookSequence || worldId !== this.currentWorldId) return null;
       this._quickLook = data;
@@ -2334,7 +2350,6 @@ class MapEditor {
       }
       return null;
     } finally {
-      host.removeAttribute('aria-busy');
       if (button && sequence === this._quickLookSequence) {
         button.disabled = false;
         button.textContent = 'Run the quick look again';
@@ -2655,14 +2670,14 @@ class MapEditor {
     this.syncPreviewOverlay();
     if (!feature?.id || !worldId) return;
     try {
-      const projection = window.AtlasMapProjection?.activeId?.() || 'equirectangular';
+      // Asked for in degrees, like every editing overlay, and drawn on the
+      // sheet's projection and turn in the browser (overlay-projection.js).
       const response = await fetch(
-        `/api/worlds/${encodeURIComponent(worldId)}/feature-selection?feature_id=${encodeURIComponent(feature.id)}&projection=${encodeURIComponent(projection)}`);
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-selection?feature_id=${encodeURIComponent(feature.id)}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'feature highlight failed');
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId
-          || projection !== (window.AtlasMapProjection?.activeId?.() || 'equirectangular')
           || feature.id !== this.selectedFeature?.id) return;
       this.selectedFeatureOverlay = data.overlay || null;
       this.syncPreviewOverlay();
@@ -4173,22 +4188,30 @@ class MapEditor {
       ? this.operationMarkup(proposed, -1, plate, { prospective: true })
         + this.gestureReadoutMarkup(plate) : '';
     const selectedFeature = this.featureSelectionMarkup(plate);
+    // These rasters come in degrees (equirectangular). Laid over the sheet
+    // as they came they matched only the Stretched view; on any other
+    // projection, or a turned sheet, the settlements' "fits here" land sat
+    // away from the land it described. They are warped to the sheet first.
+    const overlays = window.AtlasOverlayProjection;
+    const showRaster = (image, src) => {
+      if (overlays) { overlays.show(image, src, plate); return; }
+      if (image.getAttribute('src') !== src) image.src = src;
+      image.classList.remove('hidden');
+    };
     if (fitOverlay) {
       const fit = this.settlementFitShown()
         && this.settlementFit?.key === this.settlementFitKey() ? this.settlementFit : null;
       if (fit?.overlay) {
-        if (fitOverlay.src !== fit.overlay) fitOverlay.src = fit.overlay;
-        fitOverlay.classList.remove('hidden');
+        showRaster(fitOverlay, fit.overlay);
       } else {
         fitOverlay.classList.add('hidden');
       }
     }
     const featureRaster = this.featureActionOverlay || this.selectedFeatureOverlay;
     if (featureRaster) {
-      if (featureOverlay.src !== featureRaster) {
-        featureOverlay.src = featureRaster;
-      }
-      featureOverlay.classList.remove('hidden');
+      showRaster(featureOverlay, featureRaster);
+    } else if (overlays) {
+      overlays.clear(featureOverlay);
     } else {
       featureOverlay.removeAttribute('src');
       featureOverlay.classList.add('hidden');
@@ -4342,11 +4365,10 @@ class MapEditor {
       image?.removeAttribute('src');
       image?.classList.add('hidden');
     }
-    this.selectedFeatureOverlay = null;
-    this.featureActionOverlay = null;
+    // The settlement and feature overlays are held in degrees and re-warped
+    // for the new lens by syncPreviewOverlay; nothing about them is lost.
     this.syncPreviewOverlay();
     this.scheduleCumulativePreview(0);
-    if (this.selectedFeature) this.loadFeatureHighlight();
   }
 
   scheduleCumulativePreview(delay = 260) {
@@ -4557,6 +4579,9 @@ class MapEditor {
       if (!text || !String(text).trim()) return;
 
       const shape = { ...region, lat, lon };
+      // The question has closed and the next one waits on the server; say
+      // so, or the pause between the two dialogs reads as nothing happening.
+      this.flashFeedback('Reading the description…');
       const reading = await this.readRegionBrief(text, shape);
       if (reading === null) return;
       const name = await app.requestTextInput({
@@ -4968,16 +4993,34 @@ class MapEditor {
     if (applyButton) applyButton.disabled = true;
     clearTimeout(this._planTimer);
     this._planSequence = (this._planSequence || 0) + 1;
-    if (host) host.textContent = 'Reviewing the current saved world and edit batch… No rebuild has started.';
+    // A big batch of long strokes can take a while to measure, so the wait
+    // shows its clock on the button and in the plan and, past a few
+    // seconds, says it is still working; it gives up after REVIEW_TIMEOUT_MS.
+    const showReviewProgress = elapsed => {
+      if (!host || this.currentWorldId !== worldId) return;
+      const seconds = Math.floor(elapsed / 1000);
+      host.textContent = 'Reviewing the current saved world and edit batch…'
+        + (seconds ? ` ${seconds} s so far.` : '') + ' No rebuild has started.';
+    };
+    showReviewProgress(0);
     const reviewController = new AbortController();
-    const reviewTimeout = setTimeout(() => reviewController.abort(), 30000);
+    const reviewTimeout = setTimeout(() => reviewController.abort(), REVIEW_TIMEOUT_MS);
     try {
-      const response = await fetch(`/api/worlds/${worldId}/sculpt-review`, {
-        signal: reviewController.signal,
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(submission),
+      const { response, review } = await window.AtlasInteractionState.track(document, async () => {
+        const answer = await fetch(`/api/worlds/${worldId}/sculpt-review`, {
+          signal: reviewController.signal,
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(submission),
+        });
+        return { response: answer, review: await answer.json() };
+      }, {
+        control: applyButton, working: 'Reviewing…', onTick: showReviewProgress,
+        notice: {
+          after: REVIEW_NOTICE_AFTER_S * 1000,
+          title: `Still reviewing ${nEdits} edit${nEdits === 1 ? '' : 's'}`,
+          detail: 'Long strokes take a while to measure. The review is working; no rebuild has started yet.',
+        },
       });
-      const review = await response.json();
       if (!response.ok) throw new Error(review.error || 'Rebuild review failed');
       if (!stillCurrent()) throw new Error('The world or edits changed during review. Review again.');
       const description = `${this.rebuildReviewText(review)}\n\nA new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
@@ -4999,9 +5042,10 @@ class MapEditor {
       if (!stillCurrent()) throw new Error('The world or edits changed after review. Review again.');
     } catch (error) {
       const detail = error.name === 'AbortError'
-        ? 'The review timed out. Try reviewing again.' : error.message;
+        ? `The review was still working after ${REVIEW_TIMEOUT_MS / 60000} minutes, so it stopped. Apply fewer edits at a time, or split very long strokes, and review again.`
+        : error.message;
       if (host && this.currentWorldId === worldId) host.textContent = `Review unavailable: ${detail} No rebuild started.`;
-      app.notify?.('error', 'Rebuild review needs attention', detail);
+      app.notify?.('failed', 'Rebuild review needs attention', detail);
       return;
     } finally {
       clearTimeout(reviewTimeout);

@@ -125,6 +125,10 @@
     }
     async function loadFile(file) {
       if (!file) return false;
+      // Reading, validating and reopening a large draft is long enough to
+      // read as nothing having happened; say the file was picked up.
+      const el = node('tracing-drafts-message');
+      if (el) el.textContent = `Loading ${file.name || 'the draft file'}…`;
       try {
         if (file.size > MAX_BYTES) throw new Error('Tracing draft files must be smaller than 96 MB');
         const parsed = JSON.parse(await file.text());

@@ -169,6 +169,8 @@
       importWriting: 'manuscript-import-writing',
       importBook: 'manuscript-import-book',
       importFile: 'manuscript-import-file',
+      importScrivener: 'manuscript-import-scrivener',
+      importFolder: 'manuscript-import-folder',
       importStatus: 'manuscript-import-status',
       renameBook: 'manuscript-rename-book',
       deleteBook: 'manuscript-delete-book',

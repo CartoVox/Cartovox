@@ -52,9 +52,15 @@
       entries=result.entries;ready=true;if(preferred)selected=preferred;render();
       status(`${result.count} / ${result.max_entries} entries · ${(result.bytes/1048576).toFixed(1)} / ${Math.round(result.max_bytes/1048576)} MiB, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
     }
-    async function run(action){
+    /* The pressed button and the list say the library is being read or
+       written. Guarded: the unit tests run this module without a window. */
+    const track=(action,control)=>(typeof window!=='undefined'&&window.AtlasInteractionState?.track)
+      ?window.AtlasInteractionState.track(doc,action,{control,region:node('artwork-library-list'),
+        notice:{title:'Still working in the artwork library',detail:'Saved artwork is read and written on this device; a large entry takes a moment.'}})
+      :action();
+    async function run(action,control=null){
       if(busy||!alive)return;busy=true;sync();
-      try{await action();}catch(error){status(error.message+' Refresh the library to retry.');}
+      try{await track(action,control);}catch(error){status(error.message+' Refresh the library to retry.');}
       finally{busy=false;if(alive)sync();}
     }
     async function read(entry){
@@ -83,7 +89,7 @@
       }
       saveFile('cartovox-artwork-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});
       status(`Exported ${archived.length} saved artwork entr${archived.length===1?'y':'ies'} to one library file. Trash is not included.`);
-    });}
+    },node('artwork-library-export-all'));}
     function batches(items){
       const out=[];let batch=[],bytes=0;
       for(const item of items){
@@ -128,7 +134,7 @@
       }
       const result=onUse(asset,mode);
       status(result);
-    });}
+    },node('artwork-library-'+mode));}
     function mutate(action){return run(async()=>{
       const entry=current();if(!entry)return;
       const body={action,id:entry.id,revision:entry.revision};
@@ -139,11 +145,11 @@
       }
       await json('/api/artwork-library',body);if(!alive)return;await refreshData();
       status(action==='trash'?'Moved to artwork trash. Choose Trash to restore it.':action==='restore'?'Restored. Choose Saved artwork to use it.':action==='delete'?'Artwork entry permanently removed. Map copies are unaffected.':'Saved library details. Existing map copies keep their own details.');
-    });}
+    },node('artwork-library-'+action));}
     function init(){
       if(!node('artwork-library-panel'))return;
       listen('artwork-library-panel','toggle',()=>{if(node('artwork-library-panel').open&&!ready)run(()=>refreshData());});
-      listen('artwork-library-refresh','click',()=>run(()=>refreshData()));
+      listen('artwork-library-refresh','click',()=>run(()=>refreshData(),node('artwork-library-refresh')));
       listen('artwork-library-search','input',render);listen('artwork-library-filter','change',render);
       listen('artwork-library-list','change',event=>{selected=event.target.value;render();});
       listen('artwork-library-save','click',()=>run(async()=>{
@@ -152,7 +158,7 @@
         const result=await json('/api/artwork-library',{action:'save',artwork,source});if(!alive)return;
         node('artwork-library-search').value='';node('artwork-library-filter').value='active';
         await refreshData(result.entry.id);status(`Saved ${result.entry.name} to the shared artwork library.`);
-      }));
+      },node('artwork-library-save')));
       for(const action of ['add','stamp','texture'])listen('artwork-library-'+action,'click',()=>use(action));
       for(const action of ['metadata','trash','restore','delete'])listen('artwork-library-'+action,'click',()=>mutate(action));
       listen('artwork-library-export-all','click',exportAll);listen('artwork-library-import','change',importFile);
@@ -166,7 +172,7 @@
         const link=doc.createElement('a');link.href=url;link.download=`${asset.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'artwork'}.cartovox-art-pack.json`;
         doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
         status(`Exported ${asset.name}. Import CartoVox art pack restores the image and its name, pack and tags.`);
-      }));
+      },node('artwork-library-export')));
       listen('artwork-library-preview','error',()=>{node('artwork-library-preview').hidden=true;status('Preview unavailable. Refresh or export this artwork to inspect it.');});
       render();
     }

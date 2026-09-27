@@ -118,13 +118,18 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     from world.manager import invalidate_search_index
     from world.writing_interchange import (
-        decode_data_url, prepare_writing_file, store_prepared_writing,
+        decode_data_url, prepare_writing_file, section_words,
+        scrivener_folder_upload, store_prepared_writing,
     )
 
     try:
-        raw = decode_data_url(body.get("data_url") or "")
-        prepared = prepare_writing_file(
-            raw, body.get("filename") or "", body.get("source") or "")
+        if body.get("files") is not None:
+            # A Scrivener project picked as a folder arrives file by file.
+            raw, filename = scrivener_folder_upload(body.get("files"))
+        else:
+            raw = decode_data_url(body.get("data_url") or "")
+            filename = body.get("filename") or ""
+        prepared = prepare_writing_file(raw, filename, body.get("source") or "")
         if body.get("preview"):
             # Say what would happen, and write nothing.
             #
@@ -141,11 +146,11 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 "filename": prepared["original_name"],
                 "stem": prepared["stem"],
                 "chapter_count": len(sections),
-                "word_count": sum(len(section["markdown"].split())
+                "word_count": sum(section_words(section["markdown"])
                                   for section in sections),
                 "chapters": [
                     {"title": clean_title(section["title"], what="Chapter"),
-                     "words": len(section["markdown"].split())}
+                     "words": section_words(section["markdown"])}
                     for section in sections[:40]],
             }})
         manuscript_book = str(body.get("book") or "").strip()
@@ -194,7 +199,12 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                     raise ValueError(
                         f"{title} is larger than "
                         f"{MAX_CHAPTER_BYTES // (1024 * 1024)} MB")
-                chapter_specs.append({"title": title, "markdown": markdown})
+                # A Scrivener binder also carries each chapter's synopsis,
+                # notes and scene titles; other files carry none of these.
+                chapter_specs.append({
+                    "title": title, "markdown": markdown,
+                    **{key: section[key] for key in ("synopsis", "notes", "scenes")
+                       if section.get(key)}})
         result = store_prepared_writing(
             world_dir, prepared, create_author_page=not bool(manuscript_book))
         payload: dict[str, Any] = {"imported": result}

@@ -26,6 +26,20 @@
         return doc.getElementById?.(id) || null;
       }
 
+      /* Dashboard actions that ask the server something before a dialog or
+         the build window can appear say so on the control that asked. Node
+         tests have no window, so the task simply runs there. */
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+          && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : (typeof task === 'function' ? task() : task);
+
+      function actionControl(action) {
+        return doc.querySelector?.(
+          `#world-dashboard [data-ui-action="${action}"], `
+          + `#world-build-record [data-ui-action="${action}"]`) || null;
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
@@ -44,12 +58,16 @@
 
       /* Centre the map on the world's highest or deepest point. Where it
          is comes from the gazetteer, which finds it in the saved grid. */
-      async function locateExtreme(which) {
+      async function locateExtreme(which, control = null) {
         const worldId = state.activeWorldId;
         if (!worldId || !request || !['highest', 'deepest'].includes(which)) return false;
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(`extremes:${which}`)}`);
+          // The gazetteer reads the saved grid to find the point; the chip
+          // that asked spins meanwhile (it is a figure, not a label, so no
+          // working text).
+          const response = await trackWork(() => request(
+            `/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(`extremes:${which}`)}`),
+          { control, notice: false });
           if (!response.ok) return false;
           const dossier = await response.json();
           const where = dossier?.location;
@@ -68,7 +86,7 @@
       function handleBuildRecordDisclosure(event) {
         const extreme = event.target?.closest?.('[data-world-extreme]');
         if (extreme) {
-          locateExtreme(extreme.dataset.worldExtreme);
+          locateExtreme(extreme.dataset.worldExtreme, extreme);
           return;
         }
         const randomButton = event.target?.closest?.('[data-reseed-random]');
@@ -573,13 +591,20 @@
         const body = { scope, seed };
         let plan;
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/reseed`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ...body, preview: true }),
-            });
-          const result = await response.json();
+          // The plan is asked for before the confirmation can appear; the
+          // button says so until the dialog does.
+          const { response, result } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/reseed`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...body, preview: true }),
+              });
+            return { response: answer, result: await answer.json() };
+          }, {
+            control: panel?.querySelector?.('[data-ui-action="reseed-world"]'),
+            working: 'Preparing…', notice: false,
+          });
           if (state.activeWorldId !== worldId) return null;
           if (!response.ok) throw new Error(result.error || 'This world cannot be reseeded.');
           plan = result.plan;
@@ -686,8 +711,12 @@
         if (!worldId) return;
         let data;
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/build-record`);
+          // The record is read before the confirmation can appear; the
+          // button says so until the dialog does.
+          const response = await trackWork(() => request(
+            `/api/worlds/${encodeURIComponent(worldId)}/build-record`), {
+            control: actionControl('reuse-world-recipe'), working: 'Reading…', notice: false,
+          });
           data = await response.json();
           if (state.activeWorldId !== worldId) return;
           if (!response.ok || !data.recorded) {
@@ -968,13 +997,18 @@
         if (!label || state.activeWorldId !== worldId) return;
         const version = ++commandVersion;
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/checkpoint`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ label }),
-            });
-          const result = await response.json();
+          const { response, result } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/checkpoint`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label }),
+              });
+            return { response: answer, result: await answer.json() };
+          }, {
+            control: actionControl('create-checkpoint'), working: 'Creating…',
+            notice: { title: 'Still creating the checkpoint', detail: 'The world’s canon is being copied into a recoverable revision.' },
+          });
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
           if (!response.ok) throw new Error(result.error || 'checkpoint failed');

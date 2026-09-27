@@ -495,11 +495,9 @@ def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_p
     assert 'The newest sentence must be in the downloaded manuscript.' in exported.read_text()
     assert 'The final chapter remains readable.' in exported.read_text()
     assert editor.is_visible()  # Download did not navigate away from the desk.
-    # Chromium aborts the navigation when the response becomes a download.
-    # The downloaded file above proves this one abort completed successfully.
-    expected_abort = f"GET {download.value.url}: net::ERR_ABORTED"
-    atlas_page.failures.request_failures[:] = [
-        failure for failure in atlas_page.failures.request_failures if failure != expected_abort]
+    # Fetched like every export: it ends with a "Saved …" notice, not an
+    # aborted navigation.
+    page.locator('.interaction-notice.is-completed', has_text='Saved').first.wait_for(state='visible')
 
 
 def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
@@ -756,3 +754,67 @@ def test_insights_credit_dialogue_to_the_characters_tags_name(atlas_page):
     finally:
         _remove_manuscript_fixture(atlas_page, book)
         character.unlink(missing_ok=True)
+
+
+def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
+    """A tester's .scriv was refused; now the binder itself becomes the book.
+
+    macOS uploads a picked .scriv package zipped; Windows keeps it a folder,
+    which the Import Scrivener button picks. Both must make the same book.
+    """
+    from tests.test_scrivener_import import _scrivener3_project, _zip
+
+    page = atlas_page.page
+    name = f"Salt Roads {atlas_page.viewport['name']}"
+    zipped_name = f"Zipped Roads {atlas_page.viewport['name']}"
+    world = atlas_page.server.world_dir
+    project = tmp_path / f"{name}.scriv"
+    for path, data in _scrivener3_project().items():
+        (project / path).parent.mkdir(parents=True, exist_ok=True)
+        (project / path).write_bytes(data)
+
+    def clean():
+        for book in (name, zipped_name):
+            _remove_manuscript_fixture(atlas_page, book)
+            for kept in (world / "writing_imports" / "originals").glob(f"{book}*.zip"):
+                kept.unlink()
+
+    def import_and_check(book):
+        modal = page.locator("#text-input-modal")
+        modal.wait_for(state="visible", timeout=10_000)
+        text = modal.inner_text()
+        assert "The Salt Road" in text and "Epilogue" in text
+        modal.get_by_role("button", name="Import 3 chapters", exact=True).click()
+        modal.wait_for(state="hidden")
+        page.locator("#manuscript-import-status").filter(
+            has_text="Imported 3 chapters").wait_for(state="visible", timeout=10_000)
+        assert page.locator("#manuscript-book-select").input_value() == book
+        for title in ("The Salt Road", "Chapter 2", "Epilogue"):
+            assert page.locator(f'[data-chapter="{title}"]').count() == 1, title
+        editor = page.locator(".manuscript-prose")
+        editor.wait_for(state="visible")
+        assert "caravan came in at dusk" in editor.inner_text()
+
+    clean()
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace("write", "manuscript")
+        button = page.locator("#manuscript-import-scrivener")
+        button.wait_for(state="visible")
+        assert button.inner_text().strip() == "Import Scrivener"
+        page.locator("#manuscript-import-folder").set_input_files(project)
+        import_and_check(name)
+
+        # "Import book" with a zipped project, as a Mac's file dialog sends it.
+        with page.expect_file_chooser() as chooser:
+            page.locator("#manuscript-import-book").click()
+        chooser.value.set_files({
+            "name": f"{zipped_name}.scriv.zip", "mimeType": "application/zip",
+            "buffer": _zip(_scrivener3_project(), folder=f"{zipped_name}.scriv")})
+        import_and_check(zipped_name)
+        chapters = json.loads((world / "codex" / "novels" / zipped_name / "manuscript.json")
+                              .read_text(encoding="utf-8"))["chapters"]
+        assert chapters[0]["synopsis"] == "The arrival at Saltmere."
+        assert [scene["title"] for scene in chapters[0]["scenes"]] == ["Arrival", "Night market"]
+    finally:
+        clean()

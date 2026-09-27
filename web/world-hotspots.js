@@ -26,6 +26,12 @@
 
     const node = id => doc.getElementById(id);
     const url = world => `/api/worlds/${encodeURIComponent(world)}/hotspots`;
+    // Node tests build this module without a window; there the work simply
+    // runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(document, task, options)
+      : task();
 
     async function load() {
       const world = state.activeWorldId;
@@ -170,9 +176,15 @@
       if (note) pin.note = note;
       const pins = draft.id ? data.pins.map(row => (row.id === draft.id ? pin : strip(row)))
         : [...data.pins.map(strip), pin];
-      busy = true; render();
+      // The form is not redrawn until the save settles: the button the
+      // author pressed stays where it is and carries the spinner.
+      busy = true;
       try {
-        await persist(pins);
+        await trackWork(() => persist(pins), {
+          control: node('hotspot-editor')?.querySelector('button[type="submit"]'),
+          working: 'Saving…', region: node('hotspot-editor'),
+          notice: { title: 'Still saving the hotspot',
+            detail: 'The map overlay is redrawn once the hotspot is written.' } });
         busy = false;
         close();
         context.announce?.('completed', `Hotspot “${label}” saved.`);
@@ -186,11 +198,14 @@
       return pin;
     }
 
-    async function remove() {
+    async function remove(event) {
       if (!draft?.id || busy) return;
       busy = true;
       try {
-        await persist(data.pins.filter(row => row.id !== draft.id).map(strip));
+        await trackWork(() => persist(data.pins.filter(row => row.id !== draft.id).map(strip)), {
+          control: event?.currentTarget, working: 'Removing…', region: node('hotspot-editor'),
+          notice: { title: 'Still removing the hotspot',
+            detail: 'The map overlay is redrawn once the hotspot is gone.' } });
         close();
         context.announce?.('completed', 'Hotspot removed.');
       } catch (error) { status(error.message); } finally { busy = false; }

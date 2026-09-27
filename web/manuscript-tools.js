@@ -110,6 +110,12 @@
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen, setHtml } = ctx;
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(window.document, task, options)
+      : (typeof task === 'function' ? task() : task);
     const { document, escapeHtml, announceInteraction, requestConfirmation, requestTextInput, schedule, cancel, copyText } = deps;
 
     const api = (...args) => hub.api(...args);
@@ -223,7 +229,11 @@
       });
       if (!confirmed) return null;
       if (!await flush()) return null;
-      const result = await runCommand({ action: 'replace_book', book: book.id, find, replace: replacement, ...options });
+      const result = await trackWork(
+        () => runCommand({ action: 'replace_book', book: book.id, find, replace: replacement, ...options }),
+        { control: el(ids.replaceBook), working: 'Replacing…',
+          notice: { title: `Still replacing across “${book.title}”`,
+                    detail: 'Every chapter is being rewritten and its previous text kept in history.' } });
       const replaced = result?.replaced;
       if (!replaced) return null;
       const open = view.chapter ? replaced.chapters.find(row => row.file === view.chapter.chapter) : null;
@@ -355,12 +365,15 @@
       return result;
     }
 
-    async function openDiff(stamp) {
+    async function openDiff(stamp, control = null) {
       if (!view.chapter || !stamp) return null;
       if (!await flush()) return null;
       let result;
       try {
-        result = await api(manuscriptUrl(view.worldId, '/history', { book: view.bookId, chapter: view.chapter.chapter, stamp }));
+        result = await trackWork(
+          () => api(manuscriptUrl(view.worldId, '/history', { book: view.bookId, chapter: view.chapter.chapter, stamp })),
+          { control, notice: { title: 'Still reading the earlier copy',
+                               detail: 'The saved version is being read so the two can be compared.' } });
       } catch (error) {
         result = { ok: false, body: { error: error.message } };
       }
@@ -662,7 +675,7 @@
       });
       listen(el(ids.versionsList), 'click', event => {
         const compare = event?.target?.closest?.('[data-version-compare]');
-        if (compare) { openDiff(compare.dataset.versionCompare); return; }
+        if (compare) { openDiff(compare.dataset.versionCompare, compare); return; }
         const restore = event?.target?.closest?.('[data-version-restore]');
         if (restore) hub.restoreHistory?.(restore.dataset.versionRestore);
       });

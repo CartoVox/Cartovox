@@ -27,6 +27,12 @@
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen, setHtml } = ctx;
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(window.document, task, options)
+      : (typeof task === 'function' ? task() : task);
     const { escapeHtml, announceInteraction, schedule, cancel, focusMap } = deps;
     const api = (...args) => hub.api(...args);
     const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
@@ -346,11 +352,14 @@
       setHtml(box, parts.join(''));
     }
 
-    async function insertSceneMap(entryId) {
+    async function insertSceneMap(entryId, control = null) {
       if (!view.chapter) return null;
       let result;
       try {
-        result = await api(manuscriptUrl(view.worldId, '/scene-map', { location: entryId, km: 400 }));
+        result = await trackWork(() => api(manuscriptUrl(view.worldId, '/scene-map', { location: entryId, km: 400 })), {
+          control, notice: { title: 'Still cropping the map',
+                             detail: 'The map around this place is being drawn and saved into the world.' },
+        });
       } catch (error) {
         result = { ok: false, body: { error: error.message } };
       }
@@ -374,8 +383,13 @@
       if (!await hub.flush?.()) return null;
       let result;
       try {
-        result = await api(manuscriptUrl(view.worldId, '/chapter-figure',
-          { kind, book: view.bookId, chapter: view.chapter.chapter }));
+        result = await trackWork(() => api(manuscriptUrl(view.worldId, '/chapter-figure',
+          { kind, book: view.bookId, chapter: view.chapter.chapter })), {
+          control: el({ journey: ids.journeyFigure, calendar: ids.calendarFigure, weather: ids.weatherFigure }[kind]),
+          working: 'Drawing…',
+          notice: { title: `Still drawing the ${label.toLowerCase()}`,
+                    detail: 'The figure is drawn from the scenes\' places and days and saved into the world.' },
+        });
       } catch (error) {
         result = { ok: false, body: { error: error.message } };
       }
@@ -656,7 +670,7 @@
         const map = event?.target?.closest?.('[data-world-map]');
         if (map && context.data?.entry && typeof focusMap === 'function') { focusMap(context.data.entry.lat, context.data.entry.lon); return; }
         const figure = event?.target?.closest?.('[data-world-figure]');
-        if (figure) { insertSceneMap(figure.dataset.worldFigure); return; }
+        if (figure) { insertSceneMap(figure.dataset.worldFigure, figure); return; }
         const insert = event?.target?.closest?.('[data-world-insert]');
         if (insert && context.data) {
           const line = context.data.prose[Number(insert.dataset.worldInsert)];

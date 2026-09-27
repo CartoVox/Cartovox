@@ -708,7 +708,7 @@ def test_switching_chapters_waits_for_inflight_save_and_newer_typing():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_export_waits_for_the_latest_text_and_uses_attachment_navigation():
+def test_export_waits_for_the_latest_text_and_uses_the_shared_export_download():
     result = _run(SAVING_HARNESS + """
         controller.onInput({ target: { value: 'Export this paragraph' } });
         const exporting = controller.exportBook('docx');
@@ -722,7 +722,7 @@ def test_export_waits_for_the_latest_text_and_uses_attachment_navigation():
     assert result["earlyExports"] == 0
     assert result["exportEvents"] == [{
         "url": "/api/worlds/w1/manuscript/export?book=Book&format=docx",
-        "target": "_self", "text": "Export this paragraph and the last sentence",
+        "target": "_blank", "text": "Export this paragraph and the last sentence",
     }]
 
 

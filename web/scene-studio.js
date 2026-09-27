@@ -4,6 +4,10 @@ let renderStudioDomain;
   'use strict';
   const node = id => document.getElementById(id);
   const status = message => { node('scene-status').textContent = message; };
+  // A control that starts a wait says so until it ends (interaction-state.js).
+  const trackWork = (task, options) => window.AtlasInteractionState?.track
+    ? window.AtlasInteractionState.track(document, task, options)
+    : (typeof task === 'function' ? task() : task);
   const state = {activeWorldId: null, mapCatalog: []};
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
@@ -92,7 +96,8 @@ let renderStudioDomain;
     node('scene-link-fields').disabled = true;
     linkSaving = (async () => {
       try {
-        const saved = await json(`/api/scenes/${identifier}/link`, command);
+        const saved = await trackWork(() => json(`/api/scenes/${identifier}/link`, command),
+          {control: node('scene-link-save'), working: 'Saving…'});
         if (epoch === linkEpoch) { linkDirty = false; showLink(saved); }
         return true;
       } catch (error) { if (epoch === linkEpoch) linkStatus(error.message); return false; }
@@ -111,8 +116,7 @@ let renderStudioDomain;
     button.textContent=scene.name;button.setAttribute('aria-label','Open scene '+scene.name);
     button.addEventListener('click',async()=>{
       if(navigationBusy)return;
-      button.disabled=true;
-      try{await openScene(scene);}catch(error){parentStatus(error.message);}finally{button.disabled=false;}
+      try{await trackWork(()=>openScene(scene),{control:button,working:'Opening…'});}catch(error){parentStatus(error.message);}
     });host.append(button);
   }
   function showHierarchy(data) {
@@ -142,7 +146,8 @@ let renderStudioDomain;
     hierarchyBusy=true;hierarchyControls(true);
     const identifier=state.activeWorldId,epoch=hierarchyEpoch;
     try {
-      const data=await json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,parent_id:node('scene-parent').value});
+      const data=await trackWork(()=>json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,parent_id:node('scene-parent').value}),
+        {control:node('scene-parent-save'),working:'Saving…'});
       if(epoch===hierarchyEpoch)showHierarchy(data);
     } catch(error){if(epoch===hierarchyEpoch)parentStatus(error.message);}
     finally{hierarchyBusy=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
@@ -249,18 +254,20 @@ let renderStudioDomain;
         if(scene.source_parent&&!scene.parent)context.textContent+=' · Original parent: '+scene.source_parent.name;
         row.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
-        function button(label, callback) {
+        // The question comes first; the button only says it is working once
+        // the author has answered it.
+        function button(label, working, callback, ask = null) {
           const control = document.createElement('button'); control.className = 'btn btn-ghost'; control.textContent = label;
-          control.addEventListener('click', async () => { control.disabled = true; try { await callback(); } catch (e) { status(e.message); } finally { control.disabled = false; } });
+          control.addEventListener('click', async () => {
+            try { if (ask && !await ask()) return; await trackWork(callback, {control, working}); } catch (e) { status(e.message); }
+          });
           actions.append(control);
         }
         if (key === 'scenes') {
-          button('Open ' + scene.name, () => openScene(scene));
-          button('Move to trash', async () => {
-            if (!await confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'})) return;
-            await json(`/api/scenes/${scene.id}/trash`, {}); await refresh();
-          });
-        } else button('Restore ' + scene.name, async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
+          button('Open ' + scene.name, 'Opening…', () => openScene(scene));
+          button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
+            () => confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'}));
+        } else button('Restore ' + scene.name, 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
         host.append(row);
       }
       if (!data[key].length) host.textContent = key === 'scenes' ? 'No scenes yet. Create a canvas above.' : 'Scene trash is empty.';
@@ -290,12 +297,11 @@ let renderStudioDomain;
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
     node('scene-map-open').addEventListener('click', async () => {
-      const button = node('scene-map-open'); button.disabled = true;
-      try {
-        await renderStudioDomain.preview();
-        const image = node('render-preview-img');
-        if (!image.classList.contains('hidden')) image.scrollIntoView({block:'center'});
-      } finally {button.disabled = false;}
+      await trackWork(() => renderStudioDomain.preview(), {
+        control: node('scene-map-open'), working: 'Drawing…',
+        notice: {title: 'Still drawing the scene map', detail: 'A large canvas with many stamps takes a while to draw. The map is still being drawn.'}});
+      const image = node('render-preview-img');
+      if (!image.classList.contains('hidden')) image.scrollIntoView({block:'center'});
     });
     node('scene-parent').addEventListener('change',()=>parentStatus('Parent choice is not applied. Choose Save parent to move this scene.'));
     node('scene-parent-save').addEventListener('click',saveParent);
@@ -305,9 +311,11 @@ let renderStudioDomain;
       hierarchyBusy=true;hierarchyControls(true);
       const parent=state.activeWorldId;
       try {
-        if(!await renderStudioDomain.flush())throw Error('Save the current map before creating a child scene.');
-        const result=await json('/api/scenes',{name:node('scene-child-name').value,canvas:node('scene-child-canvas').value,parent_id:parent});
-        node('scene-child-name').value='';hierarchyBusy=false;await openScene(result.scene);
+        await trackWork(async()=>{
+          if(!await renderStudioDomain.flush())throw Error('Save the current map before creating a child scene.');
+          const result=await json('/api/scenes',{name:node('scene-child-name').value,canvas:node('scene-child-canvas').value,parent_id:parent});
+          node('scene-child-name').value='';hierarchyBusy=false;await openScene(result.scene);
+        },{control:node('scene-child-submit'),working:'Creating…'});
       }catch(error){parentStatus(error.message);}
       finally{hierarchyBusy=false;hierarchyControls(false);}
     });
@@ -339,9 +347,12 @@ let renderStudioDomain;
     });
     window.addEventListener('beforeunload', event => { if (linkDirty) { event.preventDefault(); event.returnValue = ''; } });
     node('scene-create').addEventListener('submit', async event => {
-      event.preventDefault(); if(transferBusy)return; const button = event.submitter || node('scene-create').querySelector('button'); button.disabled = true;
-      try { const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value}); await openScene(result.scene); }
-      catch (e) { status(e.message); } finally { button.disabled = false; }
+      event.preventDefault(); if(transferBusy)return; const button = event.submitter || node('scene-create').querySelector('button');
+      try {
+        await trackWork(async () => {
+          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value}); await openScene(result.scene);
+        }, {control: button, working: 'Creating…'});
+      } catch (e) { status(e.message); }
     });
     node('scene-back').addEventListener('click', async () => {
       try {
@@ -384,10 +395,14 @@ let renderStudioDomain;
     node('scene-backup').addEventListener('click', async () => {
       const identifier = state.activeWorldId;
       try {
-        if (!await renderStudioDomain.flush()) throw Error('Save your scene before exporting its backup.');
-        const response = await request(`/api/scenes/${identifier}/backup`);
-        if (!response.ok) throw Error((await response.json()).error);
-        download(await response.blob(), identifier + '.atlas-scene');
+        const blob = await trackWork(async () => {
+          if (!await renderStudioDomain.flush()) throw Error('Save your scene before exporting its backup.');
+          const response = await request(`/api/scenes/${identifier}/backup`);
+          if (!response.ok) throw Error((await response.json()).error);
+          return response.blob();
+        }, {control: node('scene-backup'), working: 'Exporting…',
+          notice: {title: 'Still exporting the scene backup', detail: 'The saved maps and their versions are being packed. The backup is still being written.'}});
+        download(blob, identifier + '.atlas-scene');
       } catch (e) { status(e.message); }
     });
     /* A virtual-tabletop copy of the saved scene. The walls come from the
@@ -395,6 +410,7 @@ let renderStudioDomain;
     const vttStatus = text => { node('scene-vtt-status').textContent = text; };
     async function vttPlan() {
       const identifier = state.activeWorldId;
+      node('scene-vtt-plan').textContent = 'Counting what a tabletop would receive…';
       try {
         if (!await renderStudioDomain.flush()) throw Error('Save the scene to count what a tabletop would receive.');
         const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
@@ -416,10 +432,13 @@ let renderStudioDomain;
       for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry']) node(id).disabled = true;
       vttStatus('Preparing the tabletop map…');
       try {
-        if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
-        const body = {format, scene_id: identifier, name: node('scene-title').textContent || ''};
-        if (format === 'dd2vtt') { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
-        const data = await json('/api/vtt-export', body);
+        const data = await trackWork(async () => {
+          if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
+          const body = {format, scene_id: identifier, name: node('scene-title').textContent || ''};
+          if (format === 'dd2vtt') { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
+          return json('/api/vtt-export', body);
+        }, {control: node(format === 'dd2vtt' ? 'scene-vtt-dd2vtt' : 'scene-vtt-foundry'), working: 'Preparing…',
+          notice: {title: 'Still preparing the tabletop map', detail: 'The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.'}});
         const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
         download(new Blob([bytes], {type: 'application/json'}), data.name);
         vttStatus(format === 'dd2vtt'
@@ -438,10 +457,14 @@ let renderStudioDomain;
       transferBusy=true;transferControls(true);const identifier=state.activeWorldId;
       transferStatus('Saving this map and preparing its scene tree…');
       try{
-        if(!await renderStudioDomain.flush())throw Error('Save the current scene before exporting its tree.');
-        const response=await request(`/api/scenes/${identifier}/tree-backup`);
-        if(!response.ok)throw Error((await response.json()).error);
-        download(await response.blob(),identifier+'.atlas-scene-tree');
+        const blob=await trackWork(async()=>{
+          if(!await renderStudioDomain.flush())throw Error('Save the current scene before exporting its tree.');
+          const response=await request(`/api/scenes/${identifier}/tree-backup`);
+          if(!response.ok)throw Error((await response.json()).error);
+          return response.blob();
+        },{control:node('scene-tree-backup'),working:'Exporting…',
+          notice:{title:'Still exporting the scene tree',detail:'Every connected scene and its saved maps are being packed. The tree is still being written.'}});
+        download(blob,identifier+'.atlas-scene-tree');
         transferStatus('Scene tree exported with saved documents and connected active descendants.');
       }catch(error){transferStatus(error.message);}finally{transferBusy=false;transferControls(false);}
     });
@@ -449,19 +472,27 @@ let renderStudioDomain;
       const file=event.target.files[0];if(!file||transferBusy)return;
       transferBusy=true;transferControls(true);status('Validating and importing scene tree…');
       try{
-        if(file.size>24*1024*1024)throw Error('Scene trees must be at most 24 MiB.');
-        const archive=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
-        const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
-        transferStatus(`Imported ${result.count} scene${result.count===1?'':'s'} as independent copies. Internal parents are reconnected; world links need an explicit choice.`);
+        // The file input sits inside its button-styled label; that label is
+        // what the author pressed, so it is what shows the wait.
+        await trackWork(async()=>{
+          if(file.size>24*1024*1024)throw Error('Scene trees must be at most 24 MiB.');
+          const archive=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
+          const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
+          transferStatus(`Imported ${result.count} scene${result.count===1?'':'s'} as independent copies. Internal parents are reconnected; world links need an explicit choice.`);
+        },{control:event.target.closest('label'),working:'Importing…',
+          notice:{title:'Still importing the scene tree',detail:'Every scene in the package is checked and copied in. The import is still working.'}});
       }catch(error){status(error.message);}finally{transferBusy=false;transferControls(false);event.target.value='';}
     });
     node('scene-import').addEventListener('change', async event => {
       const file = event.target.files[0]; if (!file) return;
       if(transferBusy){event.target.value='';status('Wait for scene transfer to finish.');return;}
       try {
-        if (file.size > 24*1024*1024) throw Error('Scene backups must be at most 24 MiB.');
-        const archive = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
-        const result = await json('/api/scenes/import', {archive}); await refresh(); await openScene(result.scene);
+        await trackWork(async () => {
+          if (file.size > 24*1024*1024) throw Error('Scene backups must be at most 24 MiB.');
+          const archive = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
+          const result = await json('/api/scenes/import', {archive}); await refresh(); await openScene(result.scene);
+        }, {control: event.target.closest('label'), working: 'Importing…',
+          notice: {title: 'Still importing the scene backup', detail: 'The package is checked and its maps copied in. The import is still working.'}});
       } catch (e) { status(e.message); } finally { event.target.value = ''; }
     });
     // The library filter is part of bootstrap. Keep the native submit action

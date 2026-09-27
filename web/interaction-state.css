@@ -108,3 +108,50 @@
     width: calc(100vw - 20px);
   }
 }
+
+/* Work in progress (InteractionState.track / activity). A busy control keeps
+   its place and says it is working; it is not a control that stopped. */
+.is-busy[aria-busy="true"] { cursor: progress; }
+.is-busy[aria-busy="true"]:disabled { opacity: 1; }
+.busy-spinner {
+  display: inline-block;
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.45em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: busy-spin .8s linear infinite;
+}
+.busy-label { font-variant-numeric: tabular-nums; }
+.busy-region { cursor: progress; animation: busy-breathe 1.6s ease-in-out infinite; }
+.app-activity-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 400;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.app-activity-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, var(--accent-hi, var(--accent)), transparent);
+  transform: translateX(-100%);
+}
+.app-activity-bar.is-active { opacity: 1; }
+.app-activity-bar.is-active::before { animation: activity-sweep 1.2s ease-in-out infinite; }
+@keyframes busy-spin { to { transform: rotate(360deg); } }
+@keyframes busy-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
+@keyframes activity-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) {
+  .busy-spinner, .busy-region, .app-activity-bar.is-active::before { animation: none; }
+  .busy-region { opacity: .7; }
+  .app-activity-bar.is-active::before { width: 100%; transform: none; opacity: .6; }
+}

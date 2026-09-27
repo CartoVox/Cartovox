@@ -33,6 +33,16 @@
     const requestConfirmation = context.requestConfirmation || (async () => true);
     const scheduleFrame = context.requestAnimationFrame
       || (callback => globalThis.requestAnimationFrame?.(callback));
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(doc, task, options)
+      : (typeof task === 'function' ? task() : task);
+    // The naming studio is redrawn from the refreshed world, so it is what
+    // dims while a name is saved. Its buttons are dispatched from app.js;
+    // the batch button is the one control this module can find itself.
+    const namingRegion = () => doc.getElementById?.('dossier-content') || null;
     let initialized = false;
 
 // Markdown Generator Helpers for Views
@@ -908,13 +918,20 @@ async function applySuggestedNameBatch() {
   const selections = state.nameBatchSuggestions.map(({ entity_id, selected }) =>
     ({ entity_id, selected }));
   try {
-    const response = await request(`/api/worlds/${state.activeWorldId}/names/batch`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selections }),
+    await trackWork(async () => {
+      const response = await request(`/api/worlds/${state.activeWorldId}/names/batch`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selections }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'batch name save failed');
+      await refreshWorldData();
+    }, {
+      control: doc.querySelector?.('[data-action="apply-name-batch"]'),
+      working: 'Applying…', region: namingRegion(),
+      notice: { title: `Still applying ${selections.length} names`,
+                detail: 'Each name is recorded against its feature and the codex is redrawn.' },
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'batch name save failed');
-    await refreshWorldData();
     state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
@@ -944,13 +961,17 @@ async function lockName(entityId, suggested, options = {}) {
   // A name found by its meaning (web/name-by-meaning.js) brings that meaning.
   const meaning = String(answer?.second || options.meaning || '').trim();
   try {
-    const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entity_id: entityId, selected, locked: true,
-                             ...(meaning ? { meaning } : {}) })
-    });
-    if (!response.ok) throw new Error((await response.json()).error || 'name save failed');
-    await refreshWorldData();
+    await trackWork(async () => {
+      const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity_id: entityId, selected, locked: true,
+                               ...(meaning ? { meaning } : {}) })
+      });
+      if (!response.ok) throw new Error((await response.json()).error || 'name save failed');
+      await refreshWorldData();
+    }, { region: namingRegion(),
+         notice: { title: `Still locking ${selected}`,
+                   detail: 'The name is recorded against its feature and the codex is redrawn.' } });
     state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
@@ -979,13 +1000,17 @@ async function editNameMeaning(entityId) {
   });
   if (meaning === null || meaning === undefined) return null;
   try {
-    const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entity_id: entityId, selected: record.canonical,
-                             locked: record.status === 'locked', meaning: String(meaning).trim() }),
-    });
-    if (!response.ok) throw new Error((await response.json()).error || 'meaning save failed');
-    await refreshWorldData();
+    await trackWork(async () => {
+      const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity_id: entityId, selected: record.canonical,
+                               locked: record.status === 'locked', meaning: String(meaning).trim() }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || 'meaning save failed');
+      await refreshWorldData();
+    }, { region: namingRegion(),
+         notice: { title: `Still saving what ${record.canonical} means`,
+                   detail: 'The meaning is recorded with the name and the codex is redrawn.' } });
     state.activeCodexView = 'names';
     renderActiveCodexView();
     return String(meaning).trim();

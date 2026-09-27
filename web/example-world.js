@@ -43,6 +43,14 @@
       let latest = null;
       let startedAt = 0;
 
+      /* Opening the example is the one wait this control does not report
+         itself; the shared busy state does. Node tests have no window, so
+         the task simply runs there. */
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+          && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : (typeof task === 'function' ? task() : task);
+
       /* Addressed by attribute rather than by id, because the same offer
          belongs in more than one place: the Create screen's first-world card,
          and the empty Library a newcomer actually lands on. Both stay in step
@@ -96,6 +104,9 @@
           disabled: false,
         };
         buttons().forEach(action => {
+          /* A card re-rendered while the example is opening must not wipe
+             the "Opening…" state; the busy state restores the label itself. */
+          if (action.classList?.contains?.('is-busy')) return;
           action.disabled = copy.disabled;
           action.textContent = copy.label;
         });
@@ -136,7 +147,10 @@
       async function activate() {
         const state = latest;
         if (state?.status === 'ready' && state.world_id) {
-          openWorld(state.world_id);
+          await trackWork(() => openWorld(state.world_id), {
+            control: buttons(), working: 'Opening…',
+            notice: { title: 'Still opening the example world', detail: 'Its maps and dossier are being read from the library.' },
+          });
           return;
         }
         if (state?.status === 'unusable' && state.world_id) {

@@ -154,6 +154,13 @@
         return doc.getElementById?.(id) || null;
       }
 
+      // Node tests build this module with a stand-in document and no window;
+      // there the work simply runs without the busy state.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+        && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : task();
+
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
         target.addEventListener(type, handler, options);
@@ -318,11 +325,14 @@
         };
         renderSheetStatus(clear ? 'Forgetting the sheet…' : 'Saving the sheet beside the world…');
         try {
-          const response = await request(worldPath('/sheet'), {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
-          const sheet = await response.json();
+          const { response, sheet } = await trackWork(async () => {
+            const answer = await request(worldPath('/sheet'), {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            });
+            return { response: answer, sheet: await answer.json() };
+          }, { control: node(clear ? 'btn-weather-year-forget' : 'btn-weather-year-save'),
+            notice: false });
           if (!response.ok) throw new Error(sheet.error || 'could not save the weather sheet');
           if (!currentWorld(version, worldId)) return;
           applySheet(sheet, clear);

@@ -136,6 +136,12 @@
       || (timer => globalThis.clearInterval(timer));
     let initialized = false;
     const ownedListeners = [];
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(document, task, options)
+      : (typeof task === 'function' ? task() : task);
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -251,13 +257,22 @@ function setChronicleStatus(message, isError = false) {
   target.classList.toggle('is-error', Boolean(isError));
 }
 
+/* `options.control` is the button that asked (with `options.working` as its
+   label meanwhile); a select or switch passes `options.region` instead,
+   since the map it redraws is what dims. */
 async function historicalMapCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error('Open a generated world first');
-  const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`, {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(command),
+  const { response, result } = await trackWork(async () => {
+    const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    return { response: answer, result: await answer.json() };
+  }, {
+    control: options.control, working: options.working, region: options.region,
+    notice: { title: 'Still updating the chronicle',
+              detail: 'The historical map is being redrawn; it comes back when it finishes.' },
   });
-  const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Could not update the historical map');
   result.worldId = state.activeWorldId;
   state.historicalMapData = result;
@@ -524,7 +539,8 @@ function saveRealmGrowth() {
       end_year: end ?? range?.max ?? null,
     };
     try {
-      await historicalMapCommand({action: 'set_realm_growth', realm_growth}, {render: growthPending === 1});
+      await historicalMapCommand({action: 'set_realm_growth', realm_growth},
+        {render: growthPending === 1, region: el.image});
       if (growthPending === 1) {
         setChronicleStatus(realm_growth.enabled
           ? `The realms grow from year ${realm_growth.start_year} to year ${realm_growth.end_year}.`
@@ -776,8 +792,11 @@ function editChronicleEvent(event, era = null) {
 }
 
 async function initializeChronicle() {
-  try { await historicalMapCommand({ action: 'initialize' }); }
-  catch (error) { setChronicleStatus(error.message, true); }
+  const el = chronicleElements();
+  try {
+    await historicalMapCommand({ action: 'initialize' },
+      { control: [el.initialize, el.emptyInitialize], working: 'Starting…' });
+  } catch (error) { setChronicleStatus(error.message, true); }
 }
 
 async function addChronicleEra() {
@@ -790,10 +809,11 @@ async function addChronicleEra() {
     description: 'Give it a date, range or age label.',
     initial: 'Undated', confirmLabel: 'Create era' });
   if (year === null) return;
+  const el = chronicleElements();
   try {
     await historicalMapCommand({
       action: 'add_era', era: { title, year_label: year },
-    });
+    }, { control: [el.addEra, el.emptyAddEra], working: 'Adding…' });
   } catch (error) { setChronicleStatus(error.message, true); }
 }
 
@@ -805,7 +825,7 @@ function setupChronicle() {
   listen(el.emptyInitialize, 'click', initializeChronicle);
   listen(el.sync, 'click', async () => {
     try {
-      await historicalMapCommand({ action: 'sync_lore' });
+      await historicalMapCommand({ action: 'sync_lore' }, { control: el.sync, working: 'Syncing…' });
       setChronicleStatus('Lore timeline events synchronized without replacing authored geometry.');
     } catch (error) { setChronicleStatus(error.message, true); }
   });
@@ -823,7 +843,7 @@ function setupChronicle() {
         title: el.eraTitle.value, year_label: el.eraYear.value,
         start_year: yearInput(el.eraStart), end_year: yearInput(el.eraEnd),
         summary: el.eraSummary.value,
-      }});
+      }}, { control: document.getElementById('chronicle-save-era'), working: 'Saving…' });
       setChronicleStatus('Historical era saved.');
     } catch (error) { setChronicleStatus(error.message, true); }
   });
@@ -835,12 +855,14 @@ function setupChronicle() {
       description: 'The simulated world is not changed.',
       confirmLabel: 'Delete era',
     })) return;
-    try { await historicalMapCommand({ action: 'delete_era', era_id: era.id }); }
-    catch (error) { setChronicleStatus(error.message, true); }
+    try {
+      await historicalMapCommand({ action: 'delete_era', era_id: era.id },
+        { control: document.getElementById('chronicle-delete-era'), working: 'Deleting…' });
+    } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.baseMap, 'change', async () => {
     if (!state.historicalMapData) return;
-    try { await historicalMapCommand({ action: 'set_base_map', base_map_view: el.baseMap.value }); }
+    try { await historicalMapCommand({ action: 'set_base_map', base_map_view: el.baseMap.value }, { region: el.image }); }
     catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.eventType, 'change', () => {
@@ -882,7 +904,7 @@ function setupChronicle() {
         year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
         ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
         renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
-      }});
+      }}, { control: el.saveEvent, working: 'Saving…' });
       clearChronicleEventForm();
       setChronicleStatus('Historical event saved to this era.');
     } catch (error) { setChronicleStatus(error.message, true); }
@@ -919,7 +941,7 @@ function setupChronicle() {
   listen(el.branch, 'change', async () => {
     stopChroniclePlayback();
     try {
-      await historicalMapCommand({ action: 'activate_branch', branch_id: el.branch.value });
+      await historicalMapCommand({ action: 'activate_branch', branch_id: el.branch.value }, { region: el.image });
       clearChronicleEventForm();
       setChronicleStatus(`Reading ${el.branch.selectedOptions[0]?.textContent || 'the chosen history'}.`);
     } catch (error) { setChronicleStatus(error.message, true); }
@@ -932,7 +954,8 @@ function setupChronicle() {
       initial: 'What if…', confirmLabel: 'Make the branch' });
     if (!title) return;
     try {
-      await historicalMapCommand({ action: 'create_branch', title, fork_year: year });
+      await historicalMapCommand({ action: 'create_branch', title, fork_year: year },
+        { control: el.branchAdd, working: 'Branching…' });
       setChronicleStatus(`“${title}” branches from here; edits now change it, not the history it came from.`);
     } catch (error) { setChronicleStatus(error.message, true); }
   });
@@ -944,7 +967,8 @@ function setupChronicle() {
       description: 'The canon it replaces is kept as a branch, so you can change your mind.',
       confirmLabel: 'Make it canon' })) return;
     try {
-      await historicalMapCommand({ action: 'adopt_branch', branch_id: line.id });
+      await historicalMapCommand({ action: 'adopt_branch', branch_id: line.id },
+        { control: el.branchAdopt, working: 'Adopting…' });
       setChronicleStatus(`“${line.title}” is the canon history now.`);
     } catch (error) { setChronicleStatus(error.message, true); }
   });
@@ -955,7 +979,8 @@ function setupChronicle() {
     if (!await requestConfirmation({ eyebrow: 'Chronicle', title: `Delete the branch “${line.title}”?`,
       description: 'Its eras and events go; the canon history is not touched.', confirmLabel: 'Delete branch' })) return;
     try {
-      await historicalMapCommand({ action: 'delete_branch', branch_id: line.id });
+      await historicalMapCommand({ action: 'delete_branch', branch_id: line.id },
+        { control: el.branchDelete, working: 'Deleting…' });
       setChronicleStatus(`The branch “${line.title}” is gone; reading the canon history.`);
     } catch (error) { setChronicleStatus(error.message, true); }
   });
@@ -978,7 +1003,7 @@ function setupChronicle() {
         await historicalMapCommand({
           action: 'accept_proposal', era_id: era.id,
           event_id: accept.dataset.chronicleAcceptEvent,
-        });
+        }, { control: accept, working: 'Accepting…' });
         setChronicleStatus('Proposal accepted into Chronicle author canon.');
       } catch (error) { setChronicleStatus(error.message, true); }
       return;
@@ -995,8 +1020,10 @@ function setupChronicle() {
         description: 'It leaves this era of the chronicle.',
         confirmLabel: 'Delete event',
       })) return;
-      try { await historicalMapCommand({ action: 'delete_event', era_id: era.id, event_id: remove.dataset.chronicleDeleteEvent }); }
-      catch (error) { setChronicleStatus(error.message, true); }
+      try {
+        await historicalMapCommand({ action: 'delete_event', era_id: era.id, event_id: remove.dataset.chronicleDeleteEvent },
+          { control: remove, working: 'Deleting…' });
+      } catch (error) { setChronicleStatus(error.message, true); }
     }
   });
   return controller;

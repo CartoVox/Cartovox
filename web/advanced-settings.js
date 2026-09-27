@@ -43,6 +43,11 @@
       const history = { undo: [], redo: [], current: null, pending: null, open: null, applying: false };
       const historyListeners = [];
       const now = context.now || (() => Date.now());
+      // Node tests have no window; the task simply runs there.
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+          && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : (typeof task === 'function' ? task() : task);
 
       function snapshot() {
         return JSON.parse(JSON.stringify(state.settingsValues || {}));
@@ -197,9 +202,13 @@
             ? readRecipes().find(entry => entry.id === selected) : null;
           const preset = (recipe ? recipe.preset : selected)
             || state.activePreset || 'balanced';
-          const res = await fetch(`/api/config?preset=${
-            encodeURIComponent(preset)}`);
-          const data = await res.json();
+          // The sheet already on screen is the old preset's until the new
+          // schema lands; it breathes rather than sitting there as if final.
+          const data = await trackWork(async () => {
+            const res = await fetch(`/api/config?preset=${
+              encodeURIComponent(preset)}`);
+            return res.json();
+          }, { region: body, notice: false });
           state.settingsSchema = data.groups || [];
           state.settingsBaseline = {};
           const reset = !!options.reset

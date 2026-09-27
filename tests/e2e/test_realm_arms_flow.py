@@ -34,8 +34,29 @@ def test_arms_are_shown_changed_refused_and_kept(atlas_page, tmp_path):
     expect(blazon).to_have_text('Gules, an anchor or.')
     expect(page.locator('#le-arms-keep')).to_be_enabled()
     arms.screenshot(path=str(tmp_path / 'arms-editor.png'))
-    page.locator('#le-arms-keep').click()
+    # While the save is held, the button says it is working, then comes back.
+    held = []
+
+    def hold(route):
+        if route.request.method == 'PATCH' and not held:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route('**/api/worlds/*/lore_overrides', hold)
+    keep = page.locator('#le-arms-keep')
+    keep.click()
+    page.wait_for_function("() => document.getElementById('le-arms-keep').classList.contains('is-busy')")
+    assert keep.get_attribute('aria-busy') == 'true'
+    assert keep.is_disabled()
+    assert keep.locator('.busy-spinner').count() == 1
+    assert keep.inner_text().strip() == 'Keeping…'
+    held[0].fulfill(response=held[0].fetch())
     page.locator('#le-arms-status').filter(has_text='Kept as the arms of Westreach').wait_for()
+    page.unroute('**/api/worlds/*/lore_overrides')
+    assert keep.get_attribute('aria-busy') is None
+    assert keep.locator('.busy-spinner').count() == 0
+    assert keep.inner_text().strip() == 'Keep these arms'
     world = atlas_page.server.data_root / 'worlds' / 'world_professionalization'
     kept = {row['id']: row for row in json.loads((world / 'arms' / 'arms.json').read_text())['realms']}
     assert kept['realm_0']['authored'] and kept['realm_0']['blazon'] == 'Gules, an anchor or.'

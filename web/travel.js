@@ -104,6 +104,13 @@
       + `   <trkseg>\n${track}   </trkseg>\n  </trk>\n</gpx>\n`;
   }
 
+  // Node tests build this module with a stand-in document and no window;
+  // there the work simply runs without the busy state.
+  const trackWork = (task, options) => (typeof window !== 'undefined'
+    && window.AtlasInteractionState?.track)
+    ? window.AtlasInteractionState.track(document, task, options)
+    : (typeof task === 'function' ? task() : task);
+
   function create(context = {}) {
     const doc = context.document;
     const win = context.window || (typeof window !== 'undefined' ? window : null);
@@ -841,30 +848,35 @@
     async function solveTravelRoute() {
       if (!state.activeWorldId) return;
       const el = travelElements();
-      el.solve.disabled = true;
-      el.solve.textContent = 'Calculating…';
       if (el.note) el.note.textContent = 'Solving across the saved world grid…';
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/route`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            start_id: el.start.value,
-            end_id: el.end.value,
-            mode: el.mode.value,
-            season: el.season.value,
-            profile: el.profile?.value || 'balanced',
-            party_size: Number(el.partySize?.value || 4),
-          }),
+        // The solver walks the whole saved grid, so the button keeps a clock
+        // while it works and a notice holds if a long sea route runs on.
+        const { response, result } = await trackWork(async () => {
+          const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/route`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              start_id: el.start.value,
+              end_id: el.end.value,
+              mode: el.mode.value,
+              season: el.season.value,
+              profile: el.profile?.value || 'balanced',
+              party_size: Number(el.partySize?.value || 4),
+            }),
+          });
+          return { response: answer, result: await answer.json() };
+        }, {
+          control: el.solve, working: 'Calculating…', region: el.results,
+          notice: { title: 'Still calculating the journey',
+            detail: 'Long routes take a while to solve across the saved grid. The journey is still being worked out.' },
         });
-        const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not solve that journey');
         renderTravelRoute(result);
         if (el.note) el.note.textContent = 'Route calculated from the committed world. Change an input to test another journey.';
       } catch (error) {
         if (el.note) el.note.textContent = error.message;
       } finally {
-        el.solve.textContent = 'Calculate journey';
         refreshTravelModes();
       }
     }

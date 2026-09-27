@@ -22,6 +22,11 @@
       }
     }
     function owns(session) { return alive && active === session && context.worldId() === session.world; }
+    // Work started from a button says so on that button. Guarded: the unit
+    // tests run this module without a window.
+    const trackWork = (task, options) =>
+      (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(doc, task, options) : task();
     function text(session) {
       // Python and the editor serialize keys in different orders. Only values
       // are edits; object-key order must not consume another saved version.
@@ -189,7 +194,12 @@
         name: `${session.name.slice(0, 73)} (copy)`, settings: clone(context.snapshot()),
         savedText: '', history: [], task: null, timer: null};
       busy(true);
-      const success = await flushSession(duplicate);
+      // The copy is not the active session, so flushSession's status line
+      // stays quiet for it; the button carries the wait instead.
+      const success = await trackWork(() => flushSession(duplicate), {
+        control: node('btn-map-document-copy'), working: 'Saving copy…',
+        notice: { title: 'Still saving the copy', detail: `A map with a lot of artwork takes a while to write beside its ${context.ownerLabel || 'world'}.` },
+      });
       if (!owns(session)) return;
       busy(false);
       if (success) {
@@ -220,11 +230,16 @@
       if (!await flushSession(session) || !owns(session)) return;
       busy(true);
       try {
-        const result = await api(session.world, `?id=${encodeURIComponent(session.id)}&revision=${revision}`);
-        if (!owns(session)) return;
-        session.settings = result.document.settings;
-        context.apply(clone(session.settings));
-        await flushSession(session); // Restore creates a new version; later versions remain in history.
+        await trackWork(async () => {
+          const result = await api(session.world, `?id=${encodeURIComponent(session.id)}&revision=${revision}`);
+          if (!owns(session)) return;
+          session.settings = result.document.settings;
+          context.apply(clone(session.settings));
+          await flushSession(session); // Restore creates a new version; later versions remain in history.
+        }, {
+          control: node('btn-map-document-restore'), working: 'Restoring…',
+          notice: { title: `Still restoring version ${revision}`, detail: 'The saved version is read back and written as a new one; later versions stay in the history.' },
+        });
       } catch (error) { if (owns(session)) status(`Version not restored: ${error.message}`); }
       finally { if (owns(session)) busy(false); }
     }

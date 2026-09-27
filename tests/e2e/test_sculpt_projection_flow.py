@@ -107,3 +107,70 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     page.locator('#editor-radius-slider').focus()
     page.keyboard.press('Meta+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
+
+
+@pytest.mark.parametrize('projection', ['robinson', 'mollweide'])
+def test_where_settlements_fit_lies_on_the_sheet_in_any_projection(atlas_page, projection):
+    """A tester's settlements layer sat off the land unless the map was Stretched.
+
+    The suitability raster comes in degrees. The browser now warps it to the
+    sheet, and it must land where the server's own warp of the same picture
+    lands -- the warp the base map is drawn with.
+    """
+    import base64
+    import io
+
+    import numpy as np
+    from PIL import Image
+    from world.presentation import project_png_bytes
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option(projection)
+    page.wait_for_function(f"""() => window.AtlasMapProjection.activeId() === '{projection}'
+        && document.querySelector('#active-map-img').getAttribute('src')?.includes('projection={projection}')
+        && document.querySelector('#active-map-img').complete""")
+    raise_sculptor(page)
+    page.locator('[data-tool="settlement"]').click()
+    assert page.locator('#editor-settlement-fit').is_checked()
+    overlay = page.locator('#settlement-fit-overlay')
+    page.wait_for_function("""() => {
+      const image = document.getElementById('settlement-fit-overlay');
+      return image && !image.classList.contains('hidden')
+        && image.getAttribute('src')?.startsWith('blob:') && image.complete;
+    }""")
+    source, warped = page.evaluate("""async () => {
+      const image = document.getElementById('settlement-fit-overlay');
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      return [window.mapEditor.settlementFit.overlay, canvas.toDataURL('image/png')];
+    }""")
+    shown = Image.open(io.BytesIO(base64.b64decode(warped.split(',', 1)[1]))).convert('RGBA')
+    # The same picture through the server's projection of whole-world PNGs,
+    # at the size the browser drew it.
+    expected = Image.open(io.BytesIO(project_png_bytes(
+        base64.b64decode(source.split(',', 1)[1]), projection,
+        width=shown.width))).convert('RGBA').resize(shown.size, Image.NEAREST)
+    # The layer paints at alpha 110-120; half of that separates painted
+    # cells from the soft edges of the server's resampling.
+    painted_expected = np.asarray(expected)[..., 3] > 60
+    painted_shown = np.asarray(shown)[..., 3] > 60
+    differs = painted_expected ^ painted_shown
+    assert painted_expected.mean() > 0.05
+    # Only the edges of painted areas may differ (the server resamples with
+    # soft edges). A misregistered layer disagrees inside them as well.
+    padded = np.pad(painted_shown, 1, mode='edge')
+    edge = np.zeros_like(painted_shown)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            edge |= padded[1 + dy:padded.shape[0] - 1 + dy,
+                           1 + dx:padded.shape[1] - 1 + dx] != painted_shown
+    assert not (differs & ~edge).any(), int((differs & ~edge).sum())
+    assert differs.mean() < 0.04, differs.mean()
+    # And the overlay is laid over the same rectangle as the sheet itself.
+    box = overlay.bounding_box()
+    plate = page.evaluate("""() => window.AtlasMapGeometry.geoRectInLayout(
+        document.getElementById('active-map-img'), window.AtlasEditorBridge.currentGeoFrame())""")
+    assert abs(box['width'] - plate['width']) < 2 and abs(box['height'] - plate['height']) < 2

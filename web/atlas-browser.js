@@ -31,6 +31,12 @@
     const switchTab = context.switchTab || (() => {});
     const selectMapView = context.selectMapView || (() => {});
     const logError = context.logError || (() => {});
+    // A list that is being read says so instead of holding the last world's
+    // sheets. Guarded: the unit tests run this module without a window.
+    const trackWork = (task, options) =>
+      (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(doc, task, options)
+        : task();
     const ownedListeners = [];
     const renderListeners = [];
     const atlasView = { zoom: 0, naturalW: 0, naturalH: 0 };
@@ -172,8 +178,10 @@
         return;
       }
       try {
-        const response = await request(`/api/worlds/${worldId}/plates`);
-        const data = await response.json();
+        const data = await trackWork(async () => {
+          const response = await request(`/api/worlds/${worldId}/plates`);
+          return response.json();
+        }, { region: [list, styles, packs], notice: false });
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         const plates = data.plates || [];
         const deferredAction = renderAtlasDeferredCard(data.atlas_render)
@@ -316,9 +324,11 @@
       }
       if (packs && version === loadVersion && state.activeWorldId === worldId) {
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/cartographer-packs`);
-          const data = await response.json();
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/cartographer-packs`);
+            return { response: answer, data: await answer.json() };
+          }, { region: packs, notice: false });
           if (!response.ok) {
             throw new Error(data.error || 'Could not assemble cartographer packs');
           }

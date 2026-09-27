@@ -89,3 +89,105 @@ def test_destructive_settings_reset_uses_the_atlas_confirmation(atlas_page):
     assert settings.is_visible()
     assert settings.get_attribute("inert") is None
     assert settings.get_attribute("aria-hidden") is None
+
+
+def test_tracked_work_shows_itself_and_hands_the_control_back(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("home", "archive")
+    page.clock.install()
+    # A control of the page's own, enabled and with an icon, so the restore
+    # has children and a tooltip to hand back exactly.
+    page.evaluate("""() => {
+      const button = document.createElement('button');
+      button.id = 'track-probe'; button.className = 'btn';
+      button.title = 'Probe tooltip';
+      button.innerHTML = '<svg class="icon" width="8" height="8"></svg> Probe';
+      document.body.appendChild(button);
+      window.restingProbe = button.innerHTML;
+      window.releaseProbe = null;
+      window.probeDone = window.AtlasInteractionState.track(document,
+        () => new Promise(resolve => { window.releaseProbe = resolve; }),
+        { control: button, working: 'Probing…',
+          notice: { title: 'Still probing', detail: 'Held for the test.' } });
+    }""")
+    probe = page.locator("#track-probe")
+    assert probe.get_attribute("aria-busy") == "true"
+    assert probe.is_disabled()
+    assert probe.locator(".busy-spinner").count() == 1
+    assert probe.inner_text().strip() == "Probing…"
+    assert "Working on it" in probe.get_attribute("data-disabled-reason")
+    page.clock.run_for(1000)
+    bar = page.locator("#app-activity-bar")
+    assert "is-active" in bar.get_attribute("class")
+    page.clock.run_for(2000)
+    assert probe.inner_text().strip() == "Probing… 3 s"
+    notice = page.locator(".interaction-notice.is-loading", has_text="Still probing")
+    assert notice.count() == 0
+    page.clock.run_for(4000)
+    notice.wait_for(state="visible")
+    page.clock.run_for(60000)
+    assert notice.is_visible()
+    assert probe.inner_text().strip() == "Probing… 1 min 07 s"
+    page.evaluate("async () => { window.releaseProbe(); await window.probeDone; }")
+    assert notice.count() == 0
+    assert "is-active" not in bar.get_attribute("class")
+    assert not probe.is_disabled()
+    assert probe.get_attribute("aria-busy") is None
+    assert probe.get_attribute("aria-disabled") != "true"
+    assert page.evaluate(
+        "() => document.getElementById('track-probe').innerHTML === window.restingProbe")
+    assert probe.get_attribute("data-disabled-reason") is None
+
+
+def test_a_slow_request_raises_the_activity_bar(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("home", "archive")
+    held = []
+    page.route("**/api/settings*", lambda route: held.append(route))
+    page.evaluate("() => { window.slowRequest = fetch('/api/settings?probe=1'); }")
+    bar = page.locator("#app-activity-bar.is-active")
+    bar.wait_for(state="attached", timeout=5000)
+    held[0].fulfill(status=200, content_type="application/json", body="{}")
+    page.evaluate("async () => { await window.slowRequest; }")
+    page.wait_for_function(
+        "() => !document.getElementById('app-activity-bar').classList.contains('is-active')")
+
+
+def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("home", "archive")
+    # Hold the world's detail request so the wait is long enough to see.
+    held = []
+
+    def hold(route):
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route("**/api/worlds/*", hold)
+    card = page.locator("#archive-grid article.world-card").filter(
+        has_text="Meridian Test World")
+    # By its action, not its name: the name reads "Opening…" while it works.
+    button = card.locator('.card-actions button[data-ui-action="open-world"]')
+    button.click()
+    page.wait_for_function(
+        "() => document.querySelector('#archive-grid .card-actions button.is-busy') !== null")
+    assert button.get_attribute("aria-busy") == "true"
+    assert button.is_disabled()
+    assert button.locator(".busy-spinner").count() == 1
+    assert button.inner_text().strip() == "Opening…"
+    assert page.locator("#world-dashboard").get_attribute("aria-busy") == "true"
+    held[0].fulfill(response=held[0].fetch())
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    page.wait_for_function("""() =>
+      document.getElementById('active-world-title')?.textContent
+        ?.includes('Meridian Test World')
+    """)
+    page.wait_for_function(
+        "() => document.getElementById('world-dashboard').getAttribute('aria-busy') === null")
+    page.unroute("**/api/worlds/*")
+    assert button.get_attribute("aria-busy") is None
+    assert not button.is_disabled()
+    assert button.inner_text().strip() == "Open"
+    assert button.locator(".busy-spinner").count() == 0

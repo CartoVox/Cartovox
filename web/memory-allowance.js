@@ -42,6 +42,8 @@
     }
     select.addEventListener('change', async () => {
       select.disabled = true;
+      // A disabled select alone reads as a broken one; the note says why.
+      note.textContent = 'Saving the memory allowance…';
       try {
         const response = await fetch('/api/performance', {
           method: 'POST', headers: {'Content-Type': 'application/json'},

@@ -526,7 +526,12 @@
       chip.append(button, chipMenu);
       button.addEventListener('click', async () => {
         const open = chipMenu.hidden;
-        if (open) { await ensureWorlds(); renderChipMenu(); }
+        if (open) {
+          // The first open reads the library; the chip says so meanwhile.
+          if (worlds().length || !win.AtlasInteractionState?.track) await ensureWorlds();
+          else await win.AtlasInteractionState.track(doc, ensureWorlds, { control: button, notice: false });
+          renderChipMenu();
+        }
         chipMenu.hidden = !open;
         button.setAttribute('aria-expanded', String(open));
       });

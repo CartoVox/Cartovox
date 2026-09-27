@@ -2,6 +2,10 @@
 /* Navigation overlays belong to a saved map, independently of rendered artwork. */
 window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
   const node = id => document.getElementById(id);
+  // A control that starts a wait says so until it ends (interaction-state.js).
+  const trackWork = (task, options) => window.AtlasInteractionState?.track
+    ? window.AtlasInteractionState.track(document, task, options)
+    : (typeof task === 'function' ? task() : task);
   const image = node('render-preview-img');
   const panel = document.createElement('section');
   panel.id = 'scene-hotspots'; panel.setAttribute('aria-label', 'Scene map hotspots');
@@ -74,20 +78,22 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
     message(pin.source_target ? 'Original destination: '+pin.source_target.name+'. Choose a scene to reconnect.' : 'Change the label, destination or position, then save.');
     node('hotspot-label').focus();
   }
-  async function navigate(pin) {
+  async function navigate(pin, control = null) {
     if (going || !flush()) return;
     going = true;
     const version = epoch;
     try {
-      const latest = await json(`/api/scenes/${sceneId()}/hotspots`);
-      if(version !== epoch) return;
-      const fresh = latest.pins.find(row => row.id === pin.id);
-      if (!fresh?.available) throw Error('This destination is unavailable or changed. Reload hotspots to review it.');
-      await openScene(fresh.target);
-      if (sceneId() === fresh.target.id) {
-        await preview();
-        if (sceneId() === fresh.target.id && !image.classList.contains('hidden')) stage.scrollIntoView({block:'center'});
-      }
+      await trackWork(async () => {
+        const latest = await json(`/api/scenes/${sceneId()}/hotspots`);
+        if(version !== epoch) return;
+        const fresh = latest.pins.find(row => row.id === pin.id);
+        if (!fresh?.available) throw Error('This destination is unavailable or changed. Reload hotspots to review it.');
+        await openScene(fresh.target);
+        if (sceneId() === fresh.target.id) {
+          await preview();
+          if (sceneId() === fresh.target.id && !image.classList.contains('hidden')) stage.scrollIntoView({block:'center'});
+        }
+      }, {control, working: control?.classList.contains('hotspot-pin') ? '' : 'Opening…'});
     } catch (error) {message(error.message);} finally {going = false;}
   }
   function button(host, label, callback, disabled = false) {
@@ -104,11 +110,11 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
       const row = document.createElement('div'); row.className = 'hotspot-row';
       const label = document.createElement('span'); label.textContent = `${index+1}. ${pin.label} → ${(pin.target || pin.source_target).name}${pin.available ? '' : ' (unavailable; reconnect or restore)'}`; row.append(label);
       const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
-      button(actions, 'Go to '+pin.label, () => navigate(pin), !pin.available);
+      button(actions, 'Go to '+pin.label, event => navigate(pin, event.currentTarget), !pin.available);
       button(actions, 'Edit '+pin.label, () => edit(pin));
-      button(actions, 'Remove '+pin.label, () => {if(flush()) persist(data.pins.filter(row => row.id !== pin.id), 'Hotspot removed. Undo can restore it.');});
+      button(actions, 'Remove '+pin.label, event => {if(flush()) persist(data.pins.filter(row => row.id !== pin.id), 'Hotspot removed. Undo can restore it.', false, event.currentTarget);});
       node('hotspot-list').append(row);
-      const marker = button(overlay, String(index+1), () => navigate(pin), !pin.available || armed || stepping);
+      const marker = button(overlay, String(index+1), event => navigate(pin, event.currentTarget), !pin.available || armed || stepping);
       marker.className = 'hotspot-pin'; marker.style.left = pin.x+'%'; marker.style.top = pin.y+'%';
       marker.setAttribute('aria-label', 'Open hotspot '+pin.label); marker.title = label.textContent;
       // Keep the entire keyboard/touch target inside the image at its edges.
@@ -132,12 +138,13 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
     } catch(error) {if(version === epoch) message(error.message+'. Reload hotspots to retry.');}
     finally {if(version === epoch) {controls(); draw();}}
   }
-  async function persist(pins, success, undo = false) {
+  async function persist(pins, success, undo = false, control = null) {
     if (busy || !ready) return;
     busy = true; controls(); draw();
     const before = cleanPins(data.pins);
     try {
-      data = await json(`/api/scenes/${sceneId()}/hotspots`, {revision: data.revision, pins: cleanPins(pins), undo});
+      data = await trackWork(() => json(`/api/scenes/${sceneId()}/hotspots`, {revision: data.revision, pins: cleanPins(pins), undo}),
+        {control, working: 'Saving…'});
       previous = before; cancel(); message(success);
     } catch(error) {message(error.message);}
     finally {busy = false; controls(); draw();}
@@ -153,7 +160,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
     if (!target) {message('Choose an available destination scene.'); return;}
     const pin = {id: editing || crypto.randomUUID(), document: draftDocument || currentDocument(), label: node('hotspot-label').value.trim(),
       x: Number(node('hotspot-x').value), y: Number(node('hotspot-y').value), target, source_target: null};
-    persist([...data.pins.filter(row => row.id !== editing), pin], 'Hotspot saved with this map.');
+    persist([...data.pins.filter(row => row.id !== editing), pin], 'Hotspot saved with this map.', false, node('hotspot-save'));
   });
   node('hotspot-place').addEventListener('click', () => {
     if (image.classList.contains('hidden') || !image.complete || !image.naturalWidth) {message('Choose Preview composition first, then Place on preview.'); return;}
@@ -172,8 +179,11 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
   async function stepInside(x, y) {
     stepping = false; busy = true; controls(); draw();
     const version = epoch;
+    message('Making a scene of that building’s inside…');
     try {
-      const made = await json(`/api/scenes/${sceneId()}/interior`, {x, y, document: currentDocument()});
+      const made = await trackWork(() => json(`/api/scenes/${sceneId()}/interior`, {x, y, document: currentDocument()}),
+        {control: node('hotspot-interior'), working: 'Making…',
+          notice: {title: 'Still making the interior scene', detail: 'The building’s walls and door are read from the saved map and a new scene is written. It is still working.'}});
       if (version !== epoch) return;
       busy = false; await load();
       message(`Made ${made.scene.name}. Its pin is on the building: choose it to go inside.`);
@@ -194,7 +204,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview}) {
   }, true);
   node('hotspot-cancel').addEventListener('click', () => {cancel(); message('Hotspot edit cancelled.');});
   node('hotspot-reload').addEventListener('click', () => {if(flush()) load();});
-  node('hotspot-undo').addEventListener('click', () => {if(previous && flush()) persist(previous, 'Previous hotspot state restored.', true);});
+  node('hotspot-undo').addEventListener('click', () => {if(previous && flush()) persist(previous, 'Previous hotspot state restored.', true, node('hotspot-undo'));});
   for (const id of ['map-document-select', 'btn-map-document-copy', 'btn-map-document-reopen', 'btn-map-document-restore']) {
     node(id)?.addEventListener(id === 'map-document-select' ? 'change' : 'click', event => {
       if(flush()) return;

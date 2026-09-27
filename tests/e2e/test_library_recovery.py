@@ -34,7 +34,21 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
         has_text="Recovery Test World")
     trash_row.wait_for(state="visible")
     assert "recoverable" in page.locator("#trash-status").inner_text()
-    trash_row.get_by_role("button", name="Restore", exact=True).click()
+    # Restoring moves a folder; while the server does that the button says
+    # so instead of sitting there as if the click had missed.
+    held = []
+    page.route("**/api/trash/restore", lambda route: held.append(route))
+    restore = trash_row.get_by_role("button", name="Restore", exact=True)
+    restore.click()
+    page.wait_for_function(
+        "() => document.querySelector('[data-trash-restore][aria-busy=\"true\"]"
+        " .busy-spinner') !== null")
+    busy = page.locator("[data-trash-restore][aria-busy='true']")
+    assert busy.is_disabled()
+    assert "Restoring…" in busy.inner_text()
+    assert held, "the restore request was not sent"
+    held[0].continue_()
+    page.unroute("**/api/trash/restore")
     recovery_card.wait_for(state="visible")
     page.locator("#trash-status").filter(
         has_text="Restored to the library.").wait_for(state="visible")

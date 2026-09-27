@@ -19,6 +19,12 @@
         || (typeof URL !== 'undefined' ? URL : null);
       const startInterval = context.setInterval || setInterval;
       const stopInterval = context.clearInterval || clearInterval;
+      // Work the author starts and then waits on says so on the control that
+      // started it, or dims the lines the answer will fill. Guarded: the unit
+      // tests run this module without a window.
+      const trackWork = (task, options) =>
+        (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
+          ? window.AtlasInteractionState.track(doc, task, options) : task();
       const historyTools = typeof module !== 'undefined' && module.exports
         ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
       const studio = {
@@ -357,11 +363,13 @@
         }
         const version = ++planVersion;
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/render-studio/plan`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload()) });
-          const plan = await response.json();
+          const { response, plan } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/plan`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload()) });
+            return { response: answer, plan: await answer.json() };
+          }, { region: [honesty, estimate, outputSummary], notice: false });
           if (!response.ok) {
             throw new Error(`That combination is refused: ${plan.error
               || 'this render is not possible'}.`);
@@ -453,11 +461,13 @@
         const version = ++previewVersion;
         const editorSettings = JSON.stringify(payload());
         const requestedSettings = JSON.stringify(settingsOverride || payload());
-        button.disabled = true;
-        const previous = button.textContent;
-        button.textContent = 'Drawing…';
         try {
-          const blob = await requestPreviewBlob(JSON.parse(requestedSettings));
+          const blob = await trackWork(
+            () => requestPreviewBlob(JSON.parse(requestedSettings)), {
+              control: button, working: 'Drawing…',
+              notice: { title: 'Still drawing the preview',
+                        detail: 'A preview with many layers takes a while to compose. Nothing is written until you create a bundle.' },
+            });
           if (!currentWorld(version, previewVersion, worldId)
               || JSON.stringify(payload()) !== editorSettings) return false;
           revokePreview();
@@ -472,11 +482,6 @@
             progress.textContent = error.message;
           }
           return false;
-        } finally {
-          if (initialized) {
-            button.disabled = false;
-            button.textContent = previous;
-          }
         }
       }
 
@@ -501,11 +506,15 @@
         progress.textContent = 'Starting…';
         bundleBusy(true);
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(settingsOverride || payload()) });
-          const data = await response.json();
+          // The button shows the start of the job; the progress line carries
+          // the rest, and bundleBusy keeps the button held until it ends.
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(settingsOverride || payload()) });
+            return { response: answer, data: await answer.json() };
+          }, { control: doc.getElementById?.('btn-render-bundle'), working: 'Starting…', notice: false });
           if (!response.ok) {
             throw new Error(data.error || 'the render could not start');
           }
@@ -574,9 +583,11 @@
         if (!host || !worldId || state.activeWorldId !== worldId) return [];
         const version = ++listVersion;
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/render-studio/renders`);
-          const data = await response.json();
+          const { response, data } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/renders`);
+            return { response: answer, data: await answer.json() };
+          }, { region: host, notice: false });
           if (!response.ok) {
             throw new Error(data.error || 'saved renders could not be read');
           }
@@ -670,22 +681,24 @@
       async function tiltOutput(entry, button) {
         if (!state.activeWorldId || !entry?.name || !entry.tiltable) return;
         const worldId = state.activeWorldId;
-        const label = button?.textContent;
-        if (button) { button.disabled = true; button.textContent = 'Tilting…'; }
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/render-studio/oblique`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: entry.name }) });
-          const report = await response.json();
+          const { response, report } = await trackWork(async () => {
+            const answer = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/oblique`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: entry.name }) });
+            return { response: answer, report: await answer.json() };
+          }, {
+            control: button, working: 'Tilting…',
+            notice: { title: `Still tilting ${entry.name}`,
+                      detail: 'A large sheet takes a while to flatten and tilt. The saved bundle is not changed.' },
+          });
           if (!response.ok) throw new Error(report.error || 'the tilt failed');
           if (state.activeWorldId !== worldId) return;
           showOblique(entry, report, worldId);
         } catch (error) {
           const progress = doc.getElementById?.('render-progress');
           if (progress) progress.textContent = error.message;
-        } finally {
-          if (button) { button.disabled = false; button.textContent = label; }
         }
       }
 

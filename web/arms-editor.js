@@ -35,6 +35,13 @@
   function create({document: doc, state, fetch: request, escapeHtml, save}) {
     const node = id => doc.getElementById(id);
     let data = null, current = null, epoch = 0, previewing = 0, mounted = false, valid = false;
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(doc, task, options)
+      : (typeof task === 'function' ? task() : task);
+    const viewBox = () => node('le-arms')?.querySelector('.le-arms-view');
 
     function options(values, chosen, blank, label = titled) {
       return (blank ? `<option value="">${escapeHtml(blank)}</option>` : '')
@@ -154,8 +161,11 @@
       if (!mount() || !state.activeWorldId) return;
       const version = ++epoch;
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms`);
-        const value = await response.json();
+        // The previous arms stay in view, dimmed, while the next are read.
+        const { response, value } = await trackWork(async () => {
+          const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms`);
+          return { response: answer, value: await answer.json() };
+        }, { region: viewBox(), notice: false });
         if (!response.ok) throw Error(value.error || 'The arms could not be read');
         if (version !== epoch) return;
         data = value;
@@ -167,10 +177,13 @@
       enable();
       if (!current) return;
       const spec = specFrom(values()), version = ++previewing;
+      status('Drawing…');
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms/preview`, {
-          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({spec})});
-        const value = await response.json();
+        const { response, value } = await trackWork(async () => {
+          const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms/preview`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({spec})});
+          return { response: answer, value: await answer.json() };
+        }, { region: viewBox(), notice: false });
         if (version !== previewing) return;
         if (!response.ok) throw Error(value.error || 'These arms could not be drawn');
         if (!value.valid) { valid = false; node('le-arms-keep').disabled = true; status(value.reason); return; }
@@ -188,9 +201,16 @@
       state.loreOverrides = state.loreOverrides || {};
       state.loreOverrides.realms = state.loreOverrides.realms || {};
       state.loreOverrides.realms[current.id] = {...(state.loreOverrides.realms[current.id] || {}), arms: spec};
-      node('le-arms-keep').disabled = true;
       const name = current.name;
-      if (await save(`the arms of ${name}`)) { await load(); status(`Kept as the arms of ${name}.`); }
+      // The lore save reapplies the world's lore, so the button says it is
+      // working until the redrawn arms are back.
+      const kept = await trackWork(() => save(`the arms of ${name}`), {
+        control: node('le-arms-keep'), working: 'Keeping…',
+        notice: { title: 'Still keeping the arms',
+                  detail: 'The realm\'s lore is being reapplied; the dossier and codex redraw when it finishes.' },
+      });
+      node('le-arms-keep').disabled = true;
+      if (kept) { await load(); status(`Kept as the arms of ${name}.`); }
     }
 
     async function useWorlds() {
@@ -199,7 +219,12 @@
       delete record.arms;
       state.loreOverrides.realms[current.id] = record;
       const name = current.name;
-      if (await save(`going back to the world's arms for ${name}`)) { await load(); status(`${name} bears the world's arms again.`); }
+      const restored = await trackWork(() => save(`going back to the world's arms for ${name}`), {
+        control: node('le-arms-world'), working: 'Restoring…',
+        notice: { title: 'Still restoring the world\'s arms',
+                  detail: 'The realm\'s lore is being reapplied; the dossier and codex redraw when it finishes.' },
+      });
+      if (restored) { await load(); status(`${name} bears the world's arms again.`); }
     }
 
     return Object.freeze({load, mount});

@@ -27,6 +27,12 @@
     const landformLabel = context.landformLabel || (key => String(key || ''));
     const loadLandGazetteer = context.loadLandGazetteer || null;
     const invalidateLands = context.invalidateLands || (() => {});
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(document, task, options)
+      : (typeof task === 'function' ? task() : task);
     let initialized = false;
     let pendingNoteSave = null;
     const ownedListeners = [];
@@ -278,19 +284,28 @@ async function refreshWorldData() {
   populateLoreEditor();
 }
 
-async function saveLoreOverrides(label = 'the last canon edit', { record = true } = {}) {
+/* `control` is the button that asked; it shows the save working until the
+   world has reapplied the edit, which on a large world takes a while. */
+async function saveLoreOverrides(label = 'the last canon edit', { record = true, control = null } = {}) {
   const status = document.getElementById('lore-editor-status');
+  if (status) { status.textContent = 'Saving…'; status.style.color = ''; }
   try {
-    const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ overrides: state.loreOverrides })
+    await trackWork(async () => {
+      const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overrides: state.loreOverrides })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
+      if (record) remember(label, result.overrides || state.loreOverrides);
+      else history.saved = clone(result.overrides || state.loreOverrides);
+      await refreshWorldData();
+    }, {
+      control, working: 'Saving…',
+      notice: { title: 'Still saving the canon edit',
+                detail: 'The lore is being reapplied to the world; the map and codex refresh when it finishes.' },
     });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
-    if (record) remember(label, result.overrides || state.loreOverrides);
-    else history.saved = clone(result.overrides || state.loreOverrides);
-    await refreshWorldData();
     if (status) {
       status.textContent = 'saved & reapplied';
       status.style.color = 'var(--ok)';
@@ -376,7 +391,8 @@ async function stepHistory(direction) {
   const entry = from.pop();
   const current = { overrides: clone(history.saved), label: entry.label };
   state.loreOverrides = clone(entry.overrides);
-  const ok = await saveLoreOverrides(entry.label, { record: false });
+  const ok = await saveLoreOverrides(entry.label, {
+    record: false, control: document.getElementById?.(direction === 'undo' ? 'le-undo' : 'le-redo') });
   if (!ok) {
     from.push(entry);
     state.loreOverrides = clone(current.overrides);
@@ -406,7 +422,7 @@ function setupLoreEditor() {
     if (!v) return;
     state.loreOverrides.renames = state.loreOverrides.renames || {};
     state.loreOverrides.renames.world = v;
-    saveLoreOverrides(`renaming the world to ${v}`);
+    saveLoreOverrides(`renaming the world to ${v}`, { control: el('le-apply-world-name') });
   });
 
   listen(el('le-apply-rename'), 'click', () => {
@@ -419,7 +435,7 @@ function setupLoreEditor() {
       religion: 'religions', feature: 'features', region: 'regions' }[kind] || `${kind}s`;
     state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
     state.loreOverrides.renames[bucket][target] = nv;
-    saveLoreOverrides(`renaming ${target} to ${nv}`);
+    saveLoreOverrides(`renaming ${target} to ${nv}`, { control: el('le-apply-rename') });
   });
 
   listen(el('le-apply-realm'), 'click', () => {
@@ -434,7 +450,7 @@ function setupLoreEditor() {
     if (ruler) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
     if (presentationTier) cur.presentation_tier = presentationTier;
     state.loreOverrides.realms[target] = cur;
-    saveLoreOverrides(`the realm details for ${target}`);
+    saveLoreOverrides(`the realm details for ${target}`, { control: el('le-apply-realm') });
   });
 
   listen(el('le-apply-political-detail'), 'click', () => {
@@ -442,7 +458,7 @@ function setupLoreEditor() {
     if (!mode) return;
     state.loreOverrides.presentation = state.loreOverrides.presentation || {};
     state.loreOverrides.presentation.political_detail = mode;
-    saveLoreOverrides('the political detail');
+    saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') });
   });
 
   listen(el('le-apply-event'), 'click', () => {
@@ -453,7 +469,7 @@ function setupLoreEditor() {
     state.loreOverrides.timeline = state.loreOverrides.timeline || { append: [], eras: {} };
     state.loreOverrides.timeline.append = state.loreOverrides.timeline.append || [];
     state.loreOverrides.timeline.append.push({ era: eraVal === '__last__' ? null : eraVal, year: year, event: text });
-    saveLoreOverrides(`the event in year ${year}`);
+    saveLoreOverrides(`the event in year ${year}`, { control: el('le-apply-event') });
   });
 
   listen(el('le-apply-hook'), 'click', () => {
@@ -468,7 +484,7 @@ function setupLoreEditor() {
       factions_involved: null,
       key_location: null
     });
-    saveLoreOverrides(`the story hook “${title}”`);
+    saveLoreOverrides(`the story hook “${title}”`, { control: el('le-apply-hook') });
   });
 
   listen(el('le-apply-note'), 'click', async () => {
@@ -489,7 +505,7 @@ function setupLoreEditor() {
     try {
       const parsed = JSON.parse(el('le-json').value);
       state.loreOverrides = parsed;
-      saveLoreOverrides('the JSON edit');
+      saveLoreOverrides('the JSON edit', { control: el('le-apply-json') });
     } catch (e) {
       const status = el('lore-editor-status');
       status.textContent = 'invalid JSON: ' + e.message;
@@ -503,7 +519,10 @@ function setupLoreEditor() {
       if (!state.activeWorldId) return announceInteraction(
         'unavailable', 'Atlas plates need a saved world',
         'Open a committed world before viewing or creating its atlas plates.');
-      openExternal(`/api/worlds/${state.activeWorldId}/handbooks/zip`, '_blank');
+      // openExternal announces the download itself; the button only shows
+      // that the plates are being drawn.
+      return trackWork(() => openExternal(`/api/worlds/${state.activeWorldId}/handbooks/zip`, '_blank'),
+        { control: btnHb, notice: false });
     });
   }
 

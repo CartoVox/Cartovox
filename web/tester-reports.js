@@ -29,6 +29,14 @@
       let previewVersion = 0;
       let writeVersion = 0;
 
+      /* The buttons that collect or save a report say so while the server
+         works, and refuse a second press that would write it twice. Node
+         tests have no window, so the task simply runs there. */
+      const trackWork = (task, options) => (typeof window !== 'undefined'
+          && window.AtlasInteractionState?.track)
+        ? window.AtlasInteractionState.track(document, task, options)
+        : (typeof task === 'function' ? task() : task);
+
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
         target.addEventListener(type, handler, options);
@@ -285,14 +293,17 @@
         return canvas ? canvas.toDataURL('image/png') : null;
       }
 
-      async function open(place) {
+      async function open(place, opener = null) {
         const modal = doc.getElementById?.('report-modal');
         const worldId = state.activeWorldId;
         if (!modal || !worldId) return;
         const version = ++openVersion;
         report.place = place || null;
         try {
-          await loadCatalog();
+          // The first open fetches the report options before the window
+          // can appear; the button that asked shows the wait.
+          await (report.catalog ? loadCatalog()
+            : trackWork(loadCatalog, { control: opener, notice: false }));
           if (!currentWorld(version, openVersion, worldId)) return;
           renderSections();
           renderChecklist();
@@ -331,14 +342,20 @@
         const version = ++previewVersion;
         status.textContent = 'Collecting…';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/tester-report/preview`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload()) });
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.error || 'could not collect the report');
-          }
+          const data = await trackWork(async () => {
+            const response = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/tester-report/preview`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload()) });
+            const answer = await response.json();
+            if (!response.ok) {
+              throw new Error(answer.error || 'could not collect the report');
+            }
+            return answer;
+          }, {
+            control: doc.getElementById?.('btn-report-preview'), working: 'Collecting…',
+            notice: { title: 'Still collecting the report', detail: 'The world’s saved state and logs are being gathered. Nothing is written or sent.' },
+          });
           if (!currentWorld(version, previewVersion, worldId)) return;
           previewHost.textContent = data.markdown;
           previewHost.classList.remove('hidden');
@@ -359,14 +376,20 @@
         const version = ++writeVersion;
         status.textContent = 'Writing…';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/tester-report/write`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ...payload(), screenshot: screenshot() }) });
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.error || 'could not write the report');
-          }
+          const data = await trackWork(async () => {
+            const response = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/tester-report/write`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...payload(), screenshot: screenshot() }) });
+            const answer = await response.json();
+            if (!response.ok) {
+              throw new Error(answer.error || 'could not write the report');
+            }
+            return answer;
+          }, {
+            control: doc.getElementById?.('btn-report-write'), working: 'Saving…',
+            notice: { title: 'Still saving the report', detail: 'The report and its screenshot are being written beside this world. It stays on this machine.' },
+          });
           if (!currentWorld(version, writeVersion, worldId)) return;
           previewHost.textContent = data.markdown;
           previewHost.classList.remove('hidden');
@@ -403,11 +426,11 @@
           description: 'The map is captured again without your marks.',
           confirmLabel: 'Clear marks',
         }, captureShot));
-        listen(doc.getElementById?.('btn-report-this-place'), 'click', () => {
-          open(state.reportPlace);
+        listen(doc.getElementById?.('btn-report-this-place'), 'click', event => {
+          open(state.reportPlace, event?.currentTarget || null);
         });
-        listen(doc.getElementById?.('btn-report-map'), 'click', () => {
-          open(state.reportPlace || null);
+        listen(doc.getElementById?.('btn-report-map'), 'click', event => {
+          open(state.reportPlace || null, event?.currentTarget || null);
         });
         listen(doc.getElementById?.('report-modal'), 'click', event => {
           if (event.target.id === 'report-modal') close();

@@ -22,6 +22,12 @@
 
   function create(ctx) {
     const { view, ids, hub, deps, el, listen } = ctx;
+    // Node tests build this module with a stand-in document and no window;
+    // there the work simply runs without the busy state.
+    const trackWork = (task, options) => (typeof window !== 'undefined'
+      && window.AtlasInteractionState?.track)
+      ? window.AtlasInteractionState.track(window.document, task, options)
+      : (typeof task === 'function' ? task() : task);
     const { request, escapeHtml, announceInteraction, renderMarkdown, openCodexArticle,
             openGazetteerInCodex, switchTab, focusMap, copyText } = deps;
 
@@ -333,12 +339,14 @@
         if (figure && !figure.disabled) { insertFigure(figure.dataset.insertFigure, figure.dataset.caption || ''); return; }
         const character = event?.target?.closest?.('[data-add-character]');
         if (character && !character.disabled) {
-          character.disabled = true;
           const tongue = character.dataset.characterTongue || '';
-          hub.createCharacter(character.dataset.addCharacter, tongue ? { tongue } : {}).then(made => {
-            if (made) openGazetteerEntry(`characters:${made.id}`);
-            else character.disabled = false;
-          });
+          const name = character.dataset.addCharacter;
+          // The button says it is working; on success the dossier replaces it.
+          trackWork(() => hub.createCharacter(name, tongue ? { tongue } : {}), {
+            control: character, working: 'Making the page…',
+            notice: { title: `Still making a page for ${name}`,
+                      detail: 'The character page is being written into the world\'s codex.' },
+          }).then(made => { if (made) openGazetteerEntry(`characters:${made.id}`); });
         }
       });
       listen(el(ids.sideBrief), 'click', () => { copyBrief(); });
