@@ -27,6 +27,9 @@ CATEGORIES = (
      "default": True, "geometry": "line"},
     {"id": "sea_lanes", "label": "Sea lanes", "colour": "#58aeca",
      "default": True, "geometry": "line"},
+    # Each realm's provinces: the borders between them and their names.
+    {"id": "provinces", "label": "Provinces", "colour": "#e6d3a3",
+     "default": False, "geometry": "line"},
     {"id": "capitals", "label": "Capitals", "colour": "#e4b85f",
      "default": True, "geometry": "point"},
     {"id": "settlements", "label": "Settlements", "colour": "#d8d1bf",
@@ -444,6 +447,41 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "source": origin,
             })
 
+    # Provinces (world/provinces.py): the lines between provinces of one
+    # realm, and each province's name where its land is.
+    from .provinces import read as read_provinces
+    province_rows = {str(row.get("id")): row for row in (lore or {}).get("provinces") or []
+                     if isinstance(row, Mapping) and row.get("id")} if isinstance(lore, Mapping) else {}
+    for border in ((read_provinces(world_dir) or {}).get("borders") or []) if province_rows else []:
+        first, second = province_rows.get(str(border.get("a"))), province_rows.get(str(border.get("b")))
+        if not first or not second:
+            continue
+        segments = [segment for line in border.get("lines") or []
+                    for segment in _route_segments({"type": "LineString", "coordinates": line})]
+        if segments:
+            routes.append({
+                "id": f"province_border_{border['a']}_{border['b']}",
+                "name": f"{first.get('name')} | {second.get('name')}",
+                "category": "provinces", "kind": "provincial border",
+                "segments": segments, "source": "provinces",
+            })
+    for row in province_rows.values():
+        point = row.get("label") or {}
+        if not isinstance(point.get("lat"), (int, float)) or not isinstance(point.get("lon"), (int, float)):
+            continue
+        count = len(row.get("settlements") or [])
+        label = _feature(
+            str(row["id"]), str(row.get("name")), "provinces", float(point["lat"]), float(point["lon"]),
+            source="provinces", properties={"kind": "province", "realm": row.get("realm_name")},
+            lore={"summary": (f"A province of {row.get('realm_name') or 'its realm'}, seated at {row.get('seat')}: "
+                              f"{count} settlement{'' if count == 1 else 's'}, {int(row.get('area_km2') or 0):,} km²."
+                              + (f" {row['description']}" if row.get("description") else "")),
+                  "canon_status": "author_canon" if row.get("authored") else "generated",
+                  "codex_view": "realms"})
+        label["label_kind"] = "province"
+        label["area_km2"] = int(row.get("area_km2") or 0)   # the larger keeps its name where two meet
+        features.append(label)
+
     from .lore_import import mapped_pages
     imported, import_warnings = mapped_pages(world_dir)
     for note in imported:
@@ -478,7 +516,9 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     for row in features:
         counts[row["category"]] = counts.get(row["category"], 0) + 1
     for row in routes:
-        counts[row["category"]] = counts.get(row["category"], 0) + 1
+        # A province's borders are drawn with it, not counted as provinces.
+        if row["category"] != "provinces":
+            counts[row["category"]] = counts.get(row["category"], 0) + 1
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
     return {
         "schema_version": LORE_OVERLAY_SCHEMA_VERSION,

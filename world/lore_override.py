@@ -52,6 +52,9 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # {"pairs": {"<id>|<id>": stance}, "vassals": {vassal id: overlord id}}
     # — relations between realms (world/diplomacy.py), applied last.
     "diplomacy": {"pairs": {}, "vassals": {}},
+    # {"size": "fewer"|"balanced"|"more", "edits": {province id: {name,
+    # description}}} — the realms' provinces (world/provinces.py).
+    "provinces": {"size": "balanced", "edits": {}},
 }
 
 
@@ -869,6 +872,10 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     else:
         out.pop("culture_name_conflicts", None)
 
+    # Provinces take their seats' final names, or the author's own.
+    from .provinces import apply as apply_provinces
+    apply_provinces(out, ov.get("provinces"), names)
+
     # Relations between realms go last, once every name is final: the table
     # rewrites each realm's allies and rivals from the stances.
     from .diplomacy import apply as apply_diplomacy
@@ -924,6 +931,12 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
         from .name_reconciliation import apply as reconcile_names
         lore, pristine_names = reconcile_names(world_dir, lore, baseline)
         generated_for_subs = copy.deepcopy(lore)
+
+    # The provinces are the world's division as written beside it (divided
+    # again here if the author asked for another size).
+    from .provinces import rows_for as province_rows
+    lore["provinces"] = province_rows(world_dir, lore, ov.get("provinces"))
+    generated_for_subs = copy.deepcopy(lore)
 
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
                           ov.get("renames") or {})

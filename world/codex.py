@@ -850,6 +850,7 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
             "",
             ", ".join(natural_region_links),
         ])
+    lines.extend(_province_lines(lore, realm))
     strength = lore_value(realm, "strategic_strength")
     vulnerability = lore_value(realm, "strategic_vulnerability")
     posture = [f"- **Strength**: {strength}"] if strength is not None else []
@@ -889,6 +890,34 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
     filename = f"{_slug(realm['name'])}.md"
     with open(os.path.join(realms_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
+
+
+def _province_lines(lore: dict, realm: dict) -> list[str]:
+    """A realm's provinces (world/provinces.py), largest share first."""
+    rows = [row for row in lore.get("provinces") or []
+            if isinstance(row, dict) and row.get("realm_id") == realm.get("id")]
+    if not rows:
+        return []
+    lines = ["", "## Provinces", ""]
+    for row in sorted(rows, key=lambda item: (not item.get("capital"), -float(item.get("share_pct") or 0))):
+        seat = str(row.get("seat") or "")
+        # Capitals and regional centres have pages of their own; a town has
+        # one only once the author writes about it.
+        seat_text = f"[[{seat}]]" if str(row.get("seat_id") or "")[:1] in ("C", "s") else seat
+        count = len(row.get("settlements") or [])
+        lines.append(f"- **{row.get('name')}** — seat {seat_text} · {count} settlement{'' if count == 1 else 's'}"
+                     f" · {int(row.get('area_km2') or 0):,} km² ({float(row.get('share_pct') or 0):g}% of the realm)")
+        if row.get("description"):
+            lines.append(f"  - {row['description']}")
+    return lines
+
+
+def _province_of(lore: dict, settlement_id: str) -> list[str]:
+    from .provinces import of_settlement
+    row = of_settlement(lore, settlement_id)
+    if not row:
+        return []
+    return [f"**Province**: {row.get('name')}" + (" (its seat)" if row.get("seat_id") == settlement_id else "")]
 
 
 def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
@@ -1181,6 +1210,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(cid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[cid])}")
+        lines.extend(_province_of(lore, cid))
         plan = city_plan_records.get(cid)
         if plan and cid in media:
             lines.extend(["", f"**City plan**: {plan.get('why', 'schematic local detail')}",
@@ -1218,6 +1248,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(sid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[sid])}")
+        lines.extend(_province_of(lore, sid))
         if sid in media:
             lines.extend(["", f"![City plan](../{media[sid]})", ""])
         lines.extend(_etymology_block(etymology_for(stats, "cities", sid)))
@@ -1254,6 +1285,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(tid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[tid])}")
+        lines.extend(_province_of(lore, tid))
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
         lines.extend(_authored_settlement_block(lore, tid))
         lines.extend(["", "---", "[[Overview]] | [[Timeline]]"])

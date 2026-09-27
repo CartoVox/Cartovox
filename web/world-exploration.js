@@ -119,6 +119,25 @@
             'Choose an inspectable whole-world map to place these coordinates.';
         }
       }
+      declutterProvinceNames();
+    }
+
+    /* Province names give way to one another: where two would overlap, the
+       larger province keeps its name and the other waits for a closer look.
+       A hidden overlay measures nothing, so this runs again once shown. */
+    function declutterProvinceNames() {
+      const labels = [...(elements.loreMapOverlay?.querySelectorAll('.lore-label.is-province') || [])];
+      labels.forEach(label => label.classList.remove('is-crowded'));
+      const kept = [];
+      const crowded = [];
+      labels.sort((a, b) => Number(b.dataset.rank || 0) - Number(a.dataset.rank || 0)).forEach(label => {
+        const box = label.getBoundingClientRect();
+        if (!box.width) return;
+        if (kept.some(other => box.left < other.right && box.right > other.left
+            && box.top < other.bottom && box.bottom > other.top)) crowded.push(label);
+        else kept.push(box);
+      });
+      crowded.forEach(label => label.classList.add('is-crowded'));
     }
 
     function renderLoreOverlay() {
@@ -154,15 +173,18 @@
              <title>${escapeHtml(route.name)}</title>
            </polyline>`)).join('');
       const markerMarkup = visible.map(feature => {
-        if (feature.category === 'author_labels') {
-          // A hand-written label is its text, not a symbol with a tooltip.
+        if (feature.category === 'author_labels' || feature.category === 'provinces') {
+          // A hand-written label is its text, not a symbol with a tooltip;
+          // so is a province's name, set where its land is.
+          const centred = feature.category === 'provinces';
           return `<g class="lore-marker lore-label is-${escapeHtml(feature.label_kind || 'place')}"
+                     data-rank="${Number(feature.area_km2) || 0}"
                      tabindex="0" role="button"
                      aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                      data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
                     style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f3d58a')}">
                     <circle class="lore-label-anchor" r="2.4"></circle>
-                    <text class="lore-label-text" text-anchor="middle" dy="-7">${escapeHtml(feature.name)}</text>
+                    <text class="lore-label-text" text-anchor="middle" dy="${centred ? '0.35em' : '-7'}">${escapeHtml(feature.name)}</text>
                     <title>${escapeHtml(feature.name)}</title>
                   </g>`;
         }
@@ -220,6 +242,7 @@
           'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
             + `${(fraction.y * plate.height).toFixed(3)})`);
       });
+      declutterProvinceNames();
     }
 
     function syncMapOverlays() {

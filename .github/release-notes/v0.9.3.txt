@@ -173,6 +173,20 @@ yet.
   Relations are an ordinary lore edit. Each realm's allies and rivals follow
   them, and they show on its dossier and Codex page, as does a new Codex
   **Diplomacy** page listing every alliance, war, rivalry and vassalage.
+- **Provinces.** A realm with the towns and the ground for it is now divided
+  into provinces. Each province is seated at one of its towns, the capital
+  always among them, and grown from its seat the way the realms were grown,
+  so its borders fall on ridges and great rivers. It is named for its seat
+  in the realm's own word for a province: "County of Tholazoth", "Kurahara
+  Province", "Hold of Aghrond". Provinces show:
+  - on the realm's dossier and Codex page, with their seats, towns and area;
+  - on each town's dossier and Codex page, which say what province it is in;
+  - on the map, as dotted borders and names under **Landmarks → Provinces**.
+  The lore editor's **Provinces of the chosen realm** renames a province and
+  says what it is, and **Every realm** chooses fewer, larger provinces or
+  more, smaller ones. Names and descriptions are ordinary lore edits and
+  survive rebuilds. A world made before this has its provinces from
+  **Divide every realm** in the same place.
 - **Bring your own lore.** A world can now write no lore of its own. The
   brief's *Peoples & magic* panel gains **Generated lore**: *Suggest lore
   for me*, as before, or *None: I bring my own*, and a thesis that says "I

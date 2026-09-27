@@ -1463,8 +1463,19 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                                 save_generated_lore)
     save_generated_lore(out_dir, lore_data, generated_names=generated_names,
                         names_used=named)
-    lore_data = apply_lore_overrides(lore_data, get_lore_overrides(out_dir),
-                                     names=named)
+    # Each realm divided among its towns, at the size the author asked for;
+    # the files are written with the rest, below the commit line.
+    from . import provinces
+    from .names import installed_specs
+    author_lore = get_lore_overrides(out_dir)
+    province_geometry, province_raster = provinces.divide(
+        getattr(settle, "realm", None) if getattr(settle, "realm", None) is not None
+        else np.full(land.shape, -1, np.int16),
+        elev, hyd.drainage_km2, stats, lore_data, radius_km=float(cfg.radius_km),
+        seed=int(cfg.seed), size=provinces.clean_overrides(author_lore.get("provinces"))["size"],
+        names=named, specs=installed_specs())
+    lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
+    lore_data = apply_lore_overrides(lore_data, author_lore, names=named)
     stats["lore"] = lore_data
     # Everything above is recomputed in memory, apart from a few small files
     # that resimulate_with_overrides puts back if the run stops before here
@@ -1588,6 +1599,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     step("writing the codex vault and novel handbooks", phase="handbooks")
     # Every realm's arms, drawn from the finished lore (an author's own
     # design included) before the Codex that shows them.
+    provinces.write(out_dir, province_geometry, province_raster)
     from . import heraldry
     stats["arms"] = heraldry.summary_rows(
         heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))

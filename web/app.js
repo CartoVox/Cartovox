@@ -487,6 +487,17 @@ const diplomacyEditorDomain = window.AtlasDiplomacyEditor.create({
 });
 diplomacyEditorDomain.mount();
 
+// The chosen realm's provinces, named as lore edits; the size re-divides.
+// The map's province names and borders are read again after each change.
+const provinceEditorDomain = window.AtlasProvinceEditor.create({
+  document,
+  state,
+  escapeHtml,
+  save: label => loreEditorDomain.save(label),
+  changed: () => { state.loreMapData = null; renderLoreOverlay(); loadWorldExploration({ force: true }); },
+});
+provinceEditorDomain.mount();
+
 const landsBrowserDomain = window.AtlasLandsBrowser.create({
   document,
   state,

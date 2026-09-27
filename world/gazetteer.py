@@ -1774,6 +1774,11 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
     facts = [_fact("Where", _coord(settlement["lat"], settlement["lon"]))]
     facts.append(_fact("Character", str(data.get("kind") or settlement["tier"]), DERIVED))
+    from .provinces import of_settlement
+    province = of_settlement(world.lore, fid)
+    if province:
+        facts.append(_fact("Province", str(province.get("name")) + (", its seat" if province.get("seat_id") == fid else ""),
+                           AUTHORED if province.get("authored") else DERIVED))
     if data.get("port"):
         facts.append(_fact("Harbour", "a working port; ships call here", DERIVED))
     if _num(data.get("coast_distance_km")) is not None:
@@ -1889,6 +1894,23 @@ def _relations_section(lore: Mapping[str, Any]) -> Dict[str, Any]:
     return _section("relations", "Relations", facts)
 
 
+def _provinces_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The realm's provinces (world/provinces.py), the capital's first."""
+    from .provinces import of_realm
+    rows = sorted(of_realm(world.lore, str(realm.get("id") or "")),
+                  key=lambda row: (not row.get("capital"), -(_num(row.get("share_pct")) or 0.0)))
+    facts = []
+    for row in rows:
+        count = len(row.get("settlements") or [])
+        value = (f"seat {row.get('seat')} · {count} settlement{'' if count == 1 else 's'} · "
+                 f"{_fmt(row.get('area_km2'))} km², {_fmt(row.get('share_pct'), 1)}% of the realm")
+        # What the author wrote rides as the note, which a player vault
+        # leaves out: a province's lord and its trouble are the GM's.
+        facts.append(_fact(str(row.get("name")), value, AUTHORED if row.get("authored") else DERIVED,
+                           str(row.get("description") or "")))
+    return _section("provinces", "Provinces", facts)
+
+
 def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     realm_names = world.names.get("realms") or {}
     name = realm_names.get(fid)
@@ -1926,6 +1948,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.insert(0, _fact("Arms", str(arms["blazon"]), AUTHORED if arms.get("authored") else DERIVED))
     dossier["sections"].append(_section("realm", "The realm", facts))
     dossier["sections"].append(_relations_section(lore))
+    dossier["sections"].append(_provinces_section(world, lore))
 
     geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
     facts = []

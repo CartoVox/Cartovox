@@ -1,0 +1,88 @@
+"""Provinces: a world divided in the lore editor, a province named as canon, and its name read back from the dossier and the map."""
+import json
+import shutil
+
+import pytest
+from playwright.sync_api import expect
+
+from conftest import _build_saved_fixture
+from test_write_flow import _open_lore_editor
+
+pytestmark = pytest.mark.e2e
+
+WORLD_ID = "world_provinces_fixture"
+
+
+@pytest.fixture
+def province_page(atlas_page):
+    """The Meridian fixture with five more towns in Westreach, as its own world."""
+    from world.manager import rebuild_index
+    path = atlas_page.server.data_root / "worlds" / WORLD_ID
+
+    def remove():
+        if path.exists():
+            shutil.rmtree(path)
+        rebuild_index()
+
+    remove()
+    try:
+        _build_saved_fixture(WORLD_ID, "Province Test World", "Province fixture baseline")
+        summary = json.loads((path / "world_summary.json").read_text())
+
+        def town(row, col, score):
+            return {"row": row, "col": col, "lat": 90.0 - (row + 0.5) * 7.5, "lon": -180.0 + (col + 0.5) * 7.5,
+                    "suitability": score, "kind": "market town"}
+
+        summary["towns"] = [town(7, 6, 0.6), town(17, 6, 0.5), town(7, 16, 0.9), town(17, 16, 0.4), town(12, 14, 0.3)]
+        summary["names"]["cities"].update({"t1": "Northwick", "t2": "Southwick", "t3": "Highcross",
+                                           "t4": "Lowcross", "t5": "Midden"})
+        (path / "world_summary.json").write_text(json.dumps(summary))
+        atlas_page.reload()
+        yield atlas_page
+    finally:
+        remove()
+
+
+def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):
+    page = province_page.page
+    page.get_by_role("button", name="Open Province Test World", exact=True).click()
+    page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
+      ?.includes('Province Test World')""")
+    page.locator("#active-world-badge").wait_for(state="hidden")
+    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    province_page.open_workspace("write", "dossier")
+    _open_lore_editor(page)
+    group = page.locator("#le-provinces")
+    expect(group).to_be_visible()
+    # The lore editor fills its realms once the world's lore is in.
+    page.locator("#le-realm-select").select_option("realm_0")
+    keep = page.locator("#le-provinces-keep")
+    expect(page.locator("#le-provinces-rows")).to_contain_text("not been divided into provinces yet")
+    expect(keep).to_have_text("Divide every realm")
+    keep.click()
+    page.locator("#le-provinces-status").filter(has_text="Every realm divided: 2 provinces in Westreach").wait_for()
+    expect(page.locator("#le-provinces .le-province")).to_have_count(2)
+    page.locator('[data-province-name="province_C1"]').fill("The Harbour Shire")
+    page.locator('[data-province-description="province_C1"]').fill("Where the charter was signed.")
+    expect(keep).to_be_enabled()
+    group.screenshot(path=str(tmp_path / "provinces-editor.png"))
+    keep.click()
+    page.locator("#le-provinces-status").filter(has_text="Kept as the provinces of Westreach").wait_for()
+    expect(group).to_contain_text("yours")
+
+    world = province_page.server.data_root / "worlds" / WORLD_ID
+    lore = json.loads((world / "world_lore.json").read_text())
+    harbour = next(row for row in lore["provinces"] if row["id"] == "province_C1")
+    assert harbour["name"] == "The Harbour Shire" and harbour["authored"] is True
+    dossier = page.evaluate(f"fetch('/api/worlds/{WORLD_ID}/gazetteer/entry?id=realms:C1').then(r => r.json())")
+    section = next(row for row in dossier["sections"] if row["id"] == "provinces")
+    assert section["facts"][0]["label"] == "The Harbour Shire" and section["facts"][0]["status"] == "authored"
+
+    province_page.open_workspace("world", "studio")
+    province_page.open_world_tool("#btn-lore-overlay")
+    choice = page.locator('[data-lore-category="provinces"]')
+    choice.wait_for(state="visible")
+    if not choice.is_checked():
+        choice.check()
+    page.locator('.lore-marker.is-province[aria-label="The Harbour Shire"]').wait_for(state="attached")
+    assert page.locator(".lore-route.is-provinces").count() >= 1

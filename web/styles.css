@@ -4165,7 +4165,14 @@ input[type=range]::-moz-range-thumb {
 .le-diplomacy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.75rem; }
 .le-diplomacy-row select, .le-diplomacy-overlord select { width: auto; max-width: 58%; }
 /* The lore editor is a narrow side panel: its buttons wrap rather than clip. */
-.le-diplomacy .btn-row, .le-arms .btn-row { flex-wrap: wrap; }
+.le-diplomacy .btn-row, .le-arms .btn-row, .le-provinces .btn-row { flex-wrap: wrap; }
+/* Provinces of the chosen realm (web/province-editor.js). */
+.le-provinces-rows { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; margin: 6px 0; }
+.le-province { display: grid; gap: 3px; }
+.le-province textarea { resize: vertical; min-height: 2.6em; font-size: 0.75rem; }
+.le-province-meta { font-size: 0.6875rem; color: var(--ink-3); }
+.le-provinces-size { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
+.le-provinces-size select { width: auto; max-width: 70%; }
 .le-diplomacy-overlord { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
 /* A realm's arms (world/heraldry.py) stand at shield size, not map size. */
 .codex-figure img[src*="/file/arms/"],
@@ -9420,6 +9427,13 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
   font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500;
 }
 .lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: 1.6; }
+/* Provinces: a fine dotted line inside the realm, and the name on the land. */
+.lore-route.is-provinces { stroke-width: 1.1; stroke-dasharray: 2 4; opacity: .9; }
+.lore-label.is-province .lore-label-anchor { display: none; }
+.lore-label.is-province.is-crowded { visibility: hidden; }
+.lore-label.is-province .lore-label-text {
+  font-family: 'Cinzel', Georgia, serif; font-size: 0.625rem; letter-spacing: .06em; pointer-events: auto;
+}
 .world-canvas-foot { align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .world-canvas-foot .side-note { margin: 0; flex: 1 1 240px; }
 .world-canvas-status { margin: 0; flex: 1 1 200px; font-size: 0.7rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
