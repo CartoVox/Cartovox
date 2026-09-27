@@ -815,16 +815,28 @@ ${important.slice(0, 60).map(recordCard).join('')}
 </div>`;
 }
 
-// Names an author let go when a rebuilt copy was adopted. The server lists
-// them (world.released_names) with the settlement each came from and the
-// nearest others; giving one back is an ordinary locked name choice.
+// What each kind of named thing is called when a released name or note
+// asks for another place of its kind.
+const RELEASED_KINDS = {
+  cities: 'settlement', realms: 'realm', cultures: 'culture', continents: 'continent',
+  ranges: 'range', rivers: 'river', lakes: 'lake', waters: 'sea', oceans: 'ocean',
+  deserts: 'desert', powers: 'place of power',
+};
+const releasedKind = bucket => RELEASED_KINDS[bucket] || 'place';
+
+// Names an author let go: when a rebuilt copy was adopted, or when a rebuild
+// did not find the place a chosen name or rename was keyed to. The server
+// lists them (world.released_names) with the place each came from, its kind
+// and the nearest others of that kind; giving one back is an ordinary locked
+// name choice.
 function releasedNamesSection(world, actionTargets) {
   const rows = Array.isArray(world?.released_names) ? world.released_names : [];
   if (!rows.length) return '';
   const target = (row, place, detail) => trustedActionLink(actionTargets, {
-    uiAction: 'restore-name', entityId: `cities:${place}`, nameSuggestion: row.name,
+    uiAction: 'restore-name', entityId: `${row.bucket || 'cities'}:${place}`, nameSuggestion: row.name,
   }, `<strong>${escapeHtml(detail.label)}</strong><span>${escapeHtml(detail.note)}</span>`);
   const card = row => {
+    const kind = releasedKind(row.bucket || 'cities');
     const from = row.released_from_name
       ? `${row.released_from_name} · ${row.released_from}` : row.released_from;
     if (row.held_by) {
@@ -845,57 +857,126 @@ function releasedNamesSection(world, actionTargets) {
       label: `Give to ${place.name}`,
       note: `${Number(place.km).toLocaleString()} km away${place.authored ? ' · replaces a name you chose' : ''}`,
     })));
+    const why = row.released_by === 'rebuild'
+      ? `The ${kind} it named was not found when this world was rebuilt.`
+      : 'It was let go when this world was adopted from a rebuilt copy.';
     return `<article class="name-record released-name has-conflict">
-<span class="eyebrow">released · from ${escapeHtml(from)}</span>
+<span class="eyebrow">released ${escapeHtml(kind)} name · from ${escapeHtml(from)}</span>
 <h3>${escapeHtml(row.name)}</h3>
-<p>No settlement carries this name. It was let go when this world was adopted from a rebuilt copy.</p>
+<p>No ${escapeHtml(kind)} carries this name. ${why}</p>
 <div class="name-alternatives">${options.join('')}</div>
 ${trustedActionLink(actionTargets, {
-    uiAction: 'restore-name', nameSuggestion: row.name,
-  }, 'Give to another settlement…', 'btn btn-ghost btn-sm')}
+    uiAction: 'restore-name', entityId: `${row.bucket || 'cities'}:`, nameSuggestion: row.name,
+  }, `Give to another ${escapeHtml(kind)}…`, 'btn btn-ghost btn-sm')}
 </article>`;
   };
   const waiting = rows.filter(row => !row.held_by).length;
   return `<section class="name-review-dashboard released-names">
   <div class="name-review-heading">
     <div><span class="eyebrow">Released in a rebuild</span><h2>${waiting
-      ? `${waiting} of your names ${waiting === 1 ? 'has' : 'have'} no settlement`
+      ? `${waiting} of your names ${waiting === 1 ? 'has' : 'have'} no place`
       : 'Every released name has been given back'}</h2></div>
   </div>
-  <p>Giving a name back locks it on the settlement you pick, the same as writing it yourself; the settlement's current name stays in saved history.</p>
+  <p>Giving a name back locks it on the place you pick, the same as writing it yourself; the place's current name stays in saved history.</p>
+  <div class="name-studio-grid">${rows.map(card).join('')}</div>
+</section>
+
+${releasedEntriesSection(world, actionTargets)}`;
+}
+
+// Notes a rebuild took off a place it did not find (world.released_entries):
+// written canon is offered to another place of its kind; a campaign reveal,
+// a regional project's feature or a scene link that pointed at the vanished
+// place is listed so the author knows it was removed.
+function releasedEntriesSection(world, actionTargets) {
+  const rows = Array.isArray(world?.released_entries) ? world.released_entries : [];
+  if (!rows.length) return '';
+  const card = row => {
+    const kind = releasedKind(row.bucket);
+    const from = row.released_from_name
+      ? `${row.released_from_name} · ${row.released_from}` : row.released_from;
+    if (!row.entry) {
+      const what = row.section === 'campaign' ? `The campaign ${row.owner || ''} had revealed it; the reveal was removed.`
+        : row.section === 'region' ? `The regional project ${row.owner || ''} listed it; the feature was removed from the project.`
+        : `The scene ${row.owner || ''} was linked to it; the link now names the world only.`;
+      return `<article class="name-record released-name">
+<span class="eyebrow">removed · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
+<h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
+<p>This ${escapeHtml(kind)} was not found when the world was rebuilt. ${escapeHtml(what)}</p>
+</article>`;
+    }
+    const summary = `${(row.fields || []).join(', ')}${row.words ? ` · ${Number(row.words).toLocaleString()} words` : ''}`;
+    if (row.held_by) {
+      return `<article class="name-record released-name">
+<span class="eyebrow">released notes · from ${escapeHtml(from)}</span>
+<h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
+<p>Given to ${escapeHtml(row.held_by)}: ${escapeHtml(summary)}.</p>
+</article>`;
+    }
+    return `<article class="name-record released-name has-conflict">
+<span class="eyebrow">released notes · from ${escapeHtml(from)}</span>
+<h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
+<p>What you wrote for this ${escapeHtml(kind)} (${escapeHtml(summary)}) is held here: the ${escapeHtml(kind)} was not found when the world was rebuilt.</p>
+${trustedActionLink(actionTargets, {
+    uiAction: 'restore-entry', entityId: String(row.index),
+  }, `Give to another ${escapeHtml(kind)}…`, 'btn btn-ghost btn-sm')}
+</article>`;
+  };
+  const waiting = rows.filter(row => row.entry && !row.held_by).length;
+  return `<section class="name-review-dashboard released-names released-entries">
+  <div class="name-review-heading">
+    <div><span class="eyebrow">Released in a rebuild</span><h2>${waiting
+      ? `${waiting} of your notes ${waiting === 1 ? 'has' : 'have'} no place`
+      : 'Notes removed with places the rebuild did not find'}</h2></div>
+  </div>
   <div class="name-studio-grid">${rows.map(card).join('')}</div>
 </section>
 
 `;
 }
 
+// The place a typed name means, among the places of one kind: exactly one,
+// or a reason there is none. Shared by giving back a name and giving back a
+// note.
+async function findReleasedTarget(bucket, what, typedTitle) {
+  const world = state.activeWorldData || {};
+  const kind = releasedKind(bucket);
+  const names = world?.summary?.names?.[bucket] || {};
+  const fold = value => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const typed = await requestTextInput({
+    title: typedTitle,
+    description: `Type the ${kind}’s current name, as the map shows it.`,
+    confirmLabel: `Find ${kind}`,
+  });
+  if (!typed) return null;
+  const matches = Object.keys(names).filter(id => fold(names[id]) === fold(typed));
+  if (matches.length !== 1) {
+    announceInteraction('failed', `${what} was not given back`,
+      matches.length
+        ? `${matches.length} ${kind}s are called ${typed}. Pick one of the nearby ${kind}s, or rename one of them first.`
+        : `No ${kind} is called ${typed}.`,
+      'Nothing changed.');
+    return null;
+  }
+  return matches[0];
+}
+
 async function restoreReleasedName(name, entityId) {
   if (!state.activeWorldId || !name) return null;
   const world = state.activeWorldData || {};
-  const cities = world?.summary?.names?.cities || {};
+  const [bucketPart, placePart] = String(entityId || '').includes(':')
+    ? String(entityId).split(/:(.*)/s) : ['cities', String(entityId || '')];
+  const bucket = bucketPart || 'cities';
+  const cities = world?.summary?.names?.[bucket] || {};
   const fold = value => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-  let place = String(entityId || '').replace(/^cities:/, '');
+  let place = placePart || '';
   if (!place) {
-    const typed = await requestTextInput({
-      title: `Give ${name} to a settlement`,
-      description: 'Type the settlement’s current name, as the map shows it.',
-      confirmLabel: 'Find settlement',
-    });
-    if (!typed) return null;
-    const matches = Object.keys(cities).filter(id => fold(cities[id]) === fold(typed));
-    if (matches.length !== 1) {
-      announceInteraction('failed', `${name} was not given back`,
-        matches.length
-          ? `${matches.length} settlements are called ${typed}. Pick one of the nearby settlements, or rename one of them first.`
-          : `No settlement is called ${typed}.`,
-        'Nothing changed.');
-      return null;
-    }
-    place = matches[0];
+    place = await findReleasedTarget(bucket, name, `Give ${name} to a ${releasedKind(bucket)}`);
+    if (!place) return null;
   }
   const current = cities[place] || place;
   const records = world?.summary?.name_registry?.records || [];
-  const record = records.find(item => item.id === `cities:${place}`);
+  const record = records.find(item => item.id === `${bucket}:${place}`);
   if (record?.status === 'locked' && fold(current) !== fold(name)) {
     const confirmed = await requestConfirmation({
       eyebrow: 'Give a name back',
@@ -905,7 +986,50 @@ async function restoreReleasedName(name, entityId) {
     });
     if (!confirmed) return null;
   }
-  return lockName(`cities:${place}`, name);
+  return lockName(`${bucket}:${place}`, name);
+}
+
+// A released note is written for the place the author picks, as an ordinary
+// canon edit: read the overrides, add the entry under the new id, write them
+// back. The review then shows it as given, since the same entry is filed.
+async function restoreReleasedEntry(index) {
+  if (!state.activeWorldId) return null;
+  const world = state.activeWorldData || {};
+  const rows = Array.isArray(world.released_entries) ? world.released_entries : [];
+  const row = rows.find(item => String(item.index) === String(index));
+  if (!row || !row.entry || row.held_by) return null;
+  const kind = releasedKind(row.bucket);
+  const place = await findReleasedTarget(row.bucket, `What you wrote for ${row.released_from_name || row.released_from}`,
+    `Give what you wrote for ${row.released_from_name || row.released_from} to a ${kind}`);
+  if (!place) return null;
+  const key = row.bucket === 'cities' ? `cities:${place}` : place;
+  const worldId = state.activeWorldId;
+  const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
+  try {
+    await trackWork(async () => {
+      const read = await request(endpoint);
+      const held = await read.json();
+      if (!read.ok) throw new Error(held.error || 'the canon edits could not be read');
+      const overrides = held.overrides || {};
+      const section = { ...(overrides[row.section] || {}) };
+      section[key] = { ...(section[key] || {}), ...row.entry };
+      const response = await request(endpoint, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overrides: { ...overrides, [row.section]: section } }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'the notes were not saved');
+      if (state.activeWorldId === worldId) state.loreOverrides = result.overrides || overrides;
+      await refreshWorldData();
+    }, { region: namingRegion(),
+         notice: { title: `Still giving your notes to ${world?.summary?.names?.[row.bucket]?.[place] || place}`,
+                   detail: 'The notes are recorded against the place and the codex is redrawn.' } });
+    state.activeCodexView = 'names';
+    return key;
+  } catch (error) {
+    announceInteraction('failed', 'The notes were not given back', String(error?.message || error), 'Nothing changed.');
+    return null;
+  }
 }
 
 function generateNamingDocument(world) {
@@ -1074,6 +1198,7 @@ async function editNameMeaning(entityId) {
       lockName,
       editNameMeaning,
       restoreReleasedName,
+      restoreReleasedEntry,
       loreFieldValue,
       politicalPresentation,
       isInitialized: () => initialized,

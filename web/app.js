@@ -2323,6 +2323,9 @@ function setupDelegatedActions() {
         codexContentDomain.restoreReleasedName(
           control.dataset.nameSuggestion, control.dataset.entityId);
         break;
+      case 'restore-entry':
+        codexContentDomain.restoreReleasedEntry(control.dataset.entityId);
+        break;
       case 'open-world':
         loadWorldIntoStudio(control.dataset.worldId, { control });
         break;

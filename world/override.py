@@ -1316,22 +1316,45 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     rename_regions(physiography["regions"],
                    (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
+    # A feature that is still the same one keeps its number, as a settlement
+    # does; the order its number now points at travels with the names.
+    feature_order = (_continuity.keep_features(names_before, _pre, grid, float(cfg.radius_km))
+                     if continuing else None)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    if feature_order and feature_order["order"]:
+        named["feature_order"] = feature_order["order"]
     name_sites = _continuity.current_sites(grid, _pre, civ, named, fant, settle)
+    author_carry = None
     if continuing:
+        if feature_order["of"]:
+            step(f"  features kept their numbers: {feature_order['kept']} of {feature_order['of']}")
         reserve, redraw = _continuity.forge_hands(forge)
         kept = _continuity.carry(
             names_before, named, name_sites, radius_km=float(cfg.radius_km),
             settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km)),
-            settlement_pairs=settlement_order["pairs"], redraw=redraw, reserve=reserve)
+            settlement_pairs=settlement_order["pairs"], feature_pairs=feature_order["pairs"],
+            redraw=redraw, reserve=reserve)
         held, total = sum(kept["carried"].values()), sum(kept["of"].values())
         step(f"  names kept where their places stayed: {held} of {total}"
              + (f"; {kept['redrawn']} redrawn to avoid a repeat" if kept["redrawn"] else ""))
-        moved_notes = _continuity.displaced(out_dir, kept["pairs"], names_before)
-        if moved_notes:
-            step(f"  {len(moved_notes)} of your names or notes now sit on a different place, "
-                 f"because the place they were written for moved: {', '.join(moved_notes[:12])}"
-                 + (" …" if len(moved_notes) > 12 else ""))
+        # What the author keyed by id follows its place; what was written for
+        # a place the rebuild did not find goes to the released-names review.
+        author_carry = _continuity.carry_author_data(out_dir, kept["pairs"], names_before,
+                                                     hold=precommit_hold)
+        if author_carry["moved"]:
+            step(f"  {len(author_carry['moved'])} of your names or notes followed their place "
+                 f"to its new number: {', '.join(author_carry['moved'][:12])}"
+                 + (" …" if len(author_carry["moved"]) > 12 else ""))
+        released = [f"{row['bucket']}:{row['feature_id']} ({row['name']})"
+                    for row in author_carry["released_names"]]
+        released += [f"{row['section']} {row['bucket']}:{row['feature_id']}"
+                     + (f" ({row['name']})" if row.get("name") else "")
+                     for row in author_carry["released_entries"]]
+        if released:
+            step(f"  {len(released)} of your names or notes were written for a place this rebuild "
+                 f"did not find; they are held in the naming studio, under Released in a rebuild, "
+                 f"to give to another place: {', '.join(released[:12])}"
+                 + (" …" if len(released) > 12 else ""))
     if nation_brief.get("realms"):
         try:
             from .nation_brief import resolve_name_locks
@@ -1493,6 +1516,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if commit_callback is not None:
         commit_callback()
     _write_author_edits()
+    if author_carry is not None:
+        _continuity.write_released(out_dir, author_carry, named)
+        _continuity.remap_scene_links(author_carry["scenes"])
     if not resumed:
         # The world's files are about to be replaced; so is its checkpoint.
         stage_checkpoint.discard(out_dir)

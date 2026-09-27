@@ -261,6 +261,11 @@
         desk.id = 'write-desk';
         body.insertBefore(desk, pane);
         desk.appendChild(pane);
+        /* The chapter open beside the page shares the desk. It goes in
+           before the page so the status line still follows the page
+           directly; the desk's grid places it to the right. */
+        const beside = node('manuscript-beside-pane');
+        if (beside) desk.insertBefore(beside, pane);
 
         const status = element('div', 'write-status');
         status.id = 'write-status';

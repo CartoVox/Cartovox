@@ -15,6 +15,7 @@ new random plate mosaic on every frame.
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import io
 import json
@@ -217,6 +218,15 @@ class CycleConfig:
     # seeds say where plates are (and so where their boundaries fall), and
     # the heading says which way each one goes (tester round 2026-09-23).
     plate_hints: tuple = ()
+    # Plates the author painted (Delta V3, TF-15: "I'd like to be able to
+    # draw my own plates"). The painting itself is handed to the cycle beside
+    # the crust drawing, as the crust mask is; this is the file it was read
+    # from, kept in the history's record so a reopened history says its
+    # plates were painted, and it is what lets a painted run have as few as
+    # two plates. A painted plate keeps its outline through the run (see
+    # ``_painted_plates_now``), and a placed plate then only lends its
+    # heading to the painted plate under it.
+    plate_mask: str = ""
     # How the plate mosaic is laid over the crust (Delta V2, v0.9.1 tester:
     # "the plates and landforms don't line up ... continental plates vs.
     # oceanic plates. They're just random blobs about the same sizes").
@@ -245,8 +255,11 @@ class CycleConfig:
             raise ValueError("history grid must be at least 24 by 12")
         if self.width != self.height * 2:
             raise ValueError("history width must equal twice its height")
-        if not 3 <= self.n_plates <= 80:
-            raise ValueError("n_plates must be between 3 and 80")
+        # Two painted plates make a planet with one boundary, which is a
+        # thing an author may want to watch; the model seeds three at least.
+        plate_floor = 2 if self.plate_mask else 3
+        if not plate_floor <= self.n_plates <= 80:
+            raise ValueError(f"n_plates must be between {plate_floor} and 80")
         if not 1 <= self.n_terranes <= 200:
             raise ValueError("n_terranes must be between 1 and 200")
         if not 0.08 <= self.continental_fraction <= 0.65:
@@ -292,7 +305,9 @@ class CycleConfig:
             raise ValueError("ocean_plate_reach_deg must be between 0 and 30")
         if not 0.0 <= self.continental_margin_deg <= 20.0:
             raise ValueError("continental_margin_deg must be between 0 and 20")
-        if len(self.plate_hints) > self.n_plates:
+        # Under a painting a placed plate is only a heading, so any number
+        # of them may stand on the same painted plate.
+        if len(self.plate_hints) > self.n_plates and not self.plate_mask:
             raise ValueError("more plates were placed than the run has plates")
         for hint in self.plate_hints:
             if len(hint) != 3:
@@ -489,6 +504,21 @@ def _rodrigues(points: np.ndarray, axes: np.ndarray,
     return points * cosine + np.cross(axes, points) * sine + axes * dot * (1.0 - cosine)
 
 
+def _rotation_matrices(axes: np.ndarray, angles_rad: np.ndarray) -> np.ndarray:
+    """The same rotations as matrices, one (3, 3) per axis, for composing."""
+    axes = np.asarray(axes, dtype=np.float64)
+    cosine = np.cos(angles_rad)[:, None, None]
+    sine = np.sin(angles_rad)[:, None, None]
+    x, y, z = axes[:, 0], axes[:, 1], axes[:, 2]
+    zero = np.zeros_like(x)
+    cross = np.stack([
+        np.stack([zero, -z, y], axis=-1),
+        np.stack([z, zero, -x], axis=-1),
+        np.stack([-y, x, zero], axis=-1)], axis=-2)
+    outer = axes[:, :, None] * axes[:, None, :]
+    return np.eye(3)[None] * cosine + cross * sine + outer * (1.0 - cosine)
+
+
 #: How far a point is displaced before it is asked which plate it belongs to,
 #: as a fraction of the planet's radius. The same number the finished-world
 #: tectonics uses (`plate_boundary_warp`), for the same reason.
@@ -498,6 +528,11 @@ PLATE_BOUNDARY_WARP = 0.30
 #: foundation's seed alone and the promoted world's boundaries land exactly
 #: where the history put them.
 WARP_NOISE_OFFSET = 7001
+
+#: A painted plate is a continental plate when at least this share of its
+#: area is crust. The Pacific carries a sliver of California and is an ocean
+#: plate; India and Antarctica are a third crust and are not.
+CONTINENTAL_PLATE_CRUST_SHARE = 1.0 / 6.0
 
 
 def warp_field(noise, xyz: np.ndarray,
@@ -562,7 +597,8 @@ class GeologicCycle:
     """Evolve an assembled continent through a breakup/reassembly cycle."""
 
     def __init__(self, config: CycleConfig = CycleConfig(),
-                 initial_continent_mask: Optional[np.ndarray] = None):
+                 initial_continent_mask: Optional[np.ndarray] = None,
+                 initial_plate_mask: Optional[np.ndarray] = None):
         self.cfg = config.validate()
         self.grid = Grid(config.width, config.height, config.radius_km)
         self.rng = np.random.default_rng(config.seed)
@@ -570,7 +606,17 @@ class GeologicCycle:
         self.initial_mask = self._normalise_initial_mask(initial_continent_mask)
         self.supercontinent_centre = self._mask_centroid(self.initial_mask)
         self.assembly_target = -self.supercontinent_centre
-        self.plate_seed_xyz = self._plate_seeds()
+        # The author's plate map, as plate indices, or None when the mosaic
+        # is the model's to lay. Where it is painted, each plate's rotation
+        # since the start is kept so its outline can be carried rigidly.
+        self.painted_plates = self._normalise_plate_mask(initial_plate_mask)
+        self.plate_rotation = None
+        if self.painted_plates is not None:
+            self.plate_seed_xyz = self._painted_plate_seeds()
+            self.plate_rotation = np.broadcast_to(
+                np.eye(3), (config.n_plates, 3, 3)).copy()
+        else:
+            self.plate_seed_xyz = self._plate_seeds()
         self.plate_reach, self.continent_plate_id = self._plate_reach()
         self.plate_euler_xyz, self.plate_speed_deg_myr = self._plate_motions()
         self.plate_group_id = np.arange(config.n_plates, dtype=np.int16)
@@ -651,6 +697,94 @@ class GeologicCycle:
         weights = self.grid.cell_area_km2[mask]
         centre = np.sum(self.grid.xyz[mask] * weights[:, None], axis=0)
         return _unit(centre)
+
+    def _cell_of(self, lat: float, lon: float):
+        """The history cell under a latitude and longitude in degrees."""
+        g = self.grid
+        row = int(np.clip(round((90.0 - lat) / 180.0 * g.h - 0.5), 0, g.h - 1))
+        col = int(round((lon + 180.0) / 360.0 * g.w - 0.5)) % g.w
+        return row, col
+
+    def _normalise_plate_mask(self, mask: Optional[np.ndarray]):
+        """Turn the author's painting into a complete, ordered plate map.
+
+        The painting numbers plates as the author sees them (1, 2, 3 ...; 0
+        where nothing was painted). Here every painted plate must be one
+        piece -- a plate in two pieces is two plates, and the run would
+        carry both under one motion -- and unpainted ground joins the
+        nearest painted plate, so an author can paint the plates they care
+        about and leave the sea to fall where it falls. The plates are then
+        renumbered with the continental ones first, which is how the rest of
+        the model tells them apart: the breakup plan, the blocks that stay
+        aloof from the reassembly and the mosaic's continental share all
+        read "the first ``continental_plate_count`` plates".
+        """
+        if mask is None:
+            self.painted_numbers = None
+            return None
+        g = self.grid
+        painted = np.asarray(mask)
+        if painted.shape != (g.h, g.w):
+            raise ValueError(f"the plate map must be {g.h}x{g.w}")
+        numbers = [int(number) for number in np.unique(painted) if number > 0]
+        if len(numbers) < 2:
+            raise ValueError(
+                "Paint at least two plates, or clear the plates so the run "
+                "seeds its own.")
+        if len(numbers) != self.cfg.n_plates:
+            raise ValueError(
+                f"the run has {self.cfg.n_plates} plates but "
+                f"{len(numbers)} were painted")
+        for number in numbers:
+            _, pieces = label_components(g, painted == number)
+            if len(pieces) > 1:
+                raise ValueError(
+                    f"Plate {number} is painted in {len(pieces)} separate "
+                    "pieces. Join them with the brush, or erase all but one.")
+        labels = np.full((g.h, g.w), -1, dtype=np.int16)
+        for index, number in enumerate(numbers):
+            labels[painted == number] = index
+        if (labels < 0).any():
+            _, nearest = jump_flood_distance(g, labels >= 0, labels)
+            labels = nearest.astype(np.int16)
+        area = g.cell_area_km2
+        order = []
+        for index in range(len(numbers)):
+            cells = labels == index
+            crust_share = float(area[cells & self.initial_mask].sum()
+                                / max(float(area[cells].sum()), 1e-9))
+            # False sorts first: continental plates, then oceanic, each in
+            # the order they were painted.
+            order.append((crust_share < CONTINENTAL_PLATE_CRUST_SHARE, index))
+        order.sort()
+        remap = np.empty(len(numbers), dtype=np.int16)
+        for new_index, (_oceanic, old_index) in enumerate(order):
+            remap[old_index] = new_index
+        self.continental_plate_count = sum(
+            1 for oceanic, _index in order if not oceanic)
+        self.painted_numbers = [numbers[old] for _oceanic, old in order]
+        return remap[labels].astype(np.int16)
+
+    def _painted_plate_seeds(self) -> np.ndarray:
+        """A painted plate's seed is its centroid.
+
+        Nothing is laid out from it -- the outline is the author's -- but the
+        breakup plan still asks where a plate is to decide which way it sets
+        off, the reassembly asks how far out it sits, and where two rigid
+        outlines come to overlap the cell goes to the nearer seed.
+        """
+        seeds = np.asarray([
+            self._mask_centroid(self.painted_plates == index)
+            for index in range(self.cfg.n_plates)])
+        # A placed plate lends its heading to the painted plate under it.
+        self.plate_hint_heading: Dict[int, float] = {}
+        for lat, lon, heading in tuple(self.cfg.plate_hints or ()):
+            if float(heading) < 0.0:
+                continue
+            row, col = self._cell_of(float(lat), float(lon))
+            self.plate_hint_heading[int(self.painted_plates[row, col])] = \
+                float(heading)
+        return seeds
 
     def _plate_seeds(self) -> np.ndarray:
         """Lay the mosaic densely over the continent and coarsely over the sea.
@@ -972,7 +1106,8 @@ class GeologicCycle:
         plate holding a far limb swell and take its neighbours' crust.
         """
         cfg = self.cfg
-        if cfg.plate_layout == "legacy":
+        if cfg.plate_layout == "legacy" or self.painted_plates is not None:
+            # A painted mosaic is already the split the author wanted.
             return None, None
         count = cfg.n_plates
         carried = int(getattr(self, "continental_plate_count", 0))
@@ -1023,10 +1158,13 @@ class GeologicCycle:
 
     def _initial_state(self) -> GeologicState:
         g = self.grid
-        plate_id = self._nearest_plate(g.xyz)
-        if self.continent_plate_id is not None:
-            plate_id = np.where(self.initial_mask, self.continent_plate_id,
-                                plate_id).astype(np.int16)
+        if self.painted_plates is not None:
+            plate_id = self.painted_plates.copy()
+        else:
+            plate_id = self._nearest_plate(g.xyz)
+            if self.continent_plate_id is not None:
+                plate_id = np.where(self.initial_mask, self.continent_plate_id,
+                                    plate_id).astype(np.int16)
         crust_kind = np.where(self.initial_mask, CONTINENTAL, OCEANIC).astype(np.uint8)
         terrane_id = self._terrane_labels(self.initial_mask)
         ocean_age = 25.0 + 135.0 * normalize(
@@ -1141,6 +1279,59 @@ class GeologicCycle:
             self.plate_seed_xyz, self.plate_euler_xyz, angles)
         self.plate_seed_xyz /= np.linalg.norm(
             self.plate_seed_xyz, axis=1, keepdims=True)
+        if self.plate_rotation is not None:
+            self.plate_rotation = _rotation_matrices(
+                self.plate_euler_xyz, angles) @ self.plate_rotation
+
+    def _painted_plates_now(self) -> np.ndarray:
+        """Which plate owns each cell, from the painting carried rigidly.
+
+        The generated mosaic is a nearest-seed test, and it is redrawn from
+        the seeds every step: the boundary between two seeds is the bisector
+        between them, which moves at the average of the two plates' motions
+        and never with either. That is acceptable for a mosaic the model laid
+        itself. It is not for one the author painted, because the outline
+        they drew would be gone in a few steps -- and the alternative,
+        standing many seeds in each painted plate, reproduced the painting
+        poorly even at the start (measured: see the test file) and then
+        decayed the same way.
+
+        So a painted plate is carried as a rigid body. Each plate's rotation
+        since the start is composed step by step, and a cell belongs to a
+        plate when turning the cell back through that plate's rotation lands
+        it inside the plate's painted outline. Reading the outline from the
+        original painting every step, rather than from the previous step's
+        map, is what stops the boundary drifting by a cell's rounding each
+        step. Where two outlines have come to overlap -- one plate has gone
+        under the other -- the cell goes to the nearer seed, a choice that is
+        the same from step to step because the seeds ride the plates; where
+        no outline reaches any more -- two plates have pulled apart -- the
+        gap is split between its nearest neighbours, which is the new ocean
+        floor the spreading step then writes.
+        """
+        g = self.grid
+        cells = g.h * g.w
+        flat = g.xyz.reshape(-1, 3)
+        count = self.cfg.n_plates
+        claims = np.zeros((cells, count), dtype=bool)
+        for index in range(count):
+            # Where each cell stood at the start, had it ridden this plate.
+            previous = flat @ self.plate_rotation[index]
+            lat = np.arcsin(np.clip(previous[:, 2], -1.0, 1.0))
+            lon = np.arctan2(previous[:, 1], previous[:, 0])
+            row = np.clip(np.floor((np.pi / 2.0 - lat) / np.pi * g.h)
+                          .astype(np.int64), 0, g.h - 1)
+            col = np.floor((lon + np.pi) / (2.0 * np.pi) * g.w) \
+                .astype(np.int64) % g.w
+            claims[:, index] = self.painted_plates[row, col] == index
+        nearness = flat @ self.plate_seed_xyz.T
+        owner = np.argmax(np.where(claims, nearness, -np.inf), axis=1)
+        owner = owner.astype(np.int16).reshape(g.h, g.w)
+        claimed = claims.any(axis=1).reshape(g.h, g.w)
+        if not claimed.all():
+            _, nearest = jump_flood_distance(g, claimed, owner)
+            owner = np.where(claimed, owner, nearest).astype(np.int16)
+        return owner
 
     def _backward_source_indices(self, plate_id: np.ndarray,
                                  dt_myr: float) -> np.ndarray:
@@ -1311,7 +1502,10 @@ class GeologicCycle:
     def _transport(self, dt_myr: float):
         state, g = self.state, self.grid
         shape = (g.h, g.w)
-        plate = self._nearest_plate(g.xyz).astype(np.int16)
+        if self.painted_plates is not None:
+            plate = self._painted_plates_now()
+        else:
+            plate = self._nearest_plate(g.xyz).astype(np.int16)
         source = self._backward_source_indices(plate, dt_myr)
 
         def sample(array):
@@ -1994,6 +2188,49 @@ def render_initial_continent_preview(config: CycleConfig) -> bytes:
     return output.getvalue()
 
 
+def load_plate_mask(path, width: int, height: int) -> np.ndarray:
+    """Load an author-painted plate map.
+
+    The editor writes the plate's number into the red channel (1 upwards, as
+    the author sees them) and leaves unpainted ground at zero. The picture is
+    sampled to the history grid nearest-neighbour, because a plate number is
+    a label and the average of two labels is a third plate.
+    """
+    with Image.open(path) as image:
+        rgba = image.convert("RGBA").resize(
+            (width, height), Image.Resampling.NEAREST)
+        pixels = np.asarray(rgba)
+    painted = pixels[..., 3] > 24
+    return np.where(painted, pixels[..., 0], 0).astype(np.int16)
+
+
+def painted_plate_count(mask: np.ndarray) -> int:
+    """How many distinct plates a painting holds."""
+    return int(np.count_nonzero(np.unique(np.asarray(mask)) > 0))
+
+
+def initial_plate_preview(config: CycleConfig,
+                          initial_continent_mask: Optional[np.ndarray] = None,
+                          initial_plate_mask: Optional[np.ndarray] = None
+                          ) -> Dict[str, object]:
+    """The exact plate map a run would start from, for the editor to show.
+
+    One byte per cell, the plate's index plus one, so the editor can lay the
+    generated mosaic under the author's brush before they paint over it --
+    or, with a painting given, show which plate the unpainted ground joins.
+    """
+    cycle = GeologicCycle(config, initial_continent_mask, initial_plate_mask)
+    plate_id = cycle.state.plate_id
+    return {
+        "width": int(plate_id.shape[1]),
+        "height": int(plate_id.shape[0]),
+        "plate_count": int(cycle.cfg.n_plates),
+        "continental_plates": int(getattr(cycle, "continental_plate_count", 0)),
+        "ids": base64.b64encode(
+            (plate_id + 1).astype(np.uint8).tobytes()).decode("ascii"),
+    }
+
+
 @dataclass
 class GeologicFoundation:
     """One selected era, ready to seed the finished-world pipeline."""
@@ -2405,6 +2642,9 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         "elevation_reference": ("era sea level" if state.sea_level_m
                                 else "model datum"),
         "sea_level_m": float(state.sea_level_m),
+        # Only a painted run says so: an unpainted foundation reads as before.
+        **({"painted_plates": True, "plate_mask": config.plate_mask}
+           if config.plate_mask else {}),
     }
     atomic_write_json(os.path.join(output_dir, "selected_foundation.json"), manifest)
     return manifest

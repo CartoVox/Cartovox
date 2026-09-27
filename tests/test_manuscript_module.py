@@ -1219,3 +1219,233 @@ def test_move_in_order_and_the_reading_face_stay_on_this_computer():
     assert result["stacks"]["screen"].startswith("OpenDyslexic")
     assert result["stacks"]["book"].startswith('"Atkinson Hyperlegible"')
     assert result["styleCalls"] == 0, "the reading face never changes the book"
+
+
+# --------------------------------------------------------------------------
+# Editable split: a second chapter open beside the first
+# --------------------------------------------------------------------------
+
+SPLIT_HARNESS = HARNESS.replace(
+    "const controller",
+    "let confirmAnswer = false; const announcements = []; "
+    "const state = { activeWorldId: 'w1' }; const controller",
+) + """
+    server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+      chapters: ['One', 'Two', 'Three'].map(file => ({ file, title: file, status: 'draft', words: 0, target_words: 0 })) }];
+    const BESIDE_KEY = 'cartovox.manuscriptBeside.v1:w1';
+    const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    const typeInto = (id, text) => { control(id).value = text; controller.onInput({ target: control(id) }); };
+    controller.init();
+    await controller.load();
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_second_chapter_opens_beside_and_each_pane_saves_its_own():
+    result = _run(SPLIT_HARNESS + """
+        const opened = await controller.openChapterBeside('Book', 'Two');
+        const shown = !control('manuscript-beside-pane').classList.has('hidden');
+        const activeAfterOpen = controller.activePane();
+        typeInto('manuscript-editor', 'Main words here');
+        typeInto('manuscript-beside-editor', 'Beside words');
+        const draftOf = file => JSON.parse(store.get(manuscript.draftKey('w1', 'Book', file))).text;
+        const drafts = { one: draftOf('One'), two: draftOf('Two') };
+        const headsWhileTyping = {
+          main: control('manuscript-main-status').textContent,
+          beside: control('manuscript-beside-status').textContent,
+          strip: control('manuscript-status').textContent,
+        };
+        await runTimers();
+        const saves = calls.filter(row => row.body?.action === 'save_chapter').map(row => [row.body.chapter, row.body.markdown]);
+        const list = control('manuscript-chapter-list').innerHTML;
+        return {
+          opened: opened.chapter, shown, activeAfterOpen, drafts, headsWhileTyping, saves,
+          draftsLeft: [store.has(manuscript.draftKey('w1', 'Book', 'One')), store.has(manuscript.draftKey('w1', 'Book', 'Two'))],
+          statuses: { main: controller.pane('main').status, beside: controller.pane('beside').status },
+          remembered: JSON.parse(store.get(BESIDE_KEY)),
+          listMarksBeside: list.includes('class="manuscript-chapter beside"'),
+          besideButtons: ['One', 'Two', 'Three'].map(file => list.includes(`data-chapter-beside="${file}"`)),
+          headWords: control('manuscript-beside-words').textContent,
+          mainHeadActive: control('manuscript-main-head').classList.has('is-active'),
+          besideHeadActive: control('manuscript-beside-head').classList.has('is-active'),
+          picks: { main: control('manuscript-main-pick').innerHTML, beside: control('manuscript-beside-pick').innerHTML },
+        };
+    """)
+    assert result["opened"] == "Two" and result["shown"] is True
+    assert result["activeAfterOpen"] == "main", "opening beside keeps the caret where it was"
+    assert result["drafts"] == {"one": "Main words here", "two": "Beside words"}
+    assert result["headsWhileTyping"] == {"main": "Unsaved changes", "beside": "Unsaved changes", "strip": "Unsaved changes"}
+    assert result["saves"] == [["One", "Main words here"], ["Two", "Beside words"]]
+    assert result["draftsLeft"] == [False, False]
+    assert result["statuses"] == {"main": "saved", "beside": "saved"}
+    assert result["remembered"] == {"book": "Book", "chapter": "Two"}
+    assert result["listMarksBeside"] is True
+    # Neither open chapter offers a second copy of itself; the third does.
+    assert result["besideButtons"] == [False, False, True]
+    assert result["headWords"] == "2 words"
+    assert result["mainHeadActive"] is True and result["besideHeadActive"] is False
+    assert 'value="Two"' not in result["picks"]["main"] and 'value="One"' not in result["picks"]["beside"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_same_chapter_is_never_open_twice_and_focus_makes_a_pane_active():
+    result = _run(SPLIT_HARNESS + """
+        await controller.openChapterBeside('Book', 'Two');
+        const fetches = () => calls.filter(row => row.url.includes('/manuscript/chapter')).length;
+        const before = fetches();
+        await controller.openChapter('Book', 'Two');
+        const wentBeside = { fetched: fetches() - before, active: controller.activePane(),
+          viewChapter: controller.view.chapter.chapter, mainStill: controller.pane('main').chapter.chapter,
+          headActive: control('manuscript-beside-head').classList.has('is-active'),
+          mainHeadActive: control('manuscript-main-head').classList.has('is-active') };
+        const list = control('manuscript-chapter-list').innerHTML;
+        const rows = { two: /class="manuscript-chapter active"[^>]*data-chapter="Two"/.test(list),
+                       one: /class="manuscript-chapter beside"[^>]*data-chapter="One"/.test(list) };
+        controller.onInput({ target: { value: 'Typed after the switch' } });
+        const typedInto = { main: controller.pane('main').text, beside: controller.pane('beside').text };
+        await controller.openChapterBeside('Book', 'One');
+        const backToMain = { fetched: fetches() - before, active: controller.activePane() };
+        handlers.get('manuscript-beside-pane:focusin')();
+        await settle();
+        const focused = controller.activePane();
+        await controller.activatePane('main');
+        const drafts = [store.has(manuscript.draftKey('w1', 'Book', 'One')), store.has(manuscript.draftKey('w1', 'Book', 'Two'))];
+        return { wentBeside, rows, typedInto, backToMain, focused, drafts, session: controller.view.sessionStartWords };
+    """)
+    assert result["wentBeside"] == {"fetched": 0, "active": "beside", "viewChapter": "Two", "mainStill": "One",
+                                    "headActive": True, "mainHeadActive": False}
+    assert result["rows"] == {"two": True, "one": True}
+    assert result["typedInto"] == {"main": "", "beside": "Typed after the switch"}
+    assert result["backToMain"] == {"fetched": 0, "active": "main"}
+    assert result["focused"] == "beside"
+    assert result["drafts"] == [False, True], "the beside draft waits for its own idle save"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_conflict_beside_keeps_its_draft_and_blocks_export_until_answered():
+    result = _run(SPLIT_HARNESS + """
+        await controller.openChapterBeside('Book', 'Two');
+        typeInto('manuscript-beside-editor', 'Beside mine');
+        server.saveStatus = 409;
+        const flushed = await controller.flush();
+        const conflict = {
+          status: controller.pane('beside').status, mainStatus: controller.pane('main').status,
+          noticeShown: !control('manuscript-beside-conflict').classList.has('hidden'),
+          mainNoticeHidden: control('manuscript-conflict').classList.has('hidden'),
+          readOnly: control('manuscript-beside-editor').readOnly,
+          mainWritable: !control('manuscript-editor').readOnly,
+          draftKept: store.has(manuscript.draftKey('w1', 'Book', 'Two')),
+          head: control('manuscript-beside-status').textContent,
+        };
+        await controller.exportBook('markdown');
+        const exportsWhileConflicted = exportEvents.length;
+        const closeRefused = await controller.closeBeside();
+        const stillShown = !control('manuscript-beside-pane').classList.has('hidden');
+        server.saveStatus = 200;
+        await controller.keepMine('beside');
+        const forced = calls.filter(row => row.body?.action === 'save_chapter').pop().body;
+        const closed = await controller.closeBeside();
+        return { flushed, conflict, exportsWhileConflicted, closeRefused, stillShown,
+                 forced: [forced.chapter, forced.base_version, forced.markdown], closed,
+                 hidden: control('manuscript-beside-pane').classList.has('hidden'),
+                 remembered: store.has(BESIDE_KEY), active: controller.activePane(),
+                 announced: announcements.map(row => row[1]) };
+    """)
+    assert result["flushed"] is False
+    assert result["conflict"] == {
+        "status": "conflict", "mainStatus": "saved", "noticeShown": True, "mainNoticeHidden": True,
+        "readOnly": True, "mainWritable": True, "draftKept": True, "head": "Saved copy differs",
+    }
+    assert result["exportsWhileConflicted"] == 0
+    assert result["closeRefused"] is False and result["stillShown"] is True
+    assert result["forced"] == ["Two", "v9", "Beside mine"]
+    assert result["closed"] is True and result["hidden"] is True
+    assert result["remembered"] is False and result["active"] == "main"
+    assert "Chapter beside not closed" in result["announced"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_split_comes_back_on_reload_and_pasted_scene_markers_get_fresh_ids():
+    result = _run(SPLIT_HARNESS + """
+        const Text = manuscript;
+        const pure = {
+          repeat: Text.renumberDuplicateScenes('A\\n\\n<!-- atlas:scene id=s1 -->\\n\\nB\\n\\n<!-- atlas:scene id=s1 -->\\n\\nC'),
+          withMeta: Text.renumberDuplicateScenes('<!-- atlas:scene id=s1 -->\\n\\n<!-- atlas:scene id=s1 -->', ['s2']),
+          untouched: Text.renumberDuplicateScenes('<!-- atlas:scene id=s1 -->\\n\\n<!-- atlas:scene id=s2 -->'),
+        };
+        const fresh = Text.sceneIdAllocator(['s1', 's3', 'open']);
+        const allocated = [fresh(), fresh()];
+        server.chapter = { markdown: 'Two opens.\\n\\n<!-- atlas:scene id=s1 -->\\n\\nTwo scene.', version: 'v1' };
+        await controller.openChapterBeside('Book', 'Two');
+        // A passage cut from One arrives with One's marker id.
+        typeInto('manuscript-beside-editor', controller.pane('beside').text + '\\n\\n<!-- atlas:scene id=s1 -->\\n\\nMoved passage.');
+        const besideText = controller.pane('beside').text;
+        const besideValue = control('manuscript-beside-editor').value;
+        await runTimers();
+        const saved = calls.filter(row => row.body?.action === 'save_chapter').pop().body.markdown;
+        // A reload: the same browser store, a fresh controller lifecycle.
+        controller.dispose();
+        controller.init();
+        await controller.load({ force: true });
+        return {
+          pure, allocated, besideText, sameOnScreen: besideValue === besideText, saved,
+          restored: { main: controller.pane('main').chapter?.chapter, beside: controller.pane('beside').chapter?.chapter,
+                      active: controller.activePane(), shown: !control('manuscript-beside-pane').classList.has('hidden') },
+        };
+    """)
+    assert result["pure"]["repeat"] == "A\n\n<!-- atlas:scene id=s1 -->\n\nB\n\n<!-- atlas:scene id=s2 -->\n\nC"
+    assert result["pure"]["withMeta"] == "<!-- atlas:scene id=s1 -->\n\n<!-- atlas:scene id=s3 -->"
+    assert result["pure"]["untouched"] == "<!-- atlas:scene id=s1 -->\n\n<!-- atlas:scene id=s2 -->"
+    assert result["allocated"] == ["s4", "s5"]
+    assert result["besideText"] == "Two opens.\n\n<!-- atlas:scene id=s1 -->\n\nTwo scene.\n\n<!-- atlas:scene id=s2 -->\n\nMoved passage."
+    assert result["sameOnScreen"] is True and result["saved"] == result["besideText"]
+    assert result["restored"] == {"main": "One", "beside": "Two", "active": "main", "shown": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_trashing_a_chapter_open_beside_closes_only_its_pane():
+    result = _run(SPLIT_HARNESS.replace("let confirmAnswer = false", "let confirmAnswer = true") + """
+        beforePatch = async body => {
+          if (body.action === 'delete_chapter') {
+            server.books[0].chapters = server.books[0].chapters.filter(row => row.file !== body.chapter);
+          }
+        };
+        const trashed = async () => {
+          handlers.get('manuscript-delete-chapter:click')();
+          await new Promise(resolve => setTimeout(resolve, 60));
+          return calls.filter(row => row.body?.action === 'delete_chapter').pop().body.chapter;
+        };
+        await controller.openChapterBeside('Book', 'Two');
+        await controller.activatePane('beside');
+        const first = await trashed();
+        const afterBeside = { trashed: first, active: controller.activePane(),
+          main: controller.pane('main').chapter.chapter, beside: controller.pane('beside').chapter,
+          hidden: control('manuscript-beside-pane').classList.has('hidden'), remembered: store.has(BESIDE_KEY) };
+        await controller.openChapterBeside('Book', 'Three');
+        const second = await trashed();
+        const afterMain = { trashed: second, active: controller.activePane(),
+          main: controller.pane('main').chapter?.chapter || null, beside: controller.pane('beside').chapter?.chapter || null };
+        return { afterBeside, afterMain };
+    """)
+    assert result["afterBeside"] == {"trashed": "Two", "active": "main", "main": "One", "beside": None,
+                                     "hidden": True, "remembered": False}
+    # Trashing the main chapter with Three beside: Three is the only chapter
+    # left, so it comes over to the page rather than staying open twice.
+    assert result["afterMain"] == {"trashed": "One", "active": "main", "main": "Three", "beside": None}
+
+
+def test_split_markup_carries_both_panes_and_loads_its_part_before_the_controller():
+    for control in (
+        "manuscript-beside-pane", "manuscript-beside-head", "manuscript-beside-pick",
+        "manuscript-beside-words", "manuscript-beside-status", "manuscript-beside-close",
+        "manuscript-beside-conflict", "manuscript-beside-conflict-text",
+        "manuscript-beside-keep-mine", "manuscript-beside-take-theirs",
+        "manuscript-beside-mount", "manuscript-beside-editor", "manuscript-beside-link-menu",
+        "manuscript-main-head", "manuscript-main-pick", "manuscript-main-words", "manuscript-main-status",
+    ):
+        assert f'id="{control}"' in INDEX, control
+    assert '<script src="manuscript-split.js" defer></script>' in INDEX
+    assert INDEX.index('<script src="manuscript-split.js" defer>') < INDEX.index('<script src="manuscript.js" defer>')
+    # The pane beside precedes the page, so the desk's status line still follows the page.
+    assert INDEX.index('id="manuscript-beside-pane"') < INDEX.index('id="manuscript-editor-pane"')
+    assert 'class="manuscript-editor-pane"' in INDEX and INDEX.count('class="manuscript-editor-pane"') == 1

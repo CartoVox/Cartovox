@@ -1641,11 +1641,16 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             fill=INK_WATER, halo=HALO_WATER, halo_w=2, pad=5,
             want="water", wet_max=0.82, key=key))
 
+    # Which measured rank each feature number names, when a rebuild kept
+    # the numbers of features that moved down the ranking.
+    from .analysis import numbered
+    order = names.get("feature_order") or {}
+
     # --- 2. continents -------------------------------------------------
     if mode in ("world", "continent"):
         from .analysis import label_components
         _, comps = label_components(grid, land, min_area_km2=2.0e6)
-        for i, c in enumerate(comps[:8], 1):
+        for i, c in numbered(comps, order.get("continents"), 8):
             nm = names.get("continents", {}).get(f"L{i}")
             if not nm:
                 continue
@@ -1696,12 +1701,11 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         from .analysis import label_components
         _, rcomps = label_components(grid, land & (elev > 1800.0),
                                      min_area_km2=25000.0)
-        rcomps = rcomps[:40]
         skeleton_crop = (np.asarray(ridge_skeleton, dtype=bool)[r0:r1, c0:c1]
                          if ridge_skeleton is not None else None)
         # Every visible named range is audited. The profile budget, rather than
         # an unrelated hard-coded cap, decides how many reach the placer.
-        for i, c in enumerate(rcomps, 1):
+        for i, c in numbered(rcomps, order.get("ranges"), 40):
             nm = rng_names.get(f"M{i}")
             if not nm:
                 continue
@@ -1752,7 +1756,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])
     # Nor across built ground, where the river runs under the streets.
     culvert = getattr(hydro, "channel_exclusion_mask", None)
-    for i, riv in enumerate(rivers[:60], 1):
+    for i, riv in numbered(rivers, order.get("rivers"), 60):
         nm = riv_names.get(f"R{i}")
         if not nm:
             continue

@@ -212,8 +212,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # tinted by relations), 193 before the web of relations, 194 before the
     # reader's companion (which also reads the gazetteer's index by name),
     # 196 before a name could be asked for by what it means, 197 before a
-    # tongue's names could become character pages from the gazetteer.
-    assert len(actions) == 198
+    # tongue's names could become character pages from the gazetteer, 198
+    # before Deep Time's editor could show the plates a run would seed
+    # (POST, because the crust drawing decides where they are).
+    assert len(actions) == 199
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

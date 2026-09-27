@@ -109,7 +109,9 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
     also measures natural-region overlap for the Lands gazetteer. Returns
     {C1: {...}, C2: {...}}.
     """
-    from .analysis import label_components
+    from .analysis import label_components, numbered
+    # Which measured rank each feature number names (world/analysis.numbered).
+    numbering = (names or {}).get("feature_order") or {}
 
     out: Dict[str, Any] = {}
     realm = getattr(settle, "realm", None)
@@ -146,8 +148,8 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
         out[f"C{i + 1}"]["lakes"] = int(getattr(hydro, "lake", np.zeros_like(land))[mask].sum())
 
     # --- rivers: the named ones, by majority of their channel cells ----
-    rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])[:20]
-    for i, riv in enumerate(rivers, 1):
+    rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])
+    for i, riv in numbered(rivers, numbering.get("rivers"), 20):
         cells = np.array([divmod(int(f), grid.w) for f in riv["path"]])
         counts = _realm_counts(cells, realm, n)
         best = int(np.argmax(counts))
@@ -160,7 +162,7 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
     # --- mountain ranges ----------------------------------------------
     hi = land & (elev > 1800.0)
     _, rcomps = label_components(grid, hi, min_area_km2=25000.0)
-    for i, c in enumerate(rcomps[:16], 1):
+    for i, c in numbered(rcomps, numbering.get("ranges"), 16):
         cells = c["cells"]
         counts = _realm_counts(cells, realm, n)
         best = int(np.argmax(counts))
@@ -175,7 +177,7 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
                   BIOME_INDEX["polar_desert"]]
     _, dcomps = label_components(grid, land & np.isin(biome_id, desert_ids),
                                  min_area_km2=60000.0)
-    for i, c in enumerate(dcomps[:12], 1):
+    for i, c in numbered(dcomps, numbering.get("deserts"), 12):
         cells = c["cells"]
         counts = _realm_counts(cells, realm, n)
         best = int(np.argmax(counts))

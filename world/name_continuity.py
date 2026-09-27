@@ -32,8 +32,22 @@ on another town. :func:`keep_places` puts each secondary centre and town that
 is still the same place back in its old slot before anything reads the
 lists, and the realm builder does the same for minor realms
 (:func:`seat_order`). Capitals keep their order: a capital's number chooses
-its language. What the author wrote about a place that really moved stays
-on its id, and :func:`displaced` names it in the rebuild's log.
+its language. Natural features are numbered by measured rank -- the largest
+lake is ``K1`` -- so one lake that grew renumbered every lake after it;
+:func:`keep_features` gives each continent, range, river, lake, water and
+desert that is still within its kind's reach its old number too, and records
+the rank each number now points at (``names["feature_order"]``) for every
+reader that measures the map again (world/analysis.numbered).
+
+What the author keyed by id follows the place (:func:`carry_author_data`):
+where a place kept its number nothing moves; where it could not (a list that
+shrank, a capital that changed order) the chosen names, renames, written
+canon, campaign reveals, regional-project features and scene links are
+re-keyed to the number the place has now; and where the place is gone they
+are taken off the id -- left there they would attach to whatever stands
+under that number next -- and put in the world's released-names review
+(``world_name_reconciliation.json``), where the author can give each to
+another place.
 
 What moved or is new keeps its freshly drawn name, redrawn if it collides
 with a carried one. Locked and renamed names are the author's and are applied
@@ -105,24 +119,7 @@ def current_sites(grid: Any, stats: Mapping[str, Any], civ: Any,
             point = _cell(grid, seat.get("row"), seat.get("col"))
             if point:
                 sites["realm_seats"][f"C{owner}"] = point
-    for bucket, key, prefix in (("continents", "landmasses", "L"), ("ranges", "mountain_ranges", "M"),
-                                ("lakes", "lakes", "K"), ("deserts", "deserts", "D"),
-                                ("rivers", "rivers", "R")):
-        rows = {}
-        for index, record in enumerate(stats.get(key) or [], 1):
-            if not isinstance(record, Mapping):
-                continue
-            point = (_pair(record.get("centroid_lat"), record.get("centroid_lon"))
-                     or _cell(grid, record.get("row"), record.get("col")))
-            if point:
-                rows[f"{prefix}{index}"] = point
-        sites[bucket] = rows
-    sites["oceans"] = {f"O{index}": point for index, record in enumerate(named.get("ocean_sites") or [], 1)
-                       if isinstance(record, Mapping)
-                       for point in [_cell(grid, record.get("row"), record.get("col"))] if point}
-    sites["waters"] = {f"W{index}": point for index, record in enumerate(named.get("water_sites") or [], 1)
-                       if isinstance(record, Mapping)
-                       for point in [_pair(record.get("lat"), record.get("lon"))] if point}
+    sites.update(_measured_points(grid, stats))
     powers = {}
     for index, region in enumerate(getattr(fantasy, "regions", None) or [], 1):
         if isinstance(region, Mapping) and not (region.get("custom_lore") or region.get("author_named")):
@@ -136,6 +133,71 @@ def current_sites(grid: Any, stats: Mapping[str, Any], civ: Any,
         if isinstance(named_ids, Mapping):
             sites[bucket] = {key: point for key, point in sites[bucket].items() if key in named_ids}
     return sites
+
+
+#: The measured feature lists a name bucket numbers, in the order the sites
+#: file lists them: (bucket, list in the measurement, id prefix).
+FEATURE_LISTS = (("continents", "landmasses", "L"), ("ranges", "mountain_ranges", "M"),
+                 ("lakes", "lakes", "K"), ("deserts", "deserts", "D"), ("rivers", "rivers", "R"),
+                 ("oceans", "ocean_sites", "O"), ("waters", "water_bodies", "W"))
+
+
+def _measured_points(grid: Any, stats: Mapping[str, Any]) -> Dict[str, Dict[str, List[float]]]:
+    """Where each measured feature lies, by bucket and number, as the lists stand."""
+    out: Dict[str, Dict[str, List[float]]] = {}
+    for bucket, key, prefix in FEATURE_LISTS:
+        rows = {}
+        for index, record in enumerate(stats.get(key) or [], 1):
+            if not isinstance(record, Mapping):
+                continue
+            if bucket == "oceans":
+                point = _cell(grid, record.get("row"), record.get("col"))
+            elif bucket == "waters":
+                point = _pair(record.get("lat"), record.get("lon"))
+            else:
+                point = (_pair(record.get("centroid_lat"), record.get("centroid_lon"))
+                         or _cell(grid, record.get("row"), record.get("col")))
+            if point:
+                rows[f"{prefix}{index}"] = point
+        out[bucket] = rows
+    return out
+
+
+def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], grid: Any,
+                  radius_km: float = EARTH_KM) -> Dict[str, Any]:
+    """Give each measured feature that is still the same one its old number.
+
+    Reorders the lists in ``stats`` (the measurement naming reads) in place,
+    before anything has numbered them: a feature within its kind's reach of
+    where a previous one lay, nearest pairs first, takes that one's number;
+    the rest fill the free numbers in rank order. Returns the pairing under
+    the new numbers (new id -> previous id, for :func:`carry`), the rank each
+    number now points at for every bucket whose order changed (saved as
+    ``names["feature_order"]``; readers that label the map again pass it to
+    world/analysis.numbered), and how many kept their number.
+    """
+    old_sites = (before or {}).get("sites") or {}
+    points = _measured_points(grid, stats)
+    pairs: Dict[str, Dict[str, str]] = {}
+    order: Dict[str, List[int]] = {}
+    kept = 0
+    for bucket, key, prefix in FEATURE_LISTS:
+        rows = stats.get(key)
+        if not isinstance(rows, list) or not rows:
+            continue
+        matched = _match(old_sites.get(bucket) or {}, points.get(bucket) or {},
+                         REACH_KM[bucket], radius_km)
+        wanted = {int(new[1:]): int(old[1:]) for new, old in matched.items()
+                  if old[:1] == prefix and old[1:].isdigit()}
+        slots = _slots(len(rows), wanted)
+        stats[key] = [rows[index - 1] for index in slots]
+        renumbered = {f"{prefix}{index}": f"{prefix}{slot}" for slot, index in enumerate(slots, 1)}
+        pairs[bucket] = {renumbered[new]: old for new, old in matched.items()}
+        kept += sum(1 for new, old in pairs[bucket].items() if new == old)
+        if slots != list(range(1, len(rows) + 1)):
+            order[bucket] = [index - 1 for index in slots]
+    return {"pairs": pairs, "order": order, "kept": kept,
+            "of": sum(len(old_sites.get(bucket) or {}) for bucket, _key, _prefix in FEATURE_LISTS)}
 
 
 def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:
@@ -207,46 +269,329 @@ OVERRIDE_SECTIONS = (("settlements", "cities"), ("realms", "realms"), ("cultures
                      ("places_of_power", "powers"))
 
 
-def authored_ids(world_dir: str) -> Dict[str, set]:
-    """Every id the author keyed a name choice, rename or canon entry by, by bucket."""
-    out: Dict[str, set] = {}
+#: The ids a campaign reveals, a regional project inherits or a scene links
+#: to are the map overlay's: a settlement's or a place of power's own id.
+OVERLAY_BUCKETS = (("cities", ID_PATTERNS["cities"]), ("powers", ID_PATTERNS["powers"]))
+#: Files the author's id-keyed data lives in, as the rebuild rewrites them.
+AUTHOR_FILES = ("name_choices.json", "lore_overrides.json", "campaigns.json", "regional_projects.json")
 
-    def add(bucket: str, key: Any) -> None:
-        key = str(key).removeprefix(f"{bucket}:")
-        if bucket in ID_PATTERNS and re.fullmatch(ID_PATTERNS[bucket], key):
-            out.setdefault(bucket, set()).add(key)
 
+class Fates:
+    """What becomes of each id the author keyed something by.
+
+    ``pairs`` is new id -> previous id by bucket (:func:`carry`); ``before``
+    the previous world's names and sites. An id is judged only when the
+    previous world had a place under it: one it never had is left alone.
+    """
+
+    def __init__(self, pairs: Mapping[str, Mapping[str, str]], before: Optional[Mapping[str, Any]]):
+        old_sites = (before or {}).get("sites") or {}
+        cities = set(old_sites.get("cities") or {})
+        capitals = {key for key in cities if key.startswith("C")}
+        self.known = {bucket: set(old_sites.get(bucket) or {}) for bucket in ID_PATTERNS}
+        self.known["cities"] = cities
+        self.known["realms"] = capitals | set(old_sites.get("realm_seats") or {})
+        self.known["cultures"] = capitals
+        self.now = {bucket: {old: new for new, old in (rows or {}).items()} for bucket, rows in pairs.items()}
+        self.names = (before or {}).get("names") or {}
+        self.sites = old_sites
+
+    def of(self, bucket: str, ident: Any) -> Tuple[str, Optional[str]]:
+        """``("keep" | "move" | "release", the id it has now)``."""
+        ident = str(ident)
+        if (bucket not in ID_PATTERNS or not re.fullmatch(ID_PATTERNS[bucket], ident)
+                or ident not in self.known.get(bucket, ())):
+            return "keep", ident
+        new = self.now.get(bucket, {}).get(ident)
+        if new is None:
+            return "release", None
+        return ("keep" if new == ident else "move"), new
+
+    def name(self, bucket: str, ident: str) -> str:
+        name = (self.names.get(bucket) or {}).get(ident)
+        return name if isinstance(name, str) else ""
+
+    def site(self, bucket: str, ident: str) -> Optional[List[float]]:
+        """Where the place stood, for the review to rank its neighbours by."""
+        if bucket in ("realms", "cultures"):
+            bucket = "realm_seats" if ident in (self.sites.get("realm_seats") or {}) else "cities"
+        point = (self.sites.get(bucket) or {}).get(ident)
+        return list(point) if isinstance(point, list) and len(point) == 2 else None
+
+
+def _overlay_fate(fates: Fates, ident: Any) -> Tuple[str, Optional[str], str]:
+    for bucket, pattern in OVERLAY_BUCKETS:
+        if isinstance(ident, str) and re.fullmatch(pattern, ident):
+            return (*fates.of(bucket, ident), bucket)
+    return "keep", ident, ""
+
+
+def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
+                      before: Optional[Mapping[str, Any]], *, hold: Any = None) -> Dict[str, Any]:
+    """Re-key what the author keyed by id to the number its place has now.
+
+    Chosen names, renames and written canon (``name_choices.json``,
+    ``lore_overrides.json``), campaign reveals and regional-project features
+    follow their place; what was written for a place the rebuild did not
+    find is taken off its id and listed as released (``released_names`` for
+    names, ``released_entries`` for the rest), for :func:`write_released`
+    after the commit point. Scene links are only planned here (they live
+    outside the world folder): :func:`remap_scene_links` writes them after
+    the commit. Each file written before the commit is told to ``hold``, so
+    a cancelled rebuild puts it back.
+    """
+    fates = Fates(pairs, before)
+    report: Dict[str, Any] = {"moved": [], "released_names": [], "released_entries": [],
+                              "scenes": [], "previous": read_released(world_dir)}
+
+    def moved(bucket: str, ident: str, new: str) -> None:
+        name = fates.name(bucket, ident)
+        report["moved"].append(f"{bucket}:{ident} → {new}" + (f" ({name})" if name else ""))
+
+    def released_name(bucket: str, ident: str, *, choice: Any = None, rename: Any = None) -> None:
+        selected = choice.get("selected") if isinstance(choice, Mapping) else None
+        name = selected if isinstance(selected, str) and selected else rename
+        generated = fates.name(bucket, ident)
+        report["released_names"].append({
+            "bucket": bucket, "feature_id": ident, "name": name if isinstance(name, str) else generated,
+            "choice": choice, "rename": rename if isinstance(rename, str) else None,
+            "generated_fallback": generated, "released_by": "rebuild", "site": fates.site(bucket, ident)})
+
+    def released_entry(section: str, bucket: str, ident: str, **extra: Any) -> None:
+        report["released_entries"].append({"section": section, "bucket": bucket, "feature_id": ident,
+                                           "name": fates.name(bucket, ident), "released_by": "rebuild",
+                                           "site": fates.site(bucket, ident), **extra})
+
+    def write(name: str, payload: Any) -> None:
+        from .manifest import atomic_write_json
+        atomic_write_json(os.path.join(world_dir, name), payload)
+        if hold is not None:
+            hold.wrote(name)
+
+    # Name choices: cities:t7 and the like.
     choices = _read(os.path.join(world_dir, "name_choices.json"))
-    for key in ((choices.get("entities") or {}) if isinstance(choices, dict) else ()):
-        bucket, _, ident = str(key).partition(":")
-        add(bucket, ident)
+    if isinstance(choices, dict) and isinstance(choices.get("entities"), dict):
+        kept, moving, changed = {}, {}, False
+        for key, choice in choices["entities"].items():
+            bucket, _, ident = str(key).partition(":")
+            fate, new = fates.of(bucket, ident)
+            if fate == "keep":
+                kept[key] = choice
+            elif fate == "move":
+                moving[f"{bucket}:{new}"] = choice
+                moved(bucket, ident, new)
+                changed = True
+            else:
+                released_name(bucket, ident, choice=choice)
+                changed = True
+        if changed:
+            # A moved choice lands on its place's number, over anything the
+            # author keyed to a number the previous world never had.
+            choices["entities"] = {**kept, **moving}
+            write("name_choices.json", choices)
+
+    # Lore overrides: renames by id, and the canon sections keyed by id.
     overrides = _read(os.path.join(world_dir, "lore_overrides.json"))
     if isinstance(overrides, dict):
-        for bucket, keys in (overrides.get("renames") or {}).items():
-            for key in (keys if isinstance(keys, dict) else ()):
-                add(bucket, key)
+        changed = False
+        renames = overrides.get("renames")
+        if isinstance(renames, dict):
+            for bucket, rows in list(renames.items()):
+                if not isinstance(rows, dict):
+                    continue
+                kept, moving = {}, {}
+                for key, value in rows.items():
+                    fate, new = fates.of(bucket, key)
+                    if fate == "keep":
+                        kept[key] = value
+                    elif fate == "move":
+                        moving[new] = value
+                        moved(bucket, str(key), new)
+                        changed = True
+                    else:
+                        released_name(bucket, str(key), rename=value)
+                        changed = True
+                renames[bucket] = {**kept, **moving}
         for section, bucket in OVERRIDE_SECTIONS:
-            for key in (overrides.get(section) or {}):
-                add(bucket, key)
-    return out
+            rows = overrides.get(section)
+            if not isinstance(rows, dict):
+                continue
+            kept, moving = {}, {}
+            for key, entry in rows.items():
+                prefix = f"{bucket}:" if str(key).startswith(f"{bucket}:") else ""
+                ident = str(key)[len(prefix):]
+                fate, new = fates.of(bucket, ident)
+                if fate == "keep":
+                    kept[key] = entry
+                elif fate == "move":
+                    moving[f"{prefix}{new}"] = entry
+                    moved(bucket, ident, new)
+                    changed = True
+                else:
+                    released_entry(section, bucket, ident, entry=entry)
+                    changed = True
+            overrides[section] = {**kept, **moving}
+        if changed:
+            write("lore_overrides.json", overrides)
+
+    # Campaign reveals and regional-project features: lists of overlay ids.
+    for name, collection, field, section in (
+            ("campaigns.json", "campaigns", "revealed_feature_ids", "campaign"),
+            ("regional_projects.json", "projects", "inherited_feature_ids", "region")):
+        data = _read(os.path.join(world_dir, name))
+        if not isinstance(data, dict) or not isinstance(data.get(collection), list):
+            continue
+        changed = False
+        for item in data[collection]:
+            if not isinstance(item, dict) or not isinstance(item.get(field), list):
+                continue
+            rows = []
+            for ident in item[field]:
+                fate, new, bucket = _overlay_fate(fates, ident)
+                if fate == "move":
+                    moved(bucket, ident, new)
+                    changed = True
+                    ident = new
+                elif fate == "release":
+                    released_entry(section, bucket, ident,
+                                   owner=str(item.get("name") or item.get("title") or item.get("id") or "")[:160])
+                    changed = True
+                    continue
+                if ident not in rows:
+                    rows.append(ident)
+            item[field] = rows
+        if changed:
+            write(name, data)
+
+    report["scenes"] = _scene_moves(world_dir, fates, released_entry, moved)
+    return report
 
 
-def displaced(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
-              before: Optional[Mapping[str, Any]] = None) -> List[str]:
-    """What the author keyed by id whose id now belongs to another place.
-
-    ``pairs`` is new id -> previous id by bucket. A chosen name, rename or
-    written canon stays on its id; where that id is now a different place (or
-    none), the rebuild names it by the name it had, so the author can move it.
-    """
-    old_names = (before or {}).get("names") or {}
+def _scene_moves(world_dir: str, fates: Fates, released_entry: Callable[..., None],
+                 moved: Callable[[str, str, str], None]) -> List[Dict[str, Any]]:
+    """The scene links that point at this world by an id that changed."""
+    from .manifest import load_manifest
+    manifest = load_manifest(world_dir) or {}
+    world_id = manifest.get("id")
+    if not world_id:
+        return []
+    try:
+        from . import scene_projects
+        folders = sorted(scene_projects.root().glob("scene_*"))
+    except (OSError, ValueError):
+        return []
     out = []
-    for bucket, ids in sorted(authored_ids(world_dir).items()):
-        same = {new for new, old in (pairs.get(bucket) or {}).items() if new == old}
-        for ident in sorted(ids - same):
-            name = (old_names.get(bucket) or {}).get(ident)
-            out.append(f"{bucket}:{ident}" + (f" ({name})" if isinstance(name, str) and name else ""))
+    for folder in folders:
+        try:
+            item = scene_projects.metadata(folder)
+        except (OSError, ValueError, TypeError):
+            continue
+        link = item.get("link") or {}
+        if not isinstance(link, dict) or link.get("world_id") != world_id:
+            continue
+        new_link, changed = dict(link), False
+        fate, new, bucket = _overlay_fate(fates, link.get("feature_id") or "")
+        if fate == "move":
+            new_link["feature_id"] = new
+            moved(bucket, link["feature_id"], new)
+            changed = True
+        elif fate == "release":
+            new_link["feature_id"], new_link["feature_name"] = "", ""
+            released_entry("scene", bucket, link["feature_id"], owner=str(item.get("name") or "")[:160],
+                           scene_id=folder.name)
+            changed = True
+        article = str(link.get("article_id") or "")
+        bucket, _, ident = article.partition(":")
+        if bucket and ident:
+            fate, new = fates.of(bucket, ident)
+            if fate == "move":
+                new_link["article_id"] = f"{bucket}:{new}"
+                moved(bucket, ident, new)
+                changed = True
+            elif fate == "release":
+                new_link["article_id"], new_link["article_name"] = "", ""
+                released_entry("scene", bucket, ident, owner=str(item.get("name") or "")[:160],
+                               scene_id=folder.name)
+                changed = True
+        if changed:
+            out.append({"folder": str(folder), "was": link, "link": new_link})
     return out
+
+
+def remap_scene_links(moves: Iterable[Mapping[str, Any]]) -> int:
+    """Write the scene links :func:`carry_author_data` planned; after the commit.
+
+    A scene whose link changed since it was read is left alone.
+    """
+    from pathlib import Path
+    from . import scene_projects
+    from .manifest import atomic_write_json
+    from .map_documents import synchronized
+    written = 0
+
+    @synchronized
+    def _write(move: Mapping[str, Any]) -> bool:
+        folder = Path(move["folder"])
+        item = scene_projects.metadata(folder)
+        if item.get("link") != move["was"]:
+            return False
+        item["link"] = move["link"]
+        item["link_revision"] = int(item.get("link_revision", 0)) + 1
+        atomic_write_json(str(folder / "scene.json"), item)
+        return True
+
+    for move in moves:
+        try:
+            written += bool(_write(move))
+        except (OSError, ValueError, TypeError):
+            continue
+    return written
+
+
+RELEASED_FILE = "world_name_reconciliation.json"
+
+
+def read_released(world_dir: str) -> Dict[str, List[Dict[str, Any]]]:
+    """The released names and entries the world's review still holds."""
+    value = _read(os.path.join(world_dir, RELEASED_FILE))
+    out: Dict[str, List[Dict[str, Any]]] = {"released_names": [], "released_entries": []}
+    if isinstance(value, dict):
+        for key in out:
+            out[key] = [row for row in (value.get(key) or []) if isinstance(row, dict)] \
+                if isinstance(value.get(key), list) else []
+    return out
+
+
+def write_released(world_dir: str, report: Mapping[str, Any], named: Mapping[str, Any]) -> Optional[str]:
+    """Write the released-names review after the commit point.
+
+    Rows released by earlier rebuilds stay until a name is carried again by
+    something of its kind (given back, or drawn again), so a name is never
+    lost between rebuilds; a review with nothing in it is not written.
+    """
+    from .manifest import atomic_write_json
+    previous = report.get("previous") or {}
+    names, entries, seen = [], [], set()
+    for row in [*previous.get("released_names", []), *report.get("released_names", [])]:
+        bucket, ident, name = row.get("bucket") or "cities", str(row.get("feature_id") or ""), row.get("name")
+        if not isinstance(name, str) or not name or (bucket, ident, name.casefold()) in seen:
+            continue
+        held = {value.casefold() for value in (named.get(bucket) or {}).values() if isinstance(value, str)}
+        if name.casefold() in held:
+            continue
+        seen.add((bucket, ident, name.casefold()))
+        names.append({**row, "bucket": bucket})
+    for row in [*previous.get("released_entries", []), *report.get("released_entries", [])]:
+        key = json.dumps(row, sort_keys=True, default=str)
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append(row)
+    if not names and not entries:
+        return None
+    path = os.path.join(world_dir, RELEASED_FILE)
+    atomic_write_json(path, {"version": 1, "released_names": names, "released_entries": entries})
+    return path
 
 
 def _slots(count: int, wanted: Mapping[int, int]) -> List[int]:
@@ -379,6 +724,7 @@ def _match(before: Mapping[str, List[float]], after: Mapping[str, List[float]],
 def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, Any],
           *, radius_km: float = EARTH_KM, settlement_reach: float = 0.0,
           settlement_pairs: Optional[Mapping[str, str]] = None,
+          feature_pairs: Optional[Mapping[str, Mapping[str, str]]] = None,
           redraw: Optional[Callable[[str, str], Optional[Tuple[str, Mapping[str, Any]]]]] = None,
           reserve: Optional[Callable[[Iterable[str]], None]] = None) -> Dict[str, Any]:
     """Carry the previous generated names onto ``named`` in place; say what moved.
@@ -386,10 +732,16 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     ``settlement_pairs`` (new id -> previous id) is :func:`keep_places`'s
     pairing; without it settlements are paired here, within
     ``settlement_reach`` km (0: the same cell only). Minor realms pair by
-    their seats the same way. ``reserve`` is
+    their seats the same way. ``feature_pairs`` (by bucket) is
+    :func:`keep_features`'s; a bucket without one is paired here, nearest
+    first within its kind's reach. ``reserve`` is
     told the carried names before anything is redrawn, so a redraw cannot land
     on one of them; ``redraw(bucket, id)`` returns a fresh ``(name,
     etymology)`` or None.
+
+    The returned ``pairs`` are the whole pairing by bucket (new id ->
+    previous id), whether or not a name was carried: a realm's is its
+    capital's or its seat's, a culture's its capital's.
     """
     old_names = before.get("names") or {}
     old_sites = before.get("sites") or {}
@@ -421,22 +773,28 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
                                             settlement_reach, radius_km)
     authored = set((sites.get("authored") or {}).get("cities") or ())
     authored_before = set((old_sites.get("authored") or {}).get("cities") or ())
+    pairs: Dict[str, Dict[str, str]] = {"cities": dict(settlement_pairs), "realms": {}, "cultures": {}}
     for new_id, old_id in settlement_pairs.items():
         if new_id not in authored and old_id not in authored_before:
             take("cities", new_id, old_id)
         # What belongs to a capital carries while the capital stands where it
         # stood, even if the capitals were numbered in another order.
         if new_id.startswith("C") and old_id.startswith("C"):
+            pairs["realms"][new_id] = pairs["cultures"][new_id] = old_id
             for bucket in HEARTH_BUCKETS:
                 take(bucket, new_id, old_id)
     # A minor realm is its seat's.
     for new_id, old_id in pair_settlements(old_sites.get("realm_seats") or {}, sites.get("realm_seats") or {},
                                            settlement_reach, radius_km).items():
+        pairs["realms"][new_id] = old_id
         take("realms", new_id, old_id)
     # Features: the nearest previous one of the same kind within reach.
     for bucket, reach in REACH_KM.items():
-        for new_id, old_id in _match(old_sites.get(bucket) or {}, sites.get(bucket) or {},
-                                     reach, radius_km).items():
+        matched = (feature_pairs or {}).get(bucket)
+        if matched is None:
+            matched = _match(old_sites.get(bucket) or {}, sites.get(bucket) or {}, reach, radius_km)
+        pairs[bucket] = dict(matched)
+        for new_id, old_id in matched.items():
             take(bucket, new_id, old_id)
             if bucket == "rivers" and old_id in (old_names.get("rivers_far") or {}) \
                     and isinstance(named.get("rivers_far"), dict):
@@ -468,7 +826,7 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     counts = {bucket: len(rows) for bucket, rows in carried.items()}
     totals = {bucket: len(named[bucket]) for bucket in counts if isinstance(named.get(bucket), dict)}
     return {"carried": counts, "of": totals, "redrawn": redrawn, "repeated": repeated,
-            "pairs": {**carried, "cities": dict(settlement_pairs)}}
+            "pairs": pairs}
 
 
 def sync_site_names(named: Dict[str, Any]) -> None:

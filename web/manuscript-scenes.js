@@ -47,7 +47,6 @@
     const render = (...args) => hub.render(...args);
     const renderChapters = (...args) => hub.renderChapters(...args);
     const renderReadState = (...args) => hub.renderReadState(...args);
-    const openLinkTarget = (...args) => hub.openLinkTarget(...args);
 
     view.sceneId = null;
     view.outlineOpen = false;
@@ -96,9 +95,12 @@
       return Number.isFinite(index) ? Math.max(0, Math.min(rows.length - 1, index)) : 0;
     }
 
-    /* The label the editor draws on a marker. */
-    function sceneLabelFor(id) {
-      const rows = scenes();
+    /* The label the editor draws on a marker. A pane names its own slot, so
+       the chapter beside reads its own scene titles, not the active one's. */
+    function sceneLabelFor(id, slot = null) {
+      const rows = slot
+        ? (slot.chapter ? chapterScenes(slot.text, Array.isArray(slot.chapter.scenes) ? slot.chapter.scenes : NO_SCENES) : [])
+        : scenes();
       const index = rows.findIndex(scene => scene.id === id);
       if (index < 0) return 'Scene';
       return sceneLabel(rows[index], index);
@@ -700,7 +702,6 @@
       renderScenes, renderPosition, chapterScenesHtml,
       renderOutline, renderOutlineState, setOutlineOpen, openOutlineTarget,
       loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap, insertChapterFigure,
-      openChapterBeside: (bookId, file) => openLinkTarget(`codex/novels/${bookId}/${file}`, { reveal: true }),
       bindScenes: bind, disposeScenes: dispose,
     };
     Object.assign(hub, scenesApi);

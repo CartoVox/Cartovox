@@ -8,7 +8,7 @@ import posixpath
 import re
 import shutil
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 import zipfile
 import unicodedata
 
@@ -818,3 +818,145 @@ def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
         assert [scene["title"] for scene in chapters[0]["scenes"]] == ["Arrival", "Night market"]
     finally:
         clean()
+
+
+def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
+    """The chapter beside is a second whole editor, not a reading pane.
+
+    Both panes save their own chapter; the pane with focus is the one the
+    strip, the chapter list and the status line describe; a passage cut
+    from one lands in the other with its emphasis and a fresh id for the
+    scene marker it carried; the split survives a reload; on a narrow
+    window the panes stack.
+    """
+    page = atlas_page.page
+    book = f"Split novel {atlas_page.viewport['name']}"
+    base = "/api/worlds/world_professionalization"
+    _remove_manuscript_fixture(atlas_page, book)
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+          const r = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+          const value = await r.json(); if (!r.ok) throw Error(value.error); return value;
+        }""", {"url": base + "/manuscript", "body": body})
+
+    def saved(file):
+        return page.request.get(
+            f"{atlas_page.server.url}{base}/manuscript/chapter?book={quote(book)}&chapter={quote(file)}"
+        ).json()["markdown"]
+
+    command({"action": "create_book", "title": book})
+    command({"action": "create_chapter", "book": book, "title": "The Gate",
+             "markdown": "The gate stood open.\n\n**A bold move.**\n\n<!-- atlas:scene id=s1 -->\n\nThe bell rang twice.\n"})
+    command({"action": "create_chapter", "book": book, "title": "The Bell",
+             "markdown": "The bell tower.\n\n<!-- atlas:scene id=s1 -->\n\nA scene of its own.\n"})
+    manifest = page.request.get(f"{atlas_page.server.url}{base}/manuscript").json()
+    chapters = next(row for row in manifest["books"] if row["title"] == book)["chapters"]
+    gate, bell = (next(row["file"] for row in chapters if row["title"] == title) for title in ("The Gate", "The Bell"))
+
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-book-select").select_option(book)
+    main = page.locator("#manuscript-editor-pane .manuscript-prose")
+    main.wait_for(state="visible")
+    main.filter(has_text="The gate stood open.").wait_for(state="visible")
+
+    # The chapter row offers "Open beside"; it comes up with the pointer.
+    row = page.locator(f'#manuscript-chapter-list li[data-chapter-row="{bell}"]')
+    row.hover()
+    row.locator(".manuscript-chapter-beside").click()
+    beside = page.locator("#manuscript-beside-pane .manuscript-prose")
+    beside.wait_for(state="visible")
+    beside.filter(has_text="The bell tower.").wait_for(state="visible")
+    # The caret stays where it was; the page's head is the marked one, and
+    # the row of the chapter beside is marked rather than offered again.
+    assert "is-active" in page.locator("#manuscript-main-head").get_attribute("class")
+    assert "beside" in row.locator(".manuscript-chapter").get_attribute("class")
+    assert row.locator(".manuscript-chapter-beside").count() == 0
+    assert page.locator("#manuscript-beside-pick").input_value() == bell
+    assert page.locator("#manuscript-main-pick").locator(f'option[value="{bell}"]').count() == 0
+
+    # Side by side where there is room; stacked, page above, on a narrow window.
+    main_box = page.locator("#manuscript-editor-pane").bounding_box()
+    beside_box = page.locator("#manuscript-beside-pane").bounding_box()
+    if atlas_page.viewport["width"] <= 760:
+        assert beside_box["y"] >= main_box["y"] + main_box["height"] - 1
+        assert abs(beside_box["x"] - main_box["x"]) < 1
+    else:
+        assert beside_box["x"] >= main_box["x"] + main_box["width"] - 1
+        assert abs(beside_box["y"] - main_box["y"]) < 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Focus makes a pane active: the strip title, the list and the plan follow it.
+    beside.locator("p").first.click()
+    page.wait_for_function("document.getElementById('manuscript-beside-head').classList.contains('is-active')")
+    assert page.locator("#manuscript-title").inner_text() == "The Bell"
+    assert page.locator("#manuscript-chapter-list .manuscript-chapter.active").get_attribute("data-chapter") == bell
+    page.keyboard.press("End")
+    page.keyboard.type(" Revised beside.")
+    main.locator("p").first.click()
+    page.wait_for_function("document.getElementById('manuscript-main-head').classList.contains('is-active')")
+    assert page.locator("#manuscript-title").inner_text() == "The Gate"
+    page.keyboard.press("End")
+    page.keyboard.type(" Revised on the page.")
+    for head in ("#manuscript-main-status", "#manuscript-beside-status"):
+        page.locator(head).filter(has_text=re.compile(r"^Saved$")).wait_for(state="visible", timeout=10_000)
+    assert "Revised on the page." in saved(gate) and "Revised beside." in saved(bell)
+
+    # Cut the bold paragraph and the scene after it from the page, paste
+    # them at the end of the chapter beside. The scene marker arrives with
+    # an id the chapter beside already uses, so it gets the next free one.
+    clipboard = page.evaluate("""async ({source, target}) => {
+      const pause = () => new Promise(resolve => setTimeout(resolve, 80));
+      const src = document.querySelector(source + ' .manuscript-prose');
+      const dst = document.querySelector(target + ' .manuscript-prose');
+      const para = [...src.querySelectorAll('p')].find(p => p.querySelector('strong'));
+      src.focus();
+      const range = document.createRange();
+      range.setStartBefore(para);
+      range.setEndAfter(src.lastChild);
+      const selection = getSelection();
+      selection.removeAllRanges(); selection.addRange(range);
+      await pause();
+      const data = new DataTransfer();
+      src.dispatchEvent(new ClipboardEvent('cut', { clipboardData: data, bubbles: true, cancelable: true }));
+      await pause();
+      dst.focus();
+      const end = document.createRange();
+      end.selectNodeContents(dst.lastChild); end.collapse(false);
+      selection.removeAllRanges(); selection.addRange(end);
+      await pause();
+      dst.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      await pause();
+      return data.getData('text/html');
+    }""", {"source": "#manuscript-editor-pane", "target": "#manuscript-beside-pane"})
+    assert "<strong>A bold move.</strong>" in clipboard and "data-scene-id" in clipboard
+    assert "A bold move." not in main.inner_text()
+    assert beside.locator("strong").filter(has_text="A bold move.").count() == 1
+    assert page.evaluate(
+        "[...document.querySelectorAll('#manuscript-beside-pane .manuscript-scene-break')].map(n => n.dataset.sceneId)"
+    ) == ["s1", "s2"]
+    for head in ("#manuscript-main-status", "#manuscript-beside-status"):
+        page.locator(head).filter(has_text=re.compile(r"^Saved$")).wait_for(state="visible", timeout=10_000)
+    gate_text, bell_text = saved(gate), saved(bell)
+    assert "**A bold move.**" not in gate_text and "The bell rang twice." not in gate_text
+    assert "Revised on the page." in gate_text
+    assert "**A bold move.**" in bell_text and "The bell rang twice." in bell_text
+    assert bell_text.count("<!-- atlas:scene id=s1 -->") == 1 and "<!-- atlas:scene id=s2 -->" in bell_text
+
+    # A reload brings both back: the chapter last written in on the page,
+    # the other beside it.
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-beside-pane .manuscript-prose").wait_for(state="visible", timeout=10_000)
+    assert {page.locator("#manuscript-main-pick").input_value(),
+            page.locator("#manuscript-beside-pick").input_value()} == {gate, bell}
+    assert page.locator("#manuscript-beside-pane .manuscript-prose, #manuscript-editor-pane .manuscript-prose").filter(
+        has_text="A bold move.").count() == 1
+
+    # Closing the pane beside keeps the page and forgets the split.
+    page.locator("#manuscript-beside-close").click()
+    page.locator("#manuscript-beside-pane").wait_for(state="hidden")
+    assert page.locator("#manuscript-editor-pane .manuscript-prose").is_visible()
+    assert page.evaluate("localStorage.getItem('cartovox.manuscriptBeside.v1:world_professionalization')") is None

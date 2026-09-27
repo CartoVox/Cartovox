@@ -10369,3 +10369,11 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .history-plate-layer .plate-label { fill: var(--ink); font: 700 0.6875rem var(--sans); text-anchor: middle; }
 .history-canvas-shell.is-plates-mode .history-brush-cursor { display: none; }
 .history-canvas-shell.is-plates-mode canvas { cursor: crosshair; }
+/* Painted plates sit over the crust as a translucent layer; the swatches
+   below the toolbar carry the same colours. */
+.history-plate-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .72; image-rendering: pixelated; }
+.history-plate-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.history-plate-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.history-plate-swatch { width: 24px; height: 24px; border-radius: 5px; border: 2px solid transparent; background: var(--plate-colour); color: #0b0f14; font: 700 0.625rem var(--sans); cursor: pointer; padding: 0; }
+.history-plate-swatch.is-none { background: transparent; border: 1px dashed rgba(255,255,255,.55); color: var(--ink); }
+.history-plate-swatch[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--accent-hi); }

@@ -295,6 +295,12 @@ DEEP_TIME = {
     "history-fill": "MODE:mask",
     "history-eraser": "MODE:mask",
     "history-place-plates": "MODE:mask",
+    "history-paint-plates": "MODE:mask",
+    "history-plate-fill": "MODE:mask",
+    "history-plate-clear": "MODE:mask",
+    "history-show-plates": "MODE:mask",
+    "history-adopt-plates": "MODE:mask",
+    "history-plate-canvas": "MODE:mask",
     "history-brush-size": "MODE:mask",
     "history-undo": "MODE:mask",
     "history-redo": "MODE:mask",
@@ -430,7 +436,7 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 139, (
+    assert controls <= 145, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the vocabulary "
         "disclosure beside the thesis, the Deep Time look-ahead and the "
@@ -466,7 +472,11 @@ def test_brief_is_still_the_biggest_surface_in_create():
         "beside Civilisation is the Delta V1 ask of an author who brings "
         "their own lore and could only filter CartoVox's out by hand, and "
         "Forests beside Great rivers is the same round's ask for forest "
-        "generation in the brief. "
+        "generation in the brief. Paint plates and its five companions "
+        "(the swatch row's fill and clear, the generated mosaic shown and "
+        "adopted, and the plate layer itself, a canvas like the crust's) "
+        "are the Delta V3 answer to 'I'd like to be able to draw my own "
+        "plates': one new mode, and the plate layer it paints on. "
         "Re-measure before "
         "continuing.")
 

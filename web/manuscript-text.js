@@ -16,6 +16,8 @@
 
   const DRAFT_PREFIX = 'cartovox.manuscriptDraft.v1:';
   const SELECTION_PREFIX = 'cartovox.manuscriptSelection.v1:';
+  // The chapter open beside the one being written, per world (manuscript-store.js writes it).
+  const BESIDE_PREFIX = 'cartovox.manuscriptBeside.v1:';
   const ZOOM_LEVELS = Object.freeze([75, 85, 100, 110, 125, 150, 175, 200]);
   const AUTOSAVE_DELAY_MS = 1500;
   const LINK_MENU_LIMIT = 8;
@@ -175,6 +177,59 @@
 
   function sceneMarker(id) {
     return `<!-- atlas:scene id=${id} -->`;
+  }
+
+  /* Fresh scene ids that collide with none of `taken` — the ids already in
+     a chapter's text and its saved scene metadata. Each id handed out joins
+     the set, so one allocator serves a whole pasted passage. */
+  function sceneIdAllocator(taken) {
+    const used = new Set(taken || []);
+    let highest = 0;
+    for (const id of used) {
+      const match = /^s(\d+)$/.exec(String(id || ''));
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+    return () => {
+      const id = `s${++highest}`;
+      used.add(id);
+      return id;
+    };
+  }
+
+  /* A chapter holding the same scene id twice — a passage pasted in from
+     another chapter, or the same passage twice — keeps the first marker and
+     gives every later repeat a fresh id, so the scene list and the manifest
+     still name one scene per id. The text comes back untouched when nothing
+     repeats. `metadataIds` are the chapter's saved scenes, which a fresh id
+     must not shadow either. */
+  function renumberDuplicateScenes(markdown, metadataIds = []) {
+    const text = String(markdown || '');
+    const ids = [];
+    SCENE_MARKER_RE.lastIndex = 0;
+    let match;
+    while ((match = SCENE_MARKER_RE.exec(text))) ids.push(match[1]);
+    const fresh = sceneIdAllocator(ids.concat(metadataIds || []));
+    const seen = new Set();
+    let changed = false;
+    const fixed = text.replace(SCENE_MARKER_RE, (marker, id) => {
+      if (!seen.has(id)) { seen.add(id); return marker; }
+      changed = true;
+      return marker.replace(`id=${id}`, `id=${fresh()}`);
+    });
+    return changed ? fixed : text;
+  }
+
+  /* What the status line says for a chapter's save state. */
+  function saveStatusLabel(status, detail = '') {
+    const copy = {
+      idle: '',
+      saved: 'Saved',
+      unsaved: 'Unsaved changes',
+      saving: 'Saving…',
+      conflict: 'Saved copy differs',
+      error: detail ? `Not saved · ${detail}` : 'Not saved',
+    };
+    return copy[status] ?? '';
   }
 
   /* "Scene 2 · The landing"; the unmarked opening text is Scene 1. */
@@ -357,6 +412,9 @@
     chapterScenes,
     nextSceneId,
     sceneMarker,
+    sceneIdAllocator,
+    renumberDuplicateScenes,
+    saveStatusLabel,
     sceneLabel,
     OPENING_SCENE,
     replaceAllLiteral,
@@ -381,6 +439,7 @@
     AUTOSAVE_DELAY_MS,
     DRAFT_PREFIX,
     SELECTION_PREFIX,
+    BESIDE_PREFIX,
     SIDE_TABS,
     ZOOM_LEVELS,
     LEAF,

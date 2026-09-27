@@ -77,6 +77,33 @@ def label_components(grid, mask, min_area_km2=0.0):
     return lab, comps
 
 
+def numbered(items, order=None, limit=None):
+    """``(number, item)`` pairs: the feature each number names.
+
+    Features are numbered by their measured rank -- the largest range is
+    ``M1`` -- so a sculpt that grew one range renumbered every range after
+    it, and everything the author had keyed by number moved. A rebuild that
+    keeps names (world/name_continuity.keep_features) records the rank each
+    kept number now points at as ``names["feature_order"][bucket]``; every
+    reader that labels components again passes it here so the dossier, the
+    plates, the handbooks and the exports agree on which range is ``M3``.
+
+    Without an order the numbers are the ranks. ``limit`` caps the numbers,
+    not the ranks: number 3 may name the eighth-largest range. A number whose
+    rank is beyond the list (a shorter list than the one numbered) is
+    skipped, as a number with no name would be.
+    """
+    if not order:
+        rows = items if limit is None else items[:limit]
+        yield from enumerate(rows, 1)
+        return
+    for number, rank in enumerate(order, 1):
+        if limit is not None and number > limit:
+            return
+        if 0 <= int(rank) < len(items):
+            yield number, items[int(rank)]
+
+
 def span_km(grid, cells, sample=520):
     """
     Greatest great-circle distance between any two cells of a region -- the

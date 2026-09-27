@@ -89,7 +89,7 @@
           parts[index + 1] = '{world_id}';
         }
         if (parts[index] === 'geologic-history' && parts[index + 1]
-            && parts[index + 1] !== 'initial-continent') {
+            && !['initial-continent', 'initial-plates'].includes(parts[index + 1])) {
           parts[index + 1] = '{history_id}';
         }
         if (parts[index] === 'trash' && parts[index + 1]) {

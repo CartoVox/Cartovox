@@ -20,13 +20,20 @@
   const { chapterOutline, linkQueryBefore, filterLinkTargets, isFigurePath, figureSrc, LEAF, LINK_CLOSE_RE } = Text;
 
   function create(ctx) {
-    const { view, linkMenu, editor, ids, hub, deps, el, listen } = ctx;
+    const { view, linkMenu, editor, ids, hub, deps, el, listen, panes } = ctx;
     const { document, escapeHtml, announceInteraction, requestConfirmation, editorKit,
             schedule, cancel } = deps;
     // How long the lenses wait after the last edit before they redraw. Until
     // then the marks already on screen are carried along with the text, so
     // typing never pays for a pass over the whole chapter.
     const LENS_SETTLE_MS = 200;
+    const allPanes = () => Object.values(panes);
+    const isActive = pane => ctx.activePane() === pane;
+    /* A drag from one pane into the other. ProseMirror treats a drop from
+       a different editor as a paste, so the words would be in both chapters
+       until the author deleted them by hand; the source pane watches for
+       its drag landing in the other pane and removes what was dragged. */
+    let dragExchange = null;
 
     const handleTextChange = (...args) => hub.handleTextChange(...args);
     const onInput = (...args) => hub.onInput(...args);
@@ -113,12 +120,75 @@
       return $from.parent.textBetween(0, $from.parentOffset, undefined, LEAF);
     }
 
-    function createProseMirrorSurface(mount, textarea) {
+    function createProseMirrorSurface(mount, textarea, pane) {
       const kit = editorKit;
       const { schema } = kit;
       let readOnly = false;
       let text = '';
       let editorView = null;
+
+      /* Pasted or dropped text carrying a scene marker the chapter already
+         has (a passage moved in from the other pane, or the same passage
+         twice) gets a fresh id for the repeat, so the chapter never names
+         one scene twice. A drag within this pane that moves rather than
+         copies is left alone: its marker is leaving as it arrives. */
+      function renumberPastedScenes(slice) {
+        const type = schema.nodes.scene_break;
+        if (!type || !editorView || editorView.dragging?.move) return slice;
+        const taken = new Set();
+        editorView.state.doc.descendants(node => {
+          if (node.type === type) taken.add(node.attrs.id);
+          return !node.isTextblock;
+        });
+        for (const row of pane.slot.chapter?.scenes || []) taken.add(row.id);
+        const fresh = Text.sceneIdAllocator(taken);
+        let changed = false;
+        const walk = fragment => {
+          const nodes = [];
+          fragment.forEach(node => {
+            if (node.type === type) {
+              if (taken.has(node.attrs.id)) {
+                nodes.push(type.create({ ...node.attrs, id: fresh() }));
+                changed = true;
+              } else {
+                taken.add(node.attrs.id);
+                nodes.push(node);
+              }
+            } else if (node.content.size) {
+              nodes.push(node.copy(walk(node.content)));
+            } else {
+              nodes.push(node);
+            }
+          });
+          return kit.Fragment.fromArray(nodes);
+        };
+        const content = walk(slice.content);
+        return changed ? new kit.Slice(content, slice.openStart, slice.openEnd) : slice;
+      }
+
+      const exchangePlugin = new kit.Plugin({
+        props: {
+          transformPasted: slice => renumberPastedScenes(slice),
+          handleDOMEvents: {
+            dragstart(_view, event) {
+              dragExchange = { source: pane, move: !(event.altKey || event.ctrlKey), dropped: false };
+              return false;
+            },
+            drop(viewRef, _event) {
+              if (dragExchange && dragExchange.source !== pane && viewRef.editable) dragExchange.dropped = true;
+              return false;
+            },
+            dragend(viewRef) {
+              const exchange = dragExchange;
+              dragExchange = null;
+              if (exchange && exchange.source === pane && exchange.dropped && exchange.move) {
+                viewRef.dispatch(viewRef.state.tr.deleteSelection().scrollIntoView());
+              }
+              return false;
+            },
+          },
+        },
+      });
 
       /* Word's rule, not ProseMirror's: a selection becomes bold unless all
          of it already is. Toggling a paragraph that holds one bold letter
@@ -414,6 +484,7 @@
       // arrows before the keymaps see them.
       const plugins = [
         linkPlugin,
+        exchangePlugin,
         lensPlugin,
         buildInputRules(),
         buildKeymap(),
@@ -454,7 +525,11 @@
         caption.textContent = settings.caption || 'Add a caption…';
         const edit = document.createElement('button');
         edit.type = 'button'; edit.className = 'ms-edit-figure'; edit.textContent = 'Edit map & caption';
-        edit.addEventListener('click', event => { event.preventDefault(); openInsertPanel('figure', { node, pos: getPos() }); });
+        // The dialog edits the active pane's figure, so this pane goes active first.
+        edit.addEventListener('click', event => {
+          event.preventDefault();
+          Promise.resolve(hub.activatePane?.(pane)).then(() => openInsertPanel('figure', { node, pos: getPos() }));
+        });
         figure.appendChild(edit);
         figure.appendChild(caption);
         return { dom: figure, stopEvent: event => event.target.closest?.('.ms-edit-figure') != null };
@@ -474,16 +549,20 @@
         const label = document.createElement('button');
         label.type = 'button';
         label.className = 'manuscript-scene-label';
-        label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(node.attrs.id) : 'Scene';
+        label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(node.attrs.id, pane.slot) : 'Scene';
         label.title = 'Edit this scene in the Chapter panel';
-        label.addEventListener('click', event => { event.preventDefault(); hub.selectScene?.(node.attrs.id, { reveal: true }); });
+        // The Chapter panel follows the active pane, so this pane goes active first.
+        label.addEventListener('click', event => {
+          event.preventDefault();
+          Promise.resolve(hub.activatePane?.(pane)).then(() => hub.selectScene?.(node.attrs.id, { reveal: true }));
+        });
         box.appendChild(rule);
         box.appendChild(label);
         return {
           dom: box,
           update(next) {
             if (next.type !== node.type) return false;
-            label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(next.attrs.id) : 'Scene';
+            label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(next.attrs.id, pane.slot) : 'Scene';
             box.setAttribute('data-scene-id', next.attrs.id);
             return true;
           },
@@ -505,10 +584,14 @@
           editorView.updateState(next);
           if (tr.docChanged) {
             text = kit.serializeMarkdown(next.doc);
-            editor.text = text;
-            handleTextChange(text);
+            pane.text = text;
+            handleTextChange(text, pane);
             keepCaretMidScreen();
           }
+          // The caret the tools follow and the `[[` menu are the active
+          // pane's; a drop into the other pane changes its text before the
+          // focus that follows makes it active.
+          if (!isActive(pane)) return;
           if (tr.selectionSet || tr.docChanged) hub.onSelectionChange?.();
           syncLinkMenu();
         },
@@ -541,16 +624,16 @@
       }
 
       function alignCaret() {
-        const pane = el(ids.pane);
-        if (!pane || typeof editorView.coordsAtPos !== 'function'
-            || typeof pane.getBoundingClientRect !== 'function') return;
+        const box_ = el(pane.ids.pane);
+        if (!box_ || typeof editorView.coordsAtPos !== 'function'
+            || typeof box_.getBoundingClientRect !== 'function') return;
         try {
           const coords = editorView.coordsAtPos(editorView.state.selection.head);
-          const box = pane.getBoundingClientRect();
+          const box = box_.getBoundingClientRect();
           const caretY = coords.top - box.top;
-          const middle = pane.clientHeight / 2;
+          const middle = box_.clientHeight / 2;
           const drift = caretY - middle;
-          if (Math.abs(drift) > 24) pane.scrollTop = Math.max(0, pane.scrollTop + drift);
+          if (Math.abs(drift) > 24) box_.scrollTop = Math.max(0, box_.scrollTop + drift);
         } catch (error) { /* a position outside the view: leave the scroll alone */ }
       }
       if (textarea) textarea.classList?.add?.('hidden');
@@ -586,7 +669,7 @@
           if (typeof mount.querySelectorAll !== 'function') return;
           mount.querySelectorAll('.manuscript-scene-break').forEach(box => {
             const label = box.querySelector('.manuscript-scene-label');
-            if (label && hub.sceneLabelFor) label.textContent = hub.sceneLabelFor(box.getAttribute('data-scene-id'));
+            if (label && hub.sceneLabelFor) label.textContent = hub.sceneLabelFor(box.getAttribute('data-scene-id'), pane.slot);
           });
         },
         /* A scene break from the panel lands after the current paragraph
@@ -831,14 +914,14 @@
       };
     }
 
-    function mountSurface() {
-      if (editor.surface) return editor.surface;
-      const textarea = el(ids.editor);
-      const mount = el(ids.mount);
+    function mountSurface(pane = ctx.activePane()) {
+      if (pane.surface) return pane.surface;
+      const textarea = el(pane.ids.editor);
+      const mount = el(pane.ids.mount);
       let surface = null;
       if (editorKit && mount && typeof editorKit.EditorView === 'function') {
         try {
-          surface = createProseMirrorSurface(mount, textarea);
+          surface = createProseMirrorSurface(mount, textarea, pane);
         } catch (error) {
           surface = null;
           announceInteraction('unavailable', 'Rich editor unavailable',
@@ -846,25 +929,27 @@
         }
       }
       if (!surface) surface = createTextareaSurface(textarea);
-      editor.surface = surface;
-      const format = el(ids.format);
-      if (format) format.classList?.toggle?.('hidden', surface.kind !== 'prosemirror');
+      pane.surface = surface;
+      if (pane === panes.main) {
+        const format = el(ids.format);
+        if (format) format.classList?.toggle?.('hidden', surface.kind !== 'prosemirror');
+      }
       return surface;
     }
 
-    function pushTextToSurface() {
-      if (!editor.surface) return;
-      if (editor.text === view.text) return;
-      editor.text = view.text;
-      editor.surface.setText(view.text);
+    function pushTextToSurface(pane = ctx.activePane()) {
+      if (!pane.surface) return;
+      if (pane.text === pane.slot.text) return;
+      pane.text = pane.slot.text;
+      pane.surface.setText(pane.slot.text);
     }
 
     /* A chapter opens at its first line. The pane is one scrolling box for
        every chapter in the book, so without this it keeps the scroll of the
        chapter before — which reads as a book that opens in the middle. */
-    function scrollEditorToTop() {
-      const pane = el(ids.pane);
-      if (pane) pane.scrollTop = 0;
+    function scrollEditorToTop(pane = ctx.activePane()) {
+      const box = el(pane.ids.pane);
+      if (box) box.scrollTop = 0;
     }
 
     /* Replace the whole chapter text from outside the surface (find &
@@ -919,9 +1004,11 @@
     }
 
     function renderLinkMenu() {
-      const menu = el(ids.linkMenu);
+      // The menu belongs to the pane being typed in: the active one.
+      const active = ctx.activePane();
+      const menu = el(active.ids.linkMenu);
       if (!menu) return;
-      const surface = editor.surface;
+      const surface = active.surface;
       if (!linkMenu.open || !surface || surface.kind !== 'prosemirror') {
         menu.classList?.add?.('hidden');
         menu.innerHTML = '';
@@ -942,7 +1029,7 @@
           </button></li>`).join('');
       }
       menu.classList?.remove?.('hidden');
-      const pane = el(ids.pane);
+      const pane = el(active.ids.pane);
       const editorView = surface.view;
       if (pane && editorView && typeof editorView.coordsAtPos === 'function'
           && typeof pane.getBoundingClientRect === 'function') {
@@ -1102,8 +1189,10 @@
     }
 
     function bind() {
-      listen(el(ids.editor), 'input', onInput);
-      listen(el(ids.editor), 'blur', () => { flush(); });
+      for (const pane of allPanes()) {
+        listen(el(pane.ids.editor), 'input', onInput);
+        listen(el(pane.ids.editor), 'blur', () => { flush(); });
+      }
       listen(el(ids.format), 'click', event => {
         if (event?.target?.closest?.('[data-tool="note"]')) { hub.addNote?.(); return; }
         const button = event?.target?.closest?.('[data-format]');
@@ -1137,7 +1226,9 @@
     }
 
     function dispose() {
-      if (editor.surface) { editor.surface.destroy(); editor.surface = null; editor.text = ''; }
+      for (const pane of allPanes()) {
+        if (pane.surface) { pane.surface.destroy(); pane.surface = null; pane.text = ''; }
+      }
     }
 
     const surfaceApi = {

@@ -4,7 +4,13 @@
    every request to the manuscript routes (in the order the author made
    them), chapter loading, and the save loop with its conflict answer. It
    renders nothing itself: every visible change goes through the hub so the
-   controller and the panels stay the only places that touch the DOM. */
+   controller and the panels stay the only places that touch the DOM.
+
+   A chapter's state is a "slot": the chapter, its text, the last text the
+   server acknowledged and that copy's version, the save state and any
+   conflict. There are two, one per pane, and `view` reads through to the
+   active one; every function here takes the slot it acts on and means the
+   active pane when it is not told. */
 (function attachAtlasManuscriptStore(root, factory) {
   const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
   const api = factory(text);
@@ -13,7 +19,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptStoreModule(Text) {
   'use strict';
 
-  const { wordCount, formatWords, draftKey, SELECTION_PREFIX, ZOOM_LEVELS, SIDE_TABS, STYLE_DEFAULTS } = Text;
+  const { wordCount, formatWords, draftKey, SELECTION_PREFIX, BESIDE_PREFIX, ZOOM_LEVELS, SIDE_TABS, STYLE_DEFAULTS } = Text;
   // Local preferences this module writes; the app-settings ownership table
   // lists them as clearable (see tests/test_app_settings.py).
   const SIDE_KEY = 'cartovox.manuscriptSide.v1';
@@ -34,11 +40,27 @@
     const cancelDetails = (...args) => hub.cancelDetails(...args);
     const detailsPending = (...args) => hub.detailsPending(...args);
 
-    let autosaveTimer = null;
-    let savePromise = null;
+    // Which chapter a call means when it does not say: the active pane's.
+    const activeSlot = () => ctx.activePane().slot;
+    const otherSlot = () => ctx.otherPane().slot;
+    const slots = () => [activeSlot(), otherSlot()];
+
     let loadSequence = 0;
     let gazetteerPromise = null;
     let mutationQueue = Promise.resolve();
+
+    /* Each pane saves on its own clock: its idle timer and the one save in
+       flight for it. Kept beside the slot rather than on it, so a slot stays
+       a plain description of a chapter. */
+    const loops = typeof WeakMap === 'function' ? new WeakMap() : new Map();
+    function loopFor(slot) {
+      let loop = loops.get(slot);
+      if (!loop) {
+        loop = { autosaveTimer: null, savePromise: null };
+        loops.set(slot, loop);
+      }
+      return loop;
+    }
 
     // ------------------------------------------------------------------
     // Browser draft buffer
@@ -61,19 +83,19 @@
     // unsaved text has stopped being kept while the world save still works.
     let draftCopyWarned = false;
 
-    function writeDraft() {
-      if (!storage || !view.worldId || !view.chapter) return;
-      const key = draftKey(view.worldId, view.bookId, view.chapter.chapter);
+    function writeDraft(slot = activeSlot()) {
+      if (!storage || !view.worldId || !slot.chapter) return;
+      const key = draftKey(view.worldId, view.bookId, slot.chapter.chapter);
       try {
-        if (view.text === view.savedText) {
+        if (slot.text === slot.savedText) {
           storage.removeItem(key);
         } else {
           storage.setItem(key, JSON.stringify({
-            text: view.text, version: view.version, at: now(),
+            text: slot.text, version: slot.version, at: now(),
           }));
         }
       } catch (error) {
-        if (!draftCopyWarned && view.text !== view.savedText) {
+        if (!draftCopyWarned && slot.text !== slot.savedText) {
           draftCopyWarned = true;
           announceInteraction?.('unavailable', 'Recovery copy not kept',
             'This browser has no room to keep a copy of unsaved text in case '
@@ -102,6 +124,28 @@
       try {
         const raw = storage.getItem(`${SELECTION_PREFIX}${worldId}`);
         return raw ? JSON.parse(raw) : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    /* The chapter open in the other pane, per world, so a reload brings the
+       split back. No chapter forgets it. */
+    function rememberBeside(chapterId) {
+      if (!storage || !view.worldId) return;
+      const key = `${BESIDE_PREFIX}${view.worldId}`;
+      try {
+        if (chapterId) storage.setItem(key, JSON.stringify({ book: view.bookId, chapter: chapterId }));
+        else storage.removeItem(key);
+      } catch (error) { /* ignore */ }
+    }
+
+    function recallBeside(worldId) {
+      if (!storage) return null;
+      try {
+        const raw = storage.getItem(`${BESIDE_PREFIX}${worldId}`);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && typeof parsed.chapter === 'string' ? parsed : null;
       } catch (error) {
         return null;
       }
@@ -306,13 +350,13 @@
       return { ...STYLE_DEFAULTS, ...(currentBook()?.style || {}) };
     }
 
-    function isDirty() {
-      return Boolean(view.chapter) && view.text !== view.savedText;
+    function isDirty(slot = activeSlot()) {
+      return Boolean(slot.chapter) && slot.text !== slot.savedText;
     }
 
-    function setStatus(status, detail = '') {
-      view.status = status;
-      view.statusDetail = detail;
+    function setStatus(status, detail = '', slot = activeSlot()) {
+      slot.status = status;
+      slot.statusDetail = detail;
       renderStatus();
     }
 
@@ -349,6 +393,7 @@
         view.worldId = null;
         view.manuscript = null;
         view.bookId = null;
+        hub.dropSplit?.({ forget: false });
         closeChapter();
         render();
         return null;
@@ -359,6 +404,7 @@
       }
       view.worldId = worldId;
       view.manuscript = null;
+      hub.dropSplit?.({ forget: false });
       closeChapter();
       render();
       let result;
@@ -384,119 +430,153 @@
       const first = book?.chapters?.find(row => row.file === wanted)
         || book?.chapters?.[0] || null;
       if (first) await openChapter(book.id, first.file);
+      // openChapter moved the sequence on; the world still being this one is the guard.
+      if (view.worldId === worldId && view.chapter) await hub.restoreBeside?.();
       loadLinkTargets();
       loadFigures();
       return view.manuscript;
     }
 
-    function closeChapter() {
-      if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
-      cancelDetails();
-      hub.cancelSceneDetails?.();
-      closeLinkMenu();
-      view.chapter = null;
-      view.text = '';
-      view.savedText = '';
-      view.version = null;
-      view.conflict = null;
-      view.status = 'idle';
-      view.statusDetail = '';
-      view.detailsStatus = '';
-      view.sessionStartWords = 0;
+    function closeChapter(slot = activeSlot()) {
+      const loop = loopFor(slot);
+      if (loop.autosaveTimer) { cancel(loop.autosaveTimer); loop.autosaveTimer = null; }
+      if (slot === activeSlot()) {
+        cancelDetails();
+        hub.cancelSceneDetails?.();
+        closeLinkMenu();
+        view.detailsStatus = '';
+      }
+      slot.chapter = null;
+      slot.text = '';
+      slot.savedText = '';
+      slot.version = null;
+      slot.conflict = null;
+      slot.status = 'idle';
+      slot.statusDetail = '';
+      slot.sessionStartWords = 0;
     }
 
+    async function fetchChapter(bookId, chapterId) {
+      try {
+        return await api(manuscriptUrl(view.worldId, '/chapter', {
+          book: bookId, chapter: chapterId,
+        }));
+      } catch (error) {
+        return { ok: false, status: 0, body: { error: error.message } };
+      }
+    }
+
+    /* A fetched chapter becomes the slot's saved copy and its text. */
+    function installChapter(slot, body) {
+      slot.chapter = body;
+      slot.savedText = body.markdown || '';
+      slot.text = slot.savedText;
+      slot.version = body.version || null;
+      slot.sessionStartWords = wordCount(slot.text);
+    }
+
+    /* A browser draft newer than the saved copy is offered back; declining
+       discards it. */
+    async function restoreDraft(slot, bookId, chapterId) {
+      const draft = readDraft(view.worldId, bookId, chapterId);
+      if (!draft || draft.text === slot.savedText) return;
+      const restore = await requestConfirmation({
+        eyebrow: 'Unsaved draft',
+        title: `Restore unsaved writing in “${slot.chapter?.title || chapterId}”?`,
+        description: `A draft with ${formatWords(wordCount(draft.text))} was never saved. `
+          + `The saved chapter has ${formatWords(wordCount(slot.savedText))}. `
+          + 'Restoring keeps the draft in the editor and saves it; declining discards the draft.',
+        confirmLabel: 'Restore draft',
+      });
+      if (restore) {
+        slot.text = draft.text;
+        setStatus('unsaved', '', slot);
+        scheduleAutosave(slot);
+      } else {
+        clearDraft(view.worldId, bookId, chapterId);
+      }
+    }
+
+    /* Open a chapter in the active pane. A chapter the other pane already
+       holds is one document: the author goes to that pane rather than
+       getting a second copy of it. */
     async function openChapter(bookId, chapterId) {
-      if (view.chapter && (view.chapter.chapter !== chapterId || view.bookId !== bookId)) {
-        if (!await flush()) return null;
+      const other = ctx.otherPane();
+      if (other.slot.chapter && view.bookId === bookId && other.slot.chapter.chapter === chapterId) {
+        await hub.activatePane(other, { focus: true });
+        return other.slot.chapter;
+      }
+      // Another book: the pane beside belongs to the book it came from.
+      if (view.bookId !== bookId && other.slot.chapter) {
+        if (!await flushSlot(other.slot)) return null;
+        hub.dropSplit?.();
+      }
+      const slot = activeSlot();
+      if (slot.chapter && (slot.chapter.chapter !== chapterId || view.bookId !== bookId)) {
+        if (!await flushActive()) return null;
       }
       if (view.reading) {
         scrollReadToChapter(chapterId);
       }
       const sequence = ++loadSequence;
-      let result;
-      try {
-        result = await api(manuscriptUrl(view.worldId, '/chapter', {
-          book: bookId, chapter: chapterId,
-        }));
-      } catch (error) {
-        result = { ok: false, status: 0, body: { error: error.message } };
-      }
+      const result = await fetchChapter(bookId, chapterId);
       if (sequence !== loadSequence) return null;
       if (!result.ok) {
         setStatus('error', result.body?.error || 'The chapter could not be opened');
         render();
         return null;
       }
-      closeChapter();
+      closeChapter(slot);
       view.bookId = bookId;
-      view.chapter = result.body;
-      view.savedText = result.body.markdown || '';
-      view.text = view.savedText;
-      view.version = result.body.version || null;
-      view.sessionStartWords = wordCount(view.text);
+      installChapter(slot, result.body);
       rememberSelection();
-      const draft = readDraft(view.worldId, bookId, chapterId);
-      if (draft && draft.text !== view.savedText) {
-        const restore = await requestConfirmation({
-          eyebrow: 'Unsaved draft',
-          title: `Restore unsaved writing in “${result.body.title}”?`,
-          description: `A draft with ${formatWords(wordCount(draft.text))} was never saved. `
-            + `The saved chapter has ${formatWords(wordCount(view.savedText))}. `
-            + 'Restoring keeps the draft in the editor and saves it; declining discards the draft.',
-          confirmLabel: 'Restore draft',
-        });
-        if (restore) {
-          view.text = draft.text;
-          setStatus('unsaved');
-          scheduleAutosave();
-        } else {
-          clearDraft(view.worldId, bookId, chapterId);
-        }
-      }
-      if (view.text === view.savedText) setStatus('saved');
+      await restoreDraft(slot, bookId, chapterId);
+      if (slot.text === slot.savedText) setStatus('saved', '', slot);
       render();
       hub.scrollEditorToTop?.();
       hub.resetTracking?.();
       hub.scheduleChapterInsights?.();
-      return view.chapter;
+      return slot.chapter;
     }
 
     // ------------------------------------------------------------------
     // Saving
     // ------------------------------------------------------------------
 
-    function scheduleAutosave() {
-      if (autosaveTimer) cancel(autosaveTimer);
-      autosaveTimer = schedule(() => {
-        autosaveTimer = null;
-        return save({ reason: 'idle' });
+    function scheduleAutosave(slot = activeSlot()) {
+      const loop = loopFor(slot);
+      if (loop.autosaveTimer) cancel(loop.autosaveTimer);
+      loop.autosaveTimer = schedule(() => {
+        loop.autosaveTimer = null;
+        return save({ reason: 'idle', slot });
       }, autosaveDelay);
     }
 
-    function save({ reason = 'manual', force = false, keepalive = false } = {}) {
+    function save({ reason = 'manual', force = false, keepalive = false, slot = activeSlot() } = {}) {
+      const loop = loopFor(slot);
       // Every caller joins the same operation, including typing that arrives
       // while a request is in flight. Navigation/export wait for its result.
-      if (savePromise) return savePromise;
-      if (!view.chapter || !view.worldId) return Promise.resolve(null);
-      if (!isDirty() && !force) {
-        if (view.status !== 'conflict') setStatus('saved');
+      if (loop.savePromise) return loop.savePromise;
+      if (!slot.chapter || !view.worldId) return Promise.resolve(null);
+      if (!isDirty(slot) && !force) {
+        if (slot.status !== 'conflict') setStatus('saved', '', slot);
         return Promise.resolve(null);
       }
-      if (view.conflict && !force) return Promise.resolve(null);
+      if (slot.conflict && !force) return Promise.resolve(null);
       const worldId = view.worldId;
       const bookId = view.bookId;
-      const chapter = view.chapter;
+      const chapter = slot.chapter;
       const chapterId = chapter.chapter;
       const stillOpen = () => view.worldId === worldId && view.bookId === bookId
-        && view.chapter === chapter;
-      view.saving = true;
-      savePromise = (async () => {
+        && slot.chapter === chapter;
+      slot.saving = true;
+      loop.savePromise = (async () => {
         let saved = null;
         do {
-          const text = view.text;
-          const baseVersion = force ? (view.conflict?.version || view.version) : view.version;
+          const text = slot.text;
+          const baseVersion = force ? (slot.conflict?.version || slot.version) : slot.version;
           force = false;
-          setStatus('saving');
+          setStatus('saving', '', slot);
           let result;
           try {
             result = await command({
@@ -509,18 +589,18 @@
           if (!result.ok) {
             if (stillOpen()) {
               if (result.status === 409) {
-                view.conflict = result.body.conflict || null;
-                setStatus('conflict');
+                slot.conflict = result.body.conflict || null;
+                setStatus('conflict', '', slot);
                 announceInteraction('failed', 'Chapter changed elsewhere',
                   'The saved copy differs from the one you opened. Choose which to keep.');
               } else {
-                setStatus('error', result.body?.error || 'The chapter could not be saved');
+                setStatus('error', result.body?.error || 'The chapter could not be saved', slot);
                 if (reason !== 'idle') {
                   announceInteraction('failed', 'Chapter not saved',
-                    view.statusDetail, 'Your text is kept in this browser until it saves.');
+                    slot.statusDetail, 'Your text is kept in this browser until it saves.');
                 }
               }
-              writeDraft();
+              writeDraft(slot);
               render();
             }
             return null;
@@ -531,53 +611,82 @@
           const draft = readDraft(worldId, bookId, chapterId);
           if (draft?.text === text) clearDraft(worldId, bookId, chapterId);
           if (!stillOpen()) return saved;
-          view.savedText = text;
-          view.version = saved.version || view.version;
-          view.conflict = null;
-          view.chapter.updated_at = saved.updated_at || view.chapter.updated_at;
-          if (Array.isArray(saved.history)) view.chapter.history = saved.history;
+          slot.savedText = text;
+          slot.version = saved.version || slot.version;
+          slot.conflict = null;
+          slot.chapter.updated_at = saved.updated_at || slot.chapter.updated_at;
+          if (Array.isArray(saved.history)) slot.chapter.history = saved.history;
           applyManuscript(result.body.manuscript);
-          writeDraft();
-          setStatus(isDirty() ? 'unsaved' : 'saved');
+          writeDraft(slot);
+          setStatus(isDirty(slot) ? 'unsaved' : 'saved', '', slot);
           render();
-        } while (stillOpen() && isDirty());
+        } while (stillOpen() && isDirty(slot));
         return saved;
       })().finally(() => {
-        savePromise = null;
-        view.saving = false;
+        loop.savePromise = null;
+        slot.saving = false;
         render();
       });
-      return savePromise;
+      return loop.savePromise;
     }
 
-    async function flush(options = {}) {
+    /* One pane's text on disk, or the reason it is not: a save in flight is
+       awaited, a conflict is left for the author, dirty text is saved now. */
+    async function flushSlot(slot, options = {}) {
+      const loop = loopFor(slot);
+      if (loop.autosaveTimer) { cancel(loop.autosaveTimer); loop.autosaveTimer = null; }
+      if (loop.savePromise) {
+        const saved = await loop.savePromise;
+        if (!saved) return false;
+      }
+      if (slot.conflict) return false;
+      if (isDirty(slot)) await save({ reason: 'flush', keepalive: Boolean(options.keepalive), slot });
+      return !isDirty(slot) && !slot.conflict;
+    }
+
+    /* The plan and scene edits belong to the active chapter; they go first. */
+    async function flushDetails() {
       await mutationQueue;
-      if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
+      for (const slot of slots()) {
+        const loop = loopFor(slot);
+        if (loop.autosaveTimer) { cancel(loop.autosaveTimer); loop.autosaveTimer = null; }
+      }
       await flushChapterDetails();
       if (detailsPending()) return false;
       if (hub.flushSceneDetails && !await hub.flushSceneDetails()) return false;
-      if (savePromise) {
-        const saved = await savePromise;
-        if (!saved) return false;
+      return true;
+    }
+
+    /* Everything on disk: both panes. Navigation, exports and structure
+       commands wait for this and stop when it fails. */
+    async function flush(options = {}) {
+      if (!await flushDetails()) return false;
+      let clean = true;
+      for (const slot of slots()) {
+        if (!await flushSlot(slot, options)) clean = false;
       }
-      if (view.conflict) return false;
-      if (isDirty()) await save({ reason: 'flush', keepalive: Boolean(options.keepalive) });
-      return !isDirty() && !view.conflict;
+      return clean;
     }
 
-    function keepMine() {
-      if (!view.conflict) return Promise.resolve(null);
-      return save({ reason: 'conflict', force: true });
+    /* The active pane alone: what changing its chapter needs. */
+    async function flushActive(options = {}) {
+      if (!await flushDetails()) return false;
+      return flushSlot(activeSlot(), options);
     }
 
-    function takeTheirs() {
-      if (!view.conflict || !view.chapter) return;
-      view.text = view.conflict.markdown || '';
-      view.savedText = view.text;
-      view.version = view.conflict.version || view.version;
-      view.conflict = null;
-      clearDraft(view.worldId, view.bookId, view.chapter.chapter);
-      setStatus('saved');
+    function keepMine(slot = activeSlot()) {
+      if (!slot.conflict) return Promise.resolve(null);
+      return save({ reason: 'conflict', force: true, slot });
+    }
+
+    function takeTheirs(slot = activeSlot()) {
+      if (!slot.conflict || !slot.chapter) return;
+      slot.text = slot.conflict.markdown || '';
+      slot.savedText = slot.text;
+      slot.version = slot.conflict.version || slot.version;
+      slot.conflict = null;
+      clearDraft(view.worldId, view.bookId, slot.chapter.chapter);
+      setStatus('saved', '', slot);
       render();
     }
 
@@ -612,17 +721,21 @@
     }
 
     function dispose() {
-      if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
+      for (const slot of slots()) {
+        const loop = loopFor(slot);
+        if (loop.autosaveTimer) { cancel(loop.autosaveTimer); loop.autosaveTimer = null; }
+      }
     }
 
     const store = {
       readDraft, writeDraft, clearDraft, rememberSelection, recallSelection,
+      rememberBeside, recallBeside,
       recallSide, rememberSide, recallZoom, rememberZoom, recallScreenFont, rememberScreenFont,
       api, manuscriptUrl, gazetteerUrl, command,
       loadLinkTargets, forgetLinkTargets, loadFigures, loadGazetteer,
       currentBook, currentStyle, isDirty, setStatus, applyManuscript,
-      load, closeChapter, openChapter,
-      scheduleAutosave, save, flush, keepMine, takeTheirs,
+      load, closeChapter, fetchChapter, installChapter, restoreDraft, openChapter,
+      scheduleAutosave, save, flushSlot, flush, flushActive, keepMine, takeTheirs,
       runCommand, structureChanged,
       disposeStore: dispose,
     };

@@ -417,6 +417,9 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
                         named: Dict[str, Any], sx: float, sy: float,
                         width: int):
     lines = []
+    from .analysis import numbered
+    # Which measured rank each feature number names (world/analysis.numbered).
+    order = named.get("feature_order") if isinstance(named.get("feature_order"), dict) else {}
     range_names = named.get("ranges") if isinstance(named.get("ranges"), dict) else {}
     if range_names and elevation is not None:
         from .analysis import label_components
@@ -426,7 +429,7 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
             _lab, comps = label_components(grid, high, min_area_km2=25000.0)
         except Exception:
             comps = []
-        for i, comp in enumerate(comps[:40], 1):
+        for i, comp in numbered(comps, order.get("ranges"), 40):
             name = range_names.get(f"M{i}")
             if not name:
                 continue
@@ -443,7 +446,7 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
                          f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
     river_names = named.get("rivers") if isinstance(named.get("rivers"), dict) else {}
     if river_names:
-        for i, (kind, river) in enumerate(_river_polylines(hydro, sx, sy), 1):
+        for i, (kind, river) in numbered(list(_river_polylines(hydro, sx, sy)), order.get("rivers")):
             name = river_names.get(f"R{i}")
             if not name:
                 continue

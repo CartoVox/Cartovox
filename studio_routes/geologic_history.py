@@ -86,6 +86,7 @@ def list_geologic_histories(worlds_root: str) -> list[dict[str, Any]]:
             "lookahead_myr": config.get("lookahead_myr") or 0.0,
             "height": config.get("height"),
             "n_plates": config.get("n_plates"),
+            "painted_plates": bool(config.get("plate_mask")),
             "snapshot_count": len(manifest.get("snapshots") or []),
             "selected_age_myr": selected.get("selected_age_myr"),
             "modified_at": os.path.getmtime(
@@ -172,12 +173,101 @@ def get_unknown_history_route(_worlds_root: str, _query: Query,
 # POST adapters
 # ---------------------------------------------------------------------------
 
+PLATE_MASK_FILENAME = "initial_plates.png"
+
+
+def _drawing_bytes(data: Any, what: str) -> bytes | None:
+    """The PNG behind a data URL the editor sent, checked, or None."""
+    if not data:
+        return None
+    if not isinstance(data, str) or "," not in data:
+        raise ValueError(f"{what} is not a valid image")
+    header, encoded = data.split(",", 1)
+    if header != "data:image/png;base64":
+        raise ValueError(f"{what} must be a PNG")
+    raw = base64.b64decode(encoded, validate=True)
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError(f"{what} is too large")
+    with Image.open(io.BytesIO(raw)) as image:
+        image.verify()
+    return raw
+
+
+def _plate_hints(body: Mapping[str, Any]) -> tuple:
+    """Plates the author placed, each with an optional compass heading
+    (-1 leaves its motion to the breakup plan)."""
+    raw_hints = body.get("plate_hints") or []
+    if not isinstance(raw_hints, list):
+        raise ValueError("placed plates must be a list")
+    hints = []
+    for raw in raw_hints:
+        if not isinstance(raw, Mapping):
+            raise ValueError("a placed plate must be an object")
+        heading = raw.get("heading", -1)
+        hints.append((float(raw["lat"]), float(raw["lon"]),
+                      -1.0 if heading is None else float(heading)))
+    return tuple(hints)
+
+
+def _painted_config(cfg: Any, plate_mask: Any) -> Any:
+    """A painted run has as many plates as were painted, whatever the
+    Major plates field says, and records where the painting came from."""
+    from world.geologic_history import painted_plate_count
+
+    count = painted_plate_count(plate_mask)
+    if count < 2:
+        raise ValueError(
+            "Paint at least two plates, or clear the plates so the run "
+            "seeds its own.")
+    return dataclasses.replace(
+        cfg, n_plates=count, plate_mask=PLATE_MASK_FILENAME).validate()
+
+
+def post_initial_plates(_worlds_root: str, _query: Query,
+                        _params: Mapping[str, str],
+                        body: Mapping[str, Any]) -> JsonResponse:
+    """The plate map a run would start from, for the editor's Show plates.
+
+    Takes the same drawing and settings as a run so the mosaic shown is the
+    one the run would lay -- the crust drawing decides where continental
+    plates are seeded -- and, with a painting given, shows which plate the
+    unpainted ground joins.
+    """
+    from world.geologic_history import (
+        CycleConfig, initial_plate_preview, load_initial_mask,
+        load_plate_mask)
+
+    try:
+        seed = int(body.get("seed", 60613))
+        height = max(48, min(180, int(body.get("height", 120))))
+        plates = max(3, min(36, int(body.get("n_plates", 12))))
+        continent_fraction = max(
+            0.08, min(0.65, float(body.get("continental_fraction", 0.36))))
+        cfg = dataclasses.replace(
+            CycleConfig(), seed=seed, width=height * 2, height=height,
+            n_plates=plates, continental_fraction=continent_fraction,
+            plate_hints=_plate_hints(body)).validate()
+        initial_mask = None
+        raw = _drawing_bytes(body.get("initial_mask"), "initial continent drawing")
+        if raw:
+            initial_mask = load_initial_mask(
+                io.BytesIO(raw), cfg.width, cfg.height)
+        plate_mask = None
+        raw = _drawing_bytes(body.get("plate_mask"), "plate drawing")
+        if raw:
+            plate_mask = load_plate_mask(io.BytesIO(raw), cfg.width, cfg.height)
+            cfg = _painted_config(cfg, plate_mask)
+        return JsonResponse(initial_plate_preview(cfg, initial_mask, plate_mask))
+    except Exception as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def post_history_run(worlds_root: str, _query: Query,
                      _params: Mapping[str, str],
                      body: Mapping[str, Any]) -> JsonResponse:
     from world.geologic_history import (
-        CycleConfig, GeologicCycle, load_initial_mask, save_history,
-        with_tectonic_tempo)
+        CycleConfig, GeologicCycle, load_initial_mask, load_plate_mask,
+        save_history, with_tectonic_tempo)
 
     try:
         seed = int(body.get("seed", 60613))
@@ -216,18 +306,7 @@ def post_history_run(worlds_root: str, _query: Query,
         cfg = with_tectonic_tempo(
             cfg, str(body.get("tectonic_tempo", "measured")))
         feedback_model = str(body.get("feedback_model") or "ice_isostasy_v1").strip()
-        # Plates the author placed on the drawing, each with an optional
-        # compass heading (-1 leaves its motion to the breakup plan).
-        raw_hints = body.get("plate_hints") or []
-        if not isinstance(raw_hints, list):
-            raise ValueError("placed plates must be a list")
-        hints = []
-        for raw in raw_hints:
-            if not isinstance(raw, Mapping):
-                raise ValueError("a placed plate must be an object")
-            heading = raw.get("heading", -1)
-            hints.append((float(raw["lat"]), float(raw["lon"]),
-                          -1.0 if heading is None else float(heading)))
+        hints = _plate_hints(body)
         cfg = dataclasses.replace(
             cfg, feedback_model=feedback_model,
             plate_hints=tuple(hints)).validate()
@@ -236,24 +315,22 @@ def post_history_run(worlds_root: str, _query: Query,
         directory = history_dir(worlds_root, history_id)
         os.makedirs(directory, exist_ok=False)
         initial_mask = None
-        mask_data = body.get("initial_mask")
-        if mask_data:
-            if not isinstance(mask_data, str) or "," not in mask_data:
-                raise ValueError("initial continent drawing is not a valid image")
-            header, encoded = mask_data.split(",", 1)
-            if header != "data:image/png;base64":
-                raise ValueError("initial continent drawing must be a PNG")
-            raw = base64.b64decode(encoded, validate=True)
-            if len(raw) > 8 * 1024 * 1024:
-                raise ValueError("initial continent drawing is too large")
-            with Image.open(io.BytesIO(raw)) as image:
-                image.verify()
+        raw = _drawing_bytes(body.get("initial_mask"), "initial continent drawing")
+        if raw:
             mask_path = os.path.join(directory, "initial_continent.png")
             with open(mask_path, "wb") as handle:
                 handle.write(raw)
             initial_mask = load_initial_mask(mask_path, cfg.width, cfg.height)
+        plate_mask = None
+        raw = _drawing_bytes(body.get("plate_mask"), "plate drawing")
+        if raw:
+            plate_path = os.path.join(directory, PLATE_MASK_FILENAME)
+            with open(plate_path, "wb") as handle:
+                handle.write(raw)
+            plate_mask = load_plate_mask(plate_path, cfg.width, cfg.height)
+            cfg = _painted_config(cfg, plate_mask)
 
-        history = GeologicCycle(cfg, initial_mask).run()
+        history = GeologicCycle(cfg, initial_mask, plate_mask).run()
         # Without an explicit choice, keep the era whose continents are most
         # distinct rather than the last one. A cycle ends where it began, on an
         # assembled supercontinent, so defaulting to the final era handed the
@@ -305,6 +382,8 @@ HISTORY_ROUTES = (
     _route("GET", "/api/geologic-history/{history_id}/frame/{path}",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/frame/(?P<path>[^/]+)$",
            get_history_frame),
+    _route("POST", "/api/geologic-history/initial-plates",
+           r"^/api/geologic-history/initial-plates$", post_initial_plates),
     _route("POST", "/api/geologic-history/run",
            r"^/api/geologic-history/run$", post_history_run),
     _route("POST", "/api/geologic-history/{history_id}/select",

@@ -216,20 +216,97 @@ def test_only_an_ordinary_resimulation_asks_for_it():
     assert "name_continuity" not in drafts
 
 
-def test_notes_on_a_place_that_moved_away_are_named(tmp_path):
+def _sites(**buckets):
+    return {"names": {bucket: {ident: f"{ident} name" for ident in ids} for bucket, ids in buckets.items()},
+            "sites": {bucket: {ident: [0.0, 0.0] for ident in ids} for bucket, ids in buckets.items()}}
+
+
+def test_notes_follow_their_place_and_notes_on_a_vanished_place_are_released(tmp_path):
     (tmp_path / "name_choices.json").write_text(json.dumps({"entities": {
-        "cities:t1": {"selected": "Mine"}, "cities:t2": {"selected": "Also mine"}, "realms:C1": {"selected": "R"}}}))
+        "cities:t1": {"selected": "Mine"}, "cities:t2": {"selected": "Also mine"},
+        "cities:t9": {"selected": "Unknown"}, "realms:C1": {"selected": "R"}}}))
     (tmp_path / "lore_overrides.json").write_text(json.dumps({
-        "settlements": {"cities:t3": {"history": "Founded by…"}}, "renames": {"cities": {"Oldmoor": "Newmoor"}}}))
-    before = {"names": {"cities": {"t2": "Kurahara", "t3": "Ashford"}}}
-    pairs = {"cities": {"t1": "t1", "t2": "t5", "t3": "t9"}, "realms": {"C1": "C1"}}
-    assert nc.displaced(str(tmp_path), pairs, before) == ["cities:t2 (Kurahara)", "cities:t3 (Ashford)"]
-    assert nc.displaced(str(tmp_path), {"cities": {"t1": "t1", "t2": "t2", "t3": "t3"},
-                                        "realms": {"C1": "C1"}}) == []
-    # A lake the author renamed by id, now numbered differently.
-    (tmp_path / "lore_overrides.json").write_text(json.dumps({"renames": {"lakes": {"K3": "Mere"}}}))
-    assert nc.displaced(str(tmp_path), {"cities": {"t1": "t1", "t2": "t2"}, "realms": {"C1": "C1"},
-                                        "lakes": {"K3": "K5"}}) == ["lakes:K3"]
+        "settlements": {"cities:t3": {"history": "Founded by…"}, "t2": {"history": "Old"}},
+        "realms": {"C1": {"motto": "Hold"}, "Vale": {"motto": "By name"}},
+        "renames": {"cities": {"Oldmoor": "Newmoor", "t2": "Twoford"}, "lakes": {"K3": "Mere"}}}))
+    (tmp_path / "campaigns.json").write_text(json.dumps({"campaigns": [
+        {"id": "c1", "name": "The Ride", "revealed_feature_ids": ["t1", "t2", "t3", "P1", "poi_2"]}]}))
+    (tmp_path / "regional_projects.json").write_text(json.dumps({"projects": [
+        {"id": "r1", "title": "The March", "inherited_feature_ids": ["t3", "t5"]}]}))
+    before = _sites(cities=["C1", "t1", "t2", "t3"], lakes=["K3"])
+    before["names"]["cities"]["t2"] = "Kurahara"
+    # t1 kept its number, t2 is now t5 (the list shrank), t3 is gone, t9 was never a place.
+    pairs = {"cities": {"C1": "C1", "t1": "t1", "t5": "t2"}, "realms": {"C1": "C1"}, "lakes": {}}
+    report = nc.carry_author_data(str(tmp_path), pairs, before)
+    choices = json.loads((tmp_path / "name_choices.json").read_text())["entities"]
+    assert set(choices) == {"cities:t1", "cities:t5", "cities:t9", "realms:C1"}
+    assert choices["cities:t5"] == {"selected": "Also mine"}
+    overrides = json.loads((tmp_path / "lore_overrides.json").read_text())
+    assert overrides["settlements"] == {"t5": {"history": "Old"}}
+    assert overrides["realms"] == {"C1": {"motto": "Hold"}, "Vale": {"motto": "By name"}}
+    assert overrides["renames"] == {"cities": {"Oldmoor": "Newmoor", "t5": "Twoford"}, "lakes": {}}
+    campaigns = json.loads((tmp_path / "campaigns.json").read_text())
+    assert campaigns["campaigns"][0]["revealed_feature_ids"] == ["t1", "t5", "P1", "poi_2"]
+    projects = json.loads((tmp_path / "regional_projects.json").read_text())
+    assert projects["projects"][0]["inherited_feature_ids"] == ["t5"]
+    assert report["moved"] == ["cities:t2 → t5 (Kurahara)", "cities:t2 → t5 (Kurahara)",
+                               "cities:t2 → t5 (Kurahara)", "cities:t2 → t5 (Kurahara)"]
+    released = {(row["bucket"], row["feature_id"], row["name"]) for row in report["released_names"]}
+    assert released == {("lakes", "K3", "Mere")}
+    entries = {(row["section"], row["feature_id"]) for row in report["released_entries"]}
+    assert entries == {("settlements", "t3"), ("campaign", "t3"), ("region", "t3")}
+    assert next(row for row in report["released_entries"] if row["section"] == "settlements")["entry"] \
+        == {"history": "Founded by…"}
+    # The review is written after the commit; a name carried again is not listed.
+    nc.write_released(str(tmp_path), report, {"lakes": {"K1": "Other"}, "cities": {}})
+    review = json.loads((tmp_path / "world_name_reconciliation.json").read_text())
+    assert [row["name"] for row in review["released_names"]] == ["Mere"]
+    assert len(review["released_entries"]) == 3
+    nc.write_released(str(tmp_path), report, {"lakes": {"K1": "mere"}, "cities": {}})
+    review = json.loads((tmp_path / "world_name_reconciliation.json").read_text())
+    assert review["released_names"] == []
+
+
+def test_nothing_changes_when_every_place_kept_its_number(tmp_path):
+    (tmp_path / "name_choices.json").write_text(json.dumps({"entities": {"cities:t1": {"selected": "Mine"}}}))
+    report = nc.carry_author_data(str(tmp_path), {"cities": {"t1": "t1"}}, _sites(cities=["t1"]))
+    assert report["moved"] == [] and report["released_names"] == [] and report["released_entries"] == []
+    assert json.loads((tmp_path / "name_choices.json").read_text()) == {"entities": {"cities:t1": {"selected": "Mine"}}}
+    assert nc.write_released(str(tmp_path), report, {}) is None
+    assert not (tmp_path / "world_name_reconciliation.json").exists()
+
+
+def test_a_cancelled_rebuild_puts_the_carried_files_back(tmp_path):
+    from world.precommit_hold import PreCommitHold
+    (tmp_path / "name_choices.json").write_text(json.dumps({"entities": {"cities:t2": {"selected": "Mine"}}}))
+    hold = PreCommitHold(str(tmp_path))
+    nc.carry_author_data(str(tmp_path), {"cities": {"t5": "t2"}}, _sites(cities=["t2"]), hold=hold)
+    assert "cities:t5" in json.loads((tmp_path / "name_choices.json").read_text())["entities"]
+    assert hold.restore() == ["name_choices.json"]
+    assert json.loads((tmp_path / "name_choices.json").read_text()) == {"entities": {"cities:t2": {"selected": "Mine"}}}
+
+
+def test_features_keep_their_numbers_and_readers_follow_the_order():
+    from world.analysis import numbered
+    grid = Grid(360, 180, 6371.0)
+    lake = lambda lat, lon, area: {"centroid_lat": lat, "centroid_lon": lon, "row": int((90 - lat) * 2),
+                                   "col": int((lon + 180) * 2), "area_km2": area}
+    before = {"sites": {"lakes": {"K1": [10.0, 10.0], "K2": [20.0, 20.0], "K3": [30.0, 30.0]}}}
+    # K2 grew past K1, K3 drained, and a new lake appeared far away.
+    stats = {"lakes": [lake(20.2, 20.1, 9000.0), lake(10.0, 10.0, 8000.0), lake(-40.0, 100.0, 7000.0)]}
+    report = nc.keep_features(before, stats, grid)
+    assert [row["area_km2"] for row in stats["lakes"]] == [8000.0, 9000.0, 7000.0]
+    assert report["pairs"]["lakes"] == {"K1": "K1", "K2": "K2"} and report["kept"] == 2 and report["of"] == 3
+    assert report["order"] == {"lakes": [1, 0, 2]}
+    ranked = ["biggest", "second", "third"]
+    assert list(numbered(ranked, report["order"]["lakes"])) == [(1, "second"), (2, "biggest"), (3, "third")]
+    assert list(numbered(ranked, report["order"]["lakes"], 2)) == [(1, "second"), (2, "biggest")]
+    assert list(numbered(ranked[:1], report["order"]["lakes"])) == [(2, "biggest")]
+    assert list(numbered(ranked, None, 2)) == [(1, "biggest"), (2, "second")]
+    # The same measurement again asks for nothing.
+    again = {"lakes": [lake(10.0, 10.0, 8000.0), lake(20.0, 20.0, 7000.0), lake(30.0, 30.0, 6000.0)]}
+    assert nc.keep_features(before, again, grid)["order"] == {}
+    assert nc.keep_features(None, again, grid) == {"pairs": {"lakes": {}}, "order": {}, "kept": 0, "of": 0}
 
 
 def test_minor_realms_keep_their_numbers_and_the_map_follows():

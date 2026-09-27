@@ -2035,6 +2035,9 @@
                   <button id="history-place-plates" class="editor-tool-btn" type="button"
                           aria-pressed="false"
                           title="Click to place a plate; drag from it to say which way it moves. Click a placed plate to remove it.">Place plates</button>
+                  <button id="history-paint-plates" class="editor-tool-btn" type="button"
+                          aria-pressed="false"
+                          title="Paint each plate in its own colour. Unpainted ground joins the nearest painted plate.">Paint plates</button>
                 </div>
                 <label class="history-brush-control" for="history-brush-size">
                   <span>Brush width <output id="history-brush-size-value">32 px</output></span>
@@ -2047,11 +2050,25 @@
                   <button id="history-generated" class="editor-tool-btn" type="button">Use generated outline</button>
                 </div>
               </div>
+              <!-- Painted plates: a swatch per plate, and the generated mosaic
+                   to look at, or paint over, before drawing your own. -->
+              <div id="history-plate-tools" class="history-plate-tools hidden" role="group" aria-label="Plate painting">
+                <div id="history-plate-swatches" class="history-plate-swatches" role="radiogroup" aria-label="Plate to paint"></div>
+                <button id="history-plate-fill" class="editor-tool-btn" type="button" aria-pressed="false"
+                        title="Click inside an area to give all of it the chosen plate.">Fill region</button>
+                <button id="history-plate-clear" class="editor-tool-btn" type="button">Clear plates</button>
+                <button id="history-show-plates" class="editor-tool-btn" type="button" aria-pressed="false"
+                        title="Lay the plates the run would seed under the drawing.">Show generated plates</button>
+                <button id="history-adopt-plates" class="editor-tool-btn" type="button" disabled>Paint over the generated plates</button>
+              </div>
 
               <div class="history-canvas-shell">
                 <canvas id="history-mask-canvas" width="1200" height="600" tabindex="0"
                         aria-label="Draw the initial supercontinent"></canvas>
                 <span id="history-brush-cursor" class="history-brush-cursor" aria-hidden="true"></span>
+                <!-- Plates the author painted, one colour each, over the crust. -->
+                <canvas id="history-plate-canvas" class="history-plate-canvas" width="600" height="300"
+                        aria-hidden="true"></canvas>
                 <!-- Plates the author placed, and which way each one moves. -->
                 <svg id="history-plate-layer" class="history-plate-layer" viewBox="0 0 1200 600"
                      preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -2066,6 +2083,7 @@
                 <div><span>Painted crust</span><strong id="history-land-share">—</strong></div>
                 <div><span>Landmasses</span><strong id="history-landmasses">—</strong></div>
                 <div><span>Plates placed</span><strong id="history-plate-count">none</strong></div>
+                <div><span>Plates painted</span><strong id="history-plates-painted">none</strong></div>
                 <p id="history-mask-guidance">Preparing the generated starting continent…</p>
               </div>
               <details id="history-drawing-help" class="history-drawing-help">
@@ -2081,6 +2099,15 @@
                    continental crust; one placed on dark is an ocean plate. Up to
                    the Major plates count can be placed; the rest are seeded as
                    usual, and boundaries fall between neighbouring plates.</p>
+                <p><strong>Paint plates</strong> draws the plates themselves:
+                   pick a swatch and brush or fill each plate in its own colour.
+                   Every plate must be one piece; ground left unpainted joins
+                   the nearest painted plate, and the run has exactly the
+                   plates you painted, each keeping its outline as it moves.
+                   <strong>Show generated plates</strong> lays the mosaic the run
+                   would seed under the drawing, to look at or to paint over.
+                   Under painted plates a placed plate only lends its heading to
+                   the plate it stands on.</p>
               </details>
             </div>
 
@@ -5018,7 +5045,35 @@
                 </div>
               </aside>
               <div class="manuscript-body" id="manuscript-body">
+                <!-- A second chapter, open beside the page. It sits before the
+                     page in the markup so the status line keeps following the
+                     page; the split grid places it to the right. Each pane's
+                     head names its chapter, and the active pane's head is marked. -->
+                <div class="manuscript-beside-pane hidden" id="manuscript-beside-pane" data-pane="beside" aria-label="Chapter open beside">
+                  <div class="manuscript-pane-head" id="manuscript-beside-head">
+                    <select id="manuscript-beside-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" title="Which chapter this pane holds; it never offers the chapter open in the other pane"></select>
+                    <span class="manuscript-pane-words" id="manuscript-beside-words"></span>
+                    <span class="manuscript-save-state manuscript-pane-state" id="manuscript-beside-status" role="status" aria-live="polite"></span>
+                    <button type="button" id="manuscript-beside-close" class="btn btn-ghost btn-sm" aria-label="Close the chapter beside" title="Close this pane; its chapter is saved first">×</button>
+                  </div>
+                  <aside class="manuscript-conflict hidden" id="manuscript-beside-conflict" role="alert">
+                    <strong>This chapter changed since you opened it.</strong>
+                    <p id="manuscript-beside-conflict-text"></p>
+                    <div class="manuscript-conflict-actions">
+                      <button type="button" id="manuscript-beside-keep-mine" class="btn btn-primary btn-sm">Keep mine</button>
+                      <button type="button" id="manuscript-beside-take-theirs" class="btn btn-ghost btn-sm">Take saved copy</button>
+                    </div>
+                  </aside>
+                  <div id="manuscript-beside-mount" class="manuscript-editor-mount hidden"></div>
+                  <textarea id="manuscript-beside-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text, beside"></textarea>
+                  <ul id="manuscript-beside-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
+                </div>
                 <div class="manuscript-editor-pane" id="manuscript-editor-pane">
+                  <div class="manuscript-pane-head" id="manuscript-main-head">
+                    <select id="manuscript-main-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" title="Which chapter this pane holds; it never offers the chapter open in the other pane"></select>
+                    <span class="manuscript-pane-words" id="manuscript-main-words"></span>
+                    <span class="manuscript-save-state manuscript-pane-state" id="manuscript-main-status" role="status" aria-live="polite"></span>
+                  </div>
                   <div id="manuscript-editor-mount" class="manuscript-editor-mount hidden"></div>
                   <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter. Markdown is welcome: *italics*, **bold**, # headings, and [[Place]] links resolve in the vault."></textarea>
                   <ul id="manuscript-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
@@ -6714,6 +6769,7 @@
   <script src="manuscript-insights.js" defer></script>
   <script src="manuscript-scenes.js" defer></script>
   <script src="manuscript-tools.js" defer></script>
+  <script src="manuscript-split.js" defer></script>
   <script src="manuscript.js" defer></script>
   <script src="regional-projects.js" defer></script>
   <script src="lore-editor.js" defer></script>

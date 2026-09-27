@@ -17,6 +17,7 @@
      manuscript-world.js    the World panel (gazetteer dossiers, vault pages)
      manuscript-panels.js   Plan, Find, Style, Checks and Trash panels
      manuscript-read.js     the paged Read view and printing
+     manuscript-split.js    a second chapter open beside the first
 
    Each part registers its functions on one shared hub, so a part calls a
    neighbour by name without caring which file it lives in. The public
@@ -34,6 +35,7 @@
     Insights: require('./manuscript-insights.js'),
     Scenes: require('./manuscript-scenes.js'),
     Tools: require('./manuscript-tools.js'),
+    Split: require('./manuscript-split.js'),
   } : {
     Text: root.AtlasManuscriptText,
     Store: root.AtlasManuscriptStore,
@@ -45,6 +47,7 @@
     Insights: root.AtlasManuscriptInsights,
     Scenes: root.AtlasManuscriptScenes,
     Tools: root.AtlasManuscriptTools,
+    Split: root.AtlasManuscriptSplit,
   };
   const api = factory(parts);
   if (isNode) module.exports = api;
@@ -52,9 +55,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(parts) {
   'use strict';
 
-  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools } = parts;
+  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split } = parts;
 
-  const { wordCount, formatWords, formatStamp, AUTOSAVE_DELAY_MS } = Text;
+  const { wordCount, formatWords, formatStamp, saveStatusLabel, AUTOSAVE_DELAY_MS } = Text;
 
   function create(context = {}) {
     const deps = {
@@ -93,20 +96,15 @@
     let initialized = false;
     const ownedListeners = [];
 
-    /* What the author is looking at. `savedText` and `version` describe the
-       last copy the server acknowledged; `text` is what the surface holds. */
+    /* What the author is looking at. The chapter itself — its text, the
+       last copy the server acknowledged and that copy's version, its save
+       state — lives in the active pane's slot (below) and is read through
+       here, so a part asking for view.text gets the chapter under the caret
+       without knowing there are two panes. */
     const view = {
       worldId: null,
       manuscript: null,
       bookId: null,
-      chapter: null,
-      text: '',
-      savedText: '',
-      version: null,
-      saving: false,
-      conflict: null,
-      status: 'idle',
-      statusDetail: '',
       linkTargets: null,
       linkTargetsWorld: null,
       figures: null,
@@ -131,11 +129,51 @@
       searchBusy: false,
     };
 
+    /* The two panes. `main` is the left page, `beside` the right one; either
+       can be the active pane, the one every tool follows. Each holds a slot
+       (a chapter and its save state), the writing surface mounted in it and
+       the text that surface was last given. */
+    const SLOT_FIELDS = Object.freeze([
+      'chapter', 'text', 'savedText', 'version', 'saving', 'conflict',
+      'status', 'statusDetail', 'sessionStartWords',
+    ]);
+    function makeSlot(pane) {
+      return { pane, chapter: null, text: '', savedText: '', version: null, saving: false,
+               conflict: null, status: 'idle', statusDetail: '', sessionStartWords: 0 };
+    }
+    const panes = {
+      main: { id: 'main', slot: makeSlot('main'), surface: null, text: '', ids: {
+        pane: 'manuscript-editor-pane', mount: 'manuscript-editor-mount', editor: 'manuscript-editor',
+        linkMenu: 'manuscript-link-menu', head: 'manuscript-main-head', pick: 'manuscript-main-pick',
+        words: 'manuscript-main-words', status: 'manuscript-main-status',
+      } },
+      beside: { id: 'beside', slot: makeSlot('beside'), surface: null, text: '', ids: {
+        pane: 'manuscript-beside-pane', mount: 'manuscript-beside-mount', editor: 'manuscript-beside-editor',
+        linkMenu: 'manuscript-beside-link-menu', head: 'manuscript-beside-head', pick: 'manuscript-beside-pick',
+        words: 'manuscript-beside-words', status: 'manuscript-beside-status', close: 'manuscript-beside-close',
+        conflict: 'manuscript-beside-conflict', conflictText: 'manuscript-beside-conflict-text',
+        keepMine: 'manuscript-beside-keep-mine', takeTheirs: 'manuscript-beside-take-theirs',
+      } },
+    };
+    let activePane = panes.main;
+    for (const field of SLOT_FIELDS) {
+      Object.defineProperty(view, field, {
+        enumerable: true,
+        get: () => activePane.slot[field],
+        set: value => { activePane.slot[field] = value; },
+      });
+    }
+
     /* The `[[` completion menu. `from` is the document position of `[[`. */
     const linkMenu = { open: false, query: '', from: 0, items: [], index: 0 };
 
-    /* The mounted writing surface and the text it was last given. */
-    const editor = { surface: null, text: '' };
+    /* The active pane's writing surface and the text it was last given. */
+    const editor = {
+      get surface() { return activePane.surface; },
+      set surface(value) { activePane.surface = value; },
+      get text() { return activePane.text; },
+      set text(value) { activePane.text = value; },
+    };
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -320,12 +358,34 @@
       checksRun: 'manuscript-checks-run',
       checksBody: 'manuscript-checks-body',
       main: 'manuscript-main',
+      mainHead: 'manuscript-main-head',
+      mainPick: 'manuscript-main-pick',
+      mainPaneWords: 'manuscript-main-words',
+      mainPaneStatus: 'manuscript-main-status',
+      besidePane: 'manuscript-beside-pane',
+      besideMount: 'manuscript-beside-mount',
+      besideEditor: 'manuscript-beside-editor',
+      besideLinkMenu: 'manuscript-beside-link-menu',
+      besideHead: 'manuscript-beside-head',
+      besidePick: 'manuscript-beside-pick',
+      besideWords: 'manuscript-beside-words',
+      besideStatus: 'manuscript-beside-status',
+      besideClose: 'manuscript-beside-close',
+      besideConflict: 'manuscript-beside-conflict',
+      besideConflictText: 'manuscript-beside-conflict-text',
+      besideKeepMine: 'manuscript-beside-keep-mine',
+      besideTakeTheirs: 'manuscript-beside-take-theirs',
     });
 
     /* Every part registers its functions here and calls its neighbours
        through it; the controller adds render and the text-change entry. */
     const hub = {};
-    const ctx = { view, linkMenu, editor, ids, hub, deps, el, listen, setHtml };
+    const ctx = {
+      view, linkMenu, editor, ids, hub, deps, el, listen, setHtml, panes,
+      activePane: () => activePane,
+      otherPane: () => (activePane === panes.main ? panes.beside : panes.main),
+      setActivePane: pane => { activePane = pane; },
+    };
 
     const store = Store.create(ctx);
     const surface = Surface.create(ctx);
@@ -336,29 +396,24 @@
     const insights = Insights.create(ctx);
     const scenes = Scenes.create(ctx);
     const tools = Tools.create(ctx);
+    const split = Split.create(ctx);
 
     // ------------------------------------------------------------------
     // Rendering owned by the controller: status, counts, the editor frame
     // ------------------------------------------------------------------
 
     function renderStatus() {
+      split.renderPaneHeads();
       const status = el(ids.status);
       if (!status) return;
-      const copy = {
-        idle: '',
-        saved: 'Saved',
-        unsaved: 'Unsaved changes',
-        saving: 'Saving…',
-        conflict: 'Saved copy differs',
-        error: view.statusDetail ? `Not saved · ${view.statusDetail}` : 'Not saved',
-      };
-      status.textContent = copy[view.status] ?? '';
+      status.textContent = saveStatusLabel(view.status, view.statusDetail);
       status.dataset.state = view.status;
       const save_ = el(ids.save);
       if (save_) save_.disabled = !store.isDirty() || view.saving || Boolean(view.conflict);
     }
 
     function renderWords() {
+      split.renderPaneHeads();
       const words = el(ids.words);
       if (!words || !view.chapter) return;
       const count = wordCount(view.text);
@@ -405,10 +460,14 @@
         if (title) title.textContent = panelOnly ? (view.sideTab === 'world' ? 'World reference' : 'Manuscript trash') : '';
         return;
       }
-      surface.mountSurface();
+      for (const pane of Object.values(panes)) {
+        if (!pane.slot.chapter && pane !== panes.main) continue;
+        surface.mountSurface(pane);
+        surface.pushTextToSurface(pane);
+        pane.surface.setReadOnly(Boolean(pane.slot.conflict));
+      }
       const title = el(ids.title);
       if (title) title.textContent = view.chapter.title;
-      surface.pushTextToSurface();
       renderWords();
       const status = el(ids.chapterStatus);
       if (status && status.value !== view.chapter.status) status.value = view.chapter.status;
@@ -429,15 +488,16 @@
           `<option value="${escapeHtml(row.stamp)}">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</option>`).join('');
         history.disabled = copies.length === 0;
       }
+      // This notice is the left pane's; the pane beside carries its own.
+      const mainSlot = panes.main.slot;
       const conflict = el(ids.conflict);
       if (conflict) {
-        conflict.classList.toggle('hidden', !view.conflict);
+        conflict.classList.toggle('hidden', !mainSlot.conflict);
         const text = el(ids.conflictText);
-        if (text && view.conflict) {
-          text.textContent = `The saved chapter now has ${formatWords(view.conflict.words)}; your editor holds ${formatWords(wordCount(view.text))}. Keep yours to overwrite the saved copy (it is kept in history), or take the saved copy and discard yours.`;
+        if (text && mainSlot.conflict) {
+          text.textContent = `The saved chapter now has ${formatWords(mainSlot.conflict.words)}; your editor holds ${formatWords(wordCount(mainSlot.text))}. Keep yours to overwrite the saved copy (it is kept in history), or take the saved copy and discard yours.`;
         }
       }
-      if (editor.surface) editor.surface.setReadOnly(Boolean(view.conflict));
       surface.renderFigures();
       insights.renderInsightsState();
       scenes.renderOutlineState();
@@ -460,25 +520,46 @@
     // Lifecycle
     // ------------------------------------------------------------------
 
-    /* Every path that changes the chapter text ends here: the textarea's
-       input event and the rich editor's transactions alike. */
-    function handleTextChange(text) {
-      if (!view.chapter) return;
-      view.text = String(text ?? '');
-      store.writeDraft();
-      store.setStatus(store.isDirty() ? 'unsaved' : 'saved');
-      renderWords();
-      if (view.sideOpen && view.sideTab === 'plan') panels.renderPlan();
-      insights.scheduleChapterInsights();
-      tools.trackWords();
-      if (store.isDirty()) store.scheduleAutosave();
+    /* Every path that changes a chapter's text ends here: the textarea's
+       input event and the rich editor's transactions alike. The pane says
+       whose chapter changed; the active pane's is what the tools measure. */
+    function handleTextChange(text, pane = activePane) {
+      const slot = pane.slot;
+      if (!slot.chapter) return;
+      let next = String(text ?? '');
+      // The rich editor renumbers a pasted scene as it arrives; the plain
+      // textarea has no such hook, so the text is put right after the fact.
+      if (pane.surface?.kind === 'textarea') {
+        const fixed = Text.renumberDuplicateScenes(next, (slot.chapter.scenes || []).map(row => row.id));
+        if (fixed !== next) {
+          next = fixed;
+          pane.text = fixed;
+          pane.surface.setText(fixed);
+        }
+      }
+      slot.text = next;
+      store.writeDraft(slot);
+      store.setStatus(store.isDirty(slot) ? 'unsaved' : 'saved', '', slot);
+      if (pane === activePane) {
+        renderWords();
+        if (view.sideOpen && view.sideTab === 'plan') panels.renderPlan();
+        insights.scheduleChapterInsights();
+        tools.trackWords();
+      }
+      if (store.isDirty(slot)) store.scheduleAutosave(slot);
+    }
+
+    /* The pane a textarea event came from; anything else means the active one. */
+    function paneFor(target) {
+      return Object.values(panes).find(pane => target && target === el(pane.ids.editor)) || activePane;
     }
 
     function onInput(event) {
-      if (!view.chapter) return;
-      const text = String(event?.target?.value ?? el(ids.editor)?.value ?? '');
-      editor.text = text;
-      handleTextChange(text);
+      const pane = paneFor(event?.target);
+      if (!pane.slot.chapter) return;
+      const text = String(event?.target?.value ?? el(pane.ids.editor)?.value ?? '');
+      pane.text = text;
+      handleTextChange(text, pane);
     }
 
     function onKeydown(event) {
@@ -504,13 +585,14 @@
       listen(el(ids.save), 'click', () => { store.flush(); });
       binder.bindBinder();
       panels.bindPanels();
-      listen(el(ids.keepMine), 'click', () => { store.keepMine(); });
-      listen(el(ids.takeTheirs), 'click', () => { store.takeTheirs(); });
+      listen(el(ids.keepMine), 'click', () => { store.keepMine(panes.main.slot); });
+      listen(el(ids.takeTheirs), 'click', () => { store.takeTheirs(panes.main.slot); });
       read.bindRead();
       world.bindWorld();
       insights.bindInsights();
       scenes.bindScenes();
       tools.bindTools();
+      split.bindSplit();
       listen(document, 'visibilitychange', () => {
         if (document.visibilityState === 'hidden') store.flush({ keepalive: true });
       });
@@ -543,10 +625,15 @@
       flush: store.flush,
       save: store.save,
       openChapter: store.openChapter,
+      openChapterBeside: split.openChapterBeside,
+      closeBeside: split.closeBeside,
+      activatePane: split.activatePane,
+      activePane: () => activePane.id,
+      pane: id => panes[id]?.slot || null,
       newBook: binder.newBook,
       newChapter: binder.newChapter,
-      keepMine: store.keepMine,
-      takeTheirs: store.takeTheirs,
+      keepMine: pane => store.keepMine(panes[pane]?.slot),
+      takeTheirs: pane => store.takeTheirs(panes[pane]?.slot),
       onInput,
       openLinkTarget: world.openLinkTarget,
       openGazetteerEntry: world.openGazetteerEntry,

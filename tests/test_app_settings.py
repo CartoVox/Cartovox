@@ -178,6 +178,10 @@ PREFIXED_STATE_OWNERSHIP = {
     "cartovox.manuscriptSelection.v1:": (
         "manuscript-store.js", RETAIN,
         "the book and chapter last open per world; harmless and world-scoped"),
+    "cartovox.manuscriptBeside.v1:": (
+        "manuscript-store.js", RETAIN,
+        "the chapter open beside the one being written, per world; harmless "
+        "and world-scoped"),
 }
 
 #: Deliberately session-scoped: gone on restart, so a reset need not touch it.

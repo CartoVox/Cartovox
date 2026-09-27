@@ -8,6 +8,18 @@
   function geologicHistoryModule() {
     'use strict';
 
+    /* One colour per painted plate, readable over white crust and dark sea
+       at the overlay's opacity. Plates past the list wrap round it. */
+    const PLATE_COLOURS = [
+      [230, 25, 75], [60, 180, 75], [255, 225, 25], [67, 99, 216],
+      [245, 130, 49], [145, 30, 180], [66, 212, 244], [240, 50, 230],
+      [191, 239, 69], [250, 190, 212], [70, 153, 144], [220, 190, 255],
+      [154, 99, 36], [255, 250, 200], [128, 0, 0], [170, 255, 195],
+      [128, 128, 0], [255, 216, 177], [0, 0, 117], [169, 169, 169],
+      [255, 105, 180], [0, 128, 255], [210, 180, 140], [124, 252, 0],
+    ];
+    const PLATE_SCALE = 2;
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -209,6 +221,7 @@
           `Seed ${row.seed ?? '?'}`,
           `${Math.round(Number(row.duration_myr || 0))} Myr${ahead ? ` (${Math.round(ahead)} ahead)` : ''}`,
           `${row.snapshot_count ?? 0} eras`,
+          row.painted_plates ? 'painted plates' : '',
           when,
         ].filter(Boolean).join(' · ');
       }
@@ -324,6 +337,15 @@
         const fillButton = doc.getElementById('history-fill');
         const eraserButton = doc.getElementById('history-eraser');
         const platesButton = doc.getElementById('history-place-plates');
+        const paintButton = doc.getElementById('history-paint-plates');
+        const plateCanvas = doc.getElementById('history-plate-canvas');
+        const plateTools = doc.getElementById('history-plate-tools');
+        const plateSwatches = doc.getElementById('history-plate-swatches');
+        const plateFillButton = doc.getElementById('history-plate-fill');
+        const plateClearButton = doc.getElementById('history-plate-clear');
+        const showPlatesButton = doc.getElementById('history-show-plates');
+        const adoptPlatesButton = doc.getElementById('history-adopt-plates');
+        const platesPainted = doc.getElementById('history-plates-painted');
         const plateLayer = doc.getElementById('history-plate-layer');
         const plateCount = doc.getElementById('history-plate-count');
         const brushSize = doc.getElementById('history-brush-size');
@@ -344,6 +366,7 @@
           fill: fillButton,
           ocean: eraserButton,
           plates: platesButton,
+          paint: paintButton,
         };
         const undoStack = [];
         const redoStack = [];
@@ -359,6 +382,20 @@
         let plateDrag = null;
         let maskValid = false;
         let historyRunning = false;
+        /* Plates the author painted: one byte per pixel of the plate layer,
+           0 where nothing is painted, 1 upwards the plate's number as the
+           swatches show it. Half the crust canvas's resolution, still finer
+           than any run grid. `previewIds` is the generated mosaic laid
+           under the drawing by Show plates; it is not sent anywhere. */
+        const plateWidth = canvas.width / PLATE_SCALE;
+        const plateHeight = canvas.height / PLATE_SCALE;
+        let plateIds = new Uint8Array(plateWidth * plateHeight);
+        let previewIds = null;
+        let currentPlate = 1;
+        let plateFill = false;
+        let plateStroke = null;
+        let plateAudit = { plates: [], split: [], pieces: {}, shares: {} };
+        const plateContext = plateCanvas?.getContext?.('2d') || null;
 
         const paintOcean = () => {
           drawingContext.fillStyle = '#07111c';
@@ -383,6 +420,7 @@
         const captureDrawing = () => ({
           image: drawingContext.getImageData(
             0, 0, canvas.width, canvas.height),
+          plates: plateIds.slice(),
           dirty: state.historyMaskDirty,
           source: maskSource,
           label: elements.historyMaskState.textContent,
@@ -414,11 +452,22 @@
           if (historyRunning) return 'Simulating the cycle now. The button returns when the run finishes.';
           if (maskSource === 'loading') return 'The starting crust is still being prepared.';
           if (!maskValid) return 'The starting crust needs land on it before a cycle can run.';
-          return '';
+          return plateProblem();
         };
         const updateRunAvailability = () => {
           const button = elements.btnRunHistory;
           const reason = runBlockedReason();
+          // Through interaction-state where it is loaded, so the aria mirror
+          // of `disabled` is cleared with it: the observer that keeps the two
+          // in step only acts on a control whose reason is still present,
+          // and deleting the reason first left the button aria-disabled for
+          // good once it had been disabled once.
+          const setDisabled = (typeof window !== 'undefined'
+            && window.AtlasInteractionState?.setDisabled) || null;
+          if (setDisabled) {
+            setDisabled(button, Boolean(reason), reason);
+            return;
+          }
           if (button.dataset) {
             if (reason) button.dataset.disabledReason = reason;
             else delete button.dataset.disabledReason;
@@ -455,7 +504,93 @@
           }
         };
 
+        /* --- painted plates --------------------------------------------- */
+        const plateColour = plate =>
+          PLATE_COLOURS[(Math.max(1, plate) - 1) % PLATE_COLOURS.length];
+        const plateColourCss = plate => `rgb(${plateColour(plate).join(',')})`;
+        const plateRadius = () => currentBrushWidth() / 2 / PLATE_SCALE;
+        const paintedPlateCount = () => plateAudit.plates.length;
+        const renderPlateLayer = () => {
+          if (!plateContext) return;
+          const image = plateContext.createImageData(plateWidth, plateHeight);
+          const data = image.data;
+          for (const [ids, alpha] of [[previewIds, 105], [plateIds, 185]]) {
+            if (!ids) continue;
+            for (let index = 0; index < ids.length; index += 1) {
+              const plate = ids[index];
+              if (!plate) continue;
+              const [red, green, blue] = plateColour(plate);
+              const offset = index * 4;
+              data[offset] = red;
+              data[offset + 1] = green;
+              data[offset + 2] = blue;
+              data[offset + 3] = alpha;
+            }
+          }
+          plateContext.putImageData(image, 0, 0);
+        };
+        /* The check runs on the map sampled to the run's own grid, the way
+           the server samples it, so a stroke that only joins two pieces at
+           the drawing's resolution is caught here and not by the run. */
+        const analysePlateDrawing = () => {
+          if (!editor?.analysePlates) return;
+          const height = Number(
+            doc.getElementById('history-resolution')?.value || 180);
+          const sampled = editor.samplePlates(
+            plateIds, plateWidth, plateHeight, height * 2, height);
+          plateAudit = editor.analysePlates(sampled, height * 2, height);
+          if (platesPainted) {
+            platesPainted.textContent = plateAudit.plates.length
+              ? String(plateAudit.plates.length) : 'none';
+          }
+        };
+        const plateProblem = () => {
+          if (plateAudit.split.length) {
+            const plate = plateAudit.split[0];
+            return `Plate ${plate} is painted in ${plateAudit.pieces[plate]} separate pieces. Join them with the brush, or erase all but one.`;
+          }
+          if (plateAudit.plates.length === 1) {
+            return 'Paint at least two plates, or clear the plates so the run seeds its own.';
+          }
+          return '';
+        };
+        const plateNote = () => {
+          const count = paintedPlateCount();
+          if (!count) return '';
+          const headings = plateHints.some(hint => hint.heading >= 0)
+            ? ' A placed plate lends its heading to the painted plate under it.' : '';
+          return ` ${count} plates painted: unpainted ground joins the nearest painted plate, and the run has these ${count} plates whatever Major plates says.${headings}`;
+        };
+        const plateDataUrl = () => {
+          const offscreen = doc.createElement('canvas');
+          offscreen.width = plateWidth;
+          offscreen.height = plateHeight;
+          const offscreenContext = offscreen.getContext('2d');
+          const image = offscreenContext.createImageData(plateWidth, plateHeight);
+          for (let index = 0; index < plateIds.length; index += 1) {
+            image.data[index * 4] = plateIds[index];
+            image.data[index * 4 + 3] = 255;
+          }
+          offscreenContext.putImageData(image, 0, 0);
+          return offscreen.toDataURL('image/png');
+        };
+        const renderSwatches = () => {
+          if (!plateSwatches) return;
+          const limit = Math.min(PLATE_COLOURS.length, plateLimit());
+          currentPlate = Math.min(currentPlate, limit);
+          const swatch = (plate, label, extra = '') =>
+            `<button type="button" class="history-plate-swatch${extra}" role="radio"`
+            + ` data-plate="${plate}" aria-checked="${plate === currentPlate}"`
+            + ` aria-label="${label}" title="${label}"`
+            + ` style="--plate-colour:${plate ? plateColourCss(plate) : 'transparent'}">`
+            + `${plate || '×'}</button>`;
+          plateSwatches.innerHTML = [swatch(0, 'Unpaint', ' is-none')].concat(
+            Array.from({ length: limit }, (_, index) =>
+              swatch(index + 1, `Plate ${index + 1}`))).join('');
+        };
+
         const analyseDrawing = (message = '') => {
+          analysePlateDrawing();
           if (!editor) {
             maskValid = true;
             updateRunAvailability();
@@ -482,10 +617,14 @@
           landShare.textContent = `${Math.round(fraction * 100)}%`;
           landmasses.textContent = audit.componentCount === 1
             ? '1 connected' : `${audit.componentCount} separate`;
+          const problem = plateProblem();
           maskGuidance.classList.toggle(
-            'is-warning', !maskValid || audit.componentCount !== 1);
+            'is-warning', !maskValid || audit.componentCount !== 1
+              || Boolean(problem));
           if (message) {
             maskGuidance.textContent = message;
+          } else if (problem) {
+            maskGuidance.textContent = problem;
           } else if (fraction < 0.03) {
             maskGuidance.textContent =
               'Add more continental crust before simulating; the history model needs at least 3% land.';
@@ -505,6 +644,7 @@
             maskGuidance.textContent =
               `Exact generated starting mask: ${arrangement} at ${Math.round(fraction * 100)}% crust. Change the seed or generated target for another outline.`;
           }
+          if (!message && !problem) maskGuidance.textContent += plateNote();
           updateRunAvailability();
         };
 
@@ -517,6 +657,10 @@
 
         const restoreDrawing = snapshot => {
           drawingContext.putImageData(snapshot.image, 0, 0);
+          if (snapshot.plates) {
+            plateIds = snapshot.plates.slice();
+            renderPlateLayer();
+          }
           state.historyMaskDirty = snapshot.dirty;
           maskSource = snapshot.source;
           setMaskStatus(snapshot.label, maskSource);
@@ -533,6 +677,8 @@
           });
           canvasShell.classList.toggle('is-fill-mode', mode === 'fill');
           canvasShell.classList.toggle('is-plates-mode', mode === 'plates');
+          canvasShell.classList.toggle('is-paint-mode', mode === 'paint');
+          plateTools?.classList?.toggle('hidden', mode !== 'paint');
         };
 
         const plateLimit = () => Math.max(3, Number(
@@ -574,6 +720,7 @@
         listen(fillButton, 'click', () => setMode('fill'));
         listen(eraserButton, 'click', () => setMode('ocean'));
         listen(platesButton, 'click', () => setMode('plates'));
+        listen(paintButton, 'click', () => setMode('paint'));
 
         const pointFromEvent = event => {
           const box = canvas.getBoundingClientRect();
@@ -623,6 +770,24 @@
           canvas.focus({ preventScroll: true });
           moveBrushCursor(event);
           const point = pointFromEvent(event);
+          if (mode === 'paint') {
+            const at = { x: point.x / PLATE_SCALE, y: point.y / PLATE_SCALE };
+            pushUndo();
+            if (plateFill) {
+              editor?.fillPlateRegion(
+                plateIds, plateWidth, plateHeight, at.x, at.y, currentPlate);
+              renderPlateLayer();
+              analyseDrawing();
+              return;
+            }
+            plateStroke = at;
+            canvas.setPointerCapture(event.pointerId);
+            editor?.stampPlateStroke(
+              plateIds, plateWidth, plateHeight, at, at, plateRadius(),
+              currentPlate);
+            renderPlateLayer();
+            return;
+          }
           if (mode === 'plates') {
             const existing = plateAt(point);
             if (existing < 0 && plateHints.length >= plateLimit()) {
@@ -665,6 +830,16 @@
         });
         listen(canvas, 'pointermove', event => {
           moveBrushCursor(event);
+          if (plateStroke) {
+            const point = pointFromEvent(event);
+            const at = { x: point.x / PLATE_SCALE, y: point.y / PLATE_SCALE };
+            editor?.stampPlateStroke(
+              plateIds, plateWidth, plateHeight, plateStroke, at,
+              plateRadius(), currentPlate);
+            plateStroke = at;
+            renderPlateLayer();
+            return;
+          }
           if (plateDrag) {
             const hint = plateHints[plateDrag.index];
             const heading = headingOf(hint, pointFromEvent(event));
@@ -682,6 +857,11 @@
           lastPoint = next;
         });
         const stopDrawing = () => {
+          if (plateStroke) {
+            plateStroke = null;
+            analyseDrawing();
+            return;
+          }
           if (plateDrag) {
             const { index, created, moved } = plateDrag;
             plateDrag = null;
@@ -689,7 +869,9 @@
             if (!created && !moved) plateHints.splice(index, 1);
             renderPlates();
             analyseDrawing(plateHints.length
-              ? `${plateHints.length} plate${plateHints.length === 1 ? '' : 's'} placed. The rest are seeded as usual, and boundaries fall between neighbouring plates.`
+              ? (paintedPlateCount()
+                ? `${plateHints.length} plate${plateHints.length === 1 ? '' : 's'} placed. Under painted plates a placed plate only lends its heading to the plate it stands on.`
+                : `${plateHints.length} plate${plateHints.length === 1 ? '' : 's'} placed. The rest are seeded as usual, and boundaries fall between neighbouring plates.`)
               : '');
             return;
           }
@@ -743,6 +925,100 @@
           paintOcean();
           markCustom('Empty custom drawing');
         }));
+
+        listen(plateSwatches, 'click', event => {
+          const button = event.target?.closest?.('[data-plate]');
+          if (!button) return;
+          currentPlate = Number(button.dataset.plate) || 0;
+          renderSwatches();
+        });
+        listen(doc.getElementById('history-plates'), 'change', renderSwatches);
+        listen(plateFillButton, 'click', () => {
+          plateFill = !plateFill;
+          plateFillButton.setAttribute('aria-pressed', String(plateFill));
+          plateFillButton.classList.toggle('active', plateFill);
+        });
+        listen(plateClearButton, 'click', () => confirmThen({
+          eyebrow: 'Deep time',
+          title: 'Clear the painted plates?',
+          description: 'The crust drawing stays. Undo brings the plates back.',
+          confirmLabel: 'Clear plates',
+        }, () => {
+          pushUndo();
+          plateIds.fill(0);
+          renderPlateLayer();
+          analyseDrawing();
+        }));
+        /* The mosaic the run would lay, asked of the same settings and the
+           same drawing, so what is shown under the brush is what a run
+           without a painting would start from -- or, once plates are
+           painted, which plate the unpainted ground joins. */
+        const showPlateSettings = () => ({
+          seed: Number(doc.getElementById('history-seed').value || 60613),
+          height: Number(doc.getElementById('history-resolution').value || 180),
+          n_plates: Number(doc.getElementById('history-plates').value || 12),
+          continental_fraction: Number(
+            doc.getElementById('history-land-fraction').value || 0.36),
+          plate_hints: platePayload(),
+          ...(state.historyMaskDirty
+            ? { initial_mask: canvas.toDataURL('image/png') } : {}),
+          ...(paintedPlateCount() ? { plate_mask: plateDataUrl() } : {}),
+        });
+        const hidePlatePreview = () => {
+          previewIds = null;
+          showPlatesButton?.setAttribute('aria-pressed', 'false');
+          showPlatesButton?.classList.remove('active');
+          if (adoptPlatesButton) adoptPlatesButton.disabled = true;
+          renderPlateLayer();
+        };
+        const loadPlatePreview = async () => {
+          const response = await request('/api/geologic-history/initial-plates', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(showPlateSettings()),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || 'the plates could not be laid');
+          }
+          const decode = win.atob || globalThis.atob;
+          const raw = decode(result.ids);
+          const grid = new Uint8Array(raw.length);
+          for (let index = 0; index < raw.length; index += 1) {
+            grid[index] = raw.charCodeAt(index);
+          }
+          previewIds = editor.samplePlates(
+            grid, result.width, result.height, plateWidth, plateHeight);
+          renderPlateLayer();
+          return result;
+        };
+        listen(showPlatesButton, 'click', async () => {
+          if (showPlatesButton.getAttribute('aria-pressed') === 'true') {
+            hidePlatePreview();
+            analyseDrawing();
+            return;
+          }
+          try {
+            const result = await trackWork(loadPlatePreview, {
+              control: showPlatesButton, working: 'Laying the plates…',
+              notice: { title: 'Still laying the plates',
+                detail: 'The mosaic a run would start from is being laid over the drawing.' } });
+            showPlatesButton.setAttribute('aria-pressed', 'true');
+            showPlatesButton.classList.add('active');
+            if (adoptPlatesButton) adoptPlatesButton.disabled = false;
+            analyseDrawing(paintedPlateCount()
+              ? `Your ${paintedPlateCount()} painted plates, with the unpainted ground joined to the nearest of them, as the run would start.`
+              : `The ${result.plate_count} generated plates the run would start from are shown under the drawing. Paint over them, or paint your own.`);
+          } catch (error) {
+            analyseDrawing(`Could not show the generated plates: ${error.message}`);
+          }
+        });
+        listen(adoptPlatesButton, 'click', () => {
+          if (!previewIds) return;
+          pushUndo();
+          plateIds = previewIds.slice();
+          hidePlatePreview();
+          analyseDrawing();
+        });
 
         const loadGeneratedMask = ({ recordUndo = false } = {}) => {
           const requestId = ++generatedRequest;
@@ -920,6 +1196,9 @@
           if (state.historyMaskDirty) {
             payload.initial_mask = canvas.toDataURL('image/png');
           }
+          if (paintedPlateCount()) {
+            payload.plate_mask = plateDataUrl();
+          }
           try {
             const response = await request('/api/geologic-history/run', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -940,11 +1219,14 @@
             const keptNote = Number.isFinite(kept)
               ? ` Holding ${Math.round(kept)} Myr, where the continents stand most apart — scrub to any other era and keep that one instead.`
               : '';
+            const paintedNote = payload.plate_mask
+              ? ` The ${history.config?.n_plates ?? paintedPlateCount()} plates you painted carried their outlines through the run.`
+              : '';
             const aheadNote = payload.lookahead_myr > 0
               ? ` The last ${Math.round(payload.lookahead_myr)} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.`
               : '';
             elements.historyRunStatus.textContent =
-              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr + payload.lookahead_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.${keptNote}${aheadNote}`;
+              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr + payload.lookahead_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.${paintedNote}${keptNote}${aheadNote}`;
             refreshSavedHistories(history.id);
           } catch (error) {
             elements.historyRunStatus.textContent =
@@ -999,6 +1281,8 @@
         });
 
         setMode('land');
+        renderSwatches();
+        renderPlateLayer();
         updateBrushReadout();
         updateUndoButtons();
         loadGeneratedMask();

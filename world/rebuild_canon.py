@@ -10,8 +10,10 @@ SCHEMAS = {
         'label': 'Realm', 'singular': 'realm',
         # Every realm field an author writes as prose: the JSON editor can set
         # any of them, and a rebuild used to carry only the motto and ruler.
+        # Allies, rivals and disputes are lists of names (world/diplomacy.py).
         'paths': (('motto',), ('ruler',), ('government_type',), ('government_desc',),
-                  ('strategic_strength',), ('strategic_vulnerability',)),
+                  ('strategic_strength',), ('strategic_vulnerability',),
+                  ('allies',), ('rivals',), ('disputes',)),
         'context': (('Capital', 'capital'),),
     },
     'cultures': {
@@ -36,6 +38,8 @@ SCHEMAS = {
         'context': (('Kind', 'kind'), ('Location', 'location')),
     },
 }
+#: Canon fields that are lists of names rather than prose.
+LIST_PATHS = {('allies',), ('rivals',), ('disputes',)}
 FILE = 'world_canon_reconciliation.json'
 ARCHIVE_VERSION = 2
 LIMIT = 8 * 1024 * 1024
@@ -111,6 +115,9 @@ def _extract(value, schema):
             if not isinstance(detail, dict): continue
             detail = {key: val for key, val in detail.items() if key != 'field_status'}
             if not detail: continue
+        elif path in LIST_PATHS:
+            if not isinstance(detail, list) or not all(isinstance(item, str) for item in detail):
+                continue
         elif detail is not None and not isinstance(detail, str):
             continue
         fields[_label(path)] = copy.deepcopy(detail)

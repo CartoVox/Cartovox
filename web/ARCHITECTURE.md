@@ -230,9 +230,9 @@ builds. See [the 3D terrain contracts](../docs/voxel-viewer.md).
 
 ## Composed domains: the manuscript editor
 
-`manuscript.js` is a thin controller composed from nine classic scripts
+`manuscript.js` is a thin controller composed from ten classic scripts
 (`manuscript-text.js`, `-store.js`, `-surface.js`, `-binder.js`, `-world.js`,
-`-panels.js`, `-read.js`, `-insights.js`, `-scenes.js`, `-tools.js`), each following
+`-panels.js`, `-read.js`, `-insights.js`, `-scenes.js`, `-tools.js`, `-split.js`), each following
 the dual-loading contract above. `prose-analysis.js` (the pure measuring engine, also loaded by
 `prose-analysis-worker.js` through `importScripts`) and `manuscript-charts.js`
 (SVG string builders) sit beneath them and read nothing from the DOM.
@@ -250,3 +250,25 @@ them per file. The backend mirrors this as the `world/manuscript/` package
 `scene_context`, `scene_map`, `characters`), with `world/manuscript/__init__.py`
 re-exporting the previous module surface. `scene_context` composes facts from
 the gazetteer, calendar, weather and travel helpers and never writes.
+
+A second chapter can be open beside the first, and both are written in
+(`manuscript-split.js`). The controller owns two panes, `main` (the page)
+and `beside`; each holds a slot — the chapter, its text, the acknowledged
+copy and version, its save state and conflict — and its own mounted
+surface. `view` reads its chapter fields through accessors onto the active
+pane's slot, so every tool, the status line, the chapter list and the Plan
+panel follow the pane with focus without knowing there are two; the store's
+save loop, drafts, autosave timer and 409 answer take the slot they act on
+and default to the active one, so the pane beside saves exactly as the page
+does, and `flush()` covers both. A text change carries its pane, because a
+drop into the inactive pane changes that chapter before the focus that
+follows makes it active. The same chapter is never open twice: opening a
+chapter the other pane holds activates that pane, and each pane's picker
+omits the other's chapter. A pasted or dropped scene marker whose id the
+receiving chapter already uses is renumbered as it arrives
+(`transformPasted`; `renumberDuplicateScenes` for the textarea), and a drag
+that lands in the other pane deletes the dragged text from its source. The
+split is remembered per world under `cartovox.manuscriptBeside.v1:` and
+restored after the remembered chapter opens; it closes with the book. In
+the write shell the pane beside sits in the desk before the page, so the
+status line still follows the page and the desk's grid places it right.

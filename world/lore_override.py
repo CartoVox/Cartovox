@@ -974,7 +974,8 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # Include their current labels so a second rename refreshes them as well.
     current_subs = _apply_renames(copy.deepcopy(summary.get("lore") or {}),
                                  copy.deepcopy(names), ov.get("renames") or {})
-    if os.path.exists(os.path.join(world_dir, "world_name_reconciliation.json")):
+    from .name_reconciliation import has_transfers
+    if has_transfers(world_dir):
         # Reviewed transfers already refreshed exports. Reusing immutable lore
         # substitutions here would rotate a completed swap on every later save.
         subs = current_subs
@@ -1029,7 +1030,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     try:
         from .naming import write_name_registry
         from .manifest import load_manifest
-        reconciled = os.path.exists(os.path.join(world_dir, "world_name_reconciliation.json"))
+        reconciled = has_transfers(world_dir)
         registry = write_name_registry(
             world_dir, baseline['generated_names'] if reconciled else names,
             int((load_manifest(world_dir) or {}).get("seed") or 0),

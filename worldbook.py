@@ -6,7 +6,7 @@ sizes and climate, but no names.
 
 import numpy as np
 
-from world.analysis import (label_components, span_km, latitude_band_summary,
+from world.analysis import (label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
 from world.labels import component_interior_points
@@ -233,6 +233,9 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     L = land
     stats = {}
     s = []
+    # Which measured rank each feature number names, when a rebuild kept the
+    # numbers of features that moved down the ranking (world/analysis.numbered).
+    order = (names or {}).get("feature_order") or {}
 
     # ------------------------------------------------------------------
     world_name = (names or {}).get("world")
@@ -416,7 +419,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     _, comps = label_components(grid, L, min_area_km2=8000.0)
     cont_rows, island_rows = [], []
     stats["landmasses"] = []
-    for i, c in enumerate(comps, 1):
+    for i, c in numbered(comps, order.get("continents")):
         cells = c["cells"]
         e = elev[cells[:, 0], cells[:, 1]]
         t = clim.temp_annual[cells[:, 0], cells[:, 1]]
@@ -462,7 +465,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                  "a strait because it is more than three and a half times longer "
                  "than it is broad, not because it looked like one.\n")
         wrows = []
-        for i, b in enumerate(bodies, 1):
+        for i, b in numbered(bodies, order.get("waters")):
             nm = (names or {}).get("waters", {}).get(f"W{i}")
             wrows.append([f"W{i}" + (f" — **{nm}**" if nm else ""),
                           b["kind"],
@@ -479,7 +482,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     _, rcomps = label_components(grid, ranges, min_area_km2=25000.0)
     rrows = []
     stats["mountain_ranges"] = []
-    for i, c in enumerate(rcomps[:16], 1):
+    for i, c in numbered(rcomps, order.get("ranges"), 16):
         cells = c["cells"]
         e = elev[cells[:, 0], cells[:, 1]]
         bt = tec.btype[cells[:, 0], cells[:, 1]]
@@ -509,12 +512,12 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
 
     # ---- rivers -------------------------------------------------------
     s.append("\n## 5. Rivers\n")
-    rivers = sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])[:20]
+    rivers = sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])
     rrows = []
     stats["rivers"] = []
     stats["river_diagnostics"] = dict(
         getattr(hyd, "river_diagnostics", {}))
-    for i, r in enumerate(rivers, 1):
+    for i, r in numbered(rivers, order.get("rivers"), 20):
         j, k = divmod(r["mouth"], grid.w)
         lat = float(grid.lat2d_deg[j, k]); lon = float(grid.lon2d_deg[j, k])
         # m^3/yr -> m^3/s
@@ -555,7 +558,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             ["#", "area", "greatest extent", "centroid"],
             [[f"K{i}", f"{c['area_km2']/1e3:,.1f} k km²", f"{c['extent_km']:,.0f} km",
               fmt_coord(c["centroid_lat"], c["centroid_lon"])]
-             for i, c in enumerate(lcomps[:10], 1)]))
+             for i, c in numbered(lcomps, order.get("lakes"), 10)]))
     lake_regimes = {}
     lake_nodes = []
     for node in getattr(hyd, "lake_nodes", []):
@@ -652,7 +655,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
              "ocean, a cold offshore current, or polar cold.\n")
     drows = []
     stats["deserts"] = []
-    for i, c in enumerate(dcomps[:12], 1):
+    for i, c in numbered(dcomps, order.get("deserts"), 12):
         cells = c["cells"]
         latm = np.abs(grid.lat2d_deg[cells[:, 0], cells[:, 1]]).mean()
         p = clim.precip_annual[cells[:, 0], cells[:, 1]].mean()

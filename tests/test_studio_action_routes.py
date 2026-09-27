@@ -48,7 +48,8 @@ def test_registries_are_unique_governed_and_match_examples():
     # a realm's arms could be previewed.
     assert len(world_patterns) == len(set(world_patterns)) == 29
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
-    assert len(history) == len(set(history)) == 6
+    # 6 before the editor could show the plates a run would seed.
+    assert len(history) == len(set(history)) == 7
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
     assert {("POST", p) for p in patterns + world_patterns} <= inventory
     assert set(history) <= inventory

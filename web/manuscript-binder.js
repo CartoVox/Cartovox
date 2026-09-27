@@ -49,6 +49,7 @@
       if (!await flush()) return null;
       const result = await runCommand({ action: 'create_book', title });
       if (!result) return null;
+      hub.dropSplit?.();
       closeChapter();
       view.bookId = result.book.id;
       view.checks = null;
@@ -74,6 +75,7 @@
       if (view.chapter) {
         view.chapter.book = result.book.id;
         rememberSelection();
+        hub.rememberSplit?.();
       }
       render();
       if (openChapterId && !view.chapter) await openChapter(result.book.id, openChapterId);
@@ -94,6 +96,7 @@
       const result = await runCommand({ action: 'delete_book', book: book.id });
       if (!result) return null;
       structureChanged();
+      hub.dropSplit?.();
       closeChapter();
       view.bookId = view.manuscript.books[0]?.id || null;
       rememberSelection();
@@ -106,6 +109,7 @@
     async function selectBook(bookId) {
       if (!bookId || bookId === view.bookId) return null;
       if (!await flush()) return null;
+      hub.dropSplit?.();
       closeChapter();
       view.bookId = bookId;
       view.checks = null;
@@ -271,7 +275,10 @@
         });
         if (!result.ok) throw new Error(result.body?.error || 'Writing import failed.');
         applyManuscript(result.body.manuscript);
-        if (result.body.book) view.bookId = result.body.book;
+        if (result.body.book && result.body.book !== view.bookId) {
+          hub.dropSplit?.();
+          view.bookId = result.body.book;
+        }
         structureChanged();
         const imported = Array.isArray(result.body.chapters) ? result.body.chapters : [];
         const first = imported[0];
@@ -343,10 +350,20 @@
       if (!result) return null;
       structureChanged();
       clearDraft(view.worldId, view.bookId, chapterId);
+      // Trashing the chapter beside closes its pane; the one being written
+      // stays. Trashing the main chapter opens the next one that is not
+      // already open beside — or, when only that one is left, brings it over.
+      if (hub.isSplit?.() && ctx.activePane?.() === ctx.panes?.beside) {
+        hub.dropSplit();
+        render();
+        return result;
+      }
       closeChapter();
       render();
-      const next = currentBook()?.chapters?.[0];
+      const beside = hub.otherChapterFile ? hub.otherChapterFile() : null;
+      const next = currentBook()?.chapters?.find(row => row.file !== beside);
       if (next) await openChapter(view.bookId, next.file);
+      else if (beside) { hub.dropSplit?.(); await openChapter(view.bookId, beside); }
       return result;
     }
 
@@ -481,12 +498,14 @@
       structureChanged();
       const restored = result.restored || {};
       if (restored.kind === 'book') {
+        hub.dropSplit?.();
         closeChapter();
         view.bookId = restored.book;
         const first = currentBook()?.chapters?.[0];
         render();
         if (first) await openChapter(restored.book, first.file);
       } else if (restored.kind === 'chapter') {
+        if (restored.book !== view.bookId) hub.dropSplit?.();
         view.bookId = restored.book;
         render();
         await openChapter(restored.book, restored.chapter);
@@ -625,22 +644,27 @@
         setHtml(list, '<li class="manuscript-chapter-empty">No chapters yet. Add the first one.</li>');
         return;
       }
+      // The active row is the pane being written in; the chapter open in
+      // the other pane is marked too, and offers no second copy of itself.
+      const beside = hub.otherChapterFile ? hub.otherChapterFile() : null;
       setHtml(list, rows.map((row, index) => {
         const active = view.chapter && view.chapter.chapter === row.file;
-        const words = (active && !view.saving) ? wordCount(view.text) : row.words;
+        const inOther = beside === row.file;
+        const live = hub.liveWordCount ? hub.liveWordCount(row.file) : null;
+        const words = live ?? row.words;
         const target = Number(row.target_words || 0);
         const progress = target ? Math.min(100, Math.round(words / target * 100)) : 0;
         const labels = (row.labels || []).slice(0, 3);
-        return `<li data-chapter-row="${escapeHtml(row.file)}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}"
+        return `<li data-chapter-row="${escapeHtml(row.file)}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}${inOther ? ' beside' : ''}"
             data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}" draggable="true"
-            title="Drag to reorder, or Alt+Up / Alt+Down">
+            title="${inOther ? 'Open beside the chapter you are writing; click to write in it' : 'Drag to reorder, or Alt+Up / Alt+Down'}">
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
-          <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}</span>
+          <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
-          !active && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" title="Read this chapter beside the one you are writing">Open beside</button>` : ''}</li>`;
+          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" title="Open this chapter beside the one you are writing, to write in both">Open beside</button>` : ''}</li>`;
       }).join(''));
     }
 

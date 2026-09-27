@@ -485,3 +485,136 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
     max-height: min(62vh, 520px);
   }
 }
+
+/* Two chapters on the desk ------------------------------------------------
+   The chapter open beside the page is a second, whole editor. The two share
+   the desk as a grid: page left, chapter beside right, the status line
+   under both. Each pane has a head naming its chapter; the active pane —
+   the one with focus, whose chapter the strip, the panel and the status
+   line describe — carries the accent under its head. On a narrow window
+   the panes stack, the page above the chapter beside. */
+.manuscript-beside-pane {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.manuscript-pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--ink-3);
+  font: 500 0.6875rem/1.6 var(--sans);
+}
+
+/* The page's own head only appears once there is a second pane to tell it from. */
+.is-split > .manuscript-editor-pane > .manuscript-pane-head,
+.manuscript-beside-pane > .manuscript-pane-head {
+  display: flex;
+}
+
+.manuscript-pane-head.is-active {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.manuscript-pane-pick {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.manuscript-pane-pick:hover,
+.manuscript-pane-pick:focus-visible {
+  border-color: var(--line);
+  background: var(--bg-sunken);
+}
+
+.manuscript-pane-words {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.manuscript-pane-head .manuscript-pane-state {
+  min-width: 0;
+}
+
+.manuscript-beside-pane > .manuscript-conflict {
+  margin: 10px 12px 0;
+}
+
+.write-desk.is-split,
+.manuscript-body.is-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.is-split > .manuscript-editor-pane {
+  grid-column: 1;
+  grid-row: 1;
+  border-right: 1px solid var(--line);
+}
+
+.is-split > .manuscript-beside-pane {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.is-split > .write-status {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+/* The shell's own desk rule sets flex; the split has to say grid as loudly. */
+body.write-workspace-ready #app #tab-manuscript .write-desk.is-split {
+  display: grid;
+}
+
+/* In the chapter list, the chapter open beside is marked like the active one, more quietly. */
+.manuscript-chapter.beside {
+  border-color: var(--line);
+  border-style: dashed;
+}
+
+@media (max-width: 760px) {
+  .write-desk.is-split,
+  .manuscript-body.is-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .is-split > .manuscript-editor-pane {
+    grid-column: 1;
+    grid-row: 1;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .is-split > .manuscript-beside-pane {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .is-split > .write-status {
+    grid-row: 3;
+  }
+}

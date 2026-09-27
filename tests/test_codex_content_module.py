@@ -287,13 +287,13 @@ def test_released_names_offer_one_click_targets_and_confirm_a_replacement():
       })();
     """)
     markdown = result["markdown"]
-    assert "1 of your names has no settlement" in markdown
+    assert "1 of your names has no place" in markdown
     assert "Give back to Millbrook" in markdown
     assert "Give to Ashford" in markdown and "1,234 km away" in markdown
     assert "Given back: Ashford carries this name now." in markdown
     assert {"uiAction": "restore-name", "entityId": "cities:t4",
             "nameSuggestion": "Eldmere"} in result["actions"]
-    assert {"uiAction": "restore-name", "nameSuggestion": "Eldmere"} in result["actions"]
+    assert {"uiAction": "restore-name", "entityId": "cities:", "nameSuggestion": "Eldmere"} in result["actions"]
     # Back to where it came from: an ordinary locked name choice.
     assert result["calls"][0] == {"entity_id": "cities:t4", "selected": "Eldmere",
                                   "locked": True}
@@ -303,3 +303,52 @@ def test_released_names_offer_one_click_targets_and_confirm_a_replacement():
     assert result["calls"][-1][0] == "announce"
     assert "2 settlements are called millbrook" in result["calls"][-1][1]
     assert len([call for call in result["calls"] if isinstance(call, dict)]) == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_rebuild_release_names_the_kind_and_offers_notes_to_another_place():
+    result = _run("""
+      const calls = [], state = {activeWorldId:'w', nameBatchSuggestions:[]};
+      const world = {summary:{names:{cities:{C1:'Ashford', t4:'Millbrook'}, lakes:{K1:'Stillwater'}},
+        name_registry:{records:[
+          {id:'cities:C1', type:'cities', scope:'major', feature_id:'C1', canonical:'Ashford', status:'generated'}],
+          audit:{total:1}}},
+        released_names:[
+          {name:'Mere', bucket:'lakes', released_from:'K3', released_from_name:'', released_by:'rebuild',
+           released_from_authored:false, held_by:null, held_by_name:'',
+           nearby:[{id:'K1', name:'Stillwater', km:210, authored:false}]}],
+        released_entries:[
+          {index:0, section:'settlements', bucket:'cities', released_from:'t7', released_from_name:'Kurahara',
+           owner:'', fields:['history'], words:9, entry:{history:'Founded by the river folk.'}, held_by:null},
+          {index:1, section:'campaign', bucket:'cities', released_from:'t7', released_from_name:'Kurahara',
+           owner:'The Ride', fields:[], words:0, entry:null, held_by:null}]};
+      state.activeWorldData = world;
+      const controller = content.create({document:{}, state,
+        async fetch(url, options) {
+          calls.push([url, options ? JSON.parse(options.body) : null]);
+          return {ok:true, async json(){return {overrides:{settlements:{'cities:t4':{description:'kept'}}}};}};
+        },
+        async requestTextInput(options) { return /lake/.test(options.title) ? 'stillwater' : 'ashford'; },
+        announceInteraction(kind, title, detail) { calls.push(['announce', detail]); },
+      });
+      const doc = controller.namesDocument(world);
+      return (async () => {
+        await controller.restoreReleasedEntry('0');
+        await controller.restoreReleasedName('Mere', 'lakes:');
+        return {markdown: doc.markdown, actions: doc.actions, calls};
+      })();
+    """)
+    markdown = result["markdown"]
+    assert "released lake name" in markdown and "No lake carries this name" in markdown
+    assert "Give to Stillwater" in markdown and "Give to another lake…" in markdown
+    assert "1 of your notes has no place" in markdown and "history · 9 words" in markdown
+    assert "The campaign The Ride had revealed it; the reveal was removed." in markdown
+    assert {"uiAction": "restore-name", "entityId": "lakes:K1", "nameSuggestion": "Mere"} in result["actions"]
+    assert {"uiAction": "restore-entry", "entityId": "0"} in result["actions"]
+    # The note is written under the settlement the author named, beside what was there.
+    read, patch, lock = result["calls"][:3]
+    assert read[0].endswith("/lore_overrides") and read[1] is None
+    assert patch[1] == {"overrides": {"settlements": {
+        "cities:t4": {"description": "kept"}, "cities:C1": {"history": "Founded by the river folk."}}}}
+    # A lake name typed by lake name locks on that lake.
+    assert lock[1] == {"entity_id": "lakes:K1", "selected": "Mere", "locked": True}

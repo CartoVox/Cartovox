@@ -362,3 +362,20 @@ def test_a_realms_authored_government_and_strengths_move_with_it(source,monkeypa
     lore=reapply_to_world(str(target),strict=True)
     assert lore['realms'][2]['government_desc']==extra['government_desc']
     assert lore['realms'][0].get('government_desc')!=extra['government_desc']
+
+
+def test_a_realms_authored_allies_rivals_and_disputes_move_with_it(source,monkeypatch):
+    extra={'allies':['Realm 2'],'rivals':['Realm 1'],'disputes':['the salt road tolls'],
+           'strategic_strength':'The only fords for a hundred miles.'}
+    folder,state=fixture(source,monkeypatch,realm_extra=extra)
+    row=next(r for r in impact(source,state)['rows'] if r['location']==LOCATION)
+    assert row['canon_review']['fields']['rivals']==['Realm 1']
+    assert row['canon_review']['remaining_fields']==['custom_lore']
+    choose(source,state);drafts.act(source,state['id'],'accept')
+    target=source.parent/state['target_id']
+    moved=read_json(str(target/'lore_overrides.json'))['realms']['realm_3']
+    assert moved=={'motto':'We endure','ruler':{'name':'Queen Author'},**extra}
+    lore=reapply_to_world(str(target),strict=True)
+    # Diplomacy reads the moved lists: the destination realm now names its ally and rival.
+    assert lore['realms'][2]['allies']==['Realm 2'] and lore['realms'][2]['rivals']==['Realm 1']
+    assert lore['realms'][0]['rivals']==['Realm 3'] and lore['realms'][2]['disputes']==['the salt road tolls']
