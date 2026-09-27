@@ -170,7 +170,10 @@ yet.
   field, an ordinary and the charges, see them drawn as you go, and **Keep
   these arms**. A design that breaks the rule of tincture is refused with
   the reason. Kept arms are an ordinary lore edit, so they survive rebuilds
-  and undo, and **Use the world's arms** goes back.
+  and undo, and **Use the world's arms** goes back. Each realm's arms are
+  also drawn as a picture, so **Insert figure** on the dossier puts them in
+  a chapter, and Word, Markdown and Scrivener exports carry them. The
+  chapter figure picker lists them too.
 - **Relations between realms.** Every pair of realms now has a stance:
   allied, friendly, neutral, suspicious, rivals, at war or no contact. A
   realm can also be another's vassal. The world starts them from its own
@@ -182,6 +185,11 @@ yet.
   Relations are an ordinary lore edit. Each realm's allies and rivals follow
   them, and they show on its dossier and Codex page, as does a new Codex
   **Diplomacy** page listing every alliance, war, rivalry and vassalage.
+- **Relations on the map.** **Landmarks → Relations of** picks a realm, and
+  every other realm on the map is tinted by its stance toward it: allied in
+  green, at war in red, rivals in orange, and so on, with a key beneath. The
+  chosen realm is outlined. The tints follow the world's own borders and
+  work in every map projection.
 - **Provinces.** A realm with the towns and the ground for it is now divided
   into provinces. Each province is seated at one of its towns, the capital
   always among them, and grown from its seat the way the realms were grown,

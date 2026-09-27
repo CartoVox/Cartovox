@@ -28,7 +28,7 @@
   const EMBED_RE = /!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
   // The same shapes the server accepts as a figure: a whole-world sheet, a
   // plate, or a city plan. Anything else stays a link, never an image.
-  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|renders\/manuscript\/figures\/[A-Za-z0-9_.-]+)\.png$/;
+  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|renders\/manuscript\/figures\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png$/;
   const STATUS_LABELS = Object.freeze({
     outline: 'Outline', draft: 'Draft', revising: 'Revising', done: 'Done',
   });
@@ -255,8 +255,8 @@
     return FIGURE_RE.test(String(path || '').trim());
   }
 
-  /* A realm's arms (world/heraldry.py) are shown in the world panel's
-     dossiers but are not chapter figures: a manuscript export embeds PNG. */
+  /* A realm's arms (world/heraldry.py) are drawn as SVG in the world
+     panel's dossiers; as a chapter figure they go in as their PNG. */
   const ARMS_RE = /^arms\/[A-Za-z0-9_-]+\.svg$/;
   function figureSrc(worldId, path) {
     if (!worldId || !(isFigurePath(path) || ARMS_RE.test(String(path || '').trim()))) return null;

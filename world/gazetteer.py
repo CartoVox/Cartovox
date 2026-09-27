@@ -2077,7 +2077,11 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if capital:
         dossier["figures"] = _figures_for(world, capital["id"], capital["name"])
     if arms and os.path.isfile(os.path.join(world.dir, str(arms.get("path") or ""))):
-        dossier["figures"].insert(0, {"path": arms["path"], "label": f"Arms of {name}", "kind": "arms"})
+        figure = {"path": arms["path"], "label": f"Arms of {name}", "kind": "arms"}
+        # Manuscripts embed pictures, so the arms go in as their PNG.
+        if arms.get("png") and os.path.isfile(os.path.join(world.dir, str(arms["png"]))):
+            figure["insert_path"] = arms["png"]
+        dossier["figures"].insert(0, figure)
     return _finish(world, dossier)
 
 

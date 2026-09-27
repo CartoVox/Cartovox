@@ -9464,6 +9464,17 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
   font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500;
 }
 .lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: 1.6; }
+/* Realms tinted by their stance toward a chosen one (world/realm_shapes.py). */
+.lore-realm-tint {
+  fill: var(--tint); fill-opacity: .36; stroke: var(--tint); stroke-opacity: .75; stroke-width: 1;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+}
+.lore-realm-tint.is-chosen { fill-opacity: .14; stroke-width: 2.5; stroke-dasharray: 5 3; }
+.lore-overlay-relations { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 0.75rem; color: var(--ink-2); }
+.lore-overlay-relations select { width: auto; min-height: 0; max-width: 60%; }
+.lore-overlay-relations-key { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.6875rem; color: var(--ink-3); }
+.lore-overlay-relations-key span { display: inline-flex; align-items: center; gap: 4px; }
+.lore-overlay-relations-key i { width: 9px; height: 9px; border-radius: 2px; background: var(--marker-colour); }
 /* Provinces: a fine dotted line inside the realm, and the name on the land. */
 .lore-route.is-provinces { stroke-width: 1.1; stroke-dasharray: 2 4; opacity: .9; }
 .lore-label.is-province .lore-label-anchor { display: none; }

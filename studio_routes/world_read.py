@@ -127,6 +127,16 @@ def get_calendar(_world_id: str, world_dir: str, query: Query,
     return JsonResponse(calendar)
 
 
+def get_realm_shapes(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """Every realm's ground as outlines, for tinting the map by relations."""
+    from world.realm_shapes import realm_shapes
+    try:
+        return JsonResponse(realm_shapes(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": f"The realms could not be traced: {exc}"}, 400)
+
+
 def get_arms(_world_id: str, world_dir: str, _query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
     """Every realm's coat of arms: the design, its blazon, and its drawing."""
@@ -1446,6 +1456,7 @@ WORLD_READ_ROUTES = (
                  get_sculpt_field),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
+    _world_route("/api/worlds/{world_id}/realm-shapes", "realm-shapes", get_realm_shapes),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
                  get_domestication),
     _world_route("/api/worlds/{world_id}/aquifers", "aquifers", get_aquifers),

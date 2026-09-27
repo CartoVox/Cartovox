@@ -411,7 +411,9 @@ def _charge_path(kind: str) -> str:
         return ("M-46,30 L-50,-24 L-26,4 L-12,-34 L0,-6 L12,-34 L26,4 L50,-24 L46,30 Z "
                 "M-46,36 H46 V46 H-46 Z")
     if kind == "key":
-        return ("M-8,-50 A22,22 0 1 0 8,-50 A22,22 0 1 0 -8,-50 Z M-7,-40 V50 H14 V38 H4 V28 H14 V18 H4 V-40 Z")
+        # Centred like the rest (its bow once reached 92 units up, so two
+        # keys in pale touched the top of the shield).
+        return ("M-8,-29 A22,22 0 1 0 8,-29 A22,22 0 1 0 -8,-29 Z M-7,-19 V71 H14 V59 H4 V49 H14 V39 H4 V-19 Z")
     if kind == "sword":
         return ("M-7,-50 L0,-62 L7,-50 V24 H-7 Z M-28,20 H28 V31 H-28 Z M-6,31 H6 V48 H-6 Z "
                 "M-10,50 A10,10 0 1 0 10,50 A10,10 0 1 0 -10,50 Z")
@@ -615,6 +617,14 @@ def path_for(realm_id: str) -> str:
     return f"{FOLDER}/{realm_id}.svg"
 
 
+#: How wide the PNG beside each SVG is drawn.
+PNG_WIDTH = 400
+
+
+def png_path_for(realm_id: str) -> str:
+    return f"{FOLDER}/{realm_id}.png"
+
+
 def write(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
           summary: Optional[Mapping[str, Any]] = None, seed: Optional[int] = None) -> List[Dict[str, Any]]:
     """Draw every realm's arms into ``arms/``; returns what was drawn."""
@@ -625,16 +635,26 @@ def write(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     keep = set()
     for row in rows:
         name = f"{row['id']}.svg"
-        keep.add(name)
+        picture = f"{row['id']}.png"
+        keep.update((name, picture))
         text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
         target = os.path.join(folder, name)
-        if _read_text(target) != text:
+        changed = _read_text(target) != text
+        if changed:
             temporary = target + ".tmp"
             with open(temporary, "w", encoding="utf-8") as handle:
                 handle.write(text)
             os.replace(temporary, target)
+        # The same arms as a picture, for manuscripts (world/heraldry_png.py);
+        # drawn again only when the design changed.
+        if changed or not os.path.isfile(os.path.join(folder, picture)):
+            from .heraldry_png import png
+            temporary = os.path.join(folder, picture + ".tmp")
+            with open(temporary, "wb") as handle:
+                handle.write(png(row["spec"], PNG_WIDTH))
+            os.replace(temporary, os.path.join(folder, picture))
     for stale in os.listdir(folder):
-        if stale.endswith(".svg") and stale not in keep:
+        if stale.endswith((".svg", ".png")) and stale not in keep:
             os.remove(os.path.join(folder, stale))
     atomic_write_json(os.path.join(folder, "arms.json"), {
         "schema_version": SCHEMA_VERSION,
@@ -653,7 +673,7 @@ def _read_text(path: str) -> Optional[str]:
 def summary_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """What the world summary keeps of each realm's arms, for every reader."""
     return [{"id": row["id"], "key": row["key"], "name": row["name"], "blazon": row["blazon"],
-             "authored": row["authored"], "path": path_for(row["id"])} for row in rows]
+             "authored": row["authored"], "path": path_for(row["id"]), "png": png_path_for(row["id"])} for row in rows]
 
 
 def ensure(world_dir: str) -> None:

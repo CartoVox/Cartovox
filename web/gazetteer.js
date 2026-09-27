@@ -25,7 +25,7 @@
   const STATUS_BADGES = Object.freeze({
     derived: 'derived', suggestion: 'suggested', authored: 'canon', prompt: 'prompt',
   });
-  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+)\.png$/;
+  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png$/;
 
   function pageKindRank(kind) {
     const rank = PAGE_KIND_PRIORITY[String(kind || '')];
@@ -192,7 +192,7 @@
     function figuresHtml(figures) {
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
-      return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
+      return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
     /* A character's family (world/family.py) as a ladder of generations,

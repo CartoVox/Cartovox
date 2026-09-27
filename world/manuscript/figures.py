@@ -28,6 +28,17 @@ def list_figures(world_dir: str) -> dict[str, Any]:
         for name in sorted(os.listdir(full)):
             if name.lower().endswith(".png") and not name.startswith("."):
                 rows.append({"path": f"{folder}/{name}", "label": label_for(name), "kind": kind})
+    # Every realm's arms, as the picture drawn beside its SVG (world/heraldry.py).
+    try:
+        import json
+        with open(os.path.join(root, "arms", "arms.json"), encoding="utf-8") as handle:
+            realms = json.load(handle).get("realms") or []
+    except (OSError, ValueError, AttributeError):
+        realms = []
+    for realm in realms:
+        path = f"arms/{realm.get('id')}.png"
+        if isinstance(realm, dict) and os.path.isfile(os.path.join(root, path)):
+            rows.append({"path": path, "label": f"Arms of {realm.get('name') or realm.get('id')}", "kind": "arms"})
     rows = [row for row in rows if FIGURE_RE.match(row["path"])]
     return {"schema_version": SCHEMA_VERSION, "figures": rows}
 

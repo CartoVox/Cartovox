@@ -88,7 +88,8 @@ DOCX_FONTS = {
 EXPORT_FORMATS = ("docx", "docx-insights", "markdown", "scrivener", "html", "epub")
 EXPORT_DIR = os.path.join("renders", "manuscript")
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-FIGURE_RE = re.compile(r"^(?:[0-9]{2}_[a-z0-9_]+|plates/[A-Za-z0-9_.-]+|city_plans/[A-Za-z0-9_.-]+|renders/manuscript/figures/[A-Za-z0-9_.-]+)\.png$")
+# A realm's arms are a figure as their PNG (world/heraldry_png.py), never their SVG.
+FIGURE_RE = re.compile(r"^(?:[0-9]{2}_[a-z0-9_]+|plates/[A-Za-z0-9_.-]+|city_plans/[A-Za-z0-9_.-]+|renders/manuscript/figures/[A-Za-z0-9_.-]+|arms/[A-Za-z0-9_-]+)\.png$")
 
 _WORD_RE = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*", re.UNICODE)
 _UNSAFE_RE = re.compile(r"[\\/:*?\"<>|\x00-\x1f\x7f]+")

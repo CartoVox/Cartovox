@@ -131,7 +131,13 @@ def test_a_worlds_arms_are_drawn_to_files_and_an_authors_design_wins(world):
     assert not (world / "arms" / "realm_9.svg").exists()
     assert h.summary_rows(rows)[0] == {"id": "realm_1", "key": "C1", "name": "Grimvhorzad",
                                        "blazon": by_id["realm_1"]["blazon"], "authored": False,
-                                       "path": "arms/realm_1.svg"}
+                                       "path": "arms/realm_1.svg", "png": "arms/realm_1.png"}
+    # The picture beside each drawing, for manuscripts; drawn once per design.
+    picture = world / "arms" / "realm_1.png"
+    assert picture.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    stamp = picture.stat().st_mtime_ns
+    h.write(str(world))
+    assert picture.stat().st_mtime_ns == stamp
 
 
 def test_the_routes_read_the_arms_and_draw_a_design(world):
@@ -157,3 +163,26 @@ def test_the_codex_realm_page_shows_the_arms_and_their_blazon(tmp_path):
     page = next(tmp_path.iterdir()).read_text()
     assert "![Arms of Grimvhorzad](../assets/arms/realm_1.svg)" in page
     assert "**Arms**: *Gules, a mullet or.*" in page
+
+
+def test_the_picture_is_the_drawing():
+    """The PNG draws what the SVG draws: the same tinctures in the same places."""
+    import io
+    import numpy as np
+    from PIL import Image
+    from world import heraldry_png
+    spec = {"shape": "heater", "field": {"division": "per pale", "tinctures": ["or", "gules"]},
+            "charge": {"kind": "mullet", "arrangement": "one", "tincture": "counterchanged"}}
+    image = np.asarray(Image.open(io.BytesIO(heraldry_png.png(spec, 200))).convert("RGBA")).astype(int)
+    height, width = image.shape[:2]
+    assert (width, height) == (200, 240)
+    assert image[236, 4, 3] == 0 and image[236, 195, 3] == 0      # beside the point: clear
+    left, right = image[60, 30, :3], image[60, 170, :3]          # or to the left, gules to the right
+    assert left[0] > 180 and left[1] > 130 and left[2] < 110
+    assert right[0] > 120 and right[1] < 80 and right[2] < 80
+    # The mullet counterchanged: gules where it lies on or, or where it lies on gules.
+    centre_left, centre_right = image[110, 92, :3], image[110, 108, :3]
+    assert centre_left[1] < 90 and centre_right[1] > 120
+    for command in ("M10,10 h20 v20 h-20 Z", "M0,0 C10,0 10,10 0,10 Z", "M0,0 Q5,10 10,0 Z",
+                    "M0,0 A5,5 0 0 1 10,0 Z", "M0,0 L10,0 V10 H0 Z"):
+        assert heraldry_png.subpaths(command)[0], command

@@ -167,6 +167,13 @@
         || (state.loreOverlayEnabled && state.loreOverlayCategories.has(feature.category)));
       const visibleRoutes = state.loreOverlayEnabled ? (data.routes || []).filter(route =>
         state.loreOverlayCategories.has(route.category)) : [];
+      renderRelationsChoice();
+      // Every realm tinted by its stance toward the chosen one, under the
+      // routes and marks (world/realm_shapes.py, world/diplomacy.py).
+      const tints = relationTints();
+      const tintMarkup = tints.map(row =>
+        `<path class="lore-realm-tint${row.chosen ? ' is-chosen' : ''}" data-realm-shape="${row.index}"
+               fill-rule="evenodd" style="--tint:${escapeHtml(row.colour)}"><title>${escapeHtml(row.title)}</title></path>`).join('');
       const routeMarkup = visibleRoutes.flatMap(route =>
         (route.segments || []).map((_segment, index) =>
           `<polyline class="lore-route is-${escapeHtml(route.category)}"
@@ -202,11 +209,63 @@
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;
       }).join('');
-      svg.innerHTML = routeMarkup + markerMarkup;
+      svg.innerHTML = tintMarkup + routeMarkup + markerMarkup;
       syncLoreOverlay();
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = data.note || '';
       refreshLoreOverlayVisibility();
+    }
+
+    /* The realm whose relations tint the map, and the realms' outlines. */
+    function renderRelationsChoice() {
+      const select = doc.getElementById('lore-overlay-relations');
+      const key = doc.getElementById('lore-overlay-relations-key');
+      if (!select) return;
+      const lore = state.activeWorldData?.lore || {};
+      const realms = (lore.realms || []).filter(row => row.id);
+      if (state.relationsRealm && !realms.some(row => row.id === state.relationsRealm)) state.relationsRealm = '';
+      const options = '<option value="">no realm</option>' + realms.map(row =>
+        `<option value="${escapeHtml(row.id)}"${row.id === state.relationsRealm ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('');
+      if (select.innerHTML !== options) select.innerHTML = options;
+      select.value = state.relationsRealm || '';
+      select.disabled = !realms.length;
+      if (key) {
+        const stances = lore.diplomacy?.stances || [];
+        key.innerHTML = state.relationsRealm && stances.length ? stances.map(row =>
+          `<span><i style="--marker-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('') : '';
+      }
+    }
+
+    function relationTints() {
+      if (!state.loreOverlayEnabled || !state.relationsRealm) return [];
+      const shapes = state.realmShapes;
+      if (!shapes || shapes.worldId !== state.activeWorldId) { loadRealmShapes(); return []; }
+      const lore = state.activeWorldData?.lore || {};
+      const chosen = (lore.realms || []).find(row => row.id === state.relationsRealm);
+      if (!chosen) return [];
+      const stances = new Map((lore.diplomacy?.stances || []).map(row => [row.id, row]));
+      const toward = new Map((chosen.relations || []).map(row => [row.id, row.stance]));
+      return (shapes.realms || []).map((shape, index) => {
+        if (shape.id === chosen.id) return {index, chosen: true, colour: '#f3d58a', title: `${chosen.name}`};
+        const stance = stances.get(toward.get(shape.id) || 'neutral') || {label: 'Neutral', colour: '#b8b2a2'};
+        return {index, chosen: false, colour: stance.colour, title: `${shape.name}: ${stance.label} toward ${chosen.name}`};
+      });
+    }
+
+    let shapesLoading = null;
+    function loadRealmShapes() {
+      const worldId = state.activeWorldId;
+      if (!worldId || shapesLoading === worldId) return;
+      shapesLoading = worldId;
+      request(`/api/worlds/${encodeURIComponent(worldId)}/realm-shapes`)
+        .then(response => response.json().then(body => ({ok: response.ok, body})))
+        .then(({ok, body}) => {
+          if (!ok || state.activeWorldId !== worldId) return;
+          state.realmShapes = {...body, worldId};
+          renderLoreOverlay();
+        })
+        .catch(() => {})
+        .finally(() => { if (shapesLoading === worldId) shapesLoading = null; });
     }
 
     function syncLoreOverlay() {
@@ -236,6 +295,15 @@
             ? `${(fraction.x * plate.width).toFixed(3)},${(fraction.y * plate.height).toFixed(3)}`
             : '';
         }).filter(Boolean).join(' '));
+      });
+      svg.querySelectorAll('.lore-realm-tint').forEach(path => {
+        const shape = state.realmShapes?.realms?.[Number(path.dataset.realmShape)];
+        if (!shape) return;
+        path.setAttribute('d', shape.rings.map(ring => {
+          const points = ring.map(point => mapGeometry.latLonToFraction?.(Number(point[1]), Number(point[0])))
+            .filter(Boolean).map(f => `${(f.x * plate.width).toFixed(2)},${(f.y * plate.height).toFixed(2)}`);
+          return points.length >= 3 ? `M${points.join('L')}Z` : '';
+        }).join(''));
       });
       svg.querySelectorAll('.lore-marker').forEach(marker => {
         const fraction = mapGeometry.latLonToFraction?.(
@@ -537,6 +605,10 @@
         elements.regionExplorer?.classList.add('hidden'));
       listen(doc.getElementById('btn-close-lore-feature'),
         'click', closeLoreFeature);
+      listen(doc.getElementById('lore-overlay-relations'), 'change', event => {
+        state.relationsRealm = event.target.value || '';
+        renderLoreOverlay();
+      });
       listen(elements.loreOverlayCategories, 'change', event => {
         const input = event.target.closest('[data-lore-category]');
         if (!input) return;

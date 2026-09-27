@@ -101,6 +101,9 @@ const state = {
   loreMapData: null,
   loreOverlayEnabled: false,
   loreOverlayCategories: new Set(),
+  // The realm whose relations tint the map, and every realm's outline.
+  relationsRealm: '',
+  realmShapes: null,
   activeLoreFeatureId: null,
   regionCatalog: null,
   activeRegion: null,
