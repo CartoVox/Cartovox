@@ -165,7 +165,7 @@ def test_the_square_grid_follows_the_projection_and_ends_at_the_worlds_edge():
         const xs=nums.filter((_,i)=>i%2===0), ys=nums.filter((_,i)=>i%2===1);
         out[id]={{empty:!g.lines, moves:(g.lines.match(/M/g)||[]).length,
           minX:Math.min(...xs), maxX:Math.max(...xs), minY:Math.min(...ys), maxY:Math.max(...ys),
-          outline:Boolean(extras.projectedOutline(projection))}};
+          outline:extras.projectedOutline(projection)}};
       }}
       projection.setActive('equirectangular'); projection.setCentre(40);
       const turned=extras.projectedGraticule(10, projection);
@@ -180,7 +180,9 @@ def test_the_square_grid_follows_the_projection_and_ends_at_the_worlds_edge():
         assert -0.5 <= row["minX"] and row["maxX"] <= 1000.5 and -0.5 <= row["minY"] and row["maxY"] <= 500.5, id
         assert row["maxX"] - row["minX"] > 990, f"{id}: the grid reaches both edges of the world"
     assert result["robinson"]["outline"] and result["mollweide"]["outline"]
-    assert not result["gott"]["outline"] and not result["mercator"]["outline"]
+    assert not result["mercator"]["outline"]
+    # A hex grid on the double disk is clipped to both disks.
+    assert isinstance(result["gott"]["outline"], list) and len(result["gott"]["outline"]) == 2
 
 
 def test_no_grid_on_a_composite_sheet_and_none_before_the_picture_has_a_size():

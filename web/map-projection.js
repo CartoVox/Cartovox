@@ -22,23 +22,35 @@
     0.5571, 0.6176, 0.6769, 0.7346, 0.7903, 0.8435, 0.8936, 0.9394, 0.9761, 1.0000];
   const SQRT3 = Math.sqrt(3);
   const SQRT2 = Math.sqrt(2);
-  /* The Web Mercator latitude cap, the one that makes the sheet square. */
-  const MERCATOR_MAX_LAT = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
+  /* Where the Mercator world sheet stops: Mercator's height two thirds of its
+     width, a 3:2 landscape sheet to about 76° (world/projection.py). The Web
+     Mercator square (85°) is the export's and the map tiles'. */
+  const MERCATOR_Y = 2 * Math.PI / 3;
+  const MERCATOR_MAX_LAT = Math.atan(Math.sinh(MERCATOR_Y)) * 180 / Math.PI;
+  const WEB_MERCATOR_MAX_LAT = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
 
   const PROJECTIONS = Object.freeze({
     equirectangular: { label: 'Stretched grid (equirectangular)', short: 'Equirectangular', aspect: 2 },
     'equal-earth': { label: 'Equal Earth (natural, areas true)', short: 'Equal Earth', aspect: 2.05458 },
     robinson: { label: 'Robinson (classic atlas look)', short: 'Robinson', aspect: 1.97166 },
     mollweide: { label: 'Mollweide (ellipse, areas true)', short: 'Mollweide', aspect: 2 },
-    /* Spherical Web Mercator, the same cap and formula the export uses:
-       bearings are straight, the polar caps are off the sheet. */
-    mercator: { label: 'Web Mercator (bearings true, poles omitted)', short: 'Mercator', aspect: 1 },
+    /* Spherical Mercator on a 3:2 sheet: bearings are straight, the polar
+       caps past 76° are off the sheet. */
+    mercator: { label: 'Mercator (bearings true, poles cut at 76°)', short: 'Mercator', aspect: 1.5 },
+    /* The Web Mercator square of the export bundle; never offered in a menu. */
+    'web-mercator': { label: 'Web Mercator (spherical)', short: 'Web Mercator', aspect: 1, hidden: true },
     /* Gott, Goldberg and Vanderbei's double-sided disk: the northern
        hemisphere in the left disk, the southern in the right, each drawn
        azimuthal-equidistant from its pole with the equator as the rim. */
     gott: { label: 'Gott double disk (two hemispheres)', short: 'Two hemispheres', aspect: 2 },
+    /* Butterfly maps (world/polyhedral.py): the globe on a polyhedron, each
+       face projected from the centre, unfolded round the North Pole. */
+    cahill: { label: 'Cahill butterfly (octahedral, for sea charts)', short: 'Cahill butterfly', aspect: 1.73205 },
+    waterman: { label: 'Waterman butterfly (cut corners, for sea charts)', short: 'Waterman butterfly', aspect: 1.61642 },
   });
-  const IDS = Object.freeze(Object.keys(PROJECTIONS));
+  /* The projections a person can choose; the Web Mercator square is only
+     read back from the export bundle's own sheets. */
+  const IDS = Object.freeze(Object.keys(PROJECTIONS).filter(id => !PROJECTIONS[id].hidden));
 
   function normalise(value) {
     const key = String(value || 'equirectangular').trim().toLowerCase().replace(/_/g, '-');
@@ -67,11 +79,175 @@
     };
   }
 
+  /* ---- Butterfly maps: the same construction as world/polyhedral.py. ---- */
+  const OCTAHEDRON = [[0, 90], [-90, 0], [0, 0], [90, 0], [180, 0], [0, -90]];
+  const OCTAHEDRON_FACES = [[0, 2, 1], [0, 3, 2], [5, 1, 2], [5, 2, 3], [0, 1, 4], [0, 4, 3], [5, 4, 1], [5, 3, 4]];
+  const BUTTERFLY_PARENTS = [-1, 0, 0, 1, 0, 1, 4, 5];
+  const WATERMAN_NEAR = 3 / Math.sqrt(10);
+  const WATERMAN_FAR = 1 / Math.sqrt(10);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = v => { const n = Math.hypot(v[0], v[1], v[2]); return [v[0] / n, v[1] / n, v[2] / n]; };
+  const add = (...vs) => vs.reduce((sum, v) => [sum[0] + v[0], sum[1] + v[1], sum[2] + v[2]], [0, 0, 0]);
+  const scaled = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
+  const cartesianOf = (lonDeg, latDeg) => {
+    const lon = lonDeg * Math.PI / 180;
+    const lat = latDeg * Math.PI / 180;
+    return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+  };
+  // Complex numbers as [re, im], for the similarity that places a face.
+  const cmul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+  const cdiv = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+  const csub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  const cadd = (a, b) => [a[0] + b[0], a[1] + b[1]];
+
+  function makeFace(vertices, centreVector) {
+    const centre = unit(centreVector);
+    const seed = Math.abs(centre[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const e1 = unit(cross(seed, centre));
+    const e2 = cross(centre, e1);
+    const middle = unit(add(...vertices));
+    const normals = vertices.map((a, i) => {
+      let n = cross(a, vertices[(i + 1) % vertices.length]);
+      if (dot(n, middle) < 0) n = scaled(n, -1);
+      return unit(n);
+    });
+    const face = { vertices, centre, e1, e2, normals, scale: [1, 0], shift: [0, 0], outline: [] };
+    face.plane = p => { const depth = dot(p, centre); return [dot(p, e1) / depth, dot(p, e2) / depth]; };
+    face.place = uv => cadd(cmul(face.scale, uv), face.shift);
+    face.unplace = xy => cdiv(csub(xy, face.shift), face.scale);
+    face.contains = p => dot(p, centre) > 0 && normals.every(n => dot(n, p) >= -1e-9);
+    return face;
+  }
+
+  function unfold(faces, parents) {
+    const placed = faces.map(() => false);
+    let pending = faces.map((_f, i) => i);
+    while (pending.length) {
+      let progress = false;
+      for (const index of [...pending]) {
+        const parent = parents[index];
+        const face = faces[index];
+        if (parent >= 0) {
+          if (!placed[parent]) continue;
+          const other = faces[parent];
+          const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9;
+          const shared = face.vertices.filter(v => other.vertices.some(w => same(v, w)));
+          const za = face.plane(shared[0]);
+          const zb = face.plane(shared[1]);
+          const ta = other.place(other.plane(shared[0]));
+          const tb = other.place(other.plane(shared[1]));
+          face.scale = cdiv(csub(tb, ta), csub(zb, za));
+          face.shift = csub(ta, cmul(face.scale, za));
+        }
+        placed[index] = true;
+        pending = pending.filter(i => i !== index);
+        progress = true;
+      }
+      if (!progress) throw new Error('The unfolding tree does not reach every face.');
+    }
+  }
+
+  function makeButterfly(faces, parents) {
+    unfold(faces, parents);
+    const sheetPoint = p => { const face = faces.find(f => f.contains(p)); return face.place(face.plane(p)); };
+    const pole = sheetPoint(cartesianOf(0, 90));
+    const middle = sheetPoint(cartesianOf(0, 45));
+    const angle = Math.atan2(middle[1] - pole[1], middle[0] - pole[0]);
+    const turn = [Math.cos(-Math.PI / 2 - angle), Math.sin(-Math.PI / 2 - angle)];
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    for (const face of faces) {
+      face.scale = cmul(face.scale, turn);
+      face.shift = cmul(face.shift, turn);
+      face.outline = face.vertices.map(v => face.place(face.plane(v)));
+      for (const [x, y] of face.outline) {
+        xMin = Math.min(xMin, x); xMax = Math.max(xMax, x);
+        yMin = Math.min(yMin, y); yMax = Math.max(yMax, y);
+      }
+    }
+    return { faces, xMin, xMax, yMin, yMax, aspect: (xMax - xMin) / (yMax - yMin) };
+  }
+
+  function octahedronFaces() {
+    const vertices = OCTAHEDRON.map(([lon, lat]) => cartesianOf(lon, lat));
+    return OCTAHEDRON_FACES.map(face => face.map(i => vertices[i]));
+  }
+
+  const BUTTERFLIES = {};
+  function butterfly(id) {
+    if (BUTTERFLIES[id]) return BUTTERFLIES[id];
+    const faces = [];
+    const parents = [...BUTTERFLY_PARENTS];
+    if (id === 'cahill') {
+      for (const corners of octahedronFaces()) faces.push(makeFace(corners, add(...corners)));
+    } else {
+      const cornersOf = [];
+      for (const corners of octahedronFaces()) {
+        const hexagon = [];
+        let previous = corners[corners.length - 1];
+        for (const current of corners) {
+          hexagon.push(unit(add(scaled(previous, WATERMAN_NEAR), scaled(current, WATERMAN_FAR))));
+          hexagon.push(unit(add(scaled(current, WATERMAN_NEAR), scaled(previous, WATERMAN_FAR))));
+          previous = current;
+        }
+        faces.push(makeFace(hexagon, add(...hexagon)));
+        cornersOf.push(corners.map((corner, i) => [corner, hexagon[(2 * i + 2) % 6], hexagon[(2 * i + 1) % 6]]));
+      }
+      cornersOf.forEach((triangles, octant) => triangles.forEach(triangle => {
+        faces.push(makeFace(triangle, triangle[0]));
+        parents.push(octant);
+      }));
+    }
+    BUTTERFLIES[id] = makeButterfly(faces, parents);
+    return BUTTERFLIES[id];
+  }
+
+  function inConvex(x, y, outline) {
+    let positive = true, negative = true;
+    for (let i = 0; i < outline.length; i += 1) {
+      const [ax, ay] = outline[i];
+      const [bx, by] = outline[(i + 1) % outline.length];
+      const side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      if (side < -1e-12) positive = false;
+      if (side > 1e-12) negative = false;
+    }
+    return positive || negative;
+  }
+
+  function butterflyForward(id, lonDeg, latDeg) {
+    const shape = butterfly(id);
+    const p = cartesianOf(lonDeg, latDeg);
+    const face = shape.faces.find(f => f.contains(p)) || shape.faces[0];
+    const [x, y] = face.place(face.plane(p));
+    return { x: (x - shape.xMin) / (shape.xMax - shape.xMin), y: (shape.yMax - y) / (shape.yMax - shape.yMin) };
+  }
+
+  function butterflyInverse(id, fx, fy) {
+    const shape = butterfly(id);
+    const x = shape.xMin + fx * (shape.xMax - shape.xMin);
+    const y = shape.yMax - fy * (shape.yMax - shape.yMin);
+    const face = shape.faces.find(f => inConvex(x, y, f.outline));
+    if (!face) return null;
+    const [u, v] = face.unplace([x, y]);
+    const p = unit(add(face.centre, scaled(face.e1, u), scaled(face.e2, v)));
+    return { lon: Math.atan2(p[1], p[0]) * 180 / Math.PI, lat: Math.asin(Math.max(-1, Math.min(1, p[2]))) * 180 / Math.PI };
+  }
+
+  /* A butterfly's faces on the sheet, in sheet fractions, for clipping. */
+  function outlines(id) {
+    const projection = normalise(id);
+    if (projection !== 'cahill' && projection !== 'waterman') return null;
+    const shape = butterfly(projection);
+    return shape.faces.map(face => face.outline.map(([x, y]) => [
+      (x - shape.xMin) / (shape.xMax - shape.xMin), (shape.yMax - y) / (shape.yMax - shape.yMin)]));
+  }
+
   function extent(id) {
     if (id === 'equal-earth') return equalEarthExtent();
     if (id === 'mollweide') return { x: 2 * SQRT2, y: SQRT2 };
     if (id === 'gott') return { x: 2, y: 1 };
-    if (id === 'mercator') return { x: Math.PI, y: Math.PI };
+    if (id === 'mercator') return { x: Math.PI, y: MERCATOR_Y };
+    if (id === 'web-mercator') return { x: Math.PI, y: Math.PI };
     return { x: 0.8487 * Math.PI, y: 1.3523 };
   }
 
@@ -84,6 +260,7 @@
     if (projection === 'equirectangular') {
       return { x: (lon + 180) / 360, y: (90 - lat) / 180 };
     }
+    if (projection === 'cahill' || projection === 'waterman') return butterflyForward(projection, lon, lat);
     const lonR = lon * Math.PI / 180;
     const latR = lat * Math.PI / 180;
     let x;
@@ -104,10 +281,11 @@
       }
       x = 2 * SQRT2 / Math.PI * lonR * Math.cos(theta);
       y = SQRT2 * Math.sin(theta);
-    } else if (projection === 'mercator') {
+    } else if (projection === 'mercator' || projection === 'web-mercator') {
       // Mercator sends the poles to infinity, so latitude is clamped to the
       // cap: an overlay beyond it is drawn on the sheet's own edge.
-      const capped = Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat)) * Math.PI / 180;
+      const cap = projection === 'mercator' ? MERCATOR_MAX_LAT : WEB_MERCATOR_MAX_LAT;
+      const capped = Math.max(-cap, Math.min(cap, lat)) * Math.PI / 180;
       x = lonR;
       y = Math.log(Math.tan(Math.PI / 4 + capped / 2));
     } else if (projection === 'gott') {
@@ -137,6 +315,7 @@
       if (px < 0 || px > 1 || py < 0 || py > 1) return null;
       return { lon: px * 360 - 180, lat: 90 - py * 180 };
     }
+    if (projection === 'cahill' || projection === 'waterman') return butterflyInverse(projection, px, py);
     const bounds = extent(projection);
     const x = (px * 2 - 1) * bounds.x;
     const y = (1 - py * 2) * bounds.y;
@@ -164,8 +343,8 @@
       lat = Math.asin(Math.max(-1, Math.min(1, (2 * theta + Math.sin(2 * theta)) / Math.PI)));
       const cosTheta = Math.cos(theta);
       lon = cosTheta > 1e-9 ? Math.PI * x / (2 * SQRT2 * cosTheta) : 0;
-    } else if (projection === 'mercator') {
-      // The square is all world: Mercator has no sky around it, only the
+    } else if (projection === 'mercator' || projection === 'web-mercator') {
+      // The sheet is all world: Mercator has no sky around it, only the
       // polar caps it never drew.
       lat = Math.atan(Math.sinh(y));
       lon = x;
@@ -213,6 +392,12 @@
       // picture at one meridian and every marker on it at another.
       active = next;
       centre = 0;
+      // Overlays drawn in degrees (the map grid) redraw in the new lens even
+      // when no new picture arrives to tell them.
+      const doc = typeof document !== 'undefined' ? document : null;
+      if (doc?.dispatchEvent && typeof CustomEvent === 'function') {
+        doc.dispatchEvent(new CustomEvent('cartovox:projection-changed', { detail: { id: next } }));
+      }
     }
     return active;
   }
@@ -234,6 +419,7 @@
   function activeToFraction(lon, lat) {
     return toFraction(active, Number(lon) - centre, lat);
   }
+  function activeOutlines() { return outlines(active); }
   function activeFromFraction(fx, fy) {
     const point = fromFraction(active, fx, fy);
     return point ? { lon: wrapLongitude(point.lon + centre), lat: point.lat } : point;
@@ -247,5 +433,6 @@
     PROJECTIONS, IDS, normalise, toFraction, fromFraction, describe,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
+    outlines, activeOutlines,
   };
 }));

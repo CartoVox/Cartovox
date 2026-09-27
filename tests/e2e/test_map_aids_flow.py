@@ -80,3 +80,40 @@ def test_exports_save_a_file_from_this_window(atlas_page):
     assert opened == [], "no second window or browser tab"
     page.locator(".interaction-notice.is-completed").filter(
         has_text="world_map.svg").wait_for(state="visible")
+
+
+GRID_STATE = """() => {
+  const svg = document.querySelector('#map-container .map-grid-overlay');
+  const lines = svg.querySelector('.map-grid-lines');
+  return {curved: Boolean(lines), pattern: Boolean(svg.querySelector('pattern')),
+          d: lines ? lines.getAttribute('d').length : 0, hidden: svg.hasAttribute('hidden')};
+}"""
+
+
+def test_the_grid_curves_with_the_two_hemispheres(atlas_page, tmp_path):
+    """The user saw a square grid laid flat over the Gott double disk: the
+    graticule is the projection's own, meridians radiating from each pole and
+    parallels as circles, and a hex grid stays inside the two disks."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("document.getElementById('btn-map-grid').click()")
+    page.locator("#map-container .map-grid-overlay").wait_for(state="visible")
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option('gott')
+    page.wait_for_function("""() => window.AtlasMapProjection.activeId() === 'gott'
+        && document.querySelector('#active-map-img').getAttribute('src')?.includes('projection=gott')
+        && document.querySelector('#active-map-img').complete""")
+    page.wait_for_timeout(400)
+    grid = page.evaluate(GRID_STATE)
+    assert grid["curved"] and not grid["pattern"] and grid["d"] > 1000, grid
+    page.locator("#map-container").screenshot(path=str(tmp_path / "gott-grid.png"))
+    # Whatever sets the lens, the grid follows it at once, not at the next picture.
+    before = grid["d"]
+    page.evaluate("window.AtlasMapProjection.setActive('mollweide')")
+    assert page.evaluate(GRID_STATE)["d"] != before
+    page.evaluate("window.AtlasMapProjection.setActive('gott')")
+    assert page.evaluate(GRID_STATE)["d"] == before
+    # Hexes cannot lie true on the disks, but they stay inside them.
+    page.evaluate("document.querySelector('#map-viewport .map-grid-mode').click()")
+    clip = page.evaluate("document.querySelectorAll('#map-container .map-grid-overlay clipPath polygon').length")
+    assert clip == 2

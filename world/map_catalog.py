@@ -1262,7 +1262,13 @@ PROJECTION_PRESENTATIONS = {
         "distortion": "Area and east-west shape distortion grow toward the poles.",
     },
     "mercator": {
-        "id": "mercator", "label": "Web Mercator (spherical)",
+        "id": "mercator", "label": "Mercator (world sheet)",
+        "property": "conformal", "coverage": "to about ±76° on a 3:2 sheet; polar caps omitted",
+        "distortion": "Local angles are preserved; area inflation grows sharply toward the latitude limit.",
+    },
+    # The Mercator export and map tiles: the standard square.
+    "web-mercator": {
+        "id": "web-mercator", "label": "Web Mercator (spherical)",
         "property": "conformal", "coverage": "to ±85.051129°; poles omitted",
         "distortion": "Local angles are preserved; area inflation grows sharply toward the latitude limit.",
     },
@@ -1287,6 +1293,18 @@ PROJECTION_PRESENTATIONS = {
         "coverage": "whole world as two hemispheres: north in the left disk, south in the right",
         "distortion": "Distances from each pole are true and no hemisphere is split; "
                       "shapes and areas stretch toward the equatorial rim where the disks meet.",
+    },
+    "cahill": {
+        "id": "cahill", "label": "Cahill butterfly",
+        "property": "polyhedral gnomonic",
+        "coverage": "whole world on an octahedron, unfolded round the North Pole",
+        "distortion": "Scale varies little across each face; the world is cut along the fold lines between the lobes.",
+    },
+    "waterman": {
+        "id": "waterman", "label": "Waterman butterfly",
+        "property": "polyhedral gnomonic",
+        "coverage": "whole world on a truncated octahedron, unfolded round the North Pole",
+        "distortion": "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.",
     },
     "orthographic": {
         "id": "orthographic", "label": "Orthographic globe views",
@@ -2034,6 +2052,8 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 relative = os.path.relpath(os.path.join(root, filename), world_dir)
                 projection_name = os.path.basename(root).replace("_", " ").title()
                 projection_id = os.path.basename(root).replace("_", "-").lower()
+                # The export bundle's Mercator sheets are the Web Mercator square.
+                projection_id = {"mercator": "web-mercator"}.get(projection_id, projection_id)
                 presentation = PROJECTION_PRESENTATIONS.get(projection_id)
                 views.append({
                     "id": f"projection_{_safe_id(relative)}",

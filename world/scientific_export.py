@@ -146,7 +146,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "resource_geothermal": {"title": "Geothermal prospectivity", "units": "0 to 1"},
     "suitability": {"title": "Settlement suitability", "units": "0 to 1"},
     "realm": {"title": "Realm assignment", "units": "category, negative is wilderness"},
-    "realm_reach_km": {"title": "How far its realm had grown to take this ground",
+    "realm_growth_km": {"title": "How far its realm had grown to take this ground (-1 outside every realm)",
                        "units": "kilometres of travel from the realm's seat"},
     "fantasy_id": {"title": "Fantasy-region identifier", "units": "category"},
     "fantasy_intensity": {"title": "Fantasy influence intensity", "units": "0 to 1"},

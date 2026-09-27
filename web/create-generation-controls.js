@@ -358,7 +358,7 @@
           }
           const projection = node('header-map-projection');
           if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide',
-            'mercator', 'gott']
+            'mercator', 'gott', 'cahill', 'waterman']
             .includes(saved.mapProjection)) {
             projection.value = saved.mapProjection;
           }

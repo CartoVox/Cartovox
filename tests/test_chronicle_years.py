@@ -206,10 +206,10 @@ def test_the_saved_world_knows_how_far_each_realm_grew(tmp_path):
             reach[r, c] = abs(r - 10) * 100 + abs(c - 10) * 100 if c < 18 else abs(r - 10) * 100 + abs(c - 27) * 100
     reach[5, 34] = np.nan                                   # held, but never reached first
     fitted = fit_reach(reach, realm)
-    assert np.isnan(fitted[0, 0]) and fitted[5, 34] == np.nanmax(reach[realm == 1])
+    assert fitted[0, 0] == -1 and fitted[5, 34] == np.nanmax(reach[realm == 1])
     (tmp_path / "world_lore.json").write_text(json.dumps({"realms": [{"id": "realm_1", "name": "West"},
                                                                       {"id": "realm_2", "name": "East"}]}))
-    np.savez_compressed(tmp_path / "world_data.npz", realm=realm, realm_reach_km=reach)
+    np.savez_compressed(tmp_path / "world_data.npz", realm=realm, realm_growth_km=reach)
     whole = realm_shapes(str(tmp_path))
     assert whole["growth"] is True and whole["max_reach_km"] == float(np.nanmax(fitted))
     early = realm_shapes(str(tmp_path), 250)

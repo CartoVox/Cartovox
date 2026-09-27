@@ -113,7 +113,7 @@ def _cached(path: str, stamp: Tuple[int, int], owners_json: str,
             reach_km: Optional[int] = None) -> Dict[str, Any]:
     with np.load(path, allow_pickle=False) as data:
         realm = np.asarray(data["realm"])
-        reach = np.asarray(data["realm_reach_km"]) if "realm_reach_km" in data.files else None
+        reach = np.asarray(data["realm_growth_km"]) if "realm_growth_km" in data.files else None
     owners = {int(key): value for key, value in json.loads(owners_json).items()}
     from .settlement import fit_reach
     if reach is None:
@@ -121,7 +121,7 @@ def _cached(path: str, stamp: Tuple[int, int], owners_json: str,
         out["growth"] = False
         return out
     fitted = fit_reach(reach, realm)
-    held = np.isfinite(fitted)
+    held = fitted >= 0
     if reach_km is None:
         out = trace(realm, owners)
     else:

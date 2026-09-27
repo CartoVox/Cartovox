@@ -68,18 +68,20 @@ def _window_sum(values, radius):
 def fit_reach(reach, realm):
     """A realm reach grid (km from each realm's seat) fitted to the realm grid.
 
-    Ground outside every realm has none. Ground a realm holds that its own
-    flood did not reach first (a smoothed frontier, an author's border, a
-    realm edit) is taken last: it counts as lying at that realm's farthest
+    Ground outside every realm has none (-1). Ground a realm holds that its
+    own flood did not reach first (a smoothed frontier, an author's border,
+    a realm edit) is taken last: it counts as lying at that realm's farthest
     reach."""
-    reach = np.where(realm >= 0, reach, np.nan).astype(np.float32)
+    reach = np.asarray(reach, dtype=np.float32)
+    known_everywhere = np.isfinite(reach) & (reach >= 0)
+    out = np.where((realm >= 0) & known_everywhere, reach, np.float32(-1.0)).astype(np.float32)
     for value in np.unique(realm[realm >= 0]):
         mine = realm == value
-        gap = mine & ~np.isfinite(reach)
+        gap = mine & (out < 0)
         if gap.any():
-            known = reach[mine & np.isfinite(reach)]
-            reach[gap] = float(known.max()) if known.size else 0.0
-    return reach
+            known = out[mine & (out >= 0)]
+            out[gap] = float(known.max()) if known.size else 0.0
+    return out
 
 
 def smooth_frontiers(realm, land, coarsen):
@@ -614,7 +616,7 @@ class Settlements:
         cfg, g = self.cfg, self.g
         if not cfg.build_realms or not self.civ.cradles:
             self.realm = np.full(self.land.shape, -1, np.int16)
-            self.realm_reach_km = np.full(self.land.shape, np.nan, np.float32)
+            self.realm_growth_km = np.full(self.land.shape, -1.0, np.float32)
             return self.realm
 
         k = max(1, int(cfg.road_coarsen))
@@ -920,7 +922,7 @@ class Settlements:
             # whether its first rebuild would number them the same way.
             self.seat_renumbering = {"natural": [seat for seat, _ in seeds], "order": None}
         self.realm = realm.astype(np.int16)
-        self.realm_reach_km = self._reach_grid(reach_c, k)
+        self.realm_growth_km = self._reach_grid(reach_c, k)
 
         actual_ruled = float(
             g.cell_area_km2[(self.realm >= 0) & self.land].sum()

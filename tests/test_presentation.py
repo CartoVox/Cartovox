@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, PngImagePlugin
 
 from world import presentation as pr
-from world.projection import WEB_MERCATOR_MAX_LAT
+from world.projection import SHEET_MERCATOR_MAX_LAT
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
@@ -67,7 +67,7 @@ class MathsTests(unittest.TestCase):
     POINTS = ([-180, -90, 0, 45, 179.9, 0, 0, 120], [0, 30, 0, -60, 10, 89.9, -89.9, -45])
     #: Mercator has no room for the polar caps, so its round trip is checked
     #: on the latitudes it can actually draw. The clamp is its own contract.
-    MERCATOR_POINTS = ([-180, -90, 0, 45, 179.9, 0, 0, 120], [0, 30, 0, -60, 10, 85, -85, -45])
+    MERCATOR_POINTS = ([-180, -90, 0, 45, 179.9, 0, 0, 120], [0, 30, 0, -60, 10, 75, -75, -45])
 
     def _points(self, projection):
         return self.MERCATOR_POINTS if projection == "mercator" else self.POINTS
@@ -82,19 +82,24 @@ class MathsTests(unittest.TestCase):
             wrapped = ((back_lon - lon + 180.0) % 360.0) - 180.0
             self.assertLess(float(np.abs(wrapped).max()), 1e-6, projection)
             self.assertLess(float(np.abs(back_lat - lat).max()), 1e-6, projection)
+            if projection in pr.BUTTERFLY_IDS:
+                continue  # unfolded round the North Pole, not centred on (0, 0)
             centre = pr.forward_fraction(projection, 0.0, 0.0)
             self.assertAlmostEqual(float(centre[0]), 0.5)
             self.assertAlmostEqual(float(centre[1]), 0.5)
 
-    def test_mercator_is_square_and_stops_at_its_cap_rather_than_the_pole(self):
+    def test_mercator_is_a_landscape_sheet_and_stops_at_its_cap_rather_than_the_pole(self):
         """What a Mercator view can and cannot say, held where it is used.
 
-        The sheet is square, every point of it is world -- there is no sky
-        around a Mercator sheet, only the caps it never drew -- and latitude
-        past the limit is clamped to the sheet's edge instead of vanishing.
+        The sheet is 3:2 landscape (the user: Web Mercator's square "made
+        the poles too large and unnatural"), every point of it is world --
+        there is no sky around a Mercator sheet, only the caps it never
+        drew -- and latitude past the limit is clamped to the sheet's edge
+        instead of vanishing.
         """
-        self.assertAlmostEqual(pr.sheet_aspect("mercator"), 1.0, places=6)
-        cap = float(WEB_MERCATOR_MAX_LAT)
+        self.assertAlmostEqual(pr.sheet_aspect("mercator"), 1.5, places=6)
+        cap = float(SHEET_MERCATOR_MAX_LAT)
+        self.assertAlmostEqual(cap, 75.96, places=2)
         _fx, fy_cap = pr.forward_fraction("mercator", 0.0, cap)
         _fx, fy_pole = pr.forward_fraction("mercator", 0.0, 90.0)
         self.assertAlmostEqual(float(fy_cap), 0.0, places=9)
@@ -173,7 +178,7 @@ class WarpTests(unittest.TestCase):
             self.assertEqual(warped.getpixel((5, 5))[3], 110)
         self.assertEqual(pr.project_png_bytes(data, "equirectangular"), data)
 
-    def test_a_mercator_sheet_is_a_full_square_with_no_sky_around_it(self):
+    def test_a_mercator_sheet_is_full_with_no_sky_around_it(self):
         """Mercator fills its frame: the world is cropped, not framed.
 
         Every other presentation leaves transparent sky beyond the world's
@@ -183,7 +188,7 @@ class WarpTests(unittest.TestCase):
         warped = pr.project_image(Image.new("RGB", (360, 180), (10, 20, 200)), "mercator",
                                   caption="Biomes and vegetation")
         self.assertEqual(warped.mode, "RGBA")
-        self.assertAlmostEqual(warped.width / warped.height, 1.0, delta=0.02)
+        self.assertAlmostEqual(warped.width / warped.height, 1.5, delta=0.02)
         # Below the caption band every edge and corner is map, where the
         # framed projections would have transparent sky.
         for spot in ((0, warped.height - 1), (warped.width - 1, warped.height - 1),

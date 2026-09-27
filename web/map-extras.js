@@ -95,32 +95,41 @@
     if (!projection?.isActive?.()) return { lines: '', major: '' };
     const spacing = Math.max(1, Number(step) || 10);
     const centre = Number(projection.centreLongitude?.()) || 0;
-    const mercator = projection.activeId?.() === 'mercator';
+    const mercator = ['mercator', 'web-mercator'].includes(projection.activeId?.());
     const point = (lon, lat) => {
       const f = projection.activeToFraction(lon, lat);
       return [f.x * 1000, f.y * 500];
     };
+    // A line is broken where the sheet cuts it: a jump across the sheet, or a
+    // step whose middle does not land between its ends (a butterfly's fold,
+    // where both ends sit on the sheet but on lobes the fold has parted).
     const trace = samples => {
       let d = '';
       let previous = null;
-      for (const [x, y] of samples) {
+      for (const sample of samples) {
+        const [x, y, lon, lat] = sample;
         if (!Number.isFinite(x) || !Number.isFinite(y)) { previous = null; continue; }
-        const jump = previous && Math.hypot(x - previous[0], y - previous[1]) > 60;
-        d += `${!previous || jump ? ' M' : ' L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-        previous = [x, y];
+        let broken = previous && Math.hypot(x - previous[0], y - previous[1]) > 60;
+        if (previous && !broken && Number.isFinite(lon)) {
+          const [mx, my] = point((lon + previous[2]) / 2, (lat + previous[3]) / 2);
+          broken = Math.hypot(mx - (x + previous[0]) / 2, my - (y + previous[1]) / 2) > 4;
+        }
+        d += `${!previous || broken ? ' M' : ' L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+        previous = sample;
       }
       return d;
     };
+    const sampled = (lon, lat) => [...point(lon, lat), lon, lat];
     // Meridians run between the seam's two sides, never on the seam itself.
     const seam = centre - 180;
     const meridian = lon => {
       const samples = [];
-      for (let lat = -90; lat <= 90; lat += 1) samples.push(point(lon, lat));
+      for (let lat = -90; lat <= 90; lat += 1) samples.push(sampled(lon, lat));
       return trace(samples);
     };
     const parallel = lat => {
       const samples = [];
-      for (let k = 0; k <= 360; k += 1) samples.push(point(seam + Math.min(359.999, Math.max(0.001, k)), lat));
+      for (let k = 0; k <= 360; k += 1) samples.push(sampled(seam + Math.min(359.999, Math.max(0.001, k)), lat));
       return trace(samples);
     };
     let lines = '';
@@ -128,16 +137,28 @@
     for (let lon = first; lon < seam + 360; lon += spacing) lines += meridian(lon);
     lines += meridian(seam + 0.001) + meridian(seam + 359.999);
     for (let lat = -90 + spacing; lat < 90; lat += spacing) {
-      if (mercator && Math.abs(lat) > 85) continue;
+      if (mercator && Math.abs(lat) > 75) continue;
       lines += parallel(lat);
     }
     return { lines: lines.trim(), major: `${meridian(0)} ${parallel(0)}`.trim() };
   }
 
   /* The world's outline on the active projection, for clipping a hex grid
-     to an oval sheet; '' where the sheet is its own outline. */
+     to an oval sheet; '' where the sheet is its own outline. The double disk
+     is two outlines, returned as a list. */
   function projectedOutline(projection) {
     const id = projection?.activeId?.();
+    const faces = projection?.isActive?.() ? projection.activeOutlines?.() : null;
+    if (faces) {
+      return faces.map(face => face.map(([x, y]) => `${(x * 1000).toFixed(1)},${(y * 500).toFixed(1)}`).join(' '));
+    }
+    if (projection?.isActive?.() && id === 'gott') {
+      const disk = cx => Array.from({ length: 180 }, (_, k) => {
+        const a = k / 180 * Math.PI * 2;
+        return `${(cx + Math.cos(a) * 250).toFixed(1)},${(250 + Math.sin(a) * 250).toFixed(1)}`;
+      }).join(' ');
+      return [disk(250), disk(750)];
+    }
     if (!projection?.isActive?.() || !['equal-earth', 'robinson', 'mollweide'].includes(id)) return '';
     const centre = Number(projection.centreLongitude?.()) || 0;
     const points = [];
@@ -1179,7 +1200,7 @@
         const pattern = gridPatternMarkup(grid.mode, grid.size[grid.mode], planetRadiusKm());
         const outline = grid.mode === 'hex' ? projectedOutline(projection) : '';
         grid.svg.innerHTML = `<defs><pattern id="map-grid-pattern" patternUnits="userSpaceOnUse" width="${pattern.width.toFixed(3)}" height="${pattern.height.toFixed(3)}">${pattern.shapes}</pattern>`
-          + (outline ? `<clipPath id="map-grid-world"><polygon points="${outline}" /></clipPath>` : '')
+          + (outline ? `<clipPath id="map-grid-world">${[].concat(outline).map(points => `<polygon points="${points}" />`).join('')}</clipPath>` : '')
           + '</defs>'
           + `<rect x="0" y="0" width="1000" height="500" fill="url(#map-grid-pattern)"${outline ? ' clip-path="url(#map-grid-world)"' : ''} />`
           + (grid.mode === 'square' ? '<path class="map-grid-major" d="M 0 250 H 1000 M 500 0 V 500" />' : '');
@@ -1246,7 +1267,8 @@
       }
     }
 
-    /* A turned sheet puts every meridian somewhere else. */
+    /* A turned sheet, or one drawn in another projection, puts every
+       meridian somewhere else. */
     function onMapTurned() {
       if (grid.mode !== 'off') renderGrid();
     }
@@ -1284,6 +1306,7 @@
         ?.addEventListener('click', cycleGrid);
       doc.addEventListener('keydown', onHdKey, true);
       doc.addEventListener('cartovox:map-turned', onMapTurned);
+      doc.addEventListener('cartovox:projection-changed', onMapTurned);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
@@ -1308,6 +1331,7 @@
       image()?.removeEventListener('load', onImageLoad);
       doc.removeEventListener('keydown', onHdKey, true);
       doc.removeEventListener('cartovox:map-turned', onMapTurned);
+      doc.removeEventListener('cartovox:projection-changed', onMapTurned);
       setPlaying(false);
       setHd(false);
     }

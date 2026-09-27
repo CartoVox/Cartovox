@@ -131,7 +131,8 @@ def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path)
         tmp_path, "export/projection", {"projection": ["impossible"]})
     assert invalid.status == 400
     assert invalid.body == {
-        "error": "Projection must be Mercator, Equal Earth, Mollweide, Robinson, or the Gott double-sided disk",
+        "error": "Projection must be Mercator, Equal Earth, Mollweide, Robinson, "
+                 "the Gott double-sided disk, or the Cahill or Waterman butterfly",
     }
 
 

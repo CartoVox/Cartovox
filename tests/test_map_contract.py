@@ -192,7 +192,9 @@ def test_map_types_cover_static_dynamic_vector_globe_atlas_and_projection(tmp_pa
     assert projection["contract"]["delivery"]["map_type"] == "projection"
     assert views["relief"]["projection"]["id"] == "equal-earth"
     assert views["globes"]["projection"]["id"] == "orthographic"
-    assert projection["projection"]["id"] == "mercator"
+    # The export bundle's Mercator is the Web Mercator square, not the 3:2
+    # world sheet a presented map is drawn on.
+    assert projection["projection"]["id"] == "web-mercator"
 
 
 def test_simulation_and_render_resolution_are_separate(tmp_path):

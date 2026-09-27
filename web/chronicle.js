@@ -419,7 +419,7 @@ function renderChronicleMap() {
 }
 
 /* ---- The realms grow: the simulation drew each realm by flooding out
-   from its seat, nearest ground first (world_data's realm_reach_km); read
+   from its seat, nearest ground first (world_data's realm_growth_km); read
    by year, the Chronicle spreads that order over the author's years. ---- */
 const growth = {worldId: null, available: null, max: 0, byReach: new Map(), loading: new Set()};
 

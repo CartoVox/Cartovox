@@ -1280,8 +1280,10 @@
                         <option value="equal-earth" selected>Equal Earth · natural shapes, true areas</option>
                         <option value="robinson">Robinson · the classic atlas look</option>
                         <option value="mollweide">Mollweide · a full ellipse</option>
-                        <option value="mercator">Web Mercator · bearings true, poles left off</option>
+                        <option value="mercator">Mercator · bearings true, poles cut at 76°</option>
                         <option value="gott">Gott double disk · two hemispheres, fold into a globe</option>
+                        <option value="cahill">Cahill butterfly · octahedral, for sea charts</option>
+                        <option value="waterman">Waterman butterfly · cut corners, for sea charts</option>
                       </select>
                     </label>
                     <small>How every whole-world map and the world plate are shown. The simulation stays on its own grid; you can change this later from the Maps tab.</small>
@@ -3947,6 +3949,8 @@
                       <a href="#" id="btn-dl-mollweide">Current map — Mollweide PNG (equal-area)</a>
                       <a href="#" id="btn-dl-robinson">Current map — Robinson PNG (compromise)</a>
                       <a href="#" id="btn-dl-gott">Current map — Gott double disk PNG (two hemispheres)</a>
+                      <a href="#" id="btn-dl-cahill">Current map — Cahill butterfly PNG (sea charts)</a>
+                      <a href="#" id="btn-dl-waterman">Current map — Waterman butterfly PNG (sea charts)</a>
                       <a href="#" id="btn-dl-tectonics">Tectonic provenance (JSON)</a>
                       <a href="#" id="btn-dl-orbit">Orbit &amp; tides provenance (JSON)</a>
                       <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
@@ -3997,6 +4001,8 @@
                       <option value="mollweide">Mollweide</option>
                       <option value="mercator">Mercator</option>
                       <option value="gott">Two hemispheres</option>
+                      <option value="cahill">Cahill butterfly</option>
+                      <option value="waterman">Waterman butterfly</option>
                     </select>
                   </label>
                   <label id="map-detail-control" class="map-detail-control" title="Map detail: how densely the open map is redrawn from the saved fields.">

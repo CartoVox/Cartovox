@@ -688,9 +688,9 @@ def apply_realm_feature_changes(
             realm_id=int(planned["old_id"])))
     if changed_any:
         settlement.realm = result.astype(np.int16)
-        if getattr(settlement, "realm_reach_km", None) is not None:
+        if getattr(settlement, "realm_growth_km", None) is not None:
             from .settlement import fit_reach
-            settlement.realm_reach_km = fit_reach(settlement.realm_reach_km, settlement.realm)
+            settlement.realm_growth_km = fit_reach(settlement.realm_growth_km, settlement.realm)
         # Forts record their owning realm, so recompute them against the edited
         # frontier rather than leaving stale ownership metadata.
         settlement.find_passes()

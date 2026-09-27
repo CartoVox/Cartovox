@@ -21,13 +21,13 @@ import numpy as np
 from PIL import Image
 
 from .manifest import atomic_write_json, read_json
-from .projection import (PROJECTION_SPECS, WEB_MERCATOR_MAX_LAT,
-                         inverse_mercator_latitude, mercator_y,
+from .projection import (PROJECTION_SPECS, SHEET_MERCATOR_MAX_LAT, SHEET_MERCATOR_Y,
+                         inverse_mercator_latitude,
                          _ROBINSON_X, _ROBINSON_Y)
 
 PRESENTATION_FILE = "presentation.json"
 #: Bump when the warp or caption handling changes, so kept copies are rebuilt.
-PRESENTATION_CACHE_VERSION = 6
+PRESENTATION_CACHE_VERSION = 7
 DEFAULT_PROJECTION = "equal-earth"
 
 #: The projections a world's sheets can be shown in, in the order the studio
@@ -57,12 +57,12 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
         "note": "A full ellipse with true areas; shapes stretch toward the rim.",
     },
     "mercator": {
-        "label": "Web Mercator (bearings true, poles omitted)",
+        "label": "Mercator (bearings true, poles cut at 76°)",
         "short": "Mercator",
         "note": "A compass bearing is a straight line and local shapes are "
-                "true, but land swells enormously toward the top and bottom "
-                f"and everything past {WEB_MERCATOR_MAX_LAT:.0f}° of "
-                "latitude is off the sheet. Read areas from Equal Earth.",
+                "true, so it is the sea chart's projection; land swells toward "
+                f"the top and bottom and everything past {SHEET_MERCATOR_MAX_LAT:.0f}° "
+                "of latitude is off the 3:2 sheet. Read areas from Equal Earth.",
     },
     "gott": {
         "label": "Gott double disk (two hemispheres)",
@@ -71,7 +71,21 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
                 "right, poles at the centres and the equator round the rim. "
                 "Print, fold and cut for a globe you can hold.",
     },
+    "cahill": {
+        "label": "Cahill butterfly (octahedral, for sea charts)",
+        "short": "Cahill butterfly",
+        "note": "The globe on the eight faces of an octahedron, unfolded round "
+                "the North Pole into four wings. Great circles, a ship's shortest "
+                "courses, are straight within a face and the oceans stay whole.",
+    },
+    "waterman": {
+        "label": "Waterman butterfly (cut corners, for sea charts)",
+        "short": "Waterman butterfly",
+        "note": "Cahill's octahedron with its corners cut, so the cuts fall at sea "
+                "and the continents and oceans keep their shapes better still.",
+    },
 }
+BUTTERFLY_IDS = ("cahill", "waterman")
 PROJECTION_IDS = tuple(PROJECTIONS)
 
 _EQUAL_EARTH = (1.340264, -0.081106, 0.000893, 0.003796)
@@ -95,6 +109,12 @@ def sheet_aspect(projection: str) -> float:
     projection = normalise_projection(projection)
     if projection == "equirectangular":
         return 2.0
+    if projection == "mercator":
+        # The world sheet, not the Web Mercator export's square.
+        return math.pi / SHEET_MERCATOR_Y
+    if projection in BUTTERFLY_IDS:
+        from .polyhedral import butterfly
+        return butterfly(projection).aspect
     return float(PROJECTION_SPECS[projection]["aspect"])
 
 
@@ -192,15 +212,16 @@ def _robinson_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.
 
 
 def _mercator_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Spherical Mercator, sharing the export's own cap and formula.
+    """Spherical Mercator on the world sheet's 3:2 frame.
 
-    Mercator sends the poles to infinity, so the sheet stops at the Web
-    Mercator limit and the polar caps are simply not on it. Latitude beyond
-    the limit is clamped to the sheet's edge rather than dropped: an overlay
-    at 88 degrees is drawn at the top of the sheet, which is the nearest true
+    Mercator sends the poles to infinity, so the sheet stops at about 76°
+    and the polar caps are simply not on it. Latitude beyond the limit is
+    clamped to the sheet's edge rather than dropped: an overlay at 88
+    degrees is drawn at the top of the sheet, which is the nearest true
     thing this projection can say about it.
     """
-    return lon, mercator_y(np.degrees(lat))
+    limit = math.radians(SHEET_MERCATOR_MAX_LAT)
+    return lon, np.log(np.tan(math.pi / 4.0 + np.clip(lat, -limit, limit) / 2.0))
 
 
 def _gott_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -227,8 +248,8 @@ def _extent(projection: str) -> Tuple[float, float]:
     if projection == "gott":
         return 2.0, 1.0
     if projection == "mercator":
-        # The cap is chosen so the whole-world sheet comes out square.
-        return math.pi, float(mercator_y(WEB_MERCATOR_MAX_LAT))
+        # The cap is chosen so the whole-world sheet comes out 3:2.
+        return math.pi, SHEET_MERCATOR_Y
     return 0.8487 * math.pi, 1.3523
 
 
@@ -239,6 +260,11 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
     lat = np.radians(np.clip(np.asarray(lat_deg, dtype=np.float64), -90.0, 90.0))
     if projection == "equirectangular":
         return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
+    if projection in BUTTERFLY_IDS:
+        from .polyhedral import butterfly
+        shape = np.broadcast(lon, lat).shape
+        fx, fy = butterfly(projection).forward(np.degrees(lon), np.degrees(lat))
+        return fx.reshape(shape), fy.reshape(shape)
     x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
             "robinson": _robinson_forward, "gott": _gott_forward,
             "mercator": _mercator_forward}[projection](lon, lat)
@@ -255,6 +281,10 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
     if projection == "equirectangular":
         inside = (fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)
         return fx * 360.0 - 180.0, 90.0 - fy * 180.0, inside
+    if projection in BUTTERFLY_IDS:
+        from .polyhedral import butterfly
+        fx, fy = np.broadcast_arrays(fx, fy)
+        return butterfly(projection).inverse(fx, fy)
     x_max, y_max = _extent(projection)
     x = (fx * 2.0 - 1.0) * x_max
     y = (1.0 - fy * 2.0) * y_max
@@ -284,7 +314,7 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
         # At the very pole only the meridian's own point exists.
         valid = valid & (~at_pole | (np.abs(x) < 1e-9))
     elif projection == "mercator":
-        # Every point of the square is world: the sheet is the world minus
+        # Every point of the sheet is world: the sheet is the world minus
         # its polar caps, so there is no sky around it.
         valid = np.abs(x) <= math.pi + 1e-9
         lat = np.radians(inverse_mercator_latitude(y))

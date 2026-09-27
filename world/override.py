@@ -2223,8 +2223,8 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             resource_geothermal=resources.geothermal_potential.astype(np.float32),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
-            realm_reach_km=np.asarray(getattr(settle, "realm_reach_km", np.full(
-                settle.realm.shape, np.nan, np.float32)), dtype=np.float32),
+            realm_growth_km=np.asarray(getattr(settle, "realm_growth_km", np.full(
+                settle.realm.shape, -1.0, np.float32)), dtype=np.float32),
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
             fantasy_intensity=(fant.intensity.astype(np.float32) if fant is not None
                                else np.zeros(biome_id.shape, np.float32)),

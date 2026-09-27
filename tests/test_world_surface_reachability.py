@@ -594,6 +594,8 @@ HOME = {
     "btn-dl-mollweide": "MODE:export",
     "btn-dl-equal-earth": "MODE:export",
     "btn-dl-gott": "MODE:export",
+    "btn-dl-cahill": "MODE:export",
+    "btn-dl-waterman": "MODE:export",
     "btn-dl-svg": "MODE:export",
     "btn-dl-atlas-pdf-quick": "MODE:export",
     "btn-dl-atlas-pdf": "MODE:export",

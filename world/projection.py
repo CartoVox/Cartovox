@@ -18,6 +18,13 @@ from PIL import Image, PngImagePlugin
 
 
 WEB_MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
+#: Where a world sheet shown in Mercator stops. Web Mercator's 85° cap makes a
+#: square sheet whose top and bottom are mostly swollen polar ground; the
+#: world sheet stops where Mercator's height is two thirds of its width, a
+#: 3:2 landscape sheet reaching about 76° north and south. The Web Mercator
+#: export and map tiles keep the standard 85° square.
+SHEET_MERCATOR_Y = 2.0 * math.pi / 3.0
+SHEET_MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(SHEET_MERCATOR_Y)))
 
 PROJECTION_SPECS = {
     "mercator": {
@@ -65,6 +72,27 @@ PROJECTION_SPECS = {
         "distortion": "Distances from each pole are true and no hemisphere is split; "
                       "shapes and areas stretch toward the equatorial rim where the disks meet.",
     },
+    # Butterfly maps (world/polyhedral.py): the globe on a polyhedron, each
+    # face projected from the centre and the faces unfolded round the North
+    # Pole. Great circles are straight within a face; the oceans stay whole.
+    "cahill": {
+        "name": "Cahill butterfly",
+        "suffix": "cahill",
+        "aspect": 1.73205,
+        "coverage": "whole world on the eight faces of an octahedron, unfolded round the North Pole",
+        "property": "polyhedral gnomonic (great circles straight within a face)",
+        "distortion": "Scale varies little across each face; the world is cut along "
+                      "the fold lines between the lobes.",
+    },
+    "waterman": {
+        "name": "Waterman butterfly",
+        "suffix": "waterman",
+        "aspect": 1.61642,
+        "coverage": "whole world on a truncated octahedron, unfolded round the North Pole",
+        "property": "polyhedral gnomonic (great circles straight within a face)",
+        "distortion": "Scale varies less than on Cahill's octahedron; cuts fall mostly "
+                      "at sea, so continents stay whole.",
+    },
 }
 
 # Robinson tabular coefficients at five-degree latitude intervals. These are
@@ -85,7 +113,7 @@ def projection_spec(projection: str) -> dict:
     if key not in PROJECTION_SPECS:
         raise ValueError(
             "Projection must be Mercator, Equal Earth, Mollweide, Robinson, "
-            "or the Gott double-sided disk")
+            "the Gott double-sided disk, or the Cahill or Waterman butterfly")
     return {"id": key, **PROJECTION_SPECS[key]}
 
 
@@ -368,10 +396,10 @@ def _gott_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.n
 
 def reproject_compromise_image(image: Image.Image, projection: str, *,
                                width: Optional[int] = None) -> Image.Image:
-    """Render a full-world Equal Earth, Mollweide, Robinson, or Gott double-disk PNG."""
+    """Render a full-world Equal Earth, Mollweide, Robinson, Gott double-disk or butterfly PNG."""
     spec = projection_spec(projection)
     if spec["id"] == "mercator":
-        return reproject_equirectangular_image(image, width=width)
+        return reproject_equirectangular_image(image, width=width, max_latitude=SHEET_MERCATOR_MAX_LAT)
     if image.width < 2 or image.height < 2:
         raise ValueError("source image must be at least 2 by 2 pixels")
     output_width = int(width or image.width)
@@ -380,6 +408,17 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
     output_height = max(2, int(round(output_width / float(spec["aspect"]))))
     source = np.asarray(image.convert("RGBA"), dtype=np.float32)
     output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
+    if spec["id"] in ("cahill", "waterman"):
+        from .polyhedral import butterfly
+        shape = butterfly(spec["id"])
+        output_height = max(2, int(round(output_width / shape.aspect)))
+        output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
+        fx = (np.arange(output_width, dtype=np.float64) + 0.5) / output_width
+        for row in range(output_height):
+            longitude, latitude, valid = shape.inverse(fx, (row + 0.5) / output_height)
+            output[row] = _sample_projection_row(
+                source, np.radians(longitude), np.radians(latitude), valid)
+        return Image.fromarray(output, mode="RGBA")
 
     if spec["id"] == "mollweide":
         x_max, y_max, inverse = 2.0 * math.sqrt(2.0), math.sqrt(2.0), _mollweide_inverse
