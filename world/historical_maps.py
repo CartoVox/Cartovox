@@ -267,25 +267,167 @@ def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
     return anno.normalise_all(rows, _normalise_era, indexed=True)
 
 
-def load_historical_map(world_dir: str) -> Dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Branches: alternate histories beside the canon one
+# ---------------------------------------------------------------------------
+#
+# The canon line is the file's own ``eras``, which every other reader (the
+# search index, the Codex) keeps reading; a branch is a copy of a line taken
+# when the author asked "what if", and edited apart from it from then on.
+# Copied events keep their ids, so two lines can be compared event by event.
+
+CANON = "canon"
+MAX_BRANCHES = 12
+
+
+def _ordered(eras: list[dict]) -> list[dict]:
+    eras.sort(key=lambda row: (row["order"], row["created_at"]))
+    for order, era in enumerate(eras):
+        era["order"] = order
+    return eras
+
+
+def _normalise_branch(value: Mapping[str, Any], order: int) -> tuple[Dict[str, Any], int]:
+    eras, skipped = _normalise_all(value.get("eras"))
+    return {
+        "id": _text(value.get("id"), 100) or _id("branch"),
+        "title": _presentation_text(value.get("title"), 120) or f"Branch {order + 1}",
+        "note": _presentation_text(value.get("note"), 2000),
+        "forked_from": _text(value.get("forked_from"), 100) or CANON,
+        "fork_year": _year(value.get("fork_year")),
+        "created_at": anno.timestamp(value.get("created_at")),
+        "active_era_id": _text(value.get("active_era_id"), 100),
+        "eras": _ordered(eras[:MAX_ERAS]),
+    }, skipped
+
+
+def _lines(raw: Mapping[str, Any]) -> tuple[list[Dict[str, Any]], int]:
+    """Every line of history in a saved chronicle, the canon one first."""
+    canon, skipped = _normalise_all(raw.get("eras"))
+    lines = [{"id": CANON, "title": "Canon", "note": "", "forked_from": None, "fork_year": None,
+              "created_at": 0, "active_era_id": _text(raw.get("active_era_id"), 100),
+              "eras": _ordered(canon[:MAX_ERAS])}]
+    for order, value in enumerate(list(raw.get("branches") or [])[:MAX_BRANCHES]):
+        if not isinstance(value, Mapping):
+            skipped += 1
+            continue
+        branch, dropped = _normalise_branch(value, order)
+        skipped += dropped
+        if branch["id"] != CANON and all(row["id"] != branch["id"] for row in lines):
+            lines.append(branch)
+    return lines, skipped
+
+
+def _summary(line: Mapping[str, Any]) -> Dict[str, Any]:
+    return {**{key: line[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
+                                          "active_era_id")},
+            "era_count": len(line["eras"]),
+            "event_count": sum(len(era["events"]) for era in line["eras"]),
+            "eras": line["eras"]}
+
+
+def load_historical_map(world_dir: str, branch: str | None = None) -> Dict[str, Any]:
+    """The chronicle as the author works on it: the chosen line's eras as
+    ``eras`` (the active branch unless ``branch`` names one, "canon" for
+    the canon line), and every line under ``branches``."""
     raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
-    eras, skipped = _normalise_all(raw.get("eras"))
-    result = _payload(world_dir, eras, _text(raw.get("active_era_id"), 100),
+    lines, skipped = _lines(raw)
+    wanted = branch or _text(raw.get("active_branch_id"), 100) or CANON
+    line = next((row for row in lines if row["id"] == wanted), lines[0])
+    result = _payload(world_dir, copy.deepcopy(line["eras"]), line["active_era_id"],
                       raw.get("base_map_view") or "style_realms")
+    result["branch_id"] = line["id"]
+    result["branches"] = [_summary(row) for row in lines]
     result["skipped_records"] = skipped
     return result
 
 
 def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
-    eras, skipped = _normalise_all(data.get("eras"))
-    eras = eras[:120]
-    result = _payload(world_dir, eras, _text(data.get("active_era_id"), 100),
-                      data.get("base_map_view") or "style_realms")
-    stored = {key: result[key] for key in
-              ("schema_version", "active_era_id", "base_map_view", "eras")}
+    """Write the chronicle back: ``data["eras"]`` is the line ``branch_id``
+    names; every other line comes from ``data["branches"]`` as it stands."""
+    branch_id = _text(data.get("branch_id"), 100) or CANON
+    lines, skipped = _lines({"eras": [], "branches": [row for row in data.get("branches") or []
+                                                      if isinstance(row, Mapping) and row.get("id") != CANON]})
+    canon_row = next((row for row in data.get("branches") or []
+                      if isinstance(row, Mapping) and row.get("id") == CANON), None)
+    active_eras, dropped = _normalise_all(data.get("eras"))
+    skipped += dropped
+    active_eras = _ordered(active_eras[:MAX_ERAS])
+    if branch_id == CANON or not any(row["id"] == branch_id for row in lines):
+        branch_id = CANON
+        canon_eras, canon_active = active_eras, _text(data.get("active_era_id"), 100)
+    else:
+        canon_eras, dropped = _normalise_all((canon_row or {}).get("eras"))
+        skipped += dropped
+        canon_eras = _ordered(canon_eras[:MAX_ERAS])
+        canon_active = _text((canon_row or {}).get("active_era_id"), 100)
+        for row in lines:
+            if row["id"] == branch_id:
+                row["eras"], row["active_era_id"] = active_eras, _text(data.get("active_era_id"), 100)
+    canon = _payload(world_dir, canon_eras, canon_active, data.get("base_map_view") or "style_realms")
+    stored = {key: canon[key] for key in ("schema_version", "active_era_id", "base_map_view", "eras")}
+    branches = [{key: row[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
+                                            "active_era_id", "eras")}
+                for row in lines if row["id"] != CANON]
+    if branches or branch_id != CANON:
+        stored["active_branch_id"] = branch_id
+        stored["branches"] = branches
     atomic_write_json(os.path.join(world_dir, HISTORY_FILE), stored)
+    result = load_historical_map(world_dir)
     result["skipped_records"] = skipped
     return result
+
+
+def _branch_action(data: Dict[str, Any], action: str, command: Mapping[str, Any]) -> None:
+    """Make, choose, rename, adopt or drop a line of history, in ``data``."""
+    lines = {row["id"]: row for row in data["branches"]}
+    # The line being edited, as it now stands.
+    lines[data["branch_id"]]["eras"] = data["eras"]
+    lines[data["branch_id"]]["active_era_id"] = data.get("active_era_id")
+    target = _text(command.get("branch_id"), 100)
+
+    def switch(branch_id: str) -> None:
+        data["branch_id"] = branch_id
+        data["eras"] = lines[branch_id]["eras"]
+        data["active_era_id"] = lines[branch_id]["active_era_id"]
+
+    if action == "create_branch":
+        if len(lines) > MAX_BRANCHES:
+            raise ValueError(f"A chronicle keeps at most {MAX_BRANCHES} branches")
+        source = lines[data["branch_id"]]
+        branch = {"id": _id("branch"), "title": _presentation_text(command.get("title"), 120) or "What if",
+                  "note": _presentation_text(command.get("note"), 2000), "forked_from": source["id"],
+                  "fork_year": _year(command.get("fork_year")), "created_at": int(time.time()),
+                  "active_era_id": source["active_era_id"], "eras": copy.deepcopy(source["eras"])}
+        data["branches"].append(branch)
+        lines[branch["id"]] = branch
+        switch(branch["id"])
+        return
+    if target not in lines:
+        raise KeyError("Branch not found")
+    if action == "activate_branch":
+        switch(target)
+    elif action == "update_branch":
+        if target == CANON:
+            raise ValueError("The canon line keeps its name")
+        lines[target]["title"] = _presentation_text(command.get("title"), 120) or lines[target]["title"]
+        lines[target]["note"] = _presentation_text(command.get("note"), 2000)
+    elif action == "delete_branch":
+        if target == CANON:
+            raise ValueError("The canon line cannot be deleted")
+        data["branches"] = [row for row in data["branches"] if row["id"] != target]
+        if data["branch_id"] == target:
+            switch(CANON)
+    elif action == "adopt_branch":
+        # The branch becomes the canon history, and what was canon is kept
+        # as a branch, so nothing is lost by changing one's mind.
+        if target == CANON:
+            return
+        branch, canon = lines[target], lines[CANON]
+        branch["eras"], canon["eras"] = canon["eras"], branch["eras"]
+        branch["active_era_id"], canon["active_era_id"] = canon["active_era_id"], branch["active_era_id"]
+        branch["title"], branch["note"] = f"Before “{branch['title']}”", "The canon this branch replaced."
+        switch(CANON)
 
 
 def _find_era(data: Dict[str, Any], era_id: str) -> Dict[str, Any]:
@@ -299,7 +441,9 @@ def update_historical_map(world_dir: str,
                           command: Mapping[str, Any]) -> Dict[str, Any]:
     data = load_historical_map(world_dir)
     action = str(command.get("action") or "update_era")
-    if action in {"initialize", "sync_lore"}:
+    if action in {"create_branch", "activate_branch", "update_branch", "delete_branch", "adopt_branch"}:
+        _branch_action(data, action, command)
+    elif action in {"initialize", "sync_lore"}:
         incoming = _lore_eras(world_dir)
         if action == "initialize" and not data["eras"]:
             data["eras"] = incoming

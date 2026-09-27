@@ -413,7 +413,7 @@ def catalogue(world_dir: str) -> Dict[str, Any]:
                                project_id=project.get("id")))
 
     from .historical_maps import event_shape, load_historical_map
-    history = load_historical_map(world_dir)
+    history = load_historical_map(world_dir, branch="canon")   # what-if branches are not the map's
     skipped["chronicle"] = int(history.get("skipped_records") or 0)
     for era in history.get("eras") or []:
         owner = str(era.get("title") or era.get("name") or era.get("id") or "era")

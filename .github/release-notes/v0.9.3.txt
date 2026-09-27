@@ -502,6 +502,15 @@ yet.
   (glowing) and what ended (dashed), with the lists beneath. Playback steps
   through the years. Reading by era is unchanged, and undated eras still
   work as before.
+- **Histories that never were.** The Chronicle's **History** picker holds
+  the canon history and your branches. **Branch from here** copies the
+  history you are reading (from the year you are on) into a branch you
+  name, and everything you then change stays in that branch. Compare a
+  year with another history (**Compare with year … in**) to see what
+  happens only in one, only in the other, and in both. **Make this canon**
+  swaps a branch in and keeps the old canon as a branch. **Delete branch**
+  never touches the canon history. The map annotations, search and Codex
+  read the canon history only.
 - **Drag a chapter to reorder the book.** Grab a chapter in the binder and
   drop it above or below another; a bar shows where it lands. With a
   chapter focused, Alt+Up and Alt+Down move it too. The open chapter's

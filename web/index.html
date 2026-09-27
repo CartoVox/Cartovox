@@ -4434,6 +4434,14 @@
               <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
             </div>
             <div id="chronicle-editor" class="hidden">
+              <div class="chronicle-branch-row">
+                <label class="travel-field"><span>History</span><select id="chronicle-branch" aria-label="Which line of history"></select></label>
+                <div class="chronicle-branch-actions">
+                  <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm">Branch from here</button>
+                  <button type="button" id="chronicle-branch-adopt" class="btn btn-ghost btn-sm">Make this canon</button>
+                  <button type="button" id="chronicle-branch-delete" class="btn btn-ghost btn-sm">Delete branch</button>
+                </div>
+              </div>
               <div class="campaign-profile-row">
                 <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
               </div>
@@ -4507,7 +4515,8 @@
               <div><span id="chronicle-position">Era 0 of 0</span><strong id="chronicle-year">Undated</strong></div>
               <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Chronicle era of people and realms">
               <label class="chronicle-compare hidden">Compare with year <input id="chronicle-compare" type="number" step="1" inputmode="numeric"
-                     aria-label="Compare the chronicle with another year"></label>
+                     aria-label="Compare the chronicle with another year">
+                in <select id="chronicle-compare-branch" aria-label="The history to compare with"></select></label>
             </div>
             <div class="chronicle-lower">
               <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>

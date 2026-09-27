@@ -6303,6 +6303,10 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-event.is-ended { opacity: .45; stroke-dasharray: 6 5; }
 .chronicle-changes { display: grid; gap: 6px; font-size: 0.75rem; }
 .chronicle-changes p { margin: 0; }
+/* Branches: alternate histories beside the canon one. */
+.chronicle-branch-row { display: grid; gap: 6px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.chronicle-branch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chronicle-compare select { width: auto; min-height: 0; }
 .chronicle-draft-point { fill: #fff; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .chronicle-timeline-panel {
   display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center;

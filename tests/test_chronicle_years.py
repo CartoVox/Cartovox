@@ -71,3 +71,47 @@ process.stdout.write(JSON.stringify(out));"""
     assert out["205"] == [["crown", "proposal", "fair"], ["proposal", "fair"], 1]
     assert out["260"] == [["crown"], [], 1]
     assert out["compare"] == [["fair"], ["war"], ["crown"]]
+
+
+def test_a_branch_is_a_copy_changed_apart_from_the_canon_history(tmp_path):
+    import json as _json
+    world = str(tmp_path)
+    update_historical_map(world, {"action": "add_era", "era": {"title": "Founding", "start_year": 1}})
+    era = load_historical_map(world)["eras"][0]["id"]
+    update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+        "id": "event_road", "title": "The road", "year": 5, "geometry": {"type": "point", "coordinates": [1, 1]}}})
+    made = update_historical_map(world, {"action": "create_branch", "title": "No road", "fork_year": "4"})
+    branch = made["branch_id"]
+    assert [row["title"] for row in made["branches"]] == ["Canon", "No road"]
+    assert made["branches"][1]["fork_year"] == 4 and made["branches"][1]["forked_from"] == "canon"
+    update_historical_map(world, {"action": "delete_event", "era_id": era, "event_id": "event_road"})
+    saved = _json.loads((tmp_path / "historical_map.json").read_text())
+    assert saved["active_branch_id"] == branch and len(saved["eras"][0]["events"]) == 1      # canon untouched
+    assert load_historical_map(world, branch="canon")["eras"][0]["events"][0]["id"] == "event_road"
+    # Adopting the branch makes it canon and keeps the old canon as a branch.
+    adopted = update_historical_map(world, {"action": "adopt_branch", "branch_id": branch})
+    assert adopted["branch_id"] == "canon" and adopted["eras"][0]["events"] == []
+    assert adopted["branches"][1]["title"] == "Before “No road”"
+    assert adopted["branches"][1]["eras"][0]["events"][0]["id"] == "event_road"
+    with pytest.raises(ValueError):
+        update_historical_map(world, {"action": "delete_branch", "branch_id": "canon"})
+    update_historical_map(world, {"action": "delete_branch", "branch_id": branch})
+    # With no branch left the file is the plain chronicle it always was.
+    assert set(_json.loads((tmp_path / "historical_map.json").read_text())) == {
+        "schema_version", "active_era_id", "base_map_view", "eras"}
+
+
+def test_two_histories_compare_by_the_events_they_share():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    canon = [{"start_year": 1, "events": [{"id": "road", "year": 5, "persistent": True},
+                                          {"id": "war", "year": 20, "end_year": 30}]}]
+    branch = [{"start_year": 1, "events": [{"id": "road", "year": 5, "persistent": True},
+                                           {"id": "plague", "year": 22, "end_year": 40}]}]
+    script = f"""const c=require({json.dumps(str(MODULE))});
+const d=c.compareLines({json.dumps(canon)},25,{json.dumps(branch)},25);
+const ids=rows=>rows.map(row=>row.event.id);
+process.stdout.write(JSON.stringify([ids(d.began),ids(d.ended),ids(d.held)]));"""
+    began, ended, held = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert (began, ended, held) == (["plague"], ["war"], ["road"])

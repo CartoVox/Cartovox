@@ -67,15 +67,20 @@
     });
   }
 
-  /* What began and what ended between two years. */
-  function compareYears(eras, from, to, options = {}) {
-    const before = new Map(atYear(eras, from, options).map(row => [row.event.id, row]));
-    const after = new Map(atYear(eras, to, options).map(row => [row.event.id, row]));
+  /* What began and what ended between two years, of one history or two
+     (a branch keeps the ids of the events it was copied with). */
+  function compareLines(erasFrom, from, erasTo, to, options = {}) {
+    const before = new Map(atYear(erasFrom, from, options).map(row => [row.event.id, row]));
+    const after = new Map(atYear(erasTo, to, options).map(row => [row.event.id, row]));
     return {
       began: [...after.values()].filter(row => !before.has(row.event.id)),
       ended: [...before.values()].filter(row => !after.has(row.event.id)),
       held: [...after.values()].filter(row => before.has(row.event.id)),
     };
+  }
+
+  function compareYears(eras, from, to, options = {}) {
+    return compareLines(eras, from, eras, to, options);
   }
 
   /* The era a year falls in (the last that has begun by then). */
@@ -174,6 +179,11 @@ function chronicleElements() {
     changes: document.getElementById('chronicle-changes'),
     changesHeading: document.getElementById('chronicle-changes-heading'),
     eventsHeading: document.getElementById('chronicle-events-heading'),
+    branch: document.getElementById('chronicle-branch'),
+    branchAdd: document.getElementById('chronicle-branch-add'),
+    branchAdopt: document.getElementById('chronicle-branch-adopt'),
+    branchDelete: document.getElementById('chronicle-branch-delete'),
+    compareBranch: document.getElementById('chronicle-compare-branch'),
   };
 }
 
@@ -195,11 +205,19 @@ function chronicleYearNow() {
   return state.chronicleYear;
 }
 
-/* The year the chronicle is compared with, when one is set. */
-function comparedYear() {
-  const year = yearInput(chronicleElements().compare);
-  return byYear() && year !== null ? year : null;
+/* What the chronicle is compared with, when anything is: another year of
+   this history, or a year (this one, unless another is given) of another. */
+function comparison() {
+  if (!byYear()) return null;
+  const el = chronicleElements();
+  const year = yearInput(el.compare);
+  const other = (state.historicalMapData?.branches || []).find(row => row.id === el.compareBranch?.value);
+  if (year === null && !other) return null;
+  const line = other || (state.historicalMapData?.branches || []).find(row => row.id === state.historicalMapData?.branch_id);
+  return {year: year ?? chronicleYearNow(), eras: other ? other.eras : state.historicalMapData.eras,
+          title: other ? other.title : line?.title || 'this history', other: Boolean(other)};
 }
+const comparedYear = () => comparison()?.year ?? null;
 
 function activeHistoricalEra() {
   const eras = state.historicalMapData?.eras || [];
@@ -294,12 +312,12 @@ function visibleChronicleEvents() {
     // Read by year: what holds in the chosen year; with a second year, what
     // began and ended between them as well.
     const year = chronicleYearNow();
-    const other = comparedYear();
+    const against = comparison();
     const options = {cumulative};
-    if (other === null) {
+    if (!against) {
       return atYear(eras, year, options).map(row => ({event: row.event, historical: row.eraIndex < current, era: row.era}));
     }
-    const changes = compareYears(eras, other, year, options);
+    const changes = compareLines(against.eras, against.year, eras, year, options);
     return [
       ...changes.held.map(row => ({event: row.event, historical: row.eraIndex < current, era: row.era})),
       ...changes.began.map(row => ({event: row.event, historical: false, era: row.era, change: 'began'})),
@@ -415,6 +433,7 @@ function renderChronicle() {
   }
   el.editor?.classList.remove('hidden');
   el.addEra.disabled = false;
+  renderChronicleBranches();
   el.initialize.classList.add('hidden');
   el.sync.classList.remove('hidden');
   el.eraSelect.innerHTML = data.eras.map((row, index) =>
@@ -479,20 +498,45 @@ function renderChronicle() {
   setChronicleStatus(`${data.eras.length} eras · ${data.eras.reduce((sum, row) => sum + row.events.length, 0)} mapped or recorded events${skippedRecordNote(data)}`);
 }
 
+/* The lines of history: canon and the author's branches. */
+function renderChronicleBranches() {
+  const el = chronicleElements();
+  const data = state.historicalMapData;
+  const lines = data?.branches || [];
+  if (el.branch) {
+    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.title)}${row.id === 'canon' ? '' : ` · ${row.event_count} events`}</option>`).join('');
+  }
+  const canon = !data || data.branch_id === 'canon';
+  if (el.branchAdopt) el.branchAdopt.disabled = canon;
+  if (el.branchDelete) el.branchDelete.disabled = canon;
+  if (el.compareBranch) {
+    const chosen = el.compareBranch.value;
+    el.compareBranch.innerHTML = '<option value="">this history</option>' + lines.filter(row => row.id !== data?.branch_id)
+      .map(row => `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+  }
+}
+
 /* What began and ended between the compared year and the chosen one. */
 function renderChronicleChanges() {
   const el = chronicleElements();
-  const other = comparedYear();
+  const against = comparison();
   if (!el.changesPanel) return;
-  el.changesPanel.classList.toggle('hidden', other === null);
-  if (other === null) return;
+  el.changesPanel.classList.toggle('hidden', !against);
+  if (!against) return;
   const year = chronicleYearNow();
-  const changes = compareYears(state.historicalMapData.eras, other, year, {cumulative: el.cumulative?.checked});
+  const changes = compareLines(against.eras, against.year, state.historicalMapData.eras, year,
+    {cumulative: el.cumulative?.checked});
   const names = rows => rows.map(row => escapeHtml(row.event.title)).join(', ') || 'nothing';
-  el.changesHeading.textContent = `Between year ${other} and year ${year}`;
-  el.changes.innerHTML = `<p><strong>Began:</strong> ${names(changes.began)}</p>
-    <p><strong>Ended:</strong> ${names(changes.ended)}</p>
-    <p><strong>Held throughout:</strong> ${names(changes.held)}</p>`;
+  el.changesHeading.textContent = against.other
+    ? `${against.title} in year ${against.year}, against this history in year ${year}`
+    : `Between year ${against.year} and year ${year}`;
+  // Across two histories the question is what each has that the other has not.
+  const [began, ended, held] = against.other
+    ? ['Only in this history', `Only in ${escapeHtml(against.title)}`, 'In both']
+    : ['Began', 'Ended', 'Held throughout'];
+  el.changes.innerHTML = `<p><strong>${began}:</strong> ${names(changes.began)}</p>
+    <p><strong>${ended}:</strong> ${names(changes.ended)}</p>
+    <p><strong>${held}:</strong> ${names(changes.held)}</p>`;
 }
 
 function stopChroniclePlayback() {
@@ -716,6 +760,50 @@ function setupChronicle() {
     renderChronicle();
   });
   listen(el.compare, 'input', renderChronicle);
+  listen(el.compareBranch, 'change', renderChronicle);
+  listen(el.branch, 'change', async () => {
+    stopChroniclePlayback();
+    try {
+      await historicalMapCommand({ action: 'activate_branch', branch_id: el.branch.value });
+      clearChronicleEventForm();
+      setChronicleStatus(`Reading ${el.branch.selectedOptions[0]?.textContent || 'the chosen history'}.`);
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  listen(el.branchAdd, 'click', async () => {
+    if (!state.historicalMapData) return;
+    const year = byYear() ? chronicleYearNow() : null;
+    const title = await requestTextInput({ title: 'Branch the history here',
+      description: `A copy of this history${year !== null ? ` from year ${year}` : ''}, to change without touching it. Name what differs.`,
+      initial: 'What if…', confirmLabel: 'Make the branch' });
+    if (!title) return;
+    try {
+      await historicalMapCommand({ action: 'create_branch', title, fork_year: year });
+      setChronicleStatus(`“${title}” branches from here; edits now change it, not the history it came from.`);
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  listen(el.branchAdopt, 'click', async () => {
+    const data = state.historicalMapData;
+    const line = data?.branches?.find(row => row.id === data.branch_id);
+    if (!line || line.id === 'canon') return;
+    if (!await requestConfirmation({ eyebrow: 'Chronicle', title: `Make “${line.title}” the canon history?`,
+      description: 'The canon it replaces is kept as a branch, so you can change your mind.',
+      confirmLabel: 'Make it canon' })) return;
+    try {
+      await historicalMapCommand({ action: 'adopt_branch', branch_id: line.id });
+      setChronicleStatus(`“${line.title}” is the canon history now.`);
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  listen(el.branchDelete, 'click', async () => {
+    const data = state.historicalMapData;
+    const line = data?.branches?.find(row => row.id === data.branch_id);
+    if (!line || line.id === 'canon') return;
+    if (!await requestConfirmation({ eyebrow: 'Chronicle', title: `Delete the branch “${line.title}”?`,
+      description: 'Its eras and events go; the canon history is not touched.', confirmLabel: 'Delete branch' })) return;
+    try {
+      await historicalMapCommand({ action: 'delete_branch', branch_id: line.id });
+      setChronicleStatus(`The branch “${line.title}” is gone; reading the canon history.`);
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
   listen(el.cumulative, 'change', renderChronicle);
   listen(el.play, 'click', toggleChroniclePlayback);
   listen(el.events, 'click', async event => {
@@ -783,5 +871,5 @@ function setupChronicle() {
     return controller;
   }
 
-  return { create, spans, yearRange, atYear, compareYears, eraAt };
+  return { create, spans, yearRange, atYear, compareYears, compareLines, eraAt };
 }));

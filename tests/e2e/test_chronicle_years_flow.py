@@ -9,7 +9,8 @@ from test_provinces_flow import WORLD_ID, province_page  # noqa: F401 (a world o
 pytestmark = pytest.mark.e2e
 
 
-def test_a_war_is_dated_scrubbed_and_compared(province_page, tmp_path):
+def open_chronicle_with_a_war(province_page):
+    """The province world's Chronicle, its era dated 1 to 100, with a salt war from year 20 to 35."""
     page = province_page.page
     page.get_by_role("button", name="Open Province Test World", exact=True).click()
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
@@ -40,7 +41,12 @@ def test_a_war_is_dated_scrubbed_and_compared(province_page, tmp_path):
     expect(page.locator("#chronicle-draw-status")).to_contain_text("3 points placed")
     page.locator("#chronicle-save-event").click()
     page.locator("#chronicle-status").filter(has_text="Historical event saved").wait_for()
+    return page
 
+
+def test_a_war_is_dated_scrubbed_and_compared(province_page, tmp_path):
+    page = open_chronicle_with_a_war(province_page)
+    overlay = page.locator("#chronicle-map-overlay")
     world = province_page.server.data_root / "worlds" / WORLD_ID
     saved = json.loads((world / "historical_map.json").read_text())
     war = next(row for row in saved["eras"][0]["events"] if row["title"] == "The Salt War")
