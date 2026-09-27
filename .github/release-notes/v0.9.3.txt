@@ -390,6 +390,14 @@ yet.
   showing, for a second screen; it follows every change as you make it.
   **Download the players' picture** saves the preview as the players see it.
   Each saved map and each floor keeps its own fog.
+- **Locked features stay through a new plan.** In the Settlement Studio a
+  locked building, street or area (**Locked: kept through a new plan** in
+  the feature's details) now stays exactly where it is when you generate
+  again or ask for a **New variation**. New buildings, props and streets
+  that would stand on it give way; fields, woods, water and the town wall
+  stay. Streets are joined up again so a kept building still has a way in.
+  The status says how many features were kept and how many gave way. Before,
+  a new plan replaced every edit.
 - **Settlement plans without overlaps.** In the Settlement Studio,
   generated houses and shanties could stand on a landmark (a village's
   temple) or on a well, and planned buildings could overlap each other.
