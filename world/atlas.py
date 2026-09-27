@@ -1750,6 +1750,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     # --- 5. rivers: italic, set along the channel ----------------------
     riv_names = names.get("rivers", {})
     rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])
+    # Nor across built ground, where the river runs under the streets.
+    culvert = getattr(hydro, "channel_exclusion_mask", None)
     for i, riv in enumerate(rivers[:60], 1):
         nm = riv_names.get(f"R{i}")
         if not nm:
@@ -1759,7 +1761,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         runs, cur = [], []
         for f in riv["path"]:
             y, x = divmod(int(f), grid.w)
-            if inside(y, x):
+            if inside(y, x) and not (culvert is not None and culvert[y, x]):
                 cur.append(xy(y, x))
             elif cur:
                 runs.append(cur)

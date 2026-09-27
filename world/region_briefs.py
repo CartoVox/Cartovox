@@ -75,10 +75,11 @@ WOODLAND_MULTIPLIER = {"forest": 2.0, "open": 0.35}
 #: rougher than the sea around it, and a drowned ruin should not. `climate`
 #: pulls the solved rain and warmth toward a desert, a steppe, a rainforest,
 #: cold or warm country (see `world.climate_zones`). `hydrology` "sealed" is
-#: built-over ground: no river rises on it and no lake stands on it, which
-#: is what an author meant by "it keeps trying to put rivers in my manmade
-#: city". `vegetation` "forest" lets trees close in wherever the climate
-#: allows them, and "open" keeps the ground clear of them.
+#: built-over ground: no river rises on it, a river that reaches it runs
+#: under it in culverts, and no lake fills from its rain, which is what an
+#: author meant by "it keeps trying to put rivers in my manmade city".
+#: `vegetation` "forest" lets trees close in wherever the climate allows
+#: them, and "open" keeps the ground clear of them.
 #:
 #: Phrases are matched before single words, so "cave system" is read as caves
 #: rather than as the word "system".
@@ -136,9 +137,12 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
           says="warm country"),
     _term(("man-made", "manmade", "artificial", "paved", "built over",
            "built-over", "stone city", "walled city", "metropolis", "urban",
-           "city", "citadel city"),
+           "city", "citadel city", "town", "walled", "walled town", "stone town",
+           "floating city", "masonry", "stonework", "flagstones", "cobbled",
+           "cobblestones", "streets", "stone platform", "made of stone", "all stone"),
           kind="Built ground", hydrology="sealed",
-          says="built-over ground, where no river rises and no lake stands"),
+          says="built-over ground, where no river rises and a river that "
+               "reaches it runs under the streets"),
     _term(("glass waste", "glasswaste", "glassed", "vitrified"),
           kind="Glass waste", fantasy="glasswaste",
           says="a glass waste"),

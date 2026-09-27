@@ -220,6 +220,9 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     excluded = (
         np.asarray(getattr(hydro, "lake", np.zeros((grid.h, grid.w))), dtype=bool)
         | np.asarray(getattr(hydro, "salt_pan", np.zeros((grid.h, grid.w))), dtype=bool)
+        # Built ground a river runs under in culverts.
+        | np.asarray(getattr(hydro, "channel_exclusion_mask",
+                             np.zeros((grid.h, grid.w))), dtype=bool)
     )
 
     def draw_paths(records, width_px, fill):

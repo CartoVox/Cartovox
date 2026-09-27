@@ -186,9 +186,15 @@ class Hydrology:
         self.terrain_protection = terrain_protection
         # Built-over ground (a described region: "a manmade city"). Rain on
         # it goes to drains, not downhill, so no river rises there and no
-        # lake fills there; a river that rises outside still runs through.
+        # lake fills there. A river that rises outside and reaches it runs
+        # under the streets in culverts: its water passes on (routing,
+        # discharge and everything downstream are untouched) but no channel
+        # is drawn or graphed across the built ground, and the channel below
+        # it is the same river, sharing its mouth.
         self.sealed = (None if sealed is None
                        else np.asarray(sealed, dtype=bool) & np.asarray(land, dtype=bool))
+        if self.sealed is not None and self.sealed.any():
+            self.channel_exclusion_mask = self.sealed.copy()
         self.g = grid
         self.cfg = cfg
         self.elev = elevation.astype(np.float64)
@@ -1310,6 +1316,10 @@ class Hydrology:
         inflow = np.asarray(inflow, dtype=np.int32).reshape(-1)
         water = np.asarray(
             getattr(self, "water", np.zeros((g.h, g.w))), dtype=bool).reshape(-1)
+        # A channel stops at the edge of ground it may not cross (built
+        # ground, where a river runs on in culverts), as it stops at a shore.
+        excluded = np.asarray(getattr(
+            self, "channel_exclusion_mask", np.zeros((g.h, g.w))), dtype=bool).reshape(-1)
         nodes = np.flatnonzero(river & (inflow != 1))
         reaches = []
         for start in nodes:
@@ -1321,7 +1331,7 @@ class Hydrology:
                 nxt = int(downstream[cursor])
                 if nxt < 0:
                     break
-                if water[nxt]:
+                if water[nxt] or excluded[nxt]:
                     break
                 path.append(nxt)
                 if not river[nxt]:

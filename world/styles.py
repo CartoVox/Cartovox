@@ -216,27 +216,41 @@ class _Sheet:
             return self.rivers(img, colour, weight=max(0.8, fat / 2.0),
                                threshold=0.18)
         drain = getattr(self.hydro, "drainage_km2", None)
+        # Built ground a river runs under in culverts: the pen lifts there.
+        culvert = getattr(self.hydro, "channel_exclusion_mask", None)
+        culvert = (None if culvert is None
+                   else np.asarray(culvert, dtype=bool).reshape(-1))
         gw = self.grid.w
         lay = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
         d = ImageDraw.Draw(lay, "RGBA")
+        from .atlas import _meander
         for riv in rivers:
-            pts, wid = [], []
             phase = float((int(riv.get("mouth", 0)) % 977) * 0.0643)
+            runs, pts, wid = [], [], []
             for fi in riv["path"]:
+                if culvert is not None and culvert[int(fi)]:
+                    if pts:
+                        runs.append((pts, wid))
+                    pts, wid = [], []
+                    continue
                 ry, rx = divmod(int(fi), gw)
                 pts.append(((rx + 0.5) * self.ppc, (ry + 0.5) * self.ppc))
                 lv = (np.log10(max(float(drain[ry, rx]), 1.0)) - 3.9
                       if drain is not None else 1.0)
                 wid.append(float(np.clip(thin + lv * (fat - thin) / 3.0, thin, fat)))
-            from .atlas import _meander
-            pts = _meander(pts, self.ppc * 0.38, self.ppc * 3.1, phase)
-            for i in range(len(pts) - 1):
-                # Longitude wraps; a segment that jumps the seam would be drawn
-                # straight across the whole sheet.
-                if abs(pts[i][0] - pts[i + 1][0]) > self.W * 0.5:
+            if pts:
+                runs.append((pts, wid))
+            for pts, wid in runs:
+                if len(pts) < 2:
                     continue
-                d.line([pts[i], pts[i + 1]], fill=colour,
-                       width=int(round((wid[i] + wid[i + 1]) * 0.5)))
+                pts = _meander(pts, self.ppc * 0.38, self.ppc * 3.1, phase)
+                for i in range(len(pts) - 1):
+                    # Longitude wraps; a segment that jumps the seam would be
+                    # drawn straight across the whole sheet.
+                    if abs(pts[i][0] - pts[i + 1][0]) > self.W * 0.5:
+                        continue
+                    d.line([pts[i], pts[i + 1]], fill=colour,
+                           width=int(round((wid[i] + wid[i + 1]) * 0.5)))
         return Image.alpha_composite(img, lay)
 
     def ridge_marks(self, threshold_m=1500.0, spacing_px=13.0, cap=2600):

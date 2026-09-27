@@ -4547,7 +4547,9 @@ class MapEditor {
     try {
       const text = await app.requestTextInput({
         title: 'What is here?',
-        description: `${shapeText}, centred at ${lat}°, ${lon}°.`,
+        description: `${shapeText}, centred at ${lat}°, ${lon}°. Say what is here in `
+          + 'plain words: "a walled stone city" is built ground no river runs over, '
+          + '"a desert" dries it, "mountains" raise it, "do not change this" keeps it.',
         initial: '',
         confirmLabel: 'Read it',
         multiline: true,
