@@ -515,6 +515,18 @@ const regimentEditorDomain = window.AtlasRegimentEditor.create({
 });
 regimentEditorDomain.mount();
 
+// Writing about a place from the map (web/place-canon.js), with the same
+// boxes and the same lore edit as Describe everything.
+const placeCanonDomain = window.AtlasPlaceCanon.create({
+  document,
+  state,
+  escapeHtml,
+  fields: window.AtlasCodexBulkDescribe.FIELDS,
+  save: label => loreEditorDomain.save(label),
+  load: () => loreEditorDomain.load(),
+  openDossier: id => openGazetteerEntry(id),
+});
+
 // The web of relations, drawn in the Codex (web/relations-graph.js).
 const relationsGraphDomain = window.AtlasRelationsGraph.create({
   document,
@@ -1745,6 +1757,9 @@ const worldPanelDomain = window.AtlasWorldPanelManager.create({
 
 const worldExplorationDomain = window.AtlasWorldExploration.create({
   openImportedNote: (batch,page) => loreImportDomain.openMappedNote(batch,page),
+  // A town or place of power written about in the drawer on the map.
+  canWriteAbout: feature => Boolean(window.AtlasPlaceCanon.target(feature, state.activeWorldData?.lore)),
+  writeAbout: feature => placeCanonDomain.show(feature),
   openHotspot: (target, available) => worldHotspotsDomain.open(target, available),
   editHotspot: id => worldHotspotsDomain.edit(id),
   document,

@@ -70,6 +70,8 @@ def test_world_exploration_lifecycle_owns_all_seventeen_listeners_once():
             ("btn-climate-explain", "click"),
             ("btn-close-region", "click"),
             ("btn-close-lore-feature", "click"),
+            # The realm whose relations tint the map (relations on the map).
+            ("lore-overlay-relations", "change"),
             ("lore-overlay-categories", "change"),
             ("lore-map-overlay", "pointerdown"),
             ("lore-map-overlay", "click"),

@@ -364,6 +364,7 @@
           || 'A mapped place awaiting the author’s interpretation.')}</p>
         ${hooks}
         <div class="lore-feature-actions">
+          ${context.canWriteAbout?.(feature) ? '<button type="button" class="btn btn-primary btn-sm" data-lore-action="write">Write about it</button>' : ''}
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
           <button type="button" class="btn btn-primary btn-sm" data-lore-action="region">Explore region</button>
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
@@ -641,6 +642,7 @@
         if (!action || !feature) return;
         if (action === 'hotspot-open') { context.openHotspot?.(feature.target, feature.available !== false); return; }
         if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
+        if (action === 'write') { context.writeAbout?.(feature); return; }
         if (action === 'region') {
           loadRegionAt(feature.lat, feature.lon, 900, feature.name);
         }

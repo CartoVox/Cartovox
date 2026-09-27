@@ -277,6 +277,14 @@ yet.
   gazetteer search and the atlas labels still used the old name. They now
   follow the rename. A world renamed earlier catches up the next time any
   name or lore edit is saved.
+- **Write about a place from the map.** Click a town or a place of power on
+  the map, and its card now has **Write about it**. It opens a drawer
+  beside the map with the same boxes as **Describe everything**: in a
+  phrase, known for, who runs it, history, trouble, worth seeing and notes
+  for a town; the entries of a place of power. It starts with what the
+  world already says. **Keep it** saves what you wrote as your own lore, so
+  the place's dossier and Codex page say it and it survives rebuilds.
+  **Open its dossier** goes to the town's page.
 
 ## Exports
 

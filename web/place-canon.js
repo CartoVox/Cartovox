@@ -1,0 +1,132 @@
+/* Write about a place without leaving the map: the drawer the lore card
+   opens for a town or a place of power. Its boxes are the Describe
+   everything sheet's for that kind (web/codex-bulk-describe.js), and what
+   is kept is the same lore edit, so a line written here is the same line
+   in the dossier, the Codex and the sheet, and survives rebuilds. */
+(function attachAtlasPlaceCanon(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasPlaceCanon = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function placeCanonModule() {
+  'use strict';
+
+  const SETTLEMENT_ID = /^[Cst][0-9]+$/;
+
+  /* Which of the author's buckets a mapped feature is written in, and under
+     what key, or null when the drawer has nothing for it. */
+  function target(feature, lore) {
+    if (!feature) return null;
+    const id = String(feature.id || '');
+    if (SETTLEMENT_ID.test(id)) return {bucket: 'settlements', key: id, kind: 'settlements'};
+    if (feature.category === 'wonders') {
+      const place = (lore?.places_of_power || []).find(row => row.id === id || row.name === feature.name);
+      if (place) return {bucket: 'places_of_power', key: place.id || place.name, kind: 'places_of_power', entry: place};
+    }
+    return null;
+  }
+
+  /* The value a box starts with: the author's own, else what the lore says. */
+  function current(overrides, lore, where, field) {
+    const own = overrides?.[where.bucket]?.[where.key]?.[field];
+    if (own !== undefined && own !== null) return String(own);
+    if (where.bucket === 'settlements') {
+      return String((lore?.settlements || []).find(row => row.id === where.key)?.[field] || '');
+    }
+    const value = where.entry?.[field];
+    return value && typeof value === 'object' ? String(value.value ?? '') : String(value ?? '');
+  }
+
+  /* The author's bucket once these boxes are kept: a box left as the world
+     wrote it is not an edit, and a settlement with nothing written is none. */
+  function nextBucket(bucket, where, values, lore) {
+    const out = {...(bucket || {})};
+    const edit = {...(out[where.key] || {})};
+    for (const [field, value] of Object.entries(values)) {
+      const text = String(value || '').trim();
+      const world = where.bucket === 'settlements' ? '' : current({}, lore, where, field).trim();
+      if (text && text !== world) edit[field] = text; else delete edit[field];
+    }
+    if (Object.keys(edit).length) out[where.key] = edit; else delete out[where.key];
+    return out;
+  }
+
+  function create(context) {
+    const {document: doc, state, escapeHtml, save, load, fields, openDossier} = context;
+    let open = null, status = '';
+    const drawer = () => doc.getElementById('place-canon-drawer');
+
+    function close() {
+      open = null;
+      drawer()?.classList.add('hidden');
+    }
+
+    async function show(feature) {
+      const lore = state.activeWorldData?.lore || null;
+      const where = target(feature, lore);
+      if (!where) return false;
+      // Every canon save is the whole document, which opening a world reads;
+      // read it here too if it has not been, so this save drops nothing.
+      if (!state.loreOverrides) await load?.();
+      open = {feature, where};
+      status = '';
+      render();
+      return true;
+    }
+
+    function render() {
+      const panel = drawer();
+      if (!panel || !open) return;
+      const lore = state.activeWorldData?.lore || null;
+      const boxes = fields?.[open.where.kind] || [];
+      panel.innerHTML = `
+        <div class="explorer-panel-head">
+          <div><span class="eyebrow">${open.where.kind === 'settlements' ? 'Write about this town' : 'Write about this place'}</span>
+            <strong>${escapeHtml(open.feature.name)}</strong></div>
+          <button type="button" class="icon-btn" data-canon-close aria-label="Close the drawer">×</button>
+        </div>
+        <div class="place-canon-body">
+          <p class="side-note">What you write here is canon: it is on the place’s dossier and Codex page, and survives rebuilds.</p>
+          ${boxes.map(box => `<label class="travel-field"><span>${escapeHtml(box.label)}</span>
+            <textarea rows="${box.lines || 2}" data-canon-field="${escapeHtml(box.key)}">${escapeHtml(current(state.loreOverrides, lore, open.where, box.key))}</textarea></label>`).join('')}
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary btn-sm" data-canon-keep>Keep it</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-canon-dossier>Open its dossier</button>
+          </div>
+          <p class="side-note" id="place-canon-status" role="status">${escapeHtml(status)}</p>
+        </div>`;
+      panel.classList.remove('hidden');
+      panel.querySelector('textarea')?.focus();
+    }
+
+    async function keep() {
+      if (!open) return;
+      const panel = drawer();
+      const values = Object.fromEntries([...panel.querySelectorAll('[data-canon-field]')]
+        .map(box => [box.dataset.canonField, box.value]));
+      const lore = state.activeWorldData?.lore || null;
+      state.loreOverrides = state.loreOverrides || {};
+      state.loreOverrides[open.where.bucket] = nextBucket(state.loreOverrides[open.where.bucket], open.where, values, lore);
+      const name = open.feature.name;
+      status = 'Keeping…';
+      render();
+      status = await save(`what you wrote about ${name}`) ? `Kept. ${name}’s dossier and Codex page say it now.` : 'Not kept; see the status above.';
+      if (open) render();
+    }
+
+    doc.addEventListener('click', event => {
+      const panel = drawer();
+      if (!panel || !panel.contains(event.target)) return;
+      if (event.target.closest('[data-canon-close]')) close();
+      else if (event.target.closest('[data-canon-keep]')) keep();
+      else if (event.target.closest('[data-canon-dossier]') && open) {
+        const id = open.where.bucket === 'settlements' ? `cities:${open.where.key}` : null;
+        if (id) openDossier?.(id);
+      }
+    });
+
+    return Object.freeze({show, close, render, isOpen: () => Boolean(open)});
+  }
+
+  return {create, target, current, nextBucket};
+}));

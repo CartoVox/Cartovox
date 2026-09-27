@@ -83,6 +83,7 @@ HOME = {
     "btn-lore-overlay": "MODE:tools",
     "btn-close-lore-overlay": "NESTED:btn-lore-overlay",
     "btn-close-lore-feature": "NESTED:btn-lore-overlay",
+    "lore-overlay-relations": "NESTED:btn-lore-overlay",
     "btn-climate-explain": "MODE:tools",
     "btn-region-lens": "MODE:tools",
     "btn-add-hotspot": "MODE:tools",
