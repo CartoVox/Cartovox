@@ -59,4 +59,4 @@ MACOS_MINIMUM_VERSION = "14.0"
 # surface reports which version is in force.  Keep it in step with the
 # "Version" and "Effective" lines at the top of EULA.md.
 EULA_VERSION = "2.1"
-EULA_EFFECTIVE_DATE = "25 September 2026"
+EULA_EFFECTIVE_DATE = "27 September 2026"

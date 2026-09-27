@@ -1,7 +1,10 @@
-CartoVox Delta V2 — In development
+CartoVox Delta V2 — 27 September 2026
 
-This is the next release after Delta V1. No Delta V2 installer is available
-yet.
+Delta V2 is the second Delta release, shared with invited testers on 27
+September 2026. Your Delta access code keeps working. The licence moves to
+version 2.1 (it now names screen size and the graphics card among what the
+usage report may carry), so the app asks you to accept it once. Everything
+below is new or fixed since Delta V1.
 
 ## Delta
 
