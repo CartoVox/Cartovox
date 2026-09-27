@@ -9811,6 +9811,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-neigh { list-style: none; margin: 0 10px 8px; padding: 0; display: grid; gap: 6px; }
 .ms-neigh li { display: grid; gap: 2px; }
 .ms-neigh li .ms-chip { justify-self: start; }
+/* A character's family tree (web/gazetteer.js familyHtml). */
+.ms-family { display: grid; gap: 8px; }
+.ms-family-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; align-items: start; }
+.ms-family-label { color: var(--ink-3); font-size: 0.6875rem; padding-top: 4px; }
+.ms-family-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-family-couple { display: inline-flex; align-items: center; gap: 4px; }
+.ms-family-wed { color: var(--ink-3); }
+.ms-family-person.is-root { border-color: var(--accent); }
+.ms-family-person.is-unwritten { opacity: .7; font-style: italic; cursor: default; }
 .ms-neigh li > span { color: var(--ink-2); font-size: 0.75rem; }
 .ms-neigh li > small { color: var(--ink-3); font-size: 0.6875rem; }
 .ms-lexicon { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 10px 8px; font-size: 0.75rem; }

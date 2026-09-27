@@ -1,0 +1,40 @@
+"""Family trees: characters whose pages name their parents and spouses, read back as a tree in the dossier."""
+import pytest
+from playwright.sync_api import expect
+
+from test_provinces_flow import WORLD_ID, province_page  # noqa: F401 (a world of its own)
+
+pytestmark = pytest.mark.e2e
+
+
+def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path):
+    from world.manuscript.characters import create_character
+    world = str(province_page.server.data_root / "worlds" / WORLD_ID)
+    create_character(world, "Alda Venn", {"aliases": "Alda", "house": "Venn", "parents": "Old Tam",
+                                           "spouses": "Brun Holt", "born": "290"})
+    create_character(world, "Brun Holt", {"born": "288", "died": "330"})
+    create_character(world, "Mara Venn", {"parents": "Alda, Brun Holt", "born": "312"})
+    create_character(world, "Tobbe", {"parents": "Alda Venn, Brun Holt", "born": "309"})
+
+    page = province_page.page
+    page.get_by_role("button", name="Open Province Test World", exact=True).click()
+    page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
+      ?.includes('Province Test World')""")
+    page.locator("#active-world-badge").wait_for(state="hidden")
+    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    province_page.open_workspace("write", "dossier")
+    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    page.locator("#gazetteer-search").fill("Mara Venn")
+    page.get_by_text("Mara Venn", exact=True).first.click()
+    tree = page.locator(".ms-family")
+    expect(tree).to_be_visible()
+    expect(tree.locator(".ms-family-row")).to_have_count(3)               # grandparents, parents, Mara
+    expect(tree).to_contain_text("Old Tam")
+    expect(tree.locator(".ms-family-person.is-unwritten")).to_have_text("Old Tam")
+    expect(tree.locator(".ms-family-couple").filter(has_text="Alda Venn")).to_contain_text("⚭")
+    expect(page.get_by_text("Brothers and sisters", exact=True).first).to_be_visible()
+    tree.screenshot(path=str(tmp_path / "family-tree.png"))
+    tree.locator('[data-gazetteer-id="characters:Alda Venn"]').click()
+    expect(page.locator(".ms-family-person.is-root")).to_contain_text("Alda Venn")
+    expect(page.locator(".ms-family")).to_contain_text("Tobbe")
+    expect(page.locator(".ms-family")).to_contain_text("Mara Venn")

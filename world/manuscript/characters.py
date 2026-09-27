@@ -2,7 +2,8 @@
 
 ``codex/characters/<Name>.md`` opens with a small front-matter block (name,
 aliases, pronouns, home, realm, culture, tongue, born, role) and then
-ordinary Markdown. The gazetteer indexes these pages as the ``characters``
+ordinary Markdown; house, parents (two at most), spouses and died make the
+character's family tree. The gazetteer indexes these pages as the ``characters``
 kind, so a character is a mention the editor recognises, a dossier the
 World panel opens, and a name the Insights table counts.
 """
@@ -19,7 +20,9 @@ from .base import MAX_TITLE_CHARS, ManuscriptError
 from .storage import _atomic_write_text, _inside, _read_text, clean_title
 
 CHARACTERS_DIR = os.path.join("codex", "characters")
-FIELDS = ("aliases", "pronouns", "home", "realm", "culture", "tongue", "born", "role")
+#: house, parents, spouses and died make family trees (world/family.py).
+FIELDS = ("aliases", "pronouns", "home", "realm", "culture", "tongue", "born", "role",
+          "house", "parents", "spouses", "died")
 MAX_FIELD_CHARS = 200
 MAX_SUMMARY_CHARS = 4_000
 _FRONT_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*\n?", re.S)

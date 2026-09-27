@@ -511,6 +511,15 @@ yet.
   swaps a branch in and keeps the old canon as a branch. **Delete branch**
   never touches the canon history. The map annotations, search and Codex
   read the canon history only.
+- **Family trees.** A character page can name the character's **parents**
+  (two at most) and **spouses**, its **house**, and when it **died**
+  (beside **born**). Its dossier gains a **Family** section: parents,
+  spouses, children, brothers and sisters, and house. It also gains a
+  **Family tree**, from grandparents to grandchildren, with each spouse
+  beside the person they married. Click a relative to open their dossier.
+  A name matches its character by page name or alias. A parent who has no
+  page yet still appears, in italics. A child with no house of its own
+  takes its first-named parent's.
 - **Drag a chapter to reorder the book.** Grab a chapter in the binder and
   drop it above or below another; a bar shows where it lands. With a
   chapter focused, Alt+Up and Alt+Down move it too. The open chapter's

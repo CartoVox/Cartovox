@@ -195,6 +195,46 @@
       return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
+    /* A character's family (world/family.py) as a ladder of generations,
+       each spouse beside the one they married. */
+    function familyHtml(family) {
+      const nodes = family?.nodes || [];
+      if (nodes.length < 2) return '';
+      const labels = {'-3': 'Great-grandparents', '-2': 'Grandparents', '-1': 'Parents', '0': '',
+        '1': 'Children', '2': 'Grandchildren', '3': 'Great-grandchildren'};
+      const married = new Map();
+      for (const edge of family.edges || []) {
+        if (edge.kind !== 'spouse') continue;
+        married.set(edge.from, [...(married.get(edge.from) || []), edge.to]);
+        married.set(edge.to, [...(married.get(edge.to) || []), edge.from]);
+      }
+      const person = node => {
+        const years = [node.born, node.died].filter(Boolean).join(' – ');
+        const text = `${esc(node.name)}${years ? `<small>${esc(years)}</small>` : ''}`;
+        const root = node.id === family.root ? ' is-root' : '';
+        return node.page
+          ? `<button type="button" class="ms-chip ms-family-person${root}" data-gazetteer-id="characters:${esc(node.id)}">${text}</button>`
+          : `<span class="ms-chip ms-family-person is-unwritten${root}" title="No page yet">${text}</span>`;
+      };
+      const rows = [...new Set(nodes.map(node => node.generation))].sort((a, b) => a - b).map(level => {
+        const inRow = nodes.filter(node => node.generation === level);
+        const placed = new Set();
+        const parts = [];
+        for (const node of inRow) {
+          if (placed.has(node.id)) continue;
+          placed.add(node.id);
+          const group = [person(node)];
+          for (const spouse of married.get(node.id) || []) {
+            const other = inRow.find(item => item.id === spouse);
+            if (other && !placed.has(other.id)) { placed.add(other.id); group.push('<span class="ms-family-wed" aria-label="married to">⚭</span>', person(other)); }
+          }
+          parts.push(`<span class="ms-family-couple">${group.join('')}</span>`);
+        }
+        return `<div class="ms-family-row"><span class="ms-family-label">${esc(labels[String(level)] || '')}</span><div class="ms-family-people">${parts.join('')}</div></div>`;
+      });
+      return `<details class="ms-section" open><summary>Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
+    }
+
     function pagesHtml(pages) {
       if (!pages?.length) return '';
       return `<details class="ms-section"><summary>Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(row.label || 'Page')}</small></button>`).join('')}</div></details>`;
@@ -225,6 +265,7 @@
         parts.push(sectionHtml(section, statuses, openIds.has(section.id)));
       }
       place();
+      parts.push(familyHtml(dossier.family_tree));
       parts.push(neighboursHtml(dossier.neighbours));
       parts.push(chipsSectionHtml('Within reach', dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
       parts.push(chipsSectionHtml('Connected', dossier.related, row => row.relation || '', true));

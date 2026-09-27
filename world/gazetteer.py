@@ -2774,8 +2774,8 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     facts = []
     if person.get("aliases"):
         facts.append(_fact("Also called", ", ".join(person["aliases"]), "authored"))
-    for key, label in (("pronouns", "Pronouns"), ("role", "Role"), ("born", "Born"), ("realm", "Realm"),
-                       ("culture", "Culture"), ("tongue", "Tongue")):
+    for key, label in (("pronouns", "Pronouns"), ("role", "Role"), ("born", "Born"), ("died", "Died"),
+                       ("realm", "Realm"), ("culture", "Culture"), ("tongue", "Tongue")):
         if fields.get(key):
             facts.append(_fact(label, fields[key], "authored"))
     if home_entry:
@@ -2785,6 +2785,30 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     elif fields.get("home"):
         facts.append(_fact("Home", fields["home"], "authored"))
     dossier["sections"].append(_section("person", "The person", facts))
+    # The family the character pages write down (world/family.py).
+    from .family import graph, relatives, tree
+    kin = graph(list_characters(world.dir))
+    related = relatives(kin, fid)
+    people = kin["people"]
+    name = lambda key: str(people[key]["name"]) + ("" if people[key]["page"] else " (no page yet)")
+    house = people[fid].get("house") or ""
+    family = [_fact(label, ", ".join(name(key) for key in related[field]), "authored")
+              for field, label in (("parents", "Parents"), ("spouses", "Married to"), ("children", "Children"),
+                                   ("siblings", "Brothers and sisters"))]
+    if house:
+        family.insert(0, _fact("House", house + (" (by birth)" if people[fid].get("house_inherited") else ""),
+                               "authored", f"{len(related['house'])} other members" if related["house"] else ""))
+    section = _section("family", "Family", family)
+    if section:
+        dossier["sections"].append(section)
+        dossier["family_tree"] = tree(kin, fid)
+        seen = {row.get("id") for row in dossier.get("related") or []}
+        for field, relation in (("parents", "parent"), ("spouses", "spouse"), ("children", "child"),
+                                ("siblings", "sibling")):
+            for key in related[field]:
+                if people[key]["page"] and f"characters:{key}" not in seen:
+                    dossier.setdefault("related", []).append({"id": f"characters:{key}", "name": people[key]["name"],
+                                                              "kind": "characters", "relation": relation})
     dossier["pages"] = [{"path": person["path"], "title": person["name"]}]
     return _finish(world, dossier)
 

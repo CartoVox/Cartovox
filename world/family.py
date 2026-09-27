@@ -1,0 +1,127 @@
+"""Family trees: who is whose child, spouse and kin, from the characters' own pages.
+
+A character page's front matter (world/manuscript/characters.py) can name its
+``parents`` and ``spouses`` (comma separated), its ``house``, and when it
+``died`` beside when it was ``born``. A name is matched to a character by
+its page name or one of its aliases; a parent who has no page yet is still a
+person in the tree, marked as such, so an author can sketch a dynasty before
+writing its members. Nothing here is generated: a family is only what the
+author has written.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
+
+MAX_GENERATIONS = 3
+MAX_PEOPLE = 400
+
+
+def _names(value: Any) -> List[str]:
+    return [part.strip() for part in str(value or "").replace(";", ",").split(",") if part.strip()]
+
+
+def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Everyone the character pages name, and how they are related."""
+    people: Dict[str, Dict[str, Any]] = {}
+    lookup: Dict[str, str] = {}
+    rows = list(characters)[:MAX_PEOPLE]
+    for row in rows:
+        fields = row.get("fields") or {}
+        people[row["id"]] = {"id": row["id"], "name": row["name"], "page": True,
+                             "house": fields.get("house") or "", "born": fields.get("born") or "",
+                             "died": fields.get("died") or ""}
+        for name in [row["name"], row["id"], *(row.get("aliases") or [])]:
+            lookup.setdefault(str(name).casefold(), row["id"])
+
+    def person(name: str) -> str:
+        key = lookup.get(name.casefold())
+        if key:
+            return key
+        key = f"named:{name}"
+        people.setdefault(key, {"id": key, "name": name, "page": False, "house": "", "born": "", "died": ""})
+        lookup[name.casefold()] = key
+        return key
+
+    parents: Dict[str, List[str]] = {}
+    spouses: Dict[str, Set[str]] = {}
+    for row in rows:
+        fields = row.get("fields") or {}
+        own = row["id"]
+        for name in _names(fields.get("parents"))[:2]:
+            parent = person(name)
+            if parent != own and parent not in parents.setdefault(own, []):
+                parents[own].append(parent)
+        for name in _names(fields.get("spouses")):
+            spouse = person(name)
+            if spouse != own:
+                spouses.setdefault(own, set()).add(spouse)
+                spouses.setdefault(spouse, set()).add(own)
+    # A child with no house of its own is of its first-named parent's house.
+    for _ in range(MAX_GENERATIONS * 4):
+        changed = False
+        for child, named in parents.items():
+            if people[child]["house"]:
+                continue
+            house = next((people[parent]["house"] for parent in named if people[parent]["house"]), "")
+            if house:
+                people[child]["house"], people[child]["house_inherited"] = house, True
+                changed = True
+        if not changed:
+            break
+    return {"people": people, "parents": parents, "spouses": {key: sorted(value) for key, value in spouses.items()}}
+
+
+def children_of(g: Mapping[str, Any], key: str) -> List[str]:
+    return sorted((child for child, parents in g["parents"].items() if key in parents),
+                  key=lambda child: _order(g, child))
+
+
+def _order(g: Mapping[str, Any], key: str):
+    person = g["people"].get(key) or {}
+    from .historical_maps import _year
+    born = _year(person.get("born"))
+    return (born is None, born if born is not None else 0, str(person.get("name") or key).casefold())
+
+
+def relatives(g: Mapping[str, Any], key: str) -> Dict[str, List[str]]:
+    parents = list(g["parents"].get(key) or [])
+    siblings = sorted({child for parent in parents for child in children_of(g, parent)} - {key},
+                      key=lambda child: _order(g, child))
+    house = (g["people"].get(key) or {}).get("house") or ""
+    kin = sorted((other for other, person in g["people"].items()
+                  if house and other != key and person.get("house") == house), key=lambda other: _order(g, other))
+    return {"parents": parents, "spouses": list(g["spouses"].get(key) or []), "children": children_of(g, key),
+            "siblings": siblings, "house": kin}
+
+
+def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2) -> Dict[str, Any]:
+    """The person's family, generation by generation: their ancestors ``up``
+    and descendants ``down``, with every spouse beside the one they married."""
+    up, down = min(up, MAX_GENERATIONS), min(down, MAX_GENERATIONS)
+    generation: Dict[str, int] = {key: 0}
+    frontier = [key]
+    for level in range(1, up + 1):
+        frontier = [parent for child in frontier for parent in g["parents"].get(child) or []
+                    if parent not in generation]
+        for parent in frontier:
+            generation[parent] = -level
+    frontier = [key]
+    for level in range(1, down + 1):
+        frontier = [child for parent in frontier for child in children_of(g, parent) if child not in generation]
+        for child in frontier:
+            generation[child] = level
+    # A descendant's other parent stands beside the one it descends from.
+    for person, level in list(generation.items()):
+        if level > 0:
+            for parent in g["parents"].get(person) or []:
+                generation.setdefault(parent, level - 1)
+    for person, level in list(generation.items()):
+        for spouse in g["spouses"].get(person) or []:
+            generation.setdefault(spouse, level)
+    edges = [{"from": parent, "to": child, "kind": "parent"}
+             for child in generation for parent in g["parents"].get(child) or [] if parent in generation]
+    edges += [{"from": a, "to": b, "kind": "spouse"} for a in generation for b in g["spouses"].get(a) or []
+              if b in generation and a < b]
+    nodes = [{**g["people"][person], "generation": level} for person, level in generation.items()]
+    nodes.sort(key=lambda node: (node["generation"], _order(g, node["id"])))
+    return {"root": key, "nodes": nodes, "edges": edges}
