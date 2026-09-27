@@ -452,6 +452,16 @@ yet.
   stay. Streets are joined up again so a kept building still has a way in.
   The status says how many features were kept and how many gave way. Before,
   a new plan replaced every edit.
+- **How the town grew.** Under the Settlement Studio's review map, **How
+  the town grew** steps back through four stages: the first settlement at
+  the market crossroads, the early town along the main roads, the growing
+  town with its lanes filled in and its first poor quarters, and the town
+  today with its walls. Each stage says how many buildings stood. It is read
+  from the plan, not simulated: the town is taken to have grown out from its
+  market, along the main roads first, and the fields and woods are drawn as
+  they are today. Looking back never changes the draft. **Make this stage
+  the plan** turns an earlier stage into the plan, to edit and save as its
+  own scene.
 - **Settlement plans without overlaps.** In the Settlement Studio,
   generated houses and shanties could stand on a landmark (a village's
   temple) or on a well, and planned buildings could overlap each other.
