@@ -280,6 +280,15 @@ yet.
 
 ## Exports
 
+- **A reader's companion.** The Codex's **Reader's companion** makes a
+  folder of linked pages for your readers, for a wiki, an appendix or an
+  Obsidian vault. Tick the realms, peoples, characters, places and lands to
+  include; every realm, people and character, and the capitals, start
+  ticked. Each becomes its dossier page, without story material, your notes
+  or the armies. Add the map, **Saying the names** (how each name you chose
+  is said, and what it means), and the history as the Chronicle dates it
+  (canon only, never a branch or an unaccepted proposal). Nothing you did
+  not tick is in it, and links run only between pages that are.
 - **Exports save again in the desktop app.** SVG, GeoJSON, GeoPackage, KML,
   STL, OBJ, glTF, the projected PNGs (Mercator, Equal Earth, Mollweide,
   Robinson, two hemispheres), the hexcrawl sheet, the interactive map,

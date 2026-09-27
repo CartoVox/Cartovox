@@ -1,0 +1,118 @@
+"""A reader's companion: the parts of a world an author chooses to give readers.
+
+A novel's appendix, a series wiki, a map in the front of the book. The
+author picks the realms, places, peoples and characters; the companion
+gives each the dossier page a player vault gives (world/player_vault.py:
+the place as it stands, without story material, the author's notes or
+armies), and, if asked, the map, a guide to saying the names, and the
+canon history as the Chronicle dates it. Nothing is included that the
+author did not choose, and links run only between pages that are in it.
+"""
+from __future__ import annotations
+
+import io
+import os
+import zipfile
+from typing import Any, Dict, Iterable, List, Set
+
+PARTS = ("map", "glossary", "timeline")
+MAX_ENTRIES = 400
+FOLDERS = {"realms": "Realms", "cultures": "Peoples", "characters": "People", "cities": "Places",
+           "powers": "Places", "lands": "Lands", "continents": "Lands", "ranges": "Lands", "rivers": "Waters",
+           "lakes": "Waters", "waters": "Waters", "oceans": "Waters", "deserts": "Lands", "biomes": "Lands",
+           "tongues": "Tongues"}
+#: The picture that goes in the front of the book, best first.
+MAPS = ("12_civilisation.png", "styles/realm_territories.png", "01_relief.png")
+
+
+def _map_file(world_dir: str) -> str:
+    for name in MAPS:
+        path = os.path.join(world_dir, name)
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def _timeline(world_dir: str) -> List[str]:
+    """The canon history, era by era, with the years the Chronicle gives."""
+    from .historical_maps import load_historical_map
+    lines: List[str] = []
+    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+        events = [event for event in era.get("events") or [] if event.get("canon_status") != "generated_proposal"]
+        if not events and not era.get("summary"):
+            continue
+        years = era.get("year_label") or ""
+        lines += [f"## {era.get('title') or 'An era'}" + (f" ({years})" if years and years != "Undated" else ""), ""]
+        if era.get("summary"):
+            lines += [str(era["summary"]), ""]
+        for event in sorted(events, key=lambda row: (row.get("year") is None, row.get("year") or 0)):
+            when = ""
+            if isinstance(event.get("year"), int):
+                when = f"Year {event['year']}" + (f"–{event['end_year']}" if isinstance(event.get("end_year"), int) else "") + " — "
+            text = f"- {when}**{event.get('title') or 'An event'}**"
+            if event.get("description"):
+                text += f": {event['description']}"
+            lines.append(text)
+        lines.append("")
+    return lines
+
+
+def build(world_dir: str, entries: Iterable[str], title: str = "", parts: Iterable[str] = PARTS) -> Dict[str, Any]:
+    """The companion as a zip in memory, and what went into it."""
+    from .gazetteer import build_gazetteer_entry, build_gazetteer_index, bulk_world
+    from .player_vault import _file_name, page
+    parts = {part for part in parts if part in PARTS}
+    index = {row["id"]: row for row in build_gazetteer_index(world_dir).get("entries") or []}
+    chosen = []
+    for entry_id in entries:
+        if entry_id in index and index[entry_id] not in chosen:
+            chosen.append(index[entry_id])
+    chosen = chosen[:MAX_ENTRIES]
+    if not chosen and not parts:
+        raise ValueError("Choose something for the companion: a place, a person, the map or the history")
+    world_name = next((row["name"] for row in index.values() if row.get("kind") == "world"), "") or "the world"
+    title = " ".join(str(title or "").split())[:120] or f"A reader's companion to {world_name}"
+    root = _file_name(title)
+    names: Dict[str, str] = {}
+    taken: Set[str] = set()
+    for entry in chosen:
+        base = _file_name(entry.get("name") or entry["id"])
+        name = base if base.lower() not in taken else _file_name(f"{base} ({entry.get('kind_label') or entry.get('kind')})")
+        taken.add(name.lower())
+        names[entry["id"]] = name
+    buffer = io.BytesIO()
+    glossary: List[str] = []
+    folders: Dict[str, List[str]] = {}
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive, bulk_world(world_dir) as world:
+        for entry in chosen:
+            dossier = build_gazetteer_entry(world_dir, entry["id"], world=world)
+            folder = FOLDERS.get(entry.get("kind"), "Places")
+            archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md", page(dossier, names, set()))
+            folders.setdefault(folder, []).append(names[entry["id"]])
+            said = dossier.get("pronunciation") or {}
+            if said.get("say"):
+                gloss = f" — “{said['gloss']}”" if said.get("gloss") else ""
+                glossary.append(f"- **{dossier.get('name')}** *{said['say']}*{gloss}")
+        contents = [f"# {title}", ""]
+        picture = _map_file(world_dir) if "map" in parts else ""
+        if picture:
+            with open(picture, "rb") as handle:
+                archive.writestr(f"{root}/Map.png", handle.read())
+            contents += ["![[Map.png]]", ""]
+        for folder in dict.fromkeys(FOLDERS.values()):
+            members = sorted(folders.get(folder) or [], key=str.lower)
+            if members:
+                contents += [f"## {folder}", ""] + [f"- [[{name}]]" for name in members] + [""]
+        if "glossary" in parts and glossary:
+            archive.writestr(f"{root}/Saying the names.md",
+                             "\n".join(["# Saying the names", ""] + sorted(glossary, key=str.lower)) + "\n")
+            contents += ["- [[Saying the names]]"]
+        history = _timeline(world_dir) if "timeline" in parts else []
+        if history:
+            archive.writestr(f"{root}/History.md", "\n".join(["# History", ""] + history).rstrip() + "\n")
+            contents += ["- [[History]]"]
+        archive.writestr(f"{root}/Companion.md", "\n".join(contents).rstrip() + "\n")
+    data = buffer.getvalue()
+    return {"zip": data, "bytes": len(data), "pages": len(chosen), "root": root,
+            "map": bool(picture), "glossary": len(glossary) if "glossary" in parts else 0,
+            "history": bool(history)}

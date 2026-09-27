@@ -268,6 +268,26 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
                         content_type="application/geopackage+sqlite3")
 
 
+def get_reader_packet(world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """A reader's companion: the entries the author chose, the map, the names and the history."""
+    from world.reader_packet import PARTS, build
+    entries = [part for part in _query_value(query, "entries", "").split(",") if part]
+    parts = [part for part in _query_value(query, "parts", ",".join(PARTS)).split(",") if part]
+    try:
+        built = build(world_dir, entries, _query_value(query, "title", ""), parts)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, "reader-companion.zip")
+        with open(target + ".tmp", "wb") as stream:
+            stream.write(built["zip"])
+        os.replace(target + ".tmp", target)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse({"error": f"Could not write the companion: {error_text(exc)}"}, 400)
+    return FileResponse(target, download_name=f"{world_id}_reader_companion.zip",
+                        content_type="application/zip")
+
+
 def get_player_vault(world_id: str, world_dir: str, query: Query,
                      _params: Mapping[str, str]) -> RouteResponse:
     """One campaign's Codex for its players: a vault of only what they know."""
@@ -634,6 +654,8 @@ WORLD_EXPORT_ROUTES = (
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
                  get_player_vault),
+    _world_route("/api/worlds/{world_id}/export/reader-packet", "export/reader-packet",
+                 get_reader_packet),
     _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),

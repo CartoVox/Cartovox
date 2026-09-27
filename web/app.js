@@ -525,6 +525,15 @@ const relationsGraphDomain = window.AtlasRelationsGraph.create({
   openEntry: id => openGazetteerEntry(id),
 });
 
+// A reader's companion, chosen in the Codex (web/reader-packet.js).
+const readerPacketDomain = window.AtlasReaderPacket.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  host: () => elements.dossierContent,
+});
+
 // The chosen realm's markets and their goods, changed as lore edits.
 const marketEditorDomain = window.AtlasMarketEditor.create({
   document,
@@ -663,6 +672,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   renderLands: renderLandsView,
   renderGazetteer: () => gazetteerDomain.render(),
   renderRelationsGraph: () => relationsGraphDomain.render(),
+  renderReaderPacket: () => readerPacketDomain.render(),
   primeGazetteer: () => gazetteerDomain.prime(),
   resolveGazetteer: title => gazetteerDomain.resolveName(title),
   openGazetteer: id => gazetteerDomain.show(id),

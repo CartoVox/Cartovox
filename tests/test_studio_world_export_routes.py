@@ -36,8 +36,8 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # with the MBTiles pyramid.
     # 21 with a campaign's player handout.
     # 21, then the GeoPackage and the textured glTF terrain; 24 with a
-    # campaign's player vault.
-    assert len(patterns) == len(set(patterns)) == 24
+    # campaign's player vault; 25 with the reader's companion.
+    assert len(patterns) == len(set(patterns)) == 25
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

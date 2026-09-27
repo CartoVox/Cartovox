@@ -4182,6 +4182,12 @@ input[type=range]::-moz-range-thumb {
 .campaign-template { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.75rem; }
 .campaign-template > span { display: grid; flex: 1 1 8em; min-width: 0; }
 .campaign-template small { color: var(--ink-3); }
+/* The reader's companion (web/reader-packet.js). */
+.reader-parts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 0.75rem; }
+.reader-parts input, .reader-group input { width: auto; min-height: 0; }
+.reader-groups { display: grid; gap: 10px; margin: 8px 0; }
+.reader-group { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; font-size: 0.75rem; }
+.reader-group legend small { color: var(--ink-3); }
 /* The web of relations (web/relations-graph.js). */
 .relations-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 0.75rem; color: var(--ink-2); }
 .relations-filters input { width: auto; min-height: 0; }

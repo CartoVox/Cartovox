@@ -294,6 +294,10 @@
         context.renderRelationsGraph?.();
         return;
       }
+      if (view === 'companion') {
+        context.renderReaderPacket?.();
+        return;
+      }
       // Renders itself: the markdown pipeline sanitises inputs and buttons
       // away, which is right for untrusted lore and wrong for a form.
       if (view === 'renames') {

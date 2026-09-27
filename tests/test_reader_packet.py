@@ -1,0 +1,55 @@
+"""The reader's companion (F-7): the author's chosen pages, the map, the names and the history."""
+import io
+import json
+import zipfile
+
+import pytest
+
+from world.reader_packet import build
+
+
+def test_a_companion_holds_what_the_author_chose_and_nothing_secret(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.historical_maps import update_historical_map, load_historical_map
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    world = str(build_professionalization_world(tmp_path))
+    save_lore_overrides(world, {"notes": {"secret-plan": "The council will betray Eastmark."}})
+    reapply_to_world(world)
+    era = load_historical_map(world)["eras"][0]["id"]
+    update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+        "id": "event_charter", "title": "The charter signed", "year": 12, "description": "The ports agree.",
+        "geometry": {"type": "point", "coordinates": [1, 1]}}})
+    built = build(world, ["realms:C1", "cities:C1", "realms:C1", "nonsense:9"], "The Meridian Companion")
+    archive = zipfile.ZipFile(io.BytesIO(built["zip"]))
+    names = sorted(archive.namelist())
+    root = "The Meridian Companion"
+    assert f"{root}/Companion.md" in names and f"{root}/Realms/Westreach.md" in names
+    assert f"{root}/Places/Westhaven.md" in names and built["pages"] == 2
+    assert f"{root}/History.md" in names
+    history = archive.read(f"{root}/History.md").decode()
+    assert "Year 12 — **The charter signed**: The ports agree." in history
+    everything = "".join(archive.read(name).decode("utf-8", "ignore") for name in names if name.endswith(".md"))
+    assert "betray" not in everything and "Story" not in everything
+    contents = archive.read(f"{root}/Companion.md").decode()
+    assert "- [[Westreach]]" in contents and "- [[History]]" in contents
+    only_pages = build(world, ["realms:C2"], "", parts=[])
+    assert sorted(zipfile.ZipFile(io.BytesIO(only_pages["zip"])).namelist())[-1].endswith("Realms/Eastmark.md")
+    assert not only_pages["history"] and not only_pages["map"]
+    with pytest.raises(ValueError):
+        build(world, [], "", parts=[])
+
+
+def test_the_browser_starts_with_realms_peoples_characters_and_capitals():
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "reader-packet.js"
+    script = f"""const r=require({json.dumps(str(module))});
+const rows=[{{id:'realms:C1',kind:'realms'}},{{id:'cities:C1',kind:'cities',subtitle:'Capital · A'}},{{id:'cities:t1',kind:'cities',subtitle:'Town'}},{{id:'characters:Mara',kind:'characters'}},{{id:'rivers:R1',kind:'rivers'}}];
+process.stdout.write(JSON.stringify([[...r.defaults(rows)],r.query(new Set(['realms:C1','cities:C1']),new Set(['map']),'A book')]));"""
+    chosen, query = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert chosen == ["realms:C1", "cities:C1", "characters:Mara"]
+    assert query == "entries=realms%3AC1%2Ccities%3AC1&parts=map&title=A+book"

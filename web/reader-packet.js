@@ -1,0 +1,123 @@
+/* The reader's companion (world/reader_packet.py): the author picks the
+   realms, places, peoples and characters to give readers, and the map, a
+   guide to the names and the history; the server writes the pages. */
+(function attachAtlasReaderPacket(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasReaderPacket = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function readerPacketModule() {
+  'use strict';
+
+  const GROUPS = [['realms', 'Realms'], ['cultures', 'Peoples'], ['characters', 'People'], ['cities', 'Settlements'],
+    ['lands', 'Lands'], ['ranges', 'Mountains'], ['rivers', 'Rivers'], ['lakes', 'Lakes'], ['waters', 'Seas'],
+    ['oceans', 'Oceans'], ['deserts', 'Deserts'], ['continents', 'Continents'], ['powers', 'Places of power']];
+  const PARTS = [['map', 'The map'], ['glossary', 'Saying the names'], ['timeline', 'The history, as the Chronicle dates it']];
+
+  /* What a companion starts with: every realm, people and character, and
+     the capitals. */
+  function defaults(entries) {
+    return new Set(entries.filter(row => ['realms', 'cultures', 'characters'].includes(row.kind)
+      || (row.kind === 'cities' && /^Capital/.test(String(row.subtitle || '')))).map(row => row.id));
+  }
+
+  function query(chosen, parts, title) {
+    const params = new URLSearchParams();
+    params.set('entries', [...chosen].join(','));
+    params.set('parts', [...parts].join(','));
+    if (title) params.set('title', title);
+    return params.toString();
+  }
+
+  function create(context) {
+    const {document: doc, state, escapeHtml, host} = context;
+    const request = context.fetch;
+    let entries = null, loadedFor = null, chosen = new Set(), parts = new Set(PARTS.map(([id]) => id));
+    let filter = '', title = '', status = '';
+
+    async function load() {
+      const world = state.activeWorldId;
+      const response = await request(`/api/worlds/${encodeURIComponent(world)}/gazetteer`);
+      const body = await response.json();
+      if (state.activeWorldId !== world) return;
+      entries = response.ok ? (body.entries || []).filter(row => GROUPS.some(([kind]) => kind === row.kind)) : [];
+      chosen = defaults(entries);
+      loadedFor = world;
+      render();
+    }
+
+    async function download() {
+      const world = state.activeWorldId;
+      status = 'Writing the companion…';
+      render();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(world)}/export/reader-packet?${query(chosen, parts, title)}`);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw Error(body.error || 'The companion could not be written.');
+        }
+        const url = URL.createObjectURL(await response.blob());
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = `${(title || 'Reader companion').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.zip`;
+        doc.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status = `Companion downloaded: ${chosen.size} page${chosen.size === 1 ? '' : 's'}${parts.size ? ' with ' + PARTS.filter(([id]) => parts.has(id)).map(([, label]) => label.toLowerCase()).join(', ') : ''}.`;
+      } catch (error) { status = error.message; }
+      render();
+    }
+
+    function render() {
+      const target = host();
+      if (!target) return;
+      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note">Open a world to make a companion for its readers.</p>'; return; }
+      if (loadedFor !== state.activeWorldId || !entries) {
+        target.innerHTML = '<p class="side-note">Reading the world’s places and people…</p>';
+        if (loadedFor !== state.activeWorldId) { loadedFor = state.activeWorldId; load(); }
+        return;
+      }
+      const words = filter.trim().toLowerCase();
+      const groups = GROUPS.map(([kind, label]) => {
+        const rows = entries.filter(row => row.kind === kind && (!words || String(row.name).toLowerCase().includes(words)));
+        if (!rows.length) return '';
+        return `<fieldset class="reader-group"><legend>${escapeHtml(label)} <small>${rows.filter(row => chosen.has(row.id)).length} of ${rows.length}</small></legend>
+          ${rows.slice(0, 300).map(row => `<label><input type="checkbox" data-reader-entry="${escapeHtml(row.id)}"${chosen.has(row.id) ? ' checked' : ''}> ${escapeHtml(row.name)}</label>`).join('')}</fieldset>`;
+      }).join('');
+      target.innerHTML = `
+        <section class="reader-view" aria-label="Reader's companion">
+          <h2>A reader’s companion</h2>
+          <p class="side-note">Choose what your readers get: each place, people and person as its dossier page, without story material, your notes or the armies; and, if you like, the map, how to say the names, and the history. A folder of linked Markdown pages, ready for a wiki, an appendix or an Obsidian vault.</p>
+          <label class="travel-field"><span>Title</span><input id="reader-title" maxlength="120" value="${escapeHtml(title)}" placeholder="A reader’s companion"></label>
+          <div class="reader-parts">${PARTS.map(([id, label]) => `<label><input type="checkbox" data-reader-part="${id}"${parts.has(id) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}</div>
+          <label class="travel-field"><span>Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name"></label>
+          <div class="reader-groups">${groups || '<p class="side-note">Nothing matches.</p>'}</div>
+          <div class="btn-row"><button type="button" id="reader-download" class="btn btn-primary btn-sm"${chosen.size || parts.size ? '' : ' disabled'}>Download the companion (${chosen.size} page${chosen.size === 1 ? '' : 's'})</button></div>
+          <p id="reader-status" class="side-note" role="status">${escapeHtml(status)}</p>
+        </section>`;
+      target.querySelector('#reader-title').addEventListener('input', event => { title = event.target.value; });
+      target.querySelector('#reader-filter').addEventListener('input', event => {
+        filter = event.target.value;
+        const at = event.target.selectionStart;
+        render();
+        const again = target.querySelector('#reader-filter');
+        again?.focus();
+        again?.setSelectionRange(at, at);
+      });
+      target.querySelectorAll('[data-reader-entry]').forEach(box => box.addEventListener('change', () => {
+        if (box.checked) chosen.add(box.dataset.readerEntry); else chosen.delete(box.dataset.readerEntry);
+        render();
+      }));
+      target.querySelectorAll('[data-reader-part]').forEach(box => box.addEventListener('change', () => {
+        if (box.checked) parts.add(box.dataset.readerPart); else parts.delete(box.dataset.readerPart);
+        render();
+      }));
+      target.querySelector('#reader-download').addEventListener('click', download);
+    }
+
+    return Object.freeze({render});
+  }
+
+  return {create, defaults, query, GROUPS, PARTS};
+}));
