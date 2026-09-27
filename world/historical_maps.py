@@ -126,6 +126,9 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         # without a year happens when its era begins.
         "year": _year(value.get("year")),
         "end_year": _year(value.get("end_year")),
+        # Places this event ends (a sack, a flood), by name: a chapter set
+        # later that is there or names them is flagged by the continuity checks.
+        "ends": anno.unique_strings(value.get("ends"), limit=20, width=120, clean=_presentation_text),
         "source_event_id": _text(value.get("source_event_id"), 120) or None,
         "canon_status": _text(value.get("canon_status"), 60) or "author_canon",
         "author_question": _presentation_text(

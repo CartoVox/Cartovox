@@ -119,8 +119,9 @@ def _characters_by_name(world_dir: str) -> dict[str, dict[str, Any]]:
     from .characters import list_characters
     out: dict[str, dict[str, Any]] = {}
     for person in list_characters(world_dir):
-        row = {"name": person["name"], "born": born_year((person.get("fields") or {}).get("born")),
-               "fields": person.get("fields") or {}}
+        fields = person.get("fields") or {}
+        row = {"name": person["name"], "born": born_year(fields.get("born")),
+               "died": born_year(fields.get("died")), "fields": fields}
         for name in [person["id"], person["name"], *(person.get("aliases") or [])]:
             out.setdefault(str(name).strip().casefold(), row)
     return out
@@ -297,6 +298,10 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
             specs = {**naming_families.FAMILIES, **specs_from_world_dir(world_dir)}
         except Exception:  # noqa: BLE001 - a world without naming data is not an error
             specs = {}
+    try:
+        endings = _endings(world_dir)
+    except Exception:  # noqa: BLE001 - a world without a chronicle ends nothing
+        endings = {}
     previous = None
     for scene in scenes:
         label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get("title") else "")
@@ -361,6 +366,13 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                         issues.append({"scene": scene["id"], "label": label, "kind": "name",
                                        "message": f"names {person['name']}, but {misfit}, which the "
                                                   f"{tongue} tongue never does."})
+                if scene.get("year") is not None and person.get("died") is not None \
+                        and scene["year"] > person["died"]:
+                    who = (f"its viewpoint character, {person['name']}, " if name == names[0]
+                           else f"it links {person['name']}, who ")
+                    issues.append({"scene": scene["id"], "label": label, "kind": "death",
+                                   "message": f"is set in year {int(scene['year'])} but {who}"
+                                              f"died in year {person['died']}."})
                 if scene.get("year") is None or person["born"] is None:
                     continue
                 if scene["year"] < person["born"]:
@@ -369,8 +381,36 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                     issues.append({"scene": scene["id"], "label": label, "kind": "birth",
                                    "message": f"is set in year {int(scene['year'])} but {who} "
                                               f"not born until year {person['born']}."})
+        if scene.get("year") is not None and endings:
+            # A place the Chronicle says was destroyed, as the scene's own
+            # place or a place it links, after the year it was destroyed.
+            places = ([entry["name"]] if entry else []) + [
+                match.group(2).split("#")[0].split("/")[-1].removesuffix(".md")
+                for match in _WIKILINK_RE.finditer(segments.get(scene["id"], "")) if not match.group(1)]
+            for place in dict.fromkeys(name.strip() for name in places if name.strip()):
+                ended = endings.get(place.casefold())
+                if ended and scene["year"] > ended["year"]:
+                    issues.append({"scene": scene["id"], "label": label, "kind": "gone",
+                                   "message": f"is set in year {int(scene['year'])} at or about {place}, which "
+                                              f"{ended['title']} ended in year {ended['year']}."})
         previous = {"day": day, "year": scene.get("year"), "entry": entry} if (day is not None or entry is not None) else previous
     return issues
+
+
+def _endings(world_dir: str) -> dict[str, dict[str, Any]]:
+    """Places the canon Chronicle ends (an event's ``ends``), by folded name, with the year."""
+    from ..historical_maps import load_historical_map
+    out: dict[str, dict[str, Any]] = {}
+    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+        for event in era.get("events") or []:
+            year = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
+            if not isinstance(year, int) or event.get("canon_status") == "generated_proposal":
+                continue
+            for name in event.get("ends") or []:
+                key = str(name).strip().casefold()
+                if key and (key not in out or year < out[key]["year"]):
+                    out[key] = {"year": year, "title": str(event.get("title") or "an event")}
+    return out
 
 
 def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:

@@ -541,6 +541,13 @@ yet.
 
 ## Writing
 
+- **Checks for the dead and the destroyed.** A Chronicle event can name the
+  places it ends (**Places it ends**, for a town it sacks or a bridge it
+  breaks). The book's checks now flag a scene set after that year that is
+  in such a place or links it ("which The Sack of Eastmere ended in year
+  30"). They also flag a scene set after its viewpoint character, or a
+  character it links, died (from the character page's **died**), beside
+  the check for scenes before a character was born.
 - **Where each place and person appears.** Every dossier now ends with **In
   your books**: each chapter that names the place or person, and how often
   (whole words, as written; a character's aliases count). It also lists the

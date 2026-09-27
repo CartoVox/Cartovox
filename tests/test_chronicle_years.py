@@ -115,3 +115,28 @@ const ids=rows=>rows.map(row=>row.event.id);
 process.stdout.write(JSON.stringify([ids(d.began),ids(d.ended),ids(d.held)]));"""
     began, ended, held = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
     assert (began, ended, held) == (["plague"], ["war"], ["road"])
+
+
+def test_a_place_the_chronicle_ends_and_a_dead_character_are_flagged_in_later_scenes(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.manuscript import list_manuscript, save_chapter, set_scene_details, update_manuscript, continuity_report
+    from world.manuscript.characters import create_character
+    world = str(build_professionalization_world(tmp_path))
+    era = load_historical_map(world)["eras"][0]["id"]
+    update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+        "id": "event_sack", "type": "war", "title": "The Sack of Eastmere", "year": 30, "ends": ["Eastmere", " "],
+        "geometry": {"type": "point", "coordinates": [1, 1]}}})
+    assert load_historical_map(world)["eras"][0]["events"][-1]["ends"] == ["Eastmere"]
+    create_character(world, "Old Tam", {"born": "Year 1", "died": "Year 20"})
+    book = update_manuscript(world, {"action": "create_book", "title": "After"})["book"]["id"]
+    update_manuscript(world, {"action": "create_chapter", "book": book, "title": "Ruins"})
+    chapter = list_manuscript(world)["books"][0]["chapters"][0]["file"]
+    save_chapter(world, book, chapter, "<!-- atlas:scene id=s1 -->\nOld Tam walked the market of [[Eastmere]].\n"
+                                       "<!-- atlas:scene id=s2 -->\nEarlier, all was well in [[Eastmere]].\n")
+    set_scene_details(world, book, chapter, "s1", {"year": 42, "pov": "Old Tam", "location_id": "cities:s1"})
+    set_scene_details(world, book, chapter, "s2", {"year": 25})
+    issues = continuity_report(world, book)["chapters"][0]["scene_issues"]
+    kinds = sorted((issue["scene"], issue["kind"]) for issue in issues)
+    assert kinds == [("s1", "death"), ("s1", "gone")]
+    gone = next(issue for issue in issues if issue["kind"] == "gone")
+    assert "The Sack of Eastmere ended in year 30" in gone["message"]

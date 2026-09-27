@@ -172,6 +172,7 @@ function chronicleElements() {
     eraStart: document.getElementById('chronicle-era-start'),
     eraEnd: document.getElementById('chronicle-era-end'),
     eventYear: document.getElementById('chronicle-event-year'),
+    eventEnds: document.getElementById('chronicle-event-ends'),
     eventEnd: document.getElementById('chronicle-event-end'),
     scale: document.getElementById('chronicle-scale'),
     compare: document.getElementById('chronicle-compare'),
@@ -594,6 +595,7 @@ function clearChronicleEventForm() {
   if (el.eventPersistent) el.eventPersistent.checked = false;
   if (el.eventYear) el.eventYear.value = '';
   if (el.eventEnd) el.eventEnd.value = '';
+  if (el.eventEnds) el.eventEnds.value = '';
   if (el.saveEvent) el.saveEvent.disabled = true;
   if (el.drawStatus) el.drawStatus.textContent = 'Add a title, then draw its location or path.';
   renderChronicleMap();
@@ -612,6 +614,7 @@ function editChronicleEvent(event, era = null) {
   el.eventPersistent.checked = Boolean(event.persistent);
   if (el.eventYear) el.eventYear.value = Number.isFinite(event.year) ? String(event.year) : '';
   if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
+  if (el.eventEnds) el.eventEnds.value = (event.ends || []).join(', ');
   state.historicalDrawPoints = event.geometry?.type === 'point'
     ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
     : [...(event.geometry?.coordinates || [])];
@@ -727,6 +730,7 @@ function setupChronicle() {
         geometry: { type: geometryType, coordinates },
         colour: typeRow?.colour, persistent: el.eventPersistent.checked,
         year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
+        ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
       }});
       clearChronicleEventForm();
       setChronicleStatus('Historical event saved to this era.');
