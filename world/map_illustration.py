@@ -537,7 +537,7 @@ def _blur_mask(mask: np.ndarray, radius: float) -> np.ndarray:
     """
     image = Image.fromarray(np.rint(np.clip(mask, 0, 1) * 255).astype(np.uint8), "L")
     if radius > 0.3:
-        image = image.filter(ImageFilter.GaussianBlur(radius))
+        image = image.filter(ImageFilter.GaussianBlur(float(radius)))
     return np.asarray(image, dtype=np.float32) / 255.0
 
 
@@ -727,7 +727,7 @@ def _feather_bottom(image: Image.Image, start: float, end: float, floor: float) 
 def _shadow_layer(size: Tuple[int, int], box, blur: float, strength: int) -> Image.Image:
     layer = Image.new("RGBA", size, (0, 0, 0, 0))
     ImageDraw.Draw(layer).ellipse(box, fill=(20, 30, 20, strength))
-    return layer.filter(ImageFilter.GaussianBlur(blur)) if blur > 0.3 else layer
+    return layer.filter(ImageFilter.GaussianBlur(float(blur))) if blur > 0.3 else layer
 
 
 def _finish(big: Image.Image, target: Tuple[int, int]) -> Image.Image:
@@ -924,7 +924,7 @@ class Stamps:
             cx, cy = drift * t + rng.uniform(-0.03, 0.03), top - 0.04 - 0.5 * t
             r = 0.08 + 0.2 * t
             plume_draw.ellipse([at(cx - r, cy - r * 0.8), at(cx + r, cy + r * 0.8)], fill=self.colours["smoke"] + (int(235 - 110 * t),))
-        image.alpha_composite(plume.filter(ImageFilter.GaussianBlur(w * 0.025)))
+        image.alpha_composite(plume.filter(ImageFilter.GaussianBlur(float(w * 0.025))))
         _paint_mask(image, _mask(size, to_px(left_face)), self.colours["volcano_lit"])
         _paint_mask(image, _mask(size, to_px(right_face)), self.colours["volcano_shade"])
         rows = (np.arange(size[1]) + 0.5) / w - 0.54
@@ -944,7 +944,7 @@ class Stamps:
                 draw.line([at(x0, top + 0.01), at(x1, top + length)], fill=LAVA + (220,), width=max(1, int(line * 1.4)), joint="curve")
         glow = Image.new("RGBA", size, (0, 0, 0, 0))
         ImageDraw.Draw(glow).ellipse([at(-crater * 2.2, top - 0.1), at(crater * 2.2, top + 0.12)], fill=LAVA + (150,))
-        image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(w * 0.03)))
+        image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(float(w * 0.03))))
         draw.ellipse([at(-crater * 1.15, top - 0.045), at(crater * 1.15, top + 0.045)], fill=LAVA + (255,))
         draw.ellipse([at(-crater * 0.55, top - 0.022), at(crater * 0.55, top + 0.022)], fill=LAVA_CORE + (255,))
         draw.line(to_px(silhouette), fill=self.colours["volcano_ink"] + (215,), width=line, joint="curve")

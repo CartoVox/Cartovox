@@ -137,6 +137,17 @@ def measure_plate_frame(path: str) -> Optional[dict]:
             bottom = row
             break
     if bottom is None:
+        # Matplotlib 3.11 (the release pin) draws a corner mark close enough
+        # to one end of a spine that its run joins it, ten pixels out on a
+        # 1x sheet. One end agreeing exactly and the other within one gap is
+        # the same box; the vertical spines below settle the sides.
+        for row in reversed(spine_rows):
+            far_left, far_right = spans[row]
+            ends = sorted((abs(left - far_left), abs(right - far_right)))
+            if row > top and ends[0] <= 4 and ends[1] <= _MAX_SPINE_GAP_PX:
+                bottom = row
+                break
+    if bottom is None:
         return None
 
     # Refine the sides against the vertical spines. The horizontal run picked

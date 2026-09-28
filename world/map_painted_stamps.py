@@ -205,7 +205,7 @@ class _Canvas:
     def _soft(self, mask: Image.Image, blur: float) -> np.ndarray:
         radius = blur * self.U
         if radius > 0.35:
-            mask = mask.filter(ImageFilter.GaussianBlur(radius))
+            mask = mask.filter(ImageFilter.GaussianBlur(float(radius)))
         return np.asarray(mask, dtype=np.float64) / 255.0
 
     def blur(self, field: np.ndarray, radius: float) -> np.ndarray:
@@ -213,7 +213,7 @@ class _Canvas:
         image = Image.fromarray(np.rint(np.clip(field, 0.0, 1.0) * 255).astype(np.uint8), "L")
         radius *= self.U
         if radius > 0.35:
-            image = image.filter(ImageFilter.GaussianBlur(radius))
+            image = image.filter(ImageFilter.GaussianBlur(float(radius)))
         return np.asarray(image, dtype=np.float64) / 255.0
 
     def soften(self, field: np.ndarray, radius: float) -> np.ndarray:

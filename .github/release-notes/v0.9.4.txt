@@ -449,6 +449,11 @@ by how much.
 - **The Gazetteer shows the dossier you clicked.** Clicking an entry in
   the Codex's Gazetteer opened its dossier out of sight; it now scrolls it
   into view.
+- **Clicks land on the right place on charts.** On charts drawn with a
+  title, axes and a colour bar, such as tectonics, tides and currents, the
+  installed app could fail to find where the map sits in the picture and
+  spread the world across the margins, so the cell inspector and markers
+  were off. It finds the map inside the chart again.
 
 ## Engineering
 

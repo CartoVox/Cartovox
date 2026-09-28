@@ -237,7 +237,7 @@ def fog_veil(mask: np.ndarray) -> Callable:
         box = (c0 / grid.w * width, r0 / grid.h * height, c1 / grid.w * width, r1 / grid.h * height)
         seen = Image.fromarray((mask * 255).astype(np.uint8), "L").resize(
             img.size, Image.Resampling.BILINEAR, box=box)
-        seen = seen.filter(ImageFilter.GaussianBlur(max(1.0, img.width / 400)))
+        seen = seen.filter(ImageFilter.GaussianBlur(float(max(1.0, img.width / 400))))
         clear = np.asarray(seen, dtype=np.float32)[..., None] / 255.0
         art = np.asarray(img.convert("RGB"), dtype=np.float32)
         fogged = art * (1 - VEIL_OPACITY) + VEIL * VEIL_OPACITY

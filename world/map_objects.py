@@ -614,7 +614,7 @@ def _draw_vectors(sprite, item, paths, offset, weight):
 
 
 def _shadow(sprite, item, blur, dx, dy):
-    mask = sprite.getchannel("A").filter(ImageFilter.GaussianBlur(blur))
+    mask = sprite.getchannel("A").filter(ImageFilter.GaussianBlur(float(blur)))
     shade = Image.new("RGBA", sprite.size, ImageColor.getrgb(item["shadow_color"]) + (0,))
     shifted = Image.new("L", sprite.size)
     shifted.paste(mask, (dx, dy))
@@ -714,7 +714,7 @@ def render_objects(window, cache):
                     texture.putalpha(ImageChops.multiply(texture.getchannel("A"), sprite.getchannel("A")))
                     sprite = texture
             if item["blur"]:
-                sprite = sprite.convert("RGBa").filter(ImageFilter.GaussianBlur(width / 1000 * item["blur"])).convert("RGBA")
+                sprite = sprite.convert("RGBa").filter(ImageFilter.GaussianBlur(float(width / 1000 * item["blur"]))).convert("RGBA")
             sprite = map_paint.apply_masks(sprite, item, (left, top), width, height)
             if item["shadow"] and item["blend"] != "erase":
                 sprite = _shadow(sprite, item, blur, dx, dy)
