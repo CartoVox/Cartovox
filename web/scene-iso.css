@@ -2,7 +2,6 @@
 .scene-view-switch { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 6px 0 8px; font-size: .86rem; }
 .scene-view-switch label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
 .scene-iso { display: grid; gap: 8px; margin: 8px 0 12px; padding: 10px; border: 1px solid var(--rule); background: var(--sheet-2); }
-.scene-iso[hidden] { display: none; }
 .scene-iso-bar, .scene-iso-export { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: .84rem; }
 .scene-iso-bar label, .scene-iso-export label { display: inline-flex; gap: 6px; align-items: center; }
 .scene-iso-corner { color: var(--ink-3); font-size: .82rem; }

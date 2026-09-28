@@ -21,7 +21,7 @@
     const review=text(area,'button','Review scene reconnection');review.type='button';review.className='btn btn-ghost btn-sm';
     const controls=document.createElement('div');area.append(controls);
     async function request(body){const url=`/api/scenes/${encodeURIComponent(row.scene_id)}/link`+(body?'':`?rebuild_world_id=${encodeURIComponent(row.target_world_id)}`);const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]').content},body:JSON.stringify(body)}:{});const data=await response.json();if(!response.ok)throw Error(data.error||'Scene reconnection failed');return data;}
-    const trackWork=(task,options)=>window.AtlasInteractionState?.track?window.AtlasInteractionState.track(document,task,options):task();
+    const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
     review.addEventListener('click',async()=>{
       review.disabled=true;controls.replaceChildren();status.textContent='Checking current scene and rebuilt world…';
       try{

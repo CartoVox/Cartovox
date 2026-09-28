@@ -44,7 +44,6 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   inset: 0;
   background: rgba(7, 8, 10, .48);
 }
-.app-settings-backdrop[hidden] { display: none; }
 
 .app-settings {
   position: fixed;
@@ -61,7 +60,6 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   box-shadow: var(--shadow-3);
   transform: translate(-50%, -50%);
 }
-.app-settings[hidden] { display: none; }
 
 .app-settings-head {
   display: flex;
@@ -110,7 +108,6 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 }
 
 .app-settings-panels { min-height: 0; overflow-y: auto; padding: var(--space-4); }
-.app-settings-panel[hidden] { display: none; }
 .app-settings-panel h3 { margin: 0 0 var(--space-3); font-size: 1rem; }
 
 /* The licence documents. They render as plain text on purpose: the wording is
@@ -284,7 +281,6 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border-radius: var(--r);
   background: var(--accent-dim);
 }
-.custom-theme-editor[hidden] { display: none; }
 .custom-theme-name-label { display: block; margin-bottom: 4px; font-size: 0.75rem; }
 .custom-theme-name {
   width: 100%;

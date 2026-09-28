@@ -163,7 +163,7 @@ def test_the_status_line_ends_before_the_sheet_folio(page):
 
 
 def test_a_menu_trigger_carries_one_caret(page):
-    # redesign.css draws a chevron on every summary in the app; on these it
+    # survey-sheet.css draws a chevron on every summary in the app; on these it
     # sat on the label, so the button showed two arrows at once.
     for menu in ("write-chapter-menu", "write-book-menu", "write-more"):
         marks = page.locator(f"#{menu} > summary").evaluate(

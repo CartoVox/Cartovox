@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function advancedSettingsModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const OPEN_GROUPS_KEY = 'cartovox.openSettingsGroups';
 
@@ -44,10 +46,7 @@
       const historyListeners = [];
       const now = context.now || (() => Date.now());
       // Node tests have no window; the task simply runs there.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-          && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       function snapshot() {
         return JSON.parse(JSON.stringify(state.settingsValues || {}));

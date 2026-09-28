@@ -272,9 +272,12 @@ class ColourPickerTests(unittest.TestCase):
         self.assertIn("data-theme-picker-system", index)
         self.assertIn("data-theme-picker-close", index)
         self.assertIn("Click a swatch to choose", index, "the editor says how colours are chosen")
-        styles = (WEB / "redesign.css").read_text(encoding="utf-8")
+        styles = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
         self.assertIn("#app .custom-theme-swatch:hover", styles)
-        self.assertIn("#app .custom-theme-picker[hidden] { display: none; }", styles)
+        # The picker hides through its hidden attribute, which the reset layer
+        # in styles.css enforces for every element.
+        self.assertIn("[hidden] { display: none !important; }",
+                      (WEB / "styles.css").read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(NODE, "node is required to exercise the browser module")

@@ -5,6 +5,9 @@
   if (root) root.AtlasRenderObjects = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
   // Copies share strings (artwork is megabytes of text); looked up when used,
   // because the history module may load after this one.
   const historyTools = () => (typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory);
@@ -41,7 +44,7 @@
     ['height', 0, 500], ['shear_x', -60, 60], ['shear_y', -60, 60]];
   const DRAWING_KINDS = ['path', 'polygon'];
   const CAPTION_PATH_KINDS = ['path', 'polygon', 'line', 'ellipse'];
-  const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+  const clamp = Helpers.clamp;
   const clampUnit = value => clamp(value, -1, 1);
   const isNumeric = value => ['number', 'string'].includes(typeof value) && String(value).trim() !== '' && Number.isFinite(Number(value));
 
@@ -2045,10 +2048,7 @@
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
     function confirmThen(options, action) {
-      const ask = requestConfirmation
-        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-      if (typeof ask !== 'function') { action(); return; }
-      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      Helpers.confirmThen(requestConfirmation, options, action);
     }
 
     function deleteSelection() {

@@ -18,6 +18,8 @@
   if (root) root.AtlasVaultSync = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function vaultSyncModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const root = typeof globalThis !== 'undefined' ? globalThis : {};
   const MANIFEST = '.cartovox/vault-export.json';
@@ -87,8 +89,7 @@
   function create(context) {
     const { document: doc, state, escapeHtml, changed } = context;
     const request = context.fetch;
-    const track = (task, options) => (root.AtlasInteractionState?.track
-      ? root.AtlasInteractionState.track(doc, task, options) : task());
+    const track = (task, options) => Helpers.trackWork(task, options, doc);
     const el = id => doc.getElementById(id);
     let upload = null, review = null, chosen = {}, owner = null, mounted = false;
 

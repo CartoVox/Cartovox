@@ -9,6 +9,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function weatherYearModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const CANVAS_WIDTH = 720;
     const CANVAS_HEIGHT = 360;
@@ -154,12 +156,7 @@
         return doc.getElementById?.(id) || null;
       }
 
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : task();
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;

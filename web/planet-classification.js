@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function planetClassificationModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -22,12 +24,7 @@
       let initialized = false;
       let loadPromise = null;
       let resolveVersion = 0;
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;

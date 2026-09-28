@@ -19,6 +19,12 @@ New shared and domain modules use the same dual-loading wrapper as
   current public surface during extraction, and are removed only with explicit
   preservation evidence.
 
+Small helpers every domain wants -- the busy-state wrapper around
+`AtlasInteractionState.track`, confirm-then-act, the app-state reader, blob
+downloads, `clamp` -- live once in `shared-helpers.js` (`AtlasHelpers`), which
+each page loads before its users. Text escaping belongs to `formatting.js`.
+Reach for these rather than pasting a local copy.
+
 ES modules are not mixed into this phase: doing so would introduce a second
 loading lifecycle and different local-file/package behavior. A future build
 system can replace this contract only as an intentional compatibility change.
@@ -56,6 +62,22 @@ failure trace; a clean rerun alone does not establish an intermittent fix.
 `storage-manager.js` follows the same contract: it owns the Storage and
 display-cache disclosure inside App settings, receives `request` and
 `formatting` explicitly, and exposes `init`/`dispose`.
+
+`persistent-undo.js` keeps undo histories between sessions in IndexedDB
+(`cartovox-undo`: a `records` store for the steps and an `index` store for
+their descriptions), one record per editor and document, keyed
+`render-studio:<world|scene>:<id>:<document>`, `manuscript:<world>:<book>:<chapter>`,
+`world-canvas:draft`, `settlement-editor:draft` and `deep-time:crust`. Each
+record names the base its newest step leads to (a map document's revision,
+the hash of a chapter's text or a draft) and `take(key, base)` hands it back
+only for that base; any other base removes it and answers `stale`, which the
+editor reports as a quiet notice. Records are trimmed by steps and bytes
+(oldest first, shared parts counted once), the store by total bytes (least
+recently kept first). Surfaces are kept as typed-array deltas
+(`encodeChain`), Render Studio steps as the command history's structurally
+shared snapshots, and a chapter as a replayable ProseMirror step log
+(`manuscript-undo.js`). The Sculptor keeps its steps with its pending edits
+in `fantasymap.pendingEdits.<world>`, guarded by the applied revision.
 
 ## Domain lifecycle contract
 

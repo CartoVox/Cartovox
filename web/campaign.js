@@ -4,6 +4,8 @@
   if (root) root.AtlasCampaign = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   /* --- a journey's weather, as the campaign keeps it -----------------------
      The Travel tab reads the weather day by day; the campaign keeps a
@@ -78,12 +80,7 @@
     return lines.join('\n');
   }
 
-  // Node tests build this module with a stand-in document and no window;
-  // there the work simply runs without the busy state.
-  const trackWork = (task, options) => (typeof window !== 'undefined'
-    && window.AtlasInteractionState?.track)
-    ? window.AtlasInteractionState.track(document, task, options)
-    : (typeof task === 'function' ? task() : task);
+  const trackWork = (task, options) => Helpers.trackWork(task, options);
 
   function create(context = {}) {
     const document = context.document || {};
@@ -803,14 +800,7 @@ async function downloadPlayerHandout() {
       notice: { title: 'Still building the player handout',
         detail: 'The page is written from every layer the players can see. It is still being built.' },
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${String(campaign.player_title || campaign.name || 'Player handout').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.html`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player handout')}.html`, { document });
     setCampaignStatus('Player handout downloaded: only the places, journeys and regions this campaign shows players.');
   } catch (error) {
     setCampaignStatus(error.message, true);
@@ -824,7 +814,7 @@ async function downloadPlayerHandout() {
    and only a first one, or one after the campaign's player rules changed,
    starts the job. */
 function playerAtlasName(campaign) {
-  return `${String(campaign.player_title || campaign.name || 'Player').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — player atlas.pdf`;
+  return `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — player atlas.pdf`;
 }
 
 function playerAtlasUrl(worldId, campaign, partial = false) {
@@ -857,14 +847,7 @@ async function downloadPlayerAtlas() {
       const body = await response.json().catch(() => ({}));
       throw Error(body.error || 'The player atlas could not be bound.');
     }
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = playerAtlasName(campaign);
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    Helpers.saveBlob(await response.blob(), playerAtlasName(campaign), { document });
     setCampaignStatus('Player atlas downloaded: the plates with only the places this campaign shows players, under its fog.');
   } catch (error) {
     setCampaignStatus(error.message, true);
@@ -927,14 +910,7 @@ async function downloadTokenSheet() {
       notice: { title: 'Still drawing the token sheet',
         detail: 'Every realm’s arms are drawn at print size. It is still being laid out.' },
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${String(campaign.player_title || campaign.name || 'Player').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — ${every ? 'tokens, every character' : 'tokens'}.pdf`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — ${every ? 'tokens, every character' : 'tokens'}.pdf`, { document });
     setCampaignStatus(every
       ? 'Token sheet downloaded with every character, including ones players have not met: keep it off the table.'
       : 'Token sheet downloaded: the tokens and settlements this campaign shows players, the characters they have met and every realm’s banner.');
@@ -963,14 +939,7 @@ async function downloadPlayerVault() {
       notice: { title: 'Still writing the player vault',
         detail: 'Every player-visible article is written into the vault. It is still being packed.' },
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${String(campaign.player_title || campaign.name || 'Player').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — player vault.zip`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — player vault.zip`, { document });
     setCampaignStatus('Player vault downloaded: the geography, and only the places this campaign shows players, without story material.');
   } catch (error) {
     setCampaignStatus(error.message, true);

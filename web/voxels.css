@@ -10,7 +10,6 @@
 #voxel-canvas:active { cursor: grabbing; }
 #voxel-canvas:focus-visible { outline: 3px solid #eac27b; outline-offset: -4px; }
 .voxel-status { position: absolute; left: 18px; top: 18px; max-width: calc(100% - 36px); padding: 10px 14px; color: #f2f0e7; background: #101d2de8; border: 1px solid #71819266; border-radius: 8px; font-size: .8rem; pointer-events: none; }
-.voxel-status[hidden] { display: none; }
 .voxel-stage-actions { position: absolute; left: 14px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border-radius: 8px; background: #101d2de8; }
 .voxel-stage-actions .btn { color: #f2f0e7; }
 .voxel-compass { position: absolute; right: 16px; top: 16px; color: #b7c6d8; font: 10px/1.6 var(--mono); pointer-events: none; }
@@ -48,7 +47,6 @@
 #voxel-view-centre:not(:empty) { color: #8fa3b8; font-size: 10px; white-space: nowrap; }
 .voxel-stage:has(#voxel-canvas:focus-visible)::after { content: '+'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #ffdf8a; font: 20px/1 var(--mono); pointer-events: none; text-shadow: 0 1px 3px #000; }
 
-.voxel-settings [hidden] { display: none; }
 .voxel-surface-label { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .voxel-surface-label select { min-height: 42px; font-weight: 600; }
 .voxel-setting-pair:has(#voxel-detail) { grid-template-columns: minmax(0, 1fr); }

@@ -24,6 +24,9 @@ import {
   joinUp, joinDown, selectParentNode, createParagraphNear, splitBlock,
 } from 'prosemirror-commands';
 import { history, undo, redo, undoDepth, redoDepth } from 'prosemirror-history';
+// Steps are what an undo history is made of; the manuscript keeps a chapter's
+// between sessions as steps and replays them into a fresh history.
+import { Step } from 'prosemirror-transform';
 import {
   inputRules, wrappingInputRule, textblockTypeInputRule, InputRule, undoInputRule,
 } from 'prosemirror-inputrules';
@@ -324,7 +327,7 @@ export function noteMark(id) {
   return schema.marks.note.create({ id: String(id || '') });
 }
 
-export const VERSION = 3;
+export const VERSION = 4;
 
 export {
   MarkdownIt, Schema, Node, Fragment, Slice, DOMParser, DOMSerializer,
@@ -333,7 +336,7 @@ export {
   MarkdownParser, MarkdownSerializer,
   keymap, baseKeymap, toggleMark, setBlockType, wrapIn, lift, chainCommands, exitCode,
   joinUp, joinDown, selectParentNode, createParagraphNear, splitBlock,
-  history, undo, redo, undoDepth, redoDepth,
+  history, undo, redo, undoDepth, redoDepth, Step,
   inputRules, wrappingInputRule, textblockTypeInputRule, InputRule, undoInputRule,
   splitListItem, liftListItem, sinkListItem, wrapInList,
   dropCursor, gapCursor,

@@ -18,6 +18,8 @@
   if (root) root.AtlasStorageManager = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function formatBytes(value, formatting) {
     if (formatting && typeof formatting.bytes === 'function') {
@@ -68,10 +70,7 @@
     let listeners = [];
 
     // DOM-free tests have no window; the task simply runs there.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(doc, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
 
     function element(id) { return doc.getElementById(id); }
 

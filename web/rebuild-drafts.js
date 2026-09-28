@@ -8,7 +8,7 @@
   const renderKeys = new WeakMap();
   const owner = () => window.mapEditor?.currentWorldId;
   const message = text => {node('rebuild-draft-status').textContent = text;};
-  const trackWork = (task, options) => window.AtlasInteractionState?.track ? window.AtlasInteractionState.track(document, task, options) : task();
+  const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const current = (world, ticket) => owner() === world && epoch === ticket;
   async function api(world, body) {
     const response = await fetch(`/api/worlds/${world}/rebuild-drafts`, {
@@ -36,8 +36,7 @@
     paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${boundary.protections?.statement||''}`);
     paragraph(details,`Evidence ${boundary.review_id} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
     const download=button(details,'Download boundary evidence',()=>{
-      const url=URL.createObjectURL(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}));
-      const link=document.createElement('a');link.href=url;link.download=`rebuild-${draftId}-boundary.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}),`rebuild-${draftId}-boundary.json`,{attach:false});
     });download.dataset.tip='Save the reviewed footprint, dependencies, blockers, protection overlap and saved-world provenance.';
     card.append(details);
   }

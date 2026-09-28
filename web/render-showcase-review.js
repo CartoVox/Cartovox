@@ -5,12 +5,15 @@
   if (root) root.AtlasRenderShowcaseReview = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
   const directionTools = typeof module !== 'undefined' && module.exports
     ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
   const ids = ['continent', 'coastal-region', 'port-city', 'wilderness-camp', 'tavern', 'ruin'];
   const criteria = ['readability', 'coherence', 'usefulness'];
   const correctionAreaIds = ['composition', 'artwork', 'painting', 'lettering', 'isometric', 'table'];
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const clone = Helpers.cloneJson;
 
   function validateCatalog(value, layerIds = [], directionIds = directionTools.ids) {
     if (!Array.isArray(value) || value.length !== ids.length) throw Error('Showcase briefs are unavailable.');
@@ -336,10 +339,8 @@
         button.disabled = true;
         apply(value, `retain ${brief.label.toLowerCase()} review`);
         // The bundle's own progress line takes over once it has started.
-        await ((typeof window !== 'undefined' && window.AtlasInteractionState?.track)
-          ? window.AtlasInteractionState.track(doc, () => renderSettings(value),
-            {control: button, working: 'Starting the bundle…', notice: false})
-          : renderSettings(value));
+        await Helpers.trackWork(() => renderSettings(value),
+          {control: button, working: 'Starting the bundle…', notice: false}, doc);
         node('render-showcase-status').textContent = 'Review saved with the map. The retained render bundle is being created; its manifest includes the scores and correction note.';
       } catch (error) { message(error.message); }
       finally { if (alive) button.disabled = false; }

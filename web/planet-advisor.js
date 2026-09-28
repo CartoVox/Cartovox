@@ -21,6 +21,8 @@
   if (root) root.AtlasPlanetAdvisor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   /* The chain, rung by rung, and the catalogue view that shows each rung.
      A rung with no available view is shown greyed with the reason, never
@@ -52,10 +54,10 @@
     ['Data integrity', 'Data', 'Are the saved fields whole and consistent?'],
   ]);
 
+  // formatting.js loads after this module, so it is looked up when used.
   function escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, ch => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    }[ch]));
+    return (typeof module !== 'undefined' && module.exports
+      ? require('./formatting.js') : globalThis.AtlasFormatting).escapeHtml(value);
   }
 
   function verdictFor(report) {
@@ -102,9 +104,7 @@
   function createApi(doc, win) {
     let initialized = false;
     let version = 0;
-    const appState = () => {
-      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
-    };
+    const appState = Helpers.appState;
     const g = name => (typeof win[name] === 'function' ? win[name] : null);
     const el = id => doc.getElementById(id);
     const panel = () => el('planet-advisor-panel');

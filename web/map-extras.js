@@ -24,6 +24,8 @@
   if (root) root.AtlasMapExtras = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const PLAY_INTERVAL_MS = 1600;
 
@@ -176,9 +178,7 @@
     let observer = null;
     let resizer = null;
     const nodes = {};
-    const appState = () => {
-      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
-    };
+    const appState = Helpers.appState;
     const g = name => (typeof win[name] === 'function' ? win[name] : null);
     const el = id => doc.getElementById(id);
     const viewport = () => el('map-viewport');

@@ -8,6 +8,8 @@
   if (root) root.AtlasReaderPacket = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function readerPacketModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const GROUPS = [['realms', 'Realms'], ['cultures', 'Peoples'], ['characters', 'People'], ['cities', 'Settlements'],
     ['lands', 'Lands'], ['ranges', 'Mountains'], ['rivers', 'Rivers'], ['lakes', 'Lakes'], ['waters', 'Seas'],
@@ -34,12 +36,7 @@
     const request = context.fetch;
     let entries = null, loadedFor = null, chosen = new Set(), parts = new Set(PARTS.map(([id]) => id));
     let filter = '', title = '', status = '';
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(doc, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
 
     async function load() {
       const world = state.activeWorldId;
@@ -68,14 +65,8 @@
           const body = await response.json().catch(() => ({}));
           throw Error(body.error || 'The companion could not be written.');
         }
-        const url = URL.createObjectURL(await response.blob());
-        const link = doc.createElement('a');
-        link.href = url;
-        link.download = `${(title || 'Reader companion').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.zip`;
-        doc.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        Helpers.saveBlob(await response.blob(),
+          `${Helpers.safeFilename(title || 'Reader companion')}.zip`, { document: doc });
         status = `Companion downloaded: ${chosen.size} page${chosen.size === 1 ? '' : 's'}${parts.size ? ' with ' + PARTS.filter(([id]) => parts.has(id)).map(([, label]) => label.toLowerCase()).join(', ') : ''}.`;
       } catch (error) { status = error.message; }
       render();

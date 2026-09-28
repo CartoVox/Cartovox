@@ -50,6 +50,14 @@ if IS_LINUX:
         str(DESKTOP / "legal" / "qt" / "*.txt"),
         "third-party-licenses/qt",
     ))
+if IS_WINDOWS:
+    # Windows' own OCR (world/map_text.py imports it lazily, inside a function,
+    # so it is collected by name). A build without the packages still works;
+    # the map-names reader then says it is not available on this PC.
+    try:
+        PLATFORM_IMPORTS = PLATFORM_IMPORTS + collect_submodules("winrt")
+    except Exception:
+        pass
 # Windows builds require the NumPy buffer cache; other platforms may omit it.
 try:
     import atlas_alloc  # noqa: F401

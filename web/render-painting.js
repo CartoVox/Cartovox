@@ -15,6 +15,8 @@
   if (root) root.AtlasRenderPainting = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const TOOLS = ['brush', 'erase', 'stamp'];
   const PRESSURE_MODES = ['both', 'size', 'opacity', 'none'];
@@ -704,11 +706,8 @@
         if (!ok) studio.appearance.painting = before;
         else status(`Cleared ${count} painted stroke${count === 1 ? '' : 's'} from ${layer.name}. Undo brings them back.`);
       };
-      const ask = requestConfirmation || globalThis.requestConfirmation;
-      if (typeof ask !== 'function') { run(); return; }
-      Promise.resolve(ask({eyebrow: 'Render Studio', title: `Clear ${count} painted stroke${count === 1 ? '' : 's'} on “${layer.name}”?`,
-        description: 'Brush strokes, erasing and scattered stamps on this layer are removed. Undo restores them.', confirmLabel: 'Clear painting'}))
-        .then(ok => { if (ok) run(); });
+      Helpers.confirmThen(requestConfirmation, {eyebrow: 'Render Studio', title: `Clear ${count} painted stroke${count === 1 ? '' : 's'} on “${layer.name}”?`,
+        description: 'Brush strokes, erasing and scattered stamps on this layer are removed. Undo restores them.', confirmLabel: 'Clear painting'}, run);
     }
 
     function init() {

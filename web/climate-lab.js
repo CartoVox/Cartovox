@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function climateLabModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const PARAMETERS = Object.freeze([
       Object.freeze(['axial_tilt_deg', 'Axial tilt']),
@@ -17,12 +19,7 @@
       Object.freeze(['atmospheric_greenhouse_c', 'Greenhouse warming']),
     ]);
 
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(document, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options);
 
     function create(context = {}) {
       const doc = context.document || {};

@@ -183,7 +183,9 @@ def _tokens(theme="cartovox-dark"):
     values = {}
     for name in CHROME_SHEETS:
         source = (WEB / name).read_text(encoding="utf-8")
-        if ":root" not in source:
+        # Only a plain `:root {` block is a token block. survey-sheet.css
+        # names the root in guarded and themed selectors without one.
+        if ":root {" not in source:
             continue
         for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", _root_block(source)):
             values[match.group(1)] = match.group(2).strip()
@@ -240,7 +242,7 @@ class TokenCompletenessTests(unittest.TestCase):
         seen = {}
         for name in CHROME_SHEETS:
             source = (WEB / name).read_text(encoding="utf-8")
-            if ":root" not in source:
+            if ":root {" not in source:
                 continue
             for match in re.finditer(r"(--[\w-]+):", _root_block(source)):
                 seen.setdefault(match.group(1), []).append(name)

@@ -14,6 +14,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function worldCanvasModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const CANVAS_WIDTH = 1024;
     const CANVAS_HEIGHT = 512;
@@ -1767,12 +1769,7 @@
       const onApply = typeof context.onApply === 'function'
         ? context.onApply : null;
       const table = colourTable();
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : task();
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       const state = {
         open: false,
@@ -2230,13 +2227,84 @@
         return resolved;
       }
 
+      /* ---- undo kept between sessions ---------------------------------- */
+
+      /* The history is kept beside the draft and names the draft it leads
+         to, so a draft another window wrote since, or one cleared, never
+         gets it back. Surfaces are kept as the cells each step changed
+         against the step after it, the newest against the present. Inside
+         an HD region the steps are the region's own; what is kept is what
+         folding it back would leave: the world's steps and the region as one. */
+      const undoTools = globalThis.AtlasPersistentUndo || null;
+      const keptHistory = context.keptHistory !== undefined ? context.keptHistory
+        : (undoTools?.store?.() || null);
+      const KEPT_HISTORY_KEY = 'world-canvas:draft';
+
+      function encodeKeptSteps(tip, rows) {
+        const fields = undoTools.encodeChain(tip.field, rows.map(row => row.field));
+        const covers = undoTools.encodeChain(tip.cover, rows.map(row => row.cover || null));
+        return rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+      }
+
+      function decodeKeptSteps(tip, rows) {
+        const fields = undoTools.decodeChain(tip.field, rows.map(row => row.field));
+        const covers = undoTools.decodeChain(tip.cover || null, rows.map(row => row.cover || null));
+        return rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+      }
+
+      function keepHistory(text, whole) {
+        if (!keptHistory || !undoTools) return;
+        const parent = state.hd?.parent;
+        const undo = parent ? [...parent.history, parent.snapshot] : state.history;
+        const redo = parent ? [] : state.future;
+        if (!undo.length && !redo.length) {
+          keptHistory.later(KEPT_HISTORY_KEY, () => null, 0);
+          return;
+        }
+        // Encoded now: the surface under the brush changes in place.
+        const tip = { field: Float32Array.from(whole.field), cover: state.cover ? Uint8Array.from(state.cover) : null };
+        const plan = {
+          description: { editor: 'world-canvas', scope: 'app', base: undoTools.hashText(text) },
+          stacks: { undo: encodeKeptSteps(tip, undo), redo: encodeKeptSteps(tip, redo), extra: tip },
+          limits: { steps: HISTORY_LIMIT },
+        };
+        keptHistory.later(KEPT_HISTORY_KEY, () => plan, 0);
+      }
+
+      async function restoreKeptHistory(text) {
+        if (!keptHistory || !undoTools) return;
+        const kept = await keptHistory.take(KEPT_HISTORY_KEY, undoTools.hashText(text));
+        // Only onto the draft as it was read, with nothing drawn since.
+        if (state.history.length || state.future.length || state.hd || !state.field) return;
+        if (kept.status === 'stale') {
+          notice('Undo steps from an earlier session were set aside: this drawing was changed elsewhere since they were kept.');
+          return;
+        }
+        if (kept.status !== 'ok' || !kept.extra?.field) return;
+        try {
+          state.history = decodeKeptSteps(kept.extra, kept.undo);
+          state.future = decodeKeptSteps(kept.extra, kept.redo);
+        } catch (_error) {
+          state.history = [];
+          state.future = [];
+        }
+        if (state.open) syncControls();
+      }
+
+      keptHistory?.onCleared?.(() => {
+        state.history = [];
+        state.future = [];
+        if (state.hd) { state.hd.parent.history = []; }
+        if (state.open) syncControls();
+      });
+
       /* ---- drafts ------------------------------------------------------ */
 
       function saveDraft() {
         if (!storage?.setItem || !state.field) return false;
         try {
           const whole = state.hd ? foldCurrent() : state;
-          storage.setItem(DRAFT_KEY, serializeDraft(
+          const text = serializeDraft(
             whole.field, whole.width, whole.height, {
               strokes: state.strokes,
               tools: [...state.tools],
@@ -2251,7 +2319,9 @@
               ranges: whole.ranges,
               regions: state.regions,
               cover: state.cover,
-            }));
+            });
+          storage.setItem(DRAFT_KEY, text);
+          keepHistory(text, whole);
           return true;
         } catch (_error) {
           return false;
@@ -2271,12 +2341,15 @@
         state.draftLoaded = true;
         if (!storage?.getItem) return false;
         let draft = null;
+        let text = '';
         try {
-          draft = deserializeDraft(storage.getItem(DRAFT_KEY) || '');
+          text = storage.getItem(DRAFT_KEY) || '';
+          draft = deserializeDraft(text);
         } catch (_error) {
           draft = null;
         }
         if (!draft) return false;
+        restoreKeptHistory(text);
         state.width = draft.width;
         state.height = draft.height;
         state.field = draft.field;
@@ -2318,6 +2391,7 @@
         state.selected = null;
         state.activeRiver = null;
         state.draftLoaded = false;
+        keptHistory?.remove?.(KEPT_HISTORY_KEY);
         try {
           storage?.removeItem?.(DRAFT_KEY);
         } catch (_error) {
@@ -4926,10 +5000,7 @@
       /* Ask before throwing work away. Without a dialog to ask through (a
          headless test), the action simply runs. */
       function confirmThen(options, action) {
-        const ask = context.requestConfirmation
-          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-        if (typeof ask !== 'function') { action(); return; }
-        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+        Helpers.confirmThen(context.requestConfirmation, options, action);
       }
 
       /* The app's confirm dialog sits over the canvas; its keys are its own. */

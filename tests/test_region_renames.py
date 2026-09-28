@@ -113,8 +113,8 @@ def test_the_editor_and_lands_pages_reach_every_named_thing():
 
 
 def test_every_clickable_chip_gets_the_hand_cursor_and_a_hover_lift():
-    redesign = (WEB / "redesign.css").read_text(encoding="utf-8")
-    block = redesign.split("clickable chips: one cursor, one lift", 1)[1].split("/* ---", 1)[0]
+    survey = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
+    block = survey.split("clickable chips: one cursor, one lift", 1)[1].split("/* ---", 1)[0]
     assert "#app button:not(:disabled):not([aria-disabled=\"true\"])" in block
     assert '#app [role="tab"]:not([aria-disabled="true"])' in block
     assert "cursor: pointer;" in block

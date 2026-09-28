@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function geologicHistoryModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     /* One colour per painted plate, readable over white crust and dark sea
        at the overlay's opacity. Plates past the list wrap round it. */
@@ -226,12 +228,7 @@
         ].filter(Boolean).join(' · ');
       }
 
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : task();
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       /* Every history the library holds, newest first, in one select, so a
          history simulated last week is as easy to reopen as the last one.
@@ -412,9 +409,29 @@
           }
         };
 
+        /* The drawing and its undo steps outlive the page
+           (persistent-undo.js). The record holds the drawing itself, so its
+           steps can never be laid over a different one; pixels are kept as
+           the ones each step changed against the step after it. A drawing
+           with no steps is not kept: before this, none was. */
+        const undoTools = (typeof globalThis !== 'undefined'
+          && globalThis.AtlasPersistentUndo) || null;
+        const keptHistory = undoTools?.store?.() || null;
+        const KEPT_HISTORY = 'deep-time:crust';
+        const keptBase = `${canvas.width}x${canvas.height}`;
+        const pixelsOf = image => new Uint32Array(
+          image.data.buffer, image.data.byteOffset, image.data.byteLength / 4);
+        const imageFrom = pixels => {
+          const image = drawingContext.createImageData(canvas.width, canvas.height);
+          image.data.set(new Uint8ClampedArray(
+            pixels.buffer, pixels.byteOffset, pixels.byteLength));
+          return image;
+        };
+        let keepSoon = () => {};
         const updateUndoButtons = () => {
           undoButton.disabled = undoStack.length === 0;
           redoButton.disabled = redoStack.length === 0;
+          keepSoon();
         };
 
         const captureDrawing = () => ({
@@ -653,6 +670,7 @@
           maskSource = 'custom';
           setMaskStatus(label, maskSource);
           analyseDrawing(message);
+          keepSoon();
         };
 
         const restoreDrawing = snapshot => {
@@ -909,12 +927,9 @@
           (event.shiftKey ? redoButton : undoButton).click();
         });
 
-        const confirmThen = (options, action) => {
-          const ask = context.requestConfirmation
-            || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-          if (typeof ask !== 'function') { action(); return; }
-          Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
-        };
+        function confirmThen(options, action) {
+          Helpers.confirmThen(context.requestConfirmation, options, action);
+        }
         listen(doc.getElementById('history-clear'), 'click', () => confirmThen({
           eyebrow: 'Deep time',
           title: 'Empty the custom drawing?',
@@ -1280,12 +1295,82 @@
             });
         });
 
+        keepSoon = () => {
+          if (!keptHistory || !undoTools) return;
+          keptHistory.later(KEPT_HISTORY, () => {
+            // Mid-stroke the canvas holds half a stroke: wait for its end.
+            if (drawing || plateStroke || plateDrag || maskSource === 'loading') {
+              keepSoon();
+              return undefined;
+            }
+            if (!undoStack.length && !redoStack.length) return null;
+            const now = captureDrawing();
+            const tip = {
+              pixels: pixelsOf(now.image), plates: now.plates,
+              dirty: now.dirty, source: now.source, label: now.label,
+            };
+            const encode = rows => {
+              const pixels = undoTools.encodeChain(
+                tip.pixels, rows.map(row => pixelsOf(row.image)));
+              const plates = undoTools.encodeChain(
+                tip.plates, rows.map(row => row.plates || null));
+              return rows.map((row, index) => ({
+                pixels: pixels[index], plates: plates[index],
+                dirty: row.dirty, source: row.source, label: row.label,
+              }));
+            };
+            return {
+              description: { editor: 'deep-time', scope: 'app', base: keptBase },
+              stacks: { undo: encode(undoStack), redo: encode(redoStack), extra: tip },
+              limits: { steps: maxUndoSteps * 2 },
+            };
+          }, 600);
+        };
+        const restoreKeptDrawing = async () => {
+          if (!keptHistory || !undoTools) return;
+          const kept = await keptHistory.take(KEPT_HISTORY, keptBase);
+          // Not over anything the author has drawn since the page opened.
+          if (kept.status !== 'ok' || !kept.extra?.pixels || !initialized
+              || undoStack.length || redoStack.length || drawing
+              || maskSource === 'custom') return;
+          try {
+            const tip = kept.extra;
+            const decode = rows => {
+              const pixels = undoTools.decodeChain(tip.pixels, rows.map(row => row.pixels));
+              const plates = undoTools.decodeChain(tip.plates, rows.map(row => row.plates));
+              return rows.map((row, index) => ({
+                image: imageFrom(pixels[index]), plates: plates[index],
+                dirty: row.dirty, source: row.source, label: row.label,
+              }));
+            };
+            const undo = decode(kept.undo);
+            const redo = decode(kept.redo);
+            // A generated outline still on its way must not land on top.
+            generatedRequest += 1;
+            restoreDrawing({
+              image: imageFrom(tip.pixels), plates: tip.plates,
+              dirty: tip.dirty, source: tip.source, label: tip.label,
+            });
+            undoStack.splice(0, undoStack.length, ...undo);
+            redoStack.splice(0, redoStack.length, ...redo);
+            updateUndoButtons();
+          } catch (_error) {
+            /* the generated outline stays */
+          }
+        };
+        keptHistory?.onCleared(() => {
+          undoStack.length = 0;
+          redoStack.length = 0;
+          updateUndoButtons();
+        });
+
         setMode('land');
         renderSwatches();
         renderPlateLayer();
         updateBrushReadout();
         updateUndoButtons();
         loadGeneratedMask();
+        restoreKeptDrawing();
       }
 
       function init() {

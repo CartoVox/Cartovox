@@ -4,6 +4,9 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasMapDocuments = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
   function create(context) {
     const doc = context.document, win = context.window || globalThis;
     const schedule = context.setTimeout || setTimeout, cancel = context.clearTimeout || clearTimeout;
@@ -29,11 +32,8 @@
       }
     }
     function owns(session) { return alive && active === session && context.worldId() === session.world; }
-    // Work started from a button says so on that button. Guarded: the unit
-    // tests run this module without a window.
-    const trackWork = (task, options) =>
-      (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(doc, task, options) : task();
+    // Work started from a button says so on that button.
+    const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
     /* Equal JSON values, whatever order their keys were written in: Python
        and the editor serialize keys differently, and only values are edits.
        Compared in place, a large map costs no text at all, and a changed one
@@ -145,6 +145,8 @@
             session.revision = result.document.revision; session.history = result.document.history;
             session.saved = sent; // Never acknowledge edits made while the request was in flight.
           }
+          // Nothing left to save: the editor's history leads to this revision and no other.
+          if (owns(session) && !dirty(session)) context.saved?.({world: session.world, id: session.id, revision: session.revision});
           if (owns(session)) {
             controls(session);
             status(dirty(session) ? 'Saving latest map edits…' : `Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}`);
@@ -195,6 +197,7 @@
           } else if (selected) throw new Error('That document is no longer available');
           session.ready = true; sessions.set(world, session);
           display(session);
+          if (session.revision) context.opened?.({world, id: session.id, revision: session.revision});
           // The first save adopts the current legacy composition. Legacy browser
           // recipes remain intact, and can be promoted with Save a copy.
           if (!session.revision) await flushSession(session);
@@ -286,6 +289,8 @@
       });
     }
     return {init, open, changed, flush, saveCopy, switchDocument, restore,
+      /* The document on screen, as {world, id, revision}, or null while none is open. */
+      current: () => (active?.ready && owns(active) ? {world: active.world, id: active.id, revision: active.revision} : null),
       dirty: () => [...sessions.values()].some(dirty),
       dispose() { alive = false; generation++; for (const session of sessions.values()) if (session.timer) cancel(session.timer);
         listeners.splice(0).forEach(([target, event, fn]) => target?.removeEventListener?.(event, fn)); },

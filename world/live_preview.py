@@ -19,12 +19,25 @@ Both are drawn by `world.preview`'s fast ramp, the same renderer the seed
 previews already use, so this adds a fraction of a second rather than a stage.
 A frame that cannot be drawn is skipped in silence: a decorative picture must
 never be able to fail a build.
+
+**The ground to work on while it builds.** Beside each picture the emitter
+also writes the numbers it was drawn from, packed (:func:`pack_fields`), so the
+browser can let an author start work on what already exists: stage terrain
+edits over the relief (the very field the rebuild applies sculpt edits to --
+the relief frame is emitted at exactly that point in the pipeline), and read
+heights, climate and biomes cell by cell. The fields are copies taken from
+arrays the pipeline already holds; nothing is computed for them and nothing is
+read back, so the build cannot tell whether anyone is working on them. They
+are scaffolding for the length of one build: the job runner removes them when
+the build ends (:func:`discard_fields`), whatever way it ends.
 """
 
 from __future__ import annotations
 
+import json
 import os
-from typing import Any, Callable, Dict, Optional
+import struct
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -46,6 +59,129 @@ FRAMES: Dict[str, Dict[str, str]] = {
         "note": "Rainfall and temperature have decided what grows where.",
     },
 }
+
+
+#: Stage -> the packed field written beside its frame (see the module notes).
+FIELD_FILES: Dict[str, str] = {
+    "relief": "live-relief.cvlf",
+    "biomes": "live-biomes.cvlf",
+}
+
+#: Magic for a packed live field. Distinct from the Sculptor's ``CVSF`` (one
+#: saved elevation) because a stage carries several arrays.
+FIELD_MAGIC = b"CVLF"
+FIELD_SCHEMA_VERSION = 1
+
+
+def pack_fields(header: Mapping[str, Any],
+                arrays: Sequence[Tuple[str, np.ndarray]]) -> bytes:
+    """``CVLF`` + little-endian uint32 header length + UTF-8 JSON header +
+    the arrays back to back, row-major, in the order the header lists them.
+
+    The header names each array's dtype and byte offset (from the start of
+    the body), so the reader never guesses; it is padded with spaces to a
+    four-byte boundary so a typed-array view of the body can start on it.
+    """
+    listing = []
+    bodies = []
+    offset = 0
+    for name, array in arrays:
+        data = np.ascontiguousarray(array)
+        listing.append({"name": name, "dtype": data.dtype.str,
+                        "offset": offset, "bytes": int(data.nbytes)})
+        bodies.append(data.tobytes())
+        offset += int(data.nbytes)
+        # Each array starts on a four-byte boundary too.
+        pad = (-offset) % 4
+        if pad:
+            bodies.append(b"\0" * pad)
+            offset += pad
+    text = json.dumps({**dict(header), "arrays": listing},
+                      separators=(",", ":")).encode("utf-8")
+    text += b" " * ((-(len(FIELD_MAGIC) + 4 + len(text))) % 4)
+    return FIELD_MAGIC + struct.pack("<I", len(text)) + text + b"".join(bodies)
+
+
+def unpack_fields(data: bytes) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
+    """The inverse of :func:`pack_fields` (the browser has its own reader)."""
+    if data[:4] != FIELD_MAGIC:
+        raise ValueError("not a packed live field")
+    (length,) = struct.unpack("<I", data[4:8])
+    header = json.loads(data[8:8 + length].decode("utf-8"))
+    body = data[8 + length:]
+    shape = (int(header["height"]), int(header["width"]))
+    arrays = {}
+    for row in header["arrays"]:
+        start = int(row["offset"])
+        chunk = body[start:start + int(row["bytes"])]
+        arrays[row["name"]] = np.frombuffer(chunk, dtype=row["dtype"]).reshape(shape)
+    return header, arrays
+
+
+def _write_bytes(world_dir: str, name: str, payload: bytes) -> str:
+    directory = os.path.join(world_dir, PREVIEW_DIRNAME)
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, name)
+    # The same temporary-name rule as the pictures: a browser that asks
+    # mid-write must get the last whole field or none.
+    temporary = f"{path}.tmp"
+    with open(temporary, "wb") as handle:
+        handle.write(payload)
+    os.replace(temporary, path)
+    return f"{PREVIEW_DIRNAME}/{name}"
+
+
+def _field_header(stage: str, grid) -> Dict[str, Any]:
+    return {"schema_version": FIELD_SCHEMA_VERSION, "stage": stage,
+            "width": int(grid.w), "height": int(grid.h),
+            "radius_km": float(grid.radius_km)}
+
+
+def relief_field(world_dir: str, grid, elevation) -> str:
+    """The relief as tectonics left it: the ground staged sculpt edits land on."""
+    payload = pack_fields(
+        {**_field_header("relief", grid),
+         "note": "Height as the plates left it, before sculpt edits, erosion and ice."},
+        [("elevation", np.asarray(elevation, dtype="<f4"))])
+    return _write_bytes(world_dir, FIELD_FILES["relief"], payload)
+
+
+def biome_field(world_dir: str, grid, biome_id, temperature, precipitation) -> str:
+    """Biomes and the climate that chose them, compact enough to be cheap.
+
+    Tenths of a degree and whole millimetres are finer than anything the
+    inspector shows, and halve what float32 would cost at Full.
+    """
+    from .biomes import BIOME_COLORS, BIOME_NAMES, BIOMES
+
+    temp = np.clip(np.rint(np.asarray(temperature, dtype=float) * 10.0),
+                   -32768, 32767).astype("<i2")
+    rain = np.clip(np.rint(np.asarray(precipitation, dtype=float)),
+                   0, 65535).astype("<u2")
+    ids = np.clip(np.asarray(biome_id), 0, 255).astype("u1")
+    payload = pack_fields(
+        {**_field_header("biomes", grid),
+         "biome_names": list(BIOME_NAMES),
+         "biome_keys": [row[0] for row in BIOMES],
+         "biome_colors": np.asarray(BIOME_COLORS).astype(int).tolist(),
+         "scales": {"temperature_c": 0.1, "precipitation_mm": 1.0}},
+        [("temperature_c", temp), ("precipitation_mm", rain), ("biome_id", ids)])
+    return _write_bytes(world_dir, FIELD_FILES["biomes"], payload)
+
+
+def discard_fields(world_dir: str) -> None:
+    """Remove the packed fields once the build is over; the pictures stay.
+
+    They exist so an author can work while a world builds. A saved world
+    has its real archive, and a cancelled one is moved to the trash anyway.
+    """
+    for name in FIELD_FILES.values():
+        path = os.path.join(world_dir, PREVIEW_DIRNAME, name)
+        for candidate in (path, f"{path}.tmp"):
+            try:
+                os.remove(candidate)
+            except OSError:
+                pass
 
 
 def _write(world_dir: str, name: str, image) -> Optional[str]:
@@ -91,9 +227,16 @@ def emitter(world_dir: str,
     The command line passes no callback, so a scripted build pays nothing at
     all. Every failure here is swallowed on purpose: a world must not be lost
     because a preview could not be drawn.
+
+    Each report carries ``fields``: every packed field written so far in this
+    build, by stage. The job keeps only the latest frame, and a browser that
+    arrives late (a reload mid-build) must still find the relief under the
+    biomes.
     """
     if callback is None:
         return lambda *_args, **_kwargs: None
+
+    written: Dict[str, str] = {}
 
     def emit(stage: str, **fields: Any) -> None:
         frame = FRAMES.get(stage)
@@ -108,11 +251,26 @@ def emitter(world_dir: str,
                                    fields["land"])
             if not path:
                 return
-            callback({"stage": stage, "file": path,
-                      "label": frame["label"], "note": frame["note"]})
         except Exception:
             # Including MemoryError: a machine too tight to draw a thumbnail
             # still has a world to finish.
+            return
+        try:
+            if stage == "relief":
+                written[stage] = relief_field(
+                    world_dir, fields["grid"], fields["elevation"])
+            elif fields.get("grid") is not None and fields.get("temperature") is not None:
+                written[stage] = biome_field(
+                    world_dir, fields["grid"], fields["biome_id"],
+                    fields["temperature"], fields["precipitation"])
+        except Exception:
+            # The picture still goes out; the stage is simply not workable.
+            pass
+        try:
+            callback({"stage": stage, "file": path,
+                      "label": frame["label"], "note": frame["note"],
+                      "field": written.get(stage), "fields": dict(written)})
+        except Exception:
             return
 
     return emit

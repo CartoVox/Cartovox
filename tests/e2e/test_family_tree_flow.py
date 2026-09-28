@@ -25,7 +25,9 @@ def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path):
     province_page.open_workspace("write", "dossier")
     page.get_by_role("link", name="Gazetteer", exact=True).click()
     page.locator("#gazetteer-search").fill("Mara Venn")
-    page.get_by_text("Mara Venn", exact=True).first.click()
+    # Scoped to the results: the campaign page's "Characters players know"
+    # list names her too, earlier in the document and inside a closed panel.
+    page.locator("#gazetteer-results").get_by_text("Mara Venn", exact=True).first.click()
     tree = page.locator(".ms-family")
     expect(tree).to_be_visible()
     expect(tree.locator(".ms-family-row")).to_have_count(3)               # grandparents, parents, Mara

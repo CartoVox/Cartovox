@@ -14,6 +14,8 @@
   if (root) root.AtlasArmsEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function armsEditorModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const LABELS = {
     'per pale': 'Per pale', 'per fess': 'Per fess', 'per bend': 'Per bend', 'per bend sinister': 'Per bend sinister',
@@ -35,12 +37,7 @@
   function create({document: doc, state, fetch: request, escapeHtml, save}) {
     const node = id => doc.getElementById(id);
     let data = null, current = null, epoch = 0, previewing = 0, mounted = false, valid = false;
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(doc, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
     const viewBox = () => node('le-arms')?.querySelector('.le-arms-view');
 
     function options(values, chosen, blank, label = titled) {

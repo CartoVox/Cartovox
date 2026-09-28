@@ -13,6 +13,8 @@
   if (root) root.AtlasGazetteer = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function gazetteerModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const GROUPS = Object.freeze([
     ['', 'All'], ['places', 'Places'], ['peoples', 'Peoples'], ['lands', 'Lands'],
@@ -424,12 +426,7 @@
     let initialized = false;
     let sequence = 0;
     let indexPromise = null;
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(doc, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
 
     const view = {
       worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',

@@ -82,4 +82,6 @@ def test_the_scale_is_loaded_after_the_geometry_it_reads():
     markup = (WEB / "index.html").read_text(encoding="utf-8")
     assert markup.index('src="map-geometry.js"') < markup.index('src="map-scale.js"')
     css = (WEB / "world-workspace.css").read_text(encoding="utf-8")
-    assert ".world-readout-line > #map-distance-scale[hidden] { display: none; }" in css
+    # The scale hides through its hidden attribute, which the reset layer in
+    # styles.css enforces over the readout line's own display.
+    assert "[hidden] { display: none !important; }" in (WEB / "styles.css").read_text(encoding="utf-8")

@@ -15,6 +15,8 @@
   if (root) root.AtlasMapScale = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const MAX_PIXELS = 120;
   const PROBE_PIXELS = 40;
@@ -79,9 +81,7 @@
     let observer = null;
     let resizer = null;
     const el = id => doc.getElementById(id);
-    const appState = () => {
-      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
-    };
+    const appState = Helpers.appState;
 
     function planetRadiusKm() {
       const world = appState().activeWorldData || {};

@@ -14,6 +14,8 @@
   if (root) root.AtlasMapHoverReading = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const THROTTLE_MS = 90;
   const CACHE_LIMIT = 600;
@@ -88,9 +90,7 @@
     let pending = null;
     let current = null;          // { key, base }
     const cache = new Map();
-    const appState = () => {
-      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
-    };
+    const appState = Helpers.appState;
     const el = id => doc.getElementById(id);
     const image = () => el('active-map-img');
     const chip = () => el('map-mouse-coords');

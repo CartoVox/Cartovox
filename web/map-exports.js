@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function mapExportsModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     /* The printable solid, mirrored from world/terrain_interchange.py so the
        setup can say what a download will be before it is made. */
@@ -147,6 +149,29 @@
       return { columns, rows, hexes: columns * rows, within_limit: columns * rows <= MAX_HEXES };
     }
 
+    /* An illustrated hex map's picture, mirrored from world/hex_map.py
+       pixel_plan(): hexes a whole number of pixels across, so a VTT grid can
+       match them. The arithmetic runs in the same order so both round alike. */
+    const HEX_MAP_MIN_PX = 24;
+    const HEX_MAP_MAX_PIXELS = 180000000;
+    function hexMapPlan(columns, rows, longSide, minimum = HEX_MAP_MIN_PX) {
+      const side = Number(longSide);
+      const margin = Math.round(side * 0.02);
+      const room = side - 2 * margin;
+      const across = columns + 0.5;
+      const down = (2 + 1.5 * (rows - 1)) / Math.sqrt(3);
+      const hexPx = Math.floor(room / Math.max(across, down));
+      const width = Math.ceil(hexPx * across) + 2 * margin;
+      const height = Math.ceil(hexPx * down) + 2 * margin;
+      let reason = '';
+      if (hexPx < minimum) {
+        reason = `Each hex would be ${hexPx} px across, too small to paint; choose a larger picture, larger hexes or a smaller region (at least ${minimum} px a hex).`;
+      } else if (width * height > HEX_MAP_MAX_PIXELS) {
+        reason = `That picture is ${width.toLocaleString('en-US')} × ${height.toLocaleString('en-US')} px, more than ${HEX_MAP_MAX_PIXELS / 1000000} million pixels; choose a smaller one.`;
+      }
+      return { hex_px: hexPx, width, height, margin, ok: !reason, reason };
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -165,11 +190,9 @@
       const clearIntervalFn = context.clearInterval || clearInterval;
       const now = context.now || (() => Date.now());
       // Work the author starts and then waits on says so on the control that
-      // started it. Guarded: the unit tests run this module without a window.
-      const trackWork = context.track || ((task, options) =>
-        (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
-          ? window.AtlasInteractionState.track(doc, task, options)
-          : (typeof task === 'function' ? task() : task));
+      // started it.
+      const trackWork = context.track
+        || ((task, options) => Helpers.trackWork(task, options, doc));
       const listeners = [];
       let initialized = false;
       let operationVersion = 0;
@@ -222,7 +245,8 @@
         listen(node('btn-dl-glb'), 'click', event => exportTerrainMesh(event, 'glb'));
         listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
-        for (const id of ['hexcrawl-size', 'hexcrawl-region']) {
+        for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
+          'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -667,16 +691,43 @@
         return true;
       }
 
-      /* The region: what is on screen when the map is zoomed in, or the
-         whole world. */
+      /* The region: what is on screen when the map is zoomed in, one of the
+         world's child maps, or the whole world. */
       function hexRegion() {
-        if (node('hexcrawl-region')?.value !== 'view') return null;
+        const choice = node('hexcrawl-region')?.value || 'view';
+        const round = value => Math.round(value * 100) / 100;
+        if (choice.startsWith('child:')) {
+          const project = (state.regionalProjectData?.projects || []).find(row => `child:${row.id}` === choice);
+          const [south, north, west, east] = project?.bounds || [];
+          if (![south, north, west, east].every(Number.isFinite)) return null;
+          return { north: round(Math.min(90, north)), south: round(Math.max(-90, south)),
+                   west: round(Math.max(-180, west)), east: round(Math.min(180, east)) };
+        }
+        if (choice !== 'view') return null;
         const bounds = context.visibleBounds?.();
         // A view across the date line or off the sheet is not a region.
         if (!bounds || !(bounds.west < bounds.east && bounds.south < bounds.north)) return null;
-        const round = value => Math.round(value * 100) / 100;
         return { north: round(Math.min(90, bounds.north)), south: round(Math.max(-90, bounds.south)),
                  west: round(Math.max(-180, bounds.west)), east: round(Math.min(180, bounds.east)) };
+      }
+
+      /* The world's child maps join the region choices while the setup is open. */
+      function listChildMaps() {
+        const select = node('hexcrawl-region');
+        if (!select?.querySelectorAll) return;
+        const chosen = select.value;
+        for (const option of [...select.querySelectorAll('option[value^="child:"]')]) option.remove();
+        for (const project of state.regionalProjectData?.projects || []) {
+          const option = doc.createElement('option');
+          option.value = `child:${project.id}`;
+          option.textContent = `Child map: ${project.title || 'Untitled'}`;
+          select.appendChild(option);
+        }
+        if ([...select.options].some(option => option.value === chosen)) select.value = chosen;
+      }
+
+      function hexIllustrated() {
+        return node('hexcrawl-format')?.value === 'png';
       }
 
       function renderHexPlan() {
@@ -684,19 +735,97 @@
         const region = hexRegion();
         const plan = hexPlan(world.planet_radius_km || world.summary?.planet?.radius_km,
           node('hexcrawl-size')?.value, region);
+        const illustrated = hexIllustrated();
+        const picture = illustrated && !plan.error
+          ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096) : null;
         const summary = node('hexcrawl-plan');
-        const ok = !plan.error && plan.within_limit;
+        const ok = !plan.error && plan.within_limit && (!picture || picture.ok);
+        const options = node('hexcrawl-illustrated');
+        if (options) options.hidden = !illustrated;
         if (summary) {
-          summary.textContent = plan.error ? plan.error
+          const regionText = region
+            ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.`
+            : 'the whole world.';
+          let text = plan.error ? plan.error
             : `${plan.hexes.toLocaleString('en-US')} hexes, ${plan.columns} across and ${plan.rows} down, over `
-              + (region ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.` : 'the whole world.')
+              + regionText
               + (plan.within_limit ? '' : ` That is more than ${MAX_HEXES.toLocaleString('en-US')}; choose a larger hex or zoom in first.`)
               + (node('hexcrawl-region')?.value === 'view' && !region ? ' The map shows most of the world, so the whole world is used; zoom in to choose a region.' : '');
+          if (picture && plan.within_limit) {
+            const miles = Number(node('hexcrawl-size')?.value) / 1.609344;
+            text += picture.ok
+              ? ` The picture is ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px, each hex ${picture.hex_px} px across (flat side to flat side, about ${miles.toFixed(1)} miles), pointy-top with odd rows shifted half a hex east: set a VTT's hex grid to ${picture.hex_px} px to match.`
+              : ` ${picture.reason}`;
+          }
+          summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
         }
         const button = node('btn-hexcrawl-export');
-        if (button) button.disabled = !ok;
-        return { plan, region };
+        if (button) {
+          button.disabled = !ok;
+          button.textContent = illustrated ? 'Download hex map' : 'Download hexcrawl';
+        }
+        if (illustrated && ok) scheduleHexPreview();
+        return { plan, region, picture };
+      }
+
+      /* The query both downloads and the preview send. */
+      function hexQuery(region) {
+        const size = encodeURIComponent(node('hexcrawl-size').value);
+        let query = `size_km=${size}`
+          + (region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '');
+        if (hexIllustrated()) {
+          const flag = id => (node(id)?.checked ? '1' : '0');
+          query += `&format=png&px=${encodeURIComponent(node('hexcrawl-pixels')?.value || '4096')}`
+            + `&stamps=${encodeURIComponent(node('hexcrawl-stamps')?.value || 'drawn')}`
+            + `&names=${flag('hexcrawl-names')}&numbers=${flag('hexcrawl-numbers')}`
+            + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`;
+        }
+        return query;
+      }
+
+      /* A small painting of the same choices, redrawn a moment after the
+         last change; a later change supersedes a preview still on its way. */
+      let hexPreviewTimer = null;
+      let hexPreviewVersion = 0;
+      let hexPreviewUrl = '';
+      const setTimeoutFn = context.setTimeout || setTimeout;
+      const clearTimeoutFn = context.clearTimeout || clearTimeout;
+      function scheduleHexPreview() {
+        if (hexPreviewTimer) clearTimeoutFn(hexPreviewTimer);
+        hexPreviewTimer = setTimeoutFn(() => { hexPreviewTimer = null; loadHexPreview(); }, 600);
+      }
+
+      async function loadHexPreview() {
+        const modal = node('hexcrawl-modal');
+        const worldId = modal?.dataset?.worldId || state.activeWorldId;
+        if (!worldId || modal?.classList?.contains('hidden') || !hexIllustrated() || !request) return false;
+        const version = ++hexPreviewVersion;
+        const image = node('hexcrawl-preview');
+        const note = node('hexcrawl-preview-note');
+        const figure = image?.parentElement;
+        figure?.classList?.add('is-working');
+        if (note) note.textContent = 'Painting a preview…';
+        try {
+          const response = await request(`/api/worlds/${worldId}/export/hexcrawl?${hexQuery(hexRegion())}&preview=1`);
+          if (!response.ok) {
+            let reason = '';
+            try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
+            throw new Error(reason || `The server answered ${response.status}.`);
+          }
+          const blob = await response.blob();
+          if (version !== hexPreviewVersion) return false;
+          if (hexPreviewUrl) urlApi.revokeObjectURL?.(hexPreviewUrl);
+          hexPreviewUrl = urlApi.createObjectURL?.(blob) || '';
+          if (image) { image.src = hexPreviewUrl; image.hidden = false; }
+          if (note) note.textContent = 'Preview, painted small; the download has the detail.';
+          return true;
+        } catch (error) {
+          if (version === hexPreviewVersion && note) note.textContent = `No preview: ${error.message}`;
+          return false;
+        } finally {
+          if (version === hexPreviewVersion) figure?.classList?.remove('is-working');
+        }
       }
 
       function showHexSetup(event) {
@@ -707,6 +836,7 @@
         const modal = node('hexcrawl-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
+        listChildMaps();
         modal.classList.remove('hidden');
         closeMenu();
         return renderHexPlan();
@@ -714,18 +844,24 @@
 
       function closeHexSetup() {
         node('hexcrawl-modal')?.classList?.add('hidden');
+        hexPreviewVersion += 1;
+        if (hexPreviewTimer) { clearTimeoutFn(hexPreviewTimer); hexPreviewTimer = null; }
       }
 
       function startHexDownload(event) {
         event?.preventDefault?.();
         const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
-        const { plan, region } = renderHexPlan();
-        if (!worldId || plan.error || !plan.within_limit) return false;
-        const size = encodeURIComponent(node('hexcrawl-size').value);
-        const where = region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '';
-        exportWork('the hexcrawl sheet',
-          () => openExternal(`/api/worlds/${worldId}/export/hexcrawl?size_km=${size}${where}`, '_blank'));
-        announce('completed', 'Hexcrawl requested', `${plan.hexes.toLocaleString('en-US')} hexes as a table, a hex map and a note on how they were read.`);
+        const { plan, region, picture } = renderHexPlan();
+        if (!worldId || plan.error || !plan.within_limit || (picture && !picture.ok)) return false;
+        const url = `/api/worlds/${worldId}/export/hexcrawl?${hexQuery(region)}`;
+        if (picture) {
+          exportWork('the hex map', () => openExternal(url, '_blank'));
+          announce('completed', 'Hex map requested',
+            `${plan.hexes.toLocaleString('en-US')} hexes painted as a ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px picture, each hex ${picture.hex_px} px across.`);
+        } else {
+          exportWork('the hexcrawl sheet', () => openExternal(url, '_blank'));
+          announce('completed', 'Hexcrawl requested', `${plan.hexes.toLocaleString('en-US')} hexes as a table, a hex map and a note on how they were read.`);
+        }
         closeHexSetup();
         return true;
       }
@@ -1132,5 +1268,5 @@
       return controller;
     }
 
-    return { create, printPlan, PRINT_LIMITS, globePlan, GLOBE_LIMITS, hexPlan };
+    return { create, printPlan, PRINT_LIMITS, globePlan, GLOBE_LIMITS, hexPlan, hexMapPlan };
   }));

@@ -63,6 +63,26 @@
         figure.classList.remove('hidden');
       }
 
+      /* Each poll, told to whoever else is watching the build. The workbench
+         (build-workbench.js) lets an author stage edits over the stages that
+         already exist; it needs every frame and the moment the build ends,
+         and has no business inside this poll. A listener that throws cannot
+         reach it either. */
+      function announceStatus(worldId, kind, data) {
+        const Event = context.CustomEvent || globalThis.CustomEvent;
+        if (typeof doc.dispatchEvent !== 'function' || typeof Event !== 'function') return;
+        try {
+          doc.dispatchEvent(new Event('cartovox:build-status', {
+            detail: {
+              worldId, kind, status: data.status, progress: data.progress,
+              currentStep: data.current_step || '', frame: data.live_preview || null,
+            },
+          }));
+        } catch (error) {
+          logError('Build status listener failed:', error);
+        }
+      }
+
       function hideLivePreview() {
         shownPreview = '';
         node('generation-preview')?.classList.add('hidden');
@@ -554,6 +574,7 @@
               elements.generationStepText.textContent = data.current_step;
             }
             showLivePreview(worldId, data.live_preview);
+            announceStatus(worldId, kind, data);
             if (typeof data.elapsed === 'number') elapsed = data.elapsed;
             eta = typeof data.eta === 'number' ? data.eta : null;
             setClock(percent, elapsed, eta);

@@ -296,7 +296,6 @@
   color: var(--ink-2); font-size: 0.71875rem; cursor: pointer;
 }
 #settings-link-year-note:empty { display: none; }
-.setting-row[hidden], .settings-group[hidden] { display: none; }
 .setting-row.is-revealed { outline: 2px solid var(--accent-line); outline-offset: 3px; }
 .help-related { align-items: flex-start; flex-wrap: wrap; }
 .setting-related-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }

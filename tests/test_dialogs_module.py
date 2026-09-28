@@ -145,15 +145,18 @@ def test_dialogs_load_before_consumers_and_keep_compatibility_shims():
     assert index.index('src="dialogs.js"') < index.index('src="library.js"')
     assert index.index('src="dialogs.js"') < index.index('src="app.js"')
     assert "const dialogsDomain = window.AtlasDialogs.create({" in app
+    assert "dialogsDomain.init();" in app
+    # dialogs.js owns the dialog. app.js keeps only the two page-level names
+    # the editor bridge exports and AtlasHelpers.confirmThen falls back to;
+    # nothing called the other three shims, so they are gone rather than kept
+    # as a second, idle copy of the dialog's surface.
     for name, owner in (
-        ("closeTextInputModal", "close"),
-        ("setupTextInputModal", "init"),
         ("requestConfirmation", "confirm"),
-        ("focusWhenShown", "focusWhenShown"),
         ("requestTextInput", "text"),
     ):
-        assert f"function {name}" in app
-        assert f"dialogsDomain.{owner}" in app
+        assert f"function {name}(options) {{\n  return dialogsDomain.{owner}(options);" in app
+    for retired in ("closeTextInputModal", "setupTextInputModal", "focusWhenShown"):
+        assert f"function {retired}" not in app
 
 
 def test_dialog_module_owns_escape_backdrop_cancel_and_boolean_resolution():

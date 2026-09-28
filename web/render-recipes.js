@@ -5,6 +5,9 @@
   if (root) root.AtlasRenderRecipes = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
   const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
   const lettering = typeof module !== 'undefined' && module.exports ? require('./render-lettering.js') : globalThis.AtlasRenderLettering;
   const featureLetteringTools = typeof module !== 'undefined' && module.exports ? require('./render-feature-lettering.js') : globalThis.AtlasRenderFeatureLettering;
@@ -27,7 +30,7 @@
   const RECENT_LIMIT = 30;
   const FORMAT = 'atlas-cartography-recipe';
   const ART_PREFIX = 'data:image/png;base64,';
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const clone = Helpers.cloneJson;
 
   function hashText(text) {
     // Two FNV-1a passes give a 64-bit content key; identical images share one
@@ -201,10 +204,7 @@
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
     function confirmThen(options, action) {
-      const ask = requestConfirmation
-        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-      if (typeof ask !== 'function') { action(); return; }
-      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      Helpers.confirmThen(requestConfirmation, options, action);
     }
     const node = id => doc.getElementById(id);
     const listeners = [];

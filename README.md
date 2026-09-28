@@ -46,21 +46,21 @@ what it costs you in time and disk, which most pages bury.
 Published builds are shared on the
 [CartoVox Discord](https://discord.gg/Y5aRPkk8g2), where each release is
 announced with its supported operating systems and processor architecture.
-The current release is **Delta V1** (version 0.9.2), an invite-only programme:
+The current release is **Delta V2** (version 0.9.3), an invite-only programme:
 the installer asks for a Delta access code on first launch (it looks like
 `CVD-XXXX-XXXX-XXXX`), the project owner sends one to each invited tester, and
 the code is personal to you. Beta keys ended with the Delta release.
 
-The latest distributed version is **Delta V1** (0.9.2). These are the planned
-names for the Delta V2 installers; they are not downloads yet. From Delta V2 on,
+The latest distributed version is **Delta V2** (0.9.3). These are the planned
+names for the Delta V3 installers; they are not downloads yet. From Delta V2 on,
 installers are named for the release rather than its number.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `Cartovox-Delta-V2-macOS-arm64.dmg` (upcoming) |
-| Windows x64 | `Cartovox-Delta-V2-Windows-Setup.exe` (upcoming) |
-| Debian / Ubuntu x64 | `Cartovox-Delta-V2-Linux-x64.deb` (upcoming) |
-| Other glibc 2.28 x86-64 | `Cartovox-Delta-V2-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
+| macOS (Apple Silicon) | `Cartovox-Delta-V3-macOS-arm64.dmg` (upcoming) |
+| Windows x64 | `Cartovox-Delta-V3-Windows-Setup.exe` (upcoming) |
+| Debian / Ubuntu x64 | `Cartovox-Delta-V3-Linux-x64.deb` (upcoming) |
+| Other glibc 2.28 x86-64 | `Cartovox-Delta-V3-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
 
 For scale, the 0.9.1 installers measured: the macOS disk image 101 MB (the
 app takes 198 MB once copied to Applications), the Windows setup 68 MB, the

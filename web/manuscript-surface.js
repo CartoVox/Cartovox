@@ -498,6 +498,58 @@
         return kit.EditorState.create({ doc: kit.parseMarkdown(markdown), plugins });
       }
 
+      /* Each chapter's undo history is kept between sessions
+         (manuscript-undo.js, persistent-undo.js) and comes back when the
+         chapter opens again, after a reload or from another chapter. It is
+         kept against the chapter's text, and replayed only onto that text. */
+      const undoLogTools = typeof globalThis !== 'undefined' ? globalThis.AtlasManuscriptUndo : null;
+      const keptHistory = typeof globalThis !== 'undefined' ? globalThis.AtlasPersistentUndo?.store?.() || null : null;
+      const undoLog = undoLogTools && kit.Step && keptHistory ? undoLogTools.createLog(kit) : null;
+      let chapterHistoryKey = null;
+      const historyKeyFor = () => {
+        const chapter = pane.slot?.chapter?.chapter;
+        return view.worldId && view.bookId && chapter ? `manuscript:${view.worldId}:${view.bookId}:${chapter}` : null;
+      };
+      function keepChapterHistory() {
+        const key = chapterHistoryKey;
+        if (!undoLog || !key) return;
+        const record = undoLog.snapshot();
+        const markdown = text;
+        const world = view.worldId;
+        keptHistory.later(key, () => ({
+          description: { editor: 'manuscript', scope: 'world', world, document: key,
+            base: globalThis.AtlasPersistentUndo.hashText(markdown) },
+          stacks: { undo: record.done, redo: record.undone, extra: { base: record.base } },
+          // The log folds its own oldest steps into the chapter it starts
+          // from; dropping one here would leave the rest unreplayable.
+          limits: { steps: 1000, bytes: 64 * 1024 * 1024 },
+        }), 600);
+      }
+      async function restoreChapterHistory(key, markdown) {
+        const kept = await keptHistory.take(key, globalThis.AtlasPersistentUndo.hashText(markdown));
+        // Not onto another chapter, nor over anything typed since it opened.
+        if (chapterHistoryKey !== key || text !== markdown || undoLog.depth()) return;
+        if (kept.status === 'stale') {
+          announceInteraction('unavailable', 'Earlier undo steps set aside',
+            'This chapter was changed elsewhere since its undo steps were kept, so they were left out.');
+          return;
+        }
+        if (kept.status !== 'ok') return;
+        const record = { base: kept.extra?.base, done: kept.undo, undone: kept.redo };
+        const restored = undoLogTools.replay(kit, record, plugins, schema);
+        if (!restored || kit.serializeMarkdown(restored.doc) !== markdown) {
+          keptHistory.remove(key);
+          return;
+        }
+        editorView.updateState(restored);
+        undoLog.adopt(record);
+      }
+      const stopHearingClears = keptHistory?.onCleared(detail => {
+        if (!undoLog || (detail.world && detail.world !== view.worldId)) return;
+        editorView.updateState(stateFor(text));
+        undoLog.reset(editorView.state);
+      });
+
       /* A map embed is drawn as the map; any other embed stays a chip. */
       function embedView(node, getPos) {
         const target = String(node.attrs.target || '');
@@ -580,10 +632,15 @@
           scene_break: node => sceneView(node),
         },
         dispatchTransaction(tr) {
-          const next = editorView.state.apply(tr);
+          const previous = editorView.state;
+          const next = previous.apply(tr);
           editorView.updateState(next);
           if (tr.docChanged) {
             text = kit.serializeMarkdown(next.doc);
+            if (undoLog) {
+              undoLog.track(tr, previous, next);
+              keepChapterHistory();
+            }
             pane.text = text;
             handleTextChange(text, pane);
             keepCaretMidScreen();
@@ -653,10 +710,20 @@
         view: editorView,
         getText: () => text,
         setText(markdown) {
-          if (markdown === text) return;
+          const key = historyKeyFor();
+          const sameChapter = Boolean(key) && key === chapterHistoryKey;
+          if (markdown === text && (sameChapter || !key)) return;
           text = markdown;
           editorView.updateState(stateFor(markdown));
           closeLinkMenu();
+          if (!undoLog) return;
+          undoLog.reset(editorView.state);
+          chapterHistoryKey = key;
+          if (!key) return;
+          // The chapter's text replaced in place (find and replace, a moved
+          // scene) takes its undo steps with it, as it always has.
+          if (sameChapter) keptHistory.remove(key);
+          else restoreChapterHistory(key, markdown);
         },
         setReadOnly(flag) {
           readOnly = Boolean(flag);
@@ -909,6 +976,7 @@
         },
         destroy() {
           if (lensTimer) { cancel(lensTimer); lensTimer = null; }
+          stopHearingClears?.();
           editorView.destroy();
         },
       };

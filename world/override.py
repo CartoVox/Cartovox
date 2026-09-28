@@ -1040,7 +1040,10 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
                                              grid, region_briefs))
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
-    emit_preview("biomes", biome_id=biome_id, land=land)
+    # The climate rides along so an author working while the world builds
+    # can read it cell by cell. References only: nothing is computed for it.
+    emit_preview("biomes", biome_id=biome_id, land=land, grid=grid,
+                 temperature=clim.temp_annual, precipitation=clim.precip_annual)
     # Which described sand shows where: open, dry ground inside the shape.
     from .desert_ground import ground_surface_map, region_report as _sand_report
     ground_surface = ground_surface_map(grid, land, biome_id, region_briefs)

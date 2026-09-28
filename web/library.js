@@ -15,6 +15,8 @@
   if (root) root.AtlasLibrary = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting, design) {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function create(context = {}) {
     const doc = context.document;
@@ -26,10 +28,7 @@
     /* Every Library action that waits on the server says so on the control
        that started it. Node tests run this module with no window, so the
        task simply runs there. */
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(document, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options);
 
     function cardControl(action, worldId) {
       const id = typeof CSS !== 'undefined' && CSS.escape
@@ -266,8 +265,10 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not read the trash');
         renderTrash(data);
+        return data;
       } catch (error) {
         if (el.status) el.status.textContent = error.message;
+        return null;
       }
     }
 
@@ -290,6 +291,7 @@
     }
 
     async function loadArchive() {
+      let worlds = null;
       elements.archiveGrid?.setAttribute?.('aria-busy', 'true');
       // The shelf already on screen breathes while it is re-listed, so a
       // refresh after a delete or restore is not a silent pause.
@@ -300,6 +302,7 @@
         if (!response.ok) throw new Error(data.error || `the server answered ${response.status}`);
         render(data.worlds || []);
         listed = true;
+        worlds = data.worlds || [];
       } catch (error) {
         context.logError?.('Failed to load archive:', error);
         renderLoadFailure(error);
@@ -307,7 +310,16 @@
         elements.archiveGrid?.removeAttribute?.('aria-busy');
         elements.archiveGrid?.classList?.remove?.('busy-region');
       }
-      await loadTrash();
+      const trash = await loadTrash();
+      // Undo histories kept for a world that is neither in the library nor
+      // in its trash belong to nothing any more (persistent-undo.js). Only
+      // when both lists were read: a failed read is not an empty library.
+      if (worlds && trash) {
+        globalThis.AtlasPersistentUndo?.store?.().keepWorlds([
+          ...worlds.map(world => world.id),
+          ...(trash.entries || []).map(entry => entry.world_id),
+        ].filter(Boolean));
+      }
     }
 
     async function trashCommand(action, body = {}, feedback = {}) {

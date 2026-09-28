@@ -5,9 +5,12 @@
   if (root) root.AtlasRenderArtDirections = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
+  const clone = Helpers.cloneJson;
   const ids = ['adventure', 'engraved', 'tabletop'];
-  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  const clamp = Helpers.clamp;
 
   function validateCatalog(value) {
     if (!Array.isArray(value) || value.length !== ids.length) throw Error('Art directions are unavailable.');

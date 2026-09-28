@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function testerReportsModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -32,10 +34,7 @@
       /* The buttons that collect or save a report say so while the server
          works, and refuse a second press that would write it twice. Node
          tests have no window, so the task simply runs there. */
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-          && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -225,10 +224,7 @@
       /* Ask before throwing work away. Without a dialog to ask through (a
          headless test), the action simply runs. */
       function confirmThen(options, action) {
-        const ask = context.requestConfirmation
-          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-        if (typeof ask !== 'function') { action(); return; }
-        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+        Helpers.confirmThen(context.requestConfirmation, options, action);
       }
 
       function captureShot() {

@@ -12,15 +12,14 @@ from pathlib import Path
 
 import pytest
 
+from biome_places import two_deserts
 from test_sculpt_protection_flow import raise_sculptor
 
 pytestmark = pytest.mark.e2e
 
 WORLD_ID = "world_sand_journey"
-#: Two open deserts at the same latitude in seed 991 (measured on the built
-#: world; see docs/scientific-evidence/desert-sand-2026-09-28).
-WHITE = {"lat": -14.0, "lon": 50.0}
-BLACK = {"lat": -14.0, "lon": 91.0}
+# The two deserts are read from the built world (biome_places), not
+# hard-coded: moving continents (A-29) shifted seed 991's deserts.
 
 
 def _build_world():
@@ -75,6 +74,7 @@ def test_a_white_and_a_black_sand_desert_are_read_built_drawn_and_inspected(atla
         pytest.skip("one real rebuild is the point; the dialogs are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
+    WHITE, BLACK = two_deserts(world_dir)
     atlas_page.reload()
     card = page.get_by_role("button", name="Open Sand Journey", exact=True)
     card.wait_for(state="visible")
@@ -137,9 +137,19 @@ def test_a_white_and_a_black_sand_desert_are_read_built_drawn_and_inspected(atla
       canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
       const context = canvas.getContext('2d');
       context.drawImage(image, 0, 0);
-      const at = where => Array.from(context.getImageData(
-        Math.floor((where.lon + 180) / 360 * canvas.width),
-        Math.floor((90 - where.lat) / 180 * canvas.height), 1, 1).data).slice(0, 3);
+      // The median of a small patch, not one pixel: the relief's hill
+      // shading lights a single pixel on a sunward slope.
+      const at = where => {
+        const x = Math.floor((where.lon + 180) / 360 * canvas.width) - 4;
+        const y = Math.floor((90 - where.lat) / 180 * canvas.height) - 4;
+        const data = context.getImageData(x, y, 9, 9).data;
+        return [0, 1, 2].map(channel => {
+          const values = [];
+          for (let i = channel; i < data.length; i += 4) values.push(data[i]);
+          values.sort((a, b) => a - b);
+          return values[values.length >> 1];
+        });
+      };
       return {white: at(white), black: at(black),
               relief: shown.pathname.endsWith('/01_relief.png')
                 || shown.searchParams.get('view') === 'relief'};
@@ -147,7 +157,11 @@ def test_a_white_and_a_black_sand_desert_are_read_built_drawn_and_inspected(atla
     assert colours["relief"], colours
     brightness = {name: sum(colours[name]) / 3 for name in ("white", "black")}
     assert brightness["white"] > 190, colours
-    assert brightness["black"] < 90, colours
+    # Black sand (58, 55, 56) is blended into the relief, so its shade depends
+    # on the ground under it; what must hold is that it reads dark and far
+    # darker than the white.
+    assert brightness["black"] < 110, colours
+    assert brightness["white"] - brightness["black"] > 100, colours
 
     # And the ground temperatures in the inspector.
     white_reading = _ground(page, WHITE)

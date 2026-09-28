@@ -2059,7 +2059,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   politicalLayersDomain.init();
   setupMapMeasurement();
   setupCellInspector();
-  setupTextInputModal();
+  dialogsDomain.init();
   setupDesktopIntegration();
   offerFirstRunTour();
   setupPanZoom();
@@ -2310,11 +2310,10 @@ function announceInteraction(kind, title, detail = '', recovery = '') {
 }
 
 /* Work the author starts and then waits on says so on the control that
-   started it and the region it will fill (interaction-state.js). Without the
-   helper the task simply runs, so nothing here depends on it. */
+   started it and the region it will fill (interaction-state.js, through the
+   one wrapper every module shares in shared-helpers.js). */
 function trackWork(task, options = {}) {
-  if (InteractionState?.track) return InteractionState.track(document, task, options);
-  return typeof task === 'function' ? task() : task;
+  return window.AtlasHelpers.trackWork(task, options);
 }
 
 function setupDelegatedActions() {
@@ -2466,20 +2465,12 @@ function setupDelegatedActions() {
   });
 }
 
-function closeTextInputModal(value = null) {
-  return dialogsDomain.close(value);
-}
-
-function setupTextInputModal() {
-  return dialogsDomain.init();
-}
-
+/* dialogs.js owns the author-input dialog. These two stay as page-level
+   functions: the editor bridge exports both by name, and a module that was
+   handed no dialog asks through the global requestConfirmation
+   (AtlasHelpers.confirmThen). */
 function requestConfirmation(options) {
   return dialogsDomain.confirm(options);
-}
-
-function focusWhenShown(control, select = false) {
-  return dialogsDomain.focusWhenShown(control, select);
 }
 
 function requestTextInput(options) {

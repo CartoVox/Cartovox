@@ -13,6 +13,8 @@
   if (root) root.AtlasTravel = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   /* One row per journal entry, in the order travelled: the days it covers,
      its ground, where the traveller is at its middle, the distance it covers
@@ -104,12 +106,7 @@
       + `   <trkseg>\n${track}   </trkseg>\n  </trk>\n</gpx>\n`;
   }
 
-  // Node tests build this module with a stand-in document and no window;
-  // there the work simply runs without the busy state.
-  const trackWork = (task, options) => (typeof window !== 'undefined'
-    && window.AtlasInteractionState?.track)
-    ? window.AtlasInteractionState.track(document, task, options)
-    : (typeof task === 'function' ? task() : task);
+  const trackWork = (task, options) => Helpers.trackWork(task, options);
 
   function create(context = {}) {
     const doc = context.document;

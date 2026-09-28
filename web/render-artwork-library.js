@@ -4,6 +4,7 @@
   if(root)root.AtlasArtworkLibrary=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const Helpers=typeof module!=='undefined'&&module.exports?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   function create({document:doc,request,URL:urls,capture,owner,selectionKey,canTexture,onUse,confirm,ownerId=()=>''}){
     const node=id=>doc.getElementById(id), listeners=[];
     let entries=[],selected='',ready=false,busy=false,alive=true,metadataKey='';
@@ -54,11 +55,9 @@
       status(`${result.count} / ${result.max_entries} entries · ${(result.bytes/1048576).toFixed(1)} / ${Math.round(result.max_bytes/1048576)} MiB, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
     }
     /* The pressed button and the list say the library is being read or
-       written. Guarded: the unit tests run this module without a window. */
-    const track=(action,control)=>(typeof window!=='undefined'&&window.AtlasInteractionState?.track)
-      ?window.AtlasInteractionState.track(doc,action,{control,region:node('artwork-library-list'),
-        notice:{title:'Still working in the artwork library',detail:'Saved artwork is read and written on this device; a large entry takes a moment.'}})
-      :action();
+       written. */
+    const track=(action,control)=>Helpers.trackWork(action,{control,region:node('artwork-library-list'),
+        notice:{title:'Still working in the artwork library',detail:'Saved artwork is read and written on this device; a large entry takes a moment.'}},doc);
     async function run(action,control=null){
       if(busy||!alive)return;busy=true;sync();
       try{await track(action,control);}catch(error){status(error.message+' Refresh the library to retry.');}

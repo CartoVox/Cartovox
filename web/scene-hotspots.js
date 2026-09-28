@@ -7,9 +7,7 @@ const HOTSPOT_KINDS = [['scene', 'Scene'], ['view', 'Viewpoint'], ['article', 'C
 window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView = null, leave = null}) {
   const node = id => document.getElementById(id);
   // A control that starts a wait says so until it ends (interaction-state.js).
-  const trackWork = (task, options) => window.AtlasInteractionState?.track
-    ? window.AtlasInteractionState.track(document, task, options)
-    : (typeof task === 'function' ? task() : task);
+  const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const image = node('render-preview-img');
   const panel = document.createElement('section');
   panel.id = 'scene-hotspots'; panel.setAttribute('aria-label', 'Scene map hotspots');

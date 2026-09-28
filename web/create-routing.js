@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function createRoutingModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const ROUTE_KEY = 'cartovox.createRoute';
     const ROUTE_TIMEOUT_MS = 4000;
@@ -34,10 +36,7 @@
       let loadTimer = null;
 
       // Node tests have no window; the task simply runs there.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-          && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       function node(id) {
         return doc.getElementById?.(id) || null;

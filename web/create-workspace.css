@@ -513,8 +513,6 @@ body.create-workspace-ready #app #tab-explorer #create-doors {
   margin: 0 0 22px;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors[hidden] { display: none; }
-
 body.create-workspace-ready #app #tab-explorer .create-doors-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -674,8 +672,7 @@ body.create-workspace-ready #app #tab-explorer > #creation-checklist {
   box-shadow: 0 18px 44px rgba(0, 0, 0, .38);
 }
 
-body.create-workspace-ready #app #tab-explorer > #creation-checklist.hidden,
-body.create-workspace-ready #app #tab-explorer > #creation-checklist[hidden] { display: none; }
+body.create-workspace-ready #app #tab-explorer > #creation-checklist.hidden { display: none; }
 
 body.create-workspace-ready #app #tab-explorer .create-guide-route {
   padding: 10px 16px 0;

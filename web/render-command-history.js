@@ -143,6 +143,28 @@
       listener(state());
       return () => listeners.delete(listener);
     }
+    /* The steps as they stand, to be kept between sessions. The entries are
+       the history's own (they are never edited in place), so a store that
+       keeps shared parts once keeps each object once. */
+    function entries() {
+      const plain = entry => ({label: entry.label, before: entry.before, after: entry.after,
+        beforeContext: entry.beforeContext, afterContext: entry.afterContext});
+      return {undo: undo.map(plain), redo: redo.map(plain)};
+    }
+    /* Steps kept from an earlier session replace whatever is held. Rows that
+       are not steps are left out rather than failing the rest. */
+    function load(saved = {}) {
+      const usable = row => row && typeof row === 'object' && row.before != null && row.after != null;
+      const read = rows => (Array.isArray(rows) ? rows : []).filter(usable).map(row => ({
+        label: cleanLabel(row.label), before: row.before, after: row.after,
+        beforeContext: row.beforeContext, afterContext: row.afterContext,
+      }));
+      undo.splice(0, undo.length, ...read(saved.undo).slice(-limit));
+      redo.splice(0, redo.length, ...read(saved.redo).slice(-limit));
+      lastAction = '';
+      notify();
+      return undo.length + redo.length;
+    }
     return Object.freeze({
       record,
       undo: () => step(undo, redo, 'undo'),
@@ -150,6 +172,8 @@
       reset,
       subscribe,
       state,
+      entries,
+      load,
     });
   }
 

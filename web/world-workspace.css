@@ -538,7 +538,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
   pointer-events: auto;
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend:is(.hidden, [hidden]) {
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.hidden {
   display: none;
 }
 
@@ -687,7 +687,6 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-scale[hidden] { display: none; }
 body.world-workspace-ready #app #tab-studio .map-distance-bar {
   display: inline-flex;
   height: 6px;

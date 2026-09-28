@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function renderStudioModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -24,9 +26,7 @@
       // Work the author starts and then waits on says so on the control that
       // started it, or dims the lines the answer will fill. Guarded: the unit
       // tests run this module without a window.
-      const trackWork = (task, options) =>
-        (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
-          ? window.AtlasInteractionState.track(doc, task, options) : task();
+      const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
       const historyTools = typeof module !== 'undefined' && module.exports
         ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
       const studio = {
@@ -64,8 +64,52 @@
         renderSettings: value => startBundle(value),
         refreshPlan: () => refreshPlan(),
       });
+      /* The history is kept between sessions per map document, and belongs
+         to the revision the server last acknowledged: it is written after
+         each save and handed back only to that revision. */
+      const keptHistory = globalThis.AtlasPersistentUndo?.store?.() || null;
+      const ownerLabel = context.sceneOnly ? 'scene' : 'world';
+      const keptHistoryKey = where => `render-studio:${ownerLabel}:${where.world}:${where.id}`;
+      let keptHistoryNotice = '';
+      function keepHistory(where) {
+        if (!keptHistory || !commandHistory?.entries) return;
+        // Taken now, while it matches the revision just saved.
+        const stacks = commandHistory.entries();
+        keptHistory.later(keptHistoryKey(where), () => {
+          if (!stacks.undo.length && !stacks.redo.length) return null;
+          return {
+            description: {editor: 'render-studio', scope: ownerLabel, world: where.world,
+              document: where.id, base: String(where.revision)},
+            stacks, limits: {steps: 40},
+          };
+        }, 300);
+      }
+      async function restoreKeptHistory(where) {
+        if (!keptHistory || !commandHistory?.load) return;
+        const kept = await keptHistory.take(keptHistoryKey(where), String(where.revision));
+        // Only onto the same revision, still open, with nothing done since.
+        const now = documents?.current?.();
+        const state = commandHistory.state();
+        if (!now || now.world !== where.world || now.id !== where.id || now.revision !== where.revision
+            || state.undoCount || state.redoCount) return;
+        if (kept.status === 'stale') {
+          keptHistoryNotice = 'Undo steps from an earlier session were set aside: this map was changed elsewhere since they were kept.';
+          renderHistory();
+          keptHistoryNotice = '';
+          return;
+        }
+        if (kept.status !== 'ok') return;
+        commandHistory.load(kept);
+      }
+      const stopHearingClears = keptHistory?.onCleared(detail => {
+        const now = documents?.current?.();
+        if (!now || (detail.world && detail.world !== now.world)) return;
+        commandHistory?.reset();
+      });
       const documents = globalThis.AtlasMapDocuments?.create({
-        ownerLabel: context.sceneOnly ? 'scene' : 'world',
+        ownerLabel,
+        saved: keepHistory,
+        opened: where => { restoreKeptHistory(where); },
         document: doc, window: context.window || globalThis, fetch: request,
         worldId: () => state.activeWorldId, snapshot: payload,
         confirm: context.requestConfirmation || (async () => false),
@@ -122,9 +166,9 @@
           redo.title = value.redoLabel ? `Redo ${value.redoLabel} (Ctrl/Command+Shift+Z)` : 'No document edit to redo';
         }
         const status = doc.getElementById?.('render-command-history-status');
-        if (status) status.textContent = value.lastAction
+        if (status) status.textContent = value.lastAction || keptHistoryNotice
           || (value.undoLabel ? `${value.undoCount} edit${value.undoCount === 1 ? '' : 's'} available. Next undo: ${value.undoLabel}.`
-            : 'No document edits to undo. Undo history starts fresh when a saved map is opened or reopened.');
+            : 'No document edits to undo. Undo steps are kept with each saved map and return when it is opened again.');
       }
 
       /* A copy of the appearance that shares its strings (artwork is
@@ -924,6 +968,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        stopHearingClears?.();
         planVersion += 1;
         previewVersion += 1;
         renderVersion += 1;

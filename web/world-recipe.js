@@ -15,6 +15,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function worldRecipeModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const RECIPE_KIND = 'cartovox-world-recipe';
     const MAX_RECIPE_BYTES = 48 * 1024 * 1024;
@@ -92,12 +94,7 @@
       const removeListeners = [];
       let initialized = false;
       let busy = false;
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(doc, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
 
       function node(id) {
         return doc.getElementById?.(id) || null;

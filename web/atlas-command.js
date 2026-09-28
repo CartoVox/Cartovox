@@ -20,6 +20,8 @@
   if (root) root.AtlasCommand = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (design) {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const RECENT_KEY = 'cartovox.commandRecent.v1';
   const WORKSPACES = Object.freeze({
@@ -107,9 +109,7 @@
     const g = name => (typeof win[name] === 'function' ? win[name] : null);
     /* `state` is a top-level `const` in app.js: a shared global lexical
        binding, not a window property, so it is read by name. */
-    const appState = () => {
-      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
-    };
+    const appState = Helpers.appState;
     const activeWorld = () => appState().activeWorldId || null;
     const worlds = () => (Array.isArray(appState().savedWorlds) ? appState().savedWorlds : []);
 

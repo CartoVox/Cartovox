@@ -2,6 +2,7 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreImport=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const Helpers=typeof module!=='undefined'&&module.exports?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   function create(context){
     const {document:doc,state,renderMarkdown}=context;
     const request = context.fetch;
@@ -40,7 +41,7 @@
       finally{if(ticket===sequence&&world===state.activeWorldId){busy=false;render();}}
     }
     function download(name,text,type='application/json'){
-      const url=URL.createObjectURL(new Blob([text],{type})),link=element('a',null,{href:url,download:name});doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      Helpers.saveBlob(new Blob([text],{type}),name,{document:doc});
     }
     function refresh(){return run(async world=>{const data=await api({action:'list'},world);return()=>{batches=data.batches;message='Import history refreshed.';};});}
     async function choose(event){

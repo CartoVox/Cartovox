@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function worldBriefModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     const CHANGE_FIELDS = Object.freeze([
@@ -71,12 +73,7 @@
 
     function create(context = {}) {
       const doc = context.document || {};
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(doc, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
       const state = context.state || {};
       const request = context.fetch;
       const storage = context.storage || {

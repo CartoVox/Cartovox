@@ -1047,7 +1047,7 @@ def test_clear_and_discard_buttons_ask_first_and_a_no_keeps_the_drawing():
 def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     styles = (WEB / "styles.css").read_text(encoding="utf-8")
-    redesign = (WEB / "redesign.css").read_text(encoding="utf-8")
+    survey = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
     assert 'class="modal-content world-canvas-content wc-desk"' in index
     groups = ["navigate", "land", "relief", "cover", "water", "territory", "annotate", "world", "reference"]
     for group in groups:
@@ -1076,8 +1076,8 @@ def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
     assert '<option value="landmark">' in index
     assert ".wc-rail-btn.is-active" in styles and ".wc-strip-group.is-active" in styles
     assert ".wc-brush.is-active" in styles
-    assert "#app #world-canvas.modal { padding: 0; }" in redesign
-    assert "100vw" in redesign and "100dvh" in redesign
+    assert "#app #world-canvas.modal { padding: 0; }" in survey
+    assert "100vw" in survey and "100dvh" in survey
 
 
 def test_old_surface_only_drafts_still_open():

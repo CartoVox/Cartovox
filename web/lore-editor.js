@@ -4,6 +4,8 @@
   if (root) root.AtlasLoreEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function loreEditorModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function create(context = {}) {
     const document = context.document || {};
@@ -27,12 +29,7 @@
     const landformLabel = context.landformLabel || (key => String(key || ''));
     const loadLandGazetteer = context.loadLandGazetteer || null;
     const invalidateLands = context.invalidateLands || (() => {});
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(document, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options, document);
     let initialized = false;
     let pendingNoteSave = null;
     const ownedListeners = [];
@@ -40,7 +37,7 @@
        server last acknowledged before it. The stacks belong to one world and
        start empty whenever that world's edits are read afresh. */
     const HISTORY_LIMIT = 30;
-    const clone = value => JSON.parse(JSON.stringify(value));
+    const clone = Helpers.cloneJson;
     const history = { world: null, saved: null, undo: [], redo: [] };
     function resetHistory() {
       history.world = state.activeWorldId || null;

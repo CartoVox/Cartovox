@@ -44,6 +44,13 @@ def _set_project_status(world_dir: str, status: str) -> None:
         pass
 
 
+def _discard_live_fields(world_dir: str) -> None:
+    """The numbers the author worked on while the world built are scaffolding
+    for that one build; remove them however it ended (the pictures stay)."""
+    from .live_preview import discard_fields
+    discard_fields(world_dir)
+
+
 # ---------------------------------------------------------------------------
 # Later atlas plates
 # ---------------------------------------------------------------------------
@@ -511,6 +518,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 write_imported_map(out_dir)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 handle.log(f"[import] the imported map was not kept as a sheet: {exc}")
+        _discard_live_fields(out_dir)
         update_manifest(out_dir, {"project_status": "completed"})
         # The world's own recipe: what it was built from, in one readable
         # file, so it can be shared and rebuilt without digging through the
@@ -526,6 +534,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             outputs={"atlas_requested": atlas,
                      "atlas_render": stats.get("atlas_render") or {}})
     except GenerationCancelled as exc:
+        _discard_live_fields(out_dir)
         # A new world is built in its own opaque folder. Move the incomplete
         # folder to project-local trash so cancellation can never leave a
         # half-world in the Library.
@@ -534,6 +543,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             exc, "Cancelled safely; incomplete files moved to trash",
             "[cancelled] The run stopped at a safe pipeline boundary.")
     except Exception as exc:
+        _discard_live_fields(out_dir)
         if os.path.isdir(out_dir):
             try:
                 update_manifest(out_dir, {"project_status": "failed"})

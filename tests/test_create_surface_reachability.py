@@ -38,7 +38,7 @@ CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
     encoding="utf-8")
 LIBRARY = (ROOT / "web" / "library.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-REDESIGN = (ROOT / "web" / "redesign.css").read_text(encoding="utf-8")
+SURVEY = (ROOT / "web" / "survey-sheet.css").read_text(encoding="utf-8")
 SHELL_CSS = (ROOT / "web" / "dashboard-shell.css").read_text(encoding="utf-8")
 
 #: Create's three tabs, each bounded by the next section. Matching
@@ -1186,7 +1186,7 @@ def test_a_brief_step_carries_one_handle_and_not_two():
     for stale in ("#tab-explorer #create-tuning > .panel-collapse-bar",
                   ".create-tuning > .panel-collapse-bar",
                   ".create-tuning.is-panel-collapsed"):
-        for sheet in (STYLES, REDESIGN, SHELL_CSS):
+        for sheet in (STYLES, SURVEY, SHELL_CSS):
             assert stale not in sheet, f"dead styling for a removed handle: {stale}"
     assert ".brief-grid > .panel-collapse-bar" not in STYLES, (
         "the constraints collapsible is gone; its styling should not outlive it")
@@ -1196,8 +1196,8 @@ def test_the_composer_pill_never_clips_its_generation_options_popover():
     """The gear opens a popover that hangs below the pill; a hidden overflow
     on the pill once swallowed it, so the click looked dead."""
     import re
-    redesign = (ROOT / "web" / "redesign.css").read_text(encoding="utf-8")
-    rule = re.search(r"#app #create-contract \.composer \{([^}]*)\}", redesign)
+    survey = (ROOT / "web" / "survey-sheet.css").read_text(encoding="utf-8")
+    rule = re.search(r"#app #create-contract \.composer \{([^}]*)\}", survey)
     assert rule, "the composer pill rule moved"
     assert "overflow: visible" in rule.group(1)
     assert "overflow: hidden" not in rule.group(1)

@@ -56,7 +56,19 @@ SCREENS = (
     ("write-codex", ("write", "dossier"), "world"),
     ("write-chronicle", ("write", "chronicle"), "world"),
     ("draw-canvas", ("create", "explorer"), "canvas"),
+    # Recorded before the stylesheet stack was layered and redesign.css was
+    # folded into survey-sheet.css, so the fold is held on the surfaces that
+    # carry most of its rules too: the map instruments, the manuscript desk,
+    # Deep Time, and Scene Studio, which loads survey-sheet.css on its own.
+    ("create-deep-time", ("create", "history"), None),
+    ("world-sculptor", ("world", "studio"), "sculptor"),
+    ("world-render", ("world", "studio"), "render"),
+    ("write-manuscript", ("write", "manuscript"), "world"),
+    ("scene-studio", None, "scene"),
 )
+
+#: Screens that open the saved world before they are photographed.
+NEEDS_WORLD = ("world", "sculptor", "render")
 
 
 def _platform_dir() -> Path:
@@ -103,11 +115,37 @@ def one_world_in_the_library(atlas_server):
 
 @pytest.mark.parametrize("screen", SCREENS, ids=[row[0] for row in SCREENS])
 def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
-    name, (workspace, tab), needs = screen
-    if needs == "world":
+    name, surface, needs = screen
+    workspace, tab = surface or (None, None)
+    if needs in NEEDS_WORLD:
         atlas_page.open_fixture_world()
-    atlas_page.open_workspace(workspace, tab)
+    if workspace:
+        atlas_page.open_workspace(workspace, tab)
     page = atlas_page.page
+    if needs == "sculptor":
+        atlas_page.open_world_tool("#btn-open-sculptor")
+        page.locator("#editor-toolbar[open]").wait_for(state="visible")
+    if needs == "render":
+        atlas_page.open_world_tool("#btn-open-render")
+        page.locator('#render-art-direction option[value="engraved"]').wait_for(
+            state="attached")
+    if needs == "scene":
+        # Scene Studio is its own page. One new, empty scene: the list, the
+        # canvas, the task rail and the inspector, and nothing drawn yet.
+        shutil.rmtree(Path(atlas_page.server.data_root) / "scenes",
+                      ignore_errors=True)
+        atlas_page.failures.ignore_navigation_aborts = True
+        try:
+            page.goto(atlas_page.server.url + "scene-studio.html",
+                      wait_until="domcontentloaded")
+            page.get_by_text("No scenes yet. Create a canvas above.",
+                             exact=True).wait_for()
+            page.get_by_role("button", name="Create scene", exact=True).click()
+            page.wait_for_function(
+                "document.querySelector('#map-document-status')"
+                ".textContent.startsWith('Saved with')")
+        finally:
+            atlas_page.failures.ignore_navigation_aborts = False
     if needs == "route":
         # The guided route: a chosen purpose reveals the brief and its steps.
         page.get_by_role("button", name="Generate a new world").click()

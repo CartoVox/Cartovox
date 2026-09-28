@@ -5,9 +5,7 @@ let renderStudioDomain;
   const node = id => document.getElementById(id);
   const status = message => { node('scene-status').textContent = message; };
   // A control that starts a wait says so until it ends (interaction-state.js).
-  const trackWork = (task, options) => window.AtlasInteractionState?.track
-    ? window.AtlasInteractionState.track(document, task, options)
-    : (typeof task === 'function' ? task() : task);
+  const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const state = {activeWorldId: null, mapCatalog: []};
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
@@ -221,11 +219,7 @@ let renderStudioDomain;
       dialog.showModal();
     });
   }
-  function download(blob, name) {
-    const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url; link.download = name; document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  function download(blob, name) { window.AtlasHelpers.saveBlob(blob, name); }
   function hideWorldControls() {
     for (const id of ['render-base', 'render-detail', 'render-scene-space', 'render-palette',
       'render-ocean-bands', 'render-contour-interval', 'render-grid-step', 'render-scale-unit',

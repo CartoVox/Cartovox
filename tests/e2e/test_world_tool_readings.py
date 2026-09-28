@@ -369,3 +369,45 @@ def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
         assert "hexmap.svg" in bundle.namelist()
         rows = bundle.read("hexes.csv").decode().splitlines()
     assert rows[0].startswith("hex,column,row,latitude,longitude,terrain") and len(rows) > 10
+
+
+def test_hexcrawl_setup_paints_the_illustrated_hex_map(atlas_page):
+    import io
+    import re
+
+    from PIL import Image
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#btn-dl-hexcrawl").click()
+    page.locator("#hexcrawl-modal").wait_for(state="visible")
+    assert page.locator("#hexcrawl-illustrated").is_hidden()
+    page.locator("#hexcrawl-region").select_option("world")
+    page.locator("#hexcrawl-size").fill("800")
+    page.locator("#hexcrawl-format").select_option("png")
+    page.locator("#hexcrawl-illustrated").wait_for(state="visible")
+    page.locator("#hexcrawl-pixels").select_option("2048")
+    page.locator("#hexcrawl-stamps").select_option("painted")
+    plan = page.locator("#hexcrawl-plan")
+    stated = re.search(r"The picture is ([\d,]+) × ([\d,]+) px, each hex (\d+) px across", plan.inner_text())
+    assert stated, plan.inner_text()
+    width, height, hex_px = (int(value.replace(",", "")) for value in stated.groups())
+    assert max(width, height) <= 2048 and "VTT" in plan.inner_text()
+    assert page.locator("#btn-hexcrawl-export").inner_text() == "Download hex map"
+    # The preview paints a moment after the last change.
+    page.wait_for_function("""() => {
+      const image = document.getElementById('hexcrawl-preview');
+      return image && !image.hidden && image.complete && image.naturalWidth > 0;
+    }""", timeout=60_000)
+    with page.expect_request(lambda request: "/export/hexcrawl?" in request.url and "preview" not in request.url) as sent, \
+            page.expect_download(timeout=120_000) as saved:
+        page.locator("#btn-hexcrawl-export").click()
+    page.locator("#hexcrawl-modal").wait_for(state="hidden")
+    assert "format=png" in sent.value.url and "px=2048" in sent.value.url and "stamps=painted" in sent.value.url
+    with open(saved.value.path(), "rb") as handle:
+        image = Image.open(io.BytesIO(handle.read()))
+        image.load()
+    assert saved.value.suggested_filename.endswith("_hexmap_800km.png")
+    assert image.size == (width, height)
+    assert int(image.text["cartovox:hex_width_px"]) == hex_px

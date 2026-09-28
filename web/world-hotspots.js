@@ -14,6 +14,9 @@
   if (root) root.AtlasWorldHotspots = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
   const KINDS = [['scene', 'Scene'], ['view', 'Scene viewpoint'], ['article', 'Codex article'],
     ['attachment', 'File kept with the Codex'], ['chapter', 'Manuscript chapter']];
   const OPENS = { scene: 'Open scene', view: 'Open viewpoint', article: 'Open article', attachment: 'Download file',
@@ -63,10 +66,7 @@
     const url = world => `/api/worlds/${encodeURIComponent(world)}/hotspots`;
     // Node tests build this module without a window; there the work simply
     // runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(document, task, options)
-      : task();
+    const trackWork = (task, options) => Helpers.trackWork(task, options);
 
     function publish(value) {
       data = value;

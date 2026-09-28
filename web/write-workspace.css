@@ -112,7 +112,7 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-trigger::-webkit-det
   display: none;
 }
 
-/* redesign.css draws a chevron on every summary in the app, at the summary's
+/* survey-sheet.css draws a chevron on every summary in the app, at the summary's
    left edge. On these triggers it landed on top of the label and gave the
    button two arrows pointing different ways. One caret, on the right, and it
    turns over when the menu opens. */

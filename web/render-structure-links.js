@@ -7,12 +7,13 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasStructureLinks=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(node){
   'use strict';
+  const Helpers=node?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   const groupTools=node?require('./render-groups.js'):globalThis.AtlasRenderGroups;
   const MAX_LINKS=200,ANCHOR_LIMIT=2000,MIN_SCALE=.1,MAX_SCALE=4;
   const LINK_KEYS='digest,group,id,members,name,structure,tint,tint_strength';
   const MEMBER_KEYS='angle,fill,id,size,source,stroke,x,y';
   const ID=/^[a-zA-Z0-9_-]{1,80}$/,HEX=/^#[0-9a-fA-F]{6}$/,STRUCTURE=/^structure_[0-9a-f]{32}$/,DIGEST=/^[0-9a-f]{64}$/;
-  const clone=value=>JSON.parse(JSON.stringify(value));
+  const clone=Helpers.cloneJson;
   function number(value,low,high,label){
     if(typeof value!=='number'||!Number.isFinite(value)||value<low||value>high)throw Error(`Linked copy ${label} must be a number from ${low} to ${high}.`);
     return value;
@@ -253,10 +254,8 @@
       const response=await request(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
       const value=await response.json();if(!response.ok)throw Error(value.error||'The structure library could not be reached.');return value;
     }
-    const track=(action,control)=>(typeof window!=='undefined'&&window.AtlasInteractionState?.track)
-      ?window.AtlasInteractionState.track(doc,action,{control,region:node('structure-links-list'),
-        notice:{title:'Still updating linked copies',detail:'Every saved map that holds a copy is read and saved again on this device; many maps take a moment.'}})
-      :action();
+    const track=(action,control)=>Helpers.trackWork(action,{control,region:node('structure-links-list'),
+        notice:{title:'Still updating linked copies',detail:'Every saved map that holds a copy is read and saved again on this device; many maps take a moment.'}},doc);
     /* One library conversation at a time, in order: a refresh the library
        panel asks for must not swallow the update offer that follows it. */
     let queue=Promise.resolve();

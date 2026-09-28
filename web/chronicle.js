@@ -4,6 +4,8 @@
   if (root) root.AtlasChronicle = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   /* ---- The chronicle in years (world/historical_maps.py dates eras and
      events). Every event holds from its year until its end year; one with
@@ -136,12 +138,7 @@
       || (timer => globalThis.clearInterval(timer));
     let initialized = false;
     const ownedListeners = [];
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(document, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options, document);
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;

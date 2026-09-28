@@ -12,6 +12,8 @@
   if (root) root.AtlasPlateBrowser = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function atlasPlateBrowserModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function create(context = {}) {
     const doc = context.document || {};
@@ -33,10 +35,7 @@
     const logError = context.logError || (() => {});
     // A list that is being read says so instead of holding the last world's
     // sheets. Guarded: the unit tests run this module without a window.
-    const trackWork = (task, options) =>
-      (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(doc, task, options)
-        : task();
+    const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
     const ownedListeners = [];
     const renderListeners = [];
     const atlasView = { zoom: 0, naturalW: 0, naturalH: 0 };

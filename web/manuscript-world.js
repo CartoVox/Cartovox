@@ -15,6 +15,8 @@
   if (root) root.AtlasManuscriptWorld = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptWorldModule(Text, gazetteerKit) {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { chapterLinks, resolveLinkTarget, encodePath, figureSrc } = Text;
   const searchWorld = gazetteerKit ? gazetteerKit.searchWorld : () => [];
@@ -22,12 +24,7 @@
 
   function create(ctx) {
     const { view, ids, hub, deps, el, listen } = ctx;
-    // Node tests build this module with a stand-in document and no window;
-    // there the work simply runs without the busy state.
-    const trackWork = (task, options) => (typeof window !== 'undefined'
-      && window.AtlasInteractionState?.track)
-      ? window.AtlasInteractionState.track(window.document, task, options)
-      : (typeof task === 'function' ? task() : task);
+    const trackWork = (task, options) => Helpers.trackWork(task, options);
     const { request, escapeHtml, announceInteraction, renderMarkdown, openCodexArticle,
             openGazetteerInCodex, switchTab, focusMap, copyText } = deps;
 

@@ -19,7 +19,6 @@
 .scene-page #render-studio > summary { pointer-events: none; }
 .scene-page #render-object-viewport { max-height: 65vh; }
 .scene-page #scene-output { display: block; max-width: 100%; max-height: 80vh; margin: 20px auto; object-fit: contain; }
-.scene-page [hidden] { display: none !important; }
 .scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: 24px; }
 @media (max-width: 600px) { .scene-page main { padding: 12px; border-inline: 0; } .scene-create label { width: 100%; } }
 

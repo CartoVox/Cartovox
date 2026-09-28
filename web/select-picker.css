@@ -19,7 +19,6 @@
   font-family: var(--sans);
   font-size: 0.8125rem;
 }
-.select-picker[hidden] { display: none; }
 .select-picker-input {
   flex: none;
   box-sizing: border-box;

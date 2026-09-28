@@ -157,7 +157,6 @@ body[data-active-workspace="home"].layout-hide-submenu:not(.layout-hide-topbar) 
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.layout-hidden-count[hidden] { display: none; }
 
 .layout-mobile-launcher,
 .layout-recovery-launcher { display: none; }
@@ -293,8 +292,6 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   font-size: 0.65625rem;
   line-height: 1.35;
 }
-.layout-preset-preview[hidden],
-.layout-baseline-preview[hidden] { display: none; }
 .layout-preset-preview ul {
   display: grid;
   gap: 2px;

@@ -16,6 +16,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function exampleWorldModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     /* Slow enough not to matter, fast enough that the button stops lying
        within a couple of seconds of the build finishing. */
@@ -46,10 +48,7 @@
       /* Opening the example is the one wait this control does not report
          itself; the shared busy state does. Node tests have no window, so
          the task simply runs there. */
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-          && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       /* Addressed by attribute rather than by id, because the same offer
          belongs in more than one place: the Create screen's first-world card,

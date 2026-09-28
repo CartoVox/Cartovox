@@ -16,10 +16,11 @@
   function importInterviewModule() {
     'use strict';
 
+    const Formatting = typeof module !== 'undefined' && module.exports
+      ? require('./formatting.js') : globalThis.AtlasFormatting;
+
     function escapeHtml(value) {
-      return String(value ?? '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      return Formatting.escapeHtml(value);
     }
 
     function questions(interview) {

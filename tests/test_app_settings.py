@@ -105,6 +105,10 @@ STATE_OWNERSHIP = {
     # --- authored work and live selection: never cleared by a preference reset
     "cartovox.nationBrief": (
         "nation-brief.js", RETAIN, "an authored draft, not a preference"),
+    "cartovox.stagedEdits.v1": (
+        "staged-edits.js", RETAIN,
+        "terrain edits and story pins staged while a world built — authored "
+        "work waiting for the world to be saved"),
     "cartovox.worldPlanetVisible": (
         "world-panel-manager.js", CLEAR,
         "whether the rotating globe is shown in the World workspace. A "

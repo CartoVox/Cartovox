@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function tectonicDirectorModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const APPLIED_STORE = 'cartovox.tectonicIntent';
     const DRAFT_STORE = 'cartovox.tectonicIntentDraft';
@@ -156,12 +158,7 @@
         return payloadFor(director.applied);
       }
 
-      // Node tests build this module with a stand-in document and no window;
-      // there the work simply runs without the busy state.
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-        && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : task();
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       async function loadCatalog() {
         if (director.catalog) return director.catalog;
@@ -256,10 +253,7 @@
       /* Ask before throwing work away. Without a dialog to ask through (a
          headless test), the action simply runs. */
       function confirmThen(options, action) {
-        const ask = context.requestConfirmation
-          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-        if (typeof ask !== 'function') { action(); return; }
-        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+        Helpers.confirmThen(context.requestConfirmation, options, action);
       }
 
       function resetDraft() {

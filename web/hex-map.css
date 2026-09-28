@@ -1,0 +1,40 @@
+/* The illustrated hex map's options in the hexcrawl setup (map-exports.js).
+ *
+ * Its own small sheet: the options appear only when the illustrated hex map
+ * is the chosen download, and the preview is a picture that keeps its shape
+ * inside the modal. */
+
+.hexmap-options { margin-top: 10px; }
+.hexmap-options[hidden] { display: none; }
+
+.hexmap-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 10px 0 4px;
+  font-size: 0.8125rem;
+}
+.hexmap-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hexmap-preview {
+  margin: 10px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.hexmap-preview img {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  border: 1px solid var(--line);
+}
+.hexmap-preview img[hidden] { display: none; }
+.hexmap-preview figcaption {
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
+.hexmap-preview.is-working img { opacity: 0.55; }

@@ -34,11 +34,9 @@ function editorEscapeHtml(value) {
 
 /* Show that a wait the author started is working (spinner and clock on the
    button, dimmed answer region, a held notice if it runs long); without the
-   shared helper the work simply runs. */
+   tracker the work simply runs (shared-helpers.js). */
 function editorTrackWork(task, options) {
-  return window.AtlasInteractionState?.track
-    ? window.AtlasInteractionState.track(document, task, options)
-    : task();
+  return window.AtlasHelpers.trackWork(task, options);
 }
 
 /* Direct placement on the map. A click still places the brush exactly as the
@@ -149,6 +147,10 @@ class MapEditor {
     this.selectedAppliedEditId = null;
     this._savedAppliedDraft = null;
     this._savedAppliedRevision = null;
+    // The applied revision the kept undo steps were taken against, kept
+    // even when no applied draft is (an applied change undone again).
+    this._savedHistoryRevision = null;
+    this._appliedLoaded = false;
     this.previewVisible = true;
     this.previewMode = 'result';
     this.previewApplying = false;
@@ -527,6 +529,16 @@ class MapEditor {
 
     document.getElementById('btn-undo-edit')?.addEventListener('click', () => this.undo());
     document.getElementById('btn-redo-edit')?.addEventListener('click', () => this.redo());
+    // Clear undo history (Settings) takes the steps kept with this world's
+    // draft too; the pending edits themselves stay.
+    window.AtlasPersistentUndo?.store?.().onCleared(detail => {
+      if (!this.currentWorldId
+          || (detail.world && detail.world !== this.currentWorldId)) return;
+      this.history = [];
+      this.redoStack = [];
+      this.persistPending();
+      this.updateEditsBadge();
+    });
     // The map belongs to the brush while one is up: a right-drag pans, and
     // must not end in the browser's context menu.
     document.getElementById('map-container')?.addEventListener(
@@ -2570,6 +2582,8 @@ class MapEditor {
     this.selectedAppliedEditId = null;
     this._savedAppliedDraft = null;
     this._savedAppliedRevision = null;
+    this._savedHistoryRevision = null;
+    this._appliedLoaded = false;
     this.previewMode = 'result';
     const key = this.storageKey();
     if (key) {
@@ -2582,6 +2596,8 @@ class MapEditor {
           ? saved.appliedDraft : null;
         this._savedAppliedRevision = saved.appliedRevision == null
           ? null : String(saved.appliedRevision);
+        this._savedHistoryRevision = saved.historyRevision == null
+          ? this._savedAppliedRevision : String(saved.historyRevision);
         for (const bucket of [
           'elevation_nudges', 'feature_removals', 'custom_pois']) {
           this.pendingEdits[bucket] = (this.pendingEdits[bucket] || []).map(
@@ -3854,12 +3870,22 @@ class MapEditor {
         && this._savedAppliedRevision === this.appliedRevision;
       this.appliedEdits = structuredClone(
         canRestoreDraft ? this._savedAppliedDraft : this.appliedBaseline);
-      if (!canRestoreDraft) {
+      // Undo steps over applied edits belong to the revision they were
+      // taken against; a rebuild or an edit from elsewhere since then
+      // leaves them nothing to act on.
+      const historyFits = this._savedHistoryRevision == null
+        ? canRestoreDraft : this._savedHistoryRevision === this.appliedRevision;
+      if (!historyFits) {
+        const kept = this.history.length + this.redoStack.length;
         this.history = this.history.filter(
           operation => operation?.type !== 'applied-change');
         this.redoStack = this.redoStack.filter(
           operation => operation?.type !== 'applied-change');
+        if (kept !== this.history.length + this.redoStack.length) {
+          this.flashFeedback('Undo steps for applied edits were set aside: the world changed since they were kept');
+        }
       }
+      this._appliedLoaded = true;
     } catch (_) {
       this.appliedEdits = [];
       this.appliedBaseline = [];
@@ -4071,7 +4097,37 @@ class MapEditor {
       saved.appliedDraft = appliedDraft;
       saved.appliedRevision = appliedRevision;
     }
-    localStorage.setItem(key, JSON.stringify(saved));
+    const historyRevision = this._appliedLoaded
+      ? this.appliedRevision : this._savedHistoryRevision;
+    if (historyRevision != null) saved.historyRevision = historyRevision;
+    // The undo steps travel with the draft so the two can never disagree,
+    // and localStorage holds about five megabytes for the whole app: the
+    // steps kept are bounded, oldest first. The session keeps them all.
+    const HISTORY_STEPS = 100;
+    const HISTORY_CHARS = 1500000;
+    if (saved.history.length > HISTORY_STEPS) {
+      saved.history = saved.history.slice(-HISTORY_STEPS);
+    }
+    let text = JSON.stringify(saved);
+    if (text.length > HISTORY_CHARS && saved.history.length) {
+      let over = text.length - HISTORY_CHARS;
+      let drop = 0;
+      while (over > 0 && drop < saved.history.length) {
+        over -= JSON.stringify(saved.history[drop]).length + 1;
+        drop += 1;
+      }
+      saved.history = saved.history.slice(drop);
+      text = JSON.stringify(saved);
+    }
+    try {
+      localStorage.setItem(key, text);
+    } catch (_) {
+      // Full: the pending edits matter more than their undo steps.
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          ...saved, history: [], redoStack: [] }));
+      } catch (_error) { /* the session still holds everything */ }
+    }
   }
 
   clearPersisted() {
@@ -5378,11 +5434,8 @@ class MapEditor {
     download.textContent = 'Download boundary evidence';
     download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, saved-world provenance and edit digest as JSON.';
     download.addEventListener('click', () => {
-      const url = URL.createObjectURL(new Blob([
-        JSON.stringify(local, null, 2)], { type: 'application/json' }));
-      const link = document.createElement('a'); link.href = url;
-      link.download = `${local.review_id || 'local-regeneration-boundary'}.json`;
-      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(local, null, 2)], { type: 'application/json' }),
+        `${local.review_id || 'local-regeneration-boundary'}.json`, { attach: false });
     });
     details.appendChild(download);
     return details;

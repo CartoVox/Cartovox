@@ -11,18 +11,14 @@ from pathlib import Path
 
 import pytest
 
+from biome_places import heart_of
 from test_sculpt_protection_flow import raise_sculptor
 
 pytestmark = pytest.mark.e2e
 
 WORLD_ID = "world_wetland_journey"
-#: The middle of each wetland in seed 991 at Sketch (measured on the built
-#: world; see docs/scientific-evidence/wetlands-2026-09-28).
-BOG = {"lat": -56.0, "lon": -41.0}
-MARSH = {"lat": -7.5, "lon": -53.5}
-SWAMP = {"lat": 1.5, "lon": 117.0}
-#: Temperate forest in the south-east, nowhere near a bog before the brief.
-MOOR = {"lat": -21.5, "lon": 159.0}
+# Where each wetland lies is read from the built world (biome_places), not
+# hard-coded: moving continents (A-29) shifted every patch of seed 991.
 
 
 def _build_world():
@@ -70,6 +66,9 @@ def test_bog_marsh_and_swamp_are_mapped_inspected_and_written(atlas_page):
         pytest.skip("one real rebuild is the point; the dialogs are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
+    BOG, MARSH, SWAMP = (heart_of(world_dir, key) for key in ("bog", "marsh", "swamp"))
+    # Temperate forest with no bog anywhere near, for the brief to turn into one.
+    MOOR = heart_of(world_dir, "temperate_forest", avoid="bog", avoid_reach=6)
     for where, key in ((BOG, "bog"), (MARSH, "marsh"), (SWAMP, "swamp")):
         assert _biome_at(world_dir, where) == key, (where, key)
     assert _biome_at(world_dir, MOOR) == "temperate_forest"

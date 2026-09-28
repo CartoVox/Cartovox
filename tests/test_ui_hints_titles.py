@@ -44,7 +44,7 @@ def page(browser):
     # so the ranking between a note and a title is what is under test.
     page.evaluate(
         "() => document.documentElement.setAttribute('data-explanations', 'folded')")
-    page.add_style_tag(content=(ROOT / "web/redesign.css").read_text())
+    page.add_style_tag(content=(ROOT / "web/survey-sheet.css").read_text())
     for name in ("formatting.js", "interaction-state.js", "ui-hints.js"):
         page.add_script_tag(content=(ROOT / "web" / name).read_text())
     page.wait_for_function("() => window.AtlasUiHints && window.AtlasInteractionState")

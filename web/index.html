@@ -204,13 +204,11 @@
        dialog renders as a plain, still-usable list of controls. -->
   <link rel="stylesheet" href="app-settings.css">
   <link rel="stylesheet" href="gallery.css">
-  <!-- The redesigned visual language: workspace rail, section bar, the two
-       control tiers, and hover hints. Loads last so it speaks over every
-       feature sheet without any of them having to know it exists. -->
-  <link rel="stylesheet" href="redesign.css">
   <link rel="stylesheet" href="voxels.css">
-  <!-- The Survey Sheet: desk, sheet and instruments. The last sheet, so it
-       speaks over redesign.css the way redesign.css speaks over the rest. -->
+  <!-- The studio's chrome: the workspace rail, section bar, two control
+       tiers and hover hints, then the Survey Sheet's desk, sheet and
+       instruments. It speaks over every feature sheet above without any of
+       them having to know it exists. -->
   <link rel="stylesheet" href="survey-sheet.css">
   <!-- No remote stylesheet or webfont request. Archivo, DM Mono, Newsreader
        and Cinzel are bundled under web/vendor/fonts with their SIL OFL license texts, so
@@ -250,6 +248,9 @@
   <link rel="stylesheet" href="/manuscript-tools.css">
   <link rel="stylesheet" href="/codex-roundtrip.css">
   <link rel="stylesheet" href="/select-picker.css">
+  <!-- Working on a world while it builds: one surface, its own sheet. -->
+  <link rel="stylesheet" href="/build-workbench.css">
+  <link rel="stylesheet" href="/hex-map.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
@@ -964,6 +965,21 @@
             </details>
 
             <fieldset class="settings-field">
+              <legend>Undo history between sessions</legend>
+              <p class="settings-hint">Undo steps in Render Studio and scenes,
+                Draw, Sculpt, the settlement editor, Deep Time and each
+                manuscript chapter are kept in this browser profile, so Undo
+                still works after a reload or a restart. A history is set aside
+                when its map, drawing or chapter was changed elsewhere since.</p>
+              <p id="undo-history-usage" class="settings-hint" role="status"
+                 aria-live="polite"></p>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-clear-undo-history">Clear undo history</button>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
               <legend>Optional local diagnostics</legend>
               <p class="settings-hint"><strong>Off by default.</strong> When on,
                 CartoVox keeps up to 500 events for 14 days in this browser profile:
@@ -1092,7 +1108,7 @@
             </fieldset>
           </section>
 
-          <section id="settings-panel-legal" class="app-settings-panel"
+          <section class="app-settings-panel"
                    data-settings-panel="legal"
                    aria-labelledby="settings-heading-legal" hidden>
             <div class="legal-head">
@@ -2826,7 +2842,7 @@
                       <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo</button>
                       <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm" disabled>Redo</button>
                     </div>
-                    <p id="render-command-history-status" class="side-note" role="status" aria-live="polite">No document edits to undo. Undo history starts fresh when a saved map is opened or reopened.</p>
+                    <p id="render-command-history-status" class="side-note" role="status" aria-live="polite">No document edits to undo. Undo steps are kept with each saved map and return when it is opened again.</p>
                     <p class="side-note">One history covers artwork, captions, drawing and export layers, appearance, recipes, place lettering, canvas settings, output settings and textures. On the canvas use Ctrl/Command+Z to undo and Ctrl/Command+Shift+Z or Ctrl+Y to redo.</p>
                   </section>
                   <details><summary>Saved versions</summary>
@@ -4131,7 +4147,7 @@
                       <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
                       <a href="#" id="btn-dl-gpkg">Map features for GIS, in layers (GeoPackage)</a>
                       <a href="#" id="btn-dl-kml">Named places for globe tools (KML)</a>
-                      <a href="#" id="btn-dl-hexcrawl">Hexcrawl sheet (CSV and hex map)…</a>
+                      <a href="#" id="btn-dl-hexcrawl">Hexcrawl sheet or illustrated hex map…</a>
                       <a href="#" id="btn-dl-interactive">Interactive map with clickable places (HTML)</a>
                       <a href="#" id="btn-dl-mbtiles">Map tiles for GIS and map apps (MBTiles)</a>
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
@@ -4494,7 +4510,7 @@
                      aria-label="Weather for this journey">
               <div class="travel-weather-head">
                 <span class="eyebrow">Weather for this journey</span>
-                <strong id="travel-weather-title">When should it leave?</strong>
+                <strong>When should it leave?</strong>
               </div>
               <div class="travel-weather-controls">
                 <label class="travel-field travel-weather-departure"><span>Departure day</span>
@@ -4570,7 +4586,7 @@
                   vault once revealed here, or while a token players can see bears their name.</p>
                 <div id="campaign-character-reveals" class="campaign-reveal-list"></div>
               </details>
-              <details class="campaign-disclosure" id="campaign-snapshots-panel">
+              <details class="campaign-disclosure">
                 <summary>Discovery snapshots</summary>
                 <p class="side-note">Save what the party knows right now, so you
                   can put the board back later.</p>
@@ -5794,6 +5810,7 @@
         This keeps running while you work elsewhere. Moving around CartoVox will
         not stop it — only Cancel run does.
       </p>
+      <p id="dock-live-work" class="dock-live-work hidden" aria-live="polite"></p>
     </div>
 
     <!-- The existing PDF plan is shown before the expensive file request.
@@ -5969,10 +5986,11 @@
         <div class="modal-body atlas-pdf-body">
           <p class="side-note">Numbered pointy-top hexes over a region, each read from the world: its
             terrain, land, height, river, lake, coast, realm and settlements. The download is a
-            spreadsheet, the same rows as JSON, a hex map and a note on how they were read.</p>
+            spreadsheet, the same rows as JSON, a hex map and a note on how they were read. Or
+            choose the illustrated hex map: the same hexes painted as a picture.</p>
           <div class="atlas-pdf-fields">
             <label><span>Hex width, km (flat side to flat side)</span>
-              <input id="hexcrawl-size" type="number" min="1" max="2000" step="1" value="100"
+              <input id="hexcrawl-size" type="number" min="1" max="2000" step="any" value="100"
                      aria-describedby="hexcrawl-plan"></label>
             <label><span>Region</span>
               <select id="hexcrawl-region">
@@ -5980,6 +5998,41 @@
                 <option value="world">The whole world</option>
               </select>
             </label>
+            <label><span>Download</span>
+              <select id="hexcrawl-format">
+                <option value="sheet" selected>Sheet: table, hex map and note (.zip)</option>
+                <option value="png">Illustrated hex map (PNG)</option>
+              </select>
+            </label>
+          </div>
+          <div id="hexcrawl-illustrated" class="hexmap-options" hidden>
+            <div class="atlas-pdf-fields">
+              <label><span>Picture size (long side)</span>
+                <select id="hexcrawl-pixels">
+                  <option value="2048">2K (2,048 px)</option>
+                  <option value="4096" selected>4K (4,096 px)</option>
+                  <option value="8192">8K (8,192 px)</option>
+                  <option value="12288">12K (12,288 px)</option>
+                  <option value="16384">16K (16,384 px)</option>
+                </select>
+              </label>
+              <label><span>Stamp style</span>
+                <select id="hexcrawl-stamps">
+                  <option value="drawn" selected>Drawn (ink outlines)</option>
+                  <option value="painted">Painted</option>
+                </select>
+              </label>
+            </div>
+            <div class="hexmap-toggles">
+              <label><input id="hexcrawl-names" type="checkbox" checked> Settlement names</label>
+              <label><input id="hexcrawl-numbers" type="checkbox" checked> Hex numbers</label>
+              <label><input id="hexcrawl-borders" type="checkbox"> Realm borders</label>
+              <label><input id="hexcrawl-compass" type="checkbox" checked> Compass rose</label>
+            </div>
+            <figure class="hexmap-preview">
+              <img id="hexcrawl-preview" alt="A small preview of the illustrated hex map" hidden>
+              <figcaption id="hexcrawl-preview-note">The preview appears here.</figcaption>
+            </figure>
           </div>
           <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite"></p>
         </div>
@@ -6026,6 +6079,10 @@
               <span id="generation-preview-note"></span>
             </figcaption>
           </figure>
+          <!-- What can be worked on while the build runs, and what is staged.
+               Written by build-workbench.js; empty (and hidden) when nothing
+               is live. -->
+          <p id="generation-live-work" class="generation-live-work hidden" aria-live="polite"></p>
           <p id="generation-operation-note" class="interaction-progress-note">
             CartoVox will report the current stage, elapsed time, estimate confidence,
             cancellation boundary, and saved output state here.
@@ -6036,6 +6093,10 @@
           <button id="btn-cancel-generation" class="btn btn-danger hidden" hidden
                   aria-hidden="true" disabled>Cancel run</button>
           <!-- The close button reads as "stop". This says what it does. -->
+          <button id="btn-build-workbench" class="btn btn-secondary hidden" type="button" hidden>
+            Shape while it builds…</button>
+          <button id="btn-apply-staged-edits" class="btn btn-primary hidden" type="button" hidden>
+            Apply your staged edits</button>
           <button id="btn-work-elsewhere" class="btn btn-ghost hidden" type="button">
             Work elsewhere while this runs</button>
           <button id="btn-view-generated-world" class="btn btn-primary hidden">Open in studio</button>
@@ -6049,6 +6110,96 @@
           <p id="generation-recipe-text" class="side-note"></p>
           <button type="button" id="btn-generation-adjust" class="btn btn-ghost btn-sm">
             Adjust these settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- While a world builds, the stages that already exist can be worked
+         on: terrain edits and story pins are staged over the relief (the
+         ground a rebuild applies them to), cells read and distances
+         measured. Nothing here reaches the running build; staged edits wait
+         in the browser and are offered to the Sculptor's review once the
+         world is saved. What cannot be done yet is listed with the reason.
+         Behaviour in build-workbench.js, rules in staged-edits.js. -->
+    <div id="build-workbench" class="modal build-workbench hidden" role="dialog" aria-modal="true"
+         data-modal-escape="own" aria-labelledby="build-workbench-title">
+      <div class="modal-content build-workbench-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">While the world builds</span>
+            <h2 id="build-workbench-title">Work on what exists so far</h2>
+          </div>
+          <button class="close-modal" id="btn-close-build-workbench" type="button"
+                  aria-label="Back to the build">&times;</button>
+        </div>
+        <div class="modal-body build-workbench-body">
+          <p id="build-workbench-status" class="build-workbench-status" role="status" aria-live="polite">
+            Nothing to work on yet: the plates are still moving.</p>
+          <div class="build-workbench-layout">
+            <div class="build-workbench-stage">
+              <div id="build-workbench-sheet" class="build-workbench-sheet is-waiting">
+                <img id="build-workbench-under" alt="" hidden>
+                <canvas id="build-workbench-canvas" width="360" height="180"
+                        aria-label="The relief as the plates left it, with your staged edits"></canvas>
+                <svg id="build-workbench-marks" viewBox="0 0 360 180" preserveAspectRatio="none"
+                     aria-hidden="true"></svg>
+              </div>
+              <p id="build-workbench-readout" class="build-workbench-readout" aria-live="polite">
+                Point at the map to read a cell.</p>
+            </div>
+            <div class="build-workbench-side">
+              <div class="build-workbench-tools" role="group" aria-label="Workbench tools">
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="inspect" aria-pressed="true">Inspect</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="measure" aria-pressed="false">Measure</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="raise" aria-pressed="false">Raise</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="lower" aria-pressed="false">Lower</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="plateau" aria-pressed="false">Plateau</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="ridge" aria-pressed="false">Ridge</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="island" aria-pressed="false">Island</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="pin" aria-pressed="false">Story pin</button>
+              </div>
+              <div id="build-workbench-terrain-controls" class="build-workbench-controls" hidden>
+                <label for="build-workbench-radius">Size <output id="build-workbench-radius-value">300 km</output></label>
+                <input type="range" id="build-workbench-radius" min="50" max="1500" step="10" value="300">
+                <label for="build-workbench-height">Height <output id="build-workbench-height-value">1200 m</output></label>
+                <input type="range" id="build-workbench-height" min="100" max="4000" step="50" value="1200">
+                <div id="build-workbench-bearing-row" hidden>
+                  <label for="build-workbench-bearing">Bearing</label>
+                  <input type="range" id="build-workbench-bearing" min="0" max="179" step="1" value="45">
+                </div>
+              </div>
+              <div id="build-workbench-pin-row" class="build-workbench-controls" hidden>
+                <label for="build-workbench-pin-name">Pin name</label>
+                <input type="text" id="build-workbench-pin-name" maxlength="80" value="Unnamed landmark">
+              </div>
+              <label for="build-workbench-view">View</label>
+              <select id="build-workbench-view">
+                <option value="terrain">Relief with your edits</option>
+                <option value="change">Your change over the relief</option>
+                <option value="biomes" disabled>Your change over the biomes</option>
+              </select>
+              <section class="build-workbench-section" aria-labelledby="build-workbench-staged-title">
+                <h3 id="build-workbench-staged-title">Staged edits</h3>
+                <p id="build-workbench-plan" class="side-note"></p>
+                <ol id="build-workbench-staged" class="build-workbench-staged"></ol>
+                <button type="button" id="btn-build-workbench-clear" class="btn btn-ghost btn-sm" hidden>
+                  Clear staged edits</button>
+              </section>
+              <section class="build-workbench-section" aria-labelledby="build-workbench-known-title">
+                <h3 id="build-workbench-known-title">What is known so far</h3>
+                <div id="build-workbench-known"></div>
+              </section>
+              <section class="build-workbench-section" aria-labelledby="build-workbench-can-title">
+                <h3 id="build-workbench-can-title">What you can do now</h3>
+                <ul id="build-workbench-availability" class="build-workbench-availability"></ul>
+              </section>
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-build-workbench-back" class="btn btn-ghost">Back to progress</button>
+          <button type="button" id="btn-build-workbench-apply" class="btn btn-primary hidden" hidden>
+            Apply your staged edits</button>
         </div>
       </div>
     </div>
@@ -6946,7 +7097,7 @@
         </div>
         <p id="voxel-detail-note" class="voxel-note" aria-live="polite"></p>
         <label>Vertical relief <output id="voxel-relief-value">1×</output><input id="voxel-relief" type="range" min="0.25" max="4" step="0.25" value="1"></label>
-        <label id="voxel-smoothing-label">Surface smoothing <output id="voxel-smoothing-value">35%</output><input id="voxel-smoothing" type="range" min="0" max="100" step="5" value="35"></label>
+        <label>Surface smoothing <output id="voxel-smoothing-value">35%</output><input id="voxel-smoothing" type="range" min="0" max="100" step="5" value="35"></label>
         <label>Surface finish <output id="voxel-texture-value">50%</output><input id="voxel-texture" type="range" min="0" max="100" step="5" value="50"></label>
         <label>Water opacity <output id="voxel-opacity-value">95%</output><input id="voxel-opacity" type="range" min="0" max="100" step="5" value="95"></label>
         <div class="voxel-checks">
@@ -6975,6 +7126,7 @@
   </dialog>
 
 
+  <script src="shared-helpers.js" defer></script>
   <script src="diagnostics.js" defer></script>
   <script src="release-notes.js" defer></script>
   <script src="app-settings.js" defer></script>
@@ -6986,6 +7138,7 @@
   <script src="weather-year.js" defer></script>
   <script src="planet-advisor.js" defer></script>
   <script src="erosion-lab.js" defer></script>
+  <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer></script>
   <script src="render-scenes.js" defer></script>
   <script src="render-lighting.js" defer></script>
@@ -7053,6 +7206,7 @@
   <script src="prose-analysis.js" defer></script>
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer></script>
+  <script src="manuscript-undo.js" defer></script>
   <script src="manuscript-surface.js" defer></script>
   <script src="manuscript-binder.js" defer></script>
   <script src="manuscript-world.js" defer></script>
@@ -7137,6 +7291,8 @@
   <script src="globe.js" defer></script>
   <script src="sculpt-engine.js" defer></script>
   <script src="sculpt-live.js" defer></script>
+  <script src="staged-edits.js" defer></script>
+  <script src="build-workbench.js" defer></script>
   <script src="overlay-projection.js" defer></script>
   <script src="sculpt-landmarks.js" defer></script>
   <script src="editor.js" defer></script>

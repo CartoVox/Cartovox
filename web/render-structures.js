@@ -3,10 +3,11 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderStructures=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(node){
   'use strict';
+  const Helpers=node?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   const objects=node?require('./render-objects.js'):globalThis.AtlasRenderObjects;
   const groupTools=node?require('./render-groups.js'):globalThis.AtlasRenderGroups;
   const art=node?require('./render-art.js'):globalThis.AtlasRenderArt;
-  const clone=value=>JSON.parse(JSON.stringify(value));
+  const clone=Helpers.cloneJson;
   const FILE_BYTES=16*1048576;
   function validate(raw,catalog){
     if(!raw||typeof raw!=='object'||Array.isArray(raw)

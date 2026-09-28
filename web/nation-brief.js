@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function nationBriefModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const STORE = 'cartovox.nationBrief';
     const NUMERIC_FIELDS = new Set(['lat', 'lon', 'radius_km']);
@@ -430,10 +432,7 @@
       /* Ask before throwing work away. Without a dialog to ask through (a
          headless test), the action simply runs. */
       function confirmThen(options, action) {
-        const ask = context.requestConfirmation
-          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-        if (typeof ask !== 'function') { action(); return; }
-        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+        Helpers.confirmThen(context.requestConfirmation, options, action);
       }
 
       function handleClick(event) {

@@ -5,9 +5,7 @@
 window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
   const node = id => document.getElementById(id);
   // A control that starts a wait says so until it ends (interaction-state.js).
-  const trackWork = (task, options) => window.AtlasInteractionState?.track
-    ? window.AtlasInteractionState.track(document, task, options)
-    : (typeof task === 'function' ? task() : task);
+  const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const paint = window.AtlasFogPaint;
   const image = node('render-preview-img');
   const panel = document.createElement('section');

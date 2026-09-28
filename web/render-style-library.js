@@ -6,6 +6,7 @@
   if(root)root.AtlasStyleLibrary=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const Helpers=typeof module!=='undefined'&&module.exports?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   function create({document:doc,request,URL:urls,copied,onUse,confirm}) {
     const node=id=>doc.getElementById(id), listeners=[];
     let entries=[], selected='', ready=false, busy=false, alive=true, metadataKey='';
@@ -55,11 +56,9 @@
       status(`${result.count} / ${result.max_entries} saved styles, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
     }
     /* The pressed button and the list say the library is being read or
-       written. Guarded: the unit tests run this module without a window. */
-    const track=(action,control)=>(typeof window!=='undefined'&&window.AtlasInteractionState?.track)
-      ?window.AtlasInteractionState.track(doc,action,{control,region:node('style-library-list'),
-        notice:{title:'Still working in the style library',detail:'Saved styles are read and written on this device.'}})
-      :action();
+       written. */
+    const track=(action,control)=>Helpers.trackWork(action,{control,region:node('style-library-list'),
+        notice:{title:'Still working in the style library',detail:'Saved styles are read and written on this device.'}},doc);
     async function run(action,control=null){
       if(busy||!alive)return;busy=true;sync();
       try{await track(action,control);}catch(error){status(error.message);}

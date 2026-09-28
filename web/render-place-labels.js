@@ -5,6 +5,9 @@
   if (root) root.AtlasRenderPlaceLabels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
   const layoutDefaults = {density: 'balanced'};
   const priorities = ['primary', 'secondary', 'supporting'];
   const placements = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
@@ -65,10 +68,7 @@
 
     /* Ask before throwing work away; without a dialog, just do it. */
     function confirmThen(options, action) {
-      const ask = requestConfirmation
-        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-      if (typeof ask !== 'function') { action(); return; }
-      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      Helpers.confirmThen(requestConfirmation, options, action);
     }
     const node = id => doc.getElementById(id);
     const listeners = [];

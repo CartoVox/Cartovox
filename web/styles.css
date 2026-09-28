@@ -318,7 +318,8 @@
   --sans: 'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif;
   --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
   /* Cinzel's engraved capitals are kept for the wordmark alone; titles are
-     set in the reading serif (redesign.css restates --display for chrome). */
+     set in the reading serif (survey-sheet.css restates --display for the
+     studio chrome, and only there: Scene Studio keeps this one). */
   --display: 'Cinzel', 'Newsreader', Georgia, serif;
   --wordmark: 'Cinzel', 'Newsreader', Georgia, serif;
   --mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
@@ -327,6 +328,21 @@
 /* ========================================================== foundations == */
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* The hidden attribute always hides. A bare `display` on a component used to
+   beat the browser's own [hidden] rule, so every component that could be
+   hidden carried its own `X[hidden] { display: none; }` patch, and one that
+   forgot showed its hidden state. This is the one rule instead. It sits in a
+   cascade layer on purpose: an !important declaration in a layer outranks
+   every unlayered declaration, !important or not, and an inline style, so
+   no sheet and no script's `style.display` can bring a hidden element back.
+   Every other rule in the stack is still unlayered and still ranks by
+   specificity and order, which is how the #app and #tab-* prefixes win;
+   moving a sheet into a layer reorders it against all of them, so each
+   layer is a decision with its own pixel proof (tests/test_stylesheet_cascade.py). */
+@layer reset {
+  [hidden] { display: none !important; }
+}
 
 /* ---------------------------------------------------------- Parchment Light --
    Warm paper, not a white inversion, and not the dark ramp run backwards.
@@ -2423,10 +2439,6 @@ a { color: inherit; text-decoration: none; }
 .sculpt-active-tool strong { display: block; margin-top: 2px; font-size: 0.8125rem; }
 .sculpt-active-tool p { margin-top: 3px; color: var(--ink-2); font-size: 0.6875rem; line-height: 1.4; }
 .sculpt-active-tool small { display: block; margin-top: 5px; color: var(--accent-hi); font-size: 0.625rem; line-height: 1.4; }
-/* `.sculpt-active-tool small` sets display, so it outranks the UA rule for
-   the hidden attribute: a tool with no pointer grammar would keep an empty
-   bordered box. */
-.sculpt-gesture-hint[hidden] { display: none; }
 .sculpt-gesture-hint {
   margin-top: 4px; padding: 3px 6px; border-radius: var(--r-sm);
   border: 1px solid transparent; background: var(--bg-sunken);
@@ -2460,18 +2472,15 @@ a { color: inherit; text-decoration: none; }
 .sculpt-segmented input:checked + span { background: var(--accent-dim); color: var(--accent-hi); }
 .sculpt-segmented input:focus-visible + span { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 .sculpt-affect { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.sculpt-affect[hidden] { display: none; }
 .sculpt-affect legend { margin-bottom: 4px; padding: 0; color: var(--ink-3); font-size: 0.75rem; }
 .sculpt-inline-check {
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--ink-2); font-size: 0.6875rem; cursor: pointer;
 }
-.sculpt-inline-check[hidden] { display: none; }
 .sculpt-target-control {
   display: grid; grid-template-columns: 76px minmax(70px, 1fr) auto auto;
   align-items: center; gap: 6px 8px; color: var(--ink-3); font-size: 0.75rem;
 }
-.sculpt-target-control[hidden] { display: none; }
 .sculpt-target-control input[type=number] {
   width: 100%; min-width: 0; padding: 5px 7px; border: 1px solid var(--line);
   border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink);
@@ -2494,7 +2503,6 @@ a { color: inherit; text-decoration: none; }
 .sculpt-shortcuts dd { margin: 0; color: var(--ink-3); }
 .sculpt-control-grid { display: grid; gap: 8px; }
 .sculpt-control-grid .slider { display: grid; grid-template-columns: 76px minmax(82px, 1fr) auto; }
-.sculpt-control-grid .slider[hidden] { display: none; }
 /* A row that is only a checkbox (a cliff's side) spans the label column too. */
 .sculpt-control-grid .slider > .sculpt-inline-check { grid-column: 1 / -1; }
 .settlement-authoring-control {
@@ -2502,7 +2510,6 @@ a { color: inherit; text-decoration: none; }
   align-items: center; gap: 5px 9px;
   color: var(--ink-2); font-size: .6875rem;
 }
-.settlement-authoring-control[hidden] { display: none; }
 .settlement-authoring-control select {
   width: 100%; padding: 6px 8px; border: 1px solid var(--line);
   border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink);
@@ -2527,7 +2534,6 @@ a { color: inherit; text-decoration: none; }
   border-radius: var(--r-sm);
   background: var(--bg-panel);
 }
-.feature-selection-panel[hidden] { display: none; }
 .feature-selection-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
@@ -2551,12 +2557,10 @@ a { color: inherit; text-decoration: none; }
   border-color: var(--accent-line); color: var(--accent-hi);
 }
 .feature-selection-panel > .btn { justify-self: start; margin-top: 2px; }
-.feature-selection-panel > .btn[hidden] { display: none; }
 .feature-selection-reshape-actions {
   display: grid; gap: 5px; padding-top: 3px;
   border-top: 1px solid var(--line);
 }
-.feature-selection-reshape-actions[hidden] { display: none; }
 .feature-selection-reshape-actions > span {
   color: var(--ink-3); font: 700 .5625rem/1.2 var(--sans);
   letter-spacing: .06em; text-transform: uppercase;
@@ -2576,7 +2580,6 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--bg-sunken);
 }
-.applied-edits-panel[hidden] { display: none; }
 .applied-edits-panel > summary {
   display: flex; align-items: center; justify-content: space-between;
   gap: 8px; padding: 8px 10px; color: var(--ink-2);
@@ -2861,7 +2864,6 @@ input[type=range]::-moz-range-thumb {
   font-size: 0.59375rem;
   line-height: 1.35;
 }
-.map-resolution-badge span[hidden] { display: none; }
 /* The summary is a click target for the whole disclosure. The measurement is
    not a handle for it: reading the numbers must not open Render Studio, and
    the toggle owns its own click. */
@@ -3239,7 +3241,6 @@ input[type=range]::-moz-range-thumb {
   font-size: 0.8125rem; line-height: 1.4;
   white-space: normal; overflow-wrap: anywhere;
 }
-.map-editor-feedback[hidden] { display: none; }
 .map-editor-feedback.is-problem { border-color: var(--warning); }
 .map-editor-feedback-text { flex: 1 1 auto; }
 .map-editor-feedback-close {
@@ -3675,9 +3676,6 @@ input[type=range]::-moz-range-thumb {
 }
 .side-note { margin-top: 10px; font-size: 0.71875rem; line-height: 1.5; color: var(--ink-3); }
 .side-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-/* A shared button display must not overrule recipe ownership. */
-.side-actions > .btn[hidden],
-.recipe-transfer > .btn[hidden] { display: none; }
 .recipe-saved { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .recipe-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .recipe-list .recipe-list-empty { margin-top: 4px; }
@@ -4981,7 +4979,6 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   border-radius: var(--r-sm);
   background: var(--surface-recessed);
 }
-.create-foundation-map[hidden] { display: none; }
 .create-foundation-copy { min-width: 0; }
 .create-foundation-copy strong {
   display: block;
@@ -7295,7 +7292,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   flex: 1 0 100%; display: flex; align-items: flex-start; gap: 10px;
   border-top: 1px solid var(--line); padding-top: 11px; cursor: pointer;
 }
-.domestication-intent[hidden] { display: none !important; }
 .domestication-intent input { margin-top: 3px; }
 .domestication-intent strong { display: block; font-size: 0.9rem; }
 .domestication-intent small {
@@ -7551,7 +7547,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 
 /* Nations and cultures: author canon, with the ground's answer beside it. */
 .nation-brief-panel { display: block; margin: 12px 0; }
-.nation-brief-panel[hidden] { display: none !important; }
 .nation-brief-panel.is-purpose-surfaced {
   padding: 8px 10px 10px;
   border: 1px solid var(--accent-line);
@@ -8303,7 +8298,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   font-weight: 600;
   line-height: 1.6;
 }
-.count-badge[hidden] { display: none; }
 
 /* ==========================================================================
    World workspace — the map is the workspace
@@ -8969,7 +8963,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 @media (max-width: 1360px) { .wc-strip-title { display: none; } }
 .wc-desk .world-canvas-stage { flex: 1 1 auto; }
 .coast-detect-panel { position: absolute; right: 12px; top: 12px; z-index: 5; width: min(310px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-panel); box-shadow: var(--shadow-2); }
-.coast-detect-panel[hidden] { display: none; }
 .coast-detect-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .coast-detect-heading h3 { font-size: 0.9375rem; }
 .coast-detect-panel label { display: grid; gap: 5px; margin: 10px 0; font-size: 0.75rem; }
@@ -10105,11 +10098,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-guided-action .render-row { align-items:end; }
 .render-guided-action label { min-width:0; }
 .render-guided-action select { max-width:100%; }
-/* .btn sets display, which would otherwise show a button the Studio hid. */
-.render-guided-action .btn[hidden] { display:none; }
-/* A control shown only for some objects (a Door's state) stays hidden when the
-   row lays its labels out as grids. */
-#app .render-row > label[hidden] { display: none; }
 #render-art-list { width:100%; }
 .render-caption-path { grid-column:1 / -1; }
 
@@ -10135,7 +10123,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .structure-library .btn-row { flex-wrap: wrap; }
 .structure-library input, .structure-library select { max-width: 100%; min-width: 0; }
 #structure-library-preview { display: block; max-width: 100%; max-height: 240px; margin: 10px auto; background: #d7d0bf; border-radius: 0; }
-#structure-library-preview[hidden] { display: none; }
 #structure-library-info, #structure-library-status { overflow-wrap: anywhere; }
 
 .structure-library > label { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
@@ -10145,7 +10132,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #structure-library-list { min-height: 90px; }
 
 #artwork-library-preview { display: block; max-width: 100%; max-height: 240px; margin: 10px auto; background: repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 50% / 16px 16px; }
-#artwork-library-preview[hidden] { display: none; }
 #artwork-library-info, #artwork-library-status { overflow-wrap: anywhere; }
 #artwork-library-list { min-height: 90px; }
 
@@ -10305,7 +10291,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .continuity-map-browser .btn-row { flex-wrap:wrap; }
 .map-browser-choices button { display:block; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:left; margin:5px 0; }
 
-.continuity-map-browser [hidden] { display:none !important; }
 .continuity-map-browser [data-map-marker] { cursor:pointer; }
 .map-browser-choices button { min-height:40px; }
 
@@ -10420,7 +10405,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 /* Climates with a place, from the thesis reading (2026-09-23 round). */
 .brief-climate-zones { margin: 8px 0 2px; display: grid; gap: 4px; }
-.brief-climate-zones[hidden] { display: none; }
 .brief-zones-label {
   font-size: 0.6875rem; color: var(--ink-3); letter-spacing: .04em;
   text-transform: uppercase;
@@ -10454,7 +10438,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   background: var(--bg-raised); border: 1px solid var(--line-strong); color: var(--ink-2);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font-size: 0.75rem;
 }
-.world-canvas-checks[hidden] { display: none; }
 .world-canvas-checks-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--ink); }
 .world-canvas-checks ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .world-canvas-checks li { display: grid; gap: 3px; padding-left: 8px; border-left: 2px solid var(--line-strong); }
@@ -10527,7 +10510,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .sculpt-landmark-kept { fill: none; stroke: #9ed3ff; stroke-width: 1.8; stroke-dasharray: 2 2; }
 .sculpt-landmarks { display: grid; gap: 4px; margin: 6px 0 2px; }
 .sculpt-landmark-kinds > summary { color: var(--ink-3); font-size: 0.6875rem; cursor: pointer; }
-.sculpt-landmark-kinds[hidden] { display: none; }
 .sculpt-landmark-categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 2px 10px; padding: 4px 0 2px; }
 .sculpt-landmark-categories label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--ink-2); font-size: 0.6875rem; }
 .sculpt-landmark-categories i { width: 9px; height: 9px; border-radius: 50%; background: var(--marker-colour); flex: none; }

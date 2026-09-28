@@ -144,10 +144,10 @@ def test_the_grid_overlay_hides_through_the_attribute_an_svg_honours():
 
 
 def test_the_codex_search_field_keeps_room_for_its_icon():
-    redesign = (WEB / "redesign.css").read_text(encoding="utf-8")
-    assert "padding: 4px var(--field-pad-right) 4px var(--field-pad-left);" in (redesign + (WEB / "styles.css").read_text(encoding="utf-8"))
-    assert "--field-pad-left: 10px; --field-pad-right: 10px;" in redesign
-    assert "#app .search-field { --field-pad-left: 32px; }" in redesign
+    survey = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
+    assert "padding: 4px var(--field-pad-right) 4px var(--field-pad-left);" in (survey + (WEB / "styles.css").read_text(encoding="utf-8"))
+    assert "--field-pad-left: 10px; --field-pad-right: 10px;" in survey
+    assert "#app .search-field { --field-pad-left: 32px; }" in survey
 
 
 

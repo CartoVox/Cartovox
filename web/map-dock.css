@@ -51,9 +51,6 @@
   padding: 6px 9px; overflow: hidden; font-size: .75rem;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-#app #tab-studio .map-dock-readout > #map-hover-reading[hidden],
-#app #tab-studio .map-dock-readout > #map-mouse-coords[hidden],
-#app #tab-studio .map-dock-readout > [hidden],
 #app #tab-studio .map-dock-readout > .hidden { display: none; }
 #app #tab-studio .map-dock {
   justify-self: end; min-width: 0; max-width: 100%; pointer-events: auto;

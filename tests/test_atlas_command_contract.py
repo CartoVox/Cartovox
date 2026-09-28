@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = (ROOT / "web" / "atlas-command.js").read_text(encoding="utf-8")
-REDESIGN = (ROOT / "web" / "redesign.css").read_text(encoding="utf-8")
+SURVEY = (ROOT / "web" / "survey-sheet.css").read_text(encoding="utf-8")
 
 
 def test_a_controls_name_never_carries_the_hint_mark():
@@ -24,11 +24,11 @@ def test_results_are_grouped_once_each_in_order_of_best_match():
 
 
 def test_the_name_keeps_its_share_of_the_row_and_the_hint_is_the_one_shortened():
-    row = re.search(r"\.cmdk-row \{([^}]*)\}", REDESIGN).group(1)
+    row = re.search(r"\.cmdk-row \{([^}]*)\}", SURVEY).group(1)
     assert "grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr)" in row
-    hint = re.search(r"\.cmdk-hint \{([^}]*)\}", REDESIGN).group(1)
+    hint = re.search(r"\.cmdk-hint \{([^}]*)\}", SURVEY).group(1)
     assert "text-overflow: ellipsis" in hint and "max-width" not in hint
-    assert ".cmdk-hint { max-width" not in REDESIGN
+    assert ".cmdk-hint { max-width" not in SURVEY
 
 
 def test_map_measurement_has_one_persistent_owner():

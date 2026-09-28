@@ -7,7 +7,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** Delta V2 (upcoming)
+**CartoVox version:** Delta V3 (upcoming)
 **Inventory generated:** 21 September 2026
 
 ---
@@ -34,6 +34,8 @@ relicense, or sublicense any of them.
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
 | pypdf | 5.x–6.x (6.18.0 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/pypdf/` |
 | pywebview | 5.4–6.x (6.2.1 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/webview/` |
+| pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
+| typing_extensions (required by winrt-runtime) | 4.12 or later, Windows builds only | PSF-2.0 | `_internal/` |
 | CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
 
 `requirements.txt` uses open-ended ranges, so each build resolves its own versions.
@@ -192,8 +194,8 @@ you create with CartoVox.
 
 ## 6. Full MIT licence text
 
-Applies to three.js, marked, ProseMirror, markdown-it, and the MIT-licensed components
-of NumPy and Matplotlib.
+Applies to three.js, marked, ProseMirror, markdown-it, pywinrt (Windows builds), and
+the MIT-licensed components of NumPy and Matplotlib.
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy

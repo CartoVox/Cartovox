@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function worldDashboardModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -29,10 +31,7 @@
       /* Dashboard actions that ask the server something before a dialog or
          the build window can appear say so on the control that asked. Node
          tests have no window, so the task simply runs there. */
-      const trackWork = (task, options) => (typeof window !== 'undefined'
-          && window.AtlasInteractionState?.track)
-        ? window.AtlasInteractionState.track(document, task, options)
-        : (typeof task === 'function' ? task() : task);
+      const trackWork = (task, options) => Helpers.trackWork(task, options);
 
       function actionControl(action) {
         return doc.querySelector?.(

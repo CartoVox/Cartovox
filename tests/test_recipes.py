@@ -285,8 +285,8 @@ class RecipeTransferTests(unittest.TestCase):
         self.assertIn("btn-settings-delete-recipe", block)
         self.assertIn("currentRecipe()", block)
         styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-        self.assertIn(".recipe-transfer > .btn[hidden] { display: none; }",
-                      styles)
+        # `.btn` sets display; the reset layer keeps a hidden button hidden.
+        self.assertIn("[hidden] { display: none !important; }", styles)
 
 
 class ReuseWorldRecipeTests(unittest.TestCase):

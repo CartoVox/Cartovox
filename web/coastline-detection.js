@@ -6,6 +6,8 @@
   if (root) root.AtlasCoastlineDetection = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function paintOverride(edits, locks, width, height, x, y, radius, value) {
     const r = Math.max(1, radius);
@@ -59,10 +61,7 @@
 
     /* Ask before throwing work away; without a dialog, just do it. */
     function confirmThen(options, action) {
-      const ask = context.requestConfirmation
-        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
-      if (typeof ask !== 'function') { action(); return; }
-      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      Helpers.confirmThen(context.requestConfirmation, options, action);
     }
 
     function sync() {

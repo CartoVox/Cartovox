@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 import json
+from typing import Any
 import os
 import re
 import zipfile
 
 from studio_routes.parsers import (
-    FileResponse, JsonResponse, RouteResponse, error_text, query_flag,
+    BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text, query_flag,
 )
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest
@@ -507,7 +508,11 @@ def get_mbtiles(world_id: str, world_dir: str, query: Query,
 
 def get_hexcrawl(world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
-    """A region as a hexcrawl sheet: a table, a hex map and a note, zipped."""
+    """A region as a hexcrawl sheet: a table, a hex map and a note, zipped.
+
+    With ``format=png`` the same hexes come as an illustrated hex map
+    (world/hex_map.py) instead, and ``preview=1`` returns a small one inline.
+    """
     import tempfile
     from world.hexcrawl import archive
     try:
@@ -515,6 +520,8 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
         keys = ("north", "south", "west", "east")
         bounds = ({key: float(_query_value(query, key)) for key in keys}
                   if all(_query_value(query, key) for key in keys) else None)
+        if _query_value(query, "format", "sheet") == "png":
+            return _hex_map(world_id, world_dir, query, size, bounds)
         data, _sheet = archive(world_dir, size, bounds)
         directory = os.path.join(world_dir, "exports")
         os.makedirs(directory, exist_ok=True)
@@ -533,6 +540,37 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(target, download_name=f"{world_id}_hexcrawl_{size:g}km.zip",
                         content_type="application/zip")
+
+
+def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
+             bounds: Any) -> RouteResponse:
+    """The illustrated hex map: a PNG download, or a small preview inline."""
+    import tempfile
+    from world import hex_map
+    options = {
+        "long_side": int(_query_value(query, "px", str(hex_map.DEFAULT_LONG_SIDE))),
+        "stamp_style": _query_value(query, "stamps", "drawn"),
+        "names": query_flag(query, "names", True),
+        "borders": query_flag(query, "borders", False),
+        "numbers": query_flag(query, "numbers", True),
+        "compass": query_flag(query, "compass", True),
+    }
+    if query_flag(query, "preview", False):
+        data, _meta = hex_map.png(world_dir, size, bounds, preview=True, **options)
+        return BinaryResponse(data, content_type="image/png", cache_control="no-store")
+    directory = os.path.join(world_dir, "exports")
+    os.makedirs(directory, exist_ok=True)
+    target = os.path.join(directory, f"hexmap-{size:g}km-{options['long_side']}px.png")
+    fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    os.close(fd)
+    try:
+        hex_map.write_png(world_dir, temporary, size, bounds, **options)
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return FileResponse(target, download_name=f"{world_id}_hexmap_{size:g}km.png",
+                        content_type="image/png")
 
 
 def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
