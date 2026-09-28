@@ -56,7 +56,7 @@ from PIL import Image, ImageDraw
 
 from .paths import data_root
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
-from . import oblique, scene_height
+from . import map_painting, oblique, scene_height
 
 
 # ---------------------------------------------------------------------------
@@ -514,6 +514,9 @@ class Source:
             self.boundary_type = field("boundary_type")
             self.igneous = field("igneous_province_intensity")
             self.fantasy_id = field("fantasy_id")
+            # What a described region's ground is made of; None when no
+            # region names one (see world.desert_ground).
+            self.ground_surface = field("ground_surface")
 
         self.rows, self.columns = shape
         if self.canopy is None:
@@ -782,7 +785,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
         shown = [map_objects.effective(item, appearance) for item in appearance['objects']]
-        have['objects']['available'] = any(item['visible'] for item in shown) or bool(appearance.get('reference') and appearance['reference']['export'])
+        have['objects']['available'] = any(item['visible'] for item in shown) or bool(appearance.get('reference') and appearance['reference']['export']) or map_painting.has_paint(appearance)
         standing = scene_height.raised(shown)
         sun = appearance['scene_sun']
         have['scene_relief']['available'] = bool(sun['enabled'] and standing)
@@ -822,7 +825,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                    source=f"{len(records)} saved features")
         have["captions"].update(available=bool(appearance["page_labels"]),
             reason="add a title or caption to this composition", source="composition recipe")
-        have["objects"].update(available=any(map_objects.effective(item, appearance)["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]),
+        have["objects"].update(available=any(map_objects.effective(item, appearance)["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]) or map_painting.has_paint(appearance),
             reason="add a stamp or shape in the decoration editor", source="author composition artwork")
         have["lighting"].update(available=appearance["lighting"]["enabled"],
             reason="" if appearance["lighting"]["enabled"] else "lighting is off",
@@ -1204,6 +1207,13 @@ def _layer_biomes(window: _Window) -> np.ndarray:
     rgb = np.asarray(rgb, dtype=np.float64)
     canopy = window.canopy[..., None]
     rgb = rgb * (1.0 - 0.35 * canopy) + rgb * 0.72 * (0.35 * canopy)
+    # Sand an author described: white gypsum, black volcanic, red...
+    sand = getattr(window.source, "ground_surface", None)
+    if sand is not None:
+        from .desert_ground import tint_pixels
+        rgb = tint_pixels(rgb, sample_categorical(np.asarray(sand, dtype=np.int64),
+                                                  window.box, window.size),
+                          window.land, 0.85)
 
     # A per-biome texture is keyed "biomes:<id>"; a bare "biomes" covers all.
     rgb = window.paint_texture(rgb, "biomes")
@@ -1249,12 +1259,17 @@ def _layer_relief(window: _Window) -> np.ndarray:
     return _rgba(rgb, alpha)
 
 
-def water_inks(map_style: Any) -> Dict[str, Tuple[int, int, int]]:
+def water_inks(map_style: Any, plan: Optional[Mapping[str, Any]] = None) -> Dict[str, Tuple[int, int, int]]:
     """Lake fill, river stroke and river casing for a palette.
 
     Most palettes keep the classic blues; a palette may name its own so that
-    an illustrated sheet's rivers glow the same cyan as its shallows.
+    an illustrated sheet's rivers glow the same cyan as its shallows. Given
+    the ``plan``, an illustrated sheet under another look keeps that glow,
+    carried to the look (map_illustration.look_water).
     """
+    moved = map_illustration.look_water(plan) if plan is not None else None
+    if moved is not None:
+        return moved
     from .map_appearance import MAP_STYLES, normalise_map_style
     from PIL import ImageColor
     spec = MAP_STYLES[normalise_map_style(map_style)]
@@ -1265,7 +1280,7 @@ def water_inks(map_style: Any) -> Dict[str, Tuple[int, int, int]]:
 
 def _layer_lakes(window: _Window) -> np.ndarray:
     rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
-    rgb[...] = np.array(water_inks(window.plan.get("map_style"))["lake"], dtype=np.float64)
+    rgb[...] = np.array(water_inks(window.plan.get("map_style"), window.plan)["lake"], dtype=np.float64)
     rgb = np.where(window.salt_pan[..., None],
                    np.array([226, 222, 208], dtype=np.float64), rgb)
     alpha = (window.lake | window.salt_pan).astype(np.float64)
@@ -1490,7 +1505,7 @@ def _river_raster(window: _Window) -> np.ndarray:
     wet &= window.land
     strength = np.clip(reach / 2.2, 0.0, 1.0)
     rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
-    rgb[...] = np.array(water_inks(window.plan.get("map_style"))["river"], dtype=np.float64)
+    rgb[...] = np.array(water_inks(window.plan.get("map_style"), window.plan)["river"], dtype=np.float64)
     alpha = np.where(wet, np.clip(0.55 + 0.45 * strength, 0.0, 1.0), 0.0)
     factor = cartography.style(window.plan, "rivers").get("width", 1)
     radius = int(round(abs(factor - 1) * stroke_weight(window.plan["resolution"]["width"])))
@@ -1660,7 +1675,7 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     # so a tributary's bank does not cut across the trunk it joins.
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     casing = max(1, int(round(weight)))
-    inks = water_inks(window.plan.get("map_style"))
+    inks = water_inks(window.plan.get("map_style"), window.plan)
     for stroke in sorted(buckets):
         image = Image.alpha_composite(image, _draw_polylines(
             window, buckets[stroke], inks["river_casing"] + (190,), stroke + casing))
@@ -2229,7 +2244,10 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         manifest["georeferencing"] = {"projection":"flat author scene; no geographic projection", "note":"No geographic world files. Grid spacing and author units are stored in appearance.scene."}
     if "objects" in layer_ids:
         with open(os.path.join(out_dir, "objects.svg"), "w", encoding="utf-8") as handle:
-            handle.write(map_objects.svg_document(manifest["appearance"], width, height))
+            handle.write(map_objects.svg_document(
+                manifest["appearance"], width, height,
+                os.path.join(plan_data["world_dir"], "map_documents") if plan_data.get("world_dir") else None,
+                layer_ids))
         manifest["object_svg"] = "objects.svg"
     if "captions" in layer_ids:
         with open(os.path.join(out_dir, "captions.svg"), "w", encoding="utf-8") as handle:
@@ -2791,6 +2809,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "lighting_defaults": map_lighting.DEFAULT,
         "scene_sun_defaults": scene_height.DEFAULT,
         "scene_sun_qualities": sorted(scene_height.MAX_SHADOW_STEPS),
+        "painting": map_painting.stamp_sheet(),
         "art_directions": list(cartography.ART_DIRECTIONS),
         "showcase_briefs": list(cartography.SHOWCASE_BRIEFS),
         "showcase_correction_areas": list(cartography.SHOWCASE_CORRECTION_AREAS),

@@ -88,7 +88,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
 
     reaches = []
     for reach in getattr(hydrology, "river_reaches", []):
-        reaches.append({
+        record = {
             "id": int(reach["id"]),
             "start": _location(hydrology, reach["start"]),
             "end": _location(hydrology, reach["end"]),
@@ -122,7 +122,17 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "bank_cohesion": round(float(
                 reach.get("bank_cohesion", 0.0)), 6),
             "confinement": round(float(reach.get("confinement", 0.0)), 6),
-        })
+        }
+        # The links through lakes are written only where a river meets one,
+        # so the graph of a world whose rivers cross no lake is unchanged.
+        if "lake_outlet_reach" in reach:
+            record["lake_outlet_reach"] = int(reach["lake_outlet_reach"])
+            record["through_lakes"] = [int(value) for value in reach["through_lakes"]]
+        if "lake_inflow_reaches" in reach:
+            record["lake_inflow_reaches"] = [
+                int(value) for value in reach["lake_inflow_reaches"]]
+            record["source_lakes"] = [int(value) for value in reach["source_lakes"]]
+        reaches.append(record)
 
     return {
         "schema_version": HYDROLOGY_GRAPH_SCHEMA_VERSION,

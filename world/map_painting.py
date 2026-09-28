@@ -1,0 +1,636 @@
+"""Painting in Render Studio: brushes, erasers and stamp scatter on drawing layers.
+
+A painting is stored as the strokes that made it, not as pixels. Each stroke
+keeps its path (sheet percentages, with the pen's pressure at every point) and
+the brush it was painted with; the browser and this module turn the same
+record into the same dabs and the same scattered stamps, and rasterise them at
+whatever size the sheet is drawn. A raster document would have to be stored at
+the largest size anyone renders: one 16K RGBA layer is 512 MB in memory and
+tens of megabytes as PNG, and a 4K one blurs when it is exported at 16K. A
+thousand strokes are a megabyte or so of JSON and stay sharp at every size.
+
+The parts both sides must agree on exactly are written so they can:
+positions are interpolated in the same order of operations, randomness comes
+from a 32-bit integer hash rather than a platform generator, there is no
+trigonometry, and every number is rounded half up. ``web/render-painting.js``
+carries the same functions and ``tests/test_map_painting.py`` holds the two to
+the same dabs, the same stamps and the same pixels.
+
+Paint belongs to a drawing layer (``stroke["layer"]``) and is laid down under
+that layer's stamps and shapes, so the layer's opacity, blend and mask apply
+to it exactly as they do to the artwork on it. An eraser removes earlier paint
+and stamps on its own layer and nothing else.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+import numpy as np
+from PIL import Image
+
+TOOLS = ("brush", "erase", "stamp")
+PRESSURE_MODES = ("both", "size", "opacity", "none")
+
+#: Stamp kinds. The first eight are the Illustrated realm's own artwork
+#: (``map_illustration.Stamps``); ``forest`` and ``range`` lay several of them
+#: along a stroke the way the recipe arranges them on a map.
+TREE_STAMPS = {"pine": 0, "broadleaf": 1, "tropical": 2, "dead": 3, "reeds": 4}
+RELIEF_STAMPS = {"mountain": 0, "hill": 1, "volcano": 2}
+BRUSH_STAMPS = ("forest", "range")
+#: The author's own artwork, scattered like a stamp: one of the sheet's
+#: artwork assets (``stroke["asset"]``), which may have come from the shared
+#: artwork library. Its size is its width; it sits centred on its place.
+ART_STAMP = "art"
+STAMPS = (*BRUSH_STAMPS, *RELIEF_STAMPS, *TREE_STAMPS, ART_STAMP)
+
+#: Starting brush for each stamp: size (% of sheet width; a tree's height or a
+#: glyph's width), spacing (× size), scatter across the stroke (× size) and
+#: size variation. The sizes are the Illustrated recipe's own at size 1
+#: (``TREE_HEIGHT_DIVISOR``, ``MOUNTAIN_WIDTH_DIVISOR``), so hand-painted
+#: stamps sit among the generated ones at the same scale.
+STAMP_DEFAULTS = {
+    "forest": {"size": .3, "spacing": .22, "jitter": 2.5, "scale_jitter": .3},
+    "range": {"size": 1.5, "spacing": .38, "jitter": .2, "scale_jitter": .3},
+    "mountain": {"size": 1.5, "spacing": .5, "jitter": .15, "scale_jitter": .25},
+    "hill": {"size": .7, "spacing": .6, "jitter": .3, "scale_jitter": .25},
+    "volcano": {"size": 1.8, "spacing": 1.2, "jitter": 0, "scale_jitter": .15},
+    **{kind: {"size": .3, "spacing": .6, "jitter": .8, "scale_jitter": .25} for kind in TREE_STAMPS},
+    ART_STAMP: {"size": 1.2, "spacing": .9, "jitter": .6, "scale_jitter": .25},
+}
+
+COMMON_KEYS = {"id", "layer", "tool", "points", "size", "opacity", "pressure"}
+KEYS = {
+    "brush": COMMON_KEYS | {"hardness", "grain", "color"},
+    "erase": COMMON_KEYS | {"hardness", "grain"},
+    "stamp": COMMON_KEYS | {"stamp", "seed", "spacing", "jitter", "scale_jitter", "snow"},
+}
+
+#: What a sheet may carry. A point is about 24 bytes of JSON, so the whole
+#: painting stays well inside a map document snapshot (4 MiB).
+MAX_STROKES = 2000
+MAX_STROKE_POINTS = 256
+MAX_POINTS = 60000
+#: Per stroke. The browser starts a new stroke when a drag would pass either,
+#: so nothing an author paints is dropped; a stroke written by hand that goes
+#: further simply stops here, on both sides.
+MAX_DABS = 6000
+MAX_STAMPS = 600
+
+#: Brush dabs are laid a tenth of the brush's width apart (never closer than
+#: a hundredth of a percent of the sheet), measured along the stroke in
+#: sheet-width units so the spacing is the same at every output size.
+DAB_SPACING = .1
+MIN_STEP = 1e-4
+#: A pen pressing lightly still leaves a mark this big and this strong.
+MIN_PRESSURE_SIZE = .2
+MIN_PRESSURE_STAMP = .4
+#: Paper grain: value noise with this many cells across the sheet width.
+GRAIN_CELLS = 360
+#: Painted stamps are drawn with one fixed seed, in the colours the sheet's
+#: look gives the Illustrated artwork (``map_illustration.look_colours``), so
+#: a hand-painted range sits among the map's own mountains in the same paint.
+#: The browser's stamp sheet is drawn for the same look.
+STAMP_SEED = 20260927
+#: Stamp sprites above this many pixels snap to 2% size steps so a scattered
+#: range reuses a few dozen drawings instead of drawing every peak afresh.
+STAMP_SNAP_PX = 48
+
+M32 = 0xFFFFFFFF
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+
+def _number(value, low, high, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+            or not low <= value <= high:
+        raise ValueError(f"painting {label} must be a number from {low} to {high}")
+    return float(value)
+
+
+def _keys(raw):
+    """The fields a stroke has: an artwork stamp also names its artwork."""
+    keys = KEYS[raw["tool"]]
+    return keys | {"asset"} if raw["tool"] == "stamp" and raw.get("stamp") == ART_STAMP else keys
+
+
+def clean(value, layer_ids: Iterable[str] = ("base",), asset_ids: Optional[Iterable[str]] = None):
+    """The painting strokes of a sheet, checked, with numbers as floats.
+
+    ``asset_ids`` are the sheet's artwork; an artwork stamp must name one
+    of them (left unchecked when not given).
+    """
+    import re
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MAX_STROKES:
+        raise ValueError(f"a sheet holds at most {MAX_STROKES} painted strokes")
+    layers, seen, result, total = set(layer_ids), set(), [], 0
+    assets = None if asset_ids is None else set(asset_ids)
+    for raw in value:
+        if not isinstance(raw, dict) or raw.get("tool") not in TOOLS or set(raw) != _keys(raw):
+            raise ValueError("invalid painted stroke")
+        item = dict(raw)
+        if not isinstance(item["id"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", item["id"]) \
+                or item["id"] in seen:
+            raise ValueError("invalid or duplicate painted stroke ID")
+        seen.add(item["id"])
+        if item["layer"] not in layers:
+            raise ValueError("painting references a missing drawing layer")
+        if item["pressure"] not in PRESSURE_MODES:
+            raise ValueError("unknown pen pressure setting")
+        points = item["points"]
+        if not isinstance(points, list) or not 1 <= len(points) <= MAX_STROKE_POINTS:
+            raise ValueError(f"painted strokes need 1–{MAX_STROKE_POINTS} points")
+        item["points"] = []
+        for point in points:
+            if not isinstance(point, list) or len(point) != 3:
+                raise ValueError("invalid painted point")
+            item["points"].append([_number(point[0], 0, 100, "x"), _number(point[1], 0, 100, "y"),
+                                   _number(point[2], 0, 1, "pressure")])
+        total += len(points)
+        item["size"] = _number(item["size"], .05, 25, "size")
+        item["opacity"] = _number(item["opacity"], 0, 1, "opacity")
+        if item["tool"] == "stamp":
+            if item["stamp"] not in STAMPS:
+                raise ValueError("unknown painting stamp")
+            if item["stamp"] == ART_STAMP and (
+                    not isinstance(item["asset"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", item["asset"])
+                    or (assets is not None and item["asset"] not in assets)):
+                raise ValueError("an artwork stamp names artwork that is not on this sheet")
+            seed = item["seed"]
+            if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= 2 ** 31 - 1:
+                raise ValueError("a painting seed is a whole number from 0 to 2147483647")
+            snow = item["snow"]
+            if isinstance(snow, bool) or not isinstance(snow, int) or not 0 <= snow <= 3:
+                raise ValueError("stamp snow is a whole number from 0 to 3")
+            item["spacing"] = _number(item["spacing"], .1, 4, "spacing")
+            item["jitter"] = _number(item["jitter"], 0, 4, "scatter")
+            item["scale_jitter"] = _number(item["scale_jitter"], 0, 1, "size variation")
+        else:
+            item["hardness"] = _number(item["hardness"], 0, 1, "hardness")
+            item["grain"] = _number(item["grain"], 0, 1, "texture")
+            if item["tool"] == "brush":
+                if not isinstance(item["color"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", item["color"]):
+                    raise ValueError("paint colour must be a six-digit hex colour")
+                item["color"] = item["color"].lower()
+        result.append(item)
+    if total > MAX_POINTS:
+        raise ValueError(f"a sheet's painting is limited to {MAX_POINTS} points")
+    return result
+
+
+def layer_strokes(appearance, layer_id):
+    return [stroke for stroke in appearance.get("painting") or [] if stroke["layer"] == layer_id]
+
+
+def has_paint(appearance) -> bool:
+    """Whether any shown drawing layer carries paint."""
+    shown = {layer["id"] for layer in appearance.get("object_layers") or []
+             if layer.get("visible", True)
+             and int(layer.get("level", 0)) == int((appearance.get("scene") or {}).get("level", 0))}
+    return any(stroke["layer"] in shown for stroke in appearance.get("painting") or [])
+
+
+def sheet_ratio(appearance, layer_ids) -> float:
+    """Height over width of the sheet the strokes were painted on.
+
+    Taken from what the sheet is, not from its pixels: a 3:2 scene rendered
+    4096 wide is 2731 pixels tall, and spacing measured against that would
+    move with every output size.
+    """
+    scene = appearance.get("scene") or {}
+    if scene.get("space") == "local" or "scene" in layer_ids or "scene_grid" in layer_ids:
+        from .map_scene import ratio
+        x, y = ratio(scene.get("canvas", "wide"))
+        return y / x
+    return .5
+
+
+# ---------------------------------------------------------------------------
+# The shared geometry (mirrored line for line in web/render-painting.js)
+# ---------------------------------------------------------------------------
+
+def _mix(h: int) -> int:
+    h &= M32
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & M32
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & M32
+    h ^= h >> 16
+    return h
+
+
+def rand(seed: int, index: int, stream: int) -> float:
+    """A float in [0, 1) that depends only on its three whole numbers."""
+    return _mix(_mix(_mix(seed) ^ ((index * 0x9E3779B1) & M32)) ^ ((stream * 0x85EBCA6B) & M32)) / 4294967296.0
+
+
+def _walk(points, ratio, step, limit):
+    """Evenly spaced positions along a stroke.
+
+    Yields ``(x, y, pressure, ux, uy, s)``: a position as sheet fractions, the
+    pressure there, the direction of travel in sheet-width units and the
+    distance travelled. The first position is the first point.
+    """
+    xs = [p[0] / 100 for p in points]
+    ys = [p[1] / 100 for p in points]
+    ps = [p[2] for p in points]
+    ux, uy = 1.0, 0.0
+    for i in range(1, len(points)):
+        dx = xs[i] - xs[i - 1]
+        dy = (ys[i] - ys[i - 1]) * ratio
+        length = math.sqrt(dx * dx + dy * dy)
+        if length > 0:
+            ux, uy = dx / length, dy / length
+            break
+    out = [(xs[0], ys[0], ps[0], ux, uy, 0.0)]
+    travelled, carry = 0.0, 0.0
+    for i in range(1, len(points)):
+        if len(out) >= limit:
+            break
+        ax, ay, pa = xs[i - 1], ys[i - 1], ps[i - 1]
+        bx, by, pb = xs[i], ys[i], ps[i]
+        dx = bx - ax
+        dy = (by - ay) * ratio
+        length = math.sqrt(dx * dx + dy * dy)
+        if length <= 0:
+            continue
+        ux, uy = dx / length, dy / length
+        at = step - carry
+        while at <= length and len(out) < limit:
+            f = at / length
+            out.append((ax + (bx - ax) * f, ay + (by - ay) * f, pa + (pb - pa) * f, ux, uy, travelled + at))
+            at += step
+        carry = length - (at - step)
+        travelled += length
+    return out
+
+
+def _size_factor(mode, pressure, floor):
+    return floor + (1 - floor) * pressure if mode in ("both", "size") else 1.0
+
+
+def _alpha_factor(mode, pressure):
+    return pressure if mode in ("both", "opacity") else 1.0
+
+
+def dabs(stroke, ratio) -> List[Tuple[float, float, float, float]]:
+    """A brush or eraser stroke as ``(x, y, diameter, alpha)`` dabs.
+
+    ``x`` and ``y`` are sheet fractions; ``diameter`` is a fraction of the
+    sheet's width.
+    """
+    base = stroke["size"] / 100
+    step = max(base * DAB_SPACING, MIN_STEP)
+    mode = stroke["pressure"]
+    return [(x, y, base * _size_factor(mode, p, MIN_PRESSURE_SIZE), stroke["opacity"] * _alpha_factor(mode, p))
+            for x, y, p, _, _, _ in _walk(stroke["points"], ratio, step, MAX_DABS)]
+
+
+def _length(points, ratio):
+    total = 0.0
+    for i in range(1, len(points)):
+        dx = points[i][0] / 100 - points[i - 1][0] / 100
+        dy = (points[i][1] / 100 - points[i - 1][1] / 100) * ratio
+        total += math.sqrt(dx * dx + dy * dy)
+    return total
+
+
+def scatter(stroke, ratio) -> List[Dict[str, Any]]:
+    """A stamp stroke's instances, reproducible from its seed, in drawing order.
+
+    Each is ``{x, y, kind, variant, mirror, size, snow, alpha}``: position as
+    sheet fractions, a base stamp kind, which of the four drawings, whether it
+    is mirrored, its size as a fraction of sheet width and its snow cap.
+    Instances are drawn top to bottom, so nearer stamps overlap farther ones
+    as they do on the Illustrated map.
+    """
+    kind = stroke["stamp"]
+    size = stroke["size"] / 100
+    step = max(size * stroke["spacing"], MIN_STEP)
+    mode, seed, jitter = stroke["pressure"], stroke["seed"], stroke["jitter"]
+    total = _length(stroke["points"], ratio) if kind == "range" else 0.0
+    placed = []
+    for index, (x, y, p, ux, uy, s) in enumerate(_walk(stroke["points"], ratio, step, MAX_STAMPS)):
+        r_perp, r_along, r_scale = rand(seed, index, 0), rand(seed, index, 1), rand(seed, index, 2)
+        r_variant, r_mirror, r_kind = rand(seed, index, 3), rand(seed, index, 4), rand(seed, index, 5)
+        scale = (1 + (r_scale * 2 - 1) * stroke["scale_jitter"]) * _size_factor(mode, p, MIN_PRESSURE_STAMP)
+        perp = (r_perp * 2 - 1) * jitter * size
+        along = (r_along - .5) * step * min(1.0, jitter)
+        base, snow = kind, stroke["snow"]
+        if kind == "forest":
+            base = "pine" if r_kind < .45 else "broadleaf"
+        elif kind == "range":
+            t = s / total if total > 0 else .5
+            scale *= .55 + .45 * (4 * t * (1 - t))
+            if r_kind < .28:
+                # Foothills along either flank of the spine.
+                side = -1.0 if r_mirror < .5 else 1.0
+                base, scale = "hill", scale * .5
+                perp = side * (.45 + .35 * r_perp) * size
+            else:
+                base = "mountain"
+                snow = snow if scale >= .9 else max(0, snow - 1)
+        if base != "mountain":
+            snow = 0
+        nx, ny = -uy, ux
+        placed.append({
+            "x": x + nx * perp + ux * along, "y": y + (ny * perp + uy * along) / ratio,
+            "kind": base, "variant": int(r_variant * 4) % 4, "mirror": r_mirror < .5,
+            "size": size * scale, "snow": snow,
+            "alpha": stroke["opacity"] * _alpha_factor(mode, p), "i": index,
+        })
+        if kind == ART_STAMP:
+            placed[-1]["asset"] = stroke["asset"]
+    placed.sort(key=lambda item: (item["y"], item["x"], item["i"]))
+    return placed
+
+
+def _grain(xs, ys, ratio):
+    """Paper grain in [0, 1) at sheet fractions, the same at every size."""
+    gx = xs * GRAIN_CELLS
+    gy = ys * ratio * GRAIN_CELLS
+    ix, iy = np.floor(gx), np.floor(gy)
+    fx, fy = gx - ix, gy - iy
+    wx, wy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    ix, iy = ix.astype(np.int64), iy.astype(np.int64)
+
+    def lattice(a, b):
+        h = (a & M32) ^ 0x68E31DA4
+        h = _mix_array(h)
+        h = _mix_array(h ^ ((b * 0x1B56C4E9) & M32))
+        return h / 4294967296.0
+
+    n00, n10 = lattice(ix, iy), lattice(ix + 1, iy)
+    n01, n11 = lattice(ix, iy + 1), lattice(ix + 1, iy + 1)
+    top = n00 + (n10 - n00) * wx
+    bottom = n01 + (n11 - n01) * wx
+    return top + (bottom - top) * wy
+
+
+def _mix_array(h):
+    h = np.asarray(h, dtype=np.uint64) & M32
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & M32
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & M32
+    h ^= h >> 16
+    return h.astype(np.int64)
+
+
+# ---------------------------------------------------------------------------
+# Rasterising
+# ---------------------------------------------------------------------------
+
+def _hex(color):
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def paint_stroke(pixels: np.ndarray, stroke, width: int, height: int, ratio: float,
+                 origin=(0, 0), dab_list=None) -> None:
+    """Lay one brush or eraser stroke into an RGBA uint8 array, in place.
+
+    ``pixels`` covers the sheet from ``origin`` (absolute sheet pixels), so a
+    tile draws exactly the pixels the whole sheet would have there. Pixels the
+    stroke does not reach are left byte for byte as they were.
+    """
+    ox, oy = origin
+    rows, cols = pixels.shape[:2]
+    dab_list = dabs(stroke, ratio) if dab_list is None else dab_list
+    boxes = []
+    for x, y, diameter, alpha in dab_list:
+        cx, cy = x * width, y * height
+        r = max(diameter * width / 2, .5)
+        feather = max((1 - stroke["hardness"]) * r, 1.0)
+        x0 = max(math.floor(cx - r - 1) - ox, 0)
+        x1 = min(math.ceil(cx + r + 1) - ox, cols)
+        y0 = max(math.floor(cy - r - 1) - oy, 0)
+        y1 = min(math.ceil(cy + r + 1) - oy, rows)
+        if x1 > x0 and y1 > y0 and alpha > 0:
+            boxes.append((x0, x1, y0, y1, cx, cy, r, feather, alpha))
+    if not boxes:
+        return
+    bx0, bx1 = min(b[0] for b in boxes), max(b[1] for b in boxes)
+    by0, by1 = min(b[2] for b in boxes), max(b[3] for b in boxes)
+    cover = np.zeros((by1 - by0, bx1 - bx0), dtype=np.float64)
+    for x0, x1, y0, y1, cx, cy, r, feather, alpha in boxes:
+        px = np.arange(x0, x1, dtype=np.float64) + ox + .5 - cx
+        py = np.arange(y0, y1, dtype=np.float64) + oy + .5 - cy
+        d = np.sqrt(px[None, :] * px[None, :] + py[:, None] * py[:, None])
+        s = np.clip((r - d) / feather, 0.0, 1.0)
+        value = s * s * (3 - 2 * s) * alpha
+        view = cover[y0 - by0:y1 - by0, x0 - bx0:x1 - bx0]
+        np.maximum(view, value, out=view)
+    if stroke["grain"] > 0:
+        xs = (np.arange(bx0, bx1, dtype=np.float64) + ox + .5) / width
+        ys = (np.arange(by0, by1, dtype=np.float64) + oy + .5) / height
+        cover = cover * (1 - stroke["grain"] * _grain(xs[None, :], ys[:, None], ratio))
+    touched = cover > 0
+    if not touched.any():
+        return
+    region = pixels[by0:by1, bx0:bx1]
+    a = cover[touched]
+    dst = region[touched].astype(np.float64)
+    ad = dst[:, 3] / 255
+    if stroke["tool"] == "erase":
+        dst[:, 3] = np.floor(ad * (1 - a) * 255 + .5)
+    else:
+        color = np.array(_hex(stroke["color"]), dtype=np.float64)
+        out_a = a + ad * (1 - a)
+        rgb = (color[None, :] * a[:, None] + dst[:, :3] * ad[:, None] * (1 - a)[:, None]) / out_a[:, None]
+        dst[:, :3] = np.floor(rgb + .5)
+        dst[:, 3] = np.floor(out_a * 255 + .5)
+    region[touched] = dst.astype(np.uint8)
+
+
+def stamp_art(plan=None):
+    """The Illustrated artwork painted stamps are drawn from, in the colours
+    the sheet's look gives it (the Illustrated look's own when no plan)."""
+    from . import map_illustration
+    colours = map_illustration.look_colours(plan) if plan is not None else None
+    return map_illustration.Stamps(STAMP_SEED, colours)
+
+
+def _art_sprite(reader, instance, px, cache):
+    """An artwork stamp: the author's picture at its drawn width, centred."""
+    key = (instance["asset"], int(round(px)), instance["mirror"])
+    if key not in cache:
+        from PIL import ImageOps
+        source = reader(instance["asset"], px)
+        w = max(1, int(round(px)))
+        h = max(1, int(round(px * source.height / source.width)))
+        sprite = source.resize((w, h), Image.Resampling.LANCZOS)
+        if instance["mirror"]:
+            sprite = ImageOps.mirror(sprite)
+        cache[key] = (sprite, w // 2, h // 2)
+    return cache[key]
+
+
+def stamp_sprite(art, instance, width: int, reader=None, sprites=None):
+    """The Illustrated drawing for one instance at its size on this sheet,
+    or the author's artwork for an artwork stamp (drawn through ``reader``)."""
+    from . import map_illustration
+    px = instance["size"] * width
+    if px > STAMP_SNAP_PX:
+        px = STAMP_SNAP_PX * 1.02 ** round(math.log(px / STAMP_SNAP_PX) / math.log(1.02))
+    if instance["kind"] == ART_STAMP:
+        return _art_sprite(reader, instance, max(px, map_illustration.MIN_RELIEF_PX), {} if sprites is None else sprites)
+    kind, variant, mirror = instance["kind"], instance["variant"], instance["mirror"]
+    if kind in TREE_STAMPS:
+        return art.tree(TREE_STAMPS[kind], variant, max(int(round(px)), map_illustration.MIN_TREE_PX), mirror)
+    size = max(int(round(px)), map_illustration.MIN_RELIEF_PX)
+    if kind == "mountain":
+        return art.mountain(variant, size, instance["snow"], mirror)
+    if kind == "hill":
+        return art.hill(variant, size, mirror)
+    return art.volcano(variant, size, mirror)
+
+
+def _stamp_reach(instance, width):
+    return instance["size"] * width * 1.9 + 4
+
+
+def paint_stamps(image: Image.Image, instances, width: int, height: int, art, origin=(0, 0),
+                 reader=None, sprites=None) -> None:
+    """Draw scattered stamps onto a PIL RGBA image covering the sheet from ``origin``.
+
+    ``reader`` draws the sheet's artwork (``map_art.ArtReader``) for artwork
+    stamps; ``sprites`` keeps their resized pictures between tiles.
+    """
+    ox, oy = origin
+    for instance in instances:
+        cx, cy = instance["x"] * width, instance["y"] * height
+        reach = _stamp_reach(instance, width)
+        if cx + reach < ox or cx - reach > ox + image.width or cy + reach < oy or cy - reach > oy + image.height:
+            continue
+        sprite, ax, ay = stamp_sprite(art, instance, width, reader, sprites)
+        if instance["alpha"] < 1:
+            sprite = sprite.copy()
+            sprite.putalpha(sprite.getchannel("A").point(lambda a, k=instance["alpha"]: int(a * k + .5)))
+        left = int(math.floor(cx + .5)) - ax - ox
+        top = int(math.floor(cy + .5)) - ay - oy
+        x0, y0 = max(left, 0), max(top, 0)
+        x1, y1 = min(left + sprite.width, image.width), min(top + sprite.height, image.height)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        image.alpha_composite(sprite.crop((x0 - left, y0 - top, x1 - left, y1 - top)), dest=(x0, y0))
+
+
+def draw_layer(image: Image.Image, window, layer_id: str, cache: Dict[str, Any]) -> Image.Image:
+    """Lay a drawing layer's painting onto its (still empty) picture.
+
+    Called by ``map_objects.render_objects`` before the layer's stamps and
+    shapes. Returns the image to keep drawing on.
+    """
+    appearance = window.plan["appearance"]
+    strokes = layer_strokes(appearance, layer_id)
+    if not strokes:
+        return image
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    ratio = sheet_ratio(appearance, window.plan.get("layer_ids") or [])
+    shapes = cache.setdefault("painting_shapes", {})
+    if "painting_art" not in cache:
+        cache["painting_art"] = stamp_art(window.plan)
+    art = cache["painting_art"]
+    reader = cache.get("map_art_reader")
+    if reader is None and any(stroke.get("stamp") == ART_STAMP for stroke in strokes):
+        import os
+        from .map_art import ArtReader
+        folder = window.plan.get("world_dir")
+        reader = cache["map_art_reader"] = ArtReader(appearance.get("assets", []),
+                                                     os.path.join(folder, "map_documents") if folder else None)
+    sprites = cache.setdefault("painting_art_sprites", {})
+    pixels = None
+    for stroke in strokes:
+        key = stroke["id"]
+        if key not in shapes:
+            shapes[key] = scatter(stroke, ratio) if stroke["tool"] == "stamp" else dabs(stroke, ratio)
+        if stroke["tool"] == "stamp":
+            if pixels is not None:
+                image = Image.fromarray(pixels, "RGBA")
+                pixels = None
+            paint_stamps(image, shapes[key], width, height, art, window.origin, reader, sprites)
+        else:
+            if pixels is None:
+                pixels = np.array(image)
+            paint_stroke(pixels, stroke, width, height, ratio, window.origin, shapes[key])
+    return Image.fromarray(pixels, "RGBA") if pixels is not None else image
+
+
+def layer_picture(appearance, layer_id, width: int, height: int, layer_ids=(), folder=None) -> Optional[str]:
+    """A drawing layer's painting as a PNG data URL at ``width`` × ``height``,
+    for the objects SVG; None when the layer has no paint.
+
+    ``appearance`` is a render manifest's, which names the sheet's resolved
+    look (``map_style``), so painted stamps take the same colours here.
+    """
+    if not layer_strokes(appearance, layer_id):
+        return None
+    import base64
+    import io
+    from types import SimpleNamespace
+    plan = {"appearance": appearance, "resolution": {"width": width, "height": height},
+            "layer_ids": list(layer_ids), "map_style": appearance.get("map_style")}
+    cache: Dict[str, Any] = {}
+    if folder:
+        from .map_art import ArtReader
+        cache["map_art_reader"] = ArtReader(appearance.get("assets", []), folder)
+    image = draw_layer(Image.new("RGBA", (width, height)), SimpleNamespace(plan=plan, size=(width, height), origin=(0, 0)),
+                       layer_id, cache)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", compress_level=6)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+# ---------------------------------------------------------------------------
+# The browser's stamp sheet
+# ---------------------------------------------------------------------------
+
+#: Reference sizes of the browser's copies: trees by height, glyphs by width.
+SHEET_TREE_PX = 40
+SHEET_RELIEF_PX = 64
+
+_SHEETS: Dict[str, Dict[str, Any]] = {}
+
+
+def stamp_sheet(map_style: Optional[str] = None, custom_ramp=None) -> Dict[str, Any]:
+    """Every painting stamp as a small PNG, for the editor's live preview.
+
+    The export draws each stamp afresh at its real size; these copies only
+    let the canvas show the stroke while it is being painted. With no look
+    given they are the Illustrated look's; given one (and the author's own
+    colours by height, if any), they are drawn in that look's colours, as
+    the export will draw them.
+    """
+    import json
+    key = json.dumps([map_style, custom_ramp], sort_keys=True)
+    if key in _SHEETS:
+        return _SHEETS[key]
+    import base64
+    import io
+    art = stamp_art(None if map_style is None else
+                    {"map_style": map_style, "appearance": {"custom_ramp": custom_ramp}})
+
+    def encode(sprite, ax, ay, reference):
+        buffer = io.BytesIO()
+        sprite.save(buffer, format="PNG", optimize=True)
+        return {"src": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+                "width": sprite.width, "height": sprite.height, "ax": ax, "ay": ay, "reference": reference}
+
+    sheet = {}
+    for name, index in TREE_STAMPS.items():
+        sheet[name] = [encode(*art.tree(index, v, SHEET_TREE_PX, False), SHEET_TREE_PX) for v in range(4)]
+    sheet["hill"] = [encode(*art.hill(v, SHEET_RELIEF_PX, False), SHEET_RELIEF_PX) for v in range(4)]
+    sheet["volcano"] = [encode(*art.volcano(v, SHEET_RELIEF_PX, False), SHEET_RELIEF_PX) for v in range(4)]
+    for snow in range(4):
+        sheet[f"mountain-{snow}"] = [encode(*art.mountain(v, SHEET_RELIEF_PX, snow, False), SHEET_RELIEF_PX)
+                                     for v in range(4)]
+    if len(_SHEETS) >= 32:
+        _SHEETS.clear()
+    _SHEETS[key] = {"stamps": list(STAMPS), "defaults": STAMP_DEFAULTS, "sprites": sheet,
+                    "look": map_style, "limits": {"strokes": MAX_STROKES, "stroke_points": MAX_STROKE_POINTS,
+                                                  "points": MAX_POINTS, "dabs": MAX_DABS, "stamps": MAX_STAMPS}}
+    return _SHEETS[key]

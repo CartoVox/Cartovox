@@ -4,8 +4,11 @@ counties into baronies, the baronies into domains.
 world/provinces.py divides each realm among its towns. An author who wants to
 go further in -- a duchy's counties, a county's baronies -- chooses how many
 levels below the realm the world is divided (``lore_overrides.provinces.depth``,
-1 to 4). One is the provinces alone, and the default: a world that never asks
-has none of this. Each deeper level divides every division of the level above
+1 to 4), and may give one realm a depth of its own
+(``lore_overrides.provinces.realm_depths``, by realm id): a great kingdom
+counted down to its baronies beside a city state left in its provinces. One
+is the provinces alone, and the default: a world that never asks has none of
+this. Each deeper level divides every division of the level above
 the way the provinces divide a realm. The parent's own seat is always one of
 the seats and its other settlements come next, the greatest first; the parts
 are grown from the seats over the ground by travel cost, so a county's border
@@ -118,6 +121,25 @@ def clean_depth(value: Any) -> int:
 
 def depth_of(overrides: Any) -> int:
     return clean_depth((overrides or {}).get("depth") if isinstance(overrides, Mapping) else 1)
+
+
+def realm_depths_of(overrides: Any) -> Dict[str, int]:
+    """The realms the author gave a depth of their own, by realm id; a realm
+    at the world's depth is not listed."""
+    value = (overrides or {}).get("realm_depths") if isinstance(overrides, Mapping) else None
+    world = depth_of(overrides)
+    out = {}
+    for key, depth in (value.items() if isinstance(value, Mapping) else ()):
+        depth = clean_depth(depth)
+        if str(key) and depth != world:
+            out[str(key)] = depth
+    return dict(sorted(out.items()))
+
+
+def deepest(overrides: Any) -> int:
+    """How many levels the deepest realm goes: the world's depth, or deeper
+    where one realm asks for more."""
+    return max([depth_of(overrides), *realm_depths_of(overrides).values()])
 
 
 def options() -> Dict[str, Any]:
@@ -355,12 +377,15 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
            elevation: np.ndarray, drainage: Optional[np.ndarray], summary: Mapping[str, Any], *,
            radius_km: float, seed: int, depth: int, size: str = "balanced",
            names: Optional[Mapping[str, Any]] = None,
-           specs: Optional[Mapping[str, Mapping[str, Any]]] = None
+           specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
+           realm_depths: Optional[Mapping[str, int]] = None
            ) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
     """Divide every province ``depth - 1`` levels further; returns (geometry, rasters).
 
-    ``geometry`` is what ``divisions.json`` holds; ``rasters["level<n>"]`` says
-    which division of level n (an index into that level's rows) each cell is in.
+    ``realm_depths`` gives a realm (by id) a depth of its own in place of
+    ``depth``, deeper or shallower. ``geometry`` is what ``divisions.json``
+    holds; ``rasters["level<n>"]`` says which division of level n (an index
+    into that level's rows) each cell is in.
     """
     province_raster = np.asarray(province_raster)
     h, w = province_raster.shape
@@ -368,6 +393,8 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
     drainage = (np.zeros((h, w), np.float32) if drainage is None
                 else np.asarray(drainage, dtype=np.float32))
     depth = clean_depth(depth)
+    realm_depths = {str(key): clean_depth(value) for key, value in (realm_depths or {}).items()
+                    if clean_depth(value) != depth}
     size = size if size in CHILDREN else "balanced"
     radius_km = float(radius_km)
     names = names if names is not None else (summary.get("names") or {})
@@ -385,21 +412,29 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
         if key not in terms:
             terms[key] = level_terms(str(row.get("term") or ""), languages.get(key), specs)
 
+    deepest_level = max([depth, *realm_depths.values()])
     geometry: Dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION, "depth": depth, "size": size, "shape": [h, w],
+        "schema_version": SCHEMA_VERSION, "depth": deepest_level, "size": size, "shape": [h, w],
         "basis": _basis(province_raster, province_rows, elevation), "levels": []}
+    if realm_depths:
+        # Only a world that set one says so, so the rest write what they did.
+        geometry["world_depth"] = depth
+        geometry["realm_depths"] = dict(sorted(realm_depths.items()))
     rasters: Dict[str, np.ndarray] = {}
     parents: List[Mapping[str, Any]] = list(province_rows)
     parent_raster = province_raster.astype(np.int32)
-    for level in range(2, depth + 1):
+    for level in range(2, deepest_level + 1):
         raster = np.full((h, w), -1, np.int32)
         rows: List[Dict[str, Any]] = []
         # How many parts each parent could take, the largest divided first
-        # while the level stays under its cap.
+        # while the level stays under its cap. A realm divided less deeply
+        # than this level takes none.
         counts = np.bincount(parent_raster[parent_raster >= 0].ravel(), minlength=len(parents))
         plan: Dict[int, int] = {}
         total = 0
         for index in sorted(range(len(parents)), key=lambda i: (-int(counts[i]), i)):
+            if realm_depths.get(str(parents[index].get("realm_id")), depth) < level:
+                continue
             want = min(CHILDREN[size], int(counts[index]) // MIN_CELLS)
             if want >= 2 and total + want <= LEVEL_CAP[level]:
                 plan[index] = want
@@ -598,9 +633,10 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
     ground changed. None for a world divided only into provinces, whose
     files, if it had any, are removed."""
     depth = depth_of(overrides)
+    realm_depths = realm_depths_of(overrides)
     size = provinces.clean_overrides(overrides)["size"]
     rows = (province_geometry or {}).get("provinces") or []
-    if depth <= 1 or not rows:
+    if deepest(overrides) <= 1 or not rows:
         remove(world_dir)
         return None
     raster = _province_raster(world_dir)
@@ -608,7 +644,9 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
     if raster is None or elevation is None or elevation.shape != raster.shape:
         return None
     geometry = read(world_dir)
-    if (geometry is None or geometry.get("depth") != depth or geometry.get("size") != size
+    if (geometry is None or geometry.get("depth") != deepest(overrides) or geometry.get("size") != size
+            or geometry.get("world_depth", geometry.get("depth")) != depth
+            or (geometry.get("realm_depths") or {}) != realm_depths
             or geometry.get("basis") != _basis(raster, rows, elevation)):
         summary = provinces._read(os.path.join(world_dir, "world_summary.json"), {}) or {}
         config = provinces._read(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -617,7 +655,7 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
             raster, rows, elevation, drainage, summary,
             radius_km=float(config.get("radius_km") or 6100.0), seed=int(config.get("seed") or 0),
             depth=depth, size=size, names=summary.get("names") or {},
-            specs=specs_from_world_dir(world_dir))
+            specs=specs_from_world_dir(world_dir), realm_depths=realm_depths)
         write(world_dir, geometry, rasters)
     return geometry
 
@@ -887,8 +925,10 @@ def realm_borders(world_dir: str) -> Dict[str, Any]:
 REALM_BORDERS = {"id": "realm_borders", "label": "Realm borders", "colour": "#f2d488",
                  "default": False, "geometry": "line"}
 LEVEL_COLOURS = {2: "#d8c7a0", 3: "#c8b894", 4: "#b8a987"}
-#: A level with more divisions than this draws its borders without names;
-#: thousands of names would bury the map and each other.
+#: The most names one level sets on the map. A level with more divisions
+#: names only its largest this many: thousands of names would bury the map
+#: and each other, and the map's own declutter gives way to the larger name
+#: wherever two meet, so the smaller ones show as the map is zoomed in.
 LABEL_CAP = 800
 
 
@@ -973,30 +1013,35 @@ def overlay_layers(world_dir: str, lore: Mapping[str, Any], segments_of, feature
             routes.append({"id": f"division_border_{level}_{realm_id}", "category": category,
                            "name": f"{term_word(sample.get('term'))} borders in {sample.get('realm_name') or 'the realm'}",
                            "kind": "division border", "segments": lines, "source": "divisions"})
-        if len(rows) <= LABEL_CAP:
-            for row in rows:
-                point = row.get("label") or {}
-                count = len(row.get("settlements") or [])
-                word = term_word(str(row.get("term") or "")).lower()
-                label = feature(
-                    str(row["id"]), str(row.get("name")), category, float(point["lat"]), float(point["lon"]),
-                    source="divisions", properties={"kind": word, "realm": row.get("realm_name")},
-                    lore={"summary": (f"A {word} of {row.get('parent_name') or 'its province'}, "
-                                      f"{row.get('realm_name') or 'its realm'}, seated at {row.get('seat')}"
-                                      + (" (a manor)" if row.get("manor") else "")
-                                      + f": {count} settlement{'' if count == 1 else 's'}, "
-                                      f"{int(row.get('area_km2') or 0):,} km²."
-                                      + (f" {row['description']}" if row.get("description") else "")),
-                          "canon_status": "author_canon" if row.get("authored") else "generated",
-                          "codex_view": "realms"})
-                label["label_kind"] = "division"
-                label["level"] = level
-                label["area_km2"] = int(row.get("area_km2") or 0)
-                label["region_id"] = f"division:{row['id']}"
-                label["gazetteer_id"] = f"divisions:{row['id']}"
-                features.append(label)
-        categories.append({"id": category, "label": f"Level {level}: {_level_words(rows).lower()}",
+        labelled = rows
+        if len(rows) > LABEL_CAP:
+            largest = sorted(rows, key=lambda row: (-int(row.get("area_km2") or 0), str(row["id"])))
+            keep = {row["id"] for row in largest[:LABEL_CAP]}
+            labelled = [row for row in rows if row["id"] in keep]
+        for row in labelled:
+            point = row.get("label") or {}
+            count = len(row.get("settlements") or [])
+            word = term_word(str(row.get("term") or "")).lower()
+            label = feature(
+                str(row["id"]), str(row.get("name")), category, float(point["lat"]), float(point["lon"]),
+                source="divisions", properties={"kind": word, "realm": row.get("realm_name")},
+                lore={"summary": (f"A {word} of {row.get('parent_name') or 'its province'}, "
+                                  f"{row.get('realm_name') or 'its realm'}, seated at {row.get('seat')}"
+                                  + (" (a manor)" if row.get("manor") else "")
+                                  + f": {count} settlement{'' if count == 1 else 's'}, "
+                                  f"{int(row.get('area_km2') or 0):,} km²."
+                                  + (f" {row['description']}" if row.get("description") else "")),
+                      "canon_status": "author_canon" if row.get("authored") else "generated",
+                      "codex_view": "realms"})
+            label["label_kind"] = "division"
+            label["level"] = level
+            label["area_km2"] = int(row.get("area_km2") or 0)
+            label["region_id"] = f"division:{row['id']}"
+            label["gazetteer_id"] = f"divisions:{row['id']}"
+            features.append(label)
+        categories.append({"id": category, "label": f"Level {level}: {_level_words(rows).lower()}"
+                           + ("" if len(labelled) == len(rows) else f" (the {len(labelled):,} largest named)"),
                            "colour": LEVEL_COLOURS.get(level, "#b8a987"), "default": False,
                            "geometry": "line", "count": len(rows), "level": level,
-                           "named": len(rows) <= LABEL_CAP})
+                           "named": len(labelled)})
     return {"routes": routes, "features": features, "categories": categories}

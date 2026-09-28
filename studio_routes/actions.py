@@ -10,6 +10,7 @@ import dataclasses
 import math
 import os
 import re
+import subprocess
 from typing import Any
 import zipfile
 
@@ -386,6 +387,43 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
     return JsonResponse(json_safe(result))
 
 
+def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
+                                context: Context) -> JsonResponse:
+    """Read the names written on an uploaded map picture, for review.
+
+    Local only (world/map_text.py): Apple Vision, Windows OCR or a
+    tesseract program on this computer. Nothing is kept; the review queue
+    goes back to the workshop, which decides what the world receives.
+    """
+    payload = body.get("data_url") or ""
+    _, _, encoded = str(payload).partition(",")
+    try:
+        raw = base64.b64decode(encoded or "", validate=False)
+    except (ValueError, binascii.Error):
+        return JsonResponse({"error": "That upload could not be decoded"}, 400)
+    from world import map_text
+    if body.get("probe"):
+        return JsonResponse(map_text.status())
+    if not raw:
+        return JsonResponse({"error": "Choose a map picture first"}, 400)
+    try:
+        from world.import_limits import import_limit
+        worlds_root = str(_context(context, "worlds_root")())
+        result = map_text.read_labels(
+            raw, str(body.get("filename") or ""),
+            operations=body.get("operations") if isinstance(body.get("operations"), list) else [],
+            kind=str(body.get("kind") or ""),
+            sea_level=(None if body.get("sea_level") is None else float(body["sea_level"])),
+            ocean_sensitivity=float(body.get("ocean_sensitivity", 0.22)),
+            crop_frame=body.get("crop_frame") is not False,
+            max_source_bytes=int(import_limit(worlds_root)["source_bytes"]))
+    except (TypeError, ValueError, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except subprocess.TimeoutExpired:
+        return JsonResponse({"error": "The text reader took too long on this picture."}, 504)
+    return JsonResponse(result)
+
+
 def post_outline_detect(body: Body, _params: Mapping[str, str],
                         _context: Context) -> JsonResponse:
     try:
@@ -518,6 +556,7 @@ ACTION_ROUTES = (
     _exact("/api/preview", post_preview),
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
+    _exact("/api/import-workshop/labels", post_import_workshop_labels),
     _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),
     _exact("/api/world-canvas/detect-outline", post_outline_detect),

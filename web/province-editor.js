@@ -20,8 +20,10 @@
   /* The author's provinces once these rows are kept as shown: a name that is
      the world's own is not an edit, and a row with nothing of the author's
      left in it gives its province back to the world. A depth is kept only
-     when the world is divided deeper than its provinces. */
-  function nextOverrides(current, rows, size, depth) {
+     when the world is divided deeper than its provinces, and a realm's own
+     depth (``realmDepths``, by realm id; null for the world's) only when it
+     differs from the world's. */
+  function nextOverrides(current, rows, size, depth, realmDepths) {
     const edits = {...(current?.edits || {})};
     for (const row of rows) {
       const edit = {};
@@ -32,14 +34,26 @@
       if (Object.keys(edit).length) edits[row.id] = edit; else delete edits[row.id];
     }
     const levels = Number(depth ?? current?.depth ?? 1) || 1;
-    return {size: size || current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}), edits};
+    const realms = ownDepths({...(current?.realm_depths || {}), ...(realmDepths || {})}, levels);
+    return {size: size || current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}),
+      ...(Object.keys(realms).length ? {realm_depths: realms} : {}), edits};
+  }
+
+  /* The realms whose depth is their own: none at the world's depth. */
+  function ownDepths(depths, world) {
+    return Object.fromEntries(Object.entries(depths || {})
+      .map(([id, value]) => [id, Number(value) || 0])
+      .filter(([id, value]) => id && value >= 1 && value <= 4 && value !== world)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   }
 
   /* The author's provinces with these provinces' edits taken out. */
   function withoutProvinces(current, ids) {
     const drop = new Set(ids.map(String));
     const levels = Number(current?.depth || 1);
+    const realms = ownDepths(current?.realm_depths, levels);
     return {size: current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}),
+      ...(Object.keys(realms).length ? {realm_depths: realms} : {}),
       edits: Object.fromEntries(Object.entries(current?.edits || {}).filter(([id]) => !drop.has(id)))};
   }
 
@@ -61,6 +75,8 @@
     const status = text => { const line = node('le-provinces-status'); if (line) line.textContent = text; };
     const km2 = value => `${Math.round(Number(value) || 0).toLocaleString()} km²`;
     const depthNow = () => Number(state.loreOverrides?.provinces?.depth || 1) || 1;
+    // A realm's own depth, or the world's when it has none.
+    const realmDepth = realm => Number(state.loreOverrides?.provinces?.realm_depths?.[realm?.id]) || depthNow();
 
     function mount() {
       if (mounted) return true;
@@ -78,6 +94,8 @@
         <label class="le-provinces-size">Every realm <select id="le-provinces-size" aria-label="How finely every realm is divided">${SIZES.map(([id, label]) =>
           `<option value="${id}">${label}</option>`).join('')}</select></label>
         <label class="le-provinces-size">Levels <select id="le-provinces-depth" aria-label="How many levels below each realm">${DEPTHS.map(([id, label]) =>
+          `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label class="le-provinces-size">This realm <select id="le-provinces-realm-depth" aria-label="How many levels below the chosen realm"><option value="">As every realm</option>${DEPTHS.map(([id, label]) =>
           `<option value="${id}">${label}</option>`).join('')}</select></label>
         <p class="side-note">Deeper levels divide each province again, in the realm's own words: a duchy into counties, a county into baronies, a barony into domains.</p>
         <div class="btn-row">
@@ -116,7 +134,7 @@
     async function loadParts() {
       const realm = chosen();
       const parent = path.length ? path[path.length - 1].id : realm?.id;
-      if (!parent || !request || !state.activeWorldId || (!path.length && depthNow() < 2)) {
+      if (!parent || !request || !state.activeWorldId || (!path.length && realmDepth(realm) < 2)) {
         parts = null;
         return;
       }
@@ -179,7 +197,10 @@
       keepButton.textContent = 'Keep these provinces';
       node('le-provinces-size').value = state.loreOverrides?.provinces?.size || 'balanced';
       node('le-provinces-depth').value = String(depthNow());
-      if (path.length && depthNow() <= path.length) path = path.slice(0, Math.max(0, depthNow() - 1));
+      const own = state.loreOverrides?.provinces?.realm_depths?.[realm?.id];
+      node('le-provinces-realm-depth').value = own ? String(own) : '';
+      node('le-provinces-realm-depth').disabled = !realm;
+      if (path.length && realmDepth(realm) <= path.length) path = path.slice(0, Math.max(0, realmDepth(realm) - 1));
       const provinces = provincesOf(realm);
       node('le-provinces-world').disabled = !provinces.some(row => row.authored) && !path.length;
       node('le-provinces-path').classList.add('hidden');
@@ -232,20 +253,24 @@
       }));
       const size = node('le-provinces-size').value;
       const depth = Number(node('le-provinces-depth').value) || 1;
+      const ownChoice = Number(node('le-provinces-realm-depth').value) || null;
+      const before = realmDepth(realm);
       const first = undivided();
-      const deeper = depth !== depthNow();
+      const deeper = depth !== depthNow() || (realm && (ownChoice || depth) !== before);
       const resized = first || deeper || size !== (state.loreOverrides?.provinces?.size || 'balanced');
       state.loreOverrides = state.loreOverrides || {};
-      state.loreOverrides.provinces = nextOverrides(state.loreOverrides.provinces, rows, size, depth);
+      state.loreOverrides.provinces = nextOverrides(state.loreOverrides.provinces, rows, size, depth,
+        realm ? {[realm.id]: ownChoice} : null);
       node('le-provinces-keep').disabled = true;
       const name = path.length ? path[path.length - 1].name : realm?.name || '';
-      if (resized) status(deeper && depth > 1 ? `Dividing every realm ${depth} levels deep…` : 'Dividing every realm again…');
+      const levels = realmDepth(realm);
+      if (resized) status(deeper && levels > 1 ? `Dividing ${realm?.name || 'every realm'} ${levels} levels deep…` : 'Dividing every realm again…');
       if (await save(resized ? 'a new division into provinces' : `the provinces of ${name}`)) {
         onChanged();
         render();
         const count = `${provincesOf(chosen()).length} provinces in ${realm?.name || ''}`;
         status(first ? `Every realm divided: ${count}.` : resized ? `Every realm divided again: ${count}`
-          + (depth > 1 ? `, ${depth} levels deep.` : '.')
+          + (levels > 1 ? `, ${levels} levels deep.` : '.')
           : `Kept as the ${path.length ? 'parts' : 'provinces'} of ${name}.`);
       }
     }
@@ -269,5 +294,5 @@
     return Object.freeze({mount, render});
   }
 
-  return {create, nextOverrides, withoutProvinces, termWord, SIZES, DEPTHS};
+  return {create, nextOverrides, withoutProvinces, ownDepths, termWord, SIZES, DEPTHS};
 }));

@@ -14,6 +14,9 @@ import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settleme
 import {builtOutline,surveyedWall} from './cartovox-settlement-outline.js';
 import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './cartovox-settlement-paths.js';
 import {foodPlan,foodReport,GRANARY_T} from './cartovox-settlement-food.js';
+import {layWaterNetwork,waterNetworkReport} from './cartovox-settlement-conduits.js';
+import {coastShore} from './cartovox-settlement-banks.js';
+import {siteTerrain,gradedWay,MAX_ROAD_GRADE} from './cartovox-settlement-terrain.js';
 export {waterReport} from './cartovox-settlement-water.js';
 export const VERSION='2.0.0';
 export const PALETTES={
@@ -38,7 +41,7 @@ const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundr
 // Quarters an author may assign to a drawn district. Open ground is included so a
 // square or a green can be carved out of built-up blocks.
 export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
-export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
 const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
 const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
@@ -53,6 +56,43 @@ function inside(p,polygon){let result=false;for(let i=0,j=polygon.length-1;i<pol
 function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
 function segmentsMeet(a,b,c,d){const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);return cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0&&Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))<=Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))&&Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1]))<=Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]));}
 function overlaps(a,b){if(a.some(p=>inside(p,b))||b.some(p=>inside(p,a)))return true;return a.some((p,i)=>b.some((q,j)=>segmentsMeet(p,a[(i+1)%a.length],q,b[(j+1)%b.length])));}
+// Traced banks carry hundreds of points, and every plot, field, tree and prop asks
+// whether it is dry. A coarse grid over each water body answers most of those exactly:
+// a cell no bank edge touches is wholly water or wholly land, so a shape lying only in
+// such cells needs no edge-by-edge test. Anything touching a bank cell is tested in
+// full, so every answer is the one `overlaps` and `inside` would give.
+// Each generation keeps its own grids (see `generate`), so nothing outlives the plan
+// that made it.
+const BANK=1,WET=2,DRY=3;
+class WaterGrid{
+ constructor(poly){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(let i=0;i<poly.length;i++){const x=poly[i][0],y=poly[i][1];if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
+  const size=Math.max(8,Math.max(x1-x0,y1-y0)/256);
+  this.x0=x0;this.y0=y0;this.x1=x1;this.y1=y1;this.size=size;this.pad=size*1e-6;
+  this.W=Math.floor((x1-x0)/size)+1;this.H=Math.floor((y1-y0)/size)+1;this.cells=new Uint8Array(this.W*this.H);
+  for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];
+   for(let cx=this.col(Math.min(a[0],b[0])-this.pad);cx<=this.col(Math.max(a[0],b[0])+this.pad);cx++)for(let cy=this.row(Math.min(a[1],b[1])-this.pad);cy<=this.row(Math.max(a[1],b[1])+this.pad);cy++)this.cells[cy*this.W+cx]=BANK;}
+  for(let cy=0;cy<this.H;cy++)for(let cx=0;cx<this.W;cx++){const k=cy*this.W+cx;if(!this.cells[k])this.cells[k]=inside([x0+(cx+.5)*size,y0+(cy+.5)*size],poly)?WET:DRY;}
+ }
+ col(x){return Math.max(0,Math.min(this.W-1,Math.floor((x-this.x0)/this.size)));}
+ row(y){return Math.max(0,Math.min(this.H-1,Math.floor((y-this.y0)/this.size)));}
+ /* WET or DRY when every cell under the box agrees and none is a bank cell, else null. */
+ verdict(bx0,by0,bx1,by1){
+  if(bx1<this.x0||by1<this.y0||bx0>this.x1||by0>this.y1)return DRY;
+  // Part of the box beyond the grid is beyond the water's extent, so dry.
+  let seen=bx0<this.x0||by0<this.y0||bx1>this.x1||by1>this.y1?DRY:0;
+  for(let cx=this.col(bx0-this.pad);cx<=this.col(bx1+this.pad);cx++)for(let cy=this.row(by0-this.pad);cy<=this.row(by1+this.pad);cy++){const c=this.cells[cy*this.W+cx];if(c===BANK)return null;if(seen&&c!==seen)return null;seen=c;}
+  return seen||null;
+ }
+}
+function overlapsWater(a,w,grid){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(let i=0;i<a.length;i++){const x=a[i][0],y=a[i][1];if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
+ const verdict=grid.verdict(x0,y0,x1,y1);
+ return verdict===DRY?false:verdict===WET?true:overlaps(a,w);
+}
+function inWater(p,w,grid){const verdict=grid.verdict(p[0],p[1],p[0],p[1]);return verdict===DRY?false:verdict===WET?true:inside(p,w);}
 function coordinates(points,min,label){if(!Array.isArray(points)||points.length<min||points.length>10000)throw Error(`${label} needs ${min}–10,000 points.`);return points.map(p=>{const x=Array.isArray(p)?p[0]:p.x,y=Array.isArray(p)?p[1]:p.y;return [number(x,-1e6,1e6,label+' x'),number(y,-1e6,1e6,label+' y')];});}
 export function validateRecipe(input){
  const r=copy(dict(input,'Recipe'));bounded(r,8*1024*1024,'Recipe');if(r.version!==1)throw Error('Use recipe version 1.');
@@ -200,9 +240,8 @@ export function generate(input){
   }else throw Error('Nearby measured water needs polygon associations or an explicit ocean-coast approximation.');
  }
  if(!waters.length&&!survey&&b.oceanBearing!==undefined){
-  const a=(b.oceanBearing-90)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),shore=radius*.6;
-  const transform=(x,y)=>[round(x*c-y*s),round(x*s+y*c)];
-  waterArea([transform(shore,-half*2),transform(half*3,-half*2),transform(half*3,half*2),transform(shore,half*2)],{water_kind:'coast',name:'Coast',source_basis:'authored'});
+  // A traced shoreline with bays and headlands, not a straight edge (cartovox-settlement-banks.js).
+  waterArea(coastShore({half,radius,shore:radius*.6,bearingDeg:b.oceanBearing,relief:Number(recipe.worldContext?.evidence?.regional_relief_m),seed:recipe.seed}),{water_kind:'coast',name:'Coast',source_basis:'authored'});
  }
  for(const river of b.rivers||[]){
   const line=coordinates(river.centreline,2,'River'),width=number(river.widthM,.1,10000,'River width');
@@ -212,11 +251,12 @@ export function generate(input){
   }
  }
  if(recipe.worldContext?.design?.illustrate_river&&recipe.worldContext?.evidence?.is_river){const waterWidth=Number(recipe.worldContext.evidence.channel_width_m)||12;number(waterWidth,.1,10000,'River sketch width');const flow=Number(recipe.worldContext.evidence.flow_angle_rad)||Math.PI/2;waterArea(ring(0,radius*.25,half*3,waterWidth,flow),{water_kind:'river',name:'Regional river sketch',source_basis:'world-evidence'});warnings.push('River position is an illustrative sketch from regional cells, not surveyed local banks.');}
- const localWater=waterGeometry(recipe.waterSystem,{half,radius,seed:recipe.seed});
+ const localWater=waterGeometry(recipe.waterSystem,{half,radius,seed:recipe.seed,relief:Number(recipe.worldContext?.evidence?.regional_relief_m)});
  for(const zone of localWater.zones)area('aquifer',zone.points,zone.properties);
  for(const body of localWater.waters)waterArea(body.points,body.properties);
- const wet=p=>waters.some(poly=>inside(p,poly));
- const street=(points,props={})=>{const feature=path('road',points,props),road={points,width:props.width||6,class:props.class||'road',id:feature.id};roads.push(road);return feature;};
+ const grids=new Map(),gridOf=poly=>{let g=grids.get(poly);if(!g){g=new WaterGrid(poly);grids.set(poly,g);}return g;};
+ const wet=p=>waters.some(poly=>inWater(p,poly,gridOf(poly)));
+ const street=(points,props={})=>{const feature=path('road',points,props),road={points,width:props.width||6,class:props.class||'road',id:feature.id,...(props.role==='approach'?{role:'approach'}:{})};roads.push(road);return feature;};
  const layoutRng=random(recipe.seed^0x82b391),layout=recipe.layout&&recipe.layout!=='auto'?recipe.layout:(town?town.archetype:['organic','organic','organic','grid','radial','roadside'][Math.floor(layoutRng()*6)]);
  const shapeRng=random(recipe.seed^0x398a1),shape=town?(requestedShape||town.archetype):chooseSettlementShape(recipe,layout,shapeRng);
  // Emergent outline: the hull of the built blocks, eased outward. The old engine chose
@@ -250,8 +290,22 @@ export function generate(input){
    const cls=meta.kind||(g.eclass[e]>=6?'royal':g.eclass[e]>=5?'main':g.eclass[e]>=4?'town':g.eclass[e]>=2?'local':'trail');
    street([[round(a[0]),round(a[1])],[round(z[0]),round(z[1])]],{width:g.ewidth[e],class:cls,role:meta.role||'street'});
   }
+  // A spur is a street end the planner pruned before it cut the blocks, so the blocks'
+  // plots and houses were laid over it: across a sweep of towns nearly a thousand lanes
+  // ran through houses. The block owns its ground, so a spur is drawn only where it
+  // runs outside every block and stops at the block's edge.
+  // The few houses whose footprint reaches past their block's edge are ground the block
+  // owns too.
+  const blockBoxes=[...town.blocks.map(x=>x.ring),...town.buildings.map(x=>x.ring)].map(ring=>{const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);return {ring,x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};});
   for(const spur of town.spurs){
-   street([[round(spur.a[0]),round(spur.a[1])],[round(spur.b[0]),round(spur.b[1])]],{width:3.5,class:'local',role:'lane'});
+   const lo=[Math.min(spur.a[0],spur.b[0]),Math.min(spur.a[1],spur.b[1])],hi=[Math.max(spur.a[0],spur.b[0]),Math.max(spur.a[1],spur.b[1])];
+   const near=blockBoxes.filter(x=>x.x0<=hi[0]&&x.x1>=lo[0]&&x.y0<=hi[1]&&x.y1>=lo[1]).map(x=>x.ring);
+   // A piece cut at a block's edge stops half a metre short of it, so rounding to the
+   // millimetre cannot put its end back inside.
+   const cutEnd=(piece,end,next)=>{if(Math.hypot(end[0]-spur.a[0],end[1]-spur.a[1])<1e-9||Math.hypot(end[0]-spur.b[0],end[1]-spur.b[1])<1e-9)return end;const d=Math.hypot(next[0]-end[0],next[1]-end[1])||1;return [end[0]+(next[0]-end[0])/d*.5,end[1]+(next[1]-end[1])/d*.5];};
+   const parts=near.length?partitionPathByPolygons([spur.a,spur.b],near):null;
+   const pieces=parts&&parts.wet.length?parts.dry.filter(piece=>pathLength(piece)>=3).map(piece=>[cutEnd(piece,piece[0],piece.at(-1)),...piece.slice(1,-1),cutEnd(piece,piece.at(-1),piece[0])]):[[spur.a,spur.b]];
+   for(const piece of pieces)street(piece.map(q=>[round(q[0]),round(q[1])]),{width:3.5,class:'local',role:'lane'});
   }
  }else if(layout==='radial'){
   for(const fraction of [.3,.6,.9]){const points=outline.map(([x,y])=>[x*fraction,y*fraction]);street([...points,points[0]],{width:6,class:'town'});}
@@ -291,6 +345,25 @@ export function generate(input){
  }
 
  const internalRoads=roads.slice();
+ // The ground under the sheet (cartovox-settlement-terrain.js). Beyond the built edge an
+ // approach road that would climb its hill more steeply than a cart road goes across
+ // the slope instead; on level ground or a gentle one every road runs as it always has.
+ const ground=siteTerrain(recipe,{radius,archetype:town?.archetype||null,waters:objects.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
+ const steep=(a,z)=>{const n=Math.max(1,Math.ceil(Math.hypot(z[0]-a[0],z[1]-a[1])/5));for(let i=1;i<=n;i++){const u=[a[0]+(z[0]-a[0])*(i-1)/n,a[1]+(z[1]-a[1])*(i-1)/n],v=[a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n];if(Math.abs(ground.height(v)-ground.height(u))>MAX_ROAD_GRADE*1.05*Math.hypot(v[0]-u[0],v[1]-u[1]))return true;}return false;};
+ const contoured=(mid,edge)=>{
+  if(!ground.hill_m&&!ground.tilt)return null;
+  // Where the road leaves the built edge; inside it the town's own streets climb.
+  const length=Math.hypot(edge[0]-mid[0],edge[1]-mid[1]);let exit=null;
+  for(let d=0;d<=length;d+=2){const p=[mid[0]+(edge[0]-mid[0])*d/length,mid[1]+(edge[1]-mid[1])*d/length];if(!inside(p,buildBoundary)){exit=p;break;}}
+  if(!exit||!steep(exit,edge))return null;
+  const way=gradedWay(ground.height,exit,edge);
+  return way?[exit,...way.slice(1)]:null;
+ };
+ // Whether a route crosses into any block of the plan (its plots and houses).
+ const planBlocks=town?town.blocks.map(x=>{const xs=x.ring.map(q=>q[0]),ys=x.ring.map(q=>q[1]);return {ring:x.ring,x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};}):[];
+ const entersBlock=pts=>{const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const near=planBlocks.filter(x=>x.x0<=x1&&x.x1>=x0&&x.y0<=y1&&x.y1>=y0).map(x=>x.ring);
+  return near.length>0&&partitionPathByPolygons(pts,near).wet.some(piece=>pathLength(piece)>.5);};
  let approaches=b.roadBearings;
  if(approaches===undefined)approaches=village?[]:[rng()*360,rng()*360];
  if(!Array.isArray(approaches)||approaches.length>64)throw Error('Use at most 64 approaches.');
@@ -302,8 +375,23 @@ export function generate(input){
   for(const key of ['through','followsRiver'])if(record[key]!==undefined&&typeof record[key]!=='boolean')throw Error(key+' must be true or false.');
   let join=[0,0],best=Infinity;
   for(const road of internalRoads)for(let i=1;i<road.points.length;i++){const p=road.points[i-1],q=road.points[i],dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((mid[0]-p[0])*dx+(mid[1]-p[1])*dy)/(dx*dx+dy*dy||1))),point=[p[0]+t*dx,p[1]+t*dy],d=Math.hypot(point[0]-mid[0],point[1]-mid[1]);if(d<best){best=d;join=point;}}
-  const points=[join,mid,[Math.cos(a)*half*.95,Math.sin(a)*half*.95]].map(p=>p.map(round));
-  street(points,{...record,class:kind,width:['trail','foot','footpath','trails'].includes(kind)?3:kind==='royal'?11:['local','town'].includes(kind)?6:8});
+  const edge=[Math.cos(a)*half*.95,Math.sin(a)*half*.95];
+  let start=null;
+  // The plan already brings each approach into the town along its own street. A road cut
+  // straight from the sheet's edge to a point halfway in crossed the blocks the plan had
+  // already divided into plots, through the houses on them. When it would enter a block,
+  // the approach instead carries on from the plan's own approach street: from the point
+  // of it nearest the sheet's edge that reaches the edge without crossing a block, so it
+  // still passes the wall (and gets its gate). Failing that, any street inside the town.
+  if(town&&entersBlock([join,mid,edge])){
+   const byDistance=list=>list.map(q=>({q,d:Math.hypot(q[0]-edge[0],q[1]-edge[1])})).sort((u,v)=>u.d-v.d||u.q[0]-v.q[0]||u.q[1]-v.q[1]);
+   const own=byDistance(internalRoads.filter(road=>road.role==='approach').flatMap(road=>road.points));
+   const inTown=byDistance(internalRoads.flatMap(road=>road.points).filter(q=>inside(q,buildBoundary)));
+   start=[...own,...inTown].find(({q})=>!entersBlock([q,edge]))?.q||null;
+  }
+  const across=start?contoured(start,edge):contoured(mid,edge);
+  const points=(start?(across?[start,...across.slice(across[0][0]===start[0]&&across[0][1]===start[1]?1:0)]:[start,edge]):across?[join,mid,...across]:[join,mid,edge]).map(p=>p.map(round));
+  street(points,{...record,class:kind,width:['trail','foot','footpath','trails'].includes(kind)?3:kind==='royal'?11:['local','town'].includes(kind)?6:8,...(across?{follows_contour:true}:{})});
  }
  // With no regional approach, connect a local farm track before reserving
  // housing. Its start is an existing street endpoint, so it cannot sever lots.
@@ -317,9 +405,9 @@ export function generate(input){
  const buckets=new Map(),largeReservations=[],cell=32;
  const keys=poly=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),result=[];for(let x=Math.floor(Math.min(...xs)/cell);x<=Math.floor(Math.max(...xs)/cell);x++)for(let y=Math.floor(Math.min(...ys)/cell);y<=Math.floor(Math.max(...ys)/cell);y++)result.push(x+','+y);return result;};
  const claimed=poly=>{const nearby=new Set(keys(poly).flatMap(k=>buckets.get(k)||[]));return [...nearby,...largeReservations].some(other=>overlaps(poly,other));};
- const blocked=poly=>waters.some(w=>overlaps(poly,w))||claimed(poly);
+ const blocked=poly=>waters.some(w=>overlapsWater(poly,w,gridOf(w)))||claimed(poly);
  const reserve=(poly)=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);if((Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys))>20000){largeReservations.push(poly);return;}for(const key of keys(poly)){if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(poly);}};
- const dry=poly=>!waters.length||!waters.some(w=>overlaps(poly,w));
+ const dry=poly=>!waters.length||!waters.some(w=>overlapsWater(poly,w,gridOf(w)));
  // A ward decides what its buildings ARE, not just how they are shaped. This is how
  // the civic buildings get placed now: the street plan reserves a prominent block for
  // them, instead of a radial search hunting for a gap among the houses.
@@ -523,7 +611,15 @@ export function generate(input){
    cuts.sort((a,b)=>a[0]-b[0]);let start=0;const at=t=>[round(a[0]+dx*t),round(a[1]+dy*t)],wall=(from,to)=>{if(to<=from+.001)return;for(const points of partitionPathByPolygons([at(from),at(to)],waters).dry)if(pathLength(points)>.5)path('wall',points.map(p=>p.map(round)),{width:village?3:5});};
    for(const [from,to] of cuts){wall(start,from);start=Math.max(start,to);}
    wall(start,1);
-   if(!wet(a)&&i%Math.max(1,Math.floor(wallBoundary.length/16))===0)area('tower',circle(a[0],a[1],village?4:6,8));
+   if(!wet(a)&&i%Math.max(1,Math.floor(wallBoundary.length/16))===0){
+    // A tower stands on the wall beside a road, never on it: where a lane, a farm track
+    // or a street passes the corner, the tower moves along the wall until it is clear.
+    const size=village?4:6,prior=wallBoundary[(i-1+wallBoundary.length)%wallBoundary.length];
+    const clear=q=>!roads.some(road=>road.points.some((r,j)=>j&&distance(q,road.points[j-1],r)<size+road.width/2+.5));
+    let at=null;
+    for(let d=0;d<=60;d+=4)for(const [from,to] of d?[[a,z],[a,prior]]:[[a,a]]){if(at)break;const len=Math.hypot(to[0]-from[0],to[1]-from[1]);if(d&&d>len/2)continue;const q=d?[from[0]+(to[0]-from[0])*d/len,from[1]+(to[1]-from[1])*d/len]:a;if(!wet(q)&&clear(q))at=q;}
+    if(at)area('tower',circle(at[0],at[1],size,8));
+   }
   }
  }
 
@@ -543,12 +639,14 @@ export function generate(input){
  let granaries=0,mills=0,channels=0;
  if(food.granaries){
   // Where the carts come in: beside a road at the town's edge, the main roads first.
+  // Set back at most 11 m, so a granary with a yard in front still counts as reached
+  // from its road (the navigability check allows 12 m, and 12 sat on that line).
   const [w,d]=food.granarySize==='great'?[30,14]:[14,10],main=[],other=[];
   for(const road of roads){
    if(road.class==='lane')continue;
    for(let j=1;j<road.points.length;j++){const a=road.points[j-1],z=road.points[j],heading=Math.atan2(z[1]-a[1],z[0]-a[0]);
     for(const t of [.2,.4,.6,.8]){const x=a[0]+(z[0]-a[0])*t,y=a[1]+(z[1]-a[1])*t,r=Math.hypot(x,y);if(r<radius*.85||r>radius*1.5)continue;
-     for(const side of [-1,1])for(const gap of [3,12]){const off=side*(road.width/2+d/2+gap);(['royal','main','town','market'].includes(road.class)?main:other).push({at:[x-Math.sin(heading)*off,y+Math.cos(heading)*off],heading});}}}
+     for(const side of [-1,1])for(const gap of [3,11]){const off=side*(road.width/2+d/2+gap);(['royal','main','town','market'].includes(road.class)?main:other).push({at:[x-Math.sin(heading)*off,y+Math.cos(heading)*off],heading});}}}
   }
   granaries=spaced([...shuffled(main),...shuffled(other)],food.granaries,Math.max(40,w*2),({at,heading})=>{
    const poly=ring(at[0],at[1],w,d,heading);if(!fits(poly))return false;
@@ -598,13 +696,18 @@ export function generate(input){
   }
  }
  if(food.granaries&&granaries<food.granaries)warnings.push(`Granaries: ${granaries} of ${food.granaries} could be sited beside the main roads.`);
+ // Public water (cartovox-settlement-conduits.js): fountains in the squares and at
+ // street corners, fed downhill by conduits from springs, cisterns, a reservoir or the
+ // river, else public wells. Appended after everything else, so no earlier feature moves.
+ const network=layWaterNetwork({recipe,village,objects,roads,radius,half,archetype:town?.archetype||null,fits,inTown:p=>inside(p,buildBoundary),emit:{area,path,reserve,ring}});
+ warnings.push(...network.warnings);
  if(placed<target)warnings.push(`Building target: ${placed} placed out of ${target}; ${target-placed} could not fit.`);
  const water=waterReport(recipe,objects);
  if(water.status==='no-visible-source')warnings.push('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.');
  if(water.status==='groundwater-capacity-gap')warnings.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
  if(water.groundwater.renewable===false)warnings.push('The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.');
  const foodSupply=foodReport(recipe,objects);
- const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:target-placed},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
+ const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,water_network:waterNetworkReport(recipe,objects,{village}),landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:target-placed},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
  const scene={format:'cartovox-settlement-scene',version:1,name:b.name,seed:recipe.seed,population:b.population,bounds:{x:-half,y:-half,width:half*2,height:half*2},features:objects,recipe};
  const svg=renderScene(scene),geojson={type:'FeatureCollection',metadata,features:objects};
  return {source:{format:'cartovox-settlement-source',version:1,svg,geojson},semantic:scene,diagnostics:{kind:village?'village':'settlement',version:VERSION,degraded:[],water,metadata,warnings}};
@@ -625,11 +728,18 @@ export function renderScene(scene,overrides={}){
  const roofCount=scene.features.filter(f=>f.properties&&f.properties.roof).length;
  const roofDetail=roofCount<=2500,roofChimneys=roofCount<=1200,roofSimple=roofCount>9000;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
- const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','plaza','quay','yard','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','bridge','wall','tower','gatehouse','gate'];
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','plaza','quay','yard','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order)for(const f of scene.features){if(f.properties?.kind!==kind||f.properties.hidden)continue;const g=f.geometry,props=f.properties,p={...basePaint};for(const [key,value] of Object.entries(props.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown feature colour.');p[key]=colour(value);}
   const start=pieces.length;try {
   if(g.type==='LineString'){const pts=coordinates(g.coordinates,2,'Line');
-   const glyph=r.skin?.glyphs?.[kind];if(symbols&&glyph){const start=pts[0],end=pts[pts.length-1],x=(start[0]+end[0])/2,y=(start[1]+end[1])/2,scale=Math.max(4,Math.hypot(end[0]-start[0],end[1]-start[1]))/64;pieces.push(`<g transform="translate(${round(x)} ${round(y)}) scale(${round(scale)})">`);for(const shape of glyph)pieces.push(polygon(coordinates(shape.points,3,'Glyph'),colour(shape.fill),shape.stroke?colour(shape.stroke):p.ink));pieces.push('</g>');continue;}
+   const glyph=r.skin?.glyphs?.[kind];
+   // A conduit under the street is a broken line of water; an aqueduct over open
+   // ground is a stone course carrying it.
+   if(kind==='conduit'&&!(symbols&&glyph)){const w=number(props.width||1.6,.1,100,'Line width');
+    if(props.role==='aqueduct')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${mix(p.paper,p.ink,.45)}" stroke-width="${w}" stroke-linecap="butt" stroke-linejoin="round"/>`,`<polyline points="${points(pts)}" fill="none" stroke="${p.water}" stroke-width="${round(w*.4)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+    else pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.water}" stroke-width="${w}" stroke-dasharray="${round(w*2.5)} ${round(w*1.5)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+    continue;}
+   if(symbols&&glyph){const start=pts[0],end=pts[pts.length-1],x=(start[0]+end[0])/2,y=(start[1]+end[1])/2,scale=Math.max(4,Math.hypot(end[0]-start[0],end[1]-start[1]))/64;pieces.push(`<g transform="translate(${round(x)} ${round(y)}) scale(${round(scale)})">`);for(const shape of glyph)pieces.push(polygon(coordinates(shape.points,3,'Glyph'),colour(shape.fill),shape.stroke?colour(shape.stroke):p.ink));pieces.push('</g>');continue;}
 pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='road'?p.road:kind==='bridge'?p.roof:kind==='channel'?p.water:kind==='shrub'?mix(p.land,p.ink,.25):p.ink}" stroke-width="${number(props.width||4,.1,100,'Line width')}" stroke-linecap="round" stroke-linejoin="round"/>`);if(kind==='road')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.ink}" opacity=".15" stroke-width=".5"/>`);continue;}
   if(g.type!=='Polygon')throw Error('Unsupported geometry in scene.');const poly=coordinates(g.coordinates[0],3,'Polygon'),xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
   // A house glyph covers every dwelling unless the skin names shanty separately.

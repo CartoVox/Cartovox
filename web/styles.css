@@ -4211,6 +4211,9 @@ input[type=range]::-moz-range-thumb {
 .relations-node text { fill: var(--ink); font-size: 0.875rem; paint-order: stroke fill; stroke: var(--bg-sunken); stroke-width: 3px; stroke-linejoin: round; }
 .relations-node.is-entry { cursor: pointer; }
 .relations-node.is-entry:hover circle, .relations-node.is-entry:focus circle { stroke: var(--accent); }
+.relations-node.is-focus circle { stroke: var(--accent); stroke-width: 3; }
+.relations-graph { touch-action: none; }
+.relations-zoom { display: inline-flex; gap: 4px; margin-left: auto; }
 /* Armies of the chosen realm (web/regiment-editor.js). */
 .le-regiments-rows { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; margin: 6px 0; }
 .le-regiment { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
@@ -7409,6 +7412,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .import-report ul { margin: 0; padding-left: 18px; }
 .import-report li { margin: 4px 0; line-height: 1.4; }
 .import-report [data-import-report-download] { margin-top: 10px; }
+.import-names { margin: 12px 0; }
+.import-names summary { cursor: pointer; }
+.import-names summary small { margin-left: 6px; color: var(--ink-3); }
 .import-visuals .import-reading-figure { max-width: 480px; }
 .import-visuals .import-reading-block { margin-top: 20px; }
 #tab-settings > .import-workshop {
@@ -8959,6 +8965,18 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 @media (max-width: 700px) {
   .coast-detect-panel { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 42%; padding: 10px; }
 }
+/* The names review: wider than the coast panel, one row per reading. */
+.import-names-panel { width: min(380px, calc(100% - 24px)); }
+.import-names-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.import-name { display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; padding: 6px 8px; border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--r-sm); cursor: pointer; }
+.import-name.is-accepted { border-left-color: var(--ok); }
+.import-name.is-rejected { border-left-color: var(--danger); opacity: .7; }
+.import-name.is-rejected .import-name-text { text-decoration: line-through; }
+.import-name.is-chosen { border-color: var(--accent-line); background: var(--accent-dim); }
+.import-name-text { min-width: 0; }
+.import-name-why { grid-column: 1 / -1; font-size: 0.6875rem; color: var(--ink-3); }
+.import-name-actions { grid-column: 1 / -1; display: flex; gap: 5px; }
+.import-name-actions [aria-pressed=true] { color: var(--accent-hi); background: var(--accent-dim); border-color: var(--accent-line); }
 .wc-desk /* The canvas brush strip shows its relief-only filters for the relief
    brushes, and the rough edge for every painting brush. */
 .wc-brush .wc-relief-only,
@@ -10167,6 +10185,11 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-group-tree [role="treeitem"]:focus { outline: 2px solid #77caba; outline-offset: -2px; }
 #render-group-tree .group-disclosure { flex: 0 0 24px; min-height: 24px; text-align: center; }
 #render-group-tree .group-row-detail { display: block; font-size: .85em; opacity: .8; }
+/* A long layer tree scrolls in its own box and draws only the rows near its
+   view (render-layer-tree.js): every row is one line, so the spacers that
+   stand in for the rest are exactly as tall as the rows they replace. */
+#render-layer-tree[data-virtual] { max-height: 26rem; overflow-y: auto; }
+#render-layer-tree[data-virtual] [role="treeitem"] { box-sizing: border-box; height: 28px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #render-group-search, #render-group-name { width: 100%; min-width: 0; }
 #render-group-controls { overflow-wrap: anywhere; }
 

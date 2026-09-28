@@ -5,8 +5,14 @@
   if (root) root.AtlasRenderObjects = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const clone = value => JSON.parse(JSON.stringify(value));
-  const MAX_OBJECTS = 1000, PAGE_SIZE = 200;
+  // Copies share strings (artwork is megabytes of text); looked up when used,
+  // because the history module may load after this one.
+  const historyTools = () => (typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory);
+  const clone = value => historyTools()?.copy ? historyTools().copy(value) : JSON.parse(JSON.stringify(value));
+  const MAX_OBJECTS = 5000, PAGE_SIZE = 200;
+  /* Above this many drawable objects the canvas draws only around the view;
+     at or below it, the whole sheet, as it always has. */
+  const CULL_FROM = 1000;
   const NS = 'http://www.w3.org/2000/svg';
   const isNode = typeof module !== 'undefined' && module.exports;
   const sceneTools = isNode ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
@@ -19,12 +25,19 @@
   const groupTools = isNode ? require('./render-groups.js') : globalThis.AtlasRenderGroups;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
   const sightTools = isNode ? require('./render-sight.js') : globalThis.AtlasRenderSight;
+  const paintingTools = isNode ? require('./render-painting.js') : globalThis.AtlasRenderPainting;
+  const clipTools = isNode ? require('./render-clips.js') : globalThis.AtlasRenderClips;
+  const treeTools = isNode ? require('./render-layer-tree.js') : globalThis.AtlasLayerTree;
+  const referenceSnap = isNode ? require('./render-reference-snap.js') : globalThis.AtlasReferenceSnap;
+  const spatialTools = isNode ? require('./render-spatial.js') : globalThis.AtlasRenderSpatial;
+  const retainedTools = isNode ? require('./render-retained.js') : globalThis.AtlasRenderRetained;
+  const linkTools = isNode ? require('./render-structure-links.js') : globalThis.AtlasStructureLinks;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
-    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur', 'height'];
+    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur', 'height', 'shear_x', 'shear_y'];
   const NUMERIC_LIMITS = [['x', 0, 100], ['y', 0, 100], ['size', .25, 100], ['aspect', .25, 4],
     ['angle', -180, 180], ['opacity', 0, 1], ['width', .25, 40], ['shadow', 0, 1],
     ['shadow_blur', 0, 20], ['shadow_x', -30, 30], ['shadow_y', -30, 30], ['blur', 0, 20],
-    ['height', 0, 500]];
+    ['height', 0, 500], ['shear_x', -60, 60], ['shear_y', -60, 60]];
   const DRAWING_KINDS = ['path', 'polygon'];
   const CAPTION_PATH_KINDS = ['path', 'polygon', 'line', 'ellipse'];
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
@@ -38,15 +51,31 @@
     return catalog.object_symbols[item.kind].paths;
   }
 
-  function validate(value, catalog, assets) {
+  /* `kept(raw)` answers, for an object already validated and unchanged, the
+     validated object to use (usually `raw` itself); it is returned as it is,
+     checked only against the rest of the sheet, so it keeps its identity. */
+  function validate(value, catalog, assets, kept = null) {
     if (!Array.isArray(value) || value.length > MAX_OBJECTS) throw new Error(`Use at most ${MAX_OBJECTS} map objects.`);
     const ids = new Set(), known = assets ? new Set(assets.map(a => a.id)) : null;
+    const reused = new Set();
     const result = value.map(raw => {
+      const same = kept?.(raw);
+      if (same) {
+        if (ids.has(same.id)) throw new Error('Invalid or duplicate map object ID.');
+        ids.add(same.id);
+        if (known && ((same.kind === 'art' && !known.has(same.asset)) || (same.texture && !known.has(same.texture)))) {
+          throw Error('Drawing references missing custom artwork.');
+        }
+        reused.add(same);
+        return same;
+      }
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
           || Object.keys(raw).some(k => k !== 'id' && !Object.hasOwn(catalog.object_defaults, k))) {
         throw new Error('Unknown map object option.');
       }
       const item = {...catalog.object_defaults, ...raw};
+      // Its own list, not the one it was read from (a shared copy or a default).
+      if (Array.isArray(item.group_path)) item.group_path = [...item.group_path];
       if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) {
         throw new Error('Invalid or duplicate map object ID.');
       }
@@ -71,7 +100,7 @@
         }
         item[key] = item[key].toLowerCase();
       }
-      for (const key of ['asset', 'texture', 'group', 'layer']) {
+      for (const key of ['asset', 'texture', 'group', 'layer', 'clip']) {
         if (typeof item[key] !== 'string' || (item[key] && !/^[a-zA-Z0-9_-]{1,80}$/.test(item[key]))) {
           throw Error(`Invalid object ${key}.`);
         }
@@ -104,7 +133,18 @@
       item.masks = paintTools.validateMasks(item.masks);
       return item;
     });
+    // Group names are shared by a group's members; an object whose names
+    // follow a rename elsewhere becomes a new object like any edited one.
+    const grouped = item => item.group || item.group_path?.length || item.group_names?.length;
+    const names = result.map(item => grouped(item) ? JSON.stringify(item.group_names ?? []) : '');
     groupTools.validate(result);
+    result.forEach((item, i) => {
+      if (reused.has(item) && names[i] && JSON.stringify(item.group_names) !== names[i]) {
+        const renamed = item.group_names;
+        item.group_names = JSON.parse(names[i]);
+        result[i] = {...item, group_names: renamed};
+      }
+    });
     paintTools.checkLimits(result);
     return result;
   }
@@ -146,11 +186,24 @@
      never rewritten. */
   const MAX_GROUP_FLAGS = 256;
   const chainOf = item => Array.isArray(item.group_path) && item.group_path.length ? item.group_path : (item.group ? [item.group] : []);
-  function validateGroups(value = {}, items = []) {
+  /* An empty group made on purpose keeps its own name, parents and layer
+     (CONTAINER_KEYS in map_objects.py) until something is put in it. */
+  const CONTAINER_KEYS = ['name', 'parents', 'layer'], MAX_EMPTY_GROUPS = 64;
+  const IDENTIFIER = /^[a-zA-Z0-9_-]{1,80}$/;
+  function cleanContainer(id, flags, layers) {
+    const name = flags.name ?? '', parents = flags.parents ?? [], layer = flags.layer;
+    if (!IDENTIFIER.test(id)) throw Error('Invalid empty group ID.');
+    if (typeof name !== 'string' || name.length > 80 || /[\x00-\x1f]/.test(name)) throw Error('Empty groups need a printable name up to 80 characters.');
+    if (!Array.isArray(parents) || parents.length > 7 || parents.includes(id) || new Set(parents).size !== parents.length
+        || parents.some(part => typeof part !== 'string' || !IDENTIFIER.test(part))) throw Error('Invalid empty group parents. Use at most seven outer groups.');
+    if (typeof layer !== 'string' || !IDENTIFIER.test(layer) || (layers && !layers.includes(layer))) throw Error('An empty group names a missing drawing layer.');
+    return {name: name.trim(), parents: [...parents], layer};
+  }
+  function validateGroups(value = {}, items = [], layers = null) {
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > MAX_GROUP_FLAGS) throw Error(`Use at most ${MAX_GROUP_FLAGS} group visibility and lock settings.`);
     const present = new Set(items.flatMap(chainOf)), result = {};
     for (const [id, flags] of Object.entries(value)) {
-      if (!flags || typeof flags !== 'object' || Object.keys(flags).some(key => !['visible', 'locked', 'opacity', 'blend'].includes(key))
+      if (!flags || typeof flags !== 'object' || Object.keys(flags).some(key => !['visible', 'locked', 'opacity', 'blend', 'clip', ...CONTAINER_KEYS].includes(key))
           || ('visible' in flags && typeof flags.visible !== 'boolean') || ('locked' in flags && typeof flags.locked !== 'boolean')) throw Error('Group visibility and lock must be true or false.');
       const opacity = flags.opacity ?? 1, blend = flags.blend ?? 'normal';
       if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw Error('Group opacity must be a number from 0 to 1.');
@@ -158,14 +211,19 @@
       const clean = {visible: flags.visible ?? true, locked: flags.locked ?? false};
       if (opacity !== 1) clean.opacity = opacity;
       if (blend !== 'normal') clean.blend = blend;
-      if (present.has(id) && (!clean.visible || clean.locked || 'opacity' in clean || 'blend' in clean)) result[id] = clean;
+      const clip = flags.clip ?? '';
+      if (typeof clip !== 'string' || (clip && !/^[a-zA-Z0-9_-]{1,80}$/.test(clip))) throw Error('Invalid group clipping mask.');
+      if (clip) clean.clip = clip;
+      if (present.has(id)) { if (!clean.visible || clean.locked || 'opacity' in clean || 'blend' in clean || 'clip' in clean) result[id] = clean; }
+      else if ('layer' in flags) result[id] = {...clean, ...cleanContainer(id, flags, layers)};
     }
+    if (Object.values(result).filter(flags => 'layer' in flags).length > MAX_EMPTY_GROUPS) throw Error(`Use at most ${MAX_EMPTY_GROUPS} empty groups.`);
     return result;
   }
   /* The enclosing groups drawn as one picture, outermost first: only those
-     with their own opacity or blend (composite_chain in map_objects.py). */
+     with their own opacity, blend or clip (composite_chain in map_objects.py). */
   function compositeChain(item, groups = {}) {
-    return chainOf(item).filter(id => (groups[id]?.opacity ?? 1) !== 1 || (groups[id]?.blend ?? 'normal') !== 'normal');
+    return chainOf(item).filter(id => (groups[id]?.opacity ?? 1) !== 1 || (groups[id]?.blend ?? 'normal') !== 'normal' || !!groups[id]?.clip);
   }
   function groupState(item, groups = {}) {
     const chain = chainOf(item);
@@ -185,7 +243,14 @@
     const structureTools = isNode ? require('./render-structures.js') : globalThis.AtlasRenderStructures;
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
-    const selection = new Set();
+    // The selection counts its changes, so what it picks out of a crowded
+    // sheet is found once per change rather than on every question.
+    const selection = new (class extends Set {
+      add(value) { if (!this.has(value)) this.version = (this.version || 0) + 1; return super.add(value); }
+      delete(value) { if (this.has(value)) this.version = (this.version || 0) + 1; return super.delete(value); }
+      clear() { if (this.size) this.version = (this.version || 0) + 1; return super.clear(); }
+    })();
+    let chosenMemo = null;
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null, copiedStyle = null, stylePreview = null;
     let referenceLoad = 0, placingReference = false, referenceAlignment = null;
@@ -201,14 +266,45 @@
     let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null, terrainNotice = 0;
     const view = doc.defaultView;
     const drawn = new Map();
-    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, styleLibrary = null;
+    // The canvas between redraws: kept elements, what each object looked
+    // like when drawn, where objects lie, and the part of the sheet drawn.
+    const sheet = retainedTools.create(doc), spatial = spatialTools.tracker({cell: 50}), boxIndex = spatialTools.tracker({cell: 50});
+    const searchText = new WeakMap();
+    let artListKey = '', listMemo = null;
+    const layerMemos = new Map(), texts = new WeakMap();
+    /* What an object looks like apart from where it is, for an object drawn
+       wholly in its own frame (points and handles are; masks, shadows,
+       softening and erasers are laid on the sheet, so they depend on its
+       place), else null. Values and text, not references: an object edited
+       in place cannot change them. */
+    let plainKeys = null;
+    function plainOf(item) {
+      if (item.masks?.length || item.shadow || item.blur || item.blend === 'erase') return null;
+      plainKeys ||= ['id', ...Object.keys(studio.catalog.object_defaults).filter(key => key !== 'x' && key !== 'y')];
+      return plainKeys.map(key => { const value = item[key]; return value && typeof value === 'object' ? JSON.stringify(value) : value; });
+    }
+    // Every edit validates the layers and group flags into new objects;
+    // they are compared by what they say, read once per object.
+    const textOf = value => { let text = texts.get(value); if (text === undefined) { text = JSON.stringify(value); texts.set(value, text); } return text; };
+    let wantedRatio = '', shownRatio = '', shownSelection = new Set(), layout = null, drawContext = '', placed = new WeakMap(), contentKeys = new WeakMap(), culled = null, redraws = 0, boxSelect = null, committing = false;
+    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, styleLibrary = null, clipPanel = null, paintingPanel = null, layerTree = null;
+    // The library entry the loaded structure came from, so a copy can stay linked to it.
+    let structureSource = null, structureLinks = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const lighting = () => studio.appearance?.lighting || lightingTools.defaults;
+    // Artwork in use: by stamps and textures, and by painted artwork stamps.
+    const usedArt = () => new Set([...artTools.usedIds(objects()), ...(studio.appearance?.painting || []).map(stroke => stroke.asset).filter(Boolean)]);
     const sceneSun = () => ({...studio.catalog.scene_sun_defaults,
                              ...(studio.appearance?.scene_sun || {})});
     const currentLight = () => lighting().lights.find(item => item.id === activeLight);
-    const chosen = () => objects().filter(item => selection.has(item.id));
+    const chosen = () => {
+      const items = objects();
+      if (chosenMemo?.items !== items || chosenMemo.version !== selection.version || chosenMemo.length !== items.length) {
+        chosenMemo = {items, version: selection.version, length: items.length, result: items.filter(item => selection.has(item.id))};
+      }
+      return [...chosenMemo.result];
+    };
     const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
     // The floor the scene shows; every layer says which floor it is on.
     const shownFloor = () => Number(studio.appearance.scene?.level || 0);
@@ -216,6 +312,7 @@
     const floors = () => [...new Set([0, shownFloor(), ...drawingLayers().map(layer => Number(layer.level || 0))])].sort((a, b) => b - a);
     const layerOf = item => drawingLayers().find(layer => layer.id === (item?.layer ?? 'base'));
     const groupFlags = () => studio.appearance.object_groups || {};
+    const clipMasks = () => studio.appearance.clip_masks || [];
     const groupHidden = item => groupState(item, groupFlags()).hidden;
     const locked = item => item?.locked || layerOf(item)?.locked || (item ? groupState(item, groupFlags()).locked : false);
     const visible = item => item.visible && layerOf(item)?.visible && !groupHidden(item);
@@ -233,14 +330,89 @@
       const value = Number(node('render-object-snap').value);
       return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
     };
-    const snapshot = () => ({
-      document: settings(),
-      objects: clone(objects()), reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
-      objectLayers: clone(drawingLayers()), objectGroups: clone(groupFlags()), activeLayer, activeLight, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
+    const snapshot = () => ownObjects({
+      document: documentNow(),
+      objects: null, reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
+      objectLayers: clone(drawingLayers()), objectGroups: clone(groupFlags()), clipMasks: clone(clipMasks()), structureLinks: clone(studio.appearance.structure_links || []), activeLayer, activeLight, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
+    /* The objects a snapshot restores are the document's own copies, which
+       are shared with the history, so restoring one takes copies of them. */
+    function ownObjects(value) {
+      value.objects = value.document?.appearance?.objects || clone(objects());
+      return value;
+    }
+    /* One copy of each object, made once and shared by every snapshot until
+       the object changes: edits replace the objects they change, and an
+       object changed in place is `touched` so its copy is made again. Nobody
+       edits these copies. */
+    const copies = new WeakMap();
+    function objectCopies() {
+      const shared = historyTools()?.SHARED;
+      return objects().map(item => {
+        let copy = copies.get(item);
+        if (!copy) {
+          copy = clone(item);
+          // Marked, so a document store keeps it rather than copying it again.
+          if (shared) Object.defineProperty(copy, shared, {value: true});
+          copies.set(item, copy);
+        }
+        return copy;
+      });
+    }
+    function touched(items) {
+      for (const item of items) { copies.delete(item); contentKeys.delete(item); searchText.delete(item); placed.delete(item); }
+    }
+    /* For a sheet read back from history: an incoming object equal to one the
+       editor holds is that object, so what was remembered about it (how it
+       was drawn, where it lies) still holds. The shared copy of an unchanged
+       object is recognised without comparing it. */
+    function keeper() {
+      const byId = new Map(objects().map(item => [item.id, item])), same = historyTools()?.same;
+      if (!same) return null;
+      return raw => {
+        const held = raw && byId.get(raw.id);
+        return held && (copies.get(held) === raw || same(raw, held)) ? held : null;
+      };
+    }
+    function documentNow() {
+      const value = settings();
+      if (value?.appearance && value.appearance.objects !== undefined) value.appearance.objects = objectCopies();
+      return value;
+    }
+    /* What each object looks like, as text, remembered per object: edits
+       replace the objects they change, so unchanged ones are not read again. */
+    function contentOf(item) {
+      let key = contentKeys.get(item);
+      if (key == null) { key = JSON.stringify(item); contentKeys.set(item, key); }
+      return key;
+    }
+    const objectKeys = () => objects().map(contentOf).join('\n');
+    /* Objects `fn` left as they were keep their identity through validation,
+       so what is remembered about them stays true. */
+    function unchangedSince(before, prior, touches = null) {
+      const copies = new Map(before.objects.map(item => [item.id, item])), same = historyTools()?.same;
+      if (!same) return null;
+      // Every validated object has exactly the catalogue's fields and an id,
+      // so they are compared field by field rather than by a general walk.
+      const keys = ['id', ...Object.keys(studio.catalog.object_defaults)];
+      const unchanged = (a, b) => {
+        if (!b) return false;
+        for (let i = 0; i < keys.length; i++) {
+          const x = a[keys[i]], y = b[keys[i]];
+          if (x === y || (x?.length === 0 && y?.length === 0 && Array.isArray(x) && Array.isArray(y))) continue;
+          if (typeof x !== 'object' || typeof y !== 'object' || !same(x, y)) return false;
+        }
+        let count = 0;
+        for (const key in a) count += 1;
+        return count === keys.length;
+      };
+      // An edit that says which objects it touches leaves the rest as they
+      // were without their being compared.
+      return raw => prior.has(raw) && ((touches && !touches.has(raw.id)) || unchanged(raw, copies.get(raw.id))) && raw;
+    }
     const editorContext = value => ({activeLayer: value.activeLayer, activeLight: value.activeLight, selected: value.selected,
       selection: [...value.selection], groupScope: [...value.groupScope]});
-    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint()]);
+    const fingerprint = () => objectKeys() + '\n' + JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]);
     function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null]:null;}
 
     function listen(id, type, fn) {
@@ -267,34 +439,45 @@
       if (transformDrag) finishTransform(true);
       if (includeObjects && !studio.layers.includes('objects')) studio.layers.push('objects');
       signature = fingerprint();
-      render(); revealSelected(); renderLayers(); changed();
+      // The recipe editor asks this editor to refresh when told of a change;
+      // it has just been drawn, so that request is already met.
+      committing = true;
+      try { render(signature, false); revealSelected(); renderLayers(); changed(); } finally { committing = false; }
     }
     function restore(value) {
       studio.appearance.scene = value.scene;
       studio.appearance.lighting = value.lighting;
       studio.appearance.object_layers = value.objectLayers; activeLayer = value.activeLayer;
       studio.appearance.object_groups = value.objectGroups || {};
+      studio.appearance.clip_masks = value.clipMasks || [];
+      studio.appearance.structure_links = value.structureLinks || [];
       activeLight = value.activeLight || '';
       studio.layers = value.layers;
       studio.layerOrder = value.order;
       studio.appearance.reference = value.reference;
-      studio.appearance.objects = value.objects;
+      studio.appearance.objects = value.objects.map(clone);
       studio.appearance.assets = value.assets;
       groupScope = value.groupScope || [];
       selected = value.selected;
       selection.clear();
       value.selection.forEach(id => selection.add(id));
     }
-    function change(fn, label = 'edit artwork', includeObjects = true) {
+    /* `touches`, when given, names every object `fn` may change: the others
+       are known unchanged, which a crowded sheet would otherwise check. */
+    function change(fn, label = 'edit artwork', includeObjects = true, touches = null) {
       if(drag)endDrag({pointerId:drag.id,stopPropagation(){}},true);
-      const before = snapshot();
+      const before = snapshot(), prior = new Set(objects());
       try {
         fn();
-        studio.appearance.objects = validate(objects(), studio.catalog, assets());
+        studio.appearance.objects = validate(objects(), studio.catalog, assets(), unchangedSince(before, prior, touches));
         referenceTools.validate(studio.appearance.reference);
         studio.appearance.lighting = lightingTools.validate(lighting());
         studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
-        studio.appearance.object_groups = validateGroups(groupFlags(), objects());
+        studio.appearance.object_groups = validateGroups(groupFlags(), objects(), drawingLayers().map(layer => layer.id));
+        studio.appearance.clip_masks = clipTools.validate(clipMasks());
+        // Parts deleted by hand leave their linked copy; a copy with none left goes.
+        studio.appearance.structure_links = linkTools.validate(linkTools.prune(studio.appearance.structure_links, objects()), objects());
+        clipTools.checkUses(objects(), groupFlags(), clipMasks());
         const existing = new Set(before.objects.map(item => item.id));
         if (objects().some(item => !existing.has(item.id) && (!layerOf(item).visible || layerOf(item).locked))) {
           throw Error('Choose a visible, unlocked drawing layer before adding objects.');
@@ -327,7 +510,12 @@
       return {...clone(studio.catalog.object_defaults), id: crypto.randomUUID(), kind, layer: activeLayer, ...extra};
     }
     function backdropOptions() {
-      const value = clone(settings());
+      // The backdrop never shows objects or artwork, so they are left out
+      // before the settings are copied rather than copied and dropped.
+      const full = studio.appearance;
+      let value;
+      studio.appearance = {...full, objects: [], assets: []};
+      try { value = settings(); } finally { studio.appearance = full; }
       value.layers = (value.layers || []).filter(id => !['objects', 'scene_grid'].includes(id));
       value.layer_order = (value.layer_order || []).filter(id => !['objects', 'scene_grid'].includes(id));
       value.appearance.objects = [];
@@ -371,7 +559,10 @@
       const outer = svg('g', {'data-object-id': item.id}, group);
       drawn.set(item.id, {element: outer, x: item.x, y: item.y});
       const art = svg('g', {opacity: item.opacity}, outer);
-      const transform = `translate(${item.x * 10} ${item.y * yScale()}) rotate(${item.angle}) scale(${scale * item.aspect * (item.flip ? -1 : 1)} ${scale})`;
+      // Cut to its saved mask, which stays put on the sheet; the hit target
+      // below is not cut, so the whole object can still be picked.
+      if (item.clip) art.setAttribute('clip-path', `url(#editor-clip-${item.clip})`);
+      const transform = transforms.svgTransform(item, canvasHeight());
       const painted = maskDrag?.item.id === item.id ? {...item, masks: [...item.masks, maskDrag.stroke]} : item;
       const g = svg('g', {transform}, paintTools.content(svg, defs, art, painted, canvasHeight()));
       svg('title', {}, g).textContent = item.name;
@@ -428,15 +619,11 @@
     /* A drawing point in the object's own frame to and from percent of the
        sheet, the same transform the renderer and a pointer drag use. */
     function anchorOnSheet(item, point) {
-      const a = item.angle * Math.PI / 180, scale = item.size * 5;
-      const dx = point[0] * scale * item.aspect * (item.flip ? -1 : 1), dy = point[1] * scale;
-      return {x: (item.x * 10 + dx * Math.cos(a) - dy * Math.sin(a)) / 10,
-              y: (item.y * yScale() + dx * Math.sin(a) + dy * Math.cos(a)) / yScale()};
+      const at = transforms.toSheet(item, point, canvasHeight());
+      return {x: at.x / 10, y: at.y / yScale()};
     }
     function anchorFromSheet(item, x, y) {
-      const a = -item.angle * Math.PI / 180, scale = item.size * 5, dx = (x - item.x) * 10, dy = (y - item.y) * yScale();
-      return [(dx * Math.cos(a) - dy * Math.sin(a)) / (scale * item.aspect * (item.flip ? -1 : 1)),
-              (dx * Math.sin(a) + dy * Math.cos(a)) / scale];
+      return transforms.toLocal(item, {x: x * 10, y: y * yScale()}, canvasHeight());
     }
     function moveAnchorTo() {
       const item = current(), x = Number(node('render-anchor-x').value), y = Number(node('render-anchor-y').value);
@@ -497,10 +684,7 @@
     }
     /* A vertex's position on the sheet (1000 units wide): the inverse of the
        local mapping a vertex drag uses. */
-    function sheetVertex(item,local){
-      const a=item.angle*Math.PI/180,s=item.size*5,rx=local[0]*s*item.aspect*(item.flip?-1:1),ry=local[1]*s;
-      return {x:item.x*10+rx*Math.cos(a)-ry*Math.sin(a),y:item.y*yScale()+rx*Math.sin(a)+ry*Math.cos(a)};
-    }
+    function sheetVertex(item,local){return transforms.toSheet(item,local,canvasHeight());}
     /* What a dragged vertex may settle on: every visible vertex of every other
        drawn shape, the shape's own other vertices (so a polygon can close on
        its first point), and other items' frames. */
@@ -522,91 +706,360 @@
       }
       return [...groups.values()].map(items=>transforms.bounds(items,canvasHeight()));
     }
+    /* Where the canvas and its viewport sit, measured when the page is
+       laid out (a resize, a scroll, a zoom) rather than in every redraw,
+       which would make the browser lay out a changed page mid-edit. */
+    function measure(stage) {
+      layout = {rect: stage.getBoundingClientRect(), port: stage.parentElement?.getBoundingClientRect() || null};
+      return layout;
+    }
+    /* Which part of the sheet the viewport shows, in sheet units, or null
+       when the canvas is not laid out (then everything is drawn). */
+    function viewWindow(stage, rect, height, box = layout?.port) {
+      if (!box || !rect.width || !rect.height) return null;
+      const x = value => (value - rect.left) / rect.width * 1000, y = value => (value - rect.top) / rect.height * height;
+      return {left: x(Math.max(rect.left, box.left)), right: x(Math.min(rect.right, box.right)),
+        top: y(Math.max(rect.top, box.top)), bottom: y(Math.min(rect.bottom, box.bottom))};
+    }
+    /* Scrolling past what was drawn around the view draws the sheet again. */
+    function viewMoved() {
+      const stage = canvas();
+      if (!culled || !stage) return;
+      const {rect, port} = measure(stage);
+      const now = viewWindow(stage, rect, canvasHeight(), port);
+      if (!now) return;
+      const inside = (a, b, pad) => a.left >= b.left + pad.x && a.right <= b.right - pad.x && a.top >= b.top + pad.y && a.bottom <= b.bottom - pad.y;
+      if (!inside(now, culled.window, {x: culled.pad.x / 2, y: culled.pad.y / 2})) scheduleDraw();
+    }
     function draw() {
       cancelFrame();
       drawn.clear();
       const stage = canvas();
       if (!stage || !studio.catalog) return;
       syncStyle();
-      stage.replaceChildren();
-      stage.setAttribute('viewBox', `0 0 1000 ${canvasHeight()}`);
-      stage.style.aspectRatio = String(1000 / canvasHeight());
-      const pixelScale = (stage.getBoundingClientRect().width || 1000) / 1000;
-      svg('rect', {width: 1000, height: canvasHeight(), fill: '#e8e3d6'}, stage);
-      if (studio.layers.includes('scene')) drawScene(stage, true);
-      else if (background) svg('image', {href: background, width: 1000, height: canvasHeight(), preserveAspectRatio: 'none'}, stage);
+      const height = canvasHeight();
+      sheet.setAttributes(stage, {viewBox: `0 0 1000 ${height}`});
+      // Set only when it changes: an inline style set again still restyles the sheet.
+      const ratio = String(1000 / height);
+      if (ratio !== wantedRatio || stage.style.aspectRatio !== shownRatio) {
+        stage.style.aspectRatio = wantedRatio = ratio;
+        shownRatio = stage.style.aspectRatio;
+      }
+      const rect = (layout?.rect.width ? layout : measure(stage)).rect;
+      const pixelScale = (rect.width || 1000) / 1000;
+      const {defs, composition} = sheet.begin(stage);
       const ref=referenceAlignment?.preview||studio.appearance.reference;
-      if(ref?.visible)svg('image',{href:ref.data,...referenceTools.bounds(ref,canvasHeight()),transform:referenceTools.transform(ref,canvasHeight()),opacity:ref.opacity,'data-reference-map':'','pointer-events':'none'},stage);
+      const refAttrs=ref?.visible?{...referenceTools.bounds(ref,height),transform:referenceTools.transform(ref,height),opacity:ref.opacity}:null;
+      const sceneBack = studio.layers.includes('scene');
+      sheet.section('head', JSON.stringify([height, sceneBack && studio.appearance.scene, !sceneBack && background,
+        refAttrs, refAttrs && artTools.fingerprint(ref).at(-1)]), head => {
+        svg('rect', {width: 1000, height, fill: '#e8e3d6'}, head);
+        if (sceneBack) drawScene(head, true);
+        else if (background) svg('image', {href: background, width: 1000, height, preserveAspectRatio: 'none'}, head);
+        if(refAttrs)svg('image',{href:ref.data,...refAttrs,'data-reference-map':'','pointer-events':'none'},head);
+      });
       const spec = studio.appearance.layer_styles.objects || {};
-      const defs = svg('defs', {}, stage);
-      const used = artTools.usedIds(objects().filter(visible));
-      for (const asset of assets()) if (used.has(asset.id)) {
-        svg('image', {id: 'editor-art-' + asset.id, href: asset.data, x: -1, y: -1,
-          width: 2, height: 2, preserveAspectRatio: 'none'}, defs);
-      }
-      const composition = svg('g', {opacity: spec.opacity ?? 1, style: 'isolation:isolate'}, stage);
-      if (spec.color) {
-        const filter = svg('filter', {id: 'object-layer-tint', 'color-interpolation-filters': 'sRGB'}, defs);
-        svg('feFlood', {'flood-color': spec.color, result: 'ink'}, filter);
-        svg('feComposite', {in: 'ink', in2: 'SourceGraphic', operator: 'in'}, filter);
-        composition.setAttribute('filter', 'url(#object-layer-tint)');
-      }
-      const step = snapStep();
-      if (step > 0) {
-        const guide = {stroke: '#668099', 'stroke-opacity': .25, 'stroke-width': .5};
-        for (let x = 0; x <= 1000; x += step * 10) svg('line', {x1: x, x2: x, y1: 0, y2: canvasHeight(), ...guide}, stage);
-        for (let y = 0; y <= canvasHeight(); y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, stage);
-        stage.append(composition);
-      }
-      const orderedItems = ordered();
-      // The floor below, faint and out of reach, so walls and stairs can be
-      // lined up with it. Only the shown floor can be selected or edited.
-      const below = drawingLayers().filter(layer => layer.visible && Number(layer.level || 0) === shownFloor() - 1);
-      if (below.length) {
-        const ghost = svg('g', {'data-floor-below': '', opacity: .22, 'pointer-events': 'none'}, composition);
-        const ids = new Set(below.map(layer => layer.id));
-        for (const item of orderedItems) {
-          if (item.visible && !groupHidden(item) && ids.has(item.layer ?? 'base')) drawObject(item, ghost, defs, spec, pixelScale);
+      // visible() and locked(), answered from tables made once per redraw:
+      // they are asked of every object on a crowded sheet.
+      const flags = groupFlags(), layerFlags = new Map(drawingLayers().map(layer => [layer.id, layer]));
+      const groupFlagged = key => Object.values(flags).some(value => value[key] === (key === 'locked'));
+      const hideGroups = groupFlagged('visible'), lockGroups = groupFlagged('locked');
+      const shownItem = item => item.visible && layerFlags.get(item.layer ?? 'base')?.visible && !(hideGroups && groupState(item, flags).hidden);
+      const heldItem = item => item.locked || layerFlags.get(item.layer ?? 'base')?.locked || (lockGroups && groupState(item, flags).locked);
+      const composites = Object.values(flags).some(value => (value.opacity ?? 1) !== 1 || (value.blend ?? 'normal') !== 'normal' || value.clip);
+      // Artwork images, clipping outlines and the layer tint: shared by every
+      // object, made again only when what they show changes.
+      const used = artTools.usedIds(objects().filter(shownItem));
+      const artDefs = sheet.container('art-defs', '', () => svg('g', {}));
+      if (artDefs.parentNode !== defs) defs.prepend(artDefs);
+      sheet.reconcile(artDefs, assets().filter(asset => used.has(asset.id)).map(asset =>
+        sheet.container('art:' + asset.id, String(artTools.fingerprint(asset).at(-1)), () => svg('image', {id: 'editor-art-' + asset.id,
+          href: asset.data, x: -1, y: -1, width: 2, height: 2, preserveAspectRatio: 'none'}))));
+      const clipUses = clipTools.uses(objects(), groupFlags());
+      sheet.container('shared-defs', JSON.stringify([clipMasks(), [...clipUses], height, spec.color || '']), own => {
+        clipTools.defs(svg, own, clipMasks(), clipUses, height);
+        if (spec.color) {
+          const filter = svg('filter', {id: 'object-layer-tint', 'color-interpolation-filters': 'sRGB'}, own);
+          svg('feFlood', {'flood-color': spec.color, result: 'ink'}, filter);
+          svg('feComposite', {in: 'ink', in2: 'SourceGraphic', operator: 'in'}, filter);
         }
+        return null;
+      });
+      sheet.setAttributes(composition, {opacity: spec.opacity ?? 1, style: 'isolation:isolate'});
+      if (spec.color) sheet.setAttributes(composition, {filter: 'url(#object-layer-tint)'});
+      else composition.removeAttribute('filter');
+      const step = snapStep();
+      sheet.section('mid', JSON.stringify([step, height]), mid => {
+        if (step <= 0) return;
+        const guide = {stroke: '#668099', 'stroke-opacity': .25, 'stroke-width': .5};
+        for (let x = 0; x <= 1000; x += step * 10) svg('line', {x1: x, x2: x, y1: 0, y2: height, ...guide}, mid);
+        for (let y = 0; y <= height; y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, mid);
+      });
+      // What stands on the shown floor and the floor below, layer by layer.
+      const below = drawingLayers().filter(layer => layer.visible && Number(layer.level || 0) === shownFloor() - 1);
+      const shownLayers = drawingLayers().filter(layer => layer.visible && onShownFloor(layer));
+      const belowIds = new Set(below.map(layer => layer.id)), byLayer = new Map(shownLayers.map(layer => [layer.id, []]));
+      const ghostItems = [];
+      for (const item of objects()) {
+        if (!item.visible || (hideGroups && groupHidden(item))) continue;
+        const id = item.layer ?? 'base';
+        if (byLayer.has(id)) byLayer.get(id).push(item);
+        else if (belowIds.has(id)) ghostItems.push(item);
       }
-      for (const layer of drawingLayers()) {
-        if (!layer.visible || !onShownFloor(layer)) continue;
+      // Objects changed in place (a point being dragged) or shown as a
+      // preview are always measured and drawn afresh.
+      const fresh = new Set([...(drag?.items?.keys() || []), ...(transformDrag?.preview?.keys() || []),
+        ...(stylePreview?.items?.keys() || []), ...(maskDrag ? [maskDrag.item.id] : [])]);
+      // A crowded sheet is drawn only around what the viewport shows, one
+      // view's width and height beyond it on every side.
+      const count = ghostItems.length + [...byLayer.values()].reduce((sum, list) => sum + list.length, 0);
+      const view = count > CULL_FROM ? viewWindow(stage, rect, height) : null;
+      culled = null;
+      let near = null;
+      if (view && view.right > view.left && view.bottom > view.top) {
+        const pad = {x: view.right - view.left, y: view.bottom - view.top};
+        const window = {left: view.left - pad.x, right: view.right + pad.x, top: view.top - pad.y, bottom: view.bottom + pad.y};
+        const index = spatial.sync([...ghostItems, ...[...byLayer.values()].flat()], height, fresh);
+        near = index.search(window);
+        culled = {window, pad};
+      }
+      const drawable = item => !near || near.has(item.id) || selection.has(item.id) || fresh.has(item.id);
+      // What every object's look depends on besides itself; kept as one
+      // string between redraws so comparing it is comparing a reference.
+      const context = `${pixelScale}|${height}|${spec.color || ''}|${assets().map(asset => asset.id).join(',')}`;
+      if (context !== drawContext) drawContext = context;
+      const shownOf = item => stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item;
+      const place = (space, item) => {
+        const shown = shownOf(item), id = `${space}:${item.id}`, volatile = fresh.has(item.id);
+        // Its points can be edited only when it is the chosen, unlocked
+        // shape in the points tool; that draws handles, so it is part of the key.
+        const vertex = item.id === selected && tool === 'vertices' && !heldItem(item) ? activeVertex : -1;
+        // The same object, looking the same way, as last time: its elements stand.
+        let entry = volatile ? null : placed.get(shown);
+        if (entry && !(entry.space === space && entry.vertex === vertex
+            && entry.context === drawContext && sheet.keep(id, entry))) entry = null;
+        if (!entry) {
+          let content = volatile ? null : contentKeys.get(shown);
+          if (content == null) {
+            content = JSON.stringify(shown) + (maskDrag?.item.id === item.id ? JSON.stringify(maskDrag.stroke) : '');
+            if (volatile) contentKeys.delete(shown); else contentKeys.set(shown, content);
+          }
+          // Only moved: the two framed groups take the new place, nothing else.
+          const plain = volatile ? null : plainOf(shown), held = sheet.entry(id);
+          if (plain && held?.plain && held.vertex === vertex && held.context === drawContext && held.frames
+              && plain.every((value, i) => value === held.plain[i])) {
+            const transform = transforms.svgTransform(shown, height);
+            for (const frame of held.frames) frame.setAttribute('transform', transform);
+            held.key = [content, vertex, drawContext];
+            sheet.keep(id, held);
+            entry = held;
+            entry.at = {x: shown.x, y: shown.y};
+          } else {
+            entry = sheet.object(id, [content, vertex, drawContext], (holder, own) => drawObject(shown, holder, own, spec, pixelScale));
+            // Drawn afresh, or its elements took new attributes: where it was
+            // drawn, its pick outline and its framed groups are read again.
+            const art = entry.outer.firstElementChild, hit = entry.outer.lastElementChild;
+            Object.assign(entry, {space, vertex, context: drawContext, at: {x: shown.x, y: shown.y}, pick: undefined, plain,
+              frames: plain && art?.firstElementChild?.hasAttribute('transform') && hit?.hasAttribute('transform') ? [art.firstElementChild, hit] : null});
+          }
+          if (volatile) placed.delete(shown); else placed.set(shown, entry);
+        }
+        // Selection only changes the outline of the pick target: an attribute,
+        // which a browser repaints without re-sorting the whole sheet.
+        if (entry.pick === undefined) {
+          entry.pick = entry.outer.lastElementChild?.firstElementChild || null;
+          entry.outline = entry.pick?.getAttribute('stroke');
+        }
+        const outline = selection.has(item.id) ? '#2879cd' : 'none';
+        if (entry.pick && entry.outline !== outline) { entry.pick.setAttribute('stroke', outline); entry.outline = outline; }
+        // A drag that was called off leaves its travel on the element.
+        if (entry.outer.hasAttribute('transform')) entry.outer.removeAttribute('transform');
+        drawn.set(item.id, {element: entry.outer, x: entry.at.x, y: entry.at.y});
+        return entry.outer;
+      };
+      // A group with its own opacity or blend is one <g>, so its members are
+      // flattened before it is laid down, as in export. Each run of members
+      // keeps its element while the run and its look stay the same.
+      const tool = mode();
+      const runsOf = (space, items) => {
+        const top = [], open = [], turns = new Map();
+        for (const item of items) {
+          const chain = composites && (item.group || item.group_path?.length) ? compositeChain(item, flags) : [];
+          let depth = 0;
+          while (depth < Math.min(open.length, chain.length) && open[depth].id === chain[depth]) depth += 1;
+          open.length = depth;
+          for (const id of chain.slice(depth)) {
+            const attrs = {'data-composite-group': id, opacity: flags[id].opacity ?? 1, style: 'isolation:isolate'};
+            if ((flags[id].blend ?? 'normal') !== 'normal') attrs.style += `;mix-blend-mode:${flags[id].blend}`;
+            if (flags[id].clip) attrs['clip-path'] = `url(#editor-clip-${flags[id].clip})`;
+            const path = [...open.map(run => run.id), id].join('/'), turn = (turns.get(path) || 0) + 1;
+            turns.set(path, turn);
+            const run = {id, attrs, name: `run:${space}:${path}#${turn}`, children: []};
+            (open.length ? open[open.length - 1].children : top).push({run});
+            open.push(run);
+          }
+          (open.length ? open[open.length - 1].children : top).push({item});
+        }
+        return top;
+      };
+      // Kept elements, placed where they belong, touching only what moved.
+      // What a layer placed is noted, so an unchanged layer can be passed over.
+      let noted = null;
+      const keep = (space, parent, rows) => sheet.reconcile(parent, rows.map(row => {
+        if (row.node) return row.node;
+        if (row.item) {
+          const outer = place(space, row.item);
+          if (noted) {
+            noted.ids.push(`${space}:${row.item.id}`);
+            noted.drawn.set(row.item.id, drawn.get(row.item.id));
+            noted.outers.set(row.item.id, outer);
+          }
+          return outer;
+        }
+        const group = sheet.container(row.run.name, JSON.stringify(row.run.attrs), () => svg('g', row.run.attrs));
+        noted?.runs.push(row.run.name);
+        keep(space, group, row.run.children);
+        return group;
+      }));
+      /* A layer holding the very same objects as last time, drawn the same
+         way, keeps everything it placed without asking each object again:
+         a click or an edit elsewhere costs the other layers nothing. */
+      const cull = culled ? JSON.stringify(culled.window) : '';
+      // Chosen objects are drawn even outside the view, so on a culled sheet
+      // choosing (or letting go of) one out there changes what a layer holds.
+      const flipped = [...new Set([...selection, ...shownSelection])].filter(id => selection.has(id) !== shownSelection.has(id));
+      // The positions whose object was replaced (an edit), or null when the
+      // layer changed in a way that needs it laid out again.
+      const chainKey = item => composites && (item.group || item.group_path?.length) ? compositeChain(item, flags).join('/') : '';
+      const settled = (name, items, extra) => {
+        const memo = layerMemos.get(name);
+        if (!memo || memo.context !== drawContext || memo.tool !== tool || memo.cull !== cull || memo.flags !== textOf(flags)
+            || memo.layers !== textOf(drawingLayers()) || memo.extra.some((value, i) => value !== extra[i]) || memo.items.length !== items.length
+            || (tool === 'vertices' && (memo.selected !== selected || memo.vertex !== activeVertex))) return null;
+        if (near && flipped.some(id => !near.has(id))) return null;
+        const changed = [];
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i], was = memo.items[i];
+          if (item === was && !(fresh.size && fresh.has(item.id))) continue;
+          if (item.id !== was.id || changed.length >= 64 || chainKey(item) !== chainKey(was)
+              || memo.outers.has(item.id) !== Boolean(drawable(item))) return null;
+          changed.push(i);
+        }
+        return {memo, changed};
+      };
+      const settle = (name, space, items, extra, run) => {
+        const found = settled(name, items, extra);
+        if (found) {
+          const {memo, changed} = found;
+          sheet.touch(memo.ids, memo.runs);
+          for (const [id, value] of memo.drawn) drawn.set(id, value);
+          // A replaced object whose elements took its new look in place
+          // leaves the layer as it stands; anything else lays it out again.
+          let whole = false;
+          for (const i of changed) {
+            const item = items[i];
+            memo.items[i] = item;
+            if (!memo.outers.has(item.id)) continue;
+            if (place(space, item) !== memo.outers.get(item.id)) whole = true;
+            memo.drawn.set(item.id, drawn.get(item.id));
+          }
+          if (!whole) return;
+        }
+        noted = {ids: [], runs: [], drawn: new Map(), outers: new Map()};
+        run();
+        layerMemos.set(name, {...noted, items: [...items], context: drawContext, tool, cull, flags: textOf(flags), extra,
+          layers: textOf(drawingLayers()), selected, vertex: activeVertex});
+        noted = null;
+      };
+      // An eraser cuts what lies under it in its own group, so a layer that
+      // holds one is drawn afresh each time, as before, with its own defs.
+      const fresco = (parent, own, rows) => {
+        for (const row of rows) {
+          if (row.node) parent.append(row.node);
+          else if (row.item) drawObject(shownOf(row.item), parent, own, spec, pixelScale);
+          else fresco(svg('g', row.run.attrs, parent), own, row.run.children);
+        }
+      };
+      const erasing = items => items.some(item => item.blend === 'erase');
+      /* On a crowded sheet each layer is drawn in a sheet of its own (an
+         inner <svg> in a <foreignObject>, scaled so its pixels are the
+         screen's): a browser keeps what an unchanged sheet painted, so a
+         change to one layer, or to the handles over them all, repaints that
+         alone rather than every object. A layer's blend then applies to its
+         frame, where it meets the layers below. */
+      const framed = count > CULL_FROM;
+      const frame = (group, blend) => {
+        if (!framed) return group;
+        const scale = pixelScale, outer = svg('foreignObject', {x: 0, y: 0, width: 1000 * scale, height: height * scale,
+          transform: `scale(${1 / scale})`, 'data-layer-frame': ''});
+        if (blend && blend !== 'normal') outer.style.mixBlendMode = blend;
+        const inner = svg('svg', {viewBox: `0 0 1000 ${height}`, width: 1000 * scale, height: height * scale}, outer);
+        inner.style.cssText = 'display:block;overflow:visible';
+        inner.append(group);
+        outer.drawnGroup = group;
+        return outer;
+      };
+      const layerNodes = [];
+      if (below.length) {
+        const rows = () => ghostItems.filter(drawable).map(item => ({item})), again = erasing(ghostItems);
+        const ghostFrame = sheet.container('ghost', JSON.stringify([again && ++redraws, framed && pixelScale, height]), own => {
+          const group = svg('g', {'data-floor-below': '', opacity: .22, 'pointer-events': 'none'});
+          if (again) fresco(group, own, rows());
+          return frame(group, 'normal');
+        });
+        const ghost = ghostFrame.drawnGroup || ghostFrame;
+        if (!again) settle('below', 'below', ghostItems, [ghost], () => keep('below', ghost, rows()));
+        else layerMemos.delete('below');
+        layerNodes.push(ghostFrame);
+      }
+      for (const layer of shownLayers) {
+        const items = byLayer.get(layer.id), again = erasing(items);
         const paintedLayer = layerMaskDrag?.layer.id === layer.id
           ? {...layer, masks: [...layer.masks, layerMaskDrag.stroke]} : layer;
-        const attrs = {'data-drawing-layer': layer.id, opacity: layer.opacity, style: 'isolation:isolate'};
-        if (layer.blend !== 'normal') attrs.style += `;mix-blend-mode:${layer.blend}`;
-        const layerGroup = svg('g', attrs, composition);
-        paintTools.layerMask(svg, defs, layerGroup, paintedLayer, canvasHeight());
-        const flags = groupFlags(), open = [];
-        for (const item of orderedItems) {
-          if (item.visible && !groupHidden(item) && (item.layer ?? 'base') === layer.id) {
-            // A group with its own opacity or blend is one <g>, so its
-            // members are flattened before it is laid down, as in export.
-            const chain = compositeChain(item, flags);
-            let depth = 0;
-            while (depth < Math.min(open.length, chain.length) && open[depth].id === chain[depth]) depth += 1;
-            open.length = depth;
-            for (const id of chain.slice(depth)) {
-              const attrs = {'data-composite-group': id, opacity: flags[id].opacity ?? 1, style: 'isolation:isolate'};
-              if ((flags[id].blend ?? 'normal') !== 'normal') attrs.style += `;mix-blend-mode:${flags[id].blend}`;
-              open.push({id, node: svg('g', attrs, open.length ? open[open.length - 1].node : layerGroup)});
-            }
-            drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item,
-              open.length ? open[open.length - 1].node : layerGroup, defs, spec, pixelScale);
-          }
+        const painting = paintingPanel?.layerHolder?.(svg, layer);
+        const rows = () => [...(painting ? [{node: painting}] : []), ...runsOf(layer.id, again ? items : items.filter(drawable))];
+        const layerFrame = sheet.container('layer:' + layer.id, JSON.stringify([paintedLayer, height, again && ++redraws, framed && pixelScale]), own => {
+          const attrs = {'data-drawing-layer': layer.id, opacity: layer.opacity, style: 'isolation:isolate'};
+          if (layer.blend !== 'normal') attrs.style += `;mix-blend-mode:${layer.blend}`;
+          const group = svg('g', attrs);
+          paintTools.layerMask(svg, own, group, paintedLayer, height);
+          if (again) fresco(group, own, rows());
+          return frame(group, layer.blend);
+        });
+        const layerGroup = layerFrame.drawnGroup || layerFrame;
+        if (!again) settle('layer:' + layer.id, 'layer', items, [layerGroup, painting], () => keep('layer', layerGroup, rows()));
+        else layerMemos.delete('layer:' + layer.id);
+        layerNodes.push(layerFrame);
+      }
+      // Objects passed over with their layer still show whether they are chosen.
+      for (const id of flipped) {
+        for (const space of ['layer', 'below']) {
+          const entry = sheet.entry(`${space}:${id}`);
+          if (!entry?.pick) continue;
+          const outline = selection.has(id) ? '#2879cd' : 'none';
+          if (entry.outline !== outline) { entry.pick.setAttribute('stroke', outline); entry.outline = outline; }
         }
       }
-      if (studio.layers.includes('lighting')) lightingTools.render(svg, defs, stage, lighting(), canvasHeight());
-      if (studio.layers.includes('scene_grid')) drawScene(stage);
-      if (mode() === 'light') lightingTools.handles(svg, stage, lighting(), activeLight, canvasHeight());
-      if (mode() === 'sight' && sightOrigin) drawSight(stage);
-      if (draft.length) {
-        svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * yScale()}`).join(' '),
-          fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
-      }
-      drawTransformHandles(stage, pixelScale);
-      drawReferenceAlignment(stage,pixelScale);
-      drawSnapGuides(stage);
+      shownSelection = new Set(selection);
+      sheet.reconcile(composition, layerNodes);
+      sheet.section('tail', JSON.stringify([studio.layers.includes('lighting') && lighting(), studio.layers.includes('scene_grid') && studio.appearance.scene, height]), tail => {
+        if (studio.layers.includes('lighting')) lightingTools.render(svg, svg('defs', {}, tail), tail, lighting(), height);
+        if (studio.layers.includes('scene_grid')) drawScene(tail);
+      });
+      sheet.overlays(stage => {
+        if (mode() === 'light') lightingTools.handles(svg, stage, lighting(), activeLight, height);
+        if (mode() === 'sight' && sightOrigin) drawSight(stage);
+        if (draft.length) {
+          svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * yScale()}`).join(' '),
+            fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
+        }
+        clipPanel?.overlay(svg, stage, height);
+        drawTransformHandles(stage, pixelScale);
+        drawReferenceAlignment(stage,pixelScale);
+        drawSelectionBox(stage);
+        drawSnapGuides(stage);
+      });
+      sheet.end();
       if(drag?.vertex===null)drag.overlayOrigin={...drag.items.values().next().value};
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
         node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
@@ -643,7 +1096,18 @@
       } else sightOrigin = null;
     }
 
-    function completeGroups() {return groupTools.complete(objects(),chosen(),groupScope);}
+    /* groupTools.complete, asked often of a crowded sheet: the group each
+       object belongs to at the current depth is read without building its
+       ancestry, and the cheap tests come first. */
+    function completeGroups() {
+      const picked = chosen(), depth = groupScope.length;
+      if (!picked.length || picked.some(item => !groupTools.inside(item, groupScope))) return false;
+      const groupAt = item => (item.group_path?.length ? item.group_path[depth] : depth === 0 ? item.group : '') || '';
+      const groups = new Set(picked.map(groupAt).filter(Boolean));
+      if (!groups.size) return true;
+      const ids = new Set(picked.map(item => item.id));
+      return objects().every(item => ids.has(item.id) || !groups.has(groupAt(item)) || !groupTools.inside(item, groupScope));
+    }
     function syncGroups(){
       if(groupScope.length&&!objects().some(o=>groupTools.inside(o,groupScope)))groupScope=[];
       const items=chosen(),keys=new Set(items.map(o=>groupTools.key(o,groupScope.length)));
@@ -893,6 +1357,7 @@
       handles.push(['rotate',frame.cx,frame.top-34/pixelScale,'rotation']);
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent=frame.stretchable?
         (customPivot?'Side handles stretch along an axis through the fixed pivot.':'Side handles change width or height along the selection axes. Opposite edges stay fixed.'):
+        values.some(transforms.sheared)?'This selection includes a sheared object. Corner handles resize it whole; set its shear with Shear across and Shear down.':
         'This selection mixes rotations. Corner handles keep its proportions; side handles appear when objects share axes (including quarter turns).';
       for (const [handle,x,y,label] of handles) {
         const point=transforms.worldPoint(frame,{x,y});
@@ -1106,6 +1571,8 @@
       listen('btn-layer-remove', 'click', () => editLayer(layer => {
         if (layer.id === 'base' || layer.locked || drawingLayers().find(l => l.id === 'base').locked) return;
         objects().filter(item => item.layer === activeLayer).forEach(item => { item.layer = 'base'; });
+        // Paint cannot move: an eraser would start rubbing out the Base layer.
+        studio.appearance.painting = (studio.appearance.painting || []).filter(stroke => stroke.layer !== activeLayer);
         studio.appearance.object_layers = drawingLayers().filter(l => l.id !== activeLayer);
         activeLayer = 'base';
       }, 'remove drawing layer'));
@@ -1282,26 +1749,42 @@
 
     function renderArt() {
       const list = node('render-art-list'), search = node('render-art-search').value.toLowerCase();
-      const used = artTools.usedIds(objects());
+      const used = usedArt();
       const pack = node('render-art-pack-filter'), selectedPack = pack?.value || '';
-      if (pack) {
-        pack.replaceChildren();
-        for (const name of ['', ...new Set(assets().map(asset => asset.pack).filter(Boolean))]) {
-          const option = doc.createElement('option'); option.value = name; option.textContent = name || 'All packs'; pack.append(option);
+      // A thousand artworks are listed twice (library and texture); both
+      // lists are made again only when what they show has changed.
+      const listKey = JSON.stringify([assets().map(artTools.fingerprint), search, selectedPack,
+        node('render-art-usage')?.value || 'all', [...used].sort(), artId, node('render-object-texture').value]);
+      if (listKey !== artListKey) {
+        artListKey = listKey;
+        if (pack) {
+          pack.replaceChildren();
+          for (const name of ['', ...new Set(assets().map(asset => asset.pack).filter(Boolean))]) {
+            const option = doc.createElement('option'); option.value = name; option.textContent = name || 'All packs'; pack.append(option);
+          }
+          pack.value = [...pack.options].some(option => option.value === selectedPack) ? selectedPack : '';
         }
-        pack.value = [...pack.options].some(option => option.value === selectedPack) ? selectedPack : '';
+        const usage = node('render-art-usage')?.value || 'all';
+        list.replaceChildren();
+        for (const art of assets().filter(a => `${a.name} ${a.pack} ${a.tags}`.toLowerCase().includes(search)
+          && (!pack?.value || a.pack === pack.value) && (usage === 'all' || used.has(a.id) === (usage === 'used')))) {
+          const option = doc.createElement('option');
+          option.value = art.id;
+          option.textContent = (art.pack ? `${art.pack} / ${art.name}` : art.name) + (used.has(art.id) ? ' · used' : '');
+          list.append(option);
+        }
+        if (![...list.options].some(o => o.value === artId)) artId = list.options[0]?.value || '';
+        list.value = artId;
+        const texture = node('render-object-texture'), previous = texture.value;
+        texture.replaceChildren();
+        for (const art of [{id: '', name: 'None'}, ...assets()]) {
+          const option = doc.createElement('option');
+          option.value = art.id;
+          option.textContent = art.name;
+          texture.append(option);
+        }
+        texture.value = previous;
       }
-      const usage = node('render-art-usage')?.value || 'all';
-      list.replaceChildren();
-      for (const art of assets().filter(a => `${a.name} ${a.pack} ${a.tags}`.toLowerCase().includes(search)
-        && (!pack?.value || a.pack === pack.value) && (usage === 'all' || used.has(a.id) === (usage === 'used')))) {
-        const option = doc.createElement('option');
-        option.value = art.id;
-        option.textContent = (art.pack ? `${art.pack} / ${art.name}` : art.name) + (used.has(art.id) ? ' · used' : '');
-        list.append(option);
-      }
-      if (![...list.options].some(o => o.value === artId)) artId = list.options[0]?.value || '';
-      list.value = artId;
       const art = assets().find(a => a.id === artId);
       const preview = node('render-art-preview');
       preview.hidden = !art;
@@ -1312,15 +1795,6 @@
         node(`render-art-${key}`).disabled = !art;
       }
       for (const id of ['btn-art-update', 'btn-art-place', 'btn-art-delete']) node(id).disabled = !art;
-      const texture = node('render-object-texture'), previous = texture.value;
-      texture.replaceChildren();
-      for (const art of [{id: '', name: 'None'}, ...assets()]) {
-        const option = doc.createElement('option');
-        option.value = art.id;
-        option.textContent = art.name;
-        texture.append(option);
-      }
-      texture.value = previous;
       if (node('render-art-capacity')) node('render-art-capacity').textContent = `${assets().length} / ${artTools.LIMITS.assets} assets · ${(artTools.bytes(assets()) / 1048576).toFixed(2)} / 8 MiB · ${list.options.length} shown`;
       artworkLibrary?.sync();
       if (node('btn-art-prune')) node('btn-art-prune').disabled = !assets().some(asset => !used.has(asset.id));
@@ -1338,6 +1812,12 @@
       const incoming = previous || {...asset, id: crypto.randomUUID()};
       const next = previous ? assets() : [...assets(), incoming];
       artTools.validate(next);
+      if (action === 'scatter') {
+        if (!previous && !change(() => { studio.appearance.assets = next; artId = incoming.id; }, 'add artwork to scatter'))
+          throw Error('Artwork was not added. Check the map limits.');
+        renderArt(); paintingPanel?.scatterArtwork(incoming.id);
+        return `${previous ? 'This image is already in this map.' : 'Added the artwork to this map.'} Paint on the canvas to scatter it; Painting shows its size, spacing and scatter.`;
+      }
       if (action === 'add' && previous) {
         artId = previous.id; node('render-art-search').value = ''; node('render-art-pack-filter').value = ''; node('render-art-usage').value = 'all'; renderArt();
         return 'This image is already in this map. Its existing name, pack and tags were kept.';
@@ -1352,11 +1832,36 @@
       return `${action === 'stamp' ? 'Placed saved artwork at center.' : action === 'texture' ? 'Textured selected shapes.' : 'Added artwork to this map.'} ${previous ? 'Existing image and details reused. ' : ''}Undo restores the previous map.`;
     }
 
+    /* The list's objects, top first: layer by layer, each layer in drawing
+       order. What an object is searched by is remembered with the object. */
+    function listOrder() {
+      const items = objects(), layers = drawingLayers();
+      if (listMemo?.items === items && listMemo.layers === layers && listMemo.length === items.length) return listMemo.order;
+      // An edit replaces the list but seldom moves anything in it: the same
+      // ids on the same layers keep the order, read afresh by position.
+      const same = listMemo && listMemo.layers === layers && listMemo.length === items.length
+        && items.every((item, i) => item.id === listMemo.ids[i] && (item.layer ?? 'base') === listMemo.on[i]);
+      let positions = listMemo?.positions;
+      if (!same) {
+        const rank = new Map(layers.map((layer, i) => [layer.id, i]));
+        positions = items.map((item, index) => ({index, rank: rank.get(item.layer ?? 'base') ?? 0}))
+          .sort((a, b) => a.rank - b.rank || a.index - b.index).map(row => row.index).reverse();
+      }
+      listMemo = {items, layers, length: items.length, positions, order: positions.map(i => items[i]),
+        ids: items.map(item => item.id), on: items.map(item => item.layer ?? 'base')};
+      return listMemo.order;
+    }
     function filteredObjects() {
       const search = (node('render-object-search')?.value || '').trim().toLowerCase();
       const visibility = node('render-object-filter')?.value || 'all';
-      return ordered().filter(item => `${item.name} ${item.kind} ${item.group} ${groupTools.names(item).join(" ")} ${layerOf(item)?.name || ''}`.toLowerCase().includes(search)
-        && (visibility === 'all' || (visibility === 'hidden' ? !item.visible : visibility === 'locked' ? locked(item) : item.visible))).reverse();
+      if (!search && visibility === 'all') return listOrder();
+      return listOrder().filter(item => {
+        const layer = layerOf(item), shown = item.visible && layer?.visible !== false;
+        let text = searchText.get(item);
+        if (text === undefined) { text = `${item.name} ${item.kind} ${item.group} ${groupTools.names(item).join(" ")} `.toLowerCase(); searchText.set(item, text); }
+        if (search && !(text + (layer?.name || '').toLowerCase()).includes(search)) return false;
+        return visibility === 'all' || (visibility === 'hidden' ? !shown : visibility === 'locked' ? locked(item) : shown);
+      });
     }
 
     function revealSelected() {
@@ -1375,14 +1880,16 @@
       const list = node('render-object-list'), matches = filteredObjects();
       listPage = clamp(listPage, 0, Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1));
       const start = listPage * PAGE_SIZE;
-      const fragment = doc.createDocumentFragment();
-      for (const item of matches.slice(start, start + PAGE_SIZE)) {
-        const option = doc.createElement('option');
-        option.value = item.id;
-        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ` [${groupTools.names(item).filter(Boolean).join(' / ')||'group'}${groupTools.path(item).length>1?' · '+groupTools.path(item).length+' levels':''}]` : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
-        fragment.append(option);
-      }
-      list.replaceChildren(fragment);
+      // The page's options are reused and only changed where their text is:
+      // selecting an object ticks one line instead of rebuilding two hundred.
+      const page = matches.slice(start, start + PAGE_SIZE);
+      while (list.options.length > page.length) list.lastChild.remove();
+      page.forEach((item, index) => {
+        const option = list.options[index] || list.appendChild(doc.createElement('option'));
+        if (option.value !== item.id) option.value = item.id;
+        const text = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ` [${groupTools.names(item).filter(Boolean).join(' / ')||'group'}${groupTools.path(item).length>1?' · '+groupTools.path(item).length+' levels':''}]` : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible && layerOf(item)?.visible !== false ? '' : ' (hidden)'}`;
+        if (option.textContent !== text) option.textContent = text;
+      });
       list.value = selected;
       if (node('render-object-page')) node('render-object-page').textContent = matches.length
         ? `${start + 1}–${Math.min(start + PAGE_SIZE, matches.length)} of ${matches.length} matches · top object first`
@@ -1391,7 +1898,7 @@
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
       node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
-      structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
+      structureLibrary?.sync(); artworkLibrary?.sync(); clipPanel?.sync(); layerTree?.sync(); paintingPanel?.sync(); structureLinks?.sync(); syncArrangement();
     }
 
     function retainHistoryContext(context) {
@@ -1419,9 +1926,11 @@
       signature = fingerprint();
     }
 
-    function render() {
+    /* `known` is a fingerprint just taken; `list` false leaves the object
+       list to a caller about to reveal the selection in it. */
+    function render(known = null, list = true) {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
-      const next = fingerprint();
+      const next = typeof known === 'string' ? known : fingerprint();
       if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
         stylePreview=null;
         if(node('render-style-status'))node('render-style-status').textContent='';
@@ -1431,9 +1940,10 @@
         if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
         node('render-art-snap-status').textContent='';node('render-object-art-snap').checked=false;
+        if(node('render-object-reference-snap'))node('render-object-reference-snap').checked=false;referenceLines=null;referenceLinesFor=null;
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
-        draft = []; drag = null; maskDrag = null; layerMaskDrag = null; lightDrag = null; listPage = 0;
+        draft = []; drag = null; maskDrag = null; layerMaskDrag = null; lightDrag = null; boxSelect = null; listPage = 0;
         clearStructure(); activeLayer = 'base'; activeLight = '';
         node('render-art-status').textContent = '';
         if (node('render-object-search')) node('render-object-search').value = '';
@@ -1463,7 +1973,7 @@
       renderDrawingLayers();
       renderLightingControls();
       renderSceneSunControls();
-      renderObjectList();
+      if (list) renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
       const floorList = node('render-scene-level');
@@ -1549,7 +2059,7 @@
           item.x = Math.round(clamp(item.x + dx, 0, 100) * 10) / 10;
           item.y = Math.round(clamp(item.y + dy, 0, 100) * 10) / 10;
         }
-      }, 'move selection');
+      }, 'move selection', true, new Set(selection));
     }
 
     function cancelDrawing() {
@@ -1760,8 +2270,52 @@
       if(JSON.stringify(preview)===JSON.stringify(studio.appearance.reference)){syncReference();draw();referenceStatus('Reference alignment unchanged.');return;}
       if(change(()=>{studio.appearance.reference=preview;},'align reference map'))referenceStatus(preview.calibration?'Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.':'Reference aligned. Undo restores its previous position, rotation and scale.');
     }
+    /* The box a drag across empty paper draws, and what it selects: every
+       visible, unlocked object on the shown floor whose pick target it
+       meets, found through the spatial index, whole groups at a time. */
+    function boxOf(value) {
+      return {left: Math.min(value.start.x, value.end.x), right: Math.max(value.start.x, value.end.x),
+        top: Math.min(value.start.y, value.end.y), bottom: Math.max(value.start.y, value.end.y)};
+    }
+    function drawSelectionBox(stage) {
+      const drawnBox = stage.querySelector('[data-selection-box]');
+      if (!boxSelect) { drawnBox?.remove(); return; }
+      const box = boxOf(boxSelect), place = {x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top};
+      // Following the pointer changes the box's attributes, not the sheet.
+      if (drawnBox) { sheet.setAttributes(drawnBox, place); return; }
+      svg('rect', {'data-selection-box': '', ...place,
+        fill: '#2879cd14', stroke: '#2879cd', 'stroke-width': 1, 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke',
+        'pointer-events': 'none'}, stage);
+    }
+    function objectsInBox(box) {
+      const height = canvasHeight(), candidates = objects().filter(item => visible(item) && onShownFloor(layerOf(item)));
+      const index = boxIndex.sync(candidates, height), near = index.search(box);
+      return candidates.filter(item => near.has(item.id) && !locked(item) && spatialTools.meets(item, box, height));
+    }
+    function finishBoxSelect(cancel) {
+      const value = boxSelect;
+      boxSelect = null;
+      const box = boxOf(value), scale = (canvas().getBoundingClientRect().width || 1000) / 1000;
+      // A click on empty paper, or a slip of the hand, selects nothing.
+      if (cancel || Math.max(box.right - box.left, box.bottom - box.top) * scale < 4) { draw(); return; }
+      cancelStylePreview();
+      const hits = objectsInBox(box);
+      if (hits.some(item => !groupTools.inside(item, groupScope))) groupScope = [];
+      const depth = groupScope.length, inScope = hits.filter(item => groupTools.inside(item, groupScope));
+      const groups = new Set(inScope.map(item => groupTools.key(item, depth)).filter(Boolean));
+      const ids = new Set(inScope.filter(item => !groupTools.key(item, depth)).map(item => item.id));
+      if (groups.size) for (const item of objects()) if (groupTools.inside(item, groupScope) && groups.has(groupTools.key(item, depth))) ids.add(item.id);
+      if (!value.extend) selection.clear();
+      ids.forEach(id => selection.add(id));
+      selected = hits.length ? hits.at(-1).id : [...selection].at(-1) || '';
+      activeVertex = 0;
+      renderDrawingLayers();
+      revealSelected();
+      fields();
+      draw();
+    }
     function drawReferenceAlignment(stage,pixelScale){
-      if(!referenceAlignment){stage.removeAttribute('aria-description');return;}
+      if(!referenceAlignment){canvas().removeAttribute('aria-description');return;}
       const group=svg('g',{'data-reference-alignment-guide':'','pointer-events':'none'},stage);
       referenceAlignment.points.forEach((p,i)=>{const source=isSourcePick(i),colour=source?'#2680bc':'#c44722';svg('circle',{cx:p.x,cy:p.y,r:5/pixelScale,fill:'#fff',stroke:colour,'stroke-width':2/pixelScale},group);const label=svg('text',{x:p.x,y:clamp(p.y+(source?-12:20)/pixelScale,14/pixelScale,canvasHeight()-4/pixelScale),fill:colour,'text-anchor':'middle','font-size':12/pixelScale,'font-weight':'bold','paint-order':'stroke',stroke:'#fff','stroke-width':2/pixelScale},group);label.textContent=String(i<4?i%2+1:Math.floor((i-4)/2)+3);});
       const p=referenceAlignment.cursor;svg('path',{d:`M ${p.x-8/pixelScale} ${p.y} H ${p.x+8/pixelScale} M ${p.x} ${p.y-8/pixelScale} V ${p.y+8/pixelScale}`,stroke:'#a32323','stroke-width':1.5/pixelScale},group);
@@ -1769,7 +2323,26 @@
     }
     function rotateReference(amount){const ref=studio.appearance.reference;if(!ref)return;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180};},'rotate reference map');referenceStatus('Reference rotated. Undo restores its previous angle.');}
 
+    /* The reference map's lines, found once per image when snapping to them
+       is switched on (render-reference-snap.js). */
+    let referenceLines = null, referenceLinesFor = null;
+    function syncReferenceLines(){
+      const ref=studio.appearance.reference,box=node('render-object-reference-snap');
+      if(box)box.disabled=!ref;
+      if(!ref||!box?.checked||!view?.Image||referenceLinesFor===ref.data)return;
+      referenceLinesFor=ref.data;referenceLines=null;
+      const status=node('render-art-snap-status');if(status)status.textContent='Finding the lines of the reference map…';
+      referenceSnap.load(ref,doc).then(field=>{if(referenceLinesFor!==ref.data)return;referenceLines=field;if(status)status.textContent='Reference lines ready. Drawing points, vertices and moved objects settle on them; hold Alt to place freely.';})
+        .catch(()=>{if(referenceLinesFor===ref.data){referenceLinesFor=null;if(status)status.textContent='The reference image could not be read for snapping.';}});
+    }
+    /* A sheet point settled on the nearest reference line in reach, or null. */
+    function referenceHit(at,event){
+      const ref=studio.appearance.reference;
+      if(event?.altKey||!ref?.visible||!node('render-object-reference-snap')?.checked||!referenceLines||referenceLinesFor!==ref.data)return null;
+      return referenceSnap.snap(referenceLines,ref,canvasHeight(),at,6000/canvas().getBoundingClientRect().width);
+    }
     function syncReference(){
+      syncReferenceLines();
       const ref=studio.appearance.reference;
       for(const id of ['btn-reference-geographic','btn-reference-clear-geographic','render-reference-import','render-reference-rotation','btn-reference-left','btn-reference-right','btn-reference-align','render-reference-x','render-reference-y','render-reference-width','render-reference-opacity','render-reference-visible','render-reference-export','btn-reference-apply','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=!!referenceAlignment||(!ref&&id!=='render-reference-import');
       node('render-reference-alignment').hidden=!referenceAlignment;
@@ -2177,6 +2750,7 @@
       const grip = event.target.closest('[data-transform-handle]');
       if (grip && mode() === 'select') { startTransform(event,grip); return; }
       const p = point(event), tool = mode();
+      if (tool === 'paint') { paintingPanel?.pointerDown(event); return; }
       if (tool === 'sight') {
         sightOrigin = {x: p.x * 10, y: p.y * yScale()};
         draw();
@@ -2214,13 +2788,23 @@
           drawing = true;
           canvas().setPointerCapture(event.pointerId);
         } else if (draft.length < (draftCurve ? 64 : 256)) {
-          draft.push(p);
+          // A clicked point settles on a reference line within reach.
+          const hit = referenceHit({x: p.x * 10, y: p.y * yScale()}, event);
+          draft.push(hit ? {x: clamp(hit.point.x / 10, 0, 100), y: clamp(hit.point.y / yScale(), 0, 100)} : p);
         }
         draw();
         return;
       }
       const id = event.target.closest('[data-object-id]')?.dataset.objectId;
-      if (!id) return;
+      if (!id) {
+        // A drag across empty paper draws a box; what it meets is selected.
+        if (tool === 'select') {
+          const at = {x: p.x * 10, y: p.y * yScale()};
+          boxSelect = {id: event.pointerId, start: at, end: at, extend: event.shiftKey || node('render-object-multi').checked};
+          canvas().setPointerCapture(event.pointerId);
+        }
+        return;
+      }
       const vertex = event.target.getAttribute('data-vertex');
       const handle = event.target.getAttribute('data-curve-handle');
       const anchor = event.target.getAttribute('data-curve-anchor');
@@ -2233,19 +2817,30 @@
       draw();
       const item = current();
       if (!item || blocked()) return;
-      drag = {before: snapshot(), start: p, x: item.x, y: item.y, id: event.pointerId,
+      // What the drag needs from the rest of the sheet (the state to undo
+      // to, what it may snap to) is gathered when it first moves: a click
+      // that only selects costs nothing more on a crowded sheet.
+      drag = {before: null, start: p, x: item.x, y: item.y, id: event.pointerId,
         vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null,
         items: new Map(chosen().map(o => [o.id, onVertex?o:{...o}])),
-        guides: [], targets: snapTargets(), source: chosen().map(o=>({...o})),
-        vertexTargets: onVertex && handle === null ? vertexTargets(item, Number(vertex ?? anchor)) : null,
+        guides: [], targets: null, source: chosen().map(o=>({...o})),
+        snapVertex: onVertex && handle === null ? [item, Number(vertex ?? anchor)] : null, vertexTargets: null,
         originals: objects().filter(o => selection.has(o.id)).map(o => ({id: o.id, x: o.x, y: o.y})),
-        translateOnly: !onVertex && chosen().every(o => !o.masks.length && o.blend !== 'erase')};
+        // A clipped object moves under a mask that stays put, so it is redrawn too.
+        translateOnly: !onVertex && chosen().every(o => !o.masks.length && o.blend !== 'erase' && !o.clip)};
       canvas().setPointerCapture(event.pointerId);
     }
 
     function onPointerMove(event) {
       event.stopPropagation();
       if (transformDrag) { moveTransform(event); return; }
+      if (boxSelect) {
+        if (boxSelect.id !== event.pointerId) return;
+        const p = point(event);
+        boxSelect.end = {x: p.x * 10, y: p.y * yScale()};
+        drawSelectionBox(canvas());
+        return;
+      }
       if (!maskDrag && !layerMaskDrag && !lightDrag && !drawing && !drag) return;
       const p = point(event);
       if (lightDrag) { moveLight(p, event.pointerId); return; }
@@ -2264,8 +2859,13 @@
         return;
       }
       if (!drag || drag.id !== event.pointerId) return;
+      if (!drag.before) {
+        drag.before = snapshot();
+        drag.targets = snapTargets();
+        drag.vertexTargets = drag.snapVertex ? vertexTargets(...drag.snapVertex) : null;
+      }
       if (drag.vertex !== null) {
-        const item = current(), a = -item.angle * Math.PI / 180, scale = item.size * 5;
+        const item = current();
         let at = {x: p.x * 10, y: p.y * yScale()};
         drag.guides = [];
         if (drag.vertexTargets && node('render-object-art-snap').checked && !event.altKey) {
@@ -2274,11 +2874,13 @@
           node('render-art-snap-status').textContent = snapped.vertex ? 'On another vertex. Release to apply; hold Alt to place freely.'
             : snapped.guides.length ? 'Aligned to artwork ' + snapped.guides.map(g => g.axis === 'x' ? 'vertically' : 'horizontally').join(' and ') + '. Hold Alt to place freely.' : '';
         }
-        const dx = at.x - item.x * 10, dy = at.y - item.y * yScale();
-        const target = [
-          clampUnit((dx * Math.cos(a) - dy * Math.sin(a)) / (scale * item.aspect * (item.flip ? -1 : 1))),
-          clampUnit((dx * Math.sin(a) + dy * Math.cos(a)) / scale),
-        ];
+        // Another drawing's vertex wins; otherwise the reference map's lines.
+        const traced = drag.handle === null && !drag.guides.some(g => g.kind === 'point') ? referenceHit({x: p.x * 10, y: p.y * yScale()}, event) : null;
+        if (traced) {
+          at = traced.point; drag.guides = traced.guides;
+          node('render-art-snap-status').textContent = 'On a line of the reference map. Release to apply; hold Alt to place freely.';
+        }
+        const target = transforms.toLocal(item, at, canvasHeight()).map(clampUnit);
         if (drag.handle !== null) {
           item.handles[drag.vertex][drag.handle] = target;
         } else {
@@ -2292,8 +2894,13 @@
         const enabled=node('render-object-art-snap').checked&&!event.altKey;
         const result=transforms.snapTranslation(drag.source,drag.targets,canvasHeight(),(p.x-drag.start.x)*10,(p.y-drag.start.y)*yScale(),enabled?6000/canvas().getBoundingClientRect().width:0);
         drag.guides=result.guides;
+        // With no artwork to align to, the grabbed object's centre may settle on a reference line.
+        const lead=drag.source.find(o=>o.id===selected)||drag.source[0];
+        const traced=!result.guides.length&&lead?referenceHit({x:lead.x*10+result.dx,y:lead.y*yScale()+result.dy},event):null;
+        if(traced){result.dx=traced.point.x-lead.x*10;result.dy=traced.point.y-lead.y*yScale();drag.guides=traced.guides;}
         for(const original of drag.originals){const item=drag.items.get(original.id);item.x=clamp(original.x+result.dx/10,0,100);item.y=clamp(original.y+result.dy/yScale(),0,100);}
-        node('render-art-snap-status').textContent=result.guides.length?'Aligned to artwork '+result.guides.map(g=>g.axis==='x'?'vertically':'horizontally').join(' and ')+'. Release to apply; Escape cancels.':enabled?'Drag near another object or group edge/center to align. Hold Alt to bypass.':'';
+        if(traced)node('render-art-snap-status').textContent='Centre on a line of the reference map. Release to apply; hold Alt to place freely.';
+        else node('render-art-snap-status').textContent=result.guides.length?'Aligned to artwork '+result.guides.map(g=>g.axis==='x'?'vertically':'horizontally').join(' and ')+'. Release to apply; Escape cancels.':enabled?'Drag near another object or group edge/center to align. Hold Alt to bypass.':'';
       }
       scheduleDraw();
     }
@@ -2301,6 +2908,7 @@
     function endDrag(event, cancel = false) {
       event.stopPropagation();
       if (transformDrag) { if(transformDrag.id===event.pointerId) finishTransform(cancel); return; }
+      if (boxSelect) { if (boxSelect.id === event.pointerId) finishBoxSelect(cancel); return; }
       if (lightDrag) { finishLightDrag(event.pointerId, cancel); return; }
       if (maskDrag) {
         finishMask(event.pointerId, cancel);
@@ -2322,6 +2930,8 @@
       const before = drag.before, pending=drag;
       drag = null;
       node('render-art-snap-status').textContent='';
+      // Pressed and released without moving: the press already selected.
+      if (!before) return;
       if (cancel) {
         restore(before);
         signature = fingerprint();
@@ -2329,16 +2939,22 @@
         return;
       }
       if(pending.vertex===null){
-        try{studio.appearance.objects=validate(objects().map(item=>pending.items.get(item.id)||item),studio.catalog,assets());}
+        try{studio.appearance.objects=validate(objects().map(item=>pending.items.get(item.id)||item),studio.catalog,assets(),raw=>!pending.items.has(raw.id)&&raw);}
         catch(error){restore(before);signature=fingerprint();render();message(error.message);return;}
       }
-      if (JSON.stringify(before.objects) !== JSON.stringify(objects())) {
+      // A dragged point moved its object in place.
+      if (pending.vertex !== null) touched(pending.items.values());
+      // Only the dragged objects can have changed.
+      const same = historyTools()?.same || ((a, b) => JSON.stringify(a) === JSON.stringify(b));
+      const was = new Map(before.objects.map(item => [item.id, item]));
+      if (objects().some(item => pending.items.has(item.id) && !same(item, was.get(item.id)))) {
         remember(before, pending.vertex !== null ? 'edit drawing point' : 'move selection');
         commit();
       } else { fields(); draw(); }
     }
 
     function onKeyDown(event) {
+      if(boxSelect){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finishBoxSelect(true);}return;}
       if(drag||lightDrag){const active=drag||lightDrag;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();endDrag({pointerId:active.id,stopPropagation(){}},true);}return;}
       // The canvas is focusable: the pointer tools have keyboard equivalents.
       if (event.ctrlKey || event.metaKey || event.altKey || !studio.appearance) return;
@@ -2507,7 +3123,7 @@
       for (const key of ['visible', 'flip']) value[key] = node(`render-object-${key}`).checked;
       try {
         const clean = validate([value], studio.catalog, assets())[0];
-        change(() => Object.assign(item, clean), 'edit artwork properties');
+        change(() => Object.assign(item, clean), 'edit artwork properties', true, new Set([item.id]));
       } catch (error) {
         message(error.message);
       }
@@ -2518,7 +3134,7 @@
       if (!files.length) return;
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
-        if (files.length > artTools.LIMITS.assets) throw Error('Choose at most 96 images in one batch.');
+        if (files.length > artTools.LIMITS.assets) throw Error(`Choose at most ${artTools.LIMITS.assets} images in one batch.`);
         const incoming = [], known = new Set(assets().map(asset => asset.data)), notes = [];
         let total = artTools.bytes(assets());
         // Images larger than a working copy keep their original with this
@@ -2539,7 +3155,7 @@
           if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
           if (known.has(asset.data)) continue;
           known.add(asset.data); incoming.push(asset); total += artTools.bytes([asset]);
-          if (assets().length + incoming.length > artTools.LIMITS.assets || total > artTools.LIMITS.totalBytes) throw Error('This batch exceeds 96 assets or 8 MiB. No artwork was added; choose a smaller batch.');
+          if (assets().length + incoming.length > artTools.LIMITS.assets || total > artTools.LIMITS.totalBytes) throw Error(`This batch exceeds ${artTools.LIMITS.assets} assets or 8 MiB. No artwork was added; choose a smaller batch.`);
         }
         // Another import or metadata edit may have completed during decoding.
         const next = [...assets()];
@@ -2565,12 +3181,14 @@
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
         node('render-art-status').textContent = 'Reading art pack…';
-        if (file.size > artTools.LIMITS.fileBytes) throw Error('Art packs must be smaller than 16 MiB.');
+        if (file.size > artTools.LIMITS.fileBytes + artTools.PORTABLE.originalsBytes) throw Error('Art packs must be smaller than 16 MiB, plus 128 MiB of artwork originals.');
         const pack = JSON.parse(await file.text());
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
         if (pack.format !== 'cartovox-art-pack' || pack.version !== 1) throw Error('Choose a CartoVox art pack.');
-        const incoming = artTools.validate(pack.assets);
-        await artTools.verifyImages(incoming);
+        await artTools.verifyImages(artTools.validate(pack.assets));
+        if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
+        // Originals the pack carries are kept with this project's maps; artwork whose original is not there keeps its working copy.
+        const {assets: incoming, kept, dropped} = await artTools.keepOriginals(request, owner, artTools.validate(pack.assets), pack.originals);
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
         const next = [...assets()];
         for (const art of incoming) {
@@ -2579,7 +3197,7 @@
         }
         artTools.validate(next);
         change(() => { studio.appearance.assets = next; }, 'import artwork pack');
-        node('render-art-status').textContent = 'Art pack imported. Identical images already in the library were reused.';
+        node('render-art-status').textContent = `Art pack imported. Identical images already in the library were reused.${kept ? ` ${kept} original${kept === 1 ? '' : 's'} came with it, for large stamps on big sheets.` : ''}${dropped ? ` ${dropped} image${dropped === 1 ? '' : 's'} arrived without ${dropped === 1 ? 'its' : 'their'} original and use${dropped === 1 ? 's' : ''} the working copy.` : ''}`;
       } catch (error) {
         if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
       } finally {
@@ -2587,9 +3205,12 @@
       }
     }
 
-    function exportArtPack() {
+    async function exportArtPack() {
       try {
-        const pack = {format: 'cartovox-art-pack', version: 1, assets: artTools.validate(assets())};
+        const list = artTools.validate(assets());
+        // Imported artwork's originals travel in the pack, so large stamps stay sharp where it is used.
+        const originals = await artTools.readOriginals(request, state.activeWorldId, list);
+        const pack = {format: 'cartovox-art-pack', version: 1, assets: list, ...(Object.keys(originals).length ? {originals} : {})};
         const url = urls.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], {type: 'application/json'}));
         const link = doc.createElement('a');
         link.href = url;
@@ -2634,7 +3255,7 @@
         const entry=structureTools.starterKit(studio.catalog,node('render-kit-palette').value,node('render-kit-collection').value).find(value=>value.id===id);
         if (!entry) return;
         finishTransform(true); cancelDrawing();
-        structureLoad++; structure=entry.structure;
+        structureLoad++; structure=entry.structure; structureSource=null;
         node('render-object-mode').value='select';
         node('render-structure-name').value=structure.name;
         structureStatus(`Loaded ${structure.name}. Use Place on canvas or Place at center below. Your map is unchanged.`);
@@ -2656,7 +3277,7 @@
     }
 
     function clearStructure() {
-      structure = null; structureLoad++;
+      structure = null; structureSource = null; structureLoad++;
       if (mode() === 'structure') node('render-object-mode').value = 'select';
       structureStatus();
     }
@@ -2672,7 +3293,7 @@
         const value = structureTools.validate(JSON.parse(await file.text()), studio.catalog);
         await artTools.verifyImages(value.assets);
         if (!owns()) return;
-        structure = value;
+        structure = value; structureSource = null;
         structureStatus();
       } catch (error) {
         if (owns()) structureStatus(`${error.message}${structure ? ' Previously loaded structure is still available.' : ''}`);
@@ -2695,6 +3316,7 @@
     function placeStructure(x, y) {
       if (!structure) { structureStatus(); return; }
       try {
+        if (structureSource && node('render-structure-link')?.checked) { placeLinked(x, y); return; }
         const value = structureTools.place(structure, objects(), assets(), {x, y, height: canvasHeight(),
           scale: Number(node('render-structure-scale').value) / 100, group: node('render-structure-group').checked, scope:groupScope}, studio.catalog);
         if (!change(() => {
@@ -2703,6 +3325,25 @@
         }, 'place artwork structure')) return;
         structureStatus(`Placed ${structure.name}. Undo removes this copy and its newly added images.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
       } catch (error) { structureStatus(`Nothing placed: ${error.message}`); }
+    }
+
+    /* A copy that stays linked to its library entry: always grouped, so the
+       copy moves as one, with the group named after the structure. */
+    function placeLinked(x, y) {
+      const scale = Number(node('render-structure-scale').value) / 100, source = structureSource;
+      if (objects().length + structure.objects.length > MAX_OBJECTS) throw Error(`This structure would exceed ${MAX_OBJECTS} objects. No objects were placed.`);
+      if (!(scale >= .1 && scale <= 4)) throw Error('Choose a placement scale from 10% to 400%.');
+      const groups = new Set(objects().flatMap(groupTools.path));
+      let group; do { group = crypto.randomUUID(); } while (groups.has(group));
+      const value = linkTools.resolve(structure, {x, y, scale, rotation: 0}, {linkId: crypto.randomUUID(), group,
+        prefix: groupScope, layer: activeLayer, height: canvasHeight(), objectIds: objects().map(item => item.id),
+        groupIds: [...groups], assets: assets(), structure: source.id, digest: source.digest});
+      if (!change(() => {
+        objects().push(...value.objects); studio.appearance.assets = value.assets;
+        studio.appearance.structure_links = [...(studio.appearance.structure_links || []), value.link];
+        selection.clear(); value.objects.forEach(item => selection.add(item.id)); selected = value.objects.at(-1).id;
+      }, 'place linked structure copy')) return;
+      structureStatus(`Placed a linked copy of ${structure.name}. It follows the saved structure when you update it from Linked copies; Undo removes it.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
     }
 
     function createScene() {
@@ -2729,24 +3370,48 @@
         capture: () => structureTools.capture(node('render-structure-name').value, ordered().filter(item => selection.has(item.id)), assets(), canvasHeight(), studio.catalog),
         loaded: () => structure, owner: () => studio.appearance, loadVersion: () => structureLoad, canCapture: () => !!selection.size,
         confirm: requestConfirmation,
-        onLoad: value => { structureLoad++; structure = value; structureStatus(); }});
+        ownerId: () => state.activeWorldId || '',
+        onReplaced: entry => structureLinks?.offerEverywhere(entry.id, entry.name),
+        onChanged: () => structureLinks?.refresh(),
+        onLoad: (value, entry) => { structureLoad++; structure = value; structureSource = entry ? {id: entry.id, digest: entry.digest} : null; structureStatus(); }});
       structureLibrary.init();
+      structureLinks = linkTools?.panel({document: doc, studio, objects, assets, canvasHeight, change, chosen, request,
+        selectCopy: link => { if (groupTools.catalogue(objects()).some(row => row.id === link.group)) selectNamedGroup(link.group); else select(link.members[0].id); fields(); draw(); },
+        layerLocked: item => !layerOf(item)?.visible || !!layerOf(item)?.locked,
+        ownerId: () => state.activeWorldId || '', documentId: () => node('map-document-select')?.value || '',
+        confirm: requestConfirmation, message, validateStructure: value => structureTools.validate(value, studio.catalog),
+        libraryChanged: () => structureLibrary?.refresh()}) || null;
+      structureLinks?.init();
       const artworkTools = isNode ? require('./render-artwork-library.js') : globalThis.AtlasArtworkLibrary;
       artworkLibrary = artworkTools.create({document: doc, request, URL: urls,
         capture: () => assets().find(asset => asset.id === artId), owner: () => studio.appearance,
         selectionKey: () => [...selection].sort().join(','), canTexture: canTextureArtwork,
-        onUse: useLibraryArtwork, confirm: requestConfirmation});
+        onUse: useLibraryArtwork, confirm: requestConfirmation, ownerId: () => state.activeWorldId || ''});
       artworkLibrary.init();
       const styleLibraryTools = isNode ? require('./render-style-library.js') : globalThis.AtlasStyleLibrary;
       styleLibrary = styleLibraryTools?.create({document: doc, request, URL: urls,
         copied: () => copiedStyle, onUse: useSavedStyle, confirm: requestConfirmation}) || null;
       styleLibrary?.init();
+      clipPanel = clipTools.panel({document: doc, appearance: () => studio.appearance, objects, chosen, current, blocked, draw,
+        selectedGroupId, change, uuid: () => crypto.randomUUID(),
+        outline: item => clipTools.outlineOf(item, value => paths(value, studio.catalog), transforms.toSheet, canvasHeight(), curves.sample)});
+      clipPanel.init();
+      layerTree = treeTools.panel({document: doc, appearance: () => studio.appearance, objects, layers: drawingLayers, visible, locked,
+        symbol: item => studio.catalog.object_symbols[item.kind]?.label || item.kind, selection: () => [...selection],
+        activeLayer: () => activeLayer, setActiveLayer: id => { cancelDrawing(); activeLayer = id; render(); },
+        select: id => { select(id); fields(); draw(); }, selectGroup: id => selectNamedGroup(id), change, uuid: () => crypto.randomUUID()});
+      layerTree.init();
+      listen('render-object-reference-snap', 'change', syncReferenceLines);
+      paintingPanel = paintingTools?.editor({document: doc, studio, canvas, canvasHeight, activeLayer: () => activeLayer,
+        drawingLayers, shownFloor, change, message, redraw: draw, requestConfirmation,
+        request, ownerId: () => state.activeWorldId || ''}) || null;
+      paintingPanel?.init();
       initDrawingLayers();
       initLighting();
       initSceneSun();
       alive = true;
       if (doc.defaultView?.ResizeObserver) {
-        resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
+        resizeObserver = new doc.defaultView.ResizeObserver(() => { layout = null; draw(); });
         resizeObserver.observe(canvas());
       }
       listen('render-kit-panel', 'toggle', renderStarterKit);
@@ -2796,12 +3461,12 @@
       listen('render-art-pack-filter', 'change', renderArt);
       listen('render-art-usage', 'change', renderArt);
       listen('btn-art-prune', 'click', () => {
-        const used = artTools.usedIds(objects()), unused = assets().filter(asset => !used.has(asset.id));
+        const used = usedArt(), unused = assets().filter(asset => !used.has(asset.id));
         if (!unused.length) return;
         const candidates = new Set(unused.map(asset => asset.id)), owner = state.activeWorldId, appearance = studio.appearance;
         confirmThen({title: `Remove ${unused.length} unused art assets?`, description: 'Used stamps and textures are kept, including hidden objects. Undo restores the removed library entries.', confirmLabel: 'Remove unused'},
           () => { if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return; change(() => {
-            const currentUsed = artTools.usedIds(objects());
+            const currentUsed = usedArt();
             studio.appearance.assets = assets().filter(asset => currentUsed.has(asset.id) || !candidates.has(asset.id));
           }); });
       });
@@ -2844,9 +3509,11 @@
       });
       listen('render-object-zoom', 'change', event => {
         canvas().style.width = `${Number(event.target.value) * 100}%`;
+        layout = null;
         draw();
       });
       listen('render-object-snap', 'change', draw);
+      listen('render-object-viewport', 'scroll', viewMoved);
       listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });
       listen('btn-anchor-move', 'click', moveAnchorTo);
       listen('render-curve-anchor', 'change', event => {
@@ -2958,7 +3625,7 @@
       listen('btn-object-add', 'click', () => add());
       listen('render-object-list', 'change', event => {
         select(event.target.value, node('render-object-multi').checked);
-        render();
+        render(null, false);
       });
       listen('render-object-lock', 'change', event => {
         if (current() && !chosen().some(o => layerOf(o)?.locked)) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); }, event.target.checked ? 'lock artwork' : 'unlock artwork');
@@ -2991,7 +3658,7 @@
       listen('render-object-canvas', 'pointerup', event => endDrag(event));
       listen('render-object-canvas', 'pointercancel', event => endDrag(event, true));
       listen('render-object-canvas', 'keydown', onKeyDown);
-      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId||maskDrag?.id===event.pointerId||layerMaskDrag?.id===event.pointerId||lightDrag?.id===event.pointerId)endDrag(event,true); });
+      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId||maskDrag?.id===event.pointerId||layerMaskDrag?.id===event.pointerId||lightDrag?.id===event.pointerId||boxSelect?.id===event.pointerId)endDrag(event,true); });
     }
 
     function dispose() {
@@ -2999,10 +3666,14 @@
       maskDrag = null; layerMaskDrag = null; lightDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
+      structureLinks?.dispose(); structureLinks = null;
       styleLibrary?.dispose(); styleLibrary = null;
+      clipPanel?.dispose(); clipPanel = null;
+      layerTree?.dispose(); layerTree = null;
+      paintingPanel?.dispose(); paintingPanel = null;
       copiedStyle=null;stylePreview=null;
       alive = false; referenceLoad++; terrainRequest++; placingReference=false; referenceAlignment=null;
-      structure = null; structureLoad++;
+      structure = null; structureSource = null; structureLoad++;
       cancelFrame();
       drawn.clear();
       loading++;
@@ -3023,7 +3694,7 @@
         top: box.top / h * 100, bottom: box.bottom / h * 100, cy: box.cy / h * 100};
     }
 
-    return {init, render, refresh: render, retainHistoryContext, frameOf,
+    return {init, objectCopies, keeper, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 

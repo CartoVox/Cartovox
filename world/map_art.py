@@ -24,7 +24,9 @@ import threading
 import time
 from PIL import Image, ImageOps
 
-MAX_ASSETS = 96
+#: Custom artworks a composition holds, within MAX_TOTAL_BYTES: a thousand
+#: small stamps, or fewer large ones (C-14; 96 before).
+MAX_ASSETS = 1000
 MAX_ASSET_BYTES = 256 * 1024
 MAX_TOTAL_BYTES = 8 * 1024 * 1024
 MAX_SIDE = 512
@@ -350,3 +352,125 @@ def prune_originals(folder, keep, now=None):
         if (ORIGINAL_NAME.fullmatch(path.name) and path.name not in keep and not path.is_symlink()
                 and now - path.stat().st_mtime > ORIGINAL_GRACE_SECONDS):
             path.unlink()
+
+
+# ---------------------------------------------------------------------------
+# Originals travelling with artwork: libraries on this device, portable files
+# ---------------------------------------------------------------------------
+
+def _verified_original(data, name):
+    """The bytes of an original, if they are the file ``name`` says they are."""
+    if (not isinstance(name, str) or not ORIGINAL_NAME.fullmatch(name) or not isinstance(data, (bytes, bytearray))
+            or len(data) > ORIGINAL_STORED_BYTES or hashlib.sha256(data).hexdigest() != name[9:-4]):
+        return None
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format != 'PNG' or image.width != image.height or not MAX_SIDE < image.width <= ORIGINAL_SIDE:
+                return None
+    except (OSError, SyntaxError, Image.DecompressionBombError):
+        return None
+    return bytes(data)
+
+
+def gather_originals(assets, sources):
+    """The originals ``assets`` name, read from the first of ``sources`` that
+    holds each: a folder, or originals already in hand (name → bytes, from a
+    portable file). An original found nowhere is let go: its asset keeps
+    only its working copy (the reference is removed from the asset in place).
+    """
+    found = {}
+    for asset in assets:
+        reference = asset.get('original')
+        if not reference:
+            continue
+        name = reference['file']
+        for folder in sources:
+            if name in found or folder is None:
+                continue
+            if isinstance(folder, dict):
+                if _verified_original(folder.get(name), name) is not None:
+                    found[name] = folder[name]
+                continue
+            path = Path(folder) / name
+            try:
+                if not path.is_symlink() and path.is_file() and path.stat().st_size <= ORIGINAL_STORED_BYTES:
+                    data = path.read_bytes()
+                    if hashlib.sha256(data).hexdigest() == name[9:-4]:
+                        found[name] = data
+            except OSError:
+                continue
+        if name not in found:
+            del asset['original']
+    return found
+
+
+def adopt_originals(payload, project):
+    """Keep originals (name → bytes) beside a project's saved maps.
+
+    Files already there are kept, their grace period restarted; the project's
+    size limit applies as it does to an import. Returns how many were copied.
+    """
+    from .map_documents import LOCK, MAX_STORE_BYTES
+    target = Path(project) / 'map_documents'
+    copied = 0
+    with LOCK:
+        if target.is_symlink():
+            raise ValueError('Map documents must be stored inside their project')
+        target.mkdir(parents=True, exist_ok=True)
+        used = sum(p.stat().st_size for p in target.iterdir() if p.is_file())
+        for name, data in payload.items():
+            if _verified_original(data, name) is None:
+                continue
+            path = target / name
+            if path.exists():
+                os.utime(path)
+                continue
+            if used + len(data) > MAX_STORE_BYTES:
+                raise ValueError("This project's saved maps and artwork originals would exceed 256 MiB; "
+                                 'the artwork keeps its working copy.')
+            temporary = target / f'.tmp-{name}'
+            try:
+                with temporary.open('wb') as handle:
+                    handle.write(data)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+            used += len(data)
+            copied += 1
+    return copied
+
+
+def encode_originals(folder, names):
+    """Originals kept in ``folder`` as PNG data URLs, for a portable file."""
+    out = {}
+    for name in names:
+        if not isinstance(name, str) or not ORIGINAL_NAME.fullmatch(name):
+            raise ValueError('invalid original artwork reference')
+        path = Path(folder) / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        data = _verified_original(path.read_bytes(), name)
+        if data is not None:
+            out[name] = 'data:image/png;base64,' + base64.b64encode(data).decode('ascii')
+    return out
+
+
+def decode_originals(encoded):
+    """Originals from a portable file (name → PNG data URL), checked: only a
+    file whose content is what its name says is kept."""
+    if not isinstance(encoded, dict) or len(encoded) > MAX_ASSETS:
+        raise ValueError(f'a file carries at most {MAX_ASSETS} artwork originals')
+    out = {}
+    for name, value in encoded.items():
+        if not isinstance(value, str) or not value.startswith(PREFIX):
+            continue
+        try:
+            data = base64.b64decode(value[len(PREFIX):], validate=True)
+        except (binascii.Error, ValueError):
+            continue
+        data = _verified_original(data, name)
+        if data is not None:
+            out[name] = data
+    return out

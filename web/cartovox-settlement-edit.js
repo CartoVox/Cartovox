@@ -37,6 +37,7 @@ export class SettlementEdits{
  propose(command){
   if(command.action==='theme'){const recipe=clone(this.scene.recipe);recipe.skin={format:'cartovox-settlement-skin',version:1,...recipe.skin,colors:clone(command.colors)};validateRecipe(recipe);return this.prepare({recipeBefore:this.scene.recipe,recipeAfter:recipe},'edit');}
   if(['transform-many','delete-many','properties-many'].includes(command.action))return this.proposeMany(command);
+  if(command.action==='reroute')return this.proposeReroute(command);
   const index=this.scene.features.findIndex(f=>f.id===command.id),before=index<0?null:this.scene.features[index];let after=before?clone(before):null;
   if(command.action!=='add'&&command.action!=='add-many'&&!before)throw Error('Select a feature first.');
   if(before?.properties.locked&&command.action!=='properties')throw Error('Unlock this feature before changing it.');
@@ -91,6 +92,27 @@ export class SettlementEdits{
    entries.push({index,before,after});
   }
   entries.sort((a,b)=>a.index-b.index);
+  return this.prepare({many:entries},'edit');
+ }
+ /* Several streets given a new course at once (cartovox-settlement-reroute.js):
+    one author action, so one Undo puts every street back where it ran. */
+ proposeReroute(command){
+  const changes=Array.isArray(command.changes)?command.changes:[],adds=Array.isArray(command.adds)?command.adds:[];
+  if(!changes.length&&!adds.length)throw Error('No street needs a new course.');
+  if(adds.length>200)throw Error('Bring back at most 200 streets at a time.');
+  if(changes.length>5000)throw Error('Re-route at most 5,000 streets at a time.');
+  const at=new Map(this.scene.features.map((f,i)=>[f.id,i])),seen=new Set(),entries=[];
+  for(const change of changes){
+   const index=at.get(change?.id);if(index===undefined||seen.has(change.id))throw Error('A street to re-route is no longer on the map.');seen.add(change.id);
+   const before=this.scene.features[index];
+   if(before.geometry.type!=='LineString')throw Error('Only a route can be re-routed.');
+   if(before.properties.locked)throw Error(`Unlock ${before.properties.name||'the street'} before re-routing it.`);
+   const after=withPoints(clone(before),clone(change.points));after.properties.freeform=true;
+   validateFeature(after);entries.push({index,before,after});
+  }
+  entries.sort((a,b)=>a.index-b.index);
+  // A street an edit deleted comes back at the end of the list, under its own identity.
+  adds.forEach((f,k)=>{const after=clone(f);if(seen.has(after.id)||at.has(after.id))throw Error('This identity is already in use.');seen.add(after.id);if(after.properties?.kind!=='road')throw Error('Only a street can be brought back.');validateFeature(after);entries.push({index:this.scene.features.length+k,before:null,after});});
   return this.prepare({many:entries},'edit');
  }
  prepare(patch,mode){

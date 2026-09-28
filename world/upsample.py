@@ -1552,6 +1552,15 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
 
+def scaled_ground_surface(world_dir: str, scale: int = 1) -> np.ndarray | None:
+    """The described desert ground (``world.desert_ground``) at ``scale``, or
+    None for a world where no region names one."""
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        if "ground_surface" not in data.files:
+            return None
+        return upsample_categorical(np.asarray(data["ground_surface"], dtype=np.int64), scale)
+
+
 def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                          variant: str | None = None) -> str:
     """Re-render one registered saved-field view at `scale`, and cache it.
@@ -1652,11 +1661,13 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         grid, cfg, elevation, land, hydro, temporary_path,
                         names=hydro.names, pnginfo=png_metadata,
                         map_style=map_style, biome_id=biome_id, canopy=canopy,
-                        shallows=shallows)
+                        shallows=shallows,
+                        ground_surface=scaled_ground_surface(world_dir, scale))
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
-                        temporary_path, pnginfo=png_metadata, map_style=map_style)
+                        temporary_path, pnginfo=png_metadata, map_style=map_style,
+                        ground_surface=scaled_ground_surface(world_dir, scale))
                 else:
                     from .dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(

@@ -76,6 +76,12 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "group_names": [], "layer": "base",
            "dash": "solid", "cap": "auto", "join": "round", "door_state": "closed", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": [],
+           # A slant in degrees, as SVG's skewX then skewY, applied between the
+           # object's stretch and its turn. Zero draws exactly as before.
+           "shear_x": 0, "shear_y": 0,
+           # The saved clipping mask (`appearance.clip_masks`) the object is
+           # cut to, by id; empty draws the whole object.
+           "clip": "",
            # How tall the thing is, in the scene's own units. Zero means it lies
            # on the floor. Unlike `shadow`, which is a graphic effect with an
            # offset the author picks, this is a fact about the object: the
@@ -89,14 +95,20 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            # (`world/editable_terrain.py`). Empty for anything drawn by hand.
            "origin": ""}
 
+#: The steepest slant either way, in degrees. Past it a shape is a sliver
+#: and its handles crowd together; the matrix itself inverts at any angle.
+MAX_SHEAR = 60
 NUMERIC_LIMITS = (("x", 0, 100), ("y", 0, 100), ("size", .25, 100), ("aspect", .25, 4),
                   ("angle", -180, 180), ("opacity", 0, 1), ("width", .25, 40), ("shadow", 0, 1),
                   ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20),
-                  ("height", 0, 500))
+                  ("height", 0, 500), ("shear_x", -MAX_SHEAR, MAX_SHEAR),
+                  ("shear_y", -MAX_SHEAR, MAX_SHEAR))
 IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 ORIGIN = re.compile(r"[A-Za-z0-9_.-]{1,40}/[a-z]{1,16}/[a-z]{1,16}/[a-f0-9]{16}")
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
-MAX_OBJECTS = 1000
+#: A composition's objects. Raised from 1,000 when the editor learned to keep
+#: its canvas between redraws and to draw only around the view (C-14).
+MAX_OBJECTS = 5000
 #: How a line ends: "auto" is round for a solid freeform path, flat otherwise.
 CAPS = ("auto", "round", "butt", "square")
 #: How a line turns a corner. A wall or a road drawn with sharp corners meets
@@ -155,7 +167,7 @@ def clean_object(entry, seen, assets):
         if not isinstance(item[key], str) or not HEX_COLOR.fullmatch(item[key]):
             raise ValueError(f"object {key} must be a six-digit color")
         item[key] = item[key].lower()
-    for key in ("asset", "texture", "group", "layer"):
+    for key in ("asset", "texture", "group", "layer", "clip"):
         if not isinstance(item[key], str) or (item[key] and not IDENTIFIER.fullmatch(item[key])):
             raise ValueError(f"invalid object {key}")
     chain = item["group_path"]
@@ -282,7 +294,12 @@ def group_chain(item):
     return item.get("group_path") or ([item["group"]] if item.get("group") else [])
 
 
-def clean_groups(value, objects):
+#: What an empty group keeps about itself, since it has no members to say it:
+#: its name, the groups it sits inside (outermost first) and its layer.
+CONTAINER_KEYS = ("name", "parents", "layer")
+
+
+def clean_groups(value, objects, layers=None):
     """Group-level Hide, Lock, opacity and blend, over members and nested groups.
 
     Groups exist only through their objects, so a setting is kept only for a
@@ -292,6 +309,11 @@ def clean_groups(value, objects):
     the group again shows exactly the members that were shown before.
     Opacity and blend apply to the group drawn as one picture, the way a
     drawing layer's do, so overlapping members do not darken each other.
+
+    The one exception is an empty group made on purpose, to drop artwork
+    into later: it has no members to belong to, so it keeps its own name,
+    parents and layer here, and is kept until something is put in it. Then
+    its members carry that, and the record goes back to plain flags.
     """
     from .map_paint import LAYER_BLENDS
     if not isinstance(value, dict) or len(value) > MAX_GROUP_FLAGS:
@@ -299,7 +321,7 @@ def clean_groups(value, objects):
     present = {identifier for item in objects for identifier in group_chain(item)}
     result = {}
     for identifier, flags in value.items():
-        if not isinstance(flags, dict) or set(flags) - {"visible", "locked", "opacity", "blend"} \
+        if not isinstance(flags, dict) or set(flags) - {"visible", "locked", "opacity", "blend", "clip", *CONTAINER_KEYS} \
                 or any(not isinstance(flags.get(key, True if key == "visible" else False), bool)
                        for key in ("visible", "locked")):
             raise ValueError("group visibility and lock must be true or false")
@@ -309,25 +331,55 @@ def clean_groups(value, objects):
         blend = flags.get("blend", "normal")
         if blend not in LAYER_BLENDS:
             raise ValueError("unknown group blend mode")
+        clip = flags.get("clip", "")
+        if not isinstance(clip, str) or (clip and not IDENTIFIER.fullmatch(clip)):
+            raise ValueError("invalid group clipping mask")
         clean = {"visible": flags.get("visible", True), "locked": flags.get("locked", False)}
         if opacity != 1:
             clean["opacity"] = opacity
         if blend != "normal":
             clean["blend"] = blend
-        if identifier in present and clean != {"visible": True, "locked": False}:
-            result[identifier] = clean
+        if clip:
+            clean["clip"] = clip
+        if identifier in present:
+            if clean != {"visible": True, "locked": False}:
+                result[identifier] = clean
+        elif "layer" in flags:
+            result[identifier] = {**clean, **_clean_container(identifier, flags, layers)}
+    if sum("layer" in flags for flags in result.values()) > MAX_EMPTY_GROUPS:
+        raise ValueError(f"use at most {MAX_EMPTY_GROUPS} empty groups")
     return result
+
+
+MAX_EMPTY_GROUPS = 64
+
+
+def _clean_container(identifier, flags, layers):
+    """An empty group's own record: a printable name, up to seven parents, a layer."""
+    name, parents, layer = flags.get("name", ""), flags.get("parents", []), flags["layer"]
+    if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier):
+        raise ValueError("invalid empty group ID")
+    if not isinstance(name, str) or len(name) > 80 or any(ord(c) < 32 for c in name):
+        raise ValueError("empty groups need a printable name up to 80 characters")
+    if (not isinstance(parents, list) or len(parents) > 7 or identifier in parents or len(set(parents)) != len(parents)
+            or any(not isinstance(part, str) or not IDENTIFIER.fullmatch(part) for part in parents)):
+        raise ValueError("invalid empty group parents; use at most seven outer groups")
+    if not isinstance(layer, str) or not IDENTIFIER.fullmatch(layer) or (layers is not None and layer not in layers):
+        raise ValueError("an empty group names a missing drawing layer")
+    return {"name": name.strip(), "parents": list(parents), "layer": layer}
 
 
 def composite_chain(item, groups):
     """The enclosing groups drawn as one picture, outermost first.
 
-    Only a group with its own opacity or blend needs its members flattened
-    before it is laid down; every other group draws exactly as it always has.
+    Only a group with its own opacity, blend or clipping mask needs its
+    members flattened before it is laid down; every other group draws
+    exactly as it always has.
     """
     return [identifier for identifier in group_chain(item)
             if (groups.get(identifier) or {}).get("opacity", 1) != 1
-            or (groups.get(identifier) or {}).get("blend", "normal") != "normal"]
+            or (groups.get(identifier) or {}).get("blend", "normal") != "normal"
+            or (groups.get(identifier) or {}).get("clip")]
 
 
 def group_state(item, groups):
@@ -403,12 +455,32 @@ def dashed_segments(points, pattern, weight):
                 phase = 0 if not active else on
 
 
+def sheared(item):
+    """Whether the object is slanted at all; an unslanted one keeps the old arithmetic."""
+    return bool(item.get("shear_x", 0) or item.get("shear_y", 0))
+
+
+def shear_matrix(item, inverse=False):
+    """The slant as a matrix: SVG's skewX(x) skewY(y), [[1 + xy, x], [y, 1]]
+    in tangents. Its determinant is one, so it always has an inverse."""
+    tx = math.tan(math.radians(item.get("shear_x", 0)))
+    ty = math.tan(math.radians(item.get("shear_y", 0)))
+    if inverse:
+        return np.array([[1.0, -tx], [-ty, 1 + tx * ty]])
+    return np.array([[1 + tx * ty, tx], [ty, 1.0]])
+
+
 def art_transform(item, art, size, origin, width, height, repeat=False):
     """Inverse affine sampling in absolute coordinates keeps tile seams stable."""
     angle = math.radians(item["angle"])
     scale = width * item["size"] / 200
     sx, sy = scale * item["aspect"] * (-1 if item["flip"] else 1), scale
     matrix = np.array([[math.cos(angle) / sx, math.sin(angle) / sx], [-math.sin(angle) / sy, math.cos(angle) / sy]])
+    if sheared(item):
+        # Undo the turn, then the slant, then the stretch: the forward order
+        # (stretch, slant, turn) read backwards.
+        unturn = np.array([[math.cos(angle), math.sin(angle)], [-math.sin(angle), math.cos(angle)]])
+        matrix = np.diag([1 / sx, 1 / sy]) @ shear_matrix(item, inverse=True) @ unturn
     matrix = np.diag([art.width / 2, art.height / 2]) @ matrix
     offset = matrix @ (np.asarray(origin) - [width * item["x"] / 100, height * item["y"] / 100]) + [art.width / 2, art.height / 2]
     if repeat:
@@ -424,6 +496,8 @@ def transform_points(item, points, width, height):
     rotate = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
     scale = width * item["size"] / 200
     factors = [scale * item["aspect"] * (-1 if item["flip"] else 1), scale]
+    if sheared(item):
+        return np.asarray(points) * factors @ (rotate @ shear_matrix(item)).T + [width * item["x"] / 100, height * item["y"] / 100]
     return np.asarray(points) * factors @ rotate.T + [width * item["x"] / 100, height * item["y"] / 100]
 
 
@@ -550,7 +624,7 @@ def _shadow(sprite, item, blur, dx, dy):
 
 
 def render_objects(window, cache):
-    from . import map_paint
+    from . import map_paint, map_clips
     width, height = (window.plan["resolution"][k] for k in ("width", "height"))
     key = "map_object_geometry"
     if key not in cache:
@@ -579,12 +653,17 @@ def render_objects(window, cache):
         return reader(identifier, drawn(item))
 
     groups = window.plan["appearance"].get("object_groups") or {}
+    clips = map_clips.by_id(window.plan["appearance"])
     floor = shown_floor(window.plan["appearance"])
     for layer in window.plan["appearance"].get("object_layers", DEFAULT_LAYERS):
         # One floor at a time: the others are drawn when the scene shows them.
         if not layer["visible"] or int(layer.get("level", 0)) != floor:
             continue
         layer_image = Image.new("RGBA", window.size)
+        # The layer's painting goes down first, under its stamps and shapes,
+        # and takes the layer's opacity, blend and mask with them.
+        from . import map_painting
+        layer_image = map_painting.draw_layer(layer_image, window, layer["id"], cache)
         # Groups with their own opacity or blend, open around the current
         # object: each draws into its own picture, laid down when it closes.
         stack = []
@@ -596,6 +675,8 @@ def render_objects(window, cache):
                 if flags.get("opacity", 1) < 1:
                     picture.putalpha(picture.getchannel("A").point(
                         lambda a, share=flags["opacity"]: round(a * share)))
+                if flags.get("clip"):
+                    picture = map_clips.apply(picture, clips[flags["clip"]], window.origin, width, height)
                 map_paint.composite(stack[-1][1] if stack else layer_image, picture, (0, 0),
                                     flags.get("blend", "normal"))
 
@@ -639,6 +720,9 @@ def render_objects(window, cache):
                 sprite = _shadow(sprite, item, blur, dx, dy)
             if item["opacity"] < 1:
                 sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a * item["opacity"])))
+            if item.get("clip"):
+                # Cut last, shadow and all, as the SVG clip path on the object's group.
+                sprite = map_clips.apply(sprite, clips[item["clip"]], (left, top), width, height)
             map_paint.composite(target, sprite, (left - ox, top - oy), item["blend"])
         close_to(0)
         map_paint.apply_layer_masks(layer_image, layer, window.origin, width, height)
@@ -656,7 +740,10 @@ def render_objects(window, cache):
 
 def _svg_transform(item, width, height):
     scale = width * item["size"] / 200
-    return (f'translate({width * item["x"] / 100} {height * item["y"] / 100}) rotate({item["angle"]}) '
+    # Only a slanted object says so, so every other object's transform reads as before.
+    slant = "".join(f"{name}({item[key]}) " for name, key in (("skewX", "shear_x"), ("skewY", "shear_y"))
+                    if item.get(key, 0))
+    return (f'translate({width * item["x"] / 100} {height * item["y"] / 100}) rotate({item["angle"]}) {slant}'
             f'scale({scale * item["aspect"] * (-1 if item["flip"] else 1)} {scale})')
 
 
@@ -688,19 +775,59 @@ def _svg_text(root):
     return output.getvalue()
 
 
-def svg_document(appearance, width, height):
-    """Editable drawing layer with self-contained raster art and safe SVG geometry."""
-    from . import map_paint
+def _svg_art(appearance, used, width, folder):
+    """Each used artwork as the SVG embeds it.
+
+    Artwork drawn no larger than its working copy is embedded as that copy,
+    as it always was. Artwork imported larger and drawn larger on this sheet
+    is embedded as its original reduced to the largest size the sheet draws
+    it (``map_art.ArtReader``'s own reduction), so an SVG opened in a vector
+    editor holds the artist's pixels, not the 512-pixel working copy.
+    """
+    import base64
+    import io
+    from .map_art import ArtReader, MAX_SIDE
+    assets = {a["id"]: a for a in appearance.get("assets", [])}
+    drawn = {}
+    for item in appearance["objects"]:
+        for key in ("asset", "texture"):
+            if item[key]:
+                size = width * item["size"] / 100 * max(abs(item["aspect"]), 1)
+                drawn[item[key]] = max(drawn.get(item[key], 0), size)
+    wanted = {i: drawn.get(i, 0) for i in used if assets[i].get("original") and drawn.get(i, 0) > MAX_SIDE}
+    reader = ArtReader(list(assets.values()), folder, list(wanted.items())) if wanted and folder else None
+    hrefs = {}
+    for identifier in sorted(used):
+        hrefs[identifier] = assets[identifier]["data"]
+        if reader is not None and identifier in wanted:
+            image = reader(identifier, wanted[identifier])
+            if image.width > MAX_SIDE:
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG", compress_level=6)
+                hrefs[identifier] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return hrefs
+
+
+def svg_document(appearance, width, height, folder=None, layer_ids=()):
+    """Editable drawing layer with self-contained raster art and safe SVG geometry.
+
+    ``folder`` is where the project keeps its artwork originals; ``layer_ids``
+    are the sheet's layers (they say whether it is a scene, for painting).
+    """
+    from . import map_paint, map_clips, map_painting
     root = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width), "height": str(height),
                               "viewBox": f"0 0 {width} {height}"})
     ET.SubElement(root, "desc").text = ("CartoVox author decorations; not simulated terrain or settlement data. "
                                         "Apply the composition global filter after combining layers.")
     defs = ET.SubElement(root, "defs")
-    assets = {a["id"]: a for a in appearance.get("assets", [])}
     used = {item[key] for item in appearance['objects'] for key in ('asset', 'texture') if item[key]}
+    hrefs = _svg_art(appearance, used, width, folder)
     for identifier in sorted(used):
-        ET.SubElement(defs, 'image', {'id': 'asset-' + identifier, 'href': assets[identifier]['data'],
+        ET.SubElement(defs, 'image', {'id': 'asset-' + identifier, 'href': hrefs[identifier],
             'x': '-1', 'y': '-1', 'width': '2', 'height': '2', 'preserveAspectRatio': 'none'})
+    clipping = {item["clip"] for item in appearance["objects"] if item.get("clip")} | {
+        flags["clip"] for flags in (appearance.get("object_groups") or {}).values() if flags.get("clip")}
+    map_clips.svg_clip_paths(defs, appearance.get("clip_masks") or [], clipping, width, height)
     style = appearance.get("layer_styles", {}).get("objects", {})
     parent = ET.SubElement(root, "g", {"opacity": str(style.get("opacity", 1)), "style": "isolation:isolate"})
     if style.get("color"):
@@ -731,6 +858,13 @@ def svg_document(appearance, width, height):
             identifier = "layer-mask-" + layer["id"]
             map_paint.svg_layer_mask(defs, identifier, layer, width, height)
             layer_group.set("mask", f"url(#{identifier})")
+        # The layer's painting, under its stamps and shapes as on the sheet:
+        # brushes are pixels by nature, so it is one picture at the SVG's size.
+        painted = map_painting.layer_picture(appearance, layer["id"], width, height, layer_ids, folder)
+        if painted is not None:
+            ET.SubElement(layer_group, "image", {"href": painted, "x": "0", "y": "0", "width": str(width),
+                                                 "height": str(height), "data-painting": layer["id"],
+                                                 "preserveAspectRatio": "none"})
         groups = appearance.get("object_groups") or {}
         stack = []
         for item in (effective(raw, appearance) for raw in appearance["objects"]):
@@ -749,10 +883,14 @@ def svg_document(appearance, width, height):
                          "style": "isolation:isolate"}
                 if flags.get("blend", "normal") != "normal":
                     attrs["style"] += ";mix-blend-mode:" + flags["blend"]
+                if flags.get("clip"):
+                    attrs["clip-path"] = f'url(#clip-{flags["clip"]})'
                 stack.append((identifier, ET.SubElement(stack[-1][1] if stack else layer_group, "g", attrs)))
             group = ET.SubElement(stack[-1][1] if stack else layer_group, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
                                                 "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-group-names": json.dumps(item.get("group_names", []),ensure_ascii=False), "data-object-layer": item.get("layer", "base"),
                                                 "data-locked": str(item["locked"] or layer["locked"]).lower()})
+            if item.get("clip"):
+                group.set("clip-path", f'url(#clip-{item["clip"]})')
             ET.SubElement(group, "title").text = item["name"]
             transform = _svg_transform(item, width, height)
             drawing = map_paint.svg_content_parent(group, defs, item, width, height)

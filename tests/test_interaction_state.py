@@ -212,8 +212,11 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             "capability-tour-back",
         ):
             self.assertIn(f"'{control_id}'", MODULE.read_text(encoding="utf-8"))
-        self.assertIn("AtlasInteractionState.setDisabled", (
-            ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8"))
+        # The journey's From and To selects explain themselves: the search
+        # field that used to stand in front of them (and mirrored their
+        # reason) gave way to the shared picker, which opens the select.
+        for control_id in ("travel-start", "travel-end"):
+            self.assertIn(f"'{control_id}'", MODULE.read_text(encoding="utf-8"))
         self.assertIn("This revision is already active.", WORLD_DASHBOARD)
 
     def test_destructive_editor_actions_name_target_and_recovery(self):

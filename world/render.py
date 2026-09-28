@@ -440,9 +440,35 @@ def _graphical_landcover(rgb, grid, elev, land, biome_id, canopy):
     return rgb
 
 
+def _sand_tint(rgb, grid, land, ground_surface, strength):
+    """Colour the ground an author described (white gypsum, black volcanic
+    sand...) toward that sand. ``ground_surface`` is the saved material id
+    per cell (see ``world.desert_ground``); None leaves the sheet untouched.
+    The edge is feathered over one cell, as the graphical land cover is, so
+    a described desert does not end in a stamped disc."""
+    if ground_surface is None or np.shape(ground_surface) != np.shape(land):
+        return rgb
+    from .desert_ground import MATERIALS
+    ids = np.asarray(ground_surface, dtype=np.int64)
+    land = np.asarray(land, dtype=bool)
+    described = ((ids > 0) & land).astype(np.float64)
+    if not described.any():
+        return rgb
+    palette = np.array([(0, 0, 0)] + [m.colour for m in MATERIALS], dtype=np.float64)
+    colour = palette[np.clip(ids, 0, len(MATERIALS))] * described[..., None]
+    around = _neighbour_sum(grid, described)
+    weight = (described + .35 * around) / (1.0 + .35 * 8.0) * land
+    weight = np.where(described > 0, 1.0, weight) * strength
+    total = described + .35 * around
+    mixed = np.stack([(colour[..., c] + .35 * _neighbour_sum(grid, colour[..., c]))
+                      / np.maximum(total, 1e-9) for c in range(3)], axis=-1)
+    weight = weight[..., None]
+    return rgb * (1.0 - weight) + mixed * weight
+
+
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
-                  canopy=None, shallows="glow"):
+                  canopy=None, shallows="glow", ground_surface=None):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     map_style = normalise_map_style(map_style)
     shallows = normalise_shallows(shallows)
@@ -454,6 +480,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     if map_style == "graphical":
         rgb = _graphical_landcover(
             rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
+    rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
     if map_style == "classic":
         shade = np.where(land, 0.42 + 0.78 * sh,
                          0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
@@ -550,9 +577,11 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
 
 
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
-                  title=None, *, pnginfo=None, map_style="natural"):
+                  title=None, *, pnginfo=None, map_style="natural",
+                  ground_surface=None):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
     rgb = grade_colors(BIOME_COLORS, map_style)[biome_id]
+    rgb = _sand_tint(rgb, grid, land, ground_surface, 0.85)
 
     # Modulate forest colour by how closed the canopy is.
     dark = rgb * 0.72

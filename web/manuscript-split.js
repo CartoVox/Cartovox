@@ -70,6 +70,9 @@
       }
       hub.resetTracking?.();
       hub.scheduleChapterInsights?.();
+      // Each pane's lens reads its own chapter; the pane just left now
+      // draws as the one beside.
+      hub.refreshLenses?.();
     }
 
     /* Make a pane the active one. Plan and scene edits typed for the pane
@@ -153,19 +156,29 @@
     }
 
     /* A reload brings back the chapter that was open beside, if it is still
-       in this book and is not the one the main pane opened. */
+       in this book and is not the one the main pane opened, on the side it
+       was on. The main pane opens the chapter last written in; when that
+       was the right-hand pane's, the other chapter goes back on the left,
+       this one beside it, and the right-hand pane is active again. */
     async function restoreBeside() {
       const remembered = hub.recallBeside(view.worldId);
       if (!remembered || remembered.book !== view.bookId || !view.chapter) return null;
-      if (remembered.chapter === view.chapter.chapter) return null;
+      const written = view.chapter.chapter;
+      if (remembered.chapter === written) return null;
       const book = currentBook();
       if (!book?.chapters?.some(row => row.file === remembered.chapter)) return null;
-      return openChapterBeside(view.bookId, remembered.chapter);
+      if (remembered.active !== 'beside') return openChapterBeside(view.bookId, remembered.chapter);
+      const left = await openChapter(view.bookId, remembered.chapter);
+      if (!left || view.chapter?.chapter !== remembered.chapter) return null;
+      const right = await openChapterBeside(view.bookId, written);
+      if (right) await activatePane(panes.beside);
+      return right;
     }
 
-    /* The store keeps the record; this says which chapter it is today. */
+    /* The store keeps the record; this says which chapter it is today and
+       which side the author is writing on. */
     function rememberSplit() {
-      hub.rememberBeside(otherChapterFile());
+      hub.rememberBeside(otherChapterFile(), { active: activePane() === panes.beside ? 'beside' : 'main' });
     }
 
     // ------------------------------------------------------------------

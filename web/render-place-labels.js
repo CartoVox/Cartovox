@@ -105,6 +105,9 @@
       positions();
     }
     function render() {
+      // The amount of labels is this composition's own setting: shown from
+      // it at once, not only when the next plan comes back from the server.
+      if (node('render-place-density') && studio.appearance) node('render-place-density').value = validateLayout(studio.appearance.label_layout).density;
       const select = node('render-place-select'); if (!select) return;
       const previous = select.value;
       select.replaceChildren();

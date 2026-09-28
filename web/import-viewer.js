@@ -254,6 +254,94 @@
       };
     }
 
+    /* ---- names read off the map (world/map_text.py) --------------------- */
+
+    /* What the review offers for each name, in the server's ids. */
+    const NAME_KINDS = Object.freeze([
+      ['settlement', 'Settlement'], ['region', 'Region'], ['sea', 'Sea or lake'],
+      ['mountain', 'Mountains'], ['river', 'River'], ['realm', 'Realm'], ['other', 'Other name'],
+    ]);
+    /* A name read this surely is offered for acceptance in one click. */
+    const SURE_NAME = 0.9;
+
+    function insideQuad(quad, x, y) {
+      let sign = 0;
+      for (let i = 0; i < 4; i += 1) {
+        const [ax, ay] = quad[i];
+        const [bx, by] = quad[(i + 1) % 4];
+        const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+        if (cross === 0) continue;
+        if (sign === 0) sign = Math.sign(cross);
+        else if (Math.sign(cross) !== sign) return false;
+      }
+      return true;
+    }
+
+    /* The topmost name whose lettering covers a picture point (fractions). */
+    function labelAt(labels, x, y) {
+      for (let index = labels.length - 1; index >= 0; index -= 1) {
+        const label = labels[index];
+        const quads = Array.isArray(label.quads) && label.quads.length ? label.quads
+          : [[[label.box[0], label.box[1]], [label.box[2], label.box[1]],
+            [label.box[2], label.box[3]], [label.box[0], label.box[3]]]];
+        if (quads.some(quad => insideQuad(quad, x, y))) return label.id;
+      }
+      return null;
+    }
+
+    /* Several readings joined into one name: a two-line realm, or a sea
+       name the reader broke where its curve turned. Joined in reading
+       order -- top to bottom for lines stacked, left to right along one. */
+    function mergeLabels(labels, ids) {
+      const chosen = labels.filter(label => ids.includes(label.id));
+      if (chosen.length < 2) return null;
+      const middle = label => [(label.box[0] + label.box[2]) / 2, (label.box[1] + label.box[3]) / 2];
+      const ordered = chosen.slice().sort((a, b) => {
+        const [ax, ay] = middle(a);
+        const [bx, by] = middle(b);
+        const height = Math.max(a.box[3] - a.box[1], b.box[3] - b.box[1]);
+        return Math.abs(ay - by) > height * 0.6 ? ay - by : ax - bx;
+      });
+      const first = ordered[0];
+      const box = [Math.min(...chosen.map(l => l.box[0])), Math.min(...chosen.map(l => l.box[1])),
+        Math.max(...chosen.map(l => l.box[2])), Math.max(...chosen.map(l => l.box[3]))];
+      const town = chosen.find(label => label.kind === 'settlement');
+      return {
+        ...first,
+        id: `${first.id}+${ordered.length - 1}`,
+        text: ordered.map(label => String(label.text || '').trim()).filter(Boolean).join(' '),
+        box,
+        quads: ordered.flatMap(label => label.quads || []),
+        words: ordered.flatMap(label => label.words || []),
+        confidence: Math.min(...chosen.map(label => Number(label.confidence) || 0)),
+        // A merged town keeps its dot; anything else sits on its lettering.
+        x: town ? town.x : (box[0] + box[2]) / 2,
+        y: town ? town.y : (box[1] + box[3]) / 2,
+        kind_reason: 'joined from several readings by you',
+        status: 'pending',
+        merged_from: ordered.map(label => label.id),
+      };
+    }
+
+    /* What generation receives: every accepted name with its text, kind and
+       position on the picture. */
+    function acceptedNames(labels) {
+      return (labels || []).filter(label => label.status === 'accepted'
+        && String(label.text || '').trim())
+        .map(label => ({ text: String(label.text).trim(), kind: label.kind,
+          x: Number(label.x), y: Number(label.y) }));
+    }
+
+    function nameCounts(labels) {
+      const rows = labels || [];
+      return {
+        total: rows.length,
+        accepted: rows.filter(label => label.status === 'accepted').length,
+        rejected: rows.filter(label => label.status === 'rejected').length,
+        pending: rows.filter(label => label.status !== 'accepted' && label.status !== 'rejected').length,
+      };
+    }
+
     /* ---- the browser controller ----------------------------------------- */
 
     function edgeField(pixels, width, height) {
@@ -356,7 +444,7 @@
 
       const state = {
         open: false,
-        mode: 'inspect',          // 'inspect' | 'trace'
+        mode: 'inspect',          // 'inspect' | 'trace' | 'labels'
         tool: 'pan',              // 'pan' | 'edit' | 'land' | 'water'
         edges: null,
         detectionSize: { width: 1024, height: 512 },
@@ -383,6 +471,10 @@
         onTrace: null,
         name: '',
         frame: 0,
+        // The names review: every reading, its status, and which are chosen.
+        labels: [],
+        labelSelection: [],
+        onLabels: null,
       };
       const removeListeners = [];
       let initialized = false;
@@ -427,7 +519,12 @@
 
       function fit() {
         const { width, height } = stageSize();
-        state.view = fitView(width, height, state.sourceWidth, state.sourceHeight);
+        // The names review's list sits over the right of the stage; the map
+        // fits the part it leaves open, so no name starts hidden under it.
+        const panel = state.mode === 'labels' ? node('import-names-panel') : null;
+        const inset = panel && !panel.hidden
+          ? Math.min(width / 2, (panel.getBoundingClientRect?.().width || 0) + 24) : 0;
+        state.view = fitView(width - inset, height, state.sourceWidth, state.sourceHeight);
         requestDraw();
       }
 
@@ -442,6 +539,10 @@
         const zoomLabel = node('import-viewer-zoom-label');
         if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
         const tracing = state.mode === 'trace';
+        const reviewing = state.mode === 'labels';
+        const namesPanel = node('import-names-panel');
+        if (namesPanel) namesPanel.hidden = !reviewing;
+        if (reviewing) syncNames();
         node('import-viewer-trace-tools')?.classList.toggle('hidden', !tracing);
         node('import-viewer-apply')?.classList.toggle('hidden', !tracing);
         TOOL_IDS.forEach((tool) => {
@@ -480,7 +581,10 @@
           // A message about what just happened stays until the next action.
           status.textContent = state.statusOverride;
         } else if (status) {
-          if (!tracing) {
+          if (reviewing) {
+            const counts = nameCounts(state.labels);
+            status.textContent = `${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review · click a name to choose it, Shift-click to add to the choice · drag to pan`;
+          } else if (!tracing) {
             status.textContent = 'Scroll to zoom, drag to pan. Double-click resets the view.';
           } else if (state.active && state.tool === 'pan') {
             const kind = state.active.kind === 'water' ? 'Water' : 'Land';
@@ -639,6 +743,7 @@
         ctx.strokeRect(ox + 0.5, oy + 0.5, drawWidth, drawHeight);
         coast?.draw(ctx, state.view.x, state.view.y,
           state.sourceWidth * state.view.zoom, state.sourceHeight * state.view.zoom);
+        if (state.mode === 'labels') drawLabels(ctx);
         state.polygons.forEach((polygon, index) => drawPolygon(ctx, polygon, true,
           { selected: index === state.selected }));
         if (state.active) drawPolygon(ctx, state.active, false);
@@ -646,6 +751,158 @@
           drawHandles(ctx, state.polygons[state.selected]);
         }
         syncControls();
+      }
+
+      /* ---- the names review ------------------------------------------------- */
+
+      const NAME_COLOURS = { accepted: '#8fe388', rejected: 'rgba(255, 138, 128, 0.75)', pending: '#ffd27a' };
+
+      /* Each reading drawn over the lettering it came from, in the colour of
+         its status; the chosen ones filled, a town's dot marked. */
+      function drawLabels(ctx) {
+        ctx.save();
+        state.labels.forEach((label) => {
+          const chosen = state.labelSelection.includes(label.id);
+          const colour = NAME_COLOURS[label.status] || NAME_COLOURS.pending;
+          ctx.setLineDash?.(label.status === 'rejected' ? [4, 4] : []);
+          ctx.strokeStyle = colour;
+          ctx.lineWidth = chosen ? 3 : 1.5;
+          (label.quads || []).forEach((quad) => {
+            ctx.beginPath();
+            quad.forEach(([fx, fy], index) => {
+              const [x, y] = imageToScreen(state.view, fx * state.sourceWidth, fy * state.sourceHeight);
+              if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.closePath();
+            if (chosen) {
+              ctx.fillStyle = 'rgba(255, 210, 122, 0.22)';
+              ctx.fill();
+            }
+            ctx.stroke();
+          });
+          if (label.kind === 'settlement' && label.status !== 'rejected') {
+            const [x, y] = imageToScreen(state.view, label.x * state.sourceWidth, label.y * state.sourceHeight);
+            ctx.setLineDash?.([]);
+            ctx.beginPath();
+            ctx.arc(x, y, chosen ? 6 : 4, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        });
+        ctx.setLineDash?.([]);
+        ctx.restore();
+      }
+
+      function kindOptions(kind) {
+        return NAME_KINDS.map(([id, text]) =>
+          `<option value="${id}"${id === kind ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');
+      }
+
+      /* The list beside the map, one row per reading. Rebuilt when the set
+         or an order changes, never while a name is being typed. */
+      function renderNames() {
+        const list = node('import-names-list');
+        if (!list) return;
+        list.innerHTML = state.labels.map((label) => {
+          const chosen = state.labelSelection.includes(label.id);
+          const sure = Math.round((Number(label.confidence) || 0) * 100);
+          return `<li class="import-name is-${escapeHtml(label.status || 'pending')}${chosen ? ' is-chosen' : ''}" data-name-id="${escapeHtml(label.id)}">
+            <input type="text" class="import-name-text" data-name-text value="${escapeHtml(label.text)}" aria-label="Name as read" spellcheck="false">
+            <select data-name-kind aria-label="Kind of name">${kindOptions(label.kind)}</select>
+            <span class="import-name-why" title="${escapeHtml(label.kind_reason || '')}">${sure}% sure · ${escapeHtml(label.kind_reason || '')}</span>
+            <span class="import-name-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-name-status="accepted" aria-pressed="${label.status === 'accepted'}">Accept</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-name-status="rejected" aria-pressed="${label.status === 'rejected'}">Reject</button>
+            </span>
+          </li>`;
+        }).join('');
+        syncNames();
+      }
+
+      function syncNames() {
+        const counts = nameCounts(state.labels);
+        const summary = node('import-names-summary');
+        if (summary) {
+          summary.textContent = counts.total
+            ? `${counts.total} name${counts.total === 1 ? '' : 's'} read: ${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review.`
+            : 'No names were read on this picture.';
+        }
+        const merge = node('import-names-merge');
+        if (merge) merge.disabled = state.labelSelection.length < 2;
+        const sure = node('import-names-accept-sure');
+        if (sure) {
+          sure.disabled = !state.labels.some(label => label.status === 'pending'
+            && Number(label.confidence) >= SURE_NAME);
+        }
+        Array.from(node('import-names-list')?.children || []).forEach((row) => {
+          const label = state.labels.find(item => item.id === row.dataset?.nameId);
+          if (!label) return;
+          row.className = `import-name is-${label.status || 'pending'}${state.labelSelection.includes(label.id) ? ' is-chosen' : ''}`;
+          row.querySelectorAll?.('[data-name-status]').forEach((button) => {
+            button.setAttribute?.('aria-pressed', String(button.dataset.nameStatus === label.status));
+          });
+        });
+      }
+
+      function namesChanged() {
+        if (typeof state.onLabels === 'function') {
+          state.onLabels(state.labels.map(label => ({ ...label })));
+        }
+        syncNames();
+        requestDraw();
+      }
+
+      function selectLabel(id, additive = false) {
+        if (!id) {
+          if (!additive) state.labelSelection = [];
+        } else if (additive) {
+          state.labelSelection = state.labelSelection.includes(id)
+            ? state.labelSelection.filter(item => item !== id)
+            : [...state.labelSelection, id];
+        } else {
+          state.labelSelection = [id];
+        }
+        syncNames();
+        const row = id && node('import-names-list')?.querySelector?.(`[data-name-id="${id}"]`);
+        row?.scrollIntoView?.({ block: 'nearest' });
+        requestDraw();
+        return state.labelSelection.slice();
+      }
+
+      function setLabel(id, changes) {
+        let changed = false;
+        state.labels = state.labels.map((label) => {
+          if (label.id !== id) return label;
+          changed = true;
+          return { ...label, ...changes };
+        });
+        if (changed) namesChanged();
+        return changed;
+      }
+
+      function setLabelStatus(ids, status) {
+        const chosen = Array.isArray(ids) ? ids : [ids];
+        state.labels = state.labels.map(label => (chosen.includes(label.id)
+          ? { ...label, status: label.status === status ? 'pending' : status } : label));
+        namesChanged();
+      }
+
+      function acceptSure() {
+        state.labels = state.labels.map(label => (label.status === 'pending'
+          && Number(label.confidence) >= SURE_NAME ? { ...label, status: 'accepted' } : label));
+        namesChanged();
+      }
+
+      function mergeSelected() {
+        const merged = mergeLabels(state.labels, state.labelSelection);
+        if (!merged) return false;
+        const at = state.labels.findIndex(label => state.labelSelection.includes(label.id));
+        const rest = state.labels.filter(label => !state.labelSelection.includes(label.id));
+        rest.splice(Math.min(at, rest.length), 0, merged);
+        state.labels = rest;
+        state.labelSelection = [merged.id];
+        renderNames();
+        namesChanged();
+        return true;
       }
 
       /* ---- tracing --------------------------------------------------------- */
@@ -968,15 +1225,18 @@
 
       function onPointerDown(event) {
         if (!state.open) return;
-        if (event.target?.closest?.('#import-coast-panel')) return;
+        if (event.target?.closest?.('#import-coast-panel, #import-names-panel')) return;
         state.statusOverride = '';
         const [sx, sy] = pointerPosition(event);
         if (panning(event)) {
           state.drag = { kind: 'pan', startX: sx, startY: sy, moved: false,
             originX: state.view.x, originY: state.view.y,
-            // A plain left click in Pan picks the outline under it.
-            select: state.mode === 'trace' && state.tool === 'pan' && event.button === 0
-              && !state.spaceHeld && !state.active };
+            // A plain left click in Pan picks the outline under it, or in
+            // the names review the name under it.
+            select: (state.mode === 'trace' || state.mode === 'labels')
+              && state.tool === 'pan' && event.button === 0
+              && !state.spaceHeld && !state.active,
+            additive: Boolean(event.shiftKey || event.metaKey || event.ctrlKey) };
           event.preventDefault?.();
           return;
         }
@@ -1095,6 +1355,11 @@
         coast?.endStroke();
         const drag = state.drag;
         state.drag = null;
+        if (drag?.kind === 'pan' && drag.select && !drag.moved && state.mode === 'labels') {
+          const [ix, iy] = screenToImage(state.view, drag.startX, drag.startY);
+          selectLabel(labelAt(state.labels, ix / state.sourceWidth, iy / state.sourceHeight), drag.additive);
+          return;
+        }
         if (drag?.kind === 'pan' && drag.select && !drag.moved) {
           selectPolygon(polygonAt(screenToImage(state.view, drag.startX, drag.startY)));
           return;
@@ -1107,7 +1372,7 @@
       }
 
       function onWheel(event) {
-        if (event.target?.closest?.('#import-coast-panel')) return;
+        if (event.target?.closest?.('#import-coast-panel, #import-names-panel')) return;
         if (!state.open) return;
         event.preventDefault?.();
         const [sx, sy] = pointerPosition(event);
@@ -1115,7 +1380,7 @@
       }
 
       function onDoubleClick(event) {
-        if (event.target?.closest?.('#import-coast-panel')) return;
+        if (event.target?.closest?.('#import-coast-panel, #import-names-panel')) return;
         if (!state.open) return;
         event.preventDefault?.();
         if (state.mode === 'trace' && state.tool === 'edit') {
@@ -1157,6 +1422,14 @@
           event.preventDefault?.();
         } else if ((event.key === 'y' || event.key === 'Y') && (event.metaKey || event.ctrlKey)) {
           redo();
+          event.preventDefault?.();
+        } else if (state.mode === 'labels' && state.labelSelection.length
+            && !event.metaKey && !event.ctrlKey && !event.altKey
+            && ['a', 'r', 'm'].includes(event.key.toLowerCase?.())) {
+          // A accepts the chosen names, R rejects them, M joins them.
+          const key = event.key.toLowerCase();
+          if (key === 'm') mergeSelected();
+          else setLabelStatus(state.labelSelection, key === 'a' ? 'accepted' : 'rejected');
           event.preventDefault?.();
         } else if ((event.key === 'Delete' || event.key === 'Backspace') && !state.active
             && state.polygons[state.selected]) {
@@ -1203,8 +1476,12 @@
         if (opening !== revision || !(source?.naturalWidth || source?.width)) return false;
         state.tracing = false;
         coast?.setReference(null);
-        state.mode = options.mode === 'trace' ? 'trace' : 'inspect';
+        state.mode = ['trace', 'labels'].includes(options.mode) ? options.mode : 'inspect';
         state.tool = state.mode === 'trace' ? 'land' : 'pan';
+        state.labels = state.mode === 'labels' && Array.isArray(options.labels)
+          ? options.labels.map(label => ({ ...label, status: label.status || 'pending' })) : [];
+        state.labelSelection = [];
+        state.onLabels = state.mode === 'labels' ? (options.onLabels || null) : null;
         state.onTrace = options.onTrace || null;
         state.landMask = typeof options.landMaskDataUrl === 'string' ? options.landMaskDataUrl : '';
         state.statusOverride = '';
@@ -1217,7 +1494,7 @@
         const onPreview = options.emphasis === 'preview';
         state.opacity = state.mode === 'trace' ? 0.55 : (onPreview ? 0.18 : 1);
         state.previewAlpha = onPreview ? 1 : 0.6;
-        state.showPreview = state.mode !== 'trace';
+        state.showPreview = state.mode === 'inspect';
         state.polygons = Array.isArray(options.polygons)
           ? options.polygons.map(polygon => ({
             kind: polygon.kind === 'water' ? 'water' : 'land',
@@ -1251,14 +1528,18 @@
         if (title) {
           title.textContent = state.mode === 'trace'
             ? `Trace the coastline · ${state.name}`
-            : `Inspect the reading · ${state.name}`;
+            : state.mode === 'labels' ? `Review the names · ${state.name}`
+              : `Inspect the reading · ${state.name}`;
         }
         const help = node('import-viewer-help');
         if (help) {
           help.innerHTML = state.mode === 'trace'
             ? '<strong>Land</strong> outlines become land; <strong>Water</strong> outlines cut lakes and inland seas out of them. '
               + 'The faded map underneath is only a guide. Everything outside your outlines is ocean.'
-            : 'The interpreted coastline is overlaid on your upload. If it is wrong, close this and choose '
+            : state.mode === 'labels'
+              ? 'Every name CartoVox read on your map, drawn where it was written. Correct the spelling and the kind, then '
+                + '<strong>Accept</strong> the ones to keep: settlements become towns at their dots, the rest are lettered on the world.'
+              : 'The interpreted coastline is overlaid on your upload. If it is wrong, close this and choose '
               + '<strong>Trace the coastline yourself</strong>.';
         }
         modal.classList.remove('hidden');
@@ -1278,6 +1559,7 @@
         }
         node('tracing-draft-controls')?.classList.toggle('hidden', state.mode !== 'trace');
         if (state.mode === 'trace') draftStore?.start(restored || {});
+        if (state.mode === 'labels') renderNames();
         syncControls();
         if (restored) requestDraw(); else fit();
         return true;
@@ -1300,6 +1582,10 @@
         state.selected = -1;
         state.hover = null;
         state.onTrace = null;
+        state.onLabels = null;
+        state.labelSelection = [];
+        const namesPanel = node('import-names-panel');
+        if (namesPanel) namesPanel.hidden = true;
         /* Two things have to be true at once here, and holding only one of
            them costs the author their outline.
 
@@ -1408,6 +1694,44 @@
         ['import-viewer-magnetic', 'import-viewer-detail', 'import-viewer-min-area'].forEach(id => {
           listen(node(id), 'change', () => draftStore?.changed());
         });
+        const names = node('import-names-list');
+        listen(names, 'input', (event) => {
+          const row = event.target?.closest?.('[data-name-id]');
+          if (row && event.target.matches?.('[data-name-text]')) {
+            // Typed straight into the reading; the list is not rebuilt, so
+            // the caret stays where the author is typing.
+            state.labels = state.labels.map(label => (label.id === row.dataset.nameId
+              ? { ...label, text: event.target.value } : label));
+            namesChanged();
+          }
+        });
+        listen(names, 'change', (event) => {
+          const row = event.target?.closest?.('[data-name-id]');
+          if (row && event.target.matches?.('[data-name-kind]')) {
+            setLabel(row.dataset.nameId, { kind: event.target.value });
+          }
+        });
+        listen(names, 'click', (event) => {
+          const row = event.target?.closest?.('[data-name-id]');
+          if (!row) return;
+          const button = event.target.closest?.('[data-name-status]');
+          if (button) {
+            setLabelStatus(row.dataset.nameId, button.dataset.nameStatus);
+            return;
+          }
+          if (event.target.matches?.('input, select')) return;
+          selectLabel(row.dataset.nameId, Boolean(event.shiftKey || event.metaKey || event.ctrlKey));
+        });
+        listen(names, 'focusin', (event) => {
+          const row = event.target?.closest?.('[data-name-id]');
+          if (row && !state.labelSelection.includes(row.dataset.nameId)) {
+            state.labelSelection = [row.dataset.nameId];
+            syncNames();
+            requestDraw();
+          }
+        });
+        listen(node('import-names-merge'), 'click', mergeSelected);
+        listen(node('import-names-accept-sure'), 'click', acceptSure);
         listen(win, 'resize', () => { if (state.open) requestDraw(); });
         return true;
       }
@@ -1437,6 +1761,12 @@
         removeVertex,
         autoTrace,
         setTool,
+        selectLabel,
+        setLabel,
+        setLabelStatus,
+        acceptSure,
+        mergeSelected,
+        acceptedNames: () => acceptedNames(state.labels),
         get state() { return state; },
       });
     }
@@ -1454,6 +1784,7 @@
       signedArea,
       maskSummary,
       polygonCounts,
+      labelAt, mergeLabels, acceptedNames, nameCounts, NAME_KINDS,
       MAX_MASK_EDGE,
     };
   }));

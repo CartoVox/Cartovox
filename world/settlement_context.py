@@ -8,7 +8,9 @@ from datetime import datetime, timezone
 from .manifest import read_json
 from .cell_data import open_cell_data
 from .biomes import BIOME_NAMES
-from .hydrology import CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+
+CHANNEL_FORMS = {value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()}
 
 SEASONS = ('annual', 'midwinter', 'spring', 'midsummer', 'autumn')
 
@@ -114,6 +116,8 @@ def _water_design(population, evidence, aquifer):
     cistern_count = 0
     if surface == 'none' and not spring_count:
         cistern_count = min(20, max(1, math.ceil(population / (1800 if rainfall and rainfall >= 300 else 700))))
+    form = evidence.get('channel_morphology')
+    floodplain = evidence.get('floodplain_width_km')
     notes = ['Street-scale water positions are authored from regional cells, not surveyed banks or well logs.']
     if renewable is False:
         notes.append('The saved aquifer is fossil or weakly recharged; extraction may not be sustainable.')
@@ -124,6 +128,9 @@ def _water_design(population, evidence, aquifer):
         'bearingDeg': round(bearing, 2),
         'riverWidthM': round(max(2, min(250, evidence.get('channel_width_m') or 8)), 2),
         'riverRegime': evidence.get('river_regime') or 'none',
+        # The reach's own form and floodplain shape the banks the sheet draws.
+        'riverForm': form if river and form in ('confined', 'wandering', 'meandering', 'braided', 'anastomosing') else 'unknown',
+        'floodplainWidthM': (round(floodplain * 1000, 1) if river and floodplain else None),
         'lakeRegime': evidence.get('lake_regime') or 'none',
         'pondCount': pond_count, 'pondKind': pond_kind,
         'springCount': spring_count, 'wellCount': well_count,
@@ -191,7 +198,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
                 return None
             h, w = data[key].shape
             return _number(data[key][min(h-1, max(0, int(y/height*h))), int(x/width*w)%w])
-        keys = ['elevation', 'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual', 'canopy', 'farming_potential', 'soil_fertility', 'soil_rockiness', 'is_river', 'lake', 'lake_id', 'lake_depth_m', 'lake_regime_id', 'lake_outlet', 'flow_angle_rad', 'channel_width_m', 'channel_depth_m', 'floodplain_width_km', 'stream_order', 'channel_regime_id', 'discharge_mean_m3s', 'discharge_min_m3s', 'discharge_peak_m3s', 'runoff_annual_mm', 'groundwater_storage_mm', 'substrate_permeability', 'aquifer_id', 'depth_to_water_m', 'aquifer_thickness_m', 'farming_origin']
+        keys = ['elevation', 'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual', 'canopy', 'farming_potential', 'soil_fertility', 'soil_rockiness', 'is_river', 'lake', 'lake_id', 'lake_depth_m', 'lake_regime_id', 'lake_outlet', 'flow_angle_rad', 'channel_width_m', 'channel_depth_m', 'floodplain_width_km', 'stream_order', 'channel_regime_id', 'channel_morphology_id', 'discharge_mean_m3s', 'discharge_min_m3s', 'discharge_peak_m3s', 'runoff_annual_mm', 'groundwater_storage_mm', 'substrate_permeability', 'aquifer_id', 'depth_to_water_m', 'aquifer_thickness_m', 'farming_origin']
         evidence = {key: sample(key) for key in keys}
         evidence['land'] = bool(sample('land'))
         for key in keys:
@@ -228,6 +235,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
         nearest = {kind:min((item for item in water if item['kind']==kind),key=lambda item:item['cell_distance_km'],default=None) for kind in ('river','lake','ocean')}
         evidence['nearest_surface_water'] = {kind:value for kind,value in nearest.items() if value is not None}
         evidence['river_regime'] = CHANNEL_REGIME_NAMES.get(int(evidence['channel_regime_id'] or 0), 'none')
+        evidence['channel_morphology'] = CHANNEL_FORMS.get(int(evidence['channel_morphology_id'] or 0), 'none')
         evidence['lake_regime'] = LAKE_REGIME_NAMES.get(int(evidence['lake_regime_id'] or 0), 'none')
         evidence['grid_cell_km'] = {'north_south':round(north_km,3),'east_west':round(east_km,3)}
         digest = data.key[1].hex()

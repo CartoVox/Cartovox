@@ -66,6 +66,10 @@ function network(scene,eps){
  return {features,roads,segments,bins,find,join,anchored};
 }
 
+/** The road network as the report sees it: `roads`, `segments`, `find(roadIndex)`
+ *  for its group and the `anchored` group roots. Used to re-route broken streets. */
+export function roadNetwork(scene,{eps=1.5}={}){return network(scene,eps);}
+
 /**
  * The report for a scene: `unreachable` lists `{id, kind, reason}` with
  * reason `'no-street'` (no road within reach) or `'cut-off'` (only roads cut
@@ -92,7 +96,39 @@ export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
   }
   if(!linked)unreachable.push({id:building.id,kind:building.properties.kind,reason:close?'cut-off':'no-street',...(close?{group:roads[group].id}:{})});
  }
- return {unreachable,components:new Set(roads.map((_,i)=>find(i))).size,anchored:anchored.size,checked:buildings.length};
+ return {unreachable,components:new Set(roads.map((_,i)=>find(i))).size,anchored:anchored.size,checked:buildings.length,crossings:streetCrossings(scene)};
+}
+
+/** What a street's centreline may never pass through: a building's footprint or a tower. */
+export const FOOTPRINT_KINDS=new Set([...CHECKED_KINDS,'tower','gatehouse','windmill','watermill']);
+
+/**
+ * Streets whose centreline passes through a building or a tower, as
+ * `{road, building, kind}`. A generated plan has none: its lanes stop at the
+ * block's edge, its approaches enter the town along the plan's own streets and
+ * its towers stand beside the roads that pass the wall. Touching an outline is
+ * not crossing it.
+ */
+export function streetCrossings(scene){
+ const features=scene?.features||[],out=[],bins=new Map();
+ for(const f of features){
+  if(!FOOTPRINT_KINDS.has(f.properties?.kind)||f.properties.hidden||f.geometry?.type!=='Polygon')continue;
+  const ring=f.geometry.coordinates[0].slice(0,-1),xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),o={f,ring};
+  for(let x=Math.floor(Math.min(...xs)/CELL);x<=Math.floor(Math.max(...xs)/CELL);x++)for(let y=Math.floor(Math.min(...ys)/CELL);y<=Math.floor(Math.max(...ys)/CELL);y++){const k=x+','+y;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(o);}
+ }
+ for(const road of features){
+  if(road.properties?.kind!=='road'||road.properties.hidden||road.geometry?.type!=='LineString')continue;
+  const c=road.geometry.coordinates,hit=new Set();
+  for(let i=1;i<c.length;i++){
+   const a=c[i-1],b=c[i],seen=new Set();
+   for(let x=Math.floor(Math.min(a[0],b[0])/CELL);x<=Math.floor(Math.max(a[0],b[0])/CELL);x++)for(let y=Math.floor(Math.min(a[1],b[1])/CELL);y<=Math.floor(Math.max(a[1],b[1])/CELL);y++)for(const o of bins.get(x+','+y)||[]){
+    if(seen.has(o)||hit.has(o))continue;seen.add(o);
+    const crossing=inside([(a[0]+b[0])/2,(a[1]+b[1])/2],o.ring)||o.ring.some((p,k)=>{const s=segmentIntersect(a,b,p,o.ring[(k+1)%o.ring.length]);return s.kind==='point'&&s.t>1e-6&&s.t<1-1e-6&&s.u>1e-6&&s.u<1-1e-6;});
+    if(crossing){hit.add(o);out.push({road:road.id,building:o.f.id,kind:o.f.properties.kind});}
+   }
+  }
+ }
+ return out;
 }
 
 /** What a new lane may not pass through. */

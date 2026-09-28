@@ -212,7 +212,7 @@ let renderStudioDomain;
     node('render-textures').hidden = true;
     node('render-textures').previousElementSibling.hidden = true;
   }
-  let workspace;
+  let workspace, isometric;
   async function openScene(scene) {
     if(navigationBusy || hierarchyBusy || transferBusy) throw Error('Wait for the current scene operation to finish.');
     navigationBusy=true;
@@ -227,7 +227,7 @@ let renderStudioDomain;
       node('scene-output').hidden = true;
       node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
-      await renderStudioDomain.open(); hideWorldControls(); workspace.refresh();
+      await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
       await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load()]);
       status('Maps, artwork and recent versions are stored with this scene.');
     } finally {navigationBusy=false;}
@@ -294,6 +294,9 @@ let renderStudioDomain;
     hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview()});
     fog = AtlasSceneFog.create({json, sceneId: () => state.activeWorldId});
     workspace = AtlasSceneWorkspace.init();
+    // A picture of the same document, never a copy of it (scene-iso-view.js).
+    isometric = globalThis.AtlasSceneIsoView?.mount({document, domain: () => renderStudioDomain,
+      title: () => node('scene-title').textContent, track: trackWork});
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
     node('scene-map-open').addEventListener('click', async () => {

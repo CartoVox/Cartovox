@@ -272,3 +272,172 @@ process.stdout.write(JSON.stringify([deep,flat,kept,cleared,p.termWord('{{}} Shi
     assert kept == {"size": "more", "depth": 4, "edits": {}}
     assert cleared == {"size": "more", "depth": 2, "edits": {}}
     assert word == "Shire"
+
+
+# --- per-realm depth, vault pages, names on crowded levels (Delta V3 follow-ups) ---
+
+def _divide(depth, realm_depths=None):
+    realm, elevation, summary, lore = world()
+    geometry, raster = provinces.divide(realm, elevation, None, summary, lore, radius_km=6100.0, seed=7,
+                                        size="more")
+    return divisions.divide(raster, geometry["provinces"], elevation, None, summary, radius_km=6100.0,
+                            seed=7, depth=depth, realm_depths=realm_depths)
+
+
+def test_a_realm_can_be_divided_deeper_or_shallower_than_the_world():
+    assert divisions.realm_depths_of({"depth": 2, "realm_depths": {"a": 4, "b": 2, "c": "x"}}) == {"a": 4, "c": 1}
+    assert divisions.deepest({"depth": 1, "realm_depths": {"a": 3}}) == 3
+    whole, whole_rasters = _divide(3)
+    # Nothing asked of any realm: the very same division as before.
+    same, same_rasters = _divide(3, {})
+    assert json.dumps(same) == json.dumps(whole) and "realm_depths" not in whole
+    assert all(np.array_equal(same_rasters[key], whole_rasters[key]) for key in whole_rasters)
+
+    def by_realm(geometry):
+        out = {}
+        for row in divisions.rows_of(geometry):
+            out.setdefault(row["realm_id"], set()).add(row["level"])
+        return out
+
+    # Only Westmark goes deeper than its provinces; Seaward keeps its provinces alone.
+    deep, _rasters = _divide(1, {"realm_a": 3})
+    assert by_realm(deep) == {"realm_a": {2, 3}}
+    assert deep["depth"] == 3 and deep["world_depth"] == 1 and deep["realm_depths"] == {"realm_a": 3}
+    # Westmark's divisions are the ones a whole-world division gives it.
+    ours = [row for row in divisions.rows_of(deep)]
+    theirs = [row for row in divisions.rows_of(whole) if row["realm_id"] == "realm_a"]
+    assert ours == theirs
+    # And a realm held back while the rest go deeper.
+    shallow, _rasters = _divide(3, {"realm_b": 1})
+    assert by_realm(shallow) == {"realm_a": {2, 3}}
+
+
+def test_a_realms_own_depth_divides_the_saved_world_again(tmp_path):
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    world_dir = _saved_world(tmp_path)
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "edits": {},
+                                                       "realm_depths": {"realm_0": 2}}})
+    reapply_to_world(str(world_dir))
+    rows = divisions.named_rows(str(world_dir))
+    assert rows and {row["realm_id"] for row in rows} == {"realm_0"} and {row["level"] for row in rows} == {2}
+    saved = json.loads((world_dir / divisions.FILE).read_text())
+    assert saved["world_depth"] == 1 and saved["realm_depths"] == {"realm_0": 2}
+    # Given back to the world's depth, the deeper files go.
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "edits": {}}})
+    reapply_to_world(str(world_dir))
+    assert not (world_dir / divisions.FILE).exists()
+
+
+def test_a_crowded_level_names_its_largest_divisions(tmp_path, monkeypatch):
+    from world.lore_map import build_lore_overlay
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    world_dir = _saved_world(tmp_path)
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 2, "edits": {}}})
+    reapply_to_world(str(world_dir))
+    rows = divisions.named_rows(str(world_dir))
+    assert len(rows) >= 3
+    monkeypatch.setattr(divisions, "LABEL_CAP", 2)
+    overlay = build_lore_overlay(str(world_dir))
+    named = [row for row in overlay["features"] if row["category"] == "divisions_2"]
+    largest = sorted(rows, key=lambda row: (-row["area_km2"], row["id"]))[:2]
+    assert sorted(row["id"] for row in named) == sorted(row["id"] for row in largest)
+    level = next(row for row in overlay["categories"] if row["id"] == "divisions_2")
+    assert level["named"] == 2 and level["count"] == len(rows) and "(the 2 largest named)" in level["label"]
+    # Every border is still drawn.
+    assert any(row["category"] == "divisions_2" for row in overlay["routes"])
+
+
+def test_the_vault_has_a_page_for_every_division_only_when_divided_deeper(tmp_path):
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    world_dir = _saved_world(tmp_path)
+    reapply_to_world(str(world_dir))
+    generated = world_dir / "codex" / "_generated"
+    assert generated.is_dir()
+    assert not (generated / "divisions").exists() and not (generated / "Divisions.md").exists()
+
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 2, "edits": {}}})
+    reapply_to_world(str(world_dir))
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    rows = divisions.named_rows(str(world_dir))
+    county = rows[0]
+    pages = {path.stem: path.read_text() for path in (generated / "divisions").glob("*.md")}
+    assert len(pages) == len(lore["provinces"]) + len(rows)
+    page = pages[county["name"]]
+    parent = next(row for row in lore["provinces"] if row["id"] == county["parent_id"])
+    assert f'division_id: "{county["id"]}"' in page and "level: 2" in page
+    assert f"# {county['name']}" in page and f"[[{parent['name']}]]" in page
+    assert f"{county['area_km2']:,} km²" in page
+    province_page = pages[parent["name"]]
+    assert "## Divided into" in province_page and f"[[{county['name']}]]" in province_page
+    index = (generated / "Divisions.md").read_text()
+    assert f"- [[{parent['name']}]]" in index and f"  - [[{county['name']}]]" in index
+
+
+def test_a_towns_page_and_dossier_name_the_divisions_it_sits_in(tmp_path):
+    """Divided deeper, a capital's vault page links its province and county
+    and its dossier says both; the Overview reaches the Divisions index.
+    Divided only into provinces, neither says a word more than before."""
+    from world.division_pages import chains_of, vault_divisions
+    from world.gazetteer import build_gazetteer_entry
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    world_dir = _saved_world(tmp_path)
+    reapply_to_world(str(world_dir))
+    generated = world_dir / "codex" / "_generated"
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    stats = json.loads((world_dir / "world_summary.json").read_text())
+    assert vault_divisions(str(world_dir), lore, stats) == {}
+    assert "[[Divisions]]" not in (generated / "Overview.md").read_text()
+    capital = generated / "cities" / f"{stats['names']['cities']['C1']}.md"
+    before = capital.read_text()
+    assert "**Province**: " in before and "**County**" not in before
+    facts = [row["label"] for section in build_gazetteer_entry(str(world_dir), "cities:C1")["sections"]
+             for row in section["facts"]]
+    assert "Province" in facts and "County" not in facts
+
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 2, "edits": {}}})
+    reapply_to_world(str(world_dir))
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    rows = divisions.named_rows(str(world_dir))
+    county = next(row for row in rows if "C1" in row["settlements"])
+    province = next(row for row in lore["provinces"] if "C1" in row["settlements"])
+    assert county["parent_id"] == province["id"]
+    # One source for both readers: the province first, the county below it.
+    chain = chains_of([{**row, "level": 1} for row in lore["provinces"]] + rows)["C1"]
+    assert [row["id"] for row in chain] == [province["id"], county["id"]]
+    divided = vault_divisions(str(world_dir), lore, stats)
+    # The realm's own words: its provinces are marches, their parts counties.
+    assert divided["deeper"] == len(rows) and [link["word"] for link in divided["chains"]["C1"]] == ["March", "County"]
+
+    page = capital.read_text()
+    assert f"**Province**: [[{province['name']}]] (its seat)" in page
+    assert f"**County**: [[{county['name']}]] (its seat)" in page
+    assert (generated / "divisions" / f"{county['name']}.md").is_file()
+    assert (generated / "divisions" / f"{province['name']}.md").is_file()
+    # The rest of the page is as it was: only the division lines changed.
+    unchanged = [line for line in before.splitlines() if not line.startswith("**Province**")]
+    assert [line for line in page.splitlines() if not line.startswith(("**Province**", "**County**"))] == unchanged
+    dossier = build_gazetteer_entry(str(world_dir), "cities:C1")
+    facts = {row["label"]: row["value"] for section in dossier["sections"] for row in section["facts"]}
+    assert facts["Province"] == f"{province['name']}, its seat" and facts["County"] == f"{county['name']}, its seat"
+    overview = (generated / "Overview.md").read_text()
+    assert f"- **[[Divisions]]**: every realm's provinces and the {len(rows)} divisions below them" in overview
+
+
+def test_the_editor_keeps_a_realms_own_depth_only_when_it_differs():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "province-editor.js"
+    script = f"""const p=require({json.dumps(str(module))});
+const own=p.nextOverrides({{size:'balanced',edits:{{}}}},[],'balanced',1,{{realm_0:3}});
+const same=p.nextOverrides(own,[],'balanced',3,{{realm_1:3}});
+const back=p.nextOverrides(own,[],'balanced',1,{{realm_0:null}});
+const kept=p.withoutProvinces(own,[]);
+process.stdout.write(JSON.stringify([own,same,back,kept]));"""
+    own, same, back, kept = json.loads(
+        subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert own == {"size": "balanced", "realm_depths": {"realm_0": 3}, "edits": {}}
+    # At the world's own depth a realm has nothing of its own to keep.
+    assert same == {"size": "balanced", "depth": 3, "edits": {}}
+    assert back == {"size": "balanced", "edits": {}}
+    assert kept == own

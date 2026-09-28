@@ -1253,6 +1253,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     islands = island_note(text)
     if islands:
         unsupported.append(islands)
+    from .region_briefs import sand_note
+    sand = sand_note(text)
+    if sand:
+        unsupported.append(sand)
 
     conflicts = [cue for cue in cues if not cue["agrees"]]
     themes = {cue["field"].split(".")[0] for cue in cues}

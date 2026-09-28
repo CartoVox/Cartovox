@@ -4,7 +4,7 @@
   if(root)root.AtlasArtworkLibrary=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  function create({document:doc,request,URL:urls,capture,owner,selectionKey,canTexture,onUse,confirm}){
+  function create({document:doc,request,URL:urls,capture,owner,selectionKey,canTexture,onUse,confirm,ownerId=()=>''}){
     const node=id=>doc.getElementById(id), listeners=[];
     let entries=[],selected='',ready=false,busy=false,alive=true,metadataKey='';
     const current=()=>entries.find(entry=>entry.id===selected);
@@ -21,6 +21,7 @@
       if(node('artwork-library-export-all'))node('artwork-library-export-all').disabled=busy||(ready&&!entries.some(entry=>!entry.trashed));
       node('artwork-library-save').disabled=busy||!capture();
       for(const id of ['add','stamp','export','metadata','name','tags','pack'])node('artwork-library-'+id).disabled=busy||!entry;
+      if(node('artwork-library-scatter'))node('artwork-library-scatter').disabled=busy||!entry;
       node('artwork-library-texture').disabled=busy||!entry||!canTexture();
       for(const action of ['trash','restore','delete']){
         node('artwork-library-'+action).hidden=!entry||(action==='trash'?entry.trashed:!entry.trashed);
@@ -66,7 +67,10 @@
     async function read(entry){
       const result=await json(`/api/artwork-library?id=${encodeURIComponent(entry.id)}`);
       const assets=globalThis.AtlasRenderArt.validate([result.artwork]);
-      await globalThis.AtlasRenderArt.verifyImages(assets);return assets[0];
+      await globalThis.AtlasRenderArt.verifyImages(assets);
+      // Artwork imported larger than a working copy brings its original to this map's project.
+      if(assets[0].original&&ownerId())await json('/api/artwork-library',{action:'adopt',id:entry.id,owner:ownerId()});
+      return assets[0];
     }
     /* The whole library in one file, and back. Entries go up in batches
        that stay under the server's request limit; the server skips any it
@@ -84,8 +88,8 @@
       const archived=[];
       for(const [index,entry]of active.entries()){
         status(`Reading ${index+1} of ${active.length} saved artwork entries…`);
-        const result=await json(`/api/artwork-library?id=${encodeURIComponent(entry.id)}`);if(!alive)return;
-        archived.push({artwork:result.artwork,source:entry.source});
+        const result=await json(`/api/artwork-library?id=${encodeURIComponent(entry.id)}&originals=1`);if(!alive)return;
+        archived.push({artwork:result.artwork,source:entry.source,...(Object.keys(result.originals||{}).length?{originals:result.originals}:{})});
       }
       saveFile('cartovox-artwork-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});
       status(`Exported ${archived.length} saved artwork entr${archived.length===1?'y':'ies'} to one library file. Trash is not included.`);
@@ -104,7 +108,11 @@
       return run(async()=>{
         let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(`${file.name} is not an artwork library file.`);}
         const items=value?.format===ARCHIVE&&value.version===1&&Array.isArray(value.entries)?value.entries
-          :value?.format==='cartovox-art-pack'&&value.version===1&&Array.isArray(value.assets)?value.assets.map(artwork=>({artwork})):null;
+          :value?.format==='cartovox-art-pack'&&value.version===1&&Array.isArray(value.assets)?value.assets.map(artwork=>{
+            // An art pack carries its artwork's originals beside the assets.
+            const original=artwork?.original?.file,data=original&&value.originals?.[original];
+            return {artwork,...(data?{originals:{[original]:data}}:{})};
+          }):null;
         if(!items?.length)throw Error(`${file.name} is not a CartoVox artwork library or art pack.`);
         let added=0,skipped=0;
         try{
@@ -155,11 +163,11 @@
       listen('artwork-library-save','click',()=>run(async()=>{
         const artwork=capture();if(!artwork)throw Error('Select artwork from this map first.');
         const source={kind:'map',name:(node('map-document-name')?.value||'Map artwork').slice(0,120)};
-        const result=await json('/api/artwork-library',{action:'save',artwork,source});if(!alive)return;
+        const result=await json('/api/artwork-library',{action:'save',artwork,source,...(ownerId()?{owner:ownerId()}:{})});if(!alive)return;
         node('artwork-library-search').value='';node('artwork-library-filter').value='active';
         await refreshData(result.entry.id);status(`Saved ${result.entry.name} to the shared artwork library.`);
       },node('artwork-library-save')));
-      for(const action of ['add','stamp','texture'])listen('artwork-library-'+action,'click',()=>use(action));
+      for(const action of ['add','stamp','texture','scatter'])listen('artwork-library-'+action,'click',()=>use(action));
       for(const action of ['metadata','trash','restore','delete'])listen('artwork-library-'+action,'click',()=>mutate(action));
       listen('artwork-library-export-all','click',exportAll);listen('artwork-library-import','change',importFile);
       listen('artwork-library-export','click',()=>run(async()=>{

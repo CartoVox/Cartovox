@@ -6,12 +6,16 @@ This writes exactly that: a single self-contained page holding the saved
 world sheet (embedded as a JPEG) and every positioned place the gazetteer
 lists -- settlements, realms, ranges, rivers, lakes, seas, deserts, places of
 power and continents -- as buttons over it. Clicking one shows its name, what
-it is and the one-line summary the gazetteer gives it.
+it is, the one-line summary the gazetteer gives it and its whole dossier, the
+same sections the World panel shows, with its related places and neighbours
+as links to their own pins.
 
 The page has no external requests, no framework and no build step. Place data
 is embedded as JSON and only ever written into the page with ``textContent``,
-so a name cannot become markup. It lists what the gazetteer lists; an author
-preparing a player copy should know that nothing is hidden from it.
+so a name cannot become markup. It lists what the gazetteer lists, story
+material included; an author preparing a player copy should know that nothing
+is hidden from it (a campaign's player handout, world/player_handout.py, is
+the copy for players, and carries no dossiers at all).
 
 The author's hotspots come too, pins and drawn areas alike, the World map's
 and every regional map's. Clicking one opens what it names as far as a page
@@ -60,6 +64,20 @@ OPEN_GROUPS = ("hotspots", "capital", "seat", "realms", "powers", "ranges", "oce
 #: a file too large to pass around.
 MAX_WIDTH = 4096
 JPEG_QUALITY = 85
+#: The most the dossiers of one page may weigh, as UTF-8 JSON. Measured on
+#: seed 991: every place's dossier comes to 1.9 MB at Sketch and 2.0 MB at
+#: Quick (a town about 3.4 KB, a realm about 8 KB), so a normal world fits
+#: whole; past this the rest of the places keep their summary alone.
+DOSSIER_BUDGET = 4_000_000
+#: One dossier's most. A realm with every section is well under it; the cap
+#: is for a page an author has filled with imported notes.
+MAX_DOSSIER_BYTES = 24_000
+#: Who keeps a full entry first when the budget runs out: the places a reader
+#: looks up before the hundreds of towns.
+DOSSIER_ORDER = ("capital", "seat", "realms", "powers", "continents", "oceans",
+                 "ranges", "waters", "rivers", "lakes", "deserts", "town")
+#: Neighbours listed per place, nearest first.
+MAX_NEIGHBOURS = 6
 
 
 def _sheet(world_dir: str, source: str,
@@ -112,6 +130,90 @@ def places(world_dir: str) -> Tuple[str, List[Dict[str, Any]]]:
                     "summary": str(entry.get("subtitle") or ""),
                     "lat": round(lat, 4), "lon": round(lon, 4)})
     return str(index.get("world") or "World"), out
+
+
+def _bytes(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+
+def _dossier(dossier: Dict[str, Any], ids: set) -> Dict[str, Any]:
+    """A dossier as the page carries it: short keys, words only, links in the page.
+
+    ``s`` holds sections as ``t`` (title), ``f`` ([label, value] facts),
+    ``p`` (paragraphs) and ``i`` ([title, text] items); ``r`` related places
+    and ``n`` neighbours, as [id, words] where the id is a pin on the page.
+    """
+    words = gz._clean_markdown_links
+    out: Dict[str, Any] = {}
+    said = dossier.get("pronunciation") or {}
+    if said.get("say"):
+        out["say"] = str(said["say"])
+        if said.get("gloss"):
+            out["means"] = str(said["gloss"])
+    sections: List[Dict[str, Any]] = []
+    for section in dossier.get("sections") or []:
+        row: Dict[str, Any] = {"t": str(section.get("title") or "")}
+        facts = [[words(fact.get("label")), words(fact.get("value"))]
+                 for fact in section.get("facts") or [] if isinstance(fact, dict)]
+        paragraphs = [words(text) for text in section.get("paragraphs") or [] if text]
+        items = [[words(item.get("title")), words(item.get("text") or "")] if isinstance(item, dict)
+                 else [words(item), ""] for item in section.get("items") or [] if item]
+        for key, value in (("f", facts), ("p", paragraphs), ("i", items)):
+            if value:
+                row[key] = value
+        sections.append(row)
+    out["s"] = sections
+    related = [[row["id"], str(row.get("relation") or "related")]
+               for row in dossier.get("related") or [] if row.get("id") in ids]
+    if related:
+        out["r"] = related
+    near = []
+    for row in dossier.get("neighbours") or []:
+        if row.get("id") not in ids or len(near) >= MAX_NEIGHBOURS:
+            continue
+        distance = row.get("distance_km")
+        reach = " ".join(bit for bit in (
+            f"{distance:,.0f} km" if isinstance(distance, (int, float)) else "",
+            str(row.get("bearing") or "")) if bit)
+        near.append([row["id"], reach])
+    if near:
+        out["n"] = near
+    # A dossier past its cap keeps its first sections, which are the place
+    # itself, and says it was cut.
+    while len(out["s"]) > 1 and _bytes(out) > MAX_DOSSIER_BYTES:
+        out["s"].pop()
+        out["cut"] = True
+    return out
+
+
+def dossiers(world_dir: str, rows: List[Dict[str, Any]],
+             budget: int = DOSSIER_BUDGET) -> Dict[str, int]:
+    """Give each place its dossier, most looked-up first, within ``budget`` bytes.
+
+    One pinned reading of the world serves every dossier (gazetteer.bulk_world),
+    which is what makes hundreds of them cost about a second rather than a
+    minute. A dossier that cannot be built leaves its place with the summary.
+    """
+    ids = {row["id"] for row in rows}
+    rank = {group: order for order, group in enumerate(DOSSIER_ORDER)}
+    ordered = sorted((row for row in rows if row["group"] != "hotspots"),
+                     key=lambda row: rank.get(row["group"], len(rank)))
+    spent = kept = 0
+    with gz.bulk_world(world_dir) as world:
+        for row in ordered:
+            if spent >= budget:
+                break
+            try:
+                entry = _dossier(gz.build_gazetteer_entry(world_dir, row["id"], world=world), ids)
+            except (KeyError, ValueError, TypeError, IndexError, OSError):
+                continue
+            size = _bytes(entry)
+            if spent + size > budget:
+                break
+            row["dossier"] = entry
+            spent += size
+            kept += 1
+    return {"dossiers": kept, "left_out": len(ordered) - kept, "bytes": spent}
 
 
 #: The most of one article a page carries; a hotspot is a way in, not the Codex.
@@ -212,12 +314,15 @@ def build(world_dir: str, source: str = "relief") -> Dict[str, Any]:
     world, rows = places(world_dir)
     spots = hotspots(world_dir)
     rows = spots + rows
+    carried = dossiers(world_dir, rows)
     data = {"world": world, "map": SOURCES[source][0], "places": rows,
-            "groups": _groups(rows), "width": sheet.width, "height": sheet.height}
+            "groups": _groups(rows), "width": sheet.width, "height": sheet.height,
+            "dossiers_left_out": carried["left_out"]}
     page = render_page(f"{world} — interactive map", sheet, data)
     return {"html": page, "places": len(rows), "hotspots": len(spots), "source": relative,
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8")),
-            "world": world}
+            "world": world, "dossiers": carried["dossiers"],
+            "dossiers_left_out": carried["left_out"], "dossier_bytes": carried["bytes"]}
 
 
 TEMPLATE = """<!doctype html>
@@ -240,14 +345,22 @@ TEMPLATE = """<!doctype html>
   #layer svg { position: absolute; left: 0; top: 0; pointer-events: none; }
   .track { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 8 5; }
   .region { fill: #ffd16622; stroke: #ffd166; stroke-width: 2; }
-  .pin { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; padding: 0; border: 2px solid #fff;
-         border-radius: 50%; background: var(--accent); cursor: pointer; transform: scale(var(--pin, 1)); }
-  .pin[data-group="town"] { width: 8px; height: 8px; margin: -4px 0 0 -4px; border-width: 1px; }
-  .pin[data-group="capital"] { background: #7a1f12; width: 14px; height: 14px; margin: -7px 0 0 -7px; }
-  .pin:not([data-group="capital"]):not([data-group="seat"]):not([data-group="town"]) { background: #2b5f75; border-radius: 2px; }
+  /* A pin keeps its size on screen however far the map is zoomed: it is
+     sized by --pin (one over the zoom), not shrunk with a transform, because
+     a browser stops hit-testing a pin scaled down past about a tenth. Its
+     ring is an inset shadow for the same reason: a border rounds up to a
+     whole pixel and would swell the pin. */
+  .pin { --size: 12px; --ring: 2px; position: absolute; padding: 0; border: 0;
+         width: calc(var(--size) * var(--pin, 1)); height: calc(var(--size) * var(--pin, 1));
+         margin: calc(var(--size) * var(--pin, 1) / -2) 0 0 calc(var(--size) * var(--pin, 1) / -2);
+         box-shadow: inset 0 0 0 calc(var(--ring) * var(--pin, 1)) var(--ring-colour, #fff);
+         border-radius: 50%; background: var(--accent); cursor: pointer; }
+  .pin[data-group="town"] { --size: 8px; --ring: 1px; }
+  .pin[data-group="capital"] { background: #7a1f12; --size: 14px; }
+  .pin:not([data-group="capital"]):not([data-group="seat"]):not([data-group="town"]) { background: #2b5f75; border-radius: calc(2px * var(--pin, 1)); }
   .pin { z-index: 1; } .pin[data-group="town"] { z-index: 0; }
   .pin[data-group="seat"] { z-index: 2; } .pin[data-group="capital"] { z-index: 3; }
-  #layer .pin[data-group="hotspots"] { background: #f2c14e; border-color: #3a2a05; border-radius: 2px; transform: scale(var(--pin, 1)) rotate(45deg); z-index: 3; }
+  #layer .pin[data-group="hotspots"] { background: #f2c14e; --ring-colour: #3a2a05; border-radius: calc(2px * var(--pin, 1)); transform: rotate(45deg); z-index: 3; }
   #areas { position: absolute; left: 0; top: 0; overflow: visible; }
   #areas polygon { fill: #f2c14e33; stroke: #f2c14e; stroke-width: calc(2px * var(--pin, 1)); cursor: pointer; pointer-events: visiblePainted; }
   #areas polygon.chosen { fill: #f2c14e66; }
@@ -255,11 +368,21 @@ TEMPLATE = """<!doctype html>
   .opens { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); max-height: 45vh; overflow: auto; }
   .opens h3 { margin: 0 0 4px; font-size: .95rem; }
   .opens p { opacity: 1; font-size: .85rem; }
+  .dossier details { margin-top: 6px; }
+  .dossier summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+  .dossier dl { display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); gap: 2px 8px; margin: 4px 0 0; font-size: .82rem; }
+  .dossier dt { opacity: .75; } .dossier dd { margin: 0; }
+  .dossier ul { margin: 4px 0 0; padding-left: 18px; font-size: .82rem; }
+  .dossier p { opacity: 1; font-size: .82rem; }
+  .dossier .link { padding: 0; font: inherit; color: var(--accent); background: none; border: 0; text-decoration: underline; cursor: pointer; }
   .pin.hidden { display: none; }
-  .pin.match { outline: 3px solid #ffd166; }
-  .pin:focus-visible, .pin.chosen { outline: 3px solid #ffd166; z-index: 4; }
+  .pin.match, .pin:focus-visible, .pin.chosen {
+    outline: 0; box-shadow: inset 0 0 0 calc(var(--ring) * var(--pin, 1)) var(--ring-colour, #fff),
+                            0 0 0 calc(3px * var(--pin, 1)) #ffd166; }
+  .pin:focus-visible, .pin.chosen { z-index: 4; }
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
   header, #detail, #filters { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #detail { flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; }
   h1 { margin: 0; font-size: 1.1rem; }
   header p, #detail p, footer { margin: 4px 0 0; font-size: .8rem; opacity: .8; }
   #detail h2 { margin: 0; font-size: 1.05rem; }
@@ -296,7 +419,7 @@ TEMPLATE = """<!doctype html>
   var stage = document.getElementById('stage'), layer = document.getElementById('layer');
   var sheet = document.getElementById('sheet'), list = document.getElementById('list');
   var detail = document.getElementById('detail'), search = document.getElementById('search');
-  var view = { x: 0, y: 0, k: 1 }, pins = [], shown = {}, chosen = null;
+  var view = { x: 0, y: 0, k: 1 }, pins = [], shown = {}, chosen = null, byId = {};
   document.getElementById('title').textContent = data.world;
   document.getElementById('subtitle').textContent = data.subtitle || (data.map + ' · ' + data.places.length + ' places');
   if (data.intro) detail.querySelector('p').textContent = data.intro;
@@ -337,6 +460,57 @@ TEMPLATE = """<!doctype html>
       Math.abs(p.lon).toFixed(1) + '°' + (p.lon < 0 ? 'W' : 'E');
     detail.append(h, kind); if (p.summary) detail.append(about); detail.append(where);
     if (p.opens) detail.append(opened(p.opens));
+    if (p.dossier) detail.append(dossier(p.dossier));
+    else if (data.dossiers_left_out && p.group !== 'hotspots') {
+      var short = document.createElement('p');
+      short.textContent = 'Its full entry was left out to keep this file small; CartoVox has it.';
+      detail.append(short);
+    }
+    detail.scrollTop = 0;
+  }
+  function para(text, tag) {
+    var node = document.createElement(tag || 'p'); node.textContent = text; return node;
+  }
+  // Another pin on the page, as a link that goes to it.
+  function link(id, words) {
+    var row = byId[id], item = document.createElement('li');
+    if (!row) return null;
+    var go = document.createElement('button');
+    go.type = 'button'; go.className = 'link'; go.textContent = row.place.name;
+    go.addEventListener('click', function () { centre(row.place); show(row.place, row.pin); });
+    item.append(go); if (words) item.append(document.createTextNode(' \u2014 ' + words));
+    return item;
+  }
+  // The place's whole dossier: the World panel's sections, folded after the first two.
+  function dossier(d) {
+    var box = document.createElement('div'); box.className = 'dossier';
+    if (d.say) box.append(para('Said ' + d.say + (d.means ? ' \u2014 \u201c' + d.means + '\u201d' : '')));
+    function fold(title, open) {
+      var part = document.createElement('details'), head = document.createElement('summary');
+      head.textContent = title; part.append(head); part.open = open; box.append(part); return part;
+    }
+    (d.s || []).forEach(function (s, n) {
+      var part = fold(s.t, n < 2);
+      if (s.f) {
+        var dl = document.createElement('dl');
+        s.f.forEach(function (f) { dl.append(para(f[0], 'dt'), para(f[1], 'dd')); });
+        part.append(dl);
+      }
+      (s.p || []).forEach(function (text) { part.append(para(text)); });
+      if (s.i) {
+        var ul = document.createElement('ul');
+        s.i.forEach(function (i) { ul.append(para(i[1] ? i[0] + ' \u2014 ' + i[1] : i[0], 'li')); });
+        part.append(ul);
+      }
+    });
+    [['r', 'Related'], ['n', 'Neighbours']].forEach(function (pair) {
+      var rows = (d[pair[0]] || []).map(function (r) { return link(r[0], r[1]); }).filter(Boolean);
+      if (!rows.length) return;
+      var ul = document.createElement('ul'); rows.forEach(function (li) { ul.append(li); });
+      fold(pair[1], true).append(ul);
+    });
+    if (d.cut) box.append(para('The rest of this entry is in CartoVox.'));
+    return box;
   }
   // What a hotspot opens: an article's own words, or a scene or chapter by name.
   function opened(o) {
@@ -385,6 +559,7 @@ TEMPLATE = """<!doctype html>
     button.addEventListener('click', function () { centre(p); show(p, pin); });
     item.append(button); list.append(item);
     pins.push({ place: p, pin: pin, item: item, shape: shape });
+    byId[p.id] = pins[pins.length - 1];
   });
   function filter() {
     var q = search.value.trim().toLowerCase();

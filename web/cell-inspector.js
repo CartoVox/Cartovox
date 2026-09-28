@@ -134,6 +134,25 @@
         }));
       }
 
+      // Open, dry ground: how hot it gets by day and how cold by night, and
+      // for a sand an author described, what ordinary desert ground here
+      // would reach instead (world/desert_ground.py derives both).
+      function groundRows(ground) {
+        const about = value => value == null
+          ? cellValue(null) : `about ${cellMeasurement('temperature-c', value, 0)}`;
+        const summer = ground.summer || {};
+        const winter = ground.winter || {};
+        const ordinary = ground.described && summer.ordinary_midday_c != null
+          ? ` <small>ordinary desert ground here: ${about(summer.ordinary_midday_c)}</small>` : '';
+        return [
+          ['Ground', cellValue(ground.label)],
+          ['Ground at midday in summer', `${about(summer.midday_c)}${ordinary}`],
+          ['Ground before dawn in summer', about(summer.predawn_c)],
+          ['Ground at midday / before dawn in winter', cellMeasurementRange('temperature-c', [winter.midday_c, winter.predawn_c], 0)],
+          ['Underfoot', cellValue(ground.underfoot)],
+        ];
+      }
+
       function cellRows(rows) {
         return rows.map(([label, value]) =>
           `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
@@ -528,7 +547,8 @@
             ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
             ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
-          ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}</section>
+            ...(!isWater && c.ground ? groundRows(c.ground) : []),
+          ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}</section>
           <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
             ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),
             ['Bedrock', cellValue(sg.bedrock)],

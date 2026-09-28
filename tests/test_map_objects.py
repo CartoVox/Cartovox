@@ -157,8 +157,9 @@ def test_invalid_or_external_custom_art_is_rejected(mutation):
 
 def test_art_limits_and_missing_references_are_rejected():
     from world.map_art import clean_assets
-    assert len(clean_assets([png_asset(str(i)) for i in range(96)])) == 96
-    with pytest.raises(ValueError):clean_assets([png_asset(str(i)) for i in range(97)])
+    from world.map_art import MAX_ASSETS
+    assert MAX_ASSETS == 1000 and len(clean_assets([png_asset(str(i)) for i in range(MAX_ASSETS)])) == MAX_ASSETS
+    with pytest.raises(ValueError):clean_assets([png_asset(str(i)) for i in range(MAX_ASSETS + 1)])
     with pytest.raises(ValueError):clean_assets([png_asset(size=(513,16))])
     with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(kind='art',asset='missing')]},rs.LAYER_IDS)
     with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(texture='missing')]},rs.LAYER_IDS)

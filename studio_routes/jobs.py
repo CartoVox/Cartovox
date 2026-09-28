@@ -456,6 +456,10 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         # What the author wants from the map: rebuilt, kept as supplied,
         # kept as the picture, or taken as a project with its own places.
         outcome=str(interpretation.get("outcome") or "reconstruct"),
+        # Names read off the picture and accepted in the review
+        # (world.map_text); they become towns and labels like a drawing's.
+        map_labels=(interpretation.get("map_labels")
+                    if isinstance(interpretation.get("map_labels"), list) else None),
         painted_classes=[
             str(c) for c in (((terrain_upload.get("drawn") or {}).get("cover") or {})
                              .get("classes") or [])

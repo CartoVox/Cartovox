@@ -87,6 +87,7 @@
     let chapterTimer = null;
     let chapterResult = null;
     let chapterText = null;
+    let chapterFile = null;
     let chapterNamesKey = '';
     // The status bar's hover line, worked out once per measurement. It can
     // only change when chapterResult does, and the status bar is redrawn on
@@ -156,12 +157,35 @@
       return view.lenses;
     }
 
-    /* What the surface needs to draw: the words to flag as overused (the
-       chapter's top reused families) and the dialogue style. */
-    function lensContext() {
+    /* The measurement a pane's lens reads. The pane being written in has
+       the one the worker keeps current as the author types; the pane beside
+       is measured here, once for each text it holds, so its lens marks its
+       own chapter's reused words and follows its own quotation marks rather
+       than the other chapter's. */
+    let besideMeasure = { text: null, key: null, result: null };
+    function lensMeasure(pane) {
+      const active = !pane || !ctx.activePane || pane === ctx.activePane();
+      // Just after the panes change places the worker's measurement is
+      // still the other chapter's; until it catches up, measure here.
+      if (active && (!chapterResult || chapterFile === view.chapter?.chapter)) return { result: chapterResult, text: view.text };
+      const slot = active ? ctx.activePane?.()?.slot || view : pane.slot;
+      const text = String(slot?.text || '');
+      if (!slot?.chapter) return { result: null, text };
+      const options = analysisOptions();
+      if (besideMeasure.text !== text || besideMeasure.key !== options.key) {
+        besideMeasure = { text, key: options.key, result: Prose.analyze(text, options) };
+      }
+      return { result: besideMeasure.result, text };
+    }
+
+    /* What the surface needs to draw over a pane (the active one when none
+       is named): the words to flag as overused (that chapter's top reused
+       families) and the dialogue style. */
+    function lensContext(pane) {
       const watch = new Set();
-      if (view.lenses.overused && chapterResult) {
-        const groups = Prose.lemmaGroups(chapterResult.vocab, { caps: chapterResult.caps, lower: chapterResult.lower, ignore: ignoreList() });
+      const { result, text } = lensMeasure(pane);
+      if (view.lenses.overused && result) {
+        const groups = Prose.lemmaGroups(result.vocab, { caps: result.caps, lower: result.lower, ignore: ignoreList() });
         for (const group of groups.slice(0, WATCH_LIMIT)) for (const form of Object.keys(group.forms)) watch.add(form);
       }
       let mentions = null;
@@ -169,7 +193,7 @@
         mentions = mentionMatcher();
         if (!mentions && view.worldId && !view.gazetteer) loadGazetteer().then(() => refreshLenses());
       }
-      return { watch, dialogue: lensDialogueStyle(), mentions };
+      return { watch, dialogue: lensDialogueStyle(result, text), mentions };
     }
 
     /* A capitalised name the world does not know becomes a character page. */
@@ -194,10 +218,10 @@
       return fixed === 'single' || fixed === 'double' ? fixed : 'auto';
     }
 
-    function lensDialogueStyle() {
+    function lensDialogueStyle(result = chapterResult, text = view.text) {
       const fixed = dialogueStyle();
       if (fixed !== 'auto') return fixed;
-      return chapterResult?.dialogueStyle || Prose.detectDialogueStyle(view.text);
+      return result?.dialogueStyle || Prose.detectDialogueStyle(text);
     }
 
     function ignoreList() {
@@ -289,6 +313,7 @@
           || view.bookId !== bookId || view.chapter?.chapter !== file) return chapterResult;
       chapterResult = measured;
       chapterText = text;
+      chapterFile = file;
       chapterNamesKey = options.key;
       measureStatusLine();
       hub.renderWords?.();

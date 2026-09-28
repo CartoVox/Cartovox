@@ -62,9 +62,9 @@ def test_palette_changes_only_colors_and_name_and_calls_are_independent(tmp_path
 def test_kit_capacity_rejection_is_atomic(tmp_path):
     run(tmp_path,"""
       const kit=api.starterKit(catalog)[0].structure;
-      const existing=Array.from({length:999},(_,i)=>({...kit.objects[0],id:'old-'+i}));
+      const existing=Array.from({length:4999},(_,i)=>({...kit.objects[0],id:'old-'+i}));
       const before=JSON.stringify(existing);
-      assert.throws(()=>api.place(kit,existing,[],{x:50,y:50,height:1000},catalog,uuid),/1000/);
+      assert.throws(()=>api.place(kit,existing,[],{x:50,y:50,height:1000},catalog,uuid),/5000/);
       assert.equal(JSON.stringify(existing),before);
     """)
 

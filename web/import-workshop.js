@@ -291,6 +291,131 @@
         </fieldset>`;
       }
 
+      /* ---- names written on the map (world/map_text.py) -----------------
+         The picture's lettering, read on this computer and reviewed name by
+         name in the viewer. Only accepted names reach the world: settlements
+         as towns at their dots, the rest as the author's labels. */
+      function acceptedNames(labels) {
+        return (labels || []).filter(label => label.status === 'accepted'
+          && String(label.text || '').trim())
+          .map(label => ({ text: String(label.text).trim(), kind: label.kind,
+            x: Number(label.x), y: Number(label.y) }));
+      }
+
+      function renderMapNames(reading) {
+        const upload = state.terrainImportUpload;
+        if (!reading || !upload || upload.drawn) return '';
+        if (!reading.available) {
+          return `<details class="import-names" data-import-names>
+            <summary><strong>Names on the map</strong><small>not available on this computer</small></summary>
+            <p class="side-note">${escapeHtml(reading.note || '')}</p>
+          </details>`;
+        }
+        const read = upload.map_text;
+        const labels = read?.labels || [];
+        const accepted = acceptedNames(labels).length;
+        const waiting = labels.filter(label => label.status !== 'accepted'
+          && label.status !== 'rejected').length;
+        return `<details class="import-names" data-import-names ${read ? 'open' : ''}>
+          <summary><strong>Names on the map</strong><small>${read
+            ? `${accepted} accepted of ${labels.length}` : 'optional'}</small></summary>
+          <p class="side-note">CartoVox can read the place names written on your picture with ${
+            escapeHtml(reading.engine_label || 'the text reader on this computer')}. Nothing is sent anywhere, and no name is used until you accept it: settlements become towns at their dots, seas, ranges, rivers, regions and realms are lettered where they were written.</p>
+          ${read ? `<p class="side-note" data-import-names-status>${escapeHtml(read.note || '')}${
+            waiting ? ` ${waiting} still to review.` : ''}</p>` : ''}
+          <div class="import-generation-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-import-read-names>${
+              read ? 'Read the names again…' : 'Read the names on this map…'}</button>
+            ${read ? `<button type="button" class="btn btn-ghost btn-sm" data-import-review-names ${
+              labels.length ? '' : 'disabled'}>Review ${labels.length} name${labels.length === 1 ? '' : 's'}…</button>` : ''}
+          </div>
+        </details>`;
+      }
+
+      /* The picture the names are read from and reviewed on. A traced
+         coastline is a mask of the picture it was traced over, so that
+         picture, as shown for tracing, is the one to read. */
+      function namesPicture() {
+        const upload = state.terrainImportUpload;
+        if (!upload) return null;
+        if (upload.traced && state.terrainImportOriginal) {
+          const original = state.terrainImportOriginal;
+          return { data_url: original.source_data_url || original.data_url,
+            name: original.name, traced: true };
+        }
+        return { data_url: upload.data_url, name: upload.name, traced: false };
+      }
+
+      async function readMapNames(button) {
+        const upload = state.terrainImportUpload;
+        const picture = namesPicture();
+        if (!upload || !picture?.data_url) return false;
+        const status = node('terrain-heightfield-status');
+        try {
+          return await trackWork(async () => {
+            const response = await fetch('/api/import-workshop/labels', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(picture.traced
+                ? { data_url: picture.data_url, filename: picture.name, crop_frame: false }
+                : { data_url: picture.data_url, filename: picture.name,
+                  crop_frame: cleanup.crop_frame, operations: importOperations(),
+                  kind: cleanup.kind === 'auto' ? '' : cleanup.kind,
+                  sea_level: chosenSeaLevel(), ocean_sensitivity: cleanup.ocean_sensitivity }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'the names could not be read');
+            if (upload !== state.terrainImportUpload) return false;
+            if (!data.available) {
+              if (status) status.textContent = data.note || 'No text reader is available on this computer.';
+              return false;
+            }
+            upload.map_text = { engine_label: data.engine_label, note: data.note,
+              picture_data_url: picture.data_url, labels: data.labels || [] };
+            syncAcceptedNames();
+            reviewMapNames();
+            return true;
+          }, { control: button, working: 'Reading names…',
+            region: button?.closest?.('[data-import-names]'),
+            notice: { title: 'Reading the names on your map',
+              detail: 'The text reader on this computer reads the picture several times over, turned, to catch sloping names. A large map takes a minute.' } });
+        } catch (error) {
+          if (status) status.textContent = `Could not read the names: ${error.message}`;
+          return false;
+        }
+      }
+
+      /* The accepted names into the interpretation generation receives, and
+         the section's count, without reading the map again. */
+      function syncAcceptedNames() {
+        const upload = state.terrainImportUpload;
+        if (!upload?.map_text) return;
+        if (upload.interpretation) upload.interpretation.map_labels = acceptedNames(upload.map_text.labels);
+        const panel = node('import-workshop');
+        const section = panel?.querySelector?.('[data-import-names]');
+        if (section) {
+          section.outerHTML = renderMapNames({ available: true,
+            engine_label: upload.map_text.engine_label });
+        }
+      }
+
+      function reviewMapNames() {
+        const upload = state.terrainImportUpload;
+        const read = upload?.map_text;
+        if (!viewer || !read) return false;
+        return viewer.open({
+          mode: 'labels',
+          name: namesPicture()?.name || upload.name,
+          sourceDataUrl: read.picture_data_url,
+          labels: read.labels,
+          onLabels: (labels) => {
+            if (state.terrainImportUpload !== upload) return;
+            read.labels = labels;
+            syncAcceptedNames();
+          },
+        });
+      }
+
       /* What the author wants from this map, offered as the outcomes this
          file can have (world/import_outcomes.py). One the file cannot have is
          shown switched off with the reason, so the choice is learnt rather
@@ -411,6 +536,7 @@
           panel.innerHTML = importSourceControls() + '<div class="import-reading"><span class="spinner"></span>'
             + '<div><h5>Reading your map…</h5><p>Preparing the coastline preview.</p></div></div>';
         }
+        const previousNames = upload.interpretation?.map_labels;
         upload.interpretation = null;
         syncImportGenerateAvailability();
         const requestId = ++cleanup.request_id;
@@ -514,6 +640,11 @@
             } : null,
             answers: { ...cleanup.answers },
             measurements: { ...cleanup.measurements },
+            // Names read off the picture and accepted in the review; a
+            // recipe's own list stands until the picture is read again.
+            map_labels: upload.map_text
+              ? acceptedNames(upload.map_text.labels)
+              : (Array.isArray(previousNames) ? previousNames : (upload.restored_names || [])),
             confirmed: false,
           };
           const controlsScroll = panel.querySelector('.import-controls')?.scrollTop || 0;
@@ -811,6 +942,7 @@
           ${renderGuides(data.guides)}
           ${renderImportReport(data.report, data.source)}
           ${renderMapRivers(data.map_rivers)}
+          ${renderMapNames(data.label_reading)}
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
@@ -1038,6 +1170,8 @@
           source: state.terrainImportOriginal.name,
         };
         upload.interpretation = null;
+        // Names were placed on the picture before it became a traced mask.
+        upload.map_text = null;
         cleanup.kind = 'land-water';
         cleanup.invert = false;
         cleanup.despeckle = false;
@@ -1170,6 +1304,10 @@
           size: Number(upload.size) || upload.data_url.length,
           data_url: upload.data_url,
           interpretation: null,
+          // Only the accepted names travel in a recipe; every reading keeps
+          // them until the picture's names are read again.
+          ...(Array.isArray(interpretation.map_labels) && interpretation.map_labels.length
+            ? { restored_names: interpretation.map_labels } : {}),
         };
         if (upload.drawn && typeof upload.drawn === 'object') {
           state.terrainImportUpload.drawn = { ...upload.drawn, restored: true };
@@ -1730,6 +1868,15 @@
           const dropGuide = target.closest?.('[data-import-guide-remove]');
           if (dropGuide) {
             removeGuide(dropGuide.dataset.importGuideRemove);
+            return;
+          }
+          const readNames = target.closest?.('[data-import-read-names]');
+          if (readNames) {
+            readMapNames(readNames);
+            return;
+          }
+          if (target.closest?.('[data-import-review-names]')) {
+            reviewMapNames();
             return;
           }
           if (target.closest?.('[data-import-generate]')) {

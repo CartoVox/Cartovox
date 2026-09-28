@@ -1119,6 +1119,15 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Aridity index", f"{_fmt(aridity, 2)} ({word})", DERIVED))
     if _num(climate.get("ice_fraction")):
         facts.append(_fact("Ice cover", _pct(climate.get("ice_fraction"))))
+    ground = climate.get("ground") or {}
+    summer = ground.get("summer") or {}
+    if summer.get("midday_c") is not None:
+        # Open, dry ground by day and night (world/desert_ground.py).
+        text = (f"{ground.get('label')}: about {_fmt(summer['midday_c'], 0)} °C at midday "
+                f"in summer, {_fmt(summer.get('predawn_c'), 0)} °C before dawn")
+        if ground.get("described") and summer.get("ordinary_midday_c") is not None:
+            text += f" (ordinary desert ground here: {_fmt(summer['ordinary_midday_c'], 0)} °C at midday)"
+        facts.append(_fact("Ground underfoot", f"{text}; {ground.get('underfoot')}", DERIVED))
     if climate.get("sst_anomaly_c") is not None:
         facts.append(_fact("Sea surface anomaly", f"{_fmt(climate.get('sst_anomaly_c'), 1)} °C against the latitude norm", DERIVED))
     current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))
@@ -1808,10 +1817,26 @@ def _base(kind: str, fid: str, name: str, subtitle: str = "", lat: Any = None,
 
 
 def _imported_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Imported pages the author merged with this entry (world/lore_merges.py)."""
+    """Imported pages the author merged with this entry (world/lore_merges.py).
+
+    A typed record merged here brings its other names and its own fields --
+    a spreadsheet's columns, a page's front matter -- which become this
+    entry's facts, marked as the author's.
+    """
     from .lore_merges import pages_for
     rows = pages_for(world.dir, str(dossier.get("id") or ""))
     paragraphs = []
+    facts = []
+    names = [alias for row in rows for alias in row.get("aliases") or []
+             if str(alias).casefold() != str(dossier.get("name") or "").casefold()]
+    if names:
+        facts.append(_fact("Also called", ", ".join(dict.fromkeys(names)), AUTHORED))
+    seen: Dict[str, str] = {}
+    for row in rows:
+        for key, value in (row.get("fields") or {}).items():
+            label = str(key) if seen.get(str(key).casefold(), value) == value else f"{key} ({row['title']})"
+            seen.setdefault(str(key).casefold(), value)
+            facts.append(_fact(label, value, AUTHORED, note=f"From {row['title']}, imported"))
     for row in rows:
         dossier["pages"].append({"path": row["path"], "title": row["title"], "label": "Imported note"})
         # The page's first paragraph, front matter and headings left out.
@@ -1820,7 +1845,7 @@ def _imported_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[s
         body = [part.strip() for part in text.split("\n\n") if part.strip()]
         first = _clean_markdown_links(" ".join(body[0].split())) if body else "no text yet"
         paragraphs.append(f"{row['title']}: {first[:600]}" + ("…" if len(first) > 600 else ""))
-    return _section("imported", "Your imported notes", paragraphs=paragraphs, status=AUTHORED) if rows else None
+    return _section("imported", "Your imported notes", facts, paragraphs=paragraphs, status=AUTHORED) if rows else None
 
 
 def _books_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1897,6 +1922,14 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if province:
         facts.append(_fact("Province", str(province.get("name")) + (", its seat" if province.get("seat_id") == fid else ""),
                            AUTHORED if province.get("authored") else DERIVED))
+    # In a world divided deeper than its provinces, the county, barony and so
+    # on the town sits in, one fact per level in the realm's own words.
+    from .division_pages import chains_of
+    from .divisions import named_rows, term_word
+    for row in chains_of(named_rows(world.dir)).get(fid) or []:
+        facts.append(_fact(term_word(str(row.get("term") or "")),
+                           str(row.get("name")) + (", its seat" if row.get("seat_id") == fid else ""),
+                           AUTHORED if row.get("authored") else DERIVED))
 
     if data.get("port"):
         facts.append(_fact("Harbour", "a working port; ships call here", DERIVED))

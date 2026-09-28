@@ -195,6 +195,7 @@ SERVICE_OWNER_RULES = (
     ("/render-studio", "world.render_studio"),
     ("/tester-report", "world.tester_report"),
     ("/tracing-drafts", "world.tracing_drafts"),
+    ("/import-workshop/labels", "world.map_text"),
     ("/erosion-lab", "world.erosion_lab"),
     ("/generated-lore", "world.lore"),
     ("/tectonic-director", "world.tectonic_director"),
@@ -351,6 +352,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/search", "/api/settings-help", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
+    "/api/import-workshop/labels",
     "/api/recipe/inspect", "/api/brief/reading",
     "/api/world-canvas/detect-outline",
     "/api/world-canvas/export",
@@ -429,7 +431,7 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
             max_body = MAX_TRACING_DRAFT_BODY_BYTES
         if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES
-        if accepts_body and pattern.endswith("/writing/import"):
+        if accepts_body and pattern.endswith(("/writing/import", "/codex/vault-sync")):
             max_body = MAX_WRITING_IMPORT_BODY_BYTES
         contracts.append({
             "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
@@ -560,7 +562,7 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
         ]
         # Scene and shared-library pages wrap authenticated transport: json's
         # optional second argument is a POST body; request retains fetch options.
-        if path.name in ('scene-studio.js', 'scene-hotspots.js', 'render-structure-library.js', 'render-artwork-library.js', 'render-style-library.js'):
+        if path.name in ('scene-studio.js', 'scene-hotspots.js', 'render-structure-library.js', 'render-structure-links.js', 'render-artwork-library.js', 'render-style-library.js'):
             for helper in ('json', 'request'):
                 helper_re = re.compile(
                     rf"\b{helper}\(\s*" + r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)

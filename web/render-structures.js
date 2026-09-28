@@ -25,7 +25,8 @@
   function capture(name,items,assets,height,catalog){
     const used=art.usedIds(items);
     return validate({format:'atlas-map-structure',version:1,name,canvas_height:height,
-      objects:items.map(item=>({...item,layer:'base'})),assets:assets.filter(asset=>used.has(asset.id))},catalog);
+      // A structure carries its artwork, not this map's saved clipping masks.
+      objects:items.map(item=>({...item,layer:'base',...(item.clip?{clip:''}:{})})),assets:assets.filter(asset=>used.has(asset.id))},catalog);
   }
   function encode(value){
     const text=JSON.stringify(value);

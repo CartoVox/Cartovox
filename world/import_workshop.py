@@ -97,8 +97,10 @@ INTENTS = {
                           "world inside your coastline."},
     "names": {"label": "Place names",
               "from_image": False,
-              "note": "An image holds pixels, not text. Names need a data "
-                      "export — the interoperability adapters."},
+              "note": "An image holds pixels, not text. Names written on "
+                      "the picture can be read on this computer and reviewed "
+                      "one by one (Read the names on this map); otherwise they "
+                      "need a data export — the interoperability adapters."},
     "settlements": {"label": "Settlements",
                     "from_image": False,
                     "note": "A dot on a map is not a settlement record. "
@@ -1552,6 +1554,11 @@ def inspect(data: bytes, filename: str = "",
     # kept as the picture, or taken as a project with its own places.
     from .import_outcomes import options as outcome_options
     result["outcomes"] = outcome_options(result, filename=filename, drawn=bool(drawn))
+    # Whether the names written on this picture can be read here. Only a
+    # picture has lettering; a drawing's names were typed on the canvas.
+    if source.get("kind") == "image" and not drawn:
+        from .map_text import status as text_reading
+        result["label_reading"] = text_reading()
     return result
 
 
@@ -1685,6 +1692,20 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                if rivers.get("mode") != "generated" else
                ("is" if count == 1 else "are")
                + " kept as a record; the simulation decides where water runs."))))
+    names = result.get("map_labels") or {}
+    if names.get("label_count") or names.get("city_count"):
+        towns, labels = int(names.get("city_count") or 0), int(names.get("label_count") or 0)
+        parts = ([f"{towns} town{'' if towns == 1 else 's'} seated where "
+                  f"{'its dot is' if towns == 1 else 'their dots are'}"] if towns else []) + \
+                ([f"{labels} name{'' if labels == 1 else 's'} lettered where "
+                  f"{'it was' if labels == 1 else 'they were'} written"] if labels else [])
+        preserved.append(row("Names read off the map", (
+            "Accepted in your review: " + "; ".join(parts) + ".")))
+    if names.get("outside_sheet"):
+        count = int(names["outside_sheet"])
+        dropped.append(row("Names outside the crop", (
+            f"{count} accepted name{'' if count == 1 else 's'} "
+            f"{'was' if count == 1 else 'were'} on ground cropped away.")))
     geo = result.get("geojson_geometry") or {}
     def counted(count, one, many):
         return f"{count} {one if count == 1 else many}"
@@ -2282,8 +2303,14 @@ def prepare_generation(data: bytes, filename: str = "",
                        guides: Optional[Mapping[str, Any]] = None,
                        follow_biomes: bool = True,
                        outcome: str = "reconstruct",
+                       map_labels: Optional[Sequence[Mapping[str, Any]]] = None,
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
+
+    ``map_labels`` are the names the author accepted in the review of what
+    was written on the picture (:mod:`world.map_text`), positioned as
+    fractions of the picture; they land on the sheet through the same frame
+    crop and cleanup steps, then move with it onto the world.
 
     ``outcome`` is what the author wants from the map
     (:mod:`world.import_outcomes`); anything but "reconstruct" is recorded as
@@ -2496,7 +2523,7 @@ def prepare_generation(data: bytes, filename: str = "",
                      "beside it for recovery."),
             # The same four lists the workshop showed, from what generation
             # actually received; saved with the world as import_report.md.
-            "import_report": import_report({
+            "import_report": import_report(_report_inputs := {
                 "using_kind": resolved, "detected": detected,
                 "sea_level": sea_level, "sea_level_source": sea_level_source,
                 "interpretation": interpretation, "applied": cleaned["applied"],
@@ -2518,7 +2545,46 @@ def prepare_generation(data: bytes, filename: str = "",
     }
     if outcome_record is not None:
         prepared["report"]["outcome"] = outcome_record
+    if map_labels:
+        names = _placed_map_labels(map_labels, source, operations,
+                                   prepared["report"]["world_completion"])
+        if names is not None:
+            prepared["report"]["map_labels"] = names
+            prepared["report"]["import_report"] = import_report({
+                **_report_inputs, "map_labels": names})
     return prepared
+
+
+def _placed_map_labels(accepted: Sequence[Mapping[str, Any]], source: Mapping[str, Any],
+                       operations: Sequence[Mapping[str, Any]],
+                       completion: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The review's accepted names, on the sheet and then on the world.
+
+    Kept beside the drawn canvas rather than inside it: an image import is
+    not a drawing, and the reseed and recipe paths read ``drawn_canvas`` as
+    "the author drew this sheet". The readers that place towns and letter
+    labels read both (`world.drawn_rivers.drawn_cities_from_recipe`,
+    `world.lore_map`).
+    """
+    from .drawn_rivers import place_geometry
+    from .map_text import sheet_geometry
+    geometry = sheet_geometry(
+        accepted, frame=source.get("frame"), shape=source["shape"],
+        working_shape=source.get("working_shape") or list(np.shape(source["field"])),
+        operations=operations)
+    if not geometry["labels"] and not geometry["cities"] and not geometry["outside"]:
+        return None
+    source_geometry = {"labels": geometry["labels"], "cities": geometry["cities"]}
+    placed = place_geometry(source_geometry, completion or {})
+    return {
+        **({"source_geometry": source_geometry} if (completion or {}).get("enabled") else {}),
+        "source": "map_text",
+        "labels": placed["labels"],
+        "cities": placed["cities"],
+        "label_count": len(placed["labels"]),
+        "city_count": len(placed["cities"]),
+        "outside_sheet": int(geometry["outside"]),
+    }
 
 
 def json_safe(result: Mapping[str, Any]) -> Dict[str, Any]:

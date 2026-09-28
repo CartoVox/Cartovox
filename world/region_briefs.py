@@ -54,10 +54,10 @@ MAX_POLYGON_POINTS = 64
 
 def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
           terrain: str = "", climate: str = "", hydrology: str = "",
-          vegetation: str = "", says: str = "") -> Dict[str, Any]:
+          vegetation: str = "", says: str = "", surface: str = "") -> Dict[str, Any]:
     return {"words": tuple(words), "kind": kind, "fantasy": fantasy,
             "terrain": terrain, "climate": climate, "hydrology": hydrology,
-            "vegetation": vegetation, "says": says}
+            "vegetation": vegetation, "says": says, "surface": surface}
 
 
 #: How much more readily trees close in inside a region whose words ask for
@@ -108,8 +108,7 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("frozen", "frostbound", "frostbitten", "glacial", "icebound"),
           kind="Frostbound reach", fantasy="frostbound", climate="cold",
           says="frostbound country, colder than the land around it"),
-    _term(("desert", "deserts", "arid", "dunes", "dune sea", "sand sea",
-           "sands", "badlands", "salt flats", "wasteland"),
+    _term(("desert", "deserts", "arid", "badlands", "wasteland"),
           kind="Desert", climate="desert",
           says="desert, far drier than the land around it"),
     _term(("steppe", "steppes", "scrubland", "semi-arid", "dry grassland",
@@ -197,6 +196,67 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("tower", "citadel", "fortress", "keep", "stronghold"),
           kind="Stronghold", says="a stronghold"),
 )
+
+#: What a desert is made of (`world.desert_ground`): the sand's colour sets
+#: how much sunlight the ground throws back, so how hot it gets underfoot,
+#: how the air over it runs and how it is drawn. The first list for each is
+#: the ground alone -- "a black sand beach" is not a desert -- and the second
+#: names a desert in the same breath ("white dunes", "a stony desert"), so it
+#: dries the region as "desert" does. A named colour beats plain "sand".
+SAND_WORDS: Tuple[Tuple[str, str, Tuple[str, ...], Tuple[str, ...]], ...] = (
+    ("gypsum", "White sand desert",
+     ("white sand", "white sands", "white-sand", "gypsum", "gypsum sand",
+      "gypsum sands", "white gypsum", "white gypsum sand", "alabaster",
+      "alabaster sand", "salt-white sand", "salt white sand",
+      "snow-white sand", "snow white sand"),
+     ("white desert", "white dunes", "gypsum dunes", "white dune sea")),
+    ("quartz", "Pale sand desert",
+     ("quartz sand", "white quartz sand", "pale sand", "pale sands",
+      "silica sand", "silver sand", "silver sands", "bleached sand"),
+     ("pale dunes", "quartz dunes", "silver dunes")),
+    ("golden", "Sand sea",
+     ("golden sand", "golden sands", "yellow sand", "yellow sands", "sand",
+      "sandy", "ordinary sand"),
+     ("dunes", "dune sea", "sand sea", "sand seas", "sands", "erg",
+      "dune field", "dunefield", "golden dunes", "yellow dunes")),
+    ("red", "Red desert",
+     ("red sand", "red sands", "iron-red sand", "iron red sand",
+      "iron-stained sand", "rust-red sand", "rust red sand", "ochre sand",
+      "ochre sands", "crimson sand"),
+     ("red desert", "red dunes", "ochre dunes", "crimson dunes")),
+    ("basalt", "Black sand desert",
+     ("black sand", "black sands", "black volcanic sand", "volcanic sand",
+      "volcanic sands", "basalt sand", "basaltic sand", "black basalt sand",
+      "obsidian sand", "ash sand", "volcanic ash sand", "cinder sand",
+      "black glass sand", "dark volcanic sand"),
+     ("black desert", "black dunes", "ash dunes", "obsidian dunes")),
+    ("salt", "Salt flat",
+     ("salt crust",),
+     ("salt flat", "salt flats", "salt pan", "salt pans", "playa", "playas",
+      "salt desert")),
+    ("stony", "Stony desert",
+     ("desert pavement", "gibber"),
+     ("stony desert", "rocky desert", "stone desert", "reg", "hamada",
+      "gibber plain", "gibber plains", "gravel plain", "gravel plains",
+      "gravel desert")),
+)
+DESERT_KIND = {key: kind for key, kind, _ground, _desert in SAND_WORDS}
+
+
+def _sand_terms() -> Tuple[Dict[str, Any], ...]:
+    from .desert_ground import BY_KEY
+    rows = []
+    for key, kind, ground, desert in SAND_WORDS:
+        says = BY_KEY[key].says
+        rows.append(_term(ground, kind=BY_KEY[key].label, surface=key,
+                          says=says))
+        rows.append(_term(desert, kind=kind, surface=key, climate="desert",
+                          says=f"{says}, in a desert far drier than the land "
+                               "around it"))
+    return tuple(rows)
+
+
+VOCABULARY = VOCABULARY + _sand_terms()
 
 #: Words that carry no instruction on their own. Reporting "and" and "the" as
 #: unread would bury the words that matter.
@@ -317,6 +377,11 @@ def read_brief(text: Any) -> Dict[str, Any]:
                             "word": found.group(0), "at": span[0]})
             matched.sort(key=lambda row: row["at"])
             break
+    # One ground per region. A named colour beats plain "sand", so "white
+    # sand dunes" is a white desert, not a golden one.
+    surfaces = [row["term"]["surface"] for row in matched if row["term"]["surface"]]
+    surface = next((key for key in surfaces if key != "golden"),
+                   surfaces[0] if surfaces else "")
     covered = set()
     for start, end in consumed:
         covered.update(range(start, end))
@@ -331,24 +396,21 @@ def read_brief(text: Any) -> Dict[str, Any]:
         if word not in unread:
             unread.append(word)
 
+    climate = next((row["term"]["climate"] for row in matched
+                    if row["term"]["climate"]), "")
+    # The first named thing is what the region is called; later ones colour
+    # it. An author who writes "a volcanic island with caves" is describing
+    # volcanic country, not a cave system. A sand named first in a desert is
+    # the kind of desert: "white sand desert" is a white sand desert.
+    first = next((row["term"] for row in matched if row["term"]["kind"]), None)
+    kind = first["kind"] if first else ""
+    if first is not None and first["surface"] and surface and climate == "desert":
+        kind = DESERT_KIND[surface]
     return {
         "text": str(text or "").strip(),
-        "understood": [
-            {"word": row["word"], "kind": row["term"]["kind"],
-             "fantasy": row["term"]["fantasy"],
-             "terrain": row["term"]["terrain"],
-             "climate": row["term"]["climate"],
-             "hydrology": row["term"]["hydrology"],
-             "vegetation": row["term"]["vegetation"],
-             "says": row["term"]["says"]}
-            for row in matched
-        ],
+        "understood": [_understood(row, surface) for row in matched],
         "unread": unread,
-        # The first named thing is what the region is called; later ones
-        # colour it. An author who writes "a volcanic island with caves" is
-        # describing volcanic country, not a cave system.
-        "kind": next((row["term"]["kind"] for row in matched
-                      if row["term"]["kind"]), ""),
+        "kind": kind,
         "fantasy": next((row["term"]["fantasy"] for row in matched
                          if row["term"]["fantasy"]), ""),
         "terrain": terrain,
@@ -357,13 +419,40 @@ def read_brief(text: Any) -> Dict[str, Any]:
         "bearing_deg": bearing,
         # How wide a kept area's soft edge is; None for a hard edge.
         "blend_km": blend_km,
-        "climate": next((row["term"]["climate"] for row in matched
-                         if row["term"]["climate"]), ""),
+        "climate": climate,
         "hydrology": next((row["term"]["hydrology"] for row in matched
                            if row["term"]["hydrology"]), ""),
         "vegetation": next((row["term"]["vegetation"] for row in matched
                             if row["term"]["vegetation"]), ""),
+        # What the ground is made of (a `desert_ground` material), or "".
+        "surface": surface,
     }
+
+
+def _understood(row: Mapping[str, Any], surface: str) -> Dict[str, Any]:
+    term = row["term"]
+    out = {"word": row["word"], "kind": term["kind"],
+           "fantasy": term["fantasy"], "terrain": term["terrain"],
+           "climate": term["climate"], "hydrology": term["hydrology"],
+           "vegetation": term["vegetation"], "says": term["says"]}
+    if term["surface"]:
+        # Only a ground word carries the key, so a region described without
+        # one reads (and is saved) exactly as it always was.
+        from .desert_ground import reading_example
+        out["surface"] = term["surface"]
+        if term["surface"] == "golden" and surface != "golden":
+            # Plain "dunes" beside a named colour: the dunes are that colour,
+            # and all the word still does is make the country a desert.
+            out["says"] = ("dunes, in a desert far drier than the land around it"
+                           if term["climate"] else "")
+        elif term["surface"] != surface:
+            from .desert_ground import BY_KEY
+            out["says"] = (f"{BY_KEY[term['surface']].label.lower()} as well, but a "
+                           "region has one ground and the first named is kept; "
+                           "draw a second region for this one")
+        else:
+            out["says"] = f"{term['says']} ({reading_example(surface)})"
+    return out
 
 
 def explain(reading: Mapping[str, Any],
@@ -387,6 +476,9 @@ def explain(reading: Mapping[str, Any],
         said += (" A circle has no long side to follow, so the sea is cut as a "
                  "round sound. Say which way it runs (north to south, east to "
                  "west) or draw a long rectangle to cut a channel.")
+    if reading.get("surface") and reading.get("climate") != "desert":
+        said += (" The sand shows on open, dry ground inside the shape; forest "
+                 "and grassland there stay as they are.")
     if unread:
         shown = ", ".join(unread[:8])
         more = "" if len(unread) <= 8 else f", and {len(unread) - 8} more"
@@ -705,6 +797,33 @@ def climate_masks(grid, briefs: Iterable[Mapping[str, Any]]):
             masks.append(region_mask(grid, brief))
             climates.append(reading["climate"])
     return masks, climates
+
+
+def sand_note(text: Any) -> Optional[str]:
+    """What the World Brief says when a thesis names a desert's sand.
+
+    A world-wide reading cannot tell which desert is the white one, so the
+    answer points at the place where it can be said: a drawn region.
+    """
+    reading = read_brief(text)
+    named = [row["word"] for row in reading["understood"]
+             if row.get("surface") and row["surface"] != "golden"]
+    if not named:
+        return None
+    quoted = " and ".join(f"“{word}”" for word in dict.fromkeys(named[:2]))
+    verb = "says" if len(dict.fromkeys(named[:2])) == 1 else "say"
+    return (f"{quoted} {verb} what a desert is made of, and that is set place "
+            "by place: draw the desert on the map in the Sculptor with "
+            "Describe a region and say it there (“a white gypsum sand "
+            "desert”, “a black volcanic sand desert”). Its colour on the map "
+            "and how hot its ground gets by day and night follow.")
+
+
+def surface_briefs(briefs: Iterable[Mapping[str, Any]]):
+    """(brief, material key) for every enabled region whose words name a ground."""
+    for brief, reading in _enabled(briefs):
+        if reading.get("surface"):
+            yield brief, reading["surface"]
 
 
 def sealed_mask(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:

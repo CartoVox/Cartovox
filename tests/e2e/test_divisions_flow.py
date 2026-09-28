@@ -121,3 +121,73 @@ def test_realm_borders_lie_over_the_biomes_in_any_projection(province_page, tmp_
     open_view_menu(page)
     page.locator('[data-political-layer="realm_borders"]').uncheck()
     expect(page.locator(".lore-route.is-realm_borders")).to_have_count(0)
+
+
+def test_one_realm_divided_deeper_than_the_world(province_page):
+    """The world stays at its provinces; Westreach alone goes on to counties."""
+    page = province_page.page
+    open_and_divide(province_page)
+    expect(page.locator("#le-provinces-depth")).to_have_value("1")
+    expect(page.locator("#le-provinces-realm-depth")).to_have_value("")
+    page.locator("#le-provinces-realm-depth").select_option("2")
+    page.locator("#le-provinces-keep").click()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    expect(page.locator("#le-provinces-depth")).to_have_value("1")
+    expect(page.locator("#le-provinces-realm-depth")).to_have_value("2")
+    expect(page.locator("[data-province-open]").first).to_contain_text("counties")
+    overrides = page.evaluate("state.loreOverrides.provinces")
+    assert overrides.get("realm_depths") == {"realm_0": 2} and "depth" not in overrides
+    # Back to the world's depth: no counties left to open.
+    page.locator("#le-provinces-realm-depth").select_option("")
+    page.locator("#le-provinces-keep").click()
+    page.locator("#le-provinces-status").filter(has_text="divided again").wait_for()
+    expect(page.locator("[data-province-open]")).to_have_count(0)
+    assert "realm_depths" not in page.evaluate("state.loreOverrides.provinces")
+
+
+def test_a_crowded_level_names_only_its_largest_divisions(province_page, monkeypatch):
+    """Past the label cap a level still draws every border and names its largest."""
+    from world import divisions
+    monkeypatch.setattr(divisions, "LABEL_CAP", 2)
+    page = province_page.page
+    open_and_divide(province_page)
+    page.locator("#le-provinces-depth").select_option("2")
+    page.locator("#le-provinces-keep").click()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    province_page.open_workspace("world", "studio")
+    page.evaluate("selectMapView('relief')")
+    open_view_menu(page)
+    level = page.locator('[data-political-layer="divisions_2"]')
+    expect(level.locator("xpath=..")).to_contain_text("the 2 largest named")
+    level.check()
+    page.locator(".lore-route.is-divisions_2").first.wait_for(state="attached")
+    expect(page.locator(".lore-label.is-division")).to_have_count(2)
+    counts = page.evaluate("""() => {
+      const level = state.loreMapData.categories.find(row => row.id === 'divisions_2');
+      return [level.count, level.named];
+    }""")
+    assert counts[1] == 2 and counts[0] > 2
+
+
+def test_the_vault_export_carries_a_page_for_every_county(province_page):
+    """Divided two levels deep in the lore editor, the Obsidian vault the app
+    hands out has the Divisions index and a page for each province and county."""
+    import io
+    import zipfile
+    page = province_page.page
+    open_and_divide(province_page)
+    page.locator("#le-provinces-depth").select_option("2")
+    page.locator("#le-provinces-keep").click()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    response = page.request.get(f"{province_page.server.url.rstrip('/')}/api/worlds/world_provinces_fixture/codex/zip")
+    assert response.ok
+    vault = zipfile.ZipFile(io.BytesIO(response.body()))
+    names = vault.namelist()
+    pages = [name for name in names if name.startswith("codex/_generated/divisions/")]
+    assert "codex/_generated/Divisions.md" in names
+    assert "codex/_generated/divisions/County of Westhaven.md" in pages
+    assert len(pages) >= 4
+    # The capital's own page says which county it sits in, and the Overview
+    # reaches the index.
+    assert "**County**: [[County of Westhaven]] (its seat)" in vault.read("codex/_generated/cities/Westhaven.md").decode()
+    assert "[[Divisions]]" in vault.read("codex/_generated/Overview.md").decode()

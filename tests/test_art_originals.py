@@ -218,3 +218,35 @@ def test_a_sheet_crowded_with_large_art_shrinks_every_reduction_to_fit(tmp_path,
     monkeypatch.setattr(map_art, 'LEVEL_CACHE_PIXELS', 64 * 1024 * 1024)
     roomy = map_art.ArtReader(assets, tmp_path / 'map_documents', demands)
     assert roomy('art-1', 2000).width == 2048 and roomy('art-0', 1100).width == 2048
+
+
+def _svg_images(document):
+    import xml.etree.ElementTree as ET
+    return {el.get('id'): el.get('href') for el in ET.fromstring(document).iter('{http://www.w3.org/2000/svg}image')
+            if el.get('id')}
+
+
+def test_svg_exports_embed_the_original_at_the_size_it_is_drawn(world, tmp_path):
+    """C-13: an objects SVG carries the artist's pixels, not the 512-pixel working copy."""
+    from world import map_objects, cartography
+    kept = docs.store_original(world, data_url(checkerboard(2048, 2048)))
+    folder = docs._folder(world)
+    big = cartography.clean_appearance({'assets': [asset(kept)], 'objects': [item(kind='art', asset='art-1', size=40)]},
+                                       rs.LAYER_IDS)
+    href = _svg_images(map_objects.svg_document(big, 4096, 2048, folder))['asset-art-1']
+    embedded = Image.open(io.BytesIO(base64.b64decode(href.split(',', 1)[1])))
+    # Drawn 1,638 pixels across: the original reduced to that, rounded up to its step.
+    assert embedded.size == (1792, 1792)
+    # Drawn no larger than a working copy, or with no folder to read from, or
+    # without an original: the working copy, byte for byte, as before.
+    small = cartography.clean_appearance({'assets': [asset(kept)], 'objects': [item(kind='art', asset='art-1', size=5)]},
+                                         rs.LAYER_IDS)
+    assert _svg_images(map_objects.svg_document(small, 4096, 2048, folder))['asset-art-1'] == kept['data']
+    assert _svg_images(map_objects.svg_document(big, 4096, 2048))['asset-art-1'] == kept['data']
+    working = {**big, 'assets': [{k: v for k, v in asset(kept).items() if k != 'original'}]}
+    assert map_objects.svg_document(working, 4096, 2048, folder) == map_objects.svg_document(working, 4096, 2048)
+    # Through a real render bundle.
+    manifest = rs.render(world, str(tmp_path / 'bundle'), resolution=4096, layers=['objects'], appearance=big)
+    assert manifest['object_svg'] == 'objects.svg'
+    href = _svg_images((tmp_path / 'bundle' / 'objects.svg').read_text())['asset-art-1']
+    assert href != kept['data'] and len(href) > len(kept['data'])

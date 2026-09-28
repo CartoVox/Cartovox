@@ -1,10 +1,11 @@
-/* Shared on-disk structure catalog; maps retain independent placed copies. */
+/* Shared on-disk structure catalog. Placed copies are ordinary map objects;
+   a copy placed from here can stay linked to its entry (render-structure-links.js). */
 (function(root,factory){const api=factory();
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(root)root.AtlasStructureLibrary=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  function create({document:doc,request,URL:urls,catalog,capture,loaded,onLoad,owner,loadVersion,confirm,canCapture}) {
+  function create({document:doc,request,URL:urls,catalog,capture,loaded,onLoad,owner,loadVersion,confirm,canCapture,ownerId=()=>'',onReplaced=()=>{},onChanged=()=>{}}) {
     const node=id=>doc.getElementById(id), listeners=[];
     let entries=[], selected='', ready=false, busy=false, alive=true, metadataKey='';
     const status=text=>{if(alive)node('structure-library-status').textContent=text;};
@@ -24,6 +25,8 @@
       node('btn-library-save-selection').disabled=busy||!canCapture();
       node('btn-library-save-loaded').disabled=busy||!loaded();
       for(const id of ['btn-library-load','btn-library-export','btn-library-metadata','structure-library-name','structure-library-tags'])node(id).disabled=busy||!entry;
+      if(node('btn-library-replace'))node('btn-library-replace').disabled=busy||!entry||entry.trashed||!canCapture();
+      if(node('btn-library-update-copies'))node('btn-library-update-copies').disabled=busy||!entry||entry.trashed;
       node('btn-library-trash').hidden=!entry||entry.trashed;node('btn-library-trash').disabled=busy||!entry;
       node('btn-library-restore').hidden=!entry?.trashed;node('btn-library-restore').disabled=busy||!entry;
       node('btn-library-delete').hidden=!entry?.trashed;node('btn-library-delete').disabled=busy||!entry;
@@ -51,7 +54,7 @@
     }
     async function refreshData(preferred=''){
       const result=await json('/api/structure-library');if(!alive)return;
-      entries=result.entries;ready=true;if(preferred)selected=preferred;render();
+      entries=result.entries;ready=true;if(preferred)selected=preferred;render();onChanged();
       status(`${result.count} / ${result.max_entries} entries · ${(result.bytes/1048576).toFixed(1)} / ${Math.round(result.max_bytes/1048576)} MiB, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
     }
     /* The pressed button and the list say the library is being read or
@@ -68,7 +71,10 @@
     async function read(entry){
       const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}`);
       const value=tools().validate(result.structure,catalog());
-      await images().verifyImages(value.assets);return value;
+      await images().verifyImages(value.assets);
+      // Imported artwork keeps its original beside the saved maps it is placed in.
+      if(ownerId()&&value.assets.some(asset=>asset.original))await json('/api/structure-library',{action:'adopt',id:entry.id,owner:ownerId()});
+      return value;
     }
     function download(value){
       const url=urls.createObjectURL(new Blob([tools().encode(value)],{type:'application/json'}));
@@ -90,8 +96,9 @@
       const archived=[];
       for(const [index,entry]of active.entries()){
         status(`Reading ${index+1} of ${active.length} saved structures…`);
-        const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}`);if(!alive)return;
-        archived.push({structure:result.structure,tags:entry.tags,source:entry.source});
+        // Imported artwork's originals travel in the file too.
+        const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}&originals=1`);if(!alive)return;
+        archived.push({structure:result.structure,tags:entry.tags,source:entry.source,...(Object.keys(result.originals||{}).length?{originals:result.originals}:{})});
       }
       saveFile('cartovox-structure-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});
       status(`Exported ${archived.length} saved structure${archived.length===1?'':'s'} to one library file. Trash is not included.`);
@@ -137,7 +144,7 @@
       const source={kind:fromSelection?'selection':'loaded',name:fromSelection?(node('map-document-name')?.value||'Map selection').slice(0,120):structure.name};
       const tags=node('structure-library-save-tags').value;
       status('Saving structure to this device…');
-      const result=await json('/api/structure-library',{action:'save',structure,tags,source});
+      const result=await json('/api/structure-library',{action:'save',structure,tags,source,...(ownerId()?{owner:ownerId()}:{})});
       if(!alive)return;
       node('structure-library-filter').value='active';node('structure-library-search').value='';
       await refreshData(result.entry.id);status(`Saved ${result.entry.name} to the shared structure library. Map artwork is unchanged.`);
@@ -146,13 +153,28 @@
       const entry=current();if(!entry)return;
       const body={action,id:entry.id,revision:entry.revision,name:node('structure-library-name').value,tags:node('structure-library-tags').value};
       if(action==='delete'){
-        if(!confirm||!await confirm({eyebrow:'Structure library',title:`Permanently remove “${entry.name}”?`,description:'This removes the saved library entry and cannot be undone. Export it first to keep a portable copy. Objects already placed on maps are unaffected.',confirmLabel:'Remove permanently'}))return;
+        if(!confirm||!await confirm({eyebrow:'Structure library',title:`Permanently remove “${entry.name}”?`,description:'This removes the saved library entry and cannot be undone. Export it first to keep a portable copy. Copies already placed on maps, linked or not, keep drawing as they are.',confirmLabel:'Remove permanently'}))return;
         if(!alive)return;
       }
       status('Updating library…');await json('/api/structure-library',body);if(!alive)return;
       await refreshData();
       status(action==='trash'?'Moved to library trash. Choose Trash to restore it. Placed copies are unaffected.':action==='restore'?'Restored. Choose Saved structures to use it.':action==='delete'?'Library entry permanently removed. Placed copies are unaffected.':'Saved library name and tags. Existing placements and already loaded copies keep their own names.');
     },node('btn-library-'+action));}
+    /* Save the selection over the chosen entry: a new version of the same
+       structure. Linked copies are offered the update; plain copies never change. */
+    function replace(){return run(async()=>{
+      const entry=current();if(!entry)return;
+      const structure=capture();
+      if(confirm&&!await confirm({eyebrow:'Structure library',title:`Save the selection over “${entry.name}”?`,
+        description:`The saved structure becomes these ${structure.objects.length} objects. Its name and tags stay. Linked copies change only when you update them; plain copies never change.`,confirmLabel:'Save over the structure'}))return;
+      if(!alive)return;
+      status('Saving a new version of the structure…');
+      const result=await json('/api/structure-library',{action:'replace',id:entry.id,revision:entry.revision,structure,...(ownerId()?{owner:ownerId()}:{})});
+      if(!alive)return;
+      await refreshData(result.entry.id);
+      status(`Saved a new version of ${result.entry.name}.`);
+      onReplaced(result.entry);
+    },node('btn-library-replace'));}
     function init(){
       if(!node('structure-library-panel'))return;
       listen('structure-library-panel','toggle',()=>{if(node('structure-library-panel').open&&!ready)run(()=>refreshData());});
@@ -164,15 +186,17 @@
         const entry=current(), previousOwner=owner(), previousLoad=loadVersion();if(!entry)return;status('Loading saved structure…');
         const value=await read(entry);if(!alive)return;
         if(owner()!==previousOwner||loadVersion()!==previousLoad){status('Map or loaded structure changed during loading. Choose Load saved structure again in this map.');return;}
-        onLoad(value);status(`Loaded ${value.name}. Use Place on canvas or Place at center above.`);
+        onLoad(value,entry);status(`Loaded ${value.name}. Place on canvas or Place at center above; copies stay linked to this saved structure while Keep copies linked is ticked.`);
       },node('btn-library-load')));
       listen('btn-library-export-all','click',exportAll);listen('structure-library-import','change',importFile);
       listen('btn-library-export','click',()=>run(async()=>{const entry=current();if(!entry)return;const value=await read(entry);if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}},node('btn-library-export')));
       for(const action of ['metadata','trash','restore','delete'])listen('btn-library-'+action,'click',()=>mutate(action));
+      listen('btn-library-replace','click',replace);
+      listen('btn-library-update-copies','click',()=>{const entry=current();if(entry)onReplaced(entry);});
       listen('structure-library-preview','error',()=>{node('structure-library-preview').hidden=true;status('Preview unavailable. Refresh or export the saved structure to inspect it.');});
       render();
     }
-    return {init,sync,dispose(){alive=false;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));}};
+    return {init,sync,refresh:()=>ready?run(()=>refreshData()):Promise.resolve(),dispose(){alive=false;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));}};
   }
   return {create};
 }));

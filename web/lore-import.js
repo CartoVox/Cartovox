@@ -12,6 +12,11 @@
     let editing=null,editingText='';
     // The world's own entries a page could be merged with, keyed batch:page.
     let mergeMatches=null;
+    // Records that may be the same thing as the one open, keyed batch:page.
+    let duplicateRows=null;
+    // "Merge every exact match": the reviewed matches of the open batch, and
+    // the last such step, which can be taken back as one.
+    let bulkMerge=null,lastBulk=null;
     const recordTypes=['note','place','character','faction','event','item','creature'];
     // What a CSV column can be; the first seven are one column each.
     const columnRoles=[['title','Title'],['kind','Kind'],['body','Page text'],['aliases','Aliases (separated by ;)'],['links','Links'],['latitude','Latitude'],['longitude','Longitude'],['field','Keep as a field'],['skip','Leave out']];
@@ -25,7 +30,7 @@
     async function run(task){
       if(busy)return;
       const ticket=++sequence,world=owner;busy=true;message='Working…';render();
-      try{const result=await task(world);if(ticket!==sequence||world!==state.activeWorldId)return;result?.();}
+      try{const result=await task(world);if(ticket!==sequence||world!==state.activeWorldId)return;result?.();context.aliasesChanged?.();}
       catch(error){if(ticket===sequence&&world===state.activeWorldId)message=error.message;}
       finally{if(ticket===sequence&&world===state.activeWorldId){busy=false;render();}}
     }
@@ -36,10 +41,10 @@
     async function choose(event){
       const input=event.target,chosen=Array.from(input.files||[]);input.value='';if(!chosen.length)return;
       await run(async world=>{
-        // Images the pages embed have their own allowance: 8 MiB each, 16 MiB a batch.
-        const image=f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name),texts=chosen.filter(f=>!image(f)),images=chosen.filter(image);
+        // Images and other attachments have their own allowance: 8 MiB each, 16 MiB a batch.
+        const image=f=>/\.(png|jpe?g|webp|gif|pdf|txt|rtf|docx|odt|epub|mp3|ogg|wav|m4a)$/i.test(f.name),texts=chosen.filter(f=>!image(f)),images=chosen.filter(image);
         if(chosen.length>50||texts.some(f=>f.size>(/\.(geo)?json$/i.test(f.name)?2:0.5)*1024*1024)||texts.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB of text in total.');
-        if(images.some(f=>f.size>8*1024*1024)||images.reduce((sum,f)=>sum+f.size,0)>16*1024*1024)throw Error('Images the pages embed are at most 8 MiB each and 16 MiB per batch.');
+        if(images.some(f=>f.size>8*1024*1024)||images.reduce((sum,f)=>sum+f.size,0)>16*1024*1024)throw Error('Images and other attachments are at most 8 MiB each and 16 MiB per batch.');
         const payload=[];
         for(const file of chosen){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));payload.push({name:file.name,data:btoa(binary)});}
         let data=await api({action:'preview',files:payload},world);
@@ -58,14 +63,17 @@
     }
     // The column roles the author chose, by CSV; the rest are read by their names.
     function chosenColumns(){
-      const out={};for(const row of review?.columns||[])if(row.chosen)out[String(row.source)]=row.roles;
+      const out={};for(const row of review?.columns||[])if(row.chosen)out[row.key??String(row.source)]=row.roles;
       return Object.keys(out).length?out:undefined;
     }
-    function recolumn(source,header,role,focusId){return run(async world=>{
-      const columns=chosenColumns()||{},row=review.columns.find(item=>item.source===source),roles={...row.roles};
+    function recolumn(key,header,role,focusId,whole){return run(async world=>{
+      const columns=chosenColumns()||{},row=review.columns.find(item=>(item.key??String(item.source))===key);let roles={...row.roles};
       // A role that is one column moves here from wherever it was.
       if(singleRoles.has(role))for(const [other,value]of Object.entries(roles))if(value===role)roles[other]='field';
-      roles[header]=role;columns[String(source)]=roles;
+      roles[header]=role;
+      // A whole sheet read or left out at once.
+      if(whole)roles=whole;
+      columns[key]=roles;
       const data=await api({action:'preview',files,columns},world);
       return()=>{review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));pageView=null;reviewFocus=focusId;
         const waiting=(data.columns||[]).filter(item=>item.error).map(item=>item.name);
@@ -124,6 +132,127 @@
       return()=>{opened={...data,trash:false};mergeMatches=null;pageView={id:pageId,report:data.report};reviewFocus='lore-page-merge';
         const merged=data.merges?.[pageId];message=merged?`Merged with ${merged.name}: its dossier now carries this page.`:'Merge undone. The page and the world’s entry stand apart again.';};
     });}
+    /* A record's type, aliases and fields, edited over its import report,
+       and two records for one thing merged (world/lore_records.py). */
+    function saveRecord(pageId,body,done){const id=opened.report.id,revision=opened.revision;return run(async world=>{
+      const data=await api({id,revision,page_id:pageId,...body},world);
+      if(state.activeWorldId===world)context.locationsChanged?.();
+      return()=>{opened={...data,trash:false};duplicateRows=null;const row=batches.find(b=>b.id===id);if(row)row.revision=data.revision;
+        pageView=pageId?{id:pageId,report:data.report}:pageView&&{id:pageView.id,report:data.report};reviewFocus='lore-record-save';message=done;};
+    });}
+    function previewBulkMerge(){const id=opened.report.id;return run(async world=>{
+      const data=await api({action:'merge-all-preview',id},world);
+      return()=>{bulkMerge={id,...data,chosen:new Set(data.rows.map(row=>row.page_id))};reviewFocus='lore-merge-all-review';
+        message=data.rows.length?`${data.rows.length} page${data.rows.length===1?' names':'s name'} exactly one of the world’s own entries. Untick any that are not the same thing.`:'No page’s title or alias is the name of exactly one entry in the world.';};
+    });}
+    function applyBulkMerge(){const id=bulkMerge.id,pages=[...bulkMerge.chosen],token=bulkMerge.token;return run(async world=>{
+      const data=await api({action:'merge-all',id,token,pages},world);
+      if(state.activeWorldId===world)context.locationsChanged?.();
+      return()=>{opened={...data,trash:false};bulkMerge=null;lastBulk={id,group:data.bulk,count:pages.length};reviewFocus='lore-merge-all-undo';
+        message=`Merged ${pages.length} page${pages.length===1?'':'s'} with the world’s own entries; their dossiers carry them now.`;};
+    });}
+    function undoBulkMerge(){const {id,group}=lastBulk;return run(async world=>{
+      const data=await api({action:'unmerge-all',id,bulk:group},world);
+      if(state.activeWorldId===world)context.locationsChanged?.();
+      return()=>{opened={...data,trash:false};lastBulk=null;reviewFocus='lore-merge-all';message=`${data.unmerged} merge${data.unmerged===1?'':'s'} undone. The pages and the world’s entries stand apart again.`;};
+    });}
+    function bulkMergePanel(panel){
+      if(opened.trash)return;
+      const box=element('section',null,{class:'lore-merge-all','aria-label':'Merge every exact match'});
+      if(bulkMerge?.id===opened.report.id){
+        box.id='lore-merge-all-review';box.tabIndex=-1;box.append(element('h4','Merge every exact match'));
+        for(const row of bulkMerge.rows){
+          const label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Merge ${row.title} with ${row.entity.name}`});
+          check.checked=bulkMerge.chosen.has(row.page_id);check.disabled=busy;
+          check.addEventListener('change',()=>{check.checked?bulkMerge.chosen.add(row.page_id):bulkMerge.chosen.delete(row.page_id);apply.disabled=busy||!bulkMerge.chosen.size;apply.textContent=`Merge ${bulkMerge.chosen.size} page${bulkMerge.chosen.size===1?'':'s'}`;});
+          label.append(check,doc.createTextNode(` ${row.title} is ${row.entity.name} · ${row.entity.kind_label||row.entity.kind}`));box.append(label);
+        }
+        if(bulkMerge.skipped.length){const left=element('details',null);left.append(element('summary',`${bulkMerge.skipped.length} left alone`));const list=element('ul',null);for(const row of bulkMerge.skipped)list.append(element('li',`${row.title}: ${row.reason}`));left.append(list);box.append(left);}
+        const apply=button(`Merge ${bulkMerge.chosen.size} page${bulkMerge.chosen.size===1?'':'s'}`,applyBulkMerge,!bulkMerge.chosen.size);apply.id='lore-merge-all-apply';
+        box.append(apply,button('Cancel',()=>{bulkMerge=null;message='Nothing was merged.';render();}));
+      }else{
+        const start=button('Merge every exact match…',previewBulkMerge);start.id='lore-merge-all';box.append(start);
+        if(lastBulk?.id===opened.report.id){const undo=button(`Undo these ${lastBulk.count} merge${lastBulk.count===1?'':'s'}`,undoBulkMerge);undo.id='lore-merge-all-undo';box.append(undo);}
+      }
+      panel.append(box);
+    }
+    function findDuplicates(pageId){const id=opened.report.id;return run(async world=>{
+      const data=await api({action:'duplicates',id,page_id:pageId},world);
+      return()=>{duplicateRows={key:`${id}:${pageId}`,rows:data.records||[]};pageView={id:pageId,report:opened.report};reviewFocus='lore-record-duplicates';
+        message=data.records?.some(row=>row.same_name)?'Records that share a name with this one are listed first.':'No other record shares this one’s name; any of the same type can still be merged.';};
+    });}
+    function recordFields(text){
+      const out={};
+      for(const line of String(text||'').split('\n')){const at=line.indexOf(':');if(at<1)continue;const key=line.slice(0,at).trim(),value=line.slice(at+1).trim();if(key&&value)out[key]=value;}
+      return out;
+    }
+    function recordEditor(page,report,target){
+      const box=element('div',null,{class:'lore-record-edit'});
+      if(page.merged_into){
+        box.append(element('p',`Merged into ${page.merged_into.title}. Its names, fields and relationships belong to that record now; this page is kept as a note.`));
+        const undo=button('Unmerge',()=>saveRecord(page.id,{action:'unmerge-record'},'Unmerged. Both records and their relationships stand as they were.'));undo.id='lore-record-unmerge';box.append(undo);
+        target.append(box);return;
+      }
+      const title=page.title||'Untitled page';
+      box.append(element('h4','Record'));
+      const type=element('select',null,{'aria-label':`Record type of ${title}`});
+      for(const kind of recordTypes){const option=element('option',kind==='note'?'Note (no record)':kind[0].toUpperCase()+kind.slice(1),{value:kind});if(kind===(page.entity_type||'note'))option.selected=true;type.append(option);}
+      const aliases=element('input',null,{type:'text','aria-label':`Aliases of ${title}, separated by ;`,placeholder:'Other names, separated by ;'});aliases.value=(page.aliases||[]).join('; ');
+      const fields=element('textarea',null,{rows:'4','aria-label':`Custom fields of ${title}, one per line as Name: value`,placeholder:'Name: value, one per line'});
+      fields.value=Object.entries(page.fields||{}).map(([key,value])=>`${key}: ${value}`).join('\n');
+      for(const control of [type,aliases,fields])control.disabled=busy;
+      const save=button('Save record',()=>saveRecord(page.id,{action:'edit-record',type:type.value,aliases:aliases.value,fields:recordFields(fields.value)},'Record saved. Undo record edit takes it back; the import’s report stays as it was.'));save.id='lore-record-save';
+      const labelled=(text,control)=>{const label=element('label',null,{class:'lore-record-field'});label.append(element('span',text),control);return label;};
+      box.append(labelled('Type',type),labelled('Other names',aliases),labelled('Custom fields',fields),save);
+      if(page.imported_as)box.append(element('p',`Imported as a ${page.imported_as.entity_type||'note'}; changed here.`,{class:'side-note'}));
+      if((page.entity_type||'note')==='note'){target.append(box);return;}
+      const find=button('Find duplicates',()=>findDuplicates(page.id));find.id='lore-record-duplicates';box.append(find);
+      if(duplicateRows?.key===`${report.id}:${page.id}`){
+        const list=element('div',null,{class:'lore-record-duplicates'});
+        for(const row of duplicateRows.rows){
+          const label=`Merge into ${row.title} · ${row.entity_type}${row.batch===report.id?'':' · '+row.batch_title}`;
+          const pick=button(label,()=>saveRecord(page.id,{action:'merge-record',target_batch:row.batch,target_page:row.page},`Merged into ${row.title}. Its relationships now point there; Unmerge takes it back.`),!row.same_type);
+          if(!row.same_type)pick.title='Give both records the same type first';list.append(pick);
+        }
+        if(!duplicateRows.rows.length)list.append(element('p','No other imported record to merge with.'));
+        box.append(list);
+      }
+      target.append(box);
+    }
+    /* Files kept with a record, downloaded from the world's own files. One
+       attached here, after the import, can be taken off again; what came with
+       the import stays with it and its originals (world/lore_import.py). */
+    const attachAccept='.pdf,.txt,.rtf,.docx,.odt,.epub,.xlsx,.ods,.mp3,.ogg,.wav,.m4a,.png,.jpg,.jpeg,.gif,.webp';
+    function fileUrl(path){return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${String(path).split('/').map(encodeURIComponent).join('/')}`;}
+    function fileSize(bytes){return bytes>=1048576?`${(bytes/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(bytes/1024))} KB`;}
+    function saveAttachment(pageId,body,done){const id=opened.report.id,revision=opened.revision;return run(async world=>{
+      const data=await api({...body,id,revision,page_id:pageId},world);
+      return()=>{opened={...data,trash:false};const row=batches.find(b=>b.id===id);if(row)row.revision=data.revision;pageView={id:pageId,report:data.report};reviewFocus='lore-attach-file';message=done;};
+    });}
+    async function attachFile(pageId,file){
+      if(file.size>8*1024*1024){message=`${file.name} is larger than 8 MiB, the most one attachment can be.`;render();return;}
+      const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      return saveAttachment(pageId,{action:'attach',name:file.name,data:btoa(binary)},`${file.name} attached. It goes into the Obsidian vault with the page.`);
+    }
+    function attachmentList(page,target){
+      const rows=(opened?.attachments||[]).filter(row=>row.pages.includes(page.id));
+      const box=element('div',null,{class:'lore-attachments'});box.append(element('h4','Attached files'));
+      if(!rows.length)box.append(element('p','No files are attached to this page.',{class:'side-note'}));
+      const list=element('ul',null);
+      for(const row of rows){
+        const item=element('li',null);
+        item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name,'aria-label':`Download ${row.name}`}),doc.createTextNode(` · ${fileSize(row.bytes)}${row.added?'':' · came with the import'}`));
+        if(row.added&&!opened.trash){const off=button('Take off',()=>saveAttachment(page.id,{action:'detach',name:row.name},`${row.name} taken off this page.`));off.setAttribute('aria-label',`Take ${row.name} off this page`);item.append(doc.createTextNode(' '),off);}
+        list.append(item);
+      }
+      if(rows.length)box.append(list);
+      if(!opened.trash){
+        const input=element('input',null,{type:'file',id:'lore-attach-file',accept:attachAccept,'aria-label':`Attach a file to ${page.title||'Untitled page'}`});input.disabled=busy;
+        input.addEventListener('change',()=>{const file=input.files?.[0];input.value='';if(file)attachFile(page.id,file);});
+        const label=element('label','Attach a file: PDF, text, document, spreadsheet, audio or image, 8 MiB at most ',{class:'lore-attach'});label.append(input);box.append(label);
+      }
+      target.append(box);
+    }
     function saveLocation(pageId,operation,point,index){const id=opened.report.id,revision=opened.revision;return run(async world=>{
       const data=await api({action:'location',id,revision,page_id:pageId,operation,point,index},world);
       if(state.activeWorldId===world)context.locationsChanged?.();
@@ -148,7 +277,7 @@
        that, the review says where it will appear. Other embeds stay as
        written. */
     function withFigures(page,report){
-      const names=new Set((report.attachments||[]).map(row=>row.name));
+      const names=new Set((report.attachments||[]).filter(row=>row.kind!=='file').map(row=>row.name));
       const imported=opened?.report===report&&!opened.trash&&report.selected?.includes(page.id);
       const figures=[];
       const text=String(page.markdown||'').replace(/!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g,(match,raw)=>{
@@ -197,12 +326,17 @@
           }
         }
         target.append(merge);
+        recordEditor(page,report,target);
       }
+      if(opened?.report===report&&report.selected.includes(page.id))attachmentList(page,target);
       if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),previewMentions:reviewMentions,relateMentions:value=>saveRelationship(page.id,{operation:'add-links',source:value.source.id,token:value.token}),open:openRelated,refresh:refreshRelationships});
       const shown=withFigures(page,report);
       const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,shown.text,[],shown.figures);target.append(body);
       const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
-      body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
+      body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}
+        // One page elsewhere in the vault, or another import's page by a title or alias: the Codex opens it.
+        if(match?.status==='unique'&&match.existing.length===1&&context.openCodexArticle){context.openCodexArticle(link.dataset.wikilink);return;}
+        linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
       const related=element('div',null);related.append(element('h4','Wiki-link review'));
       for(const link of page.links||[]){
         const line=element('p',`${link.target}: ${link.status}. `);
@@ -217,27 +351,37 @@
       const panel=element('section',null,{'aria-label':'Lore import review'});panel.append(element('h3','Review pages before import'));
       summary(review,panel);
       panel.append(element('p','Choose a record type for each row. Note keeps a page only. Place, character, faction, event, item and creature create separate authored records with stable IDs and structured export. Title becomes name; aliases become a list; text stays Markdown; extra CSV columns and front matter keys become the record’s custom fields. Source kind is advisory. Relationships and dates stay text. Generated canon is not changed.'));
-      panel.append(element('p','A CSV’s columns are read by their names — title or name, kind or type, body or notes, aliases (separated by ;), links (wiki syntax), latitude and longitude — and any column can be given another role below. Other columns are kept as text and as a record’s custom fields, unless you leave them out. Markdown front matter can give the title, aliases, kind and coordinates. Choose the pages to keep. Invalid rows remain in the report and originals.'));
+      panel.append(element('p','A CSV’s or spreadsheet’s columns (every sheet of an .xlsx or .ods workbook, each read or left out below; cells as they hold them, dates as dates) are read by their names — title or name, kind or type, body or notes, aliases (separated by ;), links (wiki syntax), latitude and longitude — and any column can be given another role below. Other columns are kept as text and as a record’s custom fields, unless you leave them out. Markdown front matter can give the title, aliases, kind and coordinates. Choose the pages to keep. Invalid rows remain in the report and originals.'));
       for(const row of review.columns||[]){
+        const key=row.key??String(row.source),slug=key.replace('#','-');
         const set=element('fieldset',null,{class:'lore-import-columns'});set.append(element('legend',`Columns in ${row.name}`));
         row.headers.forEach((header,index)=>{
-          const id=`lore-column-${row.source}-${index}`,label=element('label',`${header} `),select=element('select',null,{id,'aria-label':`Role of column ${header} in ${row.name}`});
+          const id=`lore-column-${slug}-${index}`,label=element('label',`${header} `),select=element('select',null,{id,'aria-label':`Role of column ${header} in ${row.name}`});
           for(const [role,text]of columnRoles)select.append(element('option',text,{value:role}));
-          select.value=row.roles[header];select.disabled=busy;select.addEventListener('change',()=>recolumn(row.source,header,select.value,id));
+          select.value=row.roles[header];select.disabled=busy;select.addEventListener('change',()=>recolumn(key,header,select.value,id));
           label.append(select);set.append(label);
         });
+        if(row.note)set.append(element('p',row.note,{class:'side-note'}));
+        // Each sheet of a workbook is read or left out as a whole.
+        if(row.sheet&&row.headers.length){
+          const out=row.headers.every(header=>row.roles[header]==='skip'),id=`lore-sheet-${slug}`;
+          const toggle=button(out?`Read ${row.sheet}`:`Leave ${row.sheet} out`,()=>recolumn(key,row.headers[0],row.roles[row.headers[0]],id,out?row.suggested:Object.fromEntries(row.headers.map(header=>[header,'skip']))));
+          toggle.id=id;set.append(toggle);
+        }
         if(row.error)set.append(element('p',row.error,{class:'error'}));
         panel.append(set);
       }
       const counts=element('p',`${selected.size} selected of ${review.pages.length} pages`,{role:'status'});panel.append(counts);
       const images=review.attachments||[];
-      if(images.length)panel.append(element('p',`${images.length} image${images.length===1?'':'s'} to keep beside the pages: ${images.slice(0,6).map(row=>`${row.name}${row.pages.length?` (embedded by ${row.pages.length} page${row.pages.length===1?'':'s'})`:' (no page embeds it)'}`).join('; ')}${images.length>6?`; and ${images.length-6} more`:''}.`));
+      const pictures=images.filter(row=>row.kind!=='file'),others=images.filter(row=>row.kind==='file');
+      if(pictures.length)panel.append(element('p',`${pictures.length} image${pictures.length===1?'':'s'} to keep beside the pages: ${pictures.slice(0,6).map(row=>`${row.name}${row.pages.length?` (embedded by ${row.pages.length} page${row.pages.length===1?'':'s'})`:' (no page embeds it)'}`).join('; ')}${pictures.length>6?`; and ${pictures.length-6} more`:''}.`));
+      if(others.length)panel.append(element('p',`${others.length} file${others.length===1?'':'s'} to keep beside the pages: ${others.slice(0,6).map(row=>`${row.name}${row.pages.length?` (carried by ${row.pages.length} page${row.pages.length===1?'':'s'})`:' (no page links it yet; attach it after import)'}`).join('; ')}${others.length>6?`; and ${others.length-6} more`:''}.`));
       const commitButton=button('Import selected lore pages',commit,!selected.size);panel.append(commitButton,button('Discard review',()=>{review=null;files=[];selected.clear();pageView=null;message='Review discarded. No pages saved.';render();}));
       const list=element('div',null,{class:'lore-import-rows'});
       for(const page of review.pages){
         const item=element('article',null),label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Import row ${page.id}: ${page.title||'Untitled'}`});check.disabled=busy||!!page.error;check.checked=selected.has(page.id);
         check.addEventListener('change',()=>{check.checked?selected.add(page.id):selected.delete(page.id);counts.textContent=`${selected.size} selected of ${review.pages.length} pages`;commitButton.disabled=busy||!selected.size;});
-        label.append(check,doc.createTextNode(` ${page.title||'Untitled'} · ${page.kind} · ${review.files[page.source].name}, record ${page.row}`));item.append(label);
+        label.append(check,doc.createTextNode(` ${page.title||'Untitled'} · ${page.kind} · ${review.files[page.source].name}${page.sheet?` › ${page.sheet}`:''}, record ${page.row}`));item.append(label);
         const typeLabel=element('label','Record type '),typeId='lore-record-type-'+page.id,type=element('select',null,{id:typeId,'aria-label':'Record type for row '+page.id});
         for(const value of recordTypes)type.append(element('option',value==='note'?'Note (page only)':value[0].toUpperCase()+value.slice(1),{value}));
         type.value=page.entity_type||'note';type.disabled=busy;type.addEventListener('change',()=>convert(page.id,type.value,false,typeId));typeLabel.append(type);item.append(typeLabel);
@@ -260,13 +404,13 @@
     }
     function render(){
       if(!active())return;
-      if(owner!==state.activeWorldId){locationEditor.clear();relationshipEditor.clear();owner=state.activeWorldId;sequence++;busy=false;files=[];review=null;selected.clear();opened=null;pageView=null;batches=[];message='';if(owner)queueMicrotask(refresh);}
+      if(owner!==state.activeWorldId){locationEditor.clear();relationshipEditor.clear();owner=state.activeWorldId;sequence++;busy=false;files=[];review=null;selected.clear();opened=null;pageView=null;batches=[];message='';bulkMerge=null;lastBulk=null;if(owner)queueMicrotask(refresh);}
       const root=host();if(!root)return;root.replaceChildren();
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
       if(!owner){main.append(element('p','Open a saved world to import lore into its Codex.'));return;}
       main.append(element('p','Bring CSV notes, Markdown pages or typed lore records exported from CartoVox into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
-      const label=element('label','Choose CSV, Markdown, GeoJSON or exported lore records (JSON), with any images the pages embed '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
-      main.append(element('p','UTF-8 text. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB of text in total and 200 pages per import, plus PNG, JPEG, GIF or WebP images the pages embed (8 MiB each, 16 MiB per import). No archives. Up to 100 batches and 256 MiB per world, including trash.'));
+      const label=element('label','Choose CSV, spreadsheets (.xlsx, .ods, .tsv), Markdown, GeoJSON or exported lore records (JSON), with any images the pages embed and files to attach to them '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      main.append(element('p','UTF-8 text. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB of text in total and 200 pages per import, plus PNG, JPEG, GIF or WebP images the pages embed and PDF, text, document or audio files to attach to them (8 MiB each, 16 MiB per import; a page carries the files it embeds or links, and more can be attached after import). No archives. Up to 100 batches and 256 MiB per world, including trash.'));
       main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
       if(review)renderReview(main);
@@ -286,7 +430,17 @@
         filter.addEventListener('change',()=>{entityFilter=filter.value;pageView=null;render();doc.querySelector('[aria-label="Show imported record type"]')?.focus({preventScroll:true});});filterLabel.append(filter);panel.append(filterLabel);
         panel.append(element('p',`${(opened.entities||[]).length} typed records in this batch. Export includes all typed records, regardless of this filter. Locations use the latest saved pin positions. Relationships are owned by this batch; external target IDs and availability are included, but other batches’ full records are not copied. Refresh relationship targets to update availability.`));
         panel.append(button('Download preservation report',()=>download('atlas-lore-report.json',JSON.stringify(opened.report,null,2))),button('Download original source package',sourceDownload));
+        const kept=opened.attachments||[];
+        if(kept.length){
+          const files=element('details',null,{class:'lore-batch-files'});files.append(element('summary',`${kept.length} file${kept.length===1?'':'s'} kept with this batch`));
+          const list=element('ul',null);
+          for(const row of kept){const item=element('li',null);const titles=row.pages.map(id=>opened.report.pages.find(page=>page.id===id)?.title).filter(Boolean);
+            item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name}),doc.createTextNode(` · ${fileSize(row.bytes)} · ${titles.length?titles.join(', '):'no page carries it'}`));list.append(item);}
+          files.append(list);panel.append(files);
+        }
         if(!opened.trash&&(opened.edits?.undo||opened.edits?.redo))panel.append(button('Undo page edit',()=>savePage(null,'undo'),!opened.edits.undo),button('Redo page edit',()=>savePage(null,'redo'),!opened.edits.redo));
+        bulkMergePanel(panel);
+        if(!opened.trash&&(opened.record_edits?.undo||opened.record_edits?.redo))panel.append(button('Undo record edit',()=>saveRecord(null,{action:'edit-record',operation:'undo'},'Record edit undone.'),!opened.record_edits.undo),button('Redo record edit',()=>saveRecord(null,{action:'edit-record',operation:'redo'},'Record edit redone.'),!opened.record_edits.redo));
         for(const page of opened.report.pages){if(entityFilter!=='all'&&(page.entity_type||'note')!==entityFilter)continue;if(opened.report.selected.includes(page.id))panel.append(button('Read '+page.title,()=>showPage(page,opened.report)));else panel.append(element('p',`Not imported: ${page.title||'Untitled'} — ${page.error||'not selected'}`));}
         main.append(panel);
       }

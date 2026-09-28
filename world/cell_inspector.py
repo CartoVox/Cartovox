@@ -299,6 +299,38 @@ def _cell_distance_km(a: tuple[int, int], b: tuple[int, int],
     return radius_km * math.acos(max(-1.0, min(1.0, cosine)))
 
 
+def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
+                 shape: tuple[int, int], latitude: float, biome_id: int,
+                 land: bool, water_body: Optional[str]) -> Optional[dict[str, Any]]:
+    """Midday and pre-dawn ground on open, dry land (``world.desert_ground``).
+
+    Derived here from the saved seasonal air, the world's sun and what the
+    ground is made of; nothing about it is stored with the world.
+    """
+    if not land or water_body:
+        return None
+    from .biomes import BIOMES
+    from .desert_ground import cell_ground
+    biome_key = BIOMES[biome_id][0] if 0 <= biome_id < len(BIOMES) else ""
+    orbit = (read(os.path.join(world_dir, "orbital_forcing.json")).get("orbital_state")
+             or {})
+    config = read(os.path.join(world_dir, "world_config.json"))
+    try:
+        return cell_ground(
+            surface_id=int(_cell(data, "ground_surface", row, col, shape, 0) or 0),
+            biome_key=biome_key, latitude_deg=latitude,
+            warmest_c=_cell(data, "temp_warmest", row, col, shape),
+            coldest_c=_cell(data, "temp_coldest", row, col, shape),
+            elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
+            aridity=_cell(data, "aridity", row, col, shape),
+            obliquity_deg=float(orbit.get("obliquity_deg",
+                                          config.get("axial_tilt_deg", 23.44))),
+            stellar_flux_wm2=float(orbit.get("solar_constant_wm2", 1361.0)),
+            day_hours=float(config.get("day_length_hours") or 24.0))
+    except (TypeError, ValueError):
+        return None
+
+
 def inspect_world_cell(world_dir: str, latitude: float,
                        longitude: float, *, scope: Any = None,
                        pick_km: Optional[float] = None) -> dict[str, Any]:
@@ -780,6 +812,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     if current_u is not None and current_v is not None else None,
                 "sst_anomaly_c": _round(_cell(
                     data, "sst_anomaly", row, col, shape), 2),
+                "ground": _ground_heat(
+                    data, read, world_dir, row, col, shape, center_lat,
+                    biome_id, land, water_body),
             },
             "hydrology": {
                 "aquifer": aquifer,

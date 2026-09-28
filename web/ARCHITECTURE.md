@@ -268,7 +268,11 @@ omits the other's chapter. A pasted or dropped scene marker whose id the
 receiving chapter already uses is renumbered as it arrives
 (`transformPasted`; `renumberDuplicateScenes` for the textarea), and a drag
 that lands in the other pane deletes the dragged text from its source. The
-split is remembered per world under `cartovox.manuscriptBeside.v1:` and
-restored after the remembered chapter opens; it closes with the book. In
+split is remembered per world under `cartovox.manuscriptBeside.v1:` (the
+other pane's chapter, and `active: 'beside'` when the right-hand pane was
+the one being written in) and restored after the remembered chapter opens,
+each chapter on its own side and the same pane active; it closes with the
+book. Each pane's lenses read its own chapter: the active pane the worker's
+measurement, the pane beside one taken once per text it holds. In
 the write shell the pane beside sits in the desk before the page, so the
 status line still follows the page and the desk's grid places it right.

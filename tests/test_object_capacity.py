@@ -13,6 +13,12 @@ from world import map_objects, map_documents as docs, scene_projects as scenes, 
 from test_map_objects import item
 
 
+def objects_at_cap():
+    """As many objects as a composition holds (5,000 since C-14)."""
+    return [item(id=f'many-{i}', name=f'Tree {i}', kind='tree', x=i % 100, y=i // 100 % 100, size=.5)
+            for i in range(map_objects.MAX_OBJECTS)]
+
+
 def thousand_objects():
     return [item(id=f'object-{i}', name=f'Tree {i}', kind='tree',
                  x=2+i%40*2.4, y=2+i//40*3.8, size=.5,
@@ -42,6 +48,7 @@ def test_thousand_objects_survive_document_versions_backup_and_svg(tmp_path, mon
 @pytest.mark.skipif(not shutil.which('node'), reason='Node required')
 def test_browser_server_capacity_and_aggregate_mask_caps_agree(tmp_path):
     value=tmp_path/'objects.json';value.write_text(json.dumps(thousand_objects()))
+    full=tmp_path/'full.json';full.write_text(json.dumps(objects_at_cap()))
     catalog=tmp_path/'catalog.json';catalog.write_text(json.dumps(render_studio.catalog()))
     module=Path(__file__).resolve().parents[1]/'web/render-objects.js'
     result=subprocess.run([shutil.which('node'),'-e', """
@@ -49,16 +56,19 @@ def test_browser_server_capacity_and_aggregate_mask_caps_agree(tmp_path):
       const objects=JSON.parse(fs.readFileSync(process.argv[2])), catalog=JSON.parse(fs.readFileSync(process.argv[3]));
       const clean=api.validate(objects,catalog,[]);
       function rejects(rows){try{api.validate(rows,catalog,[]);}catch(_){return;}throw Error('Expected rejection');}
-      rejects([...objects,{...objects[0],id:'overflow'}]);
+      const full=JSON.parse(fs.readFileSync(process.argv[4]));
+      api.validate(full,catalog,[]);
+      rejects([...full,{...full[0],id:'overflow'}]);
       const stroke={mode:'erase',points:[[0,0]],width:.2,feather:0,opacity:1};
       rejects(objects.map((o,i)=>({...o,masks:i<513?[stroke]:[]})));
       process.stdout.write(JSON.stringify({limit:api.MAX_OBJECTS,clean}));
-    """,str(module),str(value),str(catalog)],text=True,capture_output=True,check=True)
+    """,str(module),str(value),str(catalog),str(full)],text=True,capture_output=True,check=True)
     result=json.loads(result.stdout)
-    assert result['limit'] == map_objects.MAX_OBJECTS == 1000
+    assert result['limit'] == map_objects.MAX_OBJECTS == 5000
     assert result['clean'] == map_objects.clean_objects(thousand_objects(),[])
-    with pytest.raises(ValueError,match='1000'):
-        map_objects.clean_objects([*thousand_objects(),item(id='overflow')])
+    assert len(map_objects.clean_objects(objects_at_cap(),[])) == 5000
+    with pytest.raises(ValueError,match='5000'):
+        map_objects.clean_objects([*objects_at_cap(),item(id='overflow')])
     stroke=dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=1)
     with pytest.raises(ValueError,match='512 strokes'):
         map_objects.clean_objects([{**o,'masks':[stroke] if i<513 else []} for i,o in enumerate(thousand_objects())])

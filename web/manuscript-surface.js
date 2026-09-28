@@ -308,7 +308,7 @@
           });
         }
         if (!flags || !Object.values(flags).some(Boolean)) return kit.DecorationSet.create(doc, rows);
-        const context = hub.lensContext ? hub.lensContext() : { watch: new Set(), dialogue: 'double' };
+        const context = hub.lensContext ? hub.lensContext(pane) : { watch: new Set(), dialogue: 'double' };
         let state = { carry: false };
         doc.descendants((node, pos) => {
           if (!node.isTextblock) return true;
@@ -1184,8 +1184,9 @@
       applyInsertPanel(true);
     }
 
+    /* Both panes: a lens switched on or off shows in the chapter beside too. */
     function refreshLenses() {
-      editor.surface?.refreshLenses?.();
+      for (const pane of allPanes()) pane.surface?.refreshLenses?.();
     }
 
     function bind() {

@@ -731,7 +731,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_TRACING_DRAFT_BODY_BYTES
         if path in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             json_limit = MAX_OUTLINE_JSON_BODY_BYTES
-        if path.endswith("/writing/import"):
+        if path.endswith(("/writing/import", "/codex/vault-sync")):
             json_limit = MAX_WRITING_IMPORT_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/generate"):
             from world.import_limits import import_limit

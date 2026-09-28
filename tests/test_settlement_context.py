@@ -64,13 +64,15 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
         'substrate_permeability':np.full(shape,.62,np.float32),
         'aquifer_thickness_m':np.where(fields['aquifer_id']>=0,180,0).astype(np.float32),
     }
-    fields.update(additions);fields['is_river'][row,col]=True;fields['channel_width_m'][row,col]=34;fields['channel_depth_m'][row,col]=3.2;fields['floodplain_width_km'][row,col]=1.4;fields['stream_order'][row,col]=4;fields['channel_regime_id'][row,col]=1;fields['discharge_mean_m3s'][row,col]=82;fields['discharge_min_m3s'][row,col]=19;fields['discharge_peak_m3s'][row,col]=330;fields['discharge_midwinter_m3s'][row,col]=26
+    fields.update(additions);fields['is_river'][row,col]=True;fields['channel_width_m'][row,col]=34;fields['channel_depth_m'][row,col]=3.2;fields['floodplain_width_km'][row,col]=1.4;fields['stream_order'][row,col]=4;fields['channel_regime_id'][row,col]=1;fields['channel_morphology_id']=np.zeros(shape,np.int8);fields['channel_morphology_id'][row,col]=3;fields['discharge_mean_m3s'][row,col]=82;fields['discharge_min_m3s'][row,col]=19;fields['discharge_peak_m3s'][row,col]=330;fields['discharge_midwinter_m3s'][row,col]=26
     np.savez_compressed(path,**fields)
     (world/'aquifers.json').write_text(json.dumps({'schema_version':1,'aquifers':[{'id':1,'name':'Meridian Basin Aquifer','renewable':True,'confined_share':.5,'estimated_well_yield_m3_day':180,'supports_arid_settlement':False}]}))
     result=settlement_context(str(world),world.name,'C1','midwinter');e=result['context']['evidence'];water=result['recipe']['waterSystem']
     assert e['river_regime']=='perennial' and e['season_discharge_m3s']==26
     assert e['stream_order']==4 and e['channel_width_m']==34
     assert water['surface']=='river' and water['riverWidthM']==34
+    # The reach's form and floodplain reach the sheet, which traces its banks from them.
+    assert e['channel_morphology']=='meandering' and water['riverForm']=='meandering' and water['floodplainWidthM']==1400
     assert water['aquiferName']=='Meridian Basin Aquifer' and water['renewable'] is True
     assert water['springCount']>=1 and water['wellCount']>=1
 
@@ -78,6 +80,7 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
     np.savez_compressed(path,**fields)
     lake=settlement_context(str(world),world.name,'C1')['recipe']['waterSystem']
     assert lake['surface']=='lake' and lake['lakeRegime']=='open'
+    assert lake['riverForm']=='unknown' and lake['floodplainWidthM'] is None
 
 
 def test_context_routes_are_read_only_and_world_scoped(tmp_path):

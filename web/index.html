@@ -248,6 +248,8 @@
   <link rel="stylesheet" href="/manuscript-insights.css">
   <link rel="stylesheet" href="/manuscript-scenes.css">
   <link rel="stylesheet" href="/manuscript-tools.css">
+  <link rel="stylesheet" href="/codex-roundtrip.css">
+  <link rel="stylesheet" href="/select-picker.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
@@ -2979,9 +2981,41 @@
                     <p id="render-editable-terrain-status" class="side-note" role="status">Available on geographic world maps. New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.</p>
                   </details>
                   <div class="render-row">
-                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="light">Place or move a light</option><option value="sight">Check line of sight</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="light">Place or move a light</option><option value="sight">Check line of sight</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="paint">Paint and scatter stamps</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
                     <label>Stamp or shape <select id="render-object-kind"></select></label>
                   </div>
+                  <details class="render-painting">
+                    <summary>Painting</summary>
+                    <p class="side-note">Paint colour, rub it out, or scatter the Illustrated map's own mountains and trees, or your own artwork, along a stroke, on the active drawing layer. Painted mountains and trees take the colours the map's look gives its own. A pen's pressure changes the size and strength of each stroke. Strokes are kept as paths, so every export size redraws them sharply and a stamp stroke scatters the same way every time.</p>
+                    <div class="render-row">
+                      <label>Paint tool <select id="render-paint-tool"><option value="brush">Brush</option><option value="erase">Eraser</option><option value="stamp">Scatter stamps</option><option value="pick">Pick colour from the map</option></select></label>
+                      <label>Opacity (%) <input id="render-paint-opacity" type="number" min="0" max="100" step="5" value="80"></label>
+                      <label>Pen pressure <select id="render-paint-pressure"><option value="both">Size and strength</option><option value="size">Size</option><option value="opacity">Strength</option><option value="none">Ignore</option></select></label>
+                    </div>
+                    <div id="render-paint-brush-options" class="render-row">
+                      <label id="render-paint-color-row">Colour <input id="render-paint-color" type="color" value="#6b4f2a"></label>
+                      <label>Size (% of sheet width) <input id="render-paint-size" type="number" min="0.05" max="25" step="0.05" value="1.5"></label>
+                      <label>Hardness (%) <input id="render-paint-hardness" type="number" min="0" max="100" step="5" value="60"></label>
+                      <label>Texture (%) <input id="render-paint-grain" type="number" min="0" max="100" step="5" value="0" title="Breaks the paint up like dry brush on rough paper"></label>
+                    </div>
+                    <div id="render-paint-stamp-options" hidden>
+                      <div class="render-row">
+                        <label>Stamp <select id="render-paint-stamp"><option value="range">Mountain range</option><option value="forest">Forest</option><option value="mountain">Mountains</option><option value="hill">Hills</option><option value="volcano">Volcanoes</option><option value="pine">Pines</option><option value="broadleaf">Broadleaf trees</option><option value="tropical">Tropical trees</option><option value="dead">Dead trees</option><option value="reeds">Reeds</option><option value="art">Your artwork</option></select></label>
+                        <label id="render-paint-art-row" hidden>Artwork <select id="render-paint-art"></select></label>
+                        <label>Stamp size (% of sheet width) <input id="render-paint-stamp-size" type="number" min="0.05" max="25" step="0.05" value="1.5"></label>
+                        <label>Snow <select id="render-paint-snow"><option value="0">None</option><option value="1">Dusting</option><option value="2">Caps</option><option value="3">Deep</option></select></label>
+                      </div>
+                      <div class="render-row">
+                        <label>Spacing (× size) <input id="render-paint-spacing" type="number" min="0.1" max="4" step="0.05" value="0.38"></label>
+                        <label>Scatter (× size) <input id="render-paint-jitter" type="number" min="0" max="4" step="0.1" value="0.2"></label>
+                        <label>Size variation (%) <input id="render-paint-scale-jitter" type="number" min="0" max="100" step="5" value="30"></label>
+                        <label>Seed <input id="render-paint-seed" type="number" min="0" max="2147483647" step="1" value="1" title="The same seed scatters the same way; each stroke moves it on by one"></label>
+                        <button id="btn-paint-seed" type="button" class="btn btn-ghost btn-sm">New seed</button>
+                      </div>
+                    </div>
+                    <button id="btn-paint-clear" type="button" class="btn btn-ghost btn-sm" disabled>Clear this layer's painting…</button>
+                    <p id="render-paint-status" class="side-note" role="status"></p>
+                  </details>
                   <details class="render-scene-controls">
                     <summary>Scenes and encounter layouts</summary>
                     <p class="side-note">Compose a flat encounter or interior on a wide, square or portrait canvas. Scene paper replaces the geographic background; an independent grid layer stays above floors. Output size sets the longest edge. Positions stay at the same canvas percentages when proportions change. Scene exports use author units from the top-left corner, with no geographic coordinates. Existing artwork is kept.</p>
@@ -3060,6 +3094,7 @@
                         <button id="artwork-library-add" type="button" class="btn btn-ghost btn-sm">Add artwork to this map</button>
                         <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm">Place saved artwork at center</button>
                         <button id="artwork-library-texture" type="button" class="btn btn-ghost btn-sm">Texture selected shapes</button>
+                        <button id="artwork-library-scatter" type="button" class="btn btn-ghost btn-sm">Scatter with the paint brush</button>
                         <button id="artwork-library-export" type="button" class="btn btn-ghost btn-sm">Export shared artwork</button>
                         <button id="artwork-library-trash" type="button" class="text-btn">Move artwork to trash</button>
                         <button id="artwork-library-restore" type="button" class="btn btn-ghost btn-sm" hidden>Restore artwork</button>
@@ -3076,9 +3111,10 @@
                     <label>Canvas zoom <select id="render-object-zoom"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
                     <label>Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.5" value="0"></label>
                     <label><input id="render-object-art-snap" type="checkbox"> Snap to artwork</label>
+                    <label title="Drawing points, dragged vertices and moved objects settle on the nearest line of the reference map image: its coasts, rivers, borders and colour edges. Hold Alt to place freely."><input id="render-object-reference-snap" type="checkbox" disabled> Snap to reference map lines</label>
                     <label>Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.25" value="5"></label>
                   </div>
-                  <details><summary>Artwork snapping behavior</summary><p>Align dragged objects or complete groups to visible artwork edges and centers. Hold Alt to bypass artwork snapping. Uses authoring frames, including rotated bounds, rather than image transparency or shadows. Grid snapping still applies; artwork alignment takes priority nearby. This switch lasts for the open map.</p></details>
+                  <details><summary>Artwork snapping behavior</summary><p>Align dragged objects or complete groups to visible artwork edges and centers. Hold Alt to bypass artwork snapping. Uses authoring frames, including rotated bounds, rather than image transparency or shadows. Grid snapping still applies; artwork alignment takes priority nearby. Snap to reference map lines does the same for the reference image under the artwork: clicked drawing points, dragged vertices and a moved object's centre settle on its nearest inked line or colour edge, unless another drawing's vertex is closer to hand. These switches last for the open map.</p></details>
                   <div class="render-row">
                     <label>Brush color <input id="render-brush-color" type="color" value="#567b43"></label>
                     <label>Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
@@ -3150,6 +3186,17 @@
                     </details>
                     <p id="render-layer-status" role="status"></p>
                     <p class="side-note">Top layer first. Raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layer order, appearance, masks and objects.</p>
+                    <details id="render-layer-tree-controls"><summary>Layer tree</summary>
+                      <p class="side-note">Every layer with the groups inside it and their objects, top of the stack first. Drag a row above or below another to restack it, or onto a group or layer to put it inside; a layer dragged above or below another layer changes the layer order. With a row focused, Alt and the Up or Down arrow move it one place among its neighbours. Undo takes any move back.</p>
+                      <div id="render-layer-tree" role="tree" aria-label="Drawing layers, groups and objects" aria-describedby="render-layer-tree-status"></div>
+                      <div class="render-row">
+                        <label>New group name <input id="render-tree-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
+                        <button id="btn-tree-group-add" type="button" class="btn btn-ghost btn-sm">Add empty group</button>
+                        <button id="btn-tree-group-remove" type="button" class="text-btn">Remove empty group</button>
+                      </div>
+                      <p class="side-note">An empty group goes inside the focused group, or at the top of the focused or active layer. It stays until you drop artwork into it or remove it.</p>
+                      <p id="render-layer-tree-status" role="status" aria-live="polite"></p>
+                    </details>
                   </details>
                   <details id="render-lighting-controls" class="render-lighting-controls"><summary>Lighting and atmosphere</summary>
                     <p class="side-note">Choose a mood, then place lights only where the scene needs them. Lighting is a saved export layer above artwork and below the encounter grid; it does not change world climate or simulate visibility.</p>
@@ -3313,6 +3360,7 @@
                     <div class="render-row">
                       <label>Placement scale (%) <input id="render-structure-scale" type="number" min="10" max="400" value="100"></label>
                       <label><input id="render-structure-group" type="checkbox" checked> Group each placed copy</label>
+                      <label title="A copy placed from the saved structure library stays linked to it and can take its later versions."><input id="render-structure-link" type="checkbox" checked> Keep copies linked to the saved structure</label>
                     </div>
                     <div class="btn-row">
                       <button id="btn-structure-place" type="button" class="btn btn-ghost btn-sm" disabled>Place on canvas</button>
@@ -3320,6 +3368,29 @@
                       <button id="btn-structure-clear" type="button" class="text-btn" disabled>Unload structure</button>
                     </div>
                     <p id="render-structure-status" role="status"></p>
+                    <details id="structure-links-panel" class="structure-links"><summary>Linked copies</summary>
+                      <p class="side-note">A copy placed from the saved structure library stays linked to it. When the saved structure changes, update the copy: it keeps its place, turn, size, tint and any part you recoloured; other changes to single parts are replaced. A copy whose saved structure is gone keeps drawing its last version.</p>
+                      <label>Linked copy <select id="structure-links-list" size="4"></select></label>
+                      <p id="structure-links-info"></p>
+                      <div class="render-row">
+                        <label>Across (%) <input id="structure-link-x" type="number" min="0" max="100" step="0.1"></label>
+                        <label>Down (%) <input id="structure-link-y" type="number" min="0" max="100" step="0.1"></label>
+                        <label>Copy size (%) <input id="structure-link-scale" type="number" min="10" max="400" step="1"></label>
+                        <label>Turn (°) <input id="structure-link-rotation" type="number" min="-180" max="180" step="1"></label>
+                        <label>Tint <input id="structure-link-tint" type="color" value="#b04a2f"></label>
+                        <label>Tint strength (%) <input id="structure-link-tint-strength" type="number" min="0" max="100" step="5" value="0"></label>
+                      </div>
+                      <div class="btn-row">
+                        <button id="btn-structure-link-apply" type="button" class="btn btn-ghost btn-sm">Apply to this copy</button>
+                        <button id="btn-structure-link-update" type="button" class="btn btn-ghost btn-sm">Update this copy</button>
+                        <button id="btn-structure-links-update-map" type="button" class="btn btn-ghost btn-sm">Update all copies on this map</button>
+                        <button id="btn-structure-link-save" type="button" class="btn btn-ghost btn-sm">Save this copy to the library</button>
+                        <button id="btn-structure-link-detach" type="button" class="text-btn">Detach as a plain copy</button>
+                      </div>
+                      <p id="structure-links-status" role="status"></p>
+                      <button id="btn-structure-links-undo-remote" type="button" class="btn btn-ghost btn-sm" hidden>Undo the update in other maps</button>
+                      <p class="side-note">Save this copy to the library takes the copy's parts, and any other selected objects, as the saved structure's new version. Undo covers updates on this map; updates to other saved maps are new versions in their history, and Undo the update in other maps puts back any nobody has saved since.</p>
+                    </details>
                     <details id="structure-library-panel" class="structure-library"><summary>Saved structure library</summary>
                       <p class="side-note">Shared by all worlds and scenes on this device. Save a selection using Structure name above, or save the loaded structure. Library copies include their artwork and survive reloads.</p>
                       <label>Tags for new library copy <input id="structure-library-save-tags" maxlength="160" placeholder="Keep, furniture, woodland"></label>
@@ -3343,6 +3414,8 @@
                         <button id="btn-library-metadata" type="button" class="btn btn-ghost btn-sm">Save name and tags</button>
                         <button id="btn-library-load" type="button" class="btn btn-ghost btn-sm">Load saved structure</button>
                         <button id="btn-library-export" type="button" class="btn btn-ghost btn-sm">Export saved structure</button>
+                        <button id="btn-library-replace" type="button" class="btn btn-ghost btn-sm">Save selection over this structure</button>
+                        <button id="btn-library-update-copies" type="button" class="btn btn-ghost btn-sm">Update linked copies everywhere</button>
                         <button id="btn-library-trash" type="button" class="text-btn">Move structure to trash</button>
                         <button id="btn-library-restore" type="button" class="btn btn-ghost btn-sm" hidden>Restore structure</button>
                         <button id="btn-library-delete" type="button" class="text-btn" hidden>Remove permanently</button>
@@ -3439,6 +3512,25 @@
                     <p>Drag a group row onto another group to make it the parent, or use Move selected group with the keyboard. The source and destination artwork/layers must be unlocked. Hidden members travel with their group. Moves keep positions, layer order and inner groups; Undo restores ancestry. Empty ancestors disappear because groups exist through their objects. Self/descendant moves and paths deeper than eight levels are rejected.</p>
                     <p>Select a row to select all its descendants, including hidden or locked objects. Edit selected group enters its contents. Names can be changed while locked; locks continue to protect artwork. Blank names use numbered defaults. Search shows matching parent paths even inside collapsed branches; clear it to restore the tree. Up to 100 shown groups appear per page. Collapse state is temporary for this open map and does not affect artwork, Undo, saves or exports.</p>
                   </details>
+                  <details id="render-clip-controls"><summary>Clipping masks</summary>
+                    <p>Save a drawn shape as a mask, then cut objects or a whole group to it. A mask stays where it was drawn on the sheet while the artwork beneath it moves, and one mask can clip any number of objects and groups. Masks travel with the map, its exports and its recipes.</p>
+                    <div class="render-row">
+                      <label>Mask name <input id="render-clip-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
+                      <button id="btn-clip-save" type="button" class="btn btn-ghost btn-sm">Save selected shape as a mask</button>
+                    </div>
+                    <label>Saved mask <select id="render-clip-mask" aria-describedby="render-clip-status"></select></label>
+                    <div class="render-row">
+                      <button id="btn-clip-objects" type="button" class="btn btn-ghost btn-sm">Clip selected objects</button>
+                      <button id="btn-clip-group" type="button" class="btn btn-ghost btn-sm">Clip selected group</button>
+                      <button id="btn-clip-release" type="button" class="btn btn-ghost btn-sm">Remove clipping from selection</button>
+                    </div>
+                    <div class="render-row">
+                      <button id="btn-clip-rename" type="button" class="btn btn-ghost btn-sm">Rename mask</button>
+                      <button id="btn-clip-delete" type="button" class="text-btn">Delete mask and unclip its artwork</button>
+                      <label><input id="render-clip-outline" type="checkbox"> Outline the saved mask in the editor</label>
+                    </div>
+                    <p id="render-clip-status" role="status" aria-live="polite"></p>
+                  </details>
                   <details id="render-pivot-controls"><summary>Transform pivot</summary>
                     <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection resets it unless you keep it, and changing the map or canvas shape always does. It may sit off the canvas, up to one sheet beyond any edge (−100% to 200%).</p>
                     <div class="render-row">
@@ -3471,6 +3563,8 @@
                       <label>Size (% of sheet width) <input id="render-object-size" type="number" min="0.25" max="100" step="any" required></label>
                       <label>Width stretch <input id="render-object-aspect" type="number" min="0.25" max="4" step="any" required></label>
                       <label>Rotation (°) <input id="render-object-angle" type="number" min="-180" max="180" step="any" required></label>
+                      <label>Shear across (°) <input id="render-object-shear_x" type="number" min="-60" max="60" step="any" required title="Slants the object sideways, as a sheet of paper pushed at the top; 0 leaves it upright"></label>
+                      <label>Shear down (°) <input id="render-object-shear_y" type="number" min="-60" max="60" step="any" required title="Slants the object up or down, as a sheet of paper pushed at one side; 0 leaves it level"></label>
                       <label>Opacity <input id="render-object-opacity" type="number" min="0" max="1" step="0.05" required></label>
                       <label>Stroke width <input id="render-object-width" type="number" min="0.25" max="40" step="0.25" required></label>
                       <label>Ink <input id="render-object-stroke" type="color"></label>
@@ -4799,6 +4893,19 @@
               <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
                 <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
               </button>
+              <div class="writing-transfer vault-sync" id="vault-sync">
+                <label for="btn-vault-sync-folder">Bring your edited vault back</label>
+                <div class="writing-transfer-row">
+                  <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm">Choose folder</button>
+                  <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm">Choose .zip</button>
+                </div>
+                <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
+                <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
+                <p id="vault-sync-status" class="side-note" role="status">
+                  Pages you changed in Obsidian are listed for you to review before anything is written.
+                </p>
+                <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
+              </div>
               <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
                 <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
               </button>
@@ -5551,6 +5658,16 @@
           <div id="gallery-grid" class="gallery-grid" aria-label="Drawn sheets"></div>
         </div>
       </section>
+      <dialog id="vault-sync-dialog" class="vault-sync-dialog" aria-labelledby="vault-sync-title">
+        <h2 id="vault-sync-title">Bring your vault back</h2>
+        <p id="vault-sync-summary" class="side-note"></p>
+        <div id="vault-sync-items" class="vault-sync-items"></div>
+        <p id="vault-sync-dialog-status" class="side-note" role="status" aria-live="polite"></p>
+        <div class="btn-row">
+          <button type="button" id="vault-sync-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+          <button type="button" id="vault-sync-apply" class="btn btn-primary btn-sm">Bring back</button>
+        </div>
+      </dialog>
       <dialog id="gallery-lightbox" class="gallery-lightbox" aria-labelledby="gallery-lightbox-title">
         <div class="gallery-lightbox-head">
           <div>
@@ -5955,6 +6072,18 @@
             <p id="import-coast-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
             <button type="button" class="btn btn-primary btn-sm" id="import-coast-apply" disabled>Use detection for tracing</button>
             <p class="side-note">Creates editable outlines from this preview. Undo restores your previous outlines. Detection runs locally.</p>
+          </section>
+          <section id="import-names-panel" class="coast-detect-panel import-names-panel" aria-labelledby="import-names-title" hidden>
+            <div class="coast-detect-heading">
+              <h3 id="import-names-title">Names on the map</h3>
+            </div>
+            <p id="import-names-summary" class="side-note" role="status" aria-live="polite" data-keep-note></p>
+            <div class="coast-detect-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-accept-sure" title="Accept every name still waiting that was read at least 90% surely">Accept the sure ones</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-merge" disabled title="Join the chosen readings into one name (M)">Merge chosen</button>
+            </div>
+            <ol id="import-names-list" class="import-names-list" aria-label="Names read on the map"></ol>
+            <p class="side-note">Shift-click adds a name to the choice. A accepts the chosen names, R rejects them. Names are read on this computer; nothing is sent anywhere.</p>
           </section>
         </div>
         <div class="modal-foot import-viewer-foot">
@@ -6787,6 +6916,13 @@
   <script src="render-groups.js" defer></script>
   <script src="render-transforms.js" defer></script>
   <script src="render-object-style.js" defer></script>
+  <script src="render-clips.js" defer></script>
+  <script src="render-layer-tree.js" defer></script>
+  <script src="render-reference-snap.js" defer></script>
+  <script src="render-painting.js" defer></script>
+  <script src="render-structure-links.js" defer></script>
+  <script src="render-spatial.js" defer></script>
+  <script src="render-retained.js" defer></script>
   <script src="render-objects.js" defer></script>
   <script src="render-structures.js" defer></script>
   <script src="render-structure-library.js" defer></script>
@@ -6818,6 +6954,7 @@
   <script src="ui-hints.js" defer></script>
   <script src="dialogs.js" defer></script>
   <script src="modal-focus.js" defer></script>
+  <script src="select-picker.js" defer></script>
   <script src="manuscript-design.js" defer></script>
   <script src="library.js" defer></script>
   <script src="gallery.js" defer></script>
@@ -6865,6 +7002,7 @@
   <script src="lore-import.js" defer></script>
   <script src="codex-bulk-rename.js" defer></script>
   <script src="codex-bulk-describe.js" defer></script>
+  <script src="vault-sync.js" defer></script>
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer></script>
   <script src="map-political-layers.js" defer></script>

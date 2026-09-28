@@ -111,7 +111,7 @@ KEYS_ONLY = {("Climate", "seasons")}
 NEVER = {("Settlements", "previous_seats"), ("Settlements", "seat_renumbering")}
 
 #: Top-level values of the simulated world the second half reads.
-WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "nation_brief",
+WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "nation_brief",
          "physiography", "continuing", "feature_edit_report", "published", "health")
 
 #: Written only by a full rebuild. A resumed one leaves them as they are, so

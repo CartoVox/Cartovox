@@ -285,3 +285,41 @@ def test_gazetteer_view_and_names_without_a_lore_page_route_to_the_gazetteer():
     ]
     assert result["searched"] == "nowhere named"
     assert result["content"] == ""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_link_to_an_imported_pages_other_name_opens_that_page():
+    result = _run("""
+      const events = [], requests = [];
+      const content = { innerHTML: '', replaceChildren() {}, addEventListener() {}, contains() { return true; } };
+      const state = { activeWorldId: 'w1', activeCodexView: 'overview', activeWorldData: { lore: { realms: [] } } };
+      const aliases = {
+        'the ford': { name: 'the Ford', title: 'Ashford', batch: 'lore-a', page: '1', entity: null },
+        'ashford': { name: 'Ashford', title: 'Ashford', batch: 'lore-a', page: '1', entity: null },
+        'the reach': { name: 'The Reach', title: 'Westreach', batch: 'lore-b', page: '2', entity: 'realms:C1' },
+        'twin': { name: 'Twin', title: 'One', batch: 'lore-a', page: '3', entity: null, ambiguous: true },
+      };
+      const controller = codex.create({
+        document: { querySelectorAll() { return []; } }, state,
+        elements: { dossierContent: content, codexSearchInput: { value: '', addEventListener() {} } },
+        renderers: { overview: () => '# Overview' },
+        fetch: (url, options) => { requests.push([url, JSON.parse(options.body).action]);
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases }) }); },
+        resolveGazetteer: () => null,
+        openGazetteer: id => events.push(['gazetteer', id]),
+        openImportedPage: (batch, page) => events.push(['page', batch, page]),
+      });
+      controller.openArticle('the Ford');
+      return new Promise(resolve => setTimeout(() => {
+        controller.openArticle('The  Reach');
+        controller.openArticle('Twin');
+        controller.aliasesChanged();
+        controller.openArticle('ashford');
+        setTimeout(() => resolve({ events, requests, searched: state.codexSearchQuery }), 20);
+      }, 20));
+    """)
+    # Read once a world, and again after the imported lore changed.
+    assert result["requests"] == [["/api/worlds/w1/lore-import", "aliases"]] * 2
+    assert result["events"] == [["page", "lore-a", "1"], ["gazetteer", "realms:C1"], ["page", "lore-a", "1"]]
+    # A name two pages share is searched for, not guessed.
+    assert result["searched"] == "twin"

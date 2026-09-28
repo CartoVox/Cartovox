@@ -1,0 +1,81 @@
+/* The searchable picker a long <select> opens (select-picker.js). It sits
+   over the page like the native menu it stands in for, drawn from the same
+   tokens as the app's own menus so it reads as part of CartoVox in either
+   theme. Its size and position are set inline, inside the window. */
+.select-picker {
+  position: fixed;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-panel);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+}
+.select-picker[hidden] { display: none; }
+.select-picker-input {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-h-sm);
+  margin: 0 0 4px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-sm);
+  background: var(--control-bg);
+  color: var(--ink);
+  font: inherit;
+}
+.select-picker-input::placeholder { color: var(--ink-3); }
+.select-picker-input:focus { outline: none; border-color: var(--control-focus); box-shadow: 0 0 0 1px var(--control-focus); }
+.select-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.select-picker-group {
+  padding: 8px 10px 3px;
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.select-picker-option {
+  padding: 6px 10px 6px 24px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+}
+.select-picker-option[aria-selected="true"] { background: var(--bg-hover); box-shadow: inset 2px 0 0 var(--accent); }
+.select-picker-option.is-current { color: var(--accent-hi); }
+.select-picker-option.is-current::before {
+  content: '✓';
+  position: absolute;
+  left: 8px;
+  color: var(--accent);
+}
+.select-picker-option[aria-disabled="true"] { color: var(--ink-3); cursor: default; opacity: .6; }
+.select-picker-empty { margin: 0; padding: 10px; color: var(--ink-3); }
+.select-picker-count {
+  flex: none;
+  margin: 4px 2px 0;
+  padding: 4px 8px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+}
+@media (forced-colors: active) {
+  .select-picker-option[aria-selected="true"] { outline: 2px solid Highlight; }
+}

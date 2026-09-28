@@ -1410,88 +1410,6 @@
     });
   }
 
-  function optionLabel(select) {
-    return select.options[select.selectedIndex]?.textContent?.trim() || '';
-  }
-
-  function enhanceSearchableSelect(select) {
-    if (!select || select.dataset.searchEnhanced === 'true') return;
-    select.dataset.searchEnhanced = 'true';
-    const wrapper = document.createElement('div');
-    wrapper.className = 'searchable-select';
-    const input = document.createElement('input');
-    const list = document.createElement('datalist');
-    const hint = document.createElement('span');
-    const listId = `${select.id}-search-options`;
-    input.type = 'search';
-    input.className = 'searchable-select-input';
-    input.setAttribute('list', listId);
-    input.setAttribute('autocomplete', 'off');
-    input.setAttribute('aria-label', `${select.closest('label')?.querySelector('span')?.textContent || 'Location'} search`);
-    input.placeholder = 'Type a place name…';
-    list.id = listId;
-    hint.className = 'searchable-select-hint';
-    hint.textContent = 'Search by name, or use the suggestions.';
-    select.before(wrapper);
-    wrapper.append(input, select, list, hint);
-
-    const rebuild = () => {
-      const chosen = select.value;
-      list.innerHTML = '';
-      Array.from(select.options).forEach(option => {
-        if (!option.value) return;
-        const suggestion = document.createElement('option');
-        suggestion.value = option.textContent.trim();
-        list.appendChild(suggestion);
-      });
-      const unavailableReason = window.AtlasInteractionState?.reasonFor?.(select)
-        || 'Open a committed world before searching its places.';
-      if (window.AtlasInteractionState?.setDisabled) {
-        window.AtlasInteractionState.setDisabled(
-          input, select.disabled, unavailableReason);
-      } else {
-        input.disabled = select.disabled;
-      }
-      input.placeholder = select.disabled ? 'Open a world first' : 'Type a place name…';
-      hint.textContent = select.disabled
-        ? 'Choose or generate a world to search its places.'
-        : 'Search by name, or use the suggestions.';
-      if (chosen && document.activeElement !== input) input.value = optionLabel(select);
-      if (!chosen && document.activeElement !== input) input.value = '';
-    };
-    const commit = () => {
-      const query = input.value.trim().toLowerCase();
-      const options = Array.from(select.options).filter(option => option.value);
-      const exact = options.find(option => option.textContent.trim().toLowerCase() === query);
-      const partial = options.filter(option => option.textContent.toLowerCase().includes(query));
-      const match = exact || (query && partial.length === 1 ? partial[0] : null);
-      if (!match) return;
-      if (select.value !== match.value) {
-        select.value = match.value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      input.value = match.textContent.trim();
-    };
-    input.addEventListener('change', commit);
-    input.addEventListener('input', commit);
-    input.addEventListener('blur', commit);
-    select.addEventListener('change', rebuild);
-    if (typeof MutationObserver !== 'undefined') {
-      new MutationObserver(rebuild).observe(select, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['disabled'],
-      });
-    }
-    rebuild();
-  }
-
-  function setupSearchableTravel() {
-    enhanceSearchableSelect(document.getElementById('travel-start'));
-    enhanceSearchableSelect(document.getElementById('travel-end'));
-  }
-
   document.addEventListener('DOMContentLoaded', () => {
     // The bootstrap already painted the correct appearance. This takes
     // ownership of it: same attributes, plus the system listeners and the
@@ -1504,7 +1422,9 @@
     setupLayoutCustomizer();
     setupFullscreenMaps();
     setupSingleMapInspector();
-    setupSearchableTravel();
+    // The journey's From and To lists hold every settlement in the world;
+    // select-picker.js gives them, like every long select, a searchable
+    // picker that stays inside the window.
 
     /* The narrowest surface App settings needs, and nothing more. `layoutHidden`
        and `layoutZones` stay private: a second module holding a reference to

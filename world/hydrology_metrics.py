@@ -21,13 +21,13 @@ import numpy as np
 from .manifest import read_json
 
 
-HYDROLOGY_METRICS_SCHEMA_VERSION = 2
+HYDROLOGY_METRICS_SCHEMA_VERSION = 3
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
 #: Broad Earth-like plausibility bands used only to label a measurement.
 REFERENCE_RANGES = {
     "bifurcation_ratio_mean": (3.0, 5.0),
-    "bifurcation_ratio_basin_median": (3.0, 5.0),
+    "bifurcation_ratio_tokunaga": (3.0, 5.0),
     "hack_exponent": (0.5, 0.7),
     "hypsometric_integral_mean": (0.2, 0.6),
     "reach_uphill_share": (0.0, 0.05),
@@ -45,9 +45,13 @@ REFERENCE_SOURCES = {
         "Horton, R. E. (1945), Erosional development of streams and their drainage "
         "basins, GSA Bulletin 56, 275–370; Strahler, A. N. (1957), Quantitative "
         "analysis of watershed geomorphology, Transactions AGU 38, 913–920."),
-    "bifurcation_ratio_basin_median": (
-        "Horton (1945) and Strahler (1957), as above: natural basins fall between "
-        "3 and 5."),
+    "bifurcation_ratio_tokunaga": (
+        "Horton (1945) and Strahler (1957), as above, for the 3–5 band; the ratio "
+        "is read from side-branching as in Tokunaga, E. (1978), Consideration on "
+        "the composition of drainage networks and their evolution, Geographical "
+        "Reports of Tokyo Metropolitan University 13, and Peckham, S. D. "
+        "(1995), New results for self-similar trees with applications to river "
+        "networks, Water Resources Research 31, 1023–1029."),
     "hack_exponent": (
         "Hack, J. T. (1957), Studies of longitudinal stream profiles in Virginia and "
         "Maryland, USGS Professional Paper 294-B (about 0.6); Rigon, R. et al. "
@@ -76,10 +80,18 @@ UNBANDED = {
         "finer tributaries are resolved (the Amazon is commonly given as order 12 "
         "on detailed maps), so a grid tens of kilometres across cannot be held to "
         "an Earth figure. Reported, not judged."),
+    "bifurcation_ratio_basin_median": (
+        "A finite-size figure: a basin of three or four orders is fitted through "
+        "its outlet order, whose count is one by definition, so the fit reads low "
+        "whatever the branching. A perfect Horton network with a ratio of 4 reads "
+        "3.3 at order three and 3.5 at order four, and this grid's basins mostly "
+        "stop at order three. The Tokunaga ratio is the one judged. Reported, not "
+        "judged."),
 }
 
 HYDROLOGY_METRIC_LABELS = {
     "bifurcation_ratio_mean": "mean Strahler bifurcation ratio (all reaches pooled)",
+    "bifurcation_ratio_tokunaga": "Horton bifurcation ratio implied by side-branching",
     "bifurcation_ratio_basin_median": "median per-basin Horton bifurcation ratio",
     "hack_exponent": "Hack's law exponent (length vs basin area)",
     "hypsometric_integral_mean": "mean basin hypsometric integral",
@@ -107,6 +119,25 @@ def _reach_order(reach: Mapping[str, Any]) -> int:
         return 0
 
 
+def network_downstream(reach: Mapping[str, Any]) -> int:
+    """The reach this reach's water flows into next, or -1.
+
+    A visible channel stops at a lake shore, so the saved ``downstream_reach``
+    is -1 for a river entering a lake; ``lake_outlet_reach`` names the reach
+    the lake's water enters again, which is where the network continues.
+    """
+
+    for key in ("downstream_reach", "lake_outlet_reach"):
+        value = reach.get(key)
+        try:
+            value = int(value) if value is not None else -1
+        except (TypeError, ValueError):
+            value = -1
+        if value >= 0:
+            return value
+    return -1
+
+
 def strahler_stream_ends(reaches: Sequence[Mapping[str, Any]]) -> set[int]:
     """Ids of the reaches that end a Strahler *stream*.
 
@@ -130,11 +161,7 @@ def strahler_stream_ends(reaches: Sequence[Mapping[str, Any]]) -> set[int]:
         order = _reach_order(reach)
         if order <= 0:
             continue
-        downstream = reach.get("downstream_reach")
-        try:
-            downstream = int(downstream) if downstream is not None else -1
-        except (TypeError, ValueError):
-            downstream = -1
+        downstream = network_downstream(reach)
         if (downstream < 0 or downstream not in by_id
                 or _reach_order(by_id[downstream]) != order):
             ends.add(reach_id)
@@ -194,11 +221,7 @@ def terminal_reach_of(reaches: Sequence[Mapping[str, Any]]) -> dict[int, int]:
         current = reach_id
         while current not in terminal_of:
             chain.append(current)
-            downstream = by_id[current].get("downstream_reach")
-            try:
-                downstream = int(downstream) if downstream is not None else -1
-            except (TypeError, ValueError):
-                downstream = -1
+            downstream = network_downstream(by_id[current])
             if downstream < 0 or downstream not in by_id or downstream in chain:
                 terminal_of[current] = current
                 break
@@ -261,6 +284,98 @@ def basin_bifurcation(reaches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
+#: Streams of order three or more needed before ``T_2`` is read. With five,
+#: one side tributary more or less moves the implied ratio by about 0.15; on
+#: the 180x90 calibration grid a world has one or two such streams, and the
+#: ratio they gave ranged from 2.3 to 7.4.
+TOKUNAGA_MIN_STREAMS = 5
+
+
+def tokunaga_ratio(a: float, c: float) -> float:
+    """Horton's bifurcation ratio for a Tokunaga tree with parameters ``a, c``.
+
+    A Tokunaga tree gives every stream of order k on average
+    ``T_j = a * c**(j - 1)`` side tributaries of order k - j.  Its stream
+    counts then fall by a constant factor per order, the larger root of
+    ``R**2 - (2 + a + c) R + 2c = 0`` (Tokunaga 1978; Peckham 1995).  With no
+    side tributaries at all (a = 0) the tree is binary and the ratio is 2.
+    """
+    total = 2.0 + float(a) + float(c)
+    return (total + math.sqrt(max(total * total - 8.0 * float(c), 0.0))) / 2.0
+
+
+def tokunaga_branching(reaches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Side-branching of the whole network, and the Horton ratio it implies.
+
+    The per-basin Horton fit counts streams order by order, which is exact in
+    the limit of a large basin but reads low on small ones: a basin's outlet
+    order holds one stream by definition and the order below it usually two,
+    so a three-order basin's fit is only the square root of its first-order
+    count.  This grid's basins mostly stop at order three.  Tokunaga measured
+    the same branching another way: how many side tributaries, one order
+    lower (``T_1``) and two orders lower (``T_2``), join a stream along its
+    length.  Those averages are taken over every stream on the map, so they
+    do not depend on where a basin happens to stop, and they give the ratio a
+    large basin would reach.
+
+    A tributary is a *side* tributary when the stream it joins goes on at the
+    same order; at a junction that raises the order, the two highest inflows
+    form the new stream and any further inflow joins it from the side.
+    Returns ``ratio`` None when fewer than ``TOKUNAGA_MIN_STREAMS`` streams
+    reach order three, so there is too little to read ``T_2`` from.
+    """
+
+    by_id: dict[int, Mapping[str, Any]] = {}
+    for reach in reaches:
+        try:
+            by_id[int(reach.get("id"))] = reach
+        except (TypeError, ValueError):
+            continue
+    inflows: dict[int, list[int]] = {}
+    for reach_id, reach in by_id.items():
+        downstream = network_downstream(reach)
+        if downstream in by_id and downstream != reach_id:
+            inflows.setdefault(downstream, []).append(_reach_order(reach))
+    side: dict[int, int] = {}
+    for reach_id, orders in inflows.items():
+        order = _reach_order(by_id[reach_id])
+        orders = sorted((value for value in orders if value > 0), reverse=True)
+        if not orders or order <= 0:
+            continue
+        # A junction that raises the order spends its two highest inflows on
+        # starting the new stream; everything else arrives from the side.
+        joining = orders if orders[0] == order else orders[2:]
+        for value in joining:
+            if 0 < value < order:
+                side[order - value] = side.get(order - value, 0) + 1
+    streams: dict[int, int] = {}
+    for reach_id in strahler_stream_ends(reaches):
+        order = _reach_order(by_id[reach_id])
+        streams[order] = streams.get(order, 0) + 1
+
+    def per_stream(difference: int) -> float | None:
+        receiving = sum(count for order, count in streams.items()
+                        if order > difference)
+        return side.get(difference, 0) / receiving if receiving else None
+
+    t1, t2 = per_stream(1), per_stream(2)
+    a = c = ratio = None
+    enough = sum(count for order, count in streams.items()
+                 if order >= 3) >= TOKUNAGA_MIN_STREAMS
+    if enough and t1 is not None and t2 is not None:
+        if t1 > 0:
+            a, c = t1, t2 / t1
+            ratio = tokunaga_ratio(a, c)
+        elif t2 == 0:
+            a, c, ratio = 0.0, 0.0, 2.0
+    return {
+        "enough_streams": enough,
+        "side_tributaries": {str(key): side[key] for key in sorted(side)},
+        "streams": {str(key): streams[key] for key in sorted(streams)},
+        "t1": t1, "t2": t2, "a": a, "c": c, "ratio": ratio,
+    }
+
+
 def main_stem_lengths(reaches: Sequence[Mapping[str, Any]],
                       drainage_km2: np.ndarray | None) -> list[tuple[float, float]]:
     """Return ``(basin_area_km2, main_stem_km)`` for every terminal reach.
@@ -276,32 +391,34 @@ def main_stem_lengths(reaches: Sequence[Mapping[str, Any]],
             by_id[int(reach.get("id"))] = reach
         except (TypeError, ValueError):
             continue
+    # Iterative on purpose: a main stem can run to thousands of reaches once
+    # networks are joined through lakes, past Python's recursion limit.
     terminal_of: dict[int, int] = {}
     distance: dict[int, float] = {}
-
-    def resolve(reach_id: int, depth: int = 0) -> tuple[int, float]:
-        if reach_id in terminal_of:
-            return terminal_of[reach_id], distance[reach_id]
-        reach = by_id[reach_id]
-        length = float(reach.get("length_km") or 0.0)
-        downstream = reach.get("downstream_reach")
-        try:
-            downstream = int(downstream) if downstream is not None else -1
-        except (TypeError, ValueError):
-            downstream = -1
-        if downstream < 0 or downstream not in by_id or depth > len(by_id):
-            terminal_of[reach_id] = reach_id
-            distance[reach_id] = length
-        else:
-            terminal, below = resolve(downstream, depth + 1)
-            terminal_of[reach_id] = terminal
-            distance[reach_id] = length + below
-        return terminal_of[reach_id], distance[reach_id]
+    for reach_id in by_id:
+        chain: list[int] = []
+        on_chain: set[int] = set()
+        current = reach_id
+        while current not in terminal_of:
+            downstream = network_downstream(by_id[current])
+            if (downstream < 0 or downstream not in by_id
+                    or downstream == current or downstream in on_chain):
+                terminal_of[current] = current
+                distance[current] = float(by_id[current].get("length_km") or 0.0)
+                break
+            chain.append(current)
+            on_chain.add(current)
+            current = downstream
+        for member in reversed(chain):
+            below = network_downstream(by_id[member])
+            terminal_of[member] = terminal_of[below]
+            distance[member] = (float(by_id[member].get("length_km") or 0.0)
+                                + distance[below])
 
     longest: dict[int, float] = {}
     for reach_id in by_id:
-        terminal, total = resolve(reach_id)
-        longest[terminal] = max(longest.get(terminal, 0.0), total)
+        terminal = terminal_of[reach_id]
+        longest[terminal] = max(longest.get(terminal, 0.0), distance[reach_id])
     flat = (np.asarray(drainage_km2, dtype=float).reshape(-1)
             if drainage_km2 is not None else None)
     pairs = []
@@ -459,14 +576,16 @@ def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
                          "why": "reaches climb on delivered terrain; compare "
                                 "filled and routing surfaces before attributing "
                                 "this to a routing failure"})
-    if outside("bifurcation_ratio_basin_median"):
-        findings.append({"metric": "bifurcation_ratio_basin_median",
-                         "stage": "thresholding",
-                         "why": "within-basin order counts fall outside the "
-                                "dendritic band, which the channel threshold "
-                                "and continuity control"})
+    if outside("bifurcation_ratio_tokunaga"):
+        findings.append({"metric": "bifurcation_ratio_tokunaga",
+                         "stage": "terrain conditioning",
+                         "why": "side tributaries per stream follow the valley "
+                                "pattern of the routing surface; the channel "
+                                "threshold, convergence rule and receiver choice "
+                                "barely move them (HYDROLOGY-VALIDATION.md, "
+                                "Correction 3)"})
     elif outside("bifurcation_ratio_mean"):
-        if metrics.get("bifurcation_ratio_basin_median") is None:
+        if metrics.get("bifurcation_ratio_tokunaga") is None:
             findings.append({"metric": "bifurcation_ratio_mean",
                              "stage": "thresholding",
                              "why": "order counts fall outside the dendritic "
@@ -475,7 +594,7 @@ def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
             findings.append({"metric": "bifurcation_ratio_mean",
                              "stage": "measurement scope",
                              "why": "the pooled ratio is outside the band while "
-                                    "basins are inside it: the top order is "
+                                    "the network's branching is inside it: the top order is "
                                     "sparse because many independent basins "
                                     "never reach it"})
     if outside("hack_exponent"):
@@ -526,6 +645,7 @@ def network_form_metrics(reaches: Sequence[Mapping[str, Any]], *,
     """
     orders = stream_order_distribution(reaches)
     basin_orders = basin_bifurcation(reaches)
+    tokunaga = tokunaga_branching(reaches)
     width = int(np.asarray(elevation).shape[-1]) if elevation is not None else 0
     hack = hack_exponent(
         main_stem_lengths(reaches, drainage_km2),
@@ -535,10 +655,11 @@ def network_form_metrics(reaches: Sequence[Mapping[str, Any]], *,
                  {"reach_count": 0, "uphill_count": 0, "uphill_share": None,
                   "maximum_rise_m": 0.0})
     return {
-        "orders": orders, "basin_orders": basin_orders, "hack": hack,
-        "monotonicity": monotonic,
+        "orders": orders, "basin_orders": basin_orders, "tokunaga": tokunaga,
+        "hack": hack, "monotonicity": monotonic,
         "metrics": {
             "bifurcation_ratio_mean": orders["bifurcation_ratio_mean"],
+            "bifurcation_ratio_tokunaga": tokunaga["ratio"],
             "bifurcation_ratio_basin_median": basin_orders["median"],
             "hack_exponent": hack["exponent"],
             "reach_uphill_share": monotonic["uphill_share"],
@@ -587,6 +708,7 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
                                            "coastal_share": None})
     metrics = {
         "bifurcation_ratio_mean": orders["bifurcation_ratio_mean"],
+        "bifurcation_ratio_tokunaga": form["tokunaga"]["ratio"],
         "bifurcation_ratio_basin_median": basin_orders["median"],
         "hack_exponent": hack["exponent"],
         "hypsometric_integral_mean": hypsometry["mean"],
@@ -607,7 +729,7 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
         "unbanded": dict(UNBANDED),
         "detail": {
             "stream_orders": orders, "basin_orders": basin_orders,
-            "hack": hack, "hypsometry": hypsometry,
+            "tokunaga": form["tokunaga"], "hack": hack, "hypsometry": hypsometry,
             "monotonicity": monotonic, "seasonal": seasonal,
             "water_balance": balance, "deltas": placement,
         },

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT. Atlas local water-system planning, September 2026. */
+import {riverBanks,coastShore,FORM_SINUOSITY} from './cartovox-settlement-banks.js';
 const copy=value=>structuredClone(value);
 const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const integer=(value,min,max,label)=>{finite(value,min,max,label);if(!Number.isInteger(value))throw Error(`${label} must be a whole number.`);return value;};
@@ -7,19 +8,21 @@ const random=seed=>{let a=(seed^0xa71a5e3)>>>0;return()=>{a=(Math.imul(a,1664525
 const rotate=(point,angle)=>[round(point[0]*Math.cos(angle)-point[1]*Math.sin(angle)),round(point[0]*Math.sin(angle)+point[1]*Math.cos(angle))];
 const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const a=i/count*Math.PI*2,f=1+.11*Math.sin(a*3+phase)+.06*Math.cos(a*7-phase);return [round(cx+Math.cos(a)*rx*f),round(cy+Math.sin(a)*ry*f)];});
 
-export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',lakeRegime:'unknown',pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
+export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',riverForm:'unknown',floodplainWidthM:null,lakeRegime:'unknown',pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
 
 export function validateWaterSystem(input){
  const value=input===undefined?DEFAULT_WATER_SYSTEM:input;
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Water system must be an object.');
  const plan={...copy(DEFAULT_WATER_SYSTEM),...copy(value)};
- const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','lakeRegime','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes'];
+ const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes'];
  for(const key of Object.keys(value))if(!allowed.includes(key))throw Error('Unknown water-system option: '+key);
  if(plan.version!==1)throw Error('Use water-system version 1.');
  if(!['authored','world-evidence'].includes(plan.basis))throw Error('Water-system basis must be authored or world-evidence.');
  if(!['none','river','lake','coast'].includes(plan.surface))throw Error('Choose no surface water, river, lake or coast.');
  finite(plan.bearingDeg,-36000,36000,'Water direction');finite(plan.riverWidthM,.5,500,'River width');
  for(const [key,label,max] of [['pondCount','Pond count',20],['springCount','Spring count',20],['wellCount','Well count',40],['cisternCount','Cistern count',40]])integer(plan[key],0,max,label);
+ if(!Object.hasOwn(FORM_SINUOSITY,plan.riverForm))throw Error('Choose a confined, wandering, meandering, braided or anastomosing river, or unknown.');
+ if(plan.floodplainWidthM!==null)finite(plan.floodplainWidthM,0,1e6,'Floodplain width');
  if(!['pond','reservoir'].includes(plan.pondKind))throw Error('Small water bodies must be ponds or reservoirs.');
  if(typeof plan.showAquifer!=='boolean')throw Error('Groundwater visibility must be a checkbox.');
  if(plan.groundwaterDepthM!==null)finite(plan.groundwaterDepthM,0,100000,'Groundwater depth');
@@ -32,31 +35,27 @@ export function validateWaterSystem(input){
  return plan;
 }
 
-function riverRibbon(half,width,bearing,rng){
- const angle=bearing*Math.PI/180-Math.PI/2,centres=[];
- for(let i=0;i<=28;i++){
-  const t=i/28*2-1,along=t*half*1.42,wave=Math.sin(t*Math.PI*2+rng()*0.18)*Math.min(half*.12,width*4)+Math.sin(t*Math.PI*5+.8)*width*.7;
-  centres.push(rotate([along,wave],angle));
- }
- const side=(index,direction)=>{const here=centres[index],prior=centres[Math.max(0,index-1)],next=centres[Math.min(centres.length-1,index+1)],dx=next[0]-prior[0],dy=next[1]-prior[1],length=Math.hypot(dx,dy)||1;return [round(here[0]-dy/length*width/2*direction),round(here[1]+dx/length*width/2*direction)];};
- return [...centres.map((_,i)=>side(i,1)),...centres.map((_,i)=>side(i,-1)).reverse()];
-}
-
-export function waterGeometry(input,{half,radius,seed}){
+export function waterGeometry(input,{half,radius,seed,relief=null}){
  const plan=validateWaterSystem(input),rng=random(seed),waters=[],utilities=[],zones=[];
  const addWater=(points,waterKind,name,properties={})=>waters.push({points,properties:{water_kind:waterKind,name,source_basis:plan.basis,...properties}});
  if(plan.showAquifer){
   const phase=rng()*Math.PI*2;
   zones.push({points:blob(0,0,half*.82,half*.68,phase,56),properties:{name:plan.aquiferName||'Groundwater-bearing area',water_kind:'aquifer',aquifer_id:plan.aquiferId,depth_m:plan.groundwaterDepthM,renewable:plan.renewable,source_basis:plan.basis,opacity:.34,notes:'Indicative groundwater extent within this local plan. The saved world does not provide a street-scale aquifer boundary.'}});
  }
- if(plan.surface==='river')addWater(riverRibbon(half,plan.riverWidthM,plan.bearingDeg,rng),'river',`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,showLabel:true,notes:'Local river course inferred or authored from the water-system plan; reshape it to match a site survey.'});
+ // Banks are traced from a water mask at the sheet's own scale (cartovox-settlement-banks.js).
+ // The old ribbon's 29 draws are still taken, so ponds, springs and wells beside a river
+ // keep their places.
+ if(plan.surface==='river'){
+  for(let i=0;i<=28;i++)rng();
+  addWater(riverBanks({half,width:plan.riverWidthM,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed}),'river',`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:true,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
+ }
  if(plan.surface==='lake'){
   const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,centre=rotate([radius*.82,0],angle);
   addWater(blob(centre[0],centre[1],radius*.78,radius*.5,rng()*6,52),'lake',`${plan.lakeRegime==='none'?'':plan.lakeRegime+' '}lake`.trim(),{regime:plan.lakeRegime,showLabel:true,notes:'Indicative local lakeshore inferred or authored from the water-system plan.'});
  }
  if(plan.surface==='coast'){
-  const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,c=Math.cos(angle),s=Math.sin(angle),at=(x,y)=>[round(x*c-y*s),round(x*s+y*c)],shore=radius*.72;
-  addWater([at(shore,-half*1.6),at(half*1.7,-half*1.6),at(half*1.7,half*1.6),at(shore,half*1.6)],'coast','Coast',{showLabel:true,notes:'Authored local shoreline; reshape it to match a site survey.'});
+  // The shore keeps its distance from the town; its line is traced with bays and headlands.
+  addWater(coastShore({half,radius,shore:radius*.72,bearingDeg:plan.bearingDeg,relief,seed}),'coast','Coast',{showLabel:true,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'});
  }
  const pondCentres=[];
  for(let index=0;index<plan.pondCount;index++){
@@ -78,7 +77,9 @@ export function waterGeometry(input,{half,radius,seed}){
 
 export function waterReport(recipe,features){
  const plan=validateWaterSystem(recipe.waterSystem),counts={river:0,lake:0,coast:0,pond:0,reservoir:0,other_surface:0,spring:0,well:0,cistern:0,aquifer:0};
- for(const feature of features){if(feature.properties?.hidden)continue;const kind=feature.properties?.kind,type=kind==='water'?feature.properties.water_kind:kind;if(Object.hasOwn(counts,type))counts[type]++;else if(kind==='water')counts.other_surface++;}
+ // Sources as planned: the town's own public water (a wheel's tank, a well in a square)
+ // is distribution, reported by cartovox-settlement-conduits.js.
+ for(const feature of features){if(feature.properties?.hidden||['conduit-head','square-well'].includes(feature.properties?.role))continue;const kind=feature.properties?.kind,type=kind==='water'?feature.properties.water_kind:kind;if(Object.hasOwn(counts,type))counts[type]++;else if(kind==='water')counts.other_surface++;}
  const demand=round(recipe.settlement.population*plan.dailyLitresPerPerson/1000);
  const groundwaterCapacity=plan.groundwaterYieldM3Day===null?null:round(counts.well*plan.groundwaterYieldM3Day);
  const surface=counts.river+counts.lake+counts.coast+counts.other_surface,stored=counts.pond+counts.reservoir+counts.cistern,sources=surface+stored+counts.spring+counts.well;

@@ -71,6 +71,77 @@
     const FileReaderClass = context.FileReader;
     const ownedListeners = [];
     let initialized = false;
+    // Imported pages' titles and other names, by the name a link writes
+    // (world/lore_import.py alias_index): [[the Ford]] opens Ashford's page.
+    // Read once a world and again after the imported lore changes; a link
+    // rendered before they arrive is marked when they do.
+    let aliases = { world: null, names: null, pending: null };
+
+    function aliasKey(title) {
+      return String(title || '').split('|')[0].split('#')[0].trim()
+        .replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    function aliasNames() {
+      return aliases.world === state.activeWorldId ? aliases.names : null;
+    }
+
+    function loadAliases() {
+      const world = state.activeWorldId;
+      if (!world || typeof fetcher !== 'function') return Promise.resolve(null);
+      if (aliases.world === world && (aliases.names || aliases.pending)) {
+        return aliases.pending || Promise.resolve(aliases.names);
+      }
+      const ticket = { world, names: null, pending: null };
+      aliases = ticket;
+      ticket.pending = Promise.resolve()
+        .then(() => fetcher(`/api/worlds/${encodeURIComponent(world)}/lore-import`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'aliases' }),
+        }))
+        .then(response => (response?.ok ? response.json() : null))
+        .catch(() => null)
+        .then(data => {
+          ticket.names = data?.aliases || {};
+          ticket.pending = null;
+          return ticket.names;
+        });
+      return ticket.pending;
+    }
+
+    function forgetAliases() {
+      aliases = { world: null, names: null, pending: null };
+    }
+
+    function aliasFor(title) {
+      const row = aliasNames()?.[aliasKey(title)];
+      return row && !row.ambiguous ? row : null;
+    }
+
+    // A link to another name of an imported page says whose name it is.
+    function markAliasLinks(root) {
+      root?.querySelectorAll?.('[data-wikilink]')?.forEach?.(link => {
+        const title = link.getAttribute('data-wikilink');
+        const row = aliasFor(title);
+        if (!row) return;
+        link.setAttribute('data-wikilink-page', row.title);
+        if (aliasKey(row.title) !== aliasKey(title)) {
+          link.classList?.add?.('is-alias');
+          link.setAttribute('title', `Another name for ${row.title}`);
+        }
+      });
+    }
+
+    function openAlias(row) {
+      if (row.entity && typeof context.openGazetteer === 'function') {
+        context.openGazetteer(row.entity);
+      } else if (typeof context.openImportedPage === 'function') {
+        context.openImportedPage(row.batch, row.page);
+      } else {
+        return false;
+      }
+      return true;
+    }
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -243,6 +314,10 @@
       restoreTrustedWikiLinks(fragment, wikiTargets);
       restoreTrustedActions(fragment, trustedActions);
       restoreTrustedFigures(fragment, trustedFigures);
+      if (wikiTargets.length) {
+        if (aliasNames()) markAliasLinks(fragment);
+        else loadAliases().then(() => markAliasLinks(target));
+      }
       target.append(...fragment.childNodes);
     }
 
@@ -387,9 +462,26 @@
         renderActiveCodexView();
         return;
       }
+      // Another name of an imported page opens that page, or the world's
+      // own entry it was merged with.
+      const alias = aliasFor(title);
+      if (alias && openAlias(alias)) return;
+      if (!aliasNames() && typeof fetcher === 'function' && state.activeWorldId) {
+        const world = state.activeWorldId;
+        loadAliases().then(() => {
+          if (state.activeWorldId !== world) return;
+          const row = aliasFor(title);
+          if (!(row && openAlias(row))) searchCodex(title);
+        });
+        return;
+      }
+      searchCodex(title);
+    }
+
+    function searchCodex(title) {
       if (elements.codexSearchInput) {
         elements.codexSearchInput.value = String(title || '');
-        state.codexSearchQuery = normalized;
+        state.codexSearchQuery = String(title || '').toLowerCase();
         renderActiveCodexView();
       }
     }
@@ -561,6 +653,7 @@
       dispose,
       openArticle: openCodexArticle,
       openView: openCodexView,
+      aliasesChanged: forgetAliases,
       renderMarkdown: renderMarkdownInto,
       parseWikiLinks,
       restoreActions: restoreTrustedActions,

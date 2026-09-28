@@ -17,7 +17,8 @@ import uuid
 from PIL import Image
 from .paths import data_root
 from .manifest import atomic_write_json
-from .map_art import clean_assets
+from .map_art import (clean_assets, ORIGINAL_NAME, ORIGINAL_STORED_BYTES, gather_originals,
+                      adopt_originals as adopt, encode_originals, decode_originals)
 from .map_objects import clean_objects, render_objects
 
 MAX_ENTRIES = 100
@@ -26,6 +27,11 @@ FILE_BYTES = 16 * 1024 * 1024
 ID = re.compile(r'structure_[0-9a-f]{32}')
 LOCK = threading.RLock()
 FILES = {'entry.json', 'structure.json', 'preview.png'}
+
+
+def allowed(name):
+    """An entry holds its three files and the originals of its imported artwork."""
+    return name in FILES or bool(ORIGINAL_NAME.fullmatch(name))
 
 
 class Conflict(ValueError):
@@ -109,7 +115,7 @@ def usage():
             raise ValueError('Unexpected entry in structure library; repair it before saving')
         count += bool(ID.fullmatch(path.name))
         for child in path.iterdir():
-            if child.is_symlink() or not child.is_file() or child.name not in FILES:
+            if child.is_symlink() or not child.is_file() or not allowed(child.name):
                 raise ValueError('Unsafe structure library contents')
             total += child.stat().st_size
     return count, total
@@ -164,8 +170,31 @@ def thumbnail(spec):
     return out.getvalue()
 
 
-def create(raw, tags='', source=None):
+def _originals(spec, sources):
+    """The originals a structure's artwork names, read from where they are kept
+    (``map_art.gather_originals``); one found nowhere is let go."""
+    return gather_originals(spec['assets'], sources)
+
+
+def _encode(spec):
+    data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+    if len(data) > FILE_BYTES:
+        raise ValueError('Structure exceeds 16 MiB')
+    return data
+
+
+def _write(stage, data, picture, originals):
+    for name, content in (('structure.json', data), ('preview.png', picture), *originals.items()):
+        with (stage/name).open('wb') as handle:
+            handle.write(content); handle.flush(); os.fsync(handle.fileno())
+
+
+def create(raw, tags='', source=None, originals_from=None, originals=None):
+    """Save a structure; its artwork's originals come from ``originals_from``
+    (the saving project's folder) or ``originals`` (name → bytes, from an
+    archive), and are kept in the entry."""
     spec = clean_structure(raw)
+    originals = _originals(spec, [originals_from, originals])
     data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
     if len(data) > FILE_BYTES:
         raise ValueError('Structure exceeds 16 MiB')
@@ -182,13 +211,12 @@ def create(raw, tags='', source=None):
             'preview_digest': hashlib.sha256(picture).hexdigest()}
     with LOCK:
         count, size = usage()
-        if count >= MAX_ENTRIES or size + len(data) + len(picture) + 16384 > MAX_BYTES:
+        extra = sum(len(value) for value in originals.values())
+        if count >= MAX_ENTRIES or size + len(data) + len(picture) + extra + 16384 > MAX_BYTES:
             raise ValueError('Structure library is full (100 entries, 256 MiB, including trash). Export entries, then permanently remove unneeded trash.')
         stage = Path(tempfile.mkdtemp(prefix='.new-', dir=root()))
         try:
-            for name, content in (('structure.json', data), ('preview.png', picture)):
-                with (stage/name).open('wb') as handle:
-                    handle.write(content); handle.flush(); os.fsync(handle.fileno())
+            _write(stage, data, picture, originals)
             atomic_write_json(str(stage/'entry.json'), info)
             os.replace(stage, root()/identifier)
         finally:
@@ -235,7 +263,7 @@ def import_entries(items):
         raise ValueError(f'Import 1–{IMPORT_ENTRIES} structures at a time')
     planned = []
     for number, item in enumerate(items, 1):
-        if not isinstance(item, dict) or not {'structure'} <= set(item) <= {'structure', 'tags', 'source'}:
+        if not isinstance(item, dict) or not {'structure'} <= set(item) <= {'structure', 'tags', 'source', 'originals'}:
             raise ValueError(f'Archive entry {number} is not a saved structure')
         try:
             spec = clean_structure(item['structure'])
@@ -244,28 +272,29 @@ def import_entries(items):
             if not isinstance(source, dict) or set(source) != {'kind', 'name'} or source['kind'] not in ('selection', 'loaded'):
                 raise ValueError('Invalid structure source')
             source = {'kind': source['kind'], 'name': text(source['name'], 120, 'Source')}
+            originals = decode_originals(item.get('originals', {}))
         except ValueError as error:
             raise ValueError(f'Archive entry {number}: {error}') from error
         data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
         if len(data) > FILE_BYTES:
             raise ValueError(f'Archive entry {number}: structure exceeds 16 MiB')
-        planned.append((spec, tags, source, len(data)))
+        planned.append((spec, tags, source, len(data) + sum(map(len, originals.values())), originals))
     with LOCK:
         known = _known()
         added, skipped, fresh = [], [], []
-        for spec, tags, source, size in planned:
+        for spec, tags, source, size, originals in planned:
             key = identity(spec, tags)
             if key in known:
                 skipped.append(spec['name'])
                 continue
             known[key] = None
-            fresh.append((spec, tags, source, size))
+            fresh.append((spec, tags, source, size, originals))
         count, total = usage()
-        if count + len(fresh) > MAX_ENTRIES or total + sum(size + 16384 + 262144 for *_, size in fresh) > MAX_BYTES:
+        if count + len(fresh) > MAX_ENTRIES or total + sum(row[3] + 16384 + 262144 for row in fresh) > MAX_BYTES:
             raise ValueError(f'The structure library has room for {max(0, MAX_ENTRIES - count)} more entries '
                              f'and {max(0, MAX_BYTES - total) // 1048576} MiB; this batch needs more. Nothing was imported.')
-        for spec, tags, source, _ in fresh:
-            added.append(create(spec, tags, source))
+        for spec, tags, source, _, originals in fresh:
+            added.append(create(spec, tags, source, originals=originals))
         return {'added': added, 'skipped': skipped}
 
 
@@ -280,10 +309,12 @@ def update(body):
             if not info['trashed']:
                 raise ValueError('Move the structure to trash before permanently removing it')
             # Never follow an unexpected library dependency while removing an entry.
-            if any(p.is_symlink() or not p.is_file() or p.name not in FILES for p in path.iterdir()):
+            if any(p.is_symlink() or not p.is_file() or not allowed(p.name) for p in path.iterdir()):
                 raise ValueError('Unsafe structure library contents')
             shutil.rmtree(path)
             return {'ok': True}
+        if action == 'replace':
+            return {'entry': _replace(info, path, body.get('structure'), body.get('originals_from'))}
         if action == 'metadata':
             info['name'] = text(body.get('name'),80,'Name')
             info['tags'] = text(body.get('tags',''),160,'Tags',True)
@@ -294,3 +325,57 @@ def update(body):
         info['revision'] += 1
         atomic_write_json(str(path/'entry.json'), info)
         return {'entry': info}
+
+
+def _replace(info, path, raw, originals_from=None):
+    """Save new parts over a library structure (its name, tags and trash state stay).
+
+    The entry is rebuilt beside the old one and swapped in by renaming, so a
+    reader sees the old structure or the new one, never half of each. Linked
+    copies on maps keep the version they were laid down from until they are
+    updated; the entry's digest is how they tell.
+    """
+    spec = clean_structure(raw)
+    spec['name'] = info['name']
+    originals = _originals(spec, [originals_from, path])
+    data = _encode(spec)
+    picture = thumbnail(spec)
+    count, size = usage()
+    old = sum(child.stat().st_size for child in path.iterdir())
+    if size - old + len(data) + len(picture) + sum(map(len, originals.values())) + 16384 > MAX_BYTES:
+        raise ValueError('Structure library is full (256 MiB, including trash). Permanently remove unneeded trash first.')
+    info = {**info, 'revision': info['revision'] + 1, 'objects': len(spec['objects']), 'images': len(spec['assets']),
+            'bytes': len(data), 'digest': hashlib.sha256(data).hexdigest(),
+            'preview_digest': hashlib.sha256(picture).hexdigest()}
+    stage = Path(tempfile.mkdtemp(prefix='.new-', dir=root()))
+    retired = root() / f'.new-retired-{uuid.uuid4().hex}'
+    try:
+        _write(stage, data, picture, originals)
+        atomic_write_json(str(stage/'entry.json'), info)
+        os.replace(path, retired)
+        os.replace(stage, path)
+    finally:
+        if stage.exists(): shutil.rmtree(stage)
+        if retired.exists(): shutil.rmtree(retired)
+    return info
+
+
+def adopt_originals(identifier, project):
+    """Copy a library structure's artwork originals beside a project's saved maps.
+
+    A copy placed from the library names its originals by content, so they
+    must be where that project's sheets look for them.
+    """
+    with LOCK:
+        source = folder(identifier)
+        payload = {child.name: read_bytes(child, ORIGINAL_STORED_BYTES) for child in sorted(source.iterdir())
+                   if ORIGINAL_NAME.fullmatch(child.name)}
+    return {'copied': adopt(payload, project)}
+
+
+def originals_of(identifier):
+    """A library structure's originals as data URLs, for a portable archive."""
+    with LOCK:
+        source = folder(identifier)
+        return encode_originals(source, [child.name for child in sorted(source.iterdir())
+                                         if ORIGINAL_NAME.fullmatch(child.name)])

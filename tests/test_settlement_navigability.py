@@ -114,3 +114,56 @@ console.log(JSON.stringify({cut,links:repair.features.length,left,unjoined:repai
     assert result["cut"] > 0 and result["links"] > 0
     assert result["left"] < result["cut"]
     assert result["back"] == result["cut"]
+
+
+# The proof settlements used for engine changes (sizes, climates, river, lake, coast,
+# pond, level, tilted and hilltop ground), as generate() recipes.
+PROOF_SETTLEMENTS = """// Proof settlements: sizes, climates, water and terrain that exercise every branch.
+const water=(surface,extra={})=>({version:1,basis:'authored',surface,bearingDeg:120,riverWidthM:14,riverRegime:'unknown',lakeRegime:'unknown',pondCount:1,pondKind:'pond',springCount:0,wellCount:2,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:[],...extra});
+const ctx=(relief,uphill,extra={})=>({version:1,design:{forest_fraction:.2,farm_fraction:.5,orientation_rad:0},evidence:{regional_relief_m:relief,uphill_angle_rad:uphill,grid_cell_km:{north_south:27.8,east_west:22},...extra}});
+const base=(name,population,seed,settlement={},rest={})=>({version:1,engine:'auto',seed,settlement:{name,population,port:false,citadel:false,walls:true,plaza:true,temple:true,shanty:false,capital:false,biome:'temperate',roadBearings:[0,180],...settlement},...rest});
+const RECIPES=[
+ base('Hamlet',80,3),
+ base('Test village',250,42),
+ base('Brook village',900,11,{},{waterSystem:water('river',{springCount:1})}),
+ base('Market town',1500,5,{},{waterSystem:water('none',{springCount:2,cisternCount:1})}),
+ base('Fourthousand',4000,7),
+ base('Riverford',4000,21,{},{waterSystem:water('river')}),
+ base('Hillburg',4000,9,{},{layout:'hilltop',waterSystem:water('none',{springCount:2,cisternCount:2}),worldContext:ctx(400,.7)}),
+ base('Dryhold',3000,21,{biome:'desert',walls:false},{waterSystem:water('river',{cisternCount:2,pondKind:'reservoir'}),worldContext:ctx(150,2.1,{precip_annual:300})}),
+ base('Lakeside',6000,7,{},{waterSystem:water('lake',{springCount:1})}),
+ base('Steppe town',2500,31,{biome:'steppe'},{waterSystem:water('none',{wellCount:3,cisternCount:3})}),
+ base('Frostgate',2000,17,{biome:'tundra'},{waterSystem:water('coast')}),
+ base('Rockhaven',5000,23,{},{waterSystem:water('coast',{springCount:2}),worldContext:ctx(420,2.4)}),
+ base('Great city',12000,13,{citadel:true,capital:true,shanty:true},{waterSystem:water('river',{springCount:3,cisternCount:2}),worldContext:ctx(260,-1.2)}),
+ base('Metropolis',30000,19,{citadel:true,capital:true,shanty:true,trade:true},{waterSystem:water('river',{springCount:4,wellCount:8})}),
+];
+"""
+
+
+def test_no_generated_street_runs_through_a_building_or_a_tower():
+    result = worker(PROOF_SETTLEMENTS + """
+import {streetCrossings} from './web/cartovox-settlement-navigability.js';
+const sweep=[];for(const population of [250,1000,4000,12000])for(let seed=1;seed<=5;seed++)sweep.push({version:1,engine:'auto',seed,settlement:{name:'S'+seed,population,port:false,citadel:population>5000,walls:true,plaza:true,temple:true,shanty:population>5000,capital:false,biome:'temperate',roadBearings:seed%3?[seed*37%360,(seed*37+160)%360]:[]}});
+const rows=[];
+for(const r of [...RECIPES,...sweep]){const out=await generate(r);const scene=out.semantic;
+ rows.push({name:r.settlement.name,population:r.settlement.population,seed:r.seed,report:(await import('./web/cartovox-settlement-navigability.js')).navigabilityReport(scene).crossings.length,crossings:streetCrossings(scene).slice(0,3)});}
+console.log(JSON.stringify(rows));
+""")
+    assert len(result) == 34
+    # Lanes stop at the block's edge, approaches enter along the plan's own streets and
+    # towers stand beside the roads that pass the wall.
+    assert [row for row in result if row["crossings"] or row["report"]] == []
+
+
+def test_a_crossing_is_named_by_the_report():
+    result = worker("""
+import {navigabilityReport} from './web/cartovox-settlement-navigability.js';
+const road=(id,coordinates)=>({type:'Feature',id,properties:{kind:'road',class:'main',width:6},geometry:{type:'LineString',coordinates}});
+const box=(id,kind,x,y,s)=>({type:'Feature',id,properties:{kind},geometry:{type:'Polygon',coordinates:[[[x,y],[x+s,y],[x+s,y+s],[x,y+s],[x,y]]]}});
+const scene={format:'cartovox-settlement-scene',version:1,name:'T',seed:1,population:10,bounds:{x:-500,y:-500,width:1000,height:1000},recipe:{},features:[
+ road('r',[[-100,0],[100,0]]),box('through','house',-5,-5,10),box('beside','house',-5,4,10),box('tower','tower',40,-3,6),box('field','field',60,-20,40)]};
+console.log(JSON.stringify(navigabilityReport(scene).crossings));
+""")
+    # Through a house and a tower; a house fronting the road and a field are not crossings.
+    assert result == [{"road": "r", "building": "through", "kind": "house"}, {"road": "r", "building": "tower", "kind": "tower"}]

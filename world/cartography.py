@@ -283,6 +283,14 @@ DEFAULTS = {
     # Hide and Lock set on a whole artwork group, by group id; empty until
     # an author sets one.
     "object_groups": {},
+    # Saved clipping masks objects and groups are cut to (`world/map_clips.py`).
+    "clip_masks": [],
+    # Brush, eraser and stamp strokes on the drawing layers (map_painting);
+    # empty until an author paints.
+    "painting": [],
+    # Copies of saved library structures that stay linked to them
+    # (`world/structure_links.py`); empty until one is placed linked.
+    "structure_links": [],
 }
 
 
@@ -448,7 +456,16 @@ def clean_appearance(value, layer_ids):
     result["objects"] = clean_objects(result["objects"], result["assets"])
     result["object_layers"] = clean_layers(result["object_layers"], result["objects"])
     from .map_objects import clean_groups
-    result["object_groups"] = clean_groups(result["object_groups"], result["objects"])
+    result["object_groups"] = clean_groups(result["object_groups"], result["objects"],
+                                           [layer["id"] for layer in result["object_layers"]])
+    from .map_clips import clean_clip_masks, check_uses
+    result["clip_masks"] = clean_clip_masks(result["clip_masks"])
+    check_uses(result["objects"], result["object_groups"], result["clip_masks"])
+    from .map_painting import clean as clean_painting
+    result["painting"] = clean_painting(result["painting"], [layer["id"] for layer in result["object_layers"]],
+                                        [asset["id"] for asset in result["assets"]])
+    from .structure_links import clean as clean_structure_links
+    result["structure_links"] = clean_structure_links(result["structure_links"], result["objects"])
     from .map_reference import clean as clean_reference
     result["reference"] = clean_reference(result["reference"])
     from .map_lighting import clean as clean_lighting
@@ -472,7 +489,10 @@ def ordered_layers(chosen, order, layer_ids):
 
 
 def style(plan, layer):
-    return plan.get("appearance", {}).get("layer_styles", {}).get(layer, {})
+    spec = plan.get("appearance", {}).get("layer_styles", {}).get(layer, {})
+    # An illustrated sheet's recipe ink follows the chosen look (C-27).
+    from .map_illustration import look_ink
+    return look_ink(plan, layer, spec)
 
 
 def color(plan, layer, fallback):

@@ -88,7 +88,7 @@ def dispatch_scene_route(
             return GET[suffix](identifier, folder, query, {}, context)
         if method == 'POST' and suffix in POST:
             # An artwork original carries no settings; the map saved with it is checked then.
-            if not (suffix == 'map-documents' and body.get('action') == 'original'):
+            if not (suffix == 'map-documents' and body.get('action') in ('original', 'read-originals', 'keep-originals')):
                 scenes.require_local(body.get('settings') if suffix == 'map-documents' else body)
             return POST[suffix](identifier, folder, body, context)
         return JsonResponse({'error': 'Unknown scene endpoint'}, 404)

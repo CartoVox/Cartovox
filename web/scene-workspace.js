@@ -232,7 +232,7 @@ window.AtlasSceneWorkspace = {init() {
   moveTo('selection', [node('render-object-count'), searchRow, objectListLabel, node('render-object-page'), pager,
     pager.nextElementSibling, multi, objects.querySelector('.render-selection-actions')]);
   moveTo('arrange', [node('render-arrange-panel'), objects.querySelector('.render-structures'),
-    node('render-group-controls'), node('render-pivot-controls'), node('scene-selection-transform')]);
+    node('render-group-controls'), node('render-clip-controls'), node('render-pivot-controls'), node('scene-selection-transform')]);
   const lockLabel = node('render-object-lock').closest('label');
   const selectionNote = lockLabel.nextElementSibling;
   const propertyPanel = node('scene-object-properties');

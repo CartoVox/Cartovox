@@ -86,7 +86,9 @@
     return {...packed, dropped, fits: storeBytes(packed.store, packed.art) <= limit};
   }
 
-  function validate(raw, catalog) {
+  /* `keep`, when given, answers for an incoming object the equal object the
+     editor already holds, which is kept as it is (render-objects.js). */
+  function validate(raw, catalog, keep = null) {
     if (!raw || raw.format !== FORMAT || raw.version !== 1 || !raw.settings) {
       throw new Error('Choose a CartoVox cartography recipe JSON file (version 1).');
     }
@@ -155,9 +157,16 @@
     appearance.label_layout = placeLabels.validateLayout(appearance.label_layout);
     appearance.reference = referenceTools.validate(appearance.reference);
     appearance.assets = artTools.validate(appearance.assets);
-    appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
+    appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets, keep);
     appearance.object_layers = objectTools.validateLayers(appearance.object_layers, appearance.objects);
-    appearance.object_groups = objectTools.validateGroups(appearance.object_groups || {}, appearance.objects);
+    appearance.object_groups = objectTools.validateGroups(appearance.object_groups || {}, appearance.objects, appearance.object_layers.map(layer => layer.id));
+    const clipTools = typeof module !== 'undefined' && module.exports ? require('./render-clips.js') : globalThis.AtlasRenderClips;
+    appearance.clip_masks = clipTools.validate(appearance.clip_masks ?? []);
+    clipTools.checkUses(appearance.objects, appearance.object_groups, appearance.clip_masks);
+    const paintingTools = typeof module !== 'undefined' && module.exports ? require('./render-painting.js') : globalThis.AtlasRenderPainting;
+    appearance.painting = paintingTools.validate(appearance.painting ?? [], appearance.object_layers.map(layer => layer.id));
+    const linkTools = typeof module !== 'undefined' && module.exports ? require('./render-structure-links.js') : globalThis.AtlasStructureLinks;
+    appearance.structure_links = linkTools ? linkTools.validate(appearance.structure_links ?? [], appearance.objects) : [];
     appearance.label_edits = placeLabels.validate(appearance.label_edits);
     appearance.showcase_review = showcaseTools.validateReview(
       appearance.showcase_review, catalog.showcase_briefs || []);
@@ -176,8 +185,8 @@
                    durable = false, sceneOnly = false}) {
     const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
-    function checked(raw, catalog = studio.catalog) {
-      const safe = validate(raw, catalog);
+    function checked(raw, catalog = studio.catalog, keep = null) {
+      const safe = validate(raw, catalog, keep);
       if (sceneOnly && (safe.settings.appearance.scene.space !== 'local' || !safe.settings.layers.length ||
           safe.settings.layers.some(id => !localLayer(id)))) {
         throw Error('This workspace accepts local scene recipes. World maps can be opened in the World Library.');
@@ -196,7 +205,7 @@
     const node = id => doc.getElementById(id);
     const listeners = [];
     function restoreHistory(value, editorContext) {
-      const safe = checked({format: FORMAT, version: 1, settings: value}).settings;
+      const safe = checked({format: FORMAT, version: 1, settings: value}, studio.catalog, objectEditor?.keeper?.()).settings;
       Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
         layerOrder: safe.layer_order, detail: safe.detail, resolution: value.resolution,
         textures: clone(value.textures || {})});
@@ -439,18 +448,79 @@
         controls.append(hint); details.append(controls); row.append(details); host.append(row);
       });
     }
+    /* The artwork a caption can align to or copy a path from. Every caption
+       row has both pickers, so a crowded sheet would fill them with tens of
+       thousands of entries on every edit: a long list is filled when the
+       author reaches for the picker, and a list that has not changed since
+       it was filled is left alone. */
+    const EAGER_CHOICES=200,choiceLists=new WeakMap(),choiceMemo=new Map();
+    // Remembered per list of objects: an edit replaces the list.
+    const choiceFields=object=>object.id+'\u0000'+object.name+'\u0000'+object.kind+'\u0000'+object.blend;
+    function objectChoices(name,fits){
+      const objects=studio.appearance.objects||[],held=choiceMemo.get(name);
+      if(held&&held.objects===objects&&held.length===objects.length)return held.rows;
+      // An edit replaces the list and the objects it changed; if none of
+      // those changed what a picker shows, the picker's rows stand.
+      if(held&&held.length===objects.length&&objects.every((object,i)=>object===held.items[i]||choiceFields(object)===held.fields[i])){
+        Object.assign(held,{objects,items:[...objects]});return held.rows;
+      }
+      const rows=objects.filter(fits).map(object=>[object.id,object.name]);
+      rows.key=rows.map(([id,label])=>id+'\u0000'+label).join('\u0001');
+      choiceMemo.set(name,{objects,length:objects.length,rows,items:[...objects],fields:objects.map(choiceFields)});
+      return rows;
+    }
+    function fillChoices(select){
+      const pending=choiceLists.get(select);
+      if(!pending||pending.filled===pending.rows.key)return;
+      const current=select.value,fragment=doc.createDocumentFragment();
+      for(const [id,name]of pending.rows){const opt=doc.createElement('option');opt.value=id;opt.textContent=name;fragment.append(opt);}
+      select.replaceChildren(select.options[0]||doc.createElement('option'),fragment);
+      select.value=pending.rows.some(([id])=>id===current)?current:'';
+      pending.filled=pending.rows.key;
+    }
+    function offerChoices(select,rows,placeholder){
+      const pending=choiceLists.get(select);
+      if(pending&&(pending.rows===rows||pending.filled===rows.key)){pending.rows=rows;return;}
+      const current=select.value;
+      if(!select.options.length||select.options[0].value!=='')option(select,'',placeholder);
+      choiceLists.set(select,{rows,filled:null});
+      if(rows.length<=EAGER_CHOICES){fillChoices(select);return;}
+      // Only the placeholder and the current choice until the picker is used.
+      select.replaceChildren(select.options[0]);
+      const held=rows.find(([id])=>id===current);
+      if(held)option(select,held[0],held[1]);
+      select.value=held?current:'';
+      if(!select.dataset.choicesLater){
+        select.dataset.choicesLater='';
+        for(const type of ['focus','pointerdown','keydown'])select.addEventListener(type,()=>fillChoices(select));
+      }
+    }
+    const pathChoices=()=>objectChoices('path',object=>['path','polygon','line','ellipse'].includes(object.kind));
+    const alignChoices=()=>objectChoices('align',object=>object.blend!=='erase');
     function refreshCaptionPaths() {
-      node('render-captions')?.querySelectorAll('[data-caption-path]').forEach(select=>{
-        const current=select.value;select.replaceChildren();option(select,'','Choose a drawing');
-        for(const object of studio.appearance.objects||[])if(['path','polygon','line','ellipse'].includes(object.kind))option(select,object.id,object.name);
-        if([...select.options].some(x=>x.value===current))select.value=current;
-        const button=node('render-captions').querySelector(`[data-caption-path-index="${select.dataset.captionPath}"][data-caption-path-action="attach"]`);if(button)button.disabled=select.options.length<2;
+      const host=node('render-captions');if(!host)return;
+      const paths=pathChoices(),aligned=alignChoices();
+      host.querySelectorAll('[data-caption-path]').forEach(select=>{
+        offerChoices(select,paths,'Choose a drawing');
+        const button=host.querySelector(`[data-caption-path-index="${select.dataset.captionPath}"][data-caption-path-action="attach"]`);if(button)button.disabled=!paths.length;
+      });
+      host.querySelectorAll('[data-caption-align-object]').forEach(select=>{
+        offerChoices(select,aligned,'Choose artwork');
+        const button=host.querySelector(`[data-caption-align="${select.dataset.captionAlignObject}"]`);if(button)button.disabled=!aligned.length;
       });
     }
+    let captionRows='';
     function renderCaptions() {
       const host = node('render-captions'); if (!host) return;
       const signature=JSON.stringify(studio.appearance.page_labels);
       if(captionWorld!==state.activeWorldId||captionSignature!==signature){captionWorld=state.activeWorldId;captionSignature=signature;}
+      const paths = pathChoices(), aligned = alignChoices();
+      // Unchanged captions over unchanged artwork keep their rows (and what
+      // the author has open or half-typed in them): an undo of an object edit
+      // redraws fifty caption rows for nothing otherwise.
+      const rows=JSON.stringify([state.activeWorldId,signature,paths.key,aligned.key]);
+      if(rows===captionRows&&host.childElementCount===studio.appearance.page_labels.length){refreshCaptionPaths();return;}
+      captionRows=rows;
       host.replaceChildren();
       const target = node('render-position-target'); const previous = target.value;
       target.replaceChildren(); option(target, '', 'Preview only');
@@ -487,13 +557,12 @@
         const align=doc.createElement('div');align.className='render-caption-align';
         const alignLabel=doc.createElement('label');alignLabel.textContent='Align to artwork';
         const alignObject=doc.createElement('select');alignObject.dataset.captionAlignObject=index;alignObject.setAttribute('aria-label',`Caption ${index+1} artwork to align to`);
-        option(alignObject,'','Choose artwork');
-        for(const object of studio.appearance.objects||[])if(object.blend!=='erase')option(alignObject,object.id,object.name);
+        offerChoices(alignObject,aligned,'Choose artwork');
         alignLabel.append(alignObject);align.append(alignLabel);
         const where=doc.createElement('select');where.dataset.captionAlignPlacement=index;where.setAttribute('aria-label',`Caption ${index+1} placement beside the artwork`);
         for(const [id,label]of Object.entries(lettering.ALIGNMENTS))option(where,id,label);where.value='above';align.append(where);
         const alignButton=doc.createElement('button');alignButton.type='button';alignButton.className='btn btn-ghost btn-sm';alignButton.dataset.captionAlign=index;alignButton.textContent='Align';
-        alignButton.setAttribute('aria-label',`Caption ${index+1} align to the chosen artwork`);alignButton.disabled=alignObject.options.length<2;align.append(alignButton);
+        alignButton.setAttribute('aria-label',`Caption ${index+1} align to the chosen artwork`);alignButton.disabled=!aligned.length;align.append(alignButton);
         row.append(align);
         const roleHelp=doc.createElement('p');roleHelp.className='side-note';roleHelp.textContent=lettering.ROLES[values.role]?.description||'';row.append(roleHelp);
         const recommended=doc.createElement('button');recommended.type='button';recommended.className='btn btn-ghost btn-sm';recommended.dataset.captionStyle=index;recommended.textContent='Apply recommended lettering';recommended.setAttribute('aria-label',`Caption ${index+1} apply recommended lettering`);row.append(recommended);
@@ -507,13 +576,12 @@
         const uprightLabel=doc.createElement('label');const upright=doc.createElement('input');upright.type='checkbox';upright.checked=values.upright;upright.dataset.captionIndex=index;upright.dataset.captionKey='upright';upright.setAttribute('aria-label',`Caption ${index+1} keep path lettering upright`);uprightLabel.append(upright,doc.createTextNode(' Keep path lettering upright automatically'));advancedFields.append(uprightLabel);advanced.append(advancedFields);
         const pathLabel=doc.createElement('label');pathLabel.textContent='Copy path from drawing';pathLabel.className='render-caption-path';
         const path=doc.createElement('select');path.dataset.captionPath=index;path.setAttribute('aria-label',`Caption ${index+1} drawing path`);
-        option(path,'','Choose a drawing');
-        for(const object of studio.appearance.objects||[])if(['path','polygon','line','ellipse'].includes(object.kind))option(path,object.id,object.name);
+        offerChoices(path,paths,'Choose a drawing');
         pathLabel.append(path);advanced.append(pathLabel);
         const actions=doc.createElement('div');actions.className='btn-row render-caption-path';
         for(const [action,label]of [['attach','Use drawing path'],['reverse','Reverse path'],['clear','Detach path']]){
           const button=doc.createElement('button');button.type='button';button.className='btn btn-ghost btn-sm';button.dataset.captionPathAction=action;button.dataset.captionPathIndex=index;button.textContent=label;
-          button.setAttribute('aria-label',`Caption ${index+1} ${label.toLowerCase()}`);button.disabled=action==='attach'?path.options.length<2:!values.path.length;actions.append(button);
+          button.setAttribute('aria-label',`Caption ${index+1} ${label.toLowerCase()}`);button.disabled=action==='attach'?!paths.length:!values.path.length;actions.append(button);
         }
         advanced.append(actions);
         const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path under Draw and arrange or use a saved feature above.';advanced.append(status);row.append(advanced);
@@ -681,10 +749,14 @@
           recipes = next; current = 'custom'; render(); message('Recipe removed; the current composition is still available to save or export.');
         });
       });
-      listen(node('btn-render-export-recipe'), 'click', () => {
+      listen(node('btn-render-export-recipe'), 'click', async () => {
         try {
           const recipe = checked(record(node('render-recipe-name').value.trim() || 'My map style'));
-          const text=JSON.stringify(recipe,null,2);if(new TextEncoder().encode(text).length>32*1048576)throw Error('This recipe exceeds 32 MiB. Export a scene or project backup instead.');
+          if(new TextEncoder().encode(JSON.stringify(recipe,null,2)).length>32*1048576)throw Error('This recipe exceeds 32 MiB. Export a scene or project backup instead.');
+          // Imported artwork's originals travel beside the recipe.
+          const originals = await artTools.readOriginals(request, state.activeWorldId, recipe.settings.appearance.assets);
+          if (Object.keys(originals).length) recipe.originals = originals;
+          const text=JSON.stringify(recipe,null,2);
           const url = urls.createObjectURL(new BlobType([text], {type: 'application/json'}));
           const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
           doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);
@@ -695,13 +767,18 @@
         const file = e.target.files?.[0]; if (!file) return;
         const worldId = state.activeWorldId;
         try {
-          if (file.size > 32*1048576) throw new Error('Recipe files must be smaller than 32 MiB.');
+          if (file.size > 32*1048576 + artTools.PORTABLE.originalsBytes) throw new Error('Recipe files must be smaller than 32 MiB, plus 128 MiB of artwork originals.');
           const raw = JSON.parse(await file.text());
           const safe = checked(raw);
           await artTools.verifyImages(safe.settings.appearance.assets);
           await referenceTools.verify(safe.settings.appearance.reference);
           if (!alive) return;
           if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
+          // Originals the recipe carries are kept with this project's maps.
+          const kept = await artTools.keepOriginals(request, worldId, safe.settings.appearance.assets, raw.originals);
+          if (!alive || state.activeWorldId !== worldId) return;
+          if (raw.settings.appearance?.assets) raw.settings.appearance.assets = kept.assets;
+          delete raw.originals;
           apply(raw); node('render-recipe-name').value = String(raw.name || '').slice(0, 80);
           message('Recipe loaded. Save it to keep a named copy on this device.');
         } catch (error) { message(`Recipe was not loaded: ${error.message}`); }
@@ -719,6 +796,7 @@
       render();
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
+      objectCopies: () => objectEditor.objectCopies?.(),
       setLabelCatalog: placeEditor.setCatalog,
       setShowcaseRenders: showcaseEditor.setRenders,
       dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};

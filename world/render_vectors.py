@@ -82,7 +82,7 @@ def geography_svg(source: Any, plan_data: Dict[str, Any], layer_ids: Sequence[st
     width = plan_data["resolution"]["width"]
     height = plan_data["resolution"]["height"]
     weight = stroke_weight(width)
-    inks = water_inks(plan_data.get("map_style"))
+    inks = water_inks(plan_data.get("map_style"), plan_data)
     ET.register_namespace("", SVG)
     root = ET.Element("svg", {"xmlns": SVG, "width": str(width), "height": str(height),
                               "viewBox": f"0 0 {width} {height}"})

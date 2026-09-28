@@ -74,11 +74,15 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     settlement_lands = _settlement_land_pages(
         natural_region_links, land_pages)
     media = _collect_vault_media(out_dir, generated_dir, stats)
+    # A world divided deeper than its provinces: read once, for the Overview,
+    # the settlement pages and the division pages alike. Empty otherwise.
+    from .division_pages import vault_divisions, write_division_pages
+    divided = vault_divisions(out_dir, lore, stats)
 
     # 1. Overview.md
     _write_overview(
         generated_dir, world_name, lore, stats, culture_pages, presentation,
-        land_pages)
+        land_pages, divisions=divided.get("deeper") or 0)
     if presentation["compact_realms"]:
         _write_other_polities(
             generated_dir, world_name, presentation["compact_realms"],
@@ -131,7 +135,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     # 11. City stubs — one page per settlement, so every [[Capital]] link
     #     in the vault resolves to a place you can write.
     _write_city_files(
-        cities_dir, lore, stats, culture_pages, settlement_lands, media)
+        cities_dir, lore, stats, culture_pages, settlement_lands, media,
+        divided.get("chains"))
 
     # 11b. Lands — one measured page per saved natural region. The generated
     #      namespace is safe to replace; author-owned notes remain outside it.
@@ -140,12 +145,22 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
         lands_dir, natural_regions, land_pages, lore, stats, presentation,
         natural_region_links)
 
+    # 11c. Divisions — a page per province and per county, barony and so on,
+    #      only in a world divided deeper than its provinces.
+    write_division_pages(generated_dir, out_dir, lore, stats, divided)
+
     # 12. Author's own notes, if the override layer carries any.
     _write_author_notes(generated_dir, lore.get("author_notes") or {},
                         lore.get("author_questions") or [])
 
     # 13. Novel scaffold — a starting point for the book series.
     _write_novel_scaffold(novels_dir, world_name, lore)
+
+    # 14. Edits the author made to these pages in Obsidian and brought back
+    #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
+    #     page they may touch exists.
+    from .vault_sync import apply_page_edits
+    apply_page_edits(out_dir)
 
     # 10. Save JSON database
     json_path = os.path.join(out_dir, "world_lore.json")
@@ -190,8 +205,12 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
 
     Paths inside the archive start with ``codex/``, as the stored bundle's
     did. Files are added in sorted order so two packs of the same folder list
-    their pages the same way.
+    their pages the same way. The last entry is the export record
+    (``codex/.cartovox/vault-export.json``): what each file was as it left,
+    so an edited copy can come back (world/vault_sync.py). The sync's own
+    folder stays out of the vault.
     """
+    from .vault_sync import MANIFEST_IN_ZIP, record_export, vault_files
     codex_dir = os.path.join(world_dir, "codex")
     if not os.path.isdir(os.path.join(codex_dir, "_generated")):
         _rebuild_generated_pages(world_dir)
@@ -200,13 +219,9 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     temporary = f"{target}.{os.getpid()}.tmp"
     try:
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as zipf:
-            for root, dirs, files in os.walk(codex_dir):
-                dirs.sort()
-                for name in sorted(files):
-                    full = os.path.join(root, name)
-                    if os.path.islink(full):
-                        continue
-                    zipf.write(full, os.path.relpath(full, world_dir))
+            for relative, full in vault_files(world_dir):
+                zipf.write(full, "codex/" + relative)
+            zipf.writestr(MANIFEST_IN_ZIP, record_export(world_dir))
         os.replace(temporary, target)
     finally:
         if os.path.exists(temporary):
@@ -416,7 +431,8 @@ def _fmt_number(value: Any) -> str:
 def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
                     stats: Dict[str, Any], culture_pages: Dict[str, Any],
                     presentation: Dict[str, Any] | None = None,
-                    land_pages: Dict[str, dict] | None = None):
+                    land_pages: Dict[str, dict] | None = None,
+                    divisions: int = 0):
     presentation = presentation or {
         "mode": "all_realms",
         "detailed_realms": list(lore.get("realms") or []),
@@ -439,8 +455,13 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         f"{len(lore.get('timeline', []))} world eras.",
         f"- **[[Lands]]**: {len(land_pages)} natural regions measured from the "
         "saved terrain.",
-        f"- **{realm_label}**:",
     ]
+    # Only a world divided deeper than its provinces has division pages; the
+    # Overview of any other world is as it was.
+    if divisions:
+        lines.append(f"- **[[Divisions]]**: every realm's provinces and the {divisions} "
+                     "divisions below them, one page each.")
+    lines.append(f"- **{realm_label}**:")
     if lore.get("author_notes"):
         lines.append("- **[[Author_Notes]]**: the author's private pages.")
     for r in detailed_realms:
@@ -969,6 +990,19 @@ def _province_of(lore: dict, settlement_id: str) -> list[str]:
     return [f"**Province**: {row.get('name')}" + (" (its seat)" if row.get("seat_id") == settlement_id else "")]
 
 
+def _division_lines(lore: dict, settlement_id: str,
+                    chains: Dict[str, list] | None) -> list[str]:
+    """Where a settlement sits: its province and, in a world divided deeper,
+    the county, barony and so on below it, each linked to its own page
+    (world/division_pages.py). Any other world names the province alone,
+    as it always has."""
+    chain = (chains or {}).get(settlement_id)
+    if not chain:
+        return _province_of(lore, settlement_id)
+    return [f"**{'Province' if link['level'] == 1 else link['word']}**: {link['link']}"
+            + (" (its seat)" if link["seat"] else "") for link in chain]
+
+
 def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
     # A world that writes no lore (generated_lore "none") leaves the
     # archetype and philosophy to the author; the page asks rather than
@@ -1201,11 +1235,13 @@ def _authored_settlement_block(lore: dict, fid: str) -> list:
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                       culture_pages: Dict[str, Any],
                       settlement_lands: Dict[str, list[str]] | None = None,
-                      media: dict | None = None):
+                      media: dict | None = None,
+                      chains: Dict[str, list] | None = None):
     """
     One stub page per settlement so every [[Capital]] / [[City]] link in the
     vault resolves. The physics supplies coordinates, character, climate and
-    biome; the prose section is left empty for the author.
+    biome; the prose section is left empty for the author. ``chains`` is
+    each settlement's divisions in a world divided deeper than its provinces.
     """
     names = stats.get("names") or {}
     city_names = names.get("cities") or {}
@@ -1259,7 +1295,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(cid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[cid])}")
-        lines.extend(_province_of(lore, cid))
+        lines.extend(_division_lines(lore, cid, chains))
         plan = city_plan_records.get(cid)
         if plan and cid in media:
             lines.extend(["", f"**City plan**: {plan.get('why', 'schematic local detail')}",
@@ -1297,7 +1333,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(sid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[sid])}")
-        lines.extend(_province_of(lore, sid))
+        lines.extend(_division_lines(lore, sid, chains))
         if sid in media:
             lines.extend(["", f"![City plan](../{media[sid]})", ""])
         lines.extend(_etymology_block(etymology_for(stats, "cities", sid)))
@@ -1334,7 +1370,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(tid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[tid])}")
-        lines.extend(_province_of(lore, tid))
+        lines.extend(_division_lines(lore, tid, chains))
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
         lines.extend(_authored_settlement_block(lore, tid))
         lines.extend(["", "---", "[[Overview]] | [[Timeline]]"])

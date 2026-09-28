@@ -150,6 +150,9 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
                        "units": "kilometres of travel from the realm's seat"},
     "fantasy_id": {"title": "Fantasy-region identifier", "units": "category"},
     "fantasy_intensity": {"title": "Fantasy influence intensity", "units": "0 to 1"},
+    "ground_surface": {"title": "Described desert ground (1 gypsum, 2 quartz, 3 golden, "
+                                "4 red, 5 basalt, 6 salt, 7 stony; 0 none)",
+                       "units": "category"},
     "geologic_terrane_id": {"title": "Deep-time terrane identifier", "units": "category"},
     "geologic_crust_age_myr": {"title": "Crust age", "units": "million years"},
     "geologic_crust_thickness_km": {"title": "Crust thickness", "units": "kilometres"},
@@ -161,7 +164,7 @@ _CATEGORICAL = {
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
-    "physiographic_region", "ridge_skeleton_id",
+    "physiographic_region", "ridge_skeleton_id", "ground_surface",
 }
 _BOOLEAN = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",

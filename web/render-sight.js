@@ -18,7 +18,9 @@
   function place(item,points,height){
     const scale=5*item.size,a=item.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const sx=scale*item.aspect*(item.flip?-1:1);
-    return points.map(([x,y])=>{const px=x*sx,py=y*scale;return [item.x*10+px*c-py*s,item.y*height/100+px*s+py*c];});
+    // Slanted as the canvas slants it: skewX then skewY, between stretch and turn.
+    const tx=Math.tan((item.shear_x||0)*Math.PI/180),ty=Math.tan((item.shear_y||0)*Math.PI/180);
+    return points.map(([x,y])=>{let px=x*sx,py=y*scale;if(tx||ty)[px,py]=[(1+tx*ty)*px+tx*py,ty*px+py];return [item.x*10+px*c-py*s,item.y*height/100+px*s+py*c];});
   }
 
   /* The segments that block sight: [[x1,y1],[x2,y2]] pairs on the canvas. */

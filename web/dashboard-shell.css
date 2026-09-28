@@ -950,22 +950,6 @@ body.has-map-surface-fallback { overflow: hidden; }
   background: rgba(18,20,24,.98);
 }
 
-/* Search facades keep the native selects as the source of truth. */
-.searchable-select { display: grid; gap: 4px; }
-.searchable-select-input {
-  width: 100%;
-  min-height: 38px;
-  padding: 7px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-sunken);
-  color: var(--ink);
-  font: inherit;
-}
-.searchable-select-input::placeholder { color: var(--ink-3); }
-.searchable-select select { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.searchable-select-hint { color: var(--ink-3); font-size: 0.6875rem; }
-
 /* Advanced settings groups are collapsed by default; dirty groups stay open. */
 .settings-group > summary {
   display: flex;

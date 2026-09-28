@@ -621,16 +621,31 @@ def drawn_realms_from_recipe(world_dir: str) -> List[Dict[str, Any]]:
     return normalise_realms(drawn.get("realms")) if isinstance(drawn, Mapping) else []
 
 
+def _recipe_cities(recipe: Any) -> List[Dict[str, Any]]:
+    """Towns the author placed: drawn on the canvas, or read off their map
+    picture and accepted (`world.map_text`), drawn ones first; a name read
+    off the picture that the drawing already has is the drawing's."""
+    if not isinstance(recipe, Mapping):
+        return []
+    drawn = recipe.get("drawn_canvas")
+    cities = normalise_cities(drawn.get("cities")) if isinstance(drawn, Mapping) else []
+    read = recipe.get("map_labels")
+    if isinstance(read, Mapping) and read.get("cities"):
+        known = {city["name"].lower() for city in cities}
+        cities += [city for city in normalise_cities(read.get("cities"))
+                   if city["name"].lower() not in known][:max(0, MAX_CITIES - len(cities))]
+    return cities
+
+
 def drawn_cities_from_recipe(world_dir: str) -> List[Dict[str, Any]]:
-    """Every city drawn on the canvas, as `normalise_cities` rows."""
+    """Every city the author placed, as `normalise_cities` rows."""
     path = os.path.join(world_dir, "terrain_import_recipe.json")
     try:
         with open(path, "r", encoding="utf-8") as handle:
             recipe = json.load(handle)
     except (OSError, ValueError):
         return []
-    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
-    return normalise_cities(drawn.get("cities")) if isinstance(drawn, Mapping) else []
+    return _recipe_cities(recipe)
 
 
 PLACEMENT_FILENAME = "drawn_placement.json"
@@ -755,8 +770,7 @@ def city_sites_from_recipe(world_dir: str) -> Dict[str, Tuple[float, float]]:
             recipe = json.load(handle)
     except (OSError, ValueError):
         return {}
-    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
-    cities = normalise_cities(drawn.get("cities")) if isinstance(drawn, Mapping) else []
+    cities = _recipe_cities(recipe)
     return {city["name"].lower(): (float(city["lat"]), float(city["lon"])) for city in cities}
 
 

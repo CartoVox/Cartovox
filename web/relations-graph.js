@@ -63,11 +63,39 @@
     return edges.filter(edge => shown.has(edge.kind) && (friendly || edge.label !== 'Friendly'));
   }
 
+  /* One entry and what it is tied to, up to `steps` ties away. */
+  function neighbourhood(edges, focus, steps = 1) {
+    const near = new Set([focus]);
+    let edge = new Set([focus]);
+    for (let step = 0; step < steps; step += 1) {
+      const next = new Set();
+      for (const row of edges) {
+        if (edge.has(row.from) && !near.has(row.to)) next.add(row.to);
+        if (edge.has(row.to) && !near.has(row.from)) next.add(row.from);
+      }
+      next.forEach(id => near.add(id));
+      edge = next;
+    }
+    return near;
+  }
+
+  /* The part of the drawing in view after zooming by `factor` about a point
+     given as fractions of the view (0..1), kept inside the drawing. */
+  function zoomed(view, factor, fx = 0.5, fy = 0.5, bounds = view) {
+    const w = Math.min(bounds.w, Math.max(bounds.w / 12, view.w / factor));
+    const h = w * view.h / view.w;
+    const x = Math.min(bounds.x + bounds.w - w, Math.max(bounds.x, view.x + (view.w - w) * fx));
+    const y = Math.min(bounds.y + bounds.h - h, Math.max(bounds.y, view.y + (view.h - h) * fy));
+    return {x, y, w, h};
+  }
+
   function create(context) {
     const {document: doc, state, escapeHtml, host, openEntry} = context;
     const request = context.fetch;
     let data = null, loadedFor = null, shown = new Set(['stance', 'vassal', 'people', 'family', 'imported']);
     let friendly = false, loading = false;
+    // One entry and its neighbours, and the part of the drawing in view.
+    let focus = '', steps = 1, view = null, viewFor = '';
 
     // Read again after any save: the world's stamp changes with it.
     const stamp = () => `${state.activeWorldId}:${state.activeWorldData?.updated_at || ''}`;
@@ -95,10 +123,18 @@
         load();
         return;
       }
-      const edges = visibleEdges(data.edges || [], shown, friendly);
+      const every = visibleEdges(data.edges || [], shown, friendly);
+      const everyone = new Set(every.flatMap(edge => [edge.from, edge.to]));
+      if (focus && !everyone.has(focus)) focus = '';
+      const near = focus ? neighbourhood(every, focus, steps) : null;
+      const edges = near ? every.filter(edge => near.has(edge.from) && near.has(edge.to)) : every;
       const tied = new Set(edges.flatMap(edge => [edge.from, edge.to]));
+      if (focus) tied.add(focus);
       const nodes = (data.nodes || []).filter(node => tied.has(node.id));
       const width = 900, height = Math.max(420, Math.min(900, 260 + nodes.length * 6));
+      const drawing = {x: 0, y: 0, w: width, h: height};
+      const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${nodes.length}`;
+      if (!view || viewFor !== shape) { view = drawing; viewFor = shape; }
       const at = layout(nodes, edges, {width, height});
       const lines = edges.map(edge => {
         const a = at.get(edge.from), b = at.get(edge.to);
@@ -111,11 +147,22 @@
         const p = at.get(node.id);
         const colour = GROUP_COLOURS[node.group] || '#d8d1bf';
         const open = node.entry ? ` role="button" tabindex="0" data-gazetteer-id="${escapeHtml(node.id)}"` : '';
-        return `<g class="relations-node${node.entry ? ' is-entry' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}
+        return `<g class="relations-node${node.entry ? ' is-entry' : ''}${node.id === focus ? ' is-focus' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}
                    aria-label="${escapeHtml(node.name)}, ${escapeHtml(node.kind_label)}" style="--node:${colour}">
                   <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dy="-10" text-anchor="middle">${escapeHtml(node.name)}</text>
                   <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</title></g>`;
       }).join('');
+      const names = (data.nodes || []).filter(node => everyone.has(node.id))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      const focusControl = `<label>Focus on <select id="relations-focus" aria-label="Focus the web on one name">
+          <option value="">Everyone</option>${names.map(node => `<option value="${escapeHtml(node.id)}"${node.id === focus ? ' selected' : ''}>${
+            escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</option>`).join('')}</select></label>
+        <label>Ties away <select id="relations-steps" aria-label="How many ties away to show"${focus ? '' : ' disabled'}>
+          ${[1, 2, 3].map(n => `<option value="${n}"${n === steps ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <span class="relations-zoom" role="group" aria-label="Zoom the web">
+          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="in" aria-label="Zoom in">+</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="out" aria-label="Zoom out">−</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="reset">Whole web</button></span>`;
       const kinds = (data.kinds || []).map(kind =>
         `<label><input type="checkbox" data-relations-kind="${escapeHtml(kind.id)}"${shown.has(kind.id) ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('');
       target.innerHTML = `
@@ -124,7 +171,8 @@
           <p class="side-note">Every relation this world records: realms' stances and vassals, their peoples, the families written on character pages, and the relationships drawn between imported notes. Click a name to open its dossier.</p>
           <div class="relations-filters">${kinds}
             <label><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
-          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="0 0 ${width} ${height}" role="img" aria-label="Web of relations: ${nodes.length} names, ${edges.length} ties">
+          <div class="relations-filters">${focusControl}</div>
+          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="img" aria-label="Web of relations: ${nodes.length} names, ${edges.length} ties">
             <defs><marker id="relations-arrow" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
             : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || 'Nothing is tied to anything yet: set relations between realms, name a character\'s family, or relate imported notes.')}</p>`}
@@ -135,6 +183,35 @@
         render();
       }));
       target.querySelector('#relations-friendly')?.addEventListener('change', event => { friendly = event.target.checked; render(); });
+      target.querySelector('#relations-focus')?.addEventListener('change', event => { focus = event.target.value; render(); });
+      target.querySelector('#relations-steps')?.addEventListener('change', event => { steps = Number(event.target.value) || 1; render(); });
+      const svg = target.querySelector('#relations-graph');
+      const show = next => { view = next; svg?.setAttribute('viewBox', `${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}`); };
+      target.querySelectorAll('[data-relations-zoom]').forEach(button => button.addEventListener('click', () => {
+        const how = button.dataset.relationsZoom;
+        show(how === 'reset' ? drawing : zoomed(view, how === 'in' ? 1.5 : 1 / 1.5, 0.5, 0.5, drawing));
+      }));
+      // A wheel zooms about the pointer; a drag moves the view.
+      svg?.addEventListener('wheel', event => {
+        event.preventDefault();
+        const box = svg.getBoundingClientRect();
+        const fx = (event.clientX - box.left) / (box.width || 1), fy = (event.clientY - box.top) / (box.height || 1);
+        show(zoomed(view, event.deltaY < 0 ? 1.25 : 0.8, fx, fy, drawing));
+      }, {passive: false});
+      let drag = null;
+      svg?.addEventListener('pointerdown', event => {
+        if (event.target.closest?.('.relations-node')) return;
+        drag = {x: event.clientX, y: event.clientY, view};
+        svg.setPointerCapture?.(event.pointerId);
+      });
+      svg?.addEventListener('pointermove', event => {
+        if (!drag) return;
+        const box = svg.getBoundingClientRect(), scale = drag.view.w / (box.width || 1);
+        const x = Math.min(drawing.w - drag.view.w, Math.max(0, drag.view.x - (event.clientX - drag.x) * scale));
+        const y = Math.min(drawing.h - drag.view.h, Math.max(0, drag.view.y - (event.clientY - drag.y) * scale));
+        show({...drag.view, x, y});
+      });
+      svg?.addEventListener('pointerup', () => { drag = null; });
       target.querySelectorAll('.relations-node[data-gazetteer-id]').forEach(item => {
         const open = () => openEntry?.(item.dataset.gazetteerId);
         item.addEventListener('click', open);
@@ -147,5 +224,5 @@
     return Object.freeze({render, reset});
   }
 
-  return {create, layout, visibleEdges};
+  return {create, layout, visibleEdges, neighbourhood, zoomed};
 }));

@@ -162,3 +162,83 @@ def test_every_band_names_its_source_and_every_metric_has_a_band_or_a_reason():
     assert set(hm.REFERENCE_RANGES) | set(hm.UNBANDED) == set(hm.HYDROLOGY_METRIC_LABELS)
     assert not set(hm.REFERENCE_RANGES) & set(hm.UNBANDED)
     assert all(text.strip() for text in [*hm.REFERENCE_SOURCES.values(), *hm.UNBANDED.values()])
+
+
+def _tokunaga_tree(order, a, c):
+    """A deterministic Tokunaga tree as saved reach records: every stream of
+    order k starts where two order k-1 streams meet and takes a * c**(j-1)
+    side tributaries of order k-j along its length. Only ``downstream_reach``
+    links are given, as the health report's live reaches carry them."""
+    reaches = []
+
+    def add(order_, upstream):
+        reach_id = len(reaches)
+        reaches.append({"id": reach_id, "stream_order": order_,
+                        "downstream_reach": -1})
+        for value in upstream:
+            reaches[value]["downstream_reach"] = reach_id
+        return reach_id
+
+    def stream(k):
+        if k == 1:
+            return add(1, [])
+        last = add(k, [stream(k - 1), stream(k - 1)])
+        sides = sorted((j for j in range(1, k)
+                        for _ in range(round(a * c ** (k - j - 1)))), reverse=True)
+        for j in sides:
+            last = add(k, [last, stream(j)])
+        return last
+
+    stream(order)
+    return reaches
+
+
+@pytest.mark.parametrize("a, c, expected", [
+    (1, 2, 4.0), (1, 3, 3.0 + 3 ** 0.5), (2, 2, 3.0 + 5 ** 0.5), (3, 0, 5.0)])
+def test_the_tokunaga_ratio_is_exact_on_self_similar_trees(a, c, expected):
+    assert hm.tokunaga_ratio(a, c) == pytest.approx(expected)
+    for order in (5, 6):
+        branching = hm.tokunaga_branching(_tokunaga_tree(order, a, c))
+        assert branching["a"] == pytest.approx(a)
+        assert branching["ratio"] == pytest.approx(expected)
+
+
+def test_the_per_basin_fit_reads_a_perfect_network_low_on_small_basins():
+    # The reason the Tokunaga ratio is the one judged: a network whose stream
+    # counts fall by exactly four per order in the large-basin limit reads 3.3
+    # through the per-basin fit at order three, 3.5 at order four, because the
+    # fit runs through the outlet order, where the count is one by definition.
+    readings = [hm.basin_bifurcation(_tokunaga_tree(order, 1, 2))["median"]
+                for order in (3, 4, 5, 6)]
+    assert readings == pytest.approx([3.317, 3.519, 3.650, 3.735], abs=1e-3)
+    assert readings == sorted(readings) and readings[-1] < 4.0
+
+
+def test_tokunaga_branching_edge_cases():
+    # A binary tree has no side tributaries and halves its streams per order.
+    binary = hm.tokunaga_branching(_tokunaga_tree(5, 0, 0))
+    assert (binary["a"], binary["ratio"]) == (0.0, 2.0)
+    # Fewer than three orders leaves T2 undefined: no ratio, not a guess.
+    assert hm.tokunaga_branching(_reaches())["ratio"] is None
+    # Nor is T2 read from too few third-order streams: an order-4 tree of
+    # this shape has four of them (three of order three, the trunk).
+    few = hm.tokunaga_branching(_tokunaga_tree(4, 1, 2))
+    assert few["streams"] == {"1": 43, "2": 11, "3": 3, "4": 1}
+    assert few["enough_streams"] is False and few["ratio"] is None
+    assert hm.tokunaga_branching([])["ratio"] is None
+    # A junction raising the order spends its two highest inflows starting the
+    # new stream; the third order-1 reach into the order-2 trunk joins from the
+    # side, as in the textbook fixture above.
+    assert hm.tokunaga_branching(_reaches())["side_tributaries"] == {"1": 1}
+
+
+def test_diagnosis_names_the_terrain_for_out_of_band_side_branching():
+    findings = hm.diagnose({"bifurcation_ratio_tokunaga": 2.4,
+                            "bifurcation_ratio_mean": 9.0})
+    assert [(row["metric"], row["stage"]) for row in findings] == [
+        ("bifurcation_ratio_tokunaga", "terrain conditioning")]
+    scope = hm.diagnose({"bifurcation_ratio_tokunaga": 3.8,
+                         "bifurcation_ratio_mean": 9.0})
+    assert [(row["metric"], row["stage"]) for row in scope] == [
+        ("bifurcation_ratio_mean", "measurement scope")]
+    assert "bifurcation_ratio_basin_median" in hm.UNBANDED

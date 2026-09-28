@@ -67,9 +67,9 @@ def test_bad_sources_leave_no_files(tmp_path,files):
 def test_csv_columns_are_read_by_their_common_names(tmp_path):
     files=[source('places.csv','Name,Category,Notes,Lat,Lng,Population\nAshford,place,A ford.,10.5,20.25,900\n')]
     report,_=li.prepare(tmp_path,files)
-    assert report['columns']==[dict(source=0,name='places.csv',headers=['Name','Category','Notes','Lat','Lng','Population'],
-                                    roles={'Name':'title','Category':'kind','Notes':'body','Lat':'latitude',
-                                           'Lng':'longitude','Population':'field'},chosen=False,error='')]
+    roles={'Name':'title','Category':'kind','Notes':'body','Lat':'latitude','Lng':'longitude','Population':'field'}
+    assert report['columns']==[dict(source=0,key='0',name='places.csv',headers=['Name','Category','Notes','Lat','Lng','Population'],
+                                    roles=roles,suggested=roles,chosen=False,error='',note='')]
     page=report['pages'][0]
     assert (page['title'],page['kind'],page['fields'])==('Ashford','place',{'Population':'900'})
     assert 'A ford.' in page['markdown'] and page['source_coordinates']=={'latitude':'10.5','longitude':'20.25'}

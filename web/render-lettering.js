@@ -44,7 +44,8 @@
     const points=(object.handles?.length?curves.sample(object):object.points?.length?object.points:catalog.object_symbols[object.kind].paths[0].points).map(p=>[...p]);
     if(closed&&points[0].some((v,i)=>v!==points.at(-1)[i]))points.push([...points[0]]);
     const angle=object.angle*Math.PI/180,scale=object.size/2;
-    const transformed=points.map(([x,y])=>{x*=scale*object.aspect*(object.flip?-1:1);y*=scale;return [x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)];});
+    const tx=Math.tan((object.shear_x||0)*Math.PI/180),ty=Math.tan((object.shear_y||0)*Math.PI/180);
+    const transformed=points.map(([x,y])=>{x*=scale*object.aspect*(object.flip?-1:1);y*=scale;if(tx||ty)[x,y]=[(1+tx*ty)*x+tx*y,ty*x+y];return [x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)];});
     return validate([{text:'Path caption',x:object.x,y:object.y,path:transformed}])[0].path;
   }
   /* Where a caption goes to sit with a piece of artwork. `frame` is the

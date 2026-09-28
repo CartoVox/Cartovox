@@ -19,7 +19,8 @@ const river=(await generate(riverTown)).semantic.features;
 const small=structuredClone(recipe);small.settlement.population=80;
 console.log(JSON.stringify({
   plan:foodPlan(town),report:meta.food,summary:foodSummary(meta.food),
-  last:first===features.length-food.length,clashes,
+  // Only the town's public water (fountains, wells, conduits) is drawn after them.
+  last:features.slice(first+food.length).every(f=>['conduit','fountain'].includes(f.properties.kind)||['square-well','conduit-head'].includes(f.properties.role)),clashes,
   kinds:food.map(f=>f.properties.kind),
   riverMills:river.filter(f=>f.properties.kind==='watermill').length,riverWindmills:river.filter(f=>f.properties.kind==='windmill').length,
   wetChannels:river.filter(f=>f.properties.kind==='channel').length,

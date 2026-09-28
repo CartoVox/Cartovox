@@ -86,10 +86,40 @@ def get_build_history() -> JsonResponse:
     return JsonResponse(build_history_summary())
 
 
-def get_render_studio_catalog() -> JsonResponse:
-    """Return the complete Render Studio capability catalog."""
+def get_render_studio_catalog(query: QueryParams | None = None) -> JsonResponse:
+    """Return the complete Render Studio capability catalog.
 
+    With ``painting_look`` it returns only the painting stamp sheet drawn in
+    that look's colours (``world_id`` names the world whose own look ``world``
+    means; ``ramp`` is the author's colours by height), so the editor shows
+    painted stamps as the export will draw them.
+    """
+
+    if query and query.get("painting_look"):
+        return _painting_sheet(query)
     return JsonResponse(render_catalog())
+
+
+def _painting_sheet(query: QueryParams) -> JsonResponse:
+    import json
+    import re
+    from world import map_appearance, map_painting
+    from world.presentation import load_presentation
+    try:
+        style = (query.get("painting_look") or ["natural"])[0]
+        if style == "world":
+            world = (query.get("world_id") or [""])[0]
+            style = "natural"
+            if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", world) and not world.startswith("scene_"):
+                folder = worlds_root() / world
+                if folder.is_dir() and not folder.is_symlink():
+                    style = load_presentation(str(folder))["map_style"]
+        style = map_appearance.normalise_map_style(style)
+        raw = (query.get("ramp") or [""])[0]
+        ramp = map_appearance.clean_custom_ramp(json.loads(raw)) if raw else None
+        return JsonResponse({"painting": map_painting.stamp_sheet(style, ramp)})
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse({"error": str(error)}, 400)
 
 
 def get_showcase_cohort(query: QueryParams) -> JsonResponse:

@@ -14,6 +14,8 @@ The stamps are original procedural artwork; no third-party assets are used.
 """
 from __future__ import annotations
 
+import functools
+import json
 import math
 from typing import Any, Dict, Optional, Tuple
 
@@ -226,6 +228,130 @@ def look_colours(plan) -> Dict[str, Any]:
     colours["trees"] = {kind: tuple(move(color, land) for color in palette)
                         for kind, palette in TREE_PALETTES.items()}
     return colours
+
+
+#: The layers whose presence makes a sheet an illustrated one, and the ink
+#: the Illustrated realm recipe gives it (world/cartography.py RECIPES), each
+#: with the ramp it takes its colour from and whether it is a stroke that
+#: must stand off the land. The coast's teal is a colour of the water; the
+#: lettering and its halo are drawn over the land.
+ARTWORK_LAYERS = frozenset(("paint", "mountains", "forests", "clouds"))
+_RECIPE_INK = (("coastline", "color", "sea", True), ("labels", "color", "land", False),
+               ("labels", "halo_color", "land", False))
+_WATER_INK = ("lake", "river", "river_casing")
+#: The least lightness, in OKLab, a coast or river keeps from the lowlands.
+_STAND_OFF = 0.12
+
+
+def _lowland_lightness(stops) -> float:
+    """How light a look's lowlands are, in OKLab: where most names and rivers sit."""
+    from .map_appearance import _to_oklab
+    return float(_to_oklab(np.array([color for _, color in stops[:5]], dtype=np.float64))[:, 0].mean())
+
+
+@functools.lru_cache(maxsize=32)
+def _moved_ink(style: str, custom_key: str) -> Dict[str, Any]:
+    """The recipe's ink and the Illustrated look's water, under another look.
+
+    Each colour takes its hue from the chosen look's ramp where the
+    Illustrated ramp had the stop nearest it, as saturated against that stop
+    as it was against the native one, so the neutral lettering stays neutral
+    and the glowing rivers take the chosen look's shallows. Lightness keeps
+    how much darker or lighter than the lowlands each was drawn, so dark
+    names in a pale halo stay legible on a darker or paler look; a coast or
+    river with no room left on that side goes to the other, never onto the
+    land's own lightness.
+    """
+    from PIL import ImageColor
+    from .cartography import RECIPES
+    from .map_appearance import MAP_STYLES, SHIFT_REACH, _from_oklab, _to_oklab, ramp, ramp_stops
+
+    custom = json.loads(custom_key) if custom_key else None
+    native_stops, chosen_stops = ramp_stops(NATIVE_LOOK), ramp_stops(style, custom)
+    pairs = {}
+    for name, native, chosen in zip(("land", "sea"), native_stops, chosen_stops):
+        heights = np.array([height for height, _ in native], dtype=np.float64)
+        pairs[name] = (_to_oklab(np.array([color for _, color in native], dtype=np.float64)),
+                       _to_oklab(ramp(heights, chosen)))
+    native_ground, chosen_ground = _lowland_lightness(native_stops[0]), _lowland_lightness(chosen_stops[0])
+
+    def lightness_of(hex_colour: str) -> float:
+        return float(_to_oklab(np.array(ImageColor.getrgb(hex_colour)[:3], dtype=np.float64))[0])
+
+    def move(hex_colour: str, ramp_name: str, stroke: bool, against=None) -> str:
+        """``against``: the (native, chosen) lightness it keeps its distance
+        from, the lowlands' unless given."""
+        native_under, chosen_under = against or (native_ground, chosen_ground)
+        lab = _to_oklab(np.array(ImageColor.getrgb(hex_colour)[:3], dtype=np.float64))
+        source, target = pairs[ramp_name]
+        distance = ((source - lab) ** 2).sum(axis=-1)
+        weight = np.exp(-(distance - distance.min()) / (2 * SHIFT_REACH ** 2))
+        weight /= weight.sum()
+        chroma = float(np.hypot(*lab[1:]))
+        ratio = np.clip(chroma / np.maximum(np.hypot(source[:, 1], source[:, 2]), 1e-3), 0.0, 1.5)
+        ab = (weight[:, None] * target[:, 1:] * ratio[:, None]).sum(axis=0)
+        offset = float(lab[0]) - native_under
+        if stroke:
+            offset = math.copysign(max(abs(offset), _STAND_OFF), offset)
+            if not 0.03 <= chosen_under + offset <= 0.97:
+                offset = -offset
+        lightness = float(np.clip(chosen_under + offset, 0.0, 1.0))
+        rgb = np.rint(np.clip(_from_oklab(np.array([lightness, *ab])), 0, 255))
+        return "#" + "".join(f"{int(v):02x}" for v in rgb)
+
+    recipe = next(row for row in RECIPES if row["id"] == NATIVE_LOOK)["appearance"]["layer_styles"]
+    ink = {}
+    for layer, key, ramp_name, stroke in _RECIPE_INK:
+        native = str(recipe[layer][key]).lower()
+        ink[(layer, key)] = (native, move(native, ramp_name, stroke))
+    # The casing keeps its distance from the river it edges, not the land.
+    native_water = {key: MAP_STYLES[NATIVE_LOOK][key] for key in _WATER_INK}
+    river = move(native_water["river"], "sea", True)
+    casing = move(native_water["river_casing"], "sea", True,
+                  against=(lightness_of(native_water["river"]), lightness_of(river)))
+    water = {"lake": ImageColor.getrgb(move(native_water["lake"], "sea", True))[:3],
+             "river": ImageColor.getrgb(river)[:3], "river_casing": ImageColor.getrgb(casing)[:3]}
+    return {"ink": ink, "water": water}
+
+
+def _sheet_ink(plan) -> Optional[Dict[str, Any]]:
+    """The moved ink for an illustrated sheet under another look; None for the
+    Illustrated look itself (the recipe's ink as it is) or a sheet without
+    illustrated artwork, whose ink is its recipe's or the author's."""
+    from .map_appearance import normalise_map_style
+    appearance = plan.get("appearance") or {}
+    style = normalise_map_style(plan.get("map_style"))
+    custom = appearance.get("custom_ramp")
+    if (style == NATIVE_LOOK and not custom) or not ARTWORK_LAYERS.intersection(plan.get("layer_ids") or ()):
+        return None
+    return _moved_ink(style, json.dumps(custom, sort_keys=True) if custom else "")
+
+
+def look_ink(plan, layer: str, spec: Dict[str, Any]) -> Dict[str, Any]:
+    """A layer's style with the Illustrated recipe's ink carried to the look.
+
+    Only ink the recipe gave is moved: a colour the author chose for
+    themselves is theirs under any look. Anything else is ``spec`` itself.
+    """
+    if not spec or layer not in ("coastline", "labels"):
+        return spec
+    moved = _sheet_ink(plan)
+    if moved is None:
+        return spec
+    out = spec
+    for (ink_layer, key), (native, colour) in moved["ink"].items():
+        if ink_layer == layer and str(spec.get(key) or "").lower() == native:
+            out = dict(out) if out is spec else out
+            out[key] = colour
+    return out
+
+
+def look_water(plan) -> Optional[Dict[str, Tuple[int, int, int]]]:
+    """Lake, river and river casing for an illustrated sheet under another
+    look: the Illustrated look's own glowing water, carried across like its
+    ink. None where the look's own water inks apply."""
+    moved = _sheet_ink(plan)
+    return dict(moved["water"]) if moved is not None else None
 
 
 def _colours(window, cache: Dict[str, Any]) -> Dict[str, Any]:
@@ -1002,6 +1128,12 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     fantasy = sample_categorical(np.asarray(window.source.fantasy_id, dtype=np.int64), window.box, window.size)
     ember = (0.35 * (fantasy == FANTASY_FIRELANDS))[..., None]
     rgb = rgb * (1.0 - ember) + colours["ember"] * ember
+    # Sand an author described: white gypsum, black volcanic, red...
+    sand = getattr(window.source, "ground_surface", None)
+    if sand is not None:
+        from .desert_ground import tint_pixels
+        ids = sample_categorical(np.asarray(sand, dtype=np.int64), window.box, window.size)
+        rgb = tint_pixels(rgb, ids, land * (1.0 - snow), 0.92)
     grain = 1.0 + 0.09 * mottle + 0.07 * detail * fine
     rgb = rgb * grain[..., None]
     # Textures that read at any size: dune ridges are counted across the

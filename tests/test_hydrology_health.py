@@ -20,12 +20,14 @@ from world.sphere import Grid
 W, H = 80, 20
 
 
-def _network(*, uphill: int = 0, branching: int = 4):
+def _network(*, uphill: int = 0, branching: int = 4, basins: int = 1):
     """A dendritic tree with a Horton ratio of exactly ``branching``:
     ``branching`` first-order reaches into each of ``branching`` second-order
     trunks, all into one third-order stem. Cells run along row 5 from column
     10, which is land in the fixture below, so the elevation field can raise
-    the end of ``uphill`` reaches without touching the ocean."""
+    the end of ``uphill`` reaches without touching the ocean. ``basins``
+    repeats the tree on the rows below: the Tokunaga ratio is only read once
+    five streams reach order three."""
     reaches = []
     next_id = 0
     cell = 5 * W + 10
@@ -40,12 +42,14 @@ def _network(*, uphill: int = 0, branching: int = 4):
         next_id += 1
         return next_id - 1
 
-    stem = add(3, -1, 120.0)
-    for _trunk in range(branching):
-        trunk = add(2, stem, 60.0)
-        for _leaf in range(branching):
-            add(1, trunk, 20.0)
-    assert cell < 6 * W, "the synthetic network must stay on row 5"
+    for basin in range(basins):
+        cell = (5 + basin) * W + 10
+        stem = add(3, -1, 120.0)
+        for _trunk in range(branching):
+            trunk = add(2, stem, 60.0)
+            for _leaf in range(branching):
+                add(1, trunk, 20.0)
+        assert cell < (6 + basin) * W, "each synthetic basin must stay on its row"
     # Land east of column 8, ocean to the west, as the health fixture has it.
     _yy, xx = np.mgrid[:H, :W]
     land = xx >= 8
@@ -80,13 +84,15 @@ def _check(report, check_id):
 
 
 def test_a_dendritic_network_passes_and_states_its_ratio():
-    reaches, elevation, land, drainage = _network(branching=4)
+    reaches, elevation, land, drainage = _network(branching=4, basins=5)
     report = _report(reaches, elevation, land, drainage)
     descend = _check(report, "hydrology.reach_monotonicity")
     assert descend["status"] == "pass"
     assert descend["evidence"]["uphill_count"] == 0
     form = _check(report, "hydrology.network_form")
     assert form["status"] == "pass"
+    # Two side tributaries per stream on top of the two that start it: 2 + 2.
+    assert abs(form["evidence"]["bifurcation_ratio_tokunaga"] - 4.0) < 1e-6
     assert abs(form["evidence"]["bifurcation_ratio_basin_median"] - 4.0) < 1e-6
     assert form["evidence"]["reference_range"] == [3.0, 5.0]
     # Hack's exponent is reported, never scored.
@@ -109,10 +115,12 @@ def test_rivers_climbing_hills_are_a_scored_warning():
 
 
 def test_a_network_outside_the_dendritic_band_is_a_scored_warning():
-    reaches, elevation, land, drainage = _network(branching=2)
+    reaches, elevation, land, drainage = _network(branching=2, basins=5)
     report = _report(reaches, elevation, land, drainage)
     form = _check(report, "hydrology.network_form")
     assert form["status"] == "warning"
+    # A binary tree: no side tributaries at all.
+    assert abs(form["evidence"]["bifurcation_ratio_tokunaga"] - 2.0) < 1e-6
     assert abs(form["evidence"]["bifurcation_ratio_basin_median"] - 2.0) < 1e-6
     assert "dendritic" in form["title"]
 
@@ -123,10 +131,14 @@ def test_without_reaches_the_network_checks_are_skipped_not_guessed():
     ids = {item["id"] for item in report["checks"]}
     assert "hydrology.reach_monotonicity" not in ids
     assert "hydrology.network_form" not in ids
+    # One third-order stream is too few to read side-branching from.
+    few = {item["id"] for item in _report(*_network(basins=4))["checks"]}
+    assert "hydrology.reach_monotonicity" in few
+    assert "hydrology.network_form" not in few
 
 
 def test_the_health_report_and_the_validator_measure_the_same_numbers():
-    reaches, elevation, land, drainage = _network(uphill=2, branching=3)
+    reaches, elevation, land, drainage = _network(uphill=2, branching=3, basins=5)
     report = _report(reaches, elevation, land, drainage)
     form = network_form_metrics(reaches, elevation=elevation, drainage_km2=drainage,
                                 radius_km=CONFIG.radius_km)
@@ -136,6 +148,8 @@ def test_the_health_report_and_the_validator_measure_the_same_numbers():
     branching = _check(report, "hydrology.network_form")
     assert branching["evidence"]["bifurcation_ratio_basin_median"] == round(
         form["metrics"]["bifurcation_ratio_basin_median"], 4)
+    assert branching["evidence"]["bifurcation_ratio_tokunaga"] == round(
+        form["metrics"]["bifurcation_ratio_tokunaga"], 4)
 
 
 def test_a_saved_world_is_inspected_from_its_river_graph(tmp_path):

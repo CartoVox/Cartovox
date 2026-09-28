@@ -16,7 +16,8 @@ import uuid
 from PIL import Image
 from .paths import data_root
 from .manifest import atomic_write_json
-from .map_art import clean_assets, decode
+from .map_art import (clean_assets, decode, ORIGINAL_NAME, ORIGINAL_STORED_BYTES, gather_originals,
+                      adopt_originals as adopt, encode_originals, decode_originals)
 
 MAX_ENTRIES = 500
 MAX_BYTES = 128 * 1024 * 1024
@@ -24,6 +25,12 @@ FILE_BYTES = 400 * 1024
 ID = re.compile(r'artwork_[0-9a-f]{32}')
 LOCK = threading.RLock()
 FILES = {'entry.json', 'artwork.json', 'preview.png'}
+
+
+def allowed(name):
+    """An entry holds its three files and, for artwork imported larger than a
+    working copy, that artwork's original."""
+    return name in FILES or bool(ORIGINAL_NAME.fullmatch(name))
 
 
 class Conflict(ValueError):
@@ -92,7 +99,7 @@ def usage():
             raise ValueError('Unexpected entry in artwork library; repair it before saving')
         count += bool(ID.fullmatch(path.name))
         for child in path.iterdir():
-            if child.is_symlink() or not child.is_file() or child.name not in FILES:
+            if child.is_symlink() or not child.is_file() or not allowed(child.name):
                 raise ValueError('Unsafe artwork library contents')
             total += child.stat().st_size
     return count, total
@@ -140,8 +147,12 @@ def thumbnail(spec):
     return out.getvalue()
 
 
-def create(raw, source=None):
+def create(raw, source=None, originals_from=None, originals=None):
+    """Save artwork; its original, if it has one, comes from ``originals_from``
+    (the saving project's folder) or ``originals`` (name → bytes, from an
+    archive) and is kept in the entry. One found in neither is let go."""
     spec = clean_artwork(raw)
+    kept = gather_originals([spec], [originals_from, originals])
     data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
     if len(data) > FILE_BYTES:
         raise ValueError('Artwork file exceeds 400 KiB')
@@ -156,11 +167,11 @@ def create(raw, source=None):
             'preview_digest': hashlib.sha256(picture).hexdigest()}
     with LOCK:
         count, size = usage()
-        if count >= MAX_ENTRIES or size + len(data) + len(picture) + 16384 > MAX_BYTES:
+        if count >= MAX_ENTRIES or size + len(data) + len(picture) + sum(map(len, kept.values())) + 16384 > MAX_BYTES:
             raise ValueError('Artwork library is full (500 entries, 128 MiB, including trash). Export entries, then permanently remove unneeded trash.')
         stage = Path(tempfile.mkdtemp(prefix='.new-', dir=root()))
         try:
-            for name, content in (('artwork.json', data), ('preview.png', picture)):
+            for name, content in (('artwork.json', data), ('preview.png', picture), *kept.items()):
                 with (stage/name).open('wb') as handle:
                     handle.write(content); handle.flush(); os.fsync(handle.fileno())
             atomic_write_json(str(stage/'entry.json'), info)
@@ -207,7 +218,7 @@ def import_entries(items):
         raise ValueError(f'Import 1–{IMPORT_ENTRIES} artwork entries at a time')
     planned = []
     for number, item in enumerate(items, 1):
-        if not isinstance(item, dict) or not {'artwork'} <= set(item) <= {'artwork', 'source'}:
+        if not isinstance(item, dict) or not {'artwork'} <= set(item) <= {'artwork', 'source', 'originals'}:
             raise ValueError(f'Archive entry {number} is not saved artwork')
         try:
             spec = clean_artwork(item['artwork'])
@@ -215,28 +226,29 @@ def import_entries(items):
             if not isinstance(source, dict) or set(source) != {'kind', 'name'} or source['kind'] not in ('map',):
                 raise ValueError('Invalid artwork source')
             source = {'kind': source['kind'], 'name': text(source['name'], 120, 'Source')}
+            originals = decode_originals(item.get('originals', {}))
         except ValueError as error:
             raise ValueError(f'Archive entry {number}: {error}') from error
         data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
         if len(data) > FILE_BYTES:
             raise ValueError(f'Archive entry {number}: artwork file exceeds 400 KiB')
-        planned.append((spec, source, len(data)))
+        planned.append((spec, source, len(data) + sum(map(len, originals.values())), originals))
     with LOCK:
         known = _known()
         added, skipped, fresh = [], [], []
-        for spec, source, size in planned:
+        for spec, source, size, originals in planned:
             key = identity(spec)
             if key in known:
                 skipped.append(spec['name'])
                 continue
             known[key] = None
-            fresh.append((spec, source, size))
+            fresh.append((spec, source, size, originals))
         count, total = usage()
-        if count + len(fresh) > MAX_ENTRIES or total + sum(size + 16384 + 131072 for *_, size in fresh) > MAX_BYTES:
+        if count + len(fresh) > MAX_ENTRIES or total + sum(row[2] + 16384 + 131072 for row in fresh) > MAX_BYTES:
             raise ValueError(f'The artwork library has room for {max(0, MAX_ENTRIES - count)} more entries '
                              f'and {max(0, MAX_BYTES - total) // 1048576} MiB; this batch needs more. Nothing was imported.')
-        for spec, source, _ in fresh:
-            added.append(create(spec, source))
+        for spec, source, _, originals in fresh:
+            added.append(create(spec, source, originals=originals))
         return {'added': added, 'skipped': skipped}
 
 
@@ -251,7 +263,7 @@ def update(body):
             if not info['trashed']:
                 raise ValueError('Move the artwork to trash before permanently removing it')
             # Never follow an unexpected library dependency while removing an entry.
-            if any(p.is_symlink() or not p.is_file() or p.name not in FILES for p in path.iterdir()):
+            if any(p.is_symlink() or not p.is_file() or not allowed(p.name) for p in path.iterdir()):
                 raise ValueError('Unsafe artwork library contents')
             shutil.rmtree(path)
             return {'ok': True}
@@ -266,3 +278,21 @@ def update(body):
         info['revision'] += 1
         atomic_write_json(str(path/'entry.json'), info)
         return {'entry': info}
+
+
+def adopt_originals(identifier, project):
+    """Copy a library artwork's original beside a project's saved maps, where
+    its sheets look for it."""
+    with LOCK:
+        source = folder(identifier)
+        payload = {child.name: read_bytes(child, ORIGINAL_STORED_BYTES) for child in sorted(source.iterdir())
+                   if ORIGINAL_NAME.fullmatch(child.name)}
+    return {'copied': adopt(payload, project)}
+
+
+def originals_of(identifier):
+    """A library artwork's original as a data URL, for a portable archive."""
+    with LOCK:
+        source = folder(identifier)
+        return encode_originals(source, [child.name for child in sorted(source.iterdir())
+                                         if ORIGINAL_NAME.fullmatch(child.name)])

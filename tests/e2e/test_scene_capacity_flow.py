@@ -1,0 +1,247 @@
+"""A 5,000-object scene with 1,000 artworks stays responsive in the editor.
+
+Every interaction is timed in the page from the event to the frame after it
+was painted (the next animation frame, then a task), the way a person waits
+for it, with Performance API marks. The p95 of each must stay under 50 ms on
+the machine the release is gated on; CARTOVOX_PERF_SLACK widens that for a
+loaded machine (default 2, so a regression to the old whole-sheet redraws,
+half a second a click, still fails anywhere).
+"""
+import json
+import os
+import statistics
+
+import pytest
+
+from test_art_capacity_flow import open_scene
+from test_scene_capacity import capacity_appearance
+from conftest import reveal
+
+pytestmark = pytest.mark.e2e
+
+BUDGET_MS = 50
+SLACK = float(os.environ.get('CARTOVOX_PERF_SLACK', '2'))
+
+MEASURE = r"""async ({kind, rounds}) => {
+  const canvas = document.querySelector('#render-object-canvas');
+  const port = document.querySelector('#render-object-viewport');
+  const frame = () => new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));
+  const times = [];
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  function spot() {
+    const view = port.getBoundingClientRect(), box = canvas.getBoundingClientRect();
+    const left = Math.max(view.left, box.left), top = Math.max(view.top, box.top);
+    const right = Math.min(view.right, box.right), bottom = Math.min(view.bottom, box.bottom);
+    return {x: left + 4 + random() * (right - left - 8), y: top + 4 + random() * (bottom - top - 8)};
+  }
+  function fire(type, at, target, extra = {}) {
+    (target || document.elementFromPoint(at.x, at.y) || canvas).dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+      clientX: at.x, clientY: at.y, button: type === 'pointermove' ? -1 : 0,
+      buttons: type === 'pointerup' ? 0 : extra.buttons ?? 0, ...extra}));
+  }
+  async function timed(label, action) {
+    const start = performance.now();
+    performance.mark(label + '-start');
+    await action();
+    await frame();
+    times.push(performance.now() - start);
+    performance.measure(label, label + '-start');
+  }
+  const pickable = hit => hit?.closest('[data-object-id]') && !hit.closest('[data-transform-handle],[data-transform-pivot]');
+  async function onObject() {
+    for (let i = 0; i < 400; i++) {
+      const at = spot();
+      if (pickable(document.elementFromPoint(at.x, at.y))) return at;
+    }
+    throw Error('No object under any sampled point.');
+  }
+  async function onPaper() {
+    for (let i = 0; i < 400; i++) {
+      const at = spot(), hit = document.elementFromPoint(at.x, at.y);
+      if (hit && !hit.closest('[data-object-id],[data-transform-handle],[data-transform-pivot]')) return at;
+    }
+    throw Error('No empty paper under any sampled point.');
+  }
+  // Each kind starts from a settled editor: the save and plan a previous
+  // edit scheduled have run.
+  const status = () => document.querySelector('#map-document-status').textContent;
+  for (let i = 0; i < 200 && !status().startsWith('Saved with'); i++) await new Promise(done => setTimeout(done, 50));
+  await frame();
+  for (let round = 0; round < rounds; round++) {
+    if (kind === 'hover') {
+      const at = spot();
+      await timed('c14-hover', () => fire('pointermove', at));
+    } else if (kind === 'click') {
+      const at = await onObject();
+      await timed('c14-click', () => { fire('pointerdown', at, null, {buttons: 1}); fire('pointerup', at, canvas); });
+    } else if (kind === 'drag') {
+      const at = await onObject();
+      fire('pointerdown', at, null, {buttons: 1}); await frame();
+      for (let step = 1; step <= 12; step++) {
+        await timed('c14-drag', () => fire('pointermove', {x: at.x + step * 3, y: at.y + step * 2}, canvas, {buttons: 1}));
+      }
+      await timed('c14-drag', () => fire('pointerup', {x: at.x + 36, y: at.y + 24}, canvas));
+    } else if (kind === 'box') {
+      const at = await onPaper();
+      fire('pointerdown', at, canvas, {buttons: 1}); await frame();
+      for (let step = 1; step <= 12; step++) {
+        await timed('c14-box', () => fire('pointermove', {x: at.x + step * 8, y: at.y + step * 6}, canvas, {buttons: 1}));
+      }
+      await timed('c14-box', () => fire('pointerup', {x: at.x + 96, y: at.y + 72}, canvas));
+    } else if (kind === 'redraw') {
+      const snap = document.querySelector('#render-object-snap');
+      await timed('c14-redraw', () => { snap.value = snap.value === '0' ? '5' : '0'; snap.dispatchEvent(new Event('change')); });
+    } else if (kind === 'list') {
+      const list = document.querySelector('#render-object-list');
+      const option = list.options[Math.floor(random() * list.options.length)];
+      await timed('c14-list', () => { list.value = option.value; list.dispatchEvent(new Event('change', {bubbles: true})); });
+    } else if (kind === 'tree') {
+      const tree = document.querySelector('#render-layer-tree');
+      tree.scrollTop = Math.floor(random() * tree.scrollHeight);
+      await frame();
+      const rows = [...tree.querySelectorAll('[data-tree-kind="object"]')];
+      const row = rows[Math.floor(random() * rows.length)];
+      await timed('c14-tree', () => row.click());
+    } else if (kind === 'edit') {
+      const x = document.querySelector('#render-object-x');
+      await timed('c14-edit', () => { x.value = String(20 + round % 50); document.querySelector('#btn-object-apply').click(); });
+    } else if (kind === 'nudge') {
+      await timed('c14-nudge', () => canvas.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true})));
+    } else if (kind === 'undo') {
+      await timed('c14-undo', () => document.querySelector('#btn-object-undo').click());
+    }
+  }
+  return times;
+}"""
+
+ROUNDS = {'hover': 40, 'click': 40, 'drag': 3, 'box': 3, 'redraw': 20, 'list': 40, 'tree': 30,
+          'edit': 40, 'nudge': 40, 'undo': 40}
+
+
+def percentile(values, share):
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, max(0, round(share * (len(ordered) - 1))))]
+
+
+def load_recipe(page, tmp_path, appearance):
+    recipe = tmp_path / 'capacity.json'
+    recipe.write_text(json.dumps({'format': 'atlas-cartography-recipe', 'version': 1, 'name': 'Capacity scene',
+        'settings': {'base': 'full', 'layers': ['scene', 'objects', 'captions'], 'appearance': appearance}}))
+    page.locator('#render-import-recipe').set_input_files(recipe)
+    page.locator('#render-recipe-status').get_by_text('Recipe loaded.', exact=False).wait_for(timeout=120000)
+    return recipe.stat().st_size
+
+
+def measure(page, kind):
+    times = page.evaluate(MEASURE, {'kind': kind, 'rounds': ROUNDS[kind]})
+    return {'n': len(times), 'p50': round(statistics.median(times), 1), 'p95': round(percentile(times, .95), 1),
+            'max': round(max(times), 1), 'times': [round(value, 1) for value in times]}
+
+
+def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_path):
+    if atlas_page.viewport['name'] != 'desktop':
+        pytest.skip('one crowded sheet on the gated machine is the point; layouts are covered elsewhere')
+    page = open_scene(atlas_page)
+    size = load_recipe(page, tmp_path, capacity_appearance(5000))
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 5000')")
+    reveal(page, '#render-object-mode')
+    page.locator('#render-object-mode').select_option('select')
+    page.locator('#render-object-canvas').scroll_into_view_if_needed()
+    # The whole sheet is in and around the view at this zoom, so every
+    # visible object on the shown floor is drawn, each exactly once.
+    drawn = page.evaluate("() => [...document.querySelectorAll('#render-object-canvas [data-object-id]')].map(el => el.dataset.objectId)")
+    assert len(drawn) == len(set(drawn)) == 5000
+    # Open the layer tree: 5,000 rows, drawn only where it is scrolled.
+    page.evaluate("""() => { const tree = document.querySelector('#render-layer-tree-controls');
+      tree.open = true; tree.dispatchEvent(new Event('toggle')); }""")
+    page.wait_for_function("document.querySelector('#render-layer-tree').dataset.virtual !== undefined")
+    assert page.locator('#render-layer-tree [role=treeitem]').count() < 200
+    # Adding a 5,001st object is refused, as at every cap.
+    reveal(page, '#btn-object-add')
+    page.locator('#btn-object-add').click()
+    page.get_by_text('A composition can contain up to 5000 objects.', exact=True).wait_for()
+    reveal(page, '#btn-object-copy')
+    page.locator('#btn-object-copy').click()
+    page.get_by_text('Copying this selection would exceed 5000 objects.', exact=True).wait_for()
+    atlas_page.context.tracing.stop()
+    try:
+        rows = {kind: measure(page, kind) for kind in ROUNDS}
+    finally:
+        atlas_page.context.tracing.start(screenshots=True, snapshots=True, sources=False)
+    heap = page.evaluate('() => performance.memory ? performance.memory.usedJSHeapSize : 0')
+    started = page.evaluate('() => performance.now()')
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')", timeout=120000)
+    rows['save'] = {'ms': round(page.evaluate('() => performance.now()') - started)}
+    report = {'objects': 5000, 'assets': 1000, 'recipe_bytes': size, 'heap_bytes': heap, 'slack': SLACK, 'interactions': rows}
+    (tmp_path / 'scene-capacity.json').write_text(json.dumps(report, indent=2))
+    if os.environ.get('C14_MEASURE_OUT'):
+        with open(os.environ['C14_MEASURE_OUT'], 'w') as handle:
+            json.dump(report, handle, indent=2)
+    slow = {kind: row['p95'] for kind, row in rows.items() if 'p95' in row and row['p95'] > BUDGET_MS * SLACK}
+    assert not slow, f'p95 over {BUDGET_MS * SLACK:g} ms: {slow}'
+    assert rows['save']['ms'] < 20000
+
+
+def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_path):
+    if atlas_page.viewport['name'] != 'desktop':
+        pytest.skip('pointer geometry is the same at every layout')
+    page = open_scene(atlas_page)
+    load_recipe(page, tmp_path, capacity_appearance(1200, 40))
+    reveal(page, '#render-object-mode')
+    page.locator('#render-object-mode').select_option('select')
+    canvas = page.locator('#render-object-canvas')
+    canvas.scroll_into_view_if_needed()
+    box = canvas.bounding_box()
+    corner = page.evaluate("""([x, y]) => { for (let dx = 0; dx < 80; dx += 2) for (let dy = 0; dy < 80; dy += 2) {
+        const hit = document.elementFromPoint(x + dx, y + dy);
+        if (hit && !hit.closest('[data-object-id]')) return [x + dx, y + dy]; } return null; }""",
+        [box['x'] + box['width'] * .3, box['y'] + box['height'] * .1])
+    assert corner, 'no empty paper near the corner'
+    end = [corner[0] + box['width'] * .15, corner[1] + box['height'] * .12]
+    page.mouse.move(*corner)
+    page.mouse.down()
+    page.mouse.move(*end, steps=5)
+    assert canvas.locator('[data-selection-box]').count() == 1
+    page.mouse.up()
+    assert canvas.locator('[data-selection-box]').count() == 0
+    # What the box clearly met (by more than half a pixel), worked out from
+    # the drawn pick targets themselves (their turned corners on screen
+    # against the box), and what is shown selected: the first is inside the
+    # second, which adds only group mates.
+    result = page.evaluate("""([x0, y0, x1, y1]) => {
+      const met = [], chosen = [];
+      for (const rect of document.querySelectorAll('#render-object-canvas [data-object-id] > g:last-child > rect')) {
+        // The pick target's own frame on the sheet, then the sheet on screen.
+        const id = rect.closest('[data-object-id]').dataset.objectId;
+        const m = document.querySelector('#render-object-canvas').getScreenCTM().multiply(rect.parentElement.transform.baseVal.consolidate().matrix);
+        const w = +rect.getAttribute('width'), h = +rect.getAttribute('height'), x = +rect.getAttribute('x'), y = +rect.getAttribute('y');
+        const quad = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([u, v]) => [m.a * u + m.c * v + m.e, m.b * u + m.d * v + m.f]);
+        const box = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        const apart = (a, b) => [a, b].some(shape => shape.some((p, i) => {
+          const q = shape[(i + 1) % 4], nx = p[1] - q[1], ny = q[0] - p[0];
+          const span = s => s.map(([u, v]) => u * nx + v * ny);
+          const sa = span(a), sb = span(b);
+          return Math.max(...sa) < Math.min(...sb) + .5 || Math.max(...sb) < Math.min(...sa) + .5;
+        }));
+        if (!apart(quad, box)) met.push(id);
+        if (rect.getAttribute('stroke') === '#2879cd') chosen.push(id);
+      }
+      return {met, chosen};
+    }""", [corner[0], corner[1], end[0], end[1]])
+    met, chosen = set(result['met']), set(result['chosen'])
+    assert met and met <= chosen, (sorted(met - chosen), len(chosen))
+    assert f"{len(chosen)} selected" in page.locator('#render-object-count').inner_text()
+    # Escape during a box leaves the selection as it was.
+    count = page.locator('#render-object-count').inner_text()
+    page.mouse.move(*corner)
+    page.mouse.down()
+    page.mouse.move(end[0] + 40, end[1] + 40, steps=3)
+    canvas.press('Escape')
+    page.mouse.up()
+    assert page.locator('#render-object-count').inner_text() == count
+    # A click on empty paper changes nothing.
+    page.mouse.click(*corner)
+    assert page.locator('#render-object-count').inner_text() == count

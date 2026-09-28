@@ -16,6 +16,7 @@ import re
 import shutil
 import tempfile
 import time
+from xml.etree import ElementTree
 from .map_documents import synchronized
 
 MAX_FILES = 50
@@ -34,6 +35,23 @@ ATTACHMENT_SIGNATURES = {'.png': (b'\x89PNG\r\n\x1a\n',), '.jpg': (b'\xff\xd8\xf
 MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 MAX_ATTACHMENTS_BYTES = 16 * 1024 * 1024
 ATTACHMENTS = 'attachments'
+#: Other files a record may carry -- a PDF of the old campaign notes, a
+#: letter, a recording -- kept beside the pages and offered for download,
+#: never opened or read by CartoVox. Each is checked by its own signature
+#: (None: plain UTF-8 text, or an MPEG-4 box), so a page cannot slip in as
+#: one and be served back from the app. Nothing that a browser would run
+#: (HTML, SVG, scripts) is on the list.
+FILE_SIGNATURES = {'.pdf': (b'%PDF-',), '.txt': None, '.rtf': (b'{\\rtf',),
+                   '.docx': (b'PK\x03\x04',), '.odt': (b'PK\x03\x04',), '.epub': (b'PK\x03\x04',),
+                   '.xlsx': (b'PK\x03\x04',), '.ods': (b'PK\x03\x04',),
+                   '.mp3': (b'ID3', b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'), '.ogg': (b'OggS',),
+                   '.wav': (b'RIFF',), '.m4a': None}
+#: Files attached to a batch's records after its import, in all.
+MAX_BATCH_ATTACHMENTS_BYTES = 32 * 1024 * 1024
+ATTACHMENT_STATE = 'attachments.json'
+#: Spreadsheets read as CSV (world/lore_sheets.py): a tab-separated file,
+#: and every sheet of an Excel or OpenDocument workbook.
+SHEET_EXTENSIONS = ('.tsv', '.xlsx', '.ods')
 EMBED_RE = re.compile(r'!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]|!\[[^\]\n]*\]\(<?([^)>\s]+)>?\)')
 ACTIVE = 'codex/Imported lore'
 TRASH = 'writing_imports/lore-trash'
@@ -83,7 +101,9 @@ def tree_files(folder):
 def revision(folder):
     return digest(encoded([(name, digest(path.read_bytes())) for name, path in tree_files(folder)]))
 
-def report_at(folder):
+def report_at(folder, records=True):
+    """The batch's review report, with the author's later record edits laid
+    over it (world/lore_records.py) unless ``records`` is False."""
     path = folder / '.import' / 'report.json'
     if path.stat().st_size > 4 * MAX_BYTES:
         raise ValueError('Import report exceeds its size limit')
@@ -94,6 +114,9 @@ def report_at(folder):
         raise ValueError('Invalid import report')
     if any(not isinstance(page, dict) or page.get('entity_type', 'note') not in ENTITY_TYPES for page in report['pages']):
         raise ValueError('Unsupported saved lore record type')
+    if records:
+        from .lore_records import overlay
+        report = overlay(folder, report)
     return report
 
 def existing_names(root):
@@ -137,6 +160,48 @@ def alias_registry(root):
                 if isinstance(alias, str) and alias.strip():
                     rows.append((alias.strip(), f"{ACTIVE}/{path.name}/{page['file']}"))
     return rows
+
+
+def alias_index(root):
+    """What a wiki link in the in-app Codex may mean among the imported pages.
+
+    Every imported page's title and aliases, by the name as a link writes it
+    (casefolded), with the page it opens and the world's entry the page was
+    merged with (world/lore_merges.py), which is opened instead. A name two
+    pages share is marked ambiguous rather than guessed. A record merged into
+    another is left out: the one kept carries its names.
+    """
+    from .lore_merges import _read as read_merges
+    merges = read_merges(root)['merges']
+    folder = safe_folder(root, ACTIVE)
+    names = {}
+    if not folder.exists():
+        return dict(aliases=names)
+    for path in sorted(folder.iterdir()):
+        if not re.fullmatch(r'lore-[a-f0-9]{32}', path.name):
+            continue
+        try:
+            report = report_at(path)
+        except (OSError, ValueError, KeyError):
+            continue
+        selected = set(report.get('selected') or [])
+        for page in report['pages']:
+            if page.get('id') not in selected or page.get('error') or page.get('merged_into'):
+                continue
+            entity = (merges.get(f"{path.name}:{page['id']}") or {}).get('entity')
+            row = dict(title=str(page.get('title') or ''), batch=path.name, page=page['id'], entity=entity)
+            for name in dict.fromkeys([page.get('title'), *(page.get('aliases') or [])]):
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                key = ' '.join(name.split()).casefold()
+                seen = names.get(key)
+                if seen is None:
+                    names[key] = dict(row, name=name.strip())
+                elif (seen['batch'], seen['page']) != (row['batch'], row['page']):
+                    seen['ambiguous'] = True
+            if len(names) >= 20000:
+                return dict(aliases=names, truncated=True)
+    return dict(aliases=names)
 
 
 #: Front matter keys an import acts on. Everything else is kept, as text, in
@@ -265,9 +330,55 @@ def decode_files(files):
             result.append(dict(name=name, data=data, raw=raw, text='', extension=extension,
                                attachment=True))
             continue
+        if extension in SHEET_EXTENSIONS:
+            # A spreadsheet is read as the CSV it holds, so the column mapper
+            # works on it unchanged; the original bytes are what is kept.
+            if not isinstance(data, str) or len(data) > 4 * ((MAX_FILE_BYTES + 2) // 3):
+                raise ValueError(f'{name}: a spreadsheet is at most 512 KiB')
+            try:
+                raw = base64.b64decode(data, validate=True)
+                from .lore_sheets import csv_text, tsv_rows, workbook_sheets
+                if extension == '.tsv':
+                    sheets = [dict(name=None, text=csv_text(tsv_rows(raw.decode('utf-8-sig'))))]
+                else:
+                    # Every sheet with something on it; an empty one is no source.
+                    sheets = []
+                    for sheet, rows in workbook_sheets(raw, extension):
+                        try:
+                            sheets.append(dict(name=sheet, text=csv_text(rows)))
+                        except ValueError:
+                            continue
+                    if not sheets:
+                        raise ValueError('the sheet is empty')
+                text = sheets[0]['text']
+            except (ValueError, UnicodeError, csv.Error, ElementTree.ParseError) as error:
+                raise ValueError(f'{name}: {error}' if str(error) else f'{name}: the sheet could not be read') from error
+            total += len(raw)
+            if len(raw) > MAX_FILE_BYTES or total > MAX_BYTES:
+                raise ValueError('Use at most 512 KiB per file (2 MiB for exported lore records) and 2 MiB per batch')
+            if any(ord(c) < 32 and c not in '\n\r\t' for sheet in sheets for c in sheet['text']):
+                raise ValueError(f'{name}: the sheet contains unsupported control characters')
+            result.append(dict(name=name, data=data, raw=raw, text=text, extension='.csv', sheet=extension,
+                               **(dict(sheets=sheets) if len(sheets) > 1 else {})))
+            continue
+        if extension in FILE_SIGNATURES:
+            if not isinstance(data, str) or len(data) > 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3):
+                raise ValueError(f'{name}: an attachment is at most 8 MiB')
+            try:
+                raw = base64.b64decode(data, validate=True)
+            except ValueError as error:
+                raise ValueError(f'{name}: not valid file data') from error
+            attachment_kind(name, raw)
+            attachments += len(raw)
+            if len(raw) > MAX_ATTACHMENT_BYTES or attachments > MAX_ATTACHMENTS_BYTES:
+                raise ValueError('Attachments are at most 8 MiB each and 16 MiB per batch')
+            result.append(dict(name=name, data=data, raw=raw, text='', extension=extension,
+                               attachment=True, kind='file'))
+            continue
         if extension not in ('.csv', '.md', '.markdown', '.json', '.geojson'):
             raise ValueError('Choose UTF-8 CSV, Markdown, GeoJSON or exported lore record (JSON) files, '
-                             'and PNG, JPEG, WebP or GIF images their pages embed')
+                             'spreadsheets (.xlsx, .ods, .tsv), images their pages embed, and PDF, text, '
+                             'document or audio files to attach to them')
         # A records export or a GeoJSON file carries a whole batch, so it may
         # use the batch's limit.
         limit = MAX_BYTES if extension in ('.json', '.geojson') else MAX_FILE_BYTES
@@ -310,6 +421,46 @@ def wiki_targets(text):
     # Reports are advisory: preserve source Markdown without rewriting its links.
     # An embed (``![[map.png]]``) is an attachment, not a link to a page.
     return list(dict.fromkeys(re.findall(r'(?<!!)\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
+
+
+def attachment_kind(name, raw):
+    """``image`` or ``file`` for an attachment whose bytes are what its name
+    says, or ValueError."""
+    extension = Path(name).suffix.lower()
+    if extension in ATTACHMENT_SIGNATURES:
+        if not raw.startswith(ATTACHMENT_SIGNATURES[extension]):
+            raise ValueError(f'{name}: the file is not the image its name says')
+        return 'image'
+    if extension not in FILE_SIGNATURES:
+        raise ValueError(f'{name}: attach PDF, text, document, spreadsheet or audio files '
+                         '(.pdf, .txt, .rtf, .docx, .odt, .epub, .xlsx, .ods, .mp3, .ogg, .wav, .m4a) or images')
+    signatures = FILE_SIGNATURES[extension]
+    if extension == '.txt':
+        try:
+            text = raw.decode('utf-8-sig')
+        except UnicodeDecodeError as error:
+            raise ValueError(f'{name}: a text attachment must be UTF-8') from error
+        if any(ord(c) < 32 and c not in '\n\r\t\f' for c in text):
+            raise ValueError(f'{name}: the text contains control characters')
+    elif extension == '.m4a':
+        if raw[4:8] != b'ftyp':
+            raise ValueError(f'{name}: the file is not the audio its name says')
+    elif not raw.startswith(signatures):
+        raise ValueError(f'{name}: the file is not what its name says')
+    return 'file'
+
+
+def references(text):
+    """Attachment names a page embeds or links, in order: ``![[a.pdf]]``,
+    ``[[a.pdf]]`` and ``[notes](a.pdf)`` as well as its image embeds."""
+    names = embeds(text)
+    linked = [target for target in wiki_targets(text) if Path(target.split('#', 1)[0]).suffix]
+    linked += re.findall(r'(?<!!)\[[^\]\n]*\]\(<?([^)>\s]+)>?\)', text)
+    for name in linked:
+        name = name.split('#', 1)[0].replace('%20', ' ').rsplit('/', 1)[-1].strip()
+        if name and Path(name).suffix.lower() in (*ATTACHMENT_SIGNATURES, *FILE_SIGNATURES) and name not in names:
+            names.append(name)
+    return names[:100]
 
 
 def embeds(text):
@@ -664,15 +815,48 @@ def record_pages(index, name, text):
     return pages
 
 
+def _valid_headers(headers):
+    return bool(headers) and len(headers) <= 40 and len(set(headers)) == len(headers) \
+        and all(h.strip() for h in headers)
+
+
+def _csv_units(index, source):
+    """Each table a CSV-like source holds: the CSV itself, or every sheet of a
+    workbook, keyed as the column roles are (``"2"``, then ``"2#2"``, …)."""
+    sheets = source.get('sheets')
+    if not sheets:
+        return [dict(key=str(index), label=source['name'], sheet=None, text=source['text'], first=True)]
+    units = []
+    for number, sheet in enumerate(sheets, 1):
+        unit = dict(key=str(index) if number == 1 else f'{index}#{number}',
+                    label=f"{source['name']} › {sheet['name']}", sheet=sheet['name'], text=sheet['text'],
+                    first=number == 1)
+        if number > 1:
+            # A later sheet that cannot be a lore list is named and left out,
+            # rather than failing the whole workbook.
+            try:
+                headers = next(csv.reader(io.StringIO(sheet['text'], newline=''), strict=True))
+            except (csv.Error, StopIteration):
+                headers = []
+            if not _valid_headers(headers):
+                unit['note'] = ('This sheet is left out: its first row must name every column once '
+                                '(at most 40 columns).')
+        units.append(unit)
+    return units
+
+
 def _csv_headers(decoded):
-    """The header row of every CSV in the import, by source index."""
+    """The header row of every CSV and sheet in the import, by its column-role key."""
     out = {}
     for index, source in enumerate(decoded):
         if source.get('extension') == '.csv' and not source.get('attachment'):
-            try:
-                out[str(index)] = next(csv.reader(io.StringIO(source['text'], newline=''), strict=True))
-            except (csv.Error, StopIteration) as error:
-                raise ValueError(f"{source['name']}: malformed or empty CSV") from error
+            for unit in _csv_units(index, source):
+                if unit.get('note'):
+                    continue
+                try:
+                    out[unit['key']] = next(csv.reader(io.StringIO(unit['text'], newline=''), strict=True))
+                except (csv.Error, StopIteration) as error:
+                    raise ValueError(f"{unit['label']}: malformed or empty CSV") from error
     return out
 
 
@@ -682,7 +866,7 @@ def prepare(root, files, conversion=None, columns=None):
     pages = []
     csv_headers = _csv_headers(decoded)
     for key, headers in csv_headers.items():
-        if not headers or len(headers)>40 or len(set(headers)) != len(headers) or any(not h.strip() for h in headers):
+        if not _valid_headers(headers):
             raise ValueError('CSV headers must be unique and non-empty (at most 40)')
     columns = clean_columns(columns, csv_headers)
     column_rows = []
@@ -719,49 +903,66 @@ def prepare(root, files, conversion=None, columns=None):
                               unknown=list(page['extra']), fields=fields, error=error or problem,
                               source_coordinates=page['coordinates'], warnings=warnings))
         else:
-            try:
-                reader = csv.reader(io.StringIO(text, newline=''), strict=True)
-                headers = next(reader)
-                chosen = str(index) in columns
-                roles = columns.get(str(index)) or suggest_columns(headers)
-                column = {role: header for header, role in roles.items() if role in SINGLE_ROLES}
-                column_rows.append(dict(source=index, name=name, headers=headers, roles=roles, chosen=chosen,
-                                        error='' if 'title' in column else
-                                        'Choose the column that holds each page’s title.'))
-                if 'title' not in column:
+            for unit in _csv_units(index, source):
+                source_key, label, sheet = unit['key'], unit['label'], unit['sheet']
+                if unit.get('note'):
+                    column_rows.append(dict(source=index, key=source_key, name=label, **({'sheet': sheet} if sheet else {}), headers=[], roles={},
+                                            suggested={}, chosen=False, error='', note=unit['note']))
                     continue
-                cell = lambda row, role: row.get(column[role], '') if role in column else ''
-                # Coordinates stay listed among the page's fields as they always were.
-                unknown = [key for key in headers if roles[key] in ('field', 'latitude', 'longitude')]
-                for number, cells in enumerate(reader, 2):
-                    if not cells or not any(cells): continue
-                    if len(pages) >= MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
-                    error = '' if len(cells) == len(headers) else 'Column count does not match the header.'
-                    row = dict(zip(headers, cells))
-                    title = cell(row, 'title').strip()
-                    error = error or title_error(title)
-                    if any(len(v)>65536 for v in cells): error = 'A CSV field exceeds 65,536 characters.'
-                    aliases = [a.strip() for a in cell(row, 'aliases').split(';') if a.strip()]
-                    if len(aliases)>30 or any(len(a)>120 for a in aliases): error = 'Use at most 30 aliases, each up to 120 characters.'
-                    kind = cell(row, 'kind').strip() or 'note'
-                    if len(kind)>120: error = 'Kind exceeds 120 characters.'
-                    markdown = '# '+markdown_text(title)+'\n\n'+cell(row, 'body')+'\n\n'
-                    markdown += '**Kind:** '+markdown_text(kind)+'\n\n'
-                    if aliases: markdown += '**Aliases:** '+markdown_text('; '.join(aliases))+'\n\n'
-                    if unknown:
-                        markdown += '## Additional fields\n\n'
-                        for key in unknown:
-                            markdown += '**'+markdown_text(key)+':** '+markdown_text(row.get(key,''))+'\n\n'
-                    if cell(row, 'links'): markdown += '\nRelated names: '+cell(row, 'links')+'\n'
-                    fields, problem = clean_fields({key: row.get(key, '') for key in unknown
-                                                    if roles[key] == 'field'})
-                    pages.append(dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
-                                      unknown=unknown, fields=fields, error=error or problem,
-                                      source_coordinates={role: cell(row, role) for role in ('latitude', 'longitude')},
-                                      warnings=['Extra columns retained as page metadata, not interpreted.'] if unknown else []))
-            except (csv.Error, StopIteration) as error:
-                raise ValueError(f'{name}: malformed or empty CSV') from error
-    waiting = any(row['error'] for row in column_rows)
+                try:
+                    reader = csv.reader(io.StringIO(unit['text'], newline=''), strict=True)
+                    headers = next(reader)
+                    chosen = source_key in columns
+                    suggested = suggest_columns(headers)
+                    # A workbook's later sheets are often lists of something
+                    # else; one with no column named title or name is left
+                    # out until the author gives one that role.
+                    left_out = not unit['first'] and 'title' not in suggested.values()
+                    roles = columns.get(source_key) or ({header: 'skip' for header in headers} if left_out else suggested)
+                    left_out = all(role == 'skip' for role in roles.values())
+                    column = {role: header for header, role in roles.items() if role in SINGLE_ROLES}
+                    column_rows.append(dict(source=index, key=source_key, name=label, **({'sheet': sheet} if sheet else {}), headers=headers,
+                                            roles=roles, suggested=suggested, chosen=chosen,
+                                            error='' if 'title' in column or left_out else
+                                            'Choose the column that holds each page’s title.',
+                                            note='This sheet is left out. Give a column the Title role to read it.'
+                                            if left_out else ''))
+                    if 'title' not in column:
+                        continue
+                    cell = lambda row, role: row.get(column[role], '') if role in column else ''
+                    # Coordinates stay listed among the page's fields as they always were.
+                    unknown = [key for key in headers if roles[key] in ('field', 'latitude', 'longitude')]
+                    for number, cells in enumerate(reader, 2):
+                        if not cells or not any(cells): continue
+                        if len(pages) >= MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
+                        error = '' if len(cells) == len(headers) else 'Column count does not match the header.'
+                        row = dict(zip(headers, cells))
+                        title = cell(row, 'title').strip()
+                        error = error or title_error(title)
+                        if any(len(v)>65536 for v in cells): error = 'A CSV field exceeds 65,536 characters.'
+                        aliases = [a.strip() for a in cell(row, 'aliases').split(';') if a.strip()]
+                        if len(aliases)>30 or any(len(a)>120 for a in aliases): error = 'Use at most 30 aliases, each up to 120 characters.'
+                        kind = cell(row, 'kind').strip() or 'note'
+                        if len(kind)>120: error = 'Kind exceeds 120 characters.'
+                        markdown = '# '+markdown_text(title)+'\n\n'+cell(row, 'body')+'\n\n'
+                        markdown += '**Kind:** '+markdown_text(kind)+'\n\n'
+                        if aliases: markdown += '**Aliases:** '+markdown_text('; '.join(aliases))+'\n\n'
+                        if unknown:
+                            markdown += '## Additional fields\n\n'
+                            for key in unknown:
+                                markdown += '**'+markdown_text(key)+':** '+markdown_text(row.get(key,''))+'\n\n'
+                        if cell(row, 'links'): markdown += '\nRelated names: '+cell(row, 'links')+'\n'
+                        fields, problem = clean_fields({key: row.get(key, '') for key in unknown
+                                                        if roles[key] == 'field'})
+                        pages.append(dict(source=index, **({'sheet': sheet} if sheet else {}), row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
+                                          unknown=unknown, fields=fields, error=error or problem,
+                                          source_coordinates={role: cell(row, role) for role in ('latitude', 'longitude')},
+                                          warnings=['Extra columns retained as page metadata, not interpreted.'] if unknown else []))
+                except (csv.Error, StopIteration) as error:
+                    raise ValueError(f'{label}: malformed or empty CSV') from error
+    # A table waiting for its title column, or a sheet left out, is a review
+    # still being made, not an empty import.
+    waiting = any(row['error'] or row.get('note') for row in column_rows)
     if (not pages and not waiting) or len(pages)>MAX_PAGES: raise ValueError('Use 1–200 pages per batch')
     names = {}
     used_files = set()
@@ -798,6 +999,8 @@ def prepare(root, files, conversion=None, columns=None):
             page['warnings'].append('Duplicate title: this import creates a separate page and will not merge existing canon.')
         page['links'] = []
         for target in wiki_targets(page['markdown']):
+            if target.split('#', 1)[0].rsplit('/', 1)[-1].strip() in attachment_names:
+                continue                    # a link to a file the import keeps, not to a page
             candidates = names.get(target.casefold(), [])
             outside = existing.get(target.casefold(), [])
             count = len(candidates)+len(outside)
@@ -811,13 +1014,16 @@ def prepare(root, files, conversion=None, columns=None):
             page['warnings'].append('Embeds '+', '.join(missing[:5])+(' and more' if len(missing) > 5 else '')
                                     +', which this import does not include; the embed stays as written.')
     attachment_rows = [dict(name=s['name'], bytes=len(s['raw']), sha256=digest(s['raw']),
-                            pages=[page['id'] for page in pages if s['name'] in page['embeds']])
+                            **({'kind': 'file'} if s.get('kind') == 'file' else {}),
+                            pages=[page['id'] for page in pages
+                                   if s['name'] in (page['embeds'] if s.get('kind') != 'file'
+                                                    else references(page['markdown']))])
                        for s in decoded if s.get('attachment')]
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
                   pages=pages, conversion=conversion, search_truncated=truncated,
                   attachments=attachment_rows, columns=column_rows,
-                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. A CSV’s columns are read by their names and can be given other roles in the review. Images that pages embed come in as attachments; other attachments and native app semantics are not imported.')
+                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. A CSV’s columns are read by their names and can be given other roles in the review. Images that pages embed, and PDF, text, document and audio files, come in as attachments kept beside the pages (a page that embeds or links one carries it); native app semantics are not imported.')
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
     report['token'] = digest(serialized)
@@ -852,7 +1058,8 @@ def commit(root, files, token, selected, conversion=None, columns=None):
         raise ValueError('Select at least one valid page once')
     valid = {page['id'] for page in report['pages'] if not page['error']}
     if not set(selected)<=valid: raise ValueError('Only valid reviewed pages can be imported')
-    chosen_columns = {str(row['source']): row['roles'] for row in report.get('columns') or [] if row['chosen']}
+    chosen_columns = {row.get('key', str(row['source'])): row['roles'] for row in report.get('columns') or []
+                      if row['chosen']}
     identifier = batch_id(files,selected,{key: choice for key, choice in report['conversion'].items() if key in selected},
                           chosen_columns)
     target = batch_folder(root,identifier)
@@ -931,9 +1138,140 @@ def read(root, identifier, trash=False):
     from .lore_relationships import read_state, export_records, relationship_context
     relationships = read_state(folder, report)
     from .lore_merges import for_batch
+    from .lore_records import state_at as record_state
+    records = record_state(folder, report)
     return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations),relationships=relationships,relationship_records=export_records(report,relationships),relationship_context=relationship_context(root,report,relationships),
                 merges=for_batch(root,identifier),
+                attachments=attachment_list(folder, report, TRASH if trash else ACTIVE),
+                record_edits=dict(undo=len(records['undo']), redo=len(records['redo'])),
                 edits=dict(edited=edited, undo=len(edits['undo']), redo=len(edits['redo'])))
+
+
+# Files attached to a batch's records. What came with the import is listed in
+# its report; what the author attaches afterwards is kept beside it in
+# ``.import/attachments.json``, the file itself under ``attachments/`` with
+# the rest, so it travels with the Obsidian vault. A page carries the files it
+# embeds or links and the ones attached to it here.
+
+def _attachment_state(folder, report):
+    path = folder / '.import' / ATTACHMENT_STATE
+    if path.is_symlink():
+        raise ValueError('Attachment records must not be a symbolic link')
+    if not path.exists():
+        return dict(version=1, files={})
+    if path.stat().st_size > MAX_BYTES:
+        raise ValueError('Attachment records exceed their size limit')
+    data = json.loads(path.read_text('utf-8'))
+    if not isinstance(data, dict) or data.get('version') != 1 or not isinstance(data.get('files'), dict):
+        raise ValueError('Unsupported attachment records')
+    selected = set(report.get('selected') or [])
+    for name, row in data['files'].items():
+        if not isinstance(row, dict) or not isinstance(row.get('pages'), list) \
+                or not set(row['pages']) <= selected or _attachment_name_error(name):
+            raise ValueError('Attachment records must belong to this import')
+    return data
+
+
+def _attachment_name_error(name):
+    if not isinstance(name, str) or not name.strip() or len(name) > 180 or name.startswith('.') \
+            or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
+        return 'Use a plain file name up to 180 characters'
+    return ''
+
+
+def attachment_list(folder, report, where=ACTIVE):
+    """Every file kept with the batch: its size, kind, the pages that carry it,
+    whether it was attached after the import, and its path in the world."""
+    selected = set(report.get('selected') or [])
+    rows = {}
+    for row in report.get('attachments') or []:
+        # The pages that embed or link it now, edits included.
+        pages = [page['id'] for page in report['pages'] if page['id'] in selected
+                 and row['name'] in references(page.get('markdown') or '')]
+        rows[row['name']] = dict(name=row['name'], bytes=row['bytes'], added=False, pages=pages,
+                                 kind=row.get('kind') or ('image' if Path(row['name']).suffix.lower() in ATTACHMENT_SIGNATURES else 'file'))
+    for name, row in _attachment_state(folder, report)['files'].items():
+        entry = rows.setdefault(name, dict(name=name, bytes=row.get('bytes', 0), added=True, pages=[],
+                                           kind='image' if Path(name).suffix.lower() in ATTACHMENT_SIGNATURES else 'file'))
+        entry['pages'] = list(dict.fromkeys([*entry['pages'], *row['pages']]))
+    for entry in rows.values():
+        entry['path'] = f"{where}/{report['id']}/{ATTACHMENTS}/{entry['name']}"
+        entry['exists'] = (folder / ATTACHMENTS / entry['name']).is_file()
+    return sorted(rows.values(), key=lambda row: row['name'].casefold())
+
+
+def _store_size(root):
+    return sum(path.stat().st_size for row in list_batches(root)['batches'] if not row.get('error')
+               for _, path in tree_files(batch_folder(root, row['id'], row['trash'])))
+
+
+@synchronized
+def attach(root, identifier, expected, *, page_id=None, name=None, data=None, operation='attach'):
+    """Attach a file to one of the batch's records, or take off one attached here."""
+    folder = batch_folder(root, identifier)
+    if revision(folder) != expected:
+        raise Conflict('This lore batch changed. Reopen it before attaching files.')
+    report = report_at(folder)
+    if page_id not in report['selected']:
+        raise ValueError('Choose a saved imported page')
+    state = _attachment_state(folder, report)
+    problem = _attachment_name_error(name)
+    if problem:
+        raise ValueError(problem)
+    store = folder / ATTACHMENTS
+    if operation == 'detach':
+        row = state['files'].get(name)
+        if not row or page_id not in row['pages']:
+            raise ValueError('Only a file attached after the import can be taken off here')
+        row['pages'].remove(page_id)
+        if not row['pages']:
+            state['files'].pop(name)
+            if not any(item['name'] == name for item in report.get('attachments') or []):
+                # A file only this page carried goes with it; one the import
+                # brought stays with the batch and its originals.
+                (store / name).unlink(missing_ok=True)
+    elif operation == 'attach':
+        if not isinstance(data, str) or len(data) > 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3):
+            raise ValueError(f'{name}: an attachment is at most 8 MiB')
+        try:
+            raw = base64.b64decode(data.split(',', 1)[-1] if data.startswith('data:') else data, validate=True)
+        except ValueError as error:
+            raise ValueError(f'{name}: not valid file data') from error
+        if not raw:
+            raise ValueError(f'{name}: the file is empty')
+        attachment_kind(name, raw)
+        if len(raw) > MAX_ATTACHMENT_BYTES:
+            raise ValueError(f'{name}: an attachment is at most 8 MiB')
+        # The same file again is the same attachment; another file of the
+        # same name is kept beside it under a numbered name.
+        stem, extension = Path(name).stem, Path(name).suffix
+        candidate, number = name, 2
+        while (store / candidate).exists() and digest((store / candidate).read_bytes()) != digest(raw):
+            candidate, number = f'{stem} ({number}){extension}', number + 1
+        if not (store / candidate).exists():
+            held = sum(path.stat().st_size for path in store.iterdir()) if store.is_dir() else 0
+            if held + len(raw) > MAX_BATCH_ATTACHMENTS_BYTES:
+                raise ValueError('A batch keeps at most 32 MiB of attachments')
+            if _store_size(root) + len(raw) > MAX_STORE:
+                raise ValueError('Lore batches and trash exceed the 256 MiB storage budget')
+            store.mkdir(exist_ok=True)
+            temporary = store / f'.{candidate}.{os.getpid()}.tmp'
+            temporary.write_bytes(raw)
+            os.replace(temporary, store / candidate)
+        row = state['files'].setdefault(candidate, dict(bytes=len(raw), sha256=digest(raw), pages=[],
+                                                        at=int(time.time())))
+        if page_id not in row['pages']:
+            row['pages'].append(page_id)
+    else:
+        raise ValueError('Unknown attachment operation')
+    path = folder / '.import' / ATTACHMENT_STATE
+    if state['files']:
+        atomic = path.with_name(f'.{ATTACHMENT_STATE}.{os.getpid()}.tmp')
+        atomic.write_bytes(encoded(state))
+        os.replace(atomic, path)
+    elif path.exists():
+        path.unlink()
+    return read(root, identifier)
 
 
 # Editing an imported page in the app. The page file is the author's; the

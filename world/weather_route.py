@@ -441,6 +441,14 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
 
     chosen = walk_departure(year, clock, walk, storms, radius_km, mode,
                             departure, days, detail=True)
+    # Open desert ashore: how hot the ground is at midday on each day of it,
+    # which is what decides whether a party can walk through the middle of
+    # the day (black sand cannot be crossed at noon; white gypsum can).
+    from .desert_ground import annotate_journey
+    ground = annotate_journey(world_dir, chosen.get("timeline") or [],
+                              clock.phase_for_day)
+    if ground is not None:
+        chosen["summary"].update(ground)
 
     sweep_rows = []
     for index in range(sweep_count):

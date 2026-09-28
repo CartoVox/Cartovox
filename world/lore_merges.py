@@ -140,6 +140,98 @@ def pages_for(world_dir: str, entity_id: str) -> List[Dict[str, Any]]:
             text = (folder / page["file"]).read_text("utf-8")
         except OSError:
             text = ""
+        typed = page.get("entity_type", "note") != "note"
         rows.append({"batch_id": batch_id, "page_id": page_id, "title": page.get("title") or "Untitled page",
-                     "path": f"{ACTIVE}/{batch_id}/{page['file']}", "text": text})
+                     "path": f"{ACTIVE}/{batch_id}/{page['file']}", "text": text,
+                     # A typed record's names and fields travel with it.
+                     "aliases": list(page.get("aliases") or []) if typed else [],
+                     "fields": dict(page.get("fields") or {}) if typed else {}})
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Every exact match at once
+# ---------------------------------------------------------------------------
+
+def bulk_preview(world_dir: str, batch_id: str) -> Dict[str, Any]:
+    """The pages of a batch whose title or an alias is the name of exactly one
+    entry of the world they may be, for the author to review before merging.
+
+    Only exact names are offered (a leading "the" aside); a page that names
+    more than one entry, or is merged already, is listed as left alone.
+    """
+    import hashlib
+    import json
+    from .gazetteer import build_gazetteer_index
+    from .lore_import import batch_folder, report_at
+    report = report_at(batch_folder(world_dir, batch_id))
+    current = _read(world_dir)["merges"]
+    by_name: Dict[str, List[dict]] = {}
+    for entry in build_gazetteer_index(world_dir).get("entries") or []:
+        name = _norm(entry.get("name"))
+        if name:
+            by_name.setdefault(name, []).append(entry)
+    rows, skipped = [], []
+    for page in report["pages"]:
+        if page.get("id") not in report.get("selected", []) or page.get("error") or page.get("merged_into"):
+            continue
+        title = str(page.get("title") or "Untitled page")
+        merged = current.get(key(batch_id, page["id"]))
+        if merged:
+            skipped.append({"page_id": page["id"], "title": title,
+                            "reason": f"Already merged with {merged.get('name')}"})
+            continue
+        allowed = COMPATIBLE.get(str(page.get("entity_type") or "note"))
+        found: Dict[str, dict] = {}
+        for name in [_norm(title)] + [_norm(alias) for alias in page.get("aliases") or []]:
+            for entry in by_name.get(name, []):
+                if allowed is None or entry.get("kind") in allowed:
+                    found.setdefault(entry["id"], entry)
+        if len(found) == 1:
+            entry = next(iter(found.values()))
+            rows.append({"page_id": page["id"], "title": title,
+                         "entity": {key_: entry.get(key_) for key_ in ("id", "kind", "kind_label", "name")}})
+        elif found:
+            names = ", ".join(f"{entry.get('name')} ({entry.get('kind_label')})" for entry in list(found.values())[:4])
+            skipped.append({"page_id": page["id"], "title": title, "reason": f"Names more than one: {names}"})
+    token = hashlib.sha256(json.dumps([batch_id, rows], sort_keys=True).encode("utf-8")).hexdigest()[:32]
+    return {"rows": rows, "skipped": skipped, "token": token}
+
+
+def bulk_merge(world_dir: str, batch_id: str, token: Any, page_ids: Any) -> str:
+    """Merge the reviewed pages with their entries in one step; returns the
+    step's id, which :func:`unmerge_bulk` takes back."""
+    from .lore_import import Conflict
+    preview = bulk_preview(world_dir, batch_id)
+    if token != preview["token"]:
+        raise Conflict("The world or the batch changed since the review. Review the matches again.")
+    offered = {row["page_id"]: row for row in preview["rows"]}
+    if not isinstance(page_ids, list) or not page_ids or not set(page_ids) <= set(offered) \
+            or len(set(page_ids)) != len(page_ids):
+        raise ValueError("Choose pages from the reviewed matches")
+    data = _read(world_dir)
+    if len(data["merges"]) + len(page_ids) > MAX_MERGES:
+        raise ValueError("This world already holds the most merges it can")
+    stamp = int(time.time())
+    group = f"bulk-{stamp}-{preview['token'][:8]}"
+    for page_id in page_ids:
+        entry = offered[page_id]["entity"]
+        data["merges"][key(batch_id, page_id)] = {"entity": entry["id"], "name": entry.get("name"),
+                                                  "kind": entry.get("kind"), "kind_label": entry.get("kind_label"),
+                                                  "at": stamp, "bulk": group}
+    _write(world_dir, data)
+    return group
+
+
+def unmerge_bulk(world_dir: str, batch_id: str, group: Any) -> int:
+    """Take back one "merge every exact match" step; returns how many merges."""
+    data = _read(world_dir)
+    prefix = f"{batch_id}:"
+    names = [name for name, value in data["merges"].items()
+             if name.startswith(prefix) and group and value.get("bulk") == group]
+    if not names:
+        raise ValueError("Those merges are already undone")
+    for name in names:
+        data["merges"].pop(name)
+    _write(world_dir, data)
+    return len(names)

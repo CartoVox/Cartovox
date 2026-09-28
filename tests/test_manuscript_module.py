@@ -1449,3 +1449,58 @@ def test_split_markup_carries_both_panes_and_loads_its_part_before_the_controlle
     # The pane beside precedes the page, so the desk's status line still follows the page.
     assert INDEX.index('id="manuscript-beside-pane"') < INDEX.index('id="manuscript-editor-pane"')
     assert 'class="manuscript-editor-pane"' in INDEX and INDEX.count('class="manuscript-editor-pane"') == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_right_hand_pane_comes_back_active_after_a_reload():
+    result = _run(SPLIT_HARNESS + """
+        await controller.openChapterBeside('Book', 'Two');
+        await controller.activatePane('beside');
+        const remembered = JSON.parse(store.get(BESIDE_KEY));
+        const selection = JSON.parse(store.get('cartovox.manuscriptSelection.v1:w1') || 'null');
+        controller.dispose();
+        controller.init();
+        await controller.load({ force: true });
+        const restored = { main: controller.pane('main').chapter?.chapter, beside: controller.pane('beside').chapter?.chapter,
+                           active: controller.activePane(), viewChapter: controller.view.chapter?.chapter,
+                           besideHead: control('manuscript-beside-head').classList.has('is-active') };
+        // Back on the left: a reload keeps the left pane active, as before.
+        await controller.activatePane('main');
+        const left = JSON.parse(store.get(BESIDE_KEY));
+        controller.dispose();
+        controller.init();
+        await controller.load({ force: true });
+        return { remembered, restored, left,
+                 again: { main: controller.pane('main').chapter?.chapter, beside: controller.pane('beside').chapter?.chapter,
+                          active: controller.activePane() } };
+    """)
+    assert result["remembered"] == {"book": "Book", "chapter": "One", "active": "beside"}
+    assert result["restored"] == {"main": "One", "beside": "Two", "active": "beside", "viewChapter": "Two",
+                                  "besideHead": True}
+    assert result["left"] == {"book": "Book", "chapter": "Two"}
+    assert result["again"] == {"main": "One", "beside": "Two", "active": "main"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_pane_beside_draws_its_lens_from_its_own_chapter():
+    result = _run(SPLIT_HARNESS + """
+        typeInto('manuscript-editor', "'Stay,' she said. 'Go on,' he said. 'No,' she said. The lantern swung. A lantern, a lantern, another lantern. Lanterns everywhere, lantern light.");
+        server.chapter = { markdown: '"Go," he said. The harbour slept. The harbour, the harbour, a harbour wall. Harbour bells, harbour light.', version: 'v2' };
+        await controller.openChapterBeside('Book', 'Two');
+        controller.setLens('overused', true);
+        controller.setLens('dialogue', true);
+        await runTimers();
+        const read = id => { const c = controller.lensContext(id); return { watch: [...c.watch].sort(), dialogue: c.dialogue }; };
+        const before = { main: read('main'), beside: read('beside') };
+        // The author moves to the right-hand pane: each pane keeps its own.
+        await controller.activatePane('beside');
+        const switched = { main: read('main'), beside: read('beside') };
+        await runTimers();
+        const settled = { main: read('main'), beside: read('beside') };
+        return { before, switched, settled };
+    """)
+    main, beside = result["before"]["main"], result["before"]["beside"]
+    assert "lantern" in main["watch"] and "harbour" not in main["watch"]
+    assert "harbour" in beside["watch"] and "lantern" not in beside["watch"]
+    assert main["dialogue"] == "single" and beside["dialogue"] == "double"
+    assert result["switched"] == result["before"] == result["settled"]

@@ -2,13 +2,47 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderTransforms=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  /* An object's own frame on the sheet (1000 units wide, `height` tall):
+     stretch, slant, turn, place, as world/map_objects.py transform_points.
+     The slant is SVG's skewX then skewY, [[1+xy, x], [y, 1]] in tangents,
+     whose determinant is one, so a slanted frame always inverts. */
+  const sheared=item=>!!(Number(item.shear_x)||Number(item.shear_y));
+  const tangent=degrees=>Math.tan((Number(degrees)||0)*Math.PI/180);
+  function slant(item){const x=tangent(item.shear_x),y=tangent(item.shear_y);return [[1+x*y,x],[y,1]];}
+  /* The 2x2 part of that mapping: local unit coordinates to sheet units. */
+  function linear(item){
+    const a=item.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a),k=slant(item);
+    const sx=item.size*5*item.aspect*(item.flip?-1:1),sy=item.size*5;
+    const m=[[c*k[0][0]-s*k[1][0],c*k[0][1]-s*k[1][1]],[s*k[0][0]+c*k[1][0],s*k[0][1]+c*k[1][1]]];
+    return [[m[0][0]*sx,m[0][1]*sy],[m[1][0]*sx,m[1][1]*sy]];
+  }
+  function toSheet(item,point,height){
+    const a=item.angle*Math.PI/180,scale=item.size*5;
+    let x=point[0]*scale*item.aspect*(item.flip?-1:1),y=point[1]*scale;
+    if(sheared(item)){const k=slant(item);[x,y]=[k[0][0]*x+k[0][1]*y,k[1][0]*x+k[1][1]*y];}
+    return {x:item.x*10+x*Math.cos(a)-y*Math.sin(a),y:item.y*height/100+x*Math.sin(a)+y*Math.cos(a)};
+  }
+  function toLocal(item,point,height){
+    const a=-item.angle*Math.PI/180,scale=item.size*5,dx=point.x-item.x*10,dy=point.y-item.y*height/100;
+    let x=dx*Math.cos(a)-dy*Math.sin(a),y=dx*Math.sin(a)+dy*Math.cos(a);
+    if(sheared(item)){const tx=tangent(item.shear_x),ty=tangent(item.shear_y);[x,y]=[x-tx*y,-ty*x+(1+tx*ty)*y];}
+    return [x/(scale*item.aspect*(item.flip?-1:1)),y/scale];
+  }
+  /* The SVG transform the editor and the export draw an object with. Only a
+     slanted object carries skews, so every other transform reads as before. */
+  function svgTransform(item,height){
+    const scale=5*item.size,slants=[['skewX',item.shear_x],['skewY',item.shear_y]].filter(([,v])=>Number(v)).map(([name,v])=>`${name}(${v}) `).join('');
+    return `translate(${item.x*10} ${item.y*height/100}) rotate(${item.angle}) ${slants}scale(${scale*item.aspect*(item.flip?-1:1)} ${scale})`;
+  }
   function bounds(items,height){
     if(!items.length)return null;
     let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
     for(const item of items){
       const a=item.angle*Math.PI/180,w=item.size*5*item.aspect,h=item.size*5;
-      const rx=Math.abs(w*Math.cos(a))+Math.abs(h*Math.sin(a));
-      const ry=Math.abs(w*Math.sin(a))+Math.abs(h*Math.cos(a));
+      let rx=Math.abs(w*Math.cos(a))+Math.abs(h*Math.sin(a));
+      let ry=Math.abs(w*Math.sin(a))+Math.abs(h*Math.cos(a));
+      // A slanted square's corners reach as far as its matrix rows add up.
+      if(sheared(item)){const m=linear(item);rx=Math.abs(m[0][0])+Math.abs(m[0][1]);ry=Math.abs(m[1][0])+Math.abs(m[1][1]);}
       left=Math.min(left,item.x*10-rx);right=Math.max(right,item.x*10+rx);
       top=Math.min(top,item.y*height/100-ry);bottom=Math.max(bottom,item.y*height/100+ry);
     }
@@ -53,7 +87,9 @@
   function frame(items,height){
     if(!items.length)return null;
     const angle=items[0].angle;
-    const stretchable=items.every(item=>Math.abs(Math.sin((item.angle-angle)*Math.PI/90))<1e-8);
+    // A slanted object's sides are not its frame's sides, so only corner
+    // handles (which scale it whole) are offered for it.
+    const stretchable=items.every(item=>Math.abs(Math.sin((item.angle-angle)*Math.PI/90))<1e-8&&!sheared(item));
     if(!stretchable)return {...bounds(items,height),angle:0,stretchable:false};
     const local=items.map(item=>{const point=turn({x:item.x*10,y:item.y*height/100},-angle);
       return {...item,x:point.x/10,y:point.y*100/height,angle:item.angle-angle};});
@@ -286,5 +322,6 @@
     }
     return {point:snapped,guides};
   }
-  return {snapTranslation,snapHandle,snapPoint,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
+  return {snapTranslation,snapHandle,snapPoint,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot,
+    sheared,slant,linear,toSheet,toLocal,svgTransform};
 }));

@@ -462,6 +462,38 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "source": origin,
             })
 
+    # Names read off the author's own map picture and accepted in the review
+    # (world/map_text.py): lettered and seated like a drawing's, and said to
+    # come from the picture.
+    if isinstance(recipe, Mapping) and isinstance(recipe.get("map_labels"), Mapping):
+        from .drawn_rivers import LABEL_KINDS
+        from .map_text import KINDS as MAP_KINDS, recipe_names
+        names = recipe_names(recipe)
+        for index, item in enumerate(names["labels"], 1):
+            kind_label = MAP_KINDS.get(item.get("map_kind") or "",
+                                       LABEL_KINDS.get(item["kind"], "Place"))
+            add(_feature(
+                f"map_label_{index}", item["text"], "author_labels",
+                item["lat"], item["lon"], source="imported_map",
+                properties={"kind": f"{kind_label} label", "label_kind": item["kind"]},
+                lore={"summary": (
+                    f"Written on your imported map as a {kind_label.lower()} name, "
+                    "read off the picture and accepted by you. The simulation did "
+                    "not read it; it is the author's name for this place."),
+                      "codex_view": "overview",
+                      "canon_status": "author_canon"}))
+        for index, item in enumerate(names["cities"], 1):
+            add(_feature(
+                f"map_town_{index}", item["name"], "drawn_cities",
+                item["lat"], item["lon"], source="imported_map",
+                properties={"kind": "Placed town", "city_kind": item["kind"]},
+                lore={"summary": (
+                    "Written beside a town on your imported map, read off the "
+                    "picture and accepted by you, so the settlement model was "
+                    "asked to seat a town of this name here."),
+                      "codex_view": "realms",
+                      "canon_status": "author_canon"}))
+
     # Provinces (world/provinces.py): the lines between provinces of one
     # realm, and each province's name where its land is.
     from .provinces import read as read_provinces

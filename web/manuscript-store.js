@@ -130,13 +130,17 @@
     }
 
     /* The chapter open in the other pane, per world, so a reload brings the
-       split back. No chapter forgets it. */
-    function rememberBeside(chapterId) {
+       split back, and `active: 'beside'` when the author was writing in the
+       right-hand pane, so it comes back on that side and active. No chapter
+       forgets it. */
+    function rememberBeside(chapterId, { active = 'main' } = {}) {
       if (!storage || !view.worldId) return;
       const key = `${BESIDE_PREFIX}${view.worldId}`;
       try {
-        if (chapterId) storage.setItem(key, JSON.stringify({ book: view.bookId, chapter: chapterId }));
-        else storage.removeItem(key);
+        if (chapterId) {
+          storage.setItem(key, JSON.stringify({ book: view.bookId, chapter: chapterId,
+            ...(active === 'beside' ? { active } : {}) }));
+        } else storage.removeItem(key);
       } catch (error) { /* ignore */ }
     }
 

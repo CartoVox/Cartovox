@@ -637,8 +637,18 @@ const codexRenameDomain = window.AtlasCodexRename.create({
 });
 codexRenameDomain.init(elements.dossierContent);
 
+// An edited Obsidian vault brought back, reviewed before anything is written
+// (web/vault-sync.js). Its lore edits reach the editor and the Codex at once.
+const vaultSyncDomain = window.AtlasVaultSync.create({
+  document, state, escapeHtml, fetch: (...args) => window.fetch(...args),
+  changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
+});
+vaultSyncDomain.mount();
+
 const loreImportDomain = window.AtlasLoreImport.create({
   document, state, fetch: (...args) => window.fetch(...args),
+  openCodexArticle: title => codexBrowserDomain.openArticle(title),
+  aliasesChanged: () => codexBrowserDomain.aliasesChanged(),
   openImportView: () => codexBrowserDomain.openView('lore_import'),
   locationsChanged: () => { state.loreMapData=null; elements.loreFeatureCard?.classList.add('hidden'); renderLoreOverlay(); loadWorldExploration({force:true}); },
   showNoteMap: async (point, featureId) => {
@@ -726,6 +736,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   primeGazetteer: () => gazetteerDomain.prime(),
   resolveGazetteer: title => gazetteerDomain.resolveName(title),
   openGazetteer: id => gazetteerDomain.show(id),
+  openImportedPage: (batch, page) => loreImportDomain.openMappedNote(batch, page),
   showAuthorQuestionOnMap: codexContentDomain.showQuestionOnMap,
   openAuthorQuestionEditor: codexContentDomain.openQuestionEditor,
   handleInlineAnswer: (action, id) => codexContentDomain.handleInlineAnswer(action, id),
@@ -3791,6 +3802,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       loadSimulationHealth(world);
       renderActiveCodexView();
       loadLoreOverrides();
+      vaultSyncDomain.refresh();
       loadAtlasPlates();
       restoreWorldPanelArrangement();
     

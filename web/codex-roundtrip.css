@@ -1,0 +1,62 @@
+/* The Codex round trip: an edited Obsidian vault brought back
+   (web/vault-sync.js) -- the review of every page it changed and the lines
+   kept on CartoVox's pages -- and an imported record's type, aliases and
+   fields edited after import (web/lore-import.js). */
+
+.vault-sync-kept { display: grid; gap: 6px; margin-top: 6px; }
+.vault-sync-kept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.vault-sync-kept-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.vault-sync-kept-list li .side-note { grid-column: 1; margin: 0; }
+.vault-sync-kept-list li button { grid-column: 2; grid-row: 1 / span 2; }
+
+.vault-sync-dialog {
+  width: min(760px, calc(100vw - 24px)); max-height: 88vh; overflow: auto; box-sizing: border-box;
+  padding: 24px; color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0; box-shadow: var(--shadow-3);
+}
+.vault-sync-dialog::backdrop { background: var(--overlay-scrim); }
+.vault-sync-dialog h2 { margin: 0 0 8px; }
+.vault-sync-dialog .btn-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.vault-sync-items { display: grid; gap: 10px; }
+.vault-sync-item { padding: 10px 12px; border: 1px solid var(--line); background: var(--bg-sunken); }
+.vault-sync-item[data-status="conflict"] { border-color: var(--danger); }
+.vault-sync-item header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.vault-sync-owner { color: var(--ink-3); font-size: 0.85em; }
+.vault-sync-badge { margin-left: auto; font: 0.8em/1.4 var(--mono); color: var(--ink-2); }
+.vault-sync-item[data-status="conflict"] .vault-sync-badge { color: var(--danger); }
+.vault-sync-path { margin: 2px 0 6px; font: 0.8em/1.4 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.vault-sync-summary { margin: 0 0 6px; color: var(--ink-2); }
+.vault-sync-changes { margin: 0 0 6px; padding-left: 18px; }
+.vault-sync-changes li { overflow-wrap: anywhere; }
+.vault-sync-links { margin: 0 0 6px; }
+.vault-sync-link { display: inline-block; padding: 0 6px; border: 1px solid var(--line); font-size: 0.85em; }
+.vault-sync-link.is-missing, .vault-sync-link.is-ambiguous { border-style: dashed; color: var(--ink-3); }
+.vault-sync-choice { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.vault-sync-diff pre { max-height: 240px; overflow: auto; margin: 6px 0 0; font: 0.8em/1.45 var(--mono); white-space: pre-wrap; }
+.vault-sync-diff .is-added { color: var(--ok); }
+.vault-sync-diff .is-removed { color: var(--danger); }
+.vault-sync-missing ul { margin: 4px 0 0; padding-left: 18px; font: 0.8em/1.45 var(--mono); color: var(--ink-3); }
+
+.lore-record-edit { display: grid; gap: 6px; margin: 12px 0; max-width: 520px; }
+.lore-record-edit h4 { margin: 0; }
+.lore-record-field { display: grid; gap: 2px; }
+.lore-record-field > span { font-size: 0.85em; color: var(--ink-2); }
+.lore-record-edit select, .lore-record-edit input, .lore-record-edit textarea { width: 100%; box-sizing: border-box; }
+.lore-record-edit > button { justify-self: start; }
+.lore-record-duplicates { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Files kept with a record, and every exact match merged after a review. */
+.lore-attachments { display: grid; gap: 6px; margin: 12px 0; max-width: 620px; }
+.lore-attachments h4 { margin: 0; }
+.lore-attachments ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.lore-attachments li { overflow-wrap: anywhere; }
+.lore-attach { display: grid; gap: 4px; font-size: 0.9em; color: var(--ink-2); }
+.lore-batch-files ul { margin: 4px 0 0; padding-left: 18px; }
+.lore-merge-all { display: grid; gap: 6px; margin: 10px 0; justify-items: start; }
+.lore-merge-all h4 { margin: 0; }
+.lore-merge-all label { display: flex; gap: 6px; align-items: baseline; }
+.lore-merge-all details ul { margin: 4px 0 0; padding-left: 18px; }
+.lore-import-columns > .side-note { margin: 4px 0; }
+
+/* A link to another name of an imported page says whose name it is. */
+.wikilink.is-alias { text-decoration-style: dotted; }

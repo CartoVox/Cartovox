@@ -212,3 +212,36 @@ def test_markup_loads_the_module_before_its_consumers_and_lists_the_view():
     assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="manuscript.js"')
     assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="codex-browser.js"')
     assert 'class="codex-nav-link" data-view="gazetteer">Gazetteer</a>' in INDEX
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_dossier_opened_out_of_sight_is_scrolled_to_and_one_in_sight_is_not():
+    # Desktop report: clicking a name opened its dossier below a forty-row
+    # result list, where the author could not see it.
+    result = _run("""
+        const at = targetTop => gazetteer.revealScrollTop({ scrollTop: 200, boxTop: 60, boxHeight: 900, targetTop });
+        return {
+          belowFold: at(1400), lowInView: at(700), upperThird: at(300), atTop: at(60),
+          above: gazetteer.revealScrollTop({ scrollTop: 2000, boxTop: 60, boxHeight: 900, targetTop: -500 }),
+          clamped: gazetteer.revealScrollTop({ scrollTop: 0, boxTop: 60, boxHeight: 900, targetTop: 40 }),
+          noBox: gazetteer.scrollParent(null, null),
+        };
+    """)
+    assert result["belowFold"] == 200 + 1400 - 60 - 12
+    assert result["lowInView"] == 200 + 700 - 60 - 12
+    assert result["upperThird"] is None and result["atTop"] is None
+    assert result["above"] == 2000 - 500 - 60 - 12
+    assert result["clamped"] == 0
+    assert result["noBox"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_characters_other_name_resolves_after_every_real_name():
+    result = _run("""
+      const index = { entries: [
+        { id: 'characters:ada', kind: 'characters', name: 'Ada Voss', aliases: ['The Pilot', 'Ada'] },
+        { id: 'cities:C1', kind: 'cities', name: 'Ada' },
+      ] };
+      return ['the pilot', 'Ada', 'Nobody'].map(name => gazetteer.gazetteerIdFor(index, name));
+    """)
+    assert result == ["characters:ada", "cities:C1", None]

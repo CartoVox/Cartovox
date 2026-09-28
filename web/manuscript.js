@@ -649,6 +649,7 @@
       setInsightsScope: insights.setInsightsScope,
       saveInsightsReport: insights.saveInsightsReport,
       setLens: insights.setLens,
+      lensContext: id => insights.lensContext(id ? panes[id] : undefined),
       chapterInsights: insights.chapterInsights,
       buildReadView: read.buildReadView,
       printBook: read.printBook,

@@ -19,6 +19,8 @@
         || (typeof URL !== 'undefined' ? URL : null);
       const startInterval = context.setInterval || setInterval;
       const stopInterval = context.clearInterval || clearInterval;
+      const startTimer = context.setTimeout || setTimeout;
+      const stopTimer = context.clearTimeout || clearTimeout;
       // Work the author starts and then waits on says so on the control that
       // started it, or dims the lines the answer will fill. Guarded: the unit
       // tests run this module without a window.
@@ -51,7 +53,7 @@
         },
       });
       recipes = globalThis.AtlasRenderRecipes?.create({
-        document: doc, studio, state, changed: () => { renderTextures(); refreshPlan(); },
+        document: doc, studio, state, changed: () => { renderTextures(); refreshPlanSoon(); },
         storage: context.storage, URL: objectUrl,
         Blob: context.Blob || globalThis.Blob, request,
         durable: Boolean(globalThis.AtlasMapDocuments),
@@ -124,6 +126,20 @@
             : 'No document edits to undo. Undo history starts fresh when a saved map is opened or reopened.');
       }
 
+      /* A copy of the appearance that shares its strings (artwork is
+         megabytes of text) and takes the objects from the decoration editor,
+         which keeps one copy of each object for as long as it is unchanged:
+         a crowded sheet is copied for every edit, its objects are not. */
+      function appearanceCopy() {
+        if (!historyTools?.copy) return JSON.parse(JSON.stringify(studio.appearance));
+        const objects = recipes?.objectCopies?.(), result = {};
+        for (const [key, value] of Object.entries(studio.appearance)) {
+          if (value === undefined) continue;
+          result[key] = key === 'objects' && objects ? objects : historyTools.copy(value);
+        }
+        return result;
+      }
+
       function payload() {
         return {
           resolution: studio.resolution,
@@ -132,7 +148,7 @@
           detail: studio.detail,
           textures: Object.fromEntries(Object.entries(studio.textures).map(
             ([slot, value]) => [slot, { ...value }])),
-          ...(studio.appearance ? {appearance: JSON.parse(JSON.stringify(studio.appearance))} : {}),
+          ...(studio.appearance ? {appearance: appearanceCopy()} : {}),
           ...(studio.layerOrder ? {layer_order: [...studio.layerOrder]} : {}),
         };
       }
@@ -336,7 +352,22 @@
         }
       }
 
+      /* An edit asks for a new plan once the author pauses: the request
+         carries the whole composition, which on a crowded sheet is megabytes
+         to copy and send, so a burst of nudges sends it once, not per nudge.
+         The saved document and the labels still follow every edit. */
+      let planTimer = null;
+      function refreshPlanSoon() {
+        syncPlanControls();
+        if (planTimer) stopTimer(planTimer);
+        planTimer = startTimer(() => { planTimer = null; if (initialized) fetchPlan(); }, 200);
+      }
       async function refreshPlan() {
+        if (planTimer) { stopTimer(planTimer); planTimer = null; }
+        syncPlanControls();
+        return fetchPlan();
+      }
+      function syncPlanControls() {
         const scene = studio.appearance?.scene?.space === 'local' || studio.layers?.some(id => id === 'scene' || id === 'scene_grid');
         const resolution = doc.getElementById?.('render-resolution');
         if (resolution && studio.catalog) for (const option of resolution.options) {
@@ -346,6 +377,8 @@
         recipes?.persist();
         documents?.changed();
         if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
+      }
+      async function fetchPlan() {
         const honesty = doc.getElementById?.('render-honesty');
         const warnings = doc.getElementById?.('render-warnings');
         const estimate = doc.getElementById?.('render-estimate');
@@ -894,6 +927,7 @@
         renderVersion += 1;
         listVersion += 1;
         openVersion += 1;
+        if (planTimer) { stopTimer(planTimer); planTimer = null; }
         stopPolling();
         revokePreview();
         recipes?.dispose();

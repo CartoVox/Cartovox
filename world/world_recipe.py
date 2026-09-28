@@ -451,6 +451,12 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
     if interpretation_raw.get("outcome") in OUTCOMES \
             and interpretation_raw.get("outcome") != DEFAULT_OUTCOME:
         terrain["interpretation"]["outcome"] = str(interpretation_raw["outcome"])
+    # Names read off the picture and accepted in the review travel with the
+    # picture they were read from (world/map_text.py).
+    from .map_text import normalise_accepted
+    names = normalise_accepted(interpretation_raw.get("map_labels"))
+    if names:
+        terrain["interpretation"]["map_labels"] = names
     answers_raw = interpretation_raw.get("answers")
     if isinstance(answers_raw, Mapping):
         answers = {str(k)[:40]: str(v)[:40] for k, v in list(answers_raw.items())[:16]

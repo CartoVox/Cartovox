@@ -922,6 +922,14 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         step(f"  climate placed by the author on "
              f"{climate_zone_report['steered_land_share']:.0%} of land")
     sealed_ground = _region_sealed(grid, region_briefs)
+    # The ground a described region is made of ("white gypsum sand", "black
+    # volcanic sand") moves the air over it a little, as White Sands does.
+    from .desert_ground import apply_air_temperature as _sand_air
+    sand_air_report = _sand_air(clim, grid, cfg, land, region_briefs)
+    if sand_air_report and sand_air_report["applied"]:
+        low, high = sand_air_report["summer_air_shift_c"]
+        step(f"  described sand on {sand_air_report['cells']} cells: summer air "
+             f"{low:+.1f} to {high:+.1f} °C")
 
     step("glacial history: ice extent, flow, erosion and retreat deposits",
          phase="glaciation")
@@ -1028,6 +1036,9 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     emit_preview("biomes", biome_id=biome_id, land=land)
+    # Which described sand shows where: open, dry ground inside the shape.
+    from .desert_ground import ground_surface_map, region_report as _sand_report
+    ground_surface = ground_surface_map(grid, land, biome_id, region_briefs)
 
     step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(
@@ -1221,6 +1232,10 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
                                if terrain_protection is not None else None),
         "geological_resources": resources.summary,
     }
+    if ground_surface is not None:
+        published["desert_ground"] = {
+            "air": sand_air_report,
+            "regions": _sand_report(grid, ground_surface, region_briefs)}
     from .tectonic_provenance import write_tectonic_provenance
     published["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
@@ -1252,7 +1267,8 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
-        aridity=aridity, surface=surface, resources=resources,
+        aridity=aridity, ground_surface=ground_surface,
+        surface=surface, resources=resources,
         domestication=domestication, civ=civ, fant=fant, settle=settle,
         nation_brief=nation_brief, physiography=physiography,
         aquifers=aquifers, ridge_analysis=ridge_analysis,
@@ -1500,6 +1516,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     stats["region_briefs"] = region_report
     if published["climate_zones"]:
         stats["climate_zones"] = published["climate_zones"]
+    if published.get("desert_ground"):
+        stats["desert_ground"] = published["desert_ground"]
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named
@@ -1644,11 +1662,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                                   f"{o}/01_relief.png",
                                   title="Physical relief, rivers and lakes",
                                   names=named, biome_id=biome_id,
-                                  canopy=canopy)
+                                  canopy=canopy, ground_surface=sim.ground_surface)
     if not resumed:
         biome_img = render.render_biomes(
             grid, cfg, elev, land, hyd, biome_id, canopy,
-            f"{o}/02_biomes.png", title="Biomes and vegetation")
+            f"{o}/02_biomes.png", title="Biomes and vegetation",
+            ground_surface=sim.ground_surface)
     projection_sources = os.path.join(o, "projection_sources")
     os.makedirs(projection_sources, exist_ok=True)
     relief.save(os.path.join(projection_sources, "01_relief.png"))
@@ -2341,6 +2360,11 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
                 "geologic_foundation_age_myr": np.array(
                     [tec.foundation_selected_age_myr], dtype=np.float32),
             }
+        # Saved only when a described region names what its ground is made
+        # of, so every other world's archive is exactly what it was.
+        sand_arrays = {}
+        if sim.ground_surface is not None:
+            sand_arrays = {"ground_surface": sim.ground_surface.astype(np.int8)}
         atomic_savez_compressed(
             f"{o}/world_data.npz",
             elevation=elev.astype(np.float32),
@@ -2435,6 +2459,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             fantasy_intensity=(fant.intensity.astype(np.float32) if fant is not None
                                else np.zeros(biome_id.shape, np.float32)),
             **geologic_arrays,
+            **sand_arrays,
         )
 
     # The three reports the endpoints serve. Left unwritten they did not

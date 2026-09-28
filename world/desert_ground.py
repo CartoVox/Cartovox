@@ -1,0 +1,613 @@
+"""What a desert is made of, and how hot its ground gets by day and by night.
+
+A tester, of two deserts in their world:
+
+    "one of my deserts is made of white sand, and the other is black volcanic
+    sand ... white sand deserts are very interesting. the sand actually
+    doesnt get hot ... Volcanic sand desert will be much hotter of course"
+
+They are right about the physics, and it is almost all one number: how much
+of the sunlight the ground throws back (its albedo). Fresh gypsum dunes at
+White Sands reflect about 60% of it, ordinary quartz sand seas 35-45%,
+Iceland's basaltic sandplains about 11%. Whatever is not reflected heats the
+ground, so at midday a black sand desert is tens of degrees hotter underfoot
+than a white one under the same sun and the same air.
+
+CartoVox's climate solves four seasons, not days and nights, and it has no
+surface energy budget: its temperatures are near-surface *air* on a
+calibrated profile. So this module does not pretend the climate model knows
+about sand. It adds two honest things on top of it:
+
+* **Ground temperature by day and by night** (`ground_day_night`), derived
+  from the solved seasonal air temperature, the world's own star and tilt,
+  the latitude, the height of the ground and how dry the country is. It is a
+  one-dimensional surface energy balance over a conducting soil column,
+  stepped through a day until it repeats: sunlight absorbed according to the
+  ground's albedo, longwave radiation out and back from the sky, heat carried
+  into the air (strongly by day, weakly on a still night), a little
+  evaporation where the ground is moist, and heat stored in the ground
+  according to its thermal inertia. Nothing about it is written into the
+  world; the cell inspector, the dossiers and the travel planner compute it
+  when asked.
+
+* **A small, local change to the air over a sand of unusual colour**
+  (`apply_air_temperature`), calibrated on the one mesoscale measurement
+  there is: over White Sands (albedo 0.60 against 0.20-0.25 around it) the
+  daytime air was on average 1-2 °C cooler than its surroundings. That is a
+  daily-mean shift of well under a degree for ordinary sunshine, applied only
+  inside the drawn region and only on its open, dry ground.
+
+The evidence packet (albedo sources, the model, before/after numbers) is
+docs/scientific-evidence/desert-sand-2026-09-28/.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+STEFAN_BOLTZMANN = 5.670374419e-8
+#: Volumetric heat capacity of dry-to-damp sand, J m-3 K-1 (Oke, Boundary
+#: Layer Climates, table 2.1: dry sandy soil 1.28e6). Thermal inertia is what
+#: differs between the grounds below; conductivity follows from it.
+HEAT_CAPACITY = 1.3e6
+#: Heat carried from the ground into the air, W m-2 K-1: a convecting
+#: afternoon over hot ground, and the still, stable air of a clear desert
+#: night, when the ground cools by radiation largely on its own.
+TRANSFER_DAY = 15.0
+TRANSFER_NIGHT = 4.0
+#: Days stepped before the answer is read: the ground column starts at the
+#: day's likely mean and repeats to well under a tenth of a degree by then.
+SPIN_UP_DAYS = 3
+
+
+@dataclass(frozen=True)
+class GroundMaterial:
+    key: str
+    label: str
+    #: Broadband shortwave albedo.
+    albedo: float
+    #: Broadband thermal emissivity.
+    emissivity: float
+    #: Thermal inertia, J m-2 K-1 s-1/2 (dry sand ~600-900, damp sand or rock
+    #: ~1,500-2,500; Oke table 2.1, Scheidt et al. 2010 for White Sands).
+    inertia: float
+    #: Share of the absorbed sunlight spent evaporating water rather than
+    #: heating the ground: gypsum dunes stay damp just under the surface over
+    #: a shallow water table; dry sand hardly at all.
+    evaporation: float
+    #: Colour on the map (relief, biomes, illustrated art).
+    colour: Tuple[int, int, int]
+    #: One plain sentence for the region brief's reply.
+    says: str
+
+
+#: The grounds an author can name. Albedo values and their sources are in the
+#: evidence packet; the ordinary golden sand is what "sand" means unqualified.
+MATERIALS: Tuple[GroundMaterial, ...] = (
+    GroundMaterial(
+        "gypsum", "White gypsum sand", 0.55, 0.95, 1100.0, 0.20, (240, 237, 228),
+        "white gypsum sand, which throws back over half the sunlight and "
+        "keeps a little damp just under the surface, so even at midday the "
+        "ground stays close to the air's own temperature, where ordinary "
+        "sand runs far hotter than the air"),
+    GroundMaterial(
+        "quartz", "Pale quartz sand", 0.45, 0.90, 800.0, 0.02, (236, 226, 200),
+        "pale quartz sand, which throws back nearly half the sunlight, so "
+        "the ground runs cooler than ordinary desert sand"),
+    GroundMaterial(
+        "golden", "Golden sand", 0.37, 0.92, 800.0, 0.02, (222, 192, 130),
+        "golden sand, the ordinary sand of a desert"),
+    GroundMaterial(
+        "red", "Red iron-stained sand", 0.27, 0.93, 800.0, 0.02, (194, 110, 66),
+        "red, iron-stained sand, which soaks up more sun than golden sand "
+        "and runs hotter at midday"),
+    GroundMaterial(
+        "basalt", "Black volcanic sand", 0.11, 0.95, 900.0, 0.02, (58, 55, 56),
+        "black volcanic sand, which soaks up nearly all the sunlight, so the "
+        "ground at midday is the hottest of any desert and punishing to walk "
+        "on; its nights are as cold as any desert's, so the swing between "
+        "day and night is the largest"),
+    GroundMaterial(
+        "salt", "Salt flat", 0.55, 0.93, 1500.0, 0.05, (241, 240, 234),
+        "a salt flat, a hard white crust that throws back over half the "
+        "sunlight and stays far cooler than sand around it"),
+    GroundMaterial(
+        "stony", "Stony desert", 0.22, 0.94, 1600.0, 0.02, (140, 114, 90),
+        "stony desert (reg or hamada), a pavement of dark, wind-polished "
+        "stone that heats more than sand by day and holds some of it into "
+        "the night"),
+)
+MATERIAL_INDEX = {material.key: index + 1 for index, material in enumerate(MATERIALS)}
+BY_KEY = {material.key: material for material in MATERIALS}
+
+#: Open desert ground as the climate model already imagines it: Earth's arid
+#: lands average about 0.3 (between rock and lithosols near 0.2 and the
+#: brightest sand sheets near 0.5, Tsvetsinskaya et al. 2002). The air
+#: temperature is shifted only by the difference from this, so ground nobody
+#: described keeps the model's air exactly.
+REFERENCE = GroundMaterial(
+    "desert", "Desert ground", 0.30, 0.93, 900.0, 0.03, (0, 0, 0),
+    "desert ground of sand and gravel")
+
+#: The ground that shows a sand's colour and follows its heat: open, dry
+#: country. A sand written over a forest stays a forest.
+OPEN_DRY_BIOMES = ("hot_desert", "cold_desert", "polar_desert", "salt_pan",
+                   "semi_arid", "cold_steppe")
+
+
+def material(key_or_id: Any) -> Optional[GroundMaterial]:
+    """A material by key or saved id (0 and unknown are None)."""
+    if isinstance(key_or_id, str):
+        return BY_KEY.get(key_or_id)
+    try:
+        index = int(key_or_id)
+    except (TypeError, ValueError):
+        return None
+    return MATERIALS[index - 1] if 1 <= index <= len(MATERIALS) else None
+
+
+# ---------------------------------------------------------------------------
+# Ground temperature through a day
+# ---------------------------------------------------------------------------
+
+def dryness_from_aridity(aridity: Any) -> np.ndarray:
+    """1 in a true desert (rain under a quarter of the Köppen threshold), 0 where
+    it is not dry at all."""
+    value = np.asarray(aridity, dtype=float)
+    return np.clip((1.0 - value) / 0.75, 0.0, 1.0)
+
+
+def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
+                     air_mean_c: Any, *, declination_deg: Any,
+                     stellar_flux_wm2: float = 1361.0, elevation_m: Any = 0.0,
+                     dryness: Any = 1.0, day_hours: float = 24.0) -> Dict[str, np.ndarray]:
+    """Ground (skin) temperature through one repeating day, per point.
+
+    Every argument but the scalars is broadcast over the points. ``air_mean_c``
+    is the season's mean near-surface air temperature, as the climate solved
+    it; the air is given the daily swing a dry or humid climate has (about
+    18 °C in a true desert, about 9 °C in wet country), peaking mid-afternoon.
+
+    Returns the day's maximum, minimum and mean ground temperature (°C), the
+    air's own maximum and minimum, and the hour of the ground's peak.
+    """
+    count = len(materials)
+    shape = (count,)
+
+    def points(value):
+        return np.broadcast_to(np.asarray(value, dtype=float), shape).copy()
+
+    albedo = np.array([m.albedo for m in materials], dtype=float)
+    emissivity = np.array([m.emissivity for m in materials], dtype=float)
+    inertia = np.array([m.inertia for m in materials], dtype=float)
+    evaporation = np.array([m.evaporation for m in materials], dtype=float)
+    lat = np.radians(points(latitude_deg))
+    decl = np.radians(points(declination_deg))
+    air_mean = points(air_mean_c) + 273.15
+    height = np.maximum(points(elevation_m), 0.0)
+    dry = np.clip(points(dryness), 0.0, 1.0)
+    day_s = max(1.0, float(day_hours)) * 3600.0
+
+    # Clouds and water vapour follow dryness. Clear-sky transmissivity rises
+    # with height (FAO-56: 0.75 + 2e-5 z); cloud takes away up to 65% of it.
+    cloud = 0.05 + 0.45 * (1.0 - dry)
+    transmit = (0.75 + 2.0e-5 * height) * (1.0 - 0.65 * cloud)
+    # Clear dry desert air radiates back ~70% of a black body at its own
+    # temperature (Brutsaert); humid, cloudy air far more.
+    sky = 0.70 + 0.12 * (1.0 - dry) + 0.2 * cloud
+    air_swing = 9.0 + 9.0 * dry
+
+    conductivity = inertia ** 2 / HEAT_CAPACITY
+    diffusivity = conductivity / HEAT_CAPACITY
+    omega = 2.0 * math.pi / day_s
+    damping = np.sqrt(2.0 * diffusivity / omega)
+    # Layers in units of each ground's own damping depth, so one time step
+    # is stable for all of them; the column reaches five damping depths.
+    layers = 24
+    depth = np.concatenate([[0.0], np.cumsum(0.12 * 1.18 ** np.arange(layers - 1))])
+    z = depth[None, :] * damping[:, None]
+    dz = np.diff(z, axis=1)
+    limit = float(0.4 * np.min(dz[:, 0] ** 2 / diffusivity))
+    steps = int(math.ceil(day_s / limit))
+    dt = day_s / steps
+    capacity = np.empty((count, layers))
+    capacity[:, 0] = HEAT_CAPACITY * dz[:, 0] / 2.0
+    capacity[:, 1:-1] = HEAT_CAPACITY * (dz[:, :-1] + dz[:, 1:]) / 2.0
+    capacity[:, -1] = np.inf
+
+    hours = (np.arange(steps) + 0.5) * dt / day_s * 24.0
+    hour_angle = 2.0 * math.pi * (hours / 24.0 - 0.5)
+    sun = np.clip(np.sin(lat)[:, None] * np.sin(decl)[:, None]
+                  + (np.cos(lat) * np.cos(decl))[:, None] * np.cos(hour_angle)[None, :],
+                  0.0, None)
+    absorbed = ((1.0 - albedo) * (1.0 - evaporation) * float(stellar_flux_wm2)
+                * transmit)[:, None] * sun
+    air = air_mean[:, None] + (air_swing / 2.0)[:, None] * np.cos(
+        2.0 * math.pi * (hours - 15.0) / 24.0)[None, :]
+    back = (emissivity * sky)[:, None] * STEFAN_BOLTZMANN * air ** 4
+
+    column = np.repeat((air_mean + 5.0)[:, None], layers, axis=1)
+    surface = np.empty((count, steps))
+    for day in range(SPIN_UP_DAYS):
+        for step in range(steps):
+            top = column[:, 0]
+            air_now = air[:, step]
+            transfer = np.where(top > air_now, TRANSFER_DAY, TRANSFER_NIGHT)
+            net = (absorbed[:, step] + back[:, step]
+                   - emissivity * STEFAN_BOLTZMANN * top ** 4
+                   - transfer * (top - air_now))
+            flux = conductivity[:, None] * np.diff(column, axis=1) / dz
+            gain = np.zeros_like(column)
+            gain[:, 0] = net + flux[:, 0]
+            gain[:, 1:-1] = flux[:, 1:] - flux[:, :-1]
+            column = column + dt * gain / capacity
+            surface[:, step] = column[:, 0]
+        # The deep ground sits at the day's mean; the diurnal wave has died
+        # out long before the bottom of the column.
+        column[:, -1] = surface.mean(axis=1)
+    peak = surface.argmax(axis=1)
+    return {
+        "max_c": surface.max(axis=1) - 273.15,
+        "min_c": surface.min(axis=1) - 273.15,
+        "mean_c": surface.mean(axis=1) - 273.15,
+        "air_max_c": air.max(axis=1) - 273.15,
+        "air_min_c": air.min(axis=1) - 273.15,
+        "peak_hour": hours[peak],
+    }
+
+
+def season_declinations(latitude_deg: float, obliquity_deg: float) -> Tuple[float, float]:
+    """The sun's declination at this place's midsummer and midwinter."""
+    tilt = abs(float(obliquity_deg))
+    north = float(latitude_deg) >= 0.0
+    return (tilt, -tilt) if north else (-tilt, tilt)
+
+
+#: A hot desert summer the reading quotes when no world is at hand: a
+#: subtropical desert at 25°, 33 °C mean summer air, 300 m up, Earth's sun.
+EXAMPLE_SUMMER = {"latitude_deg": 25.0, "air_mean_c": 33.0, "elevation_m": 300.0,
+                  "declination_deg": 23.44, "dryness": 1.0}
+
+
+def example_midday(key: str) -> Tuple[float, float]:
+    """(this ground, ordinary desert ground) at midday in a hot desert summer."""
+    found = BY_KEY[key]
+    result = ground_day_night([found, REFERENCE], EXAMPLE_SUMMER["latitude_deg"],
+                              EXAMPLE_SUMMER["air_mean_c"],
+                              declination_deg=EXAMPLE_SUMMER["declination_deg"],
+                              elevation_m=EXAMPLE_SUMMER["elevation_m"],
+                              dryness=EXAMPLE_SUMMER["dryness"])
+    return float(result["max_c"][0]), float(result["max_c"][1])
+
+
+_EXAMPLES: Dict[str, Tuple[float, float]] = {}
+
+
+def reading_example(key: str) -> str:
+    """"at midday in a hot desert summer, about 47 °C where ordinary desert
+    ground is about 61 °C"."""
+    if key not in _EXAMPLES:
+        _EXAMPLES[key] = example_midday(key)
+    here, ordinary = _EXAMPLES[key]
+    if abs(here - ordinary) < 1.5:
+        return f"at midday in a hot desert summer, about {_about(here)} °C"
+    return (f"at midday in a hot desert summer, about {_about(here)} °C "
+            f"where ordinary desert ground is about {_about(ordinary)} °C")
+
+
+def _about(value: float) -> int:
+    """Ground temperatures are estimates; say them in whole degrees."""
+    return int(round(value))
+
+
+# ---------------------------------------------------------------------------
+# Where the author put each sand
+# ---------------------------------------------------------------------------
+
+def surface_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Tuple[np.ndarray, str]]:
+    """(mask, material key) for every enabled drawn region that names a ground."""
+    from .region_briefs import region_mask, surface_briefs
+    return [(region_mask(grid, brief), key) for brief, key in surface_briefs(briefs)]
+
+
+def _edge_weight(grid, mask: np.ndarray) -> np.ndarray:
+    """1 well inside a drawn shape, easing to 0 across its outer few cells."""
+    from .sphere import jump_flood_distance
+    inside_km, _ = jump_flood_distance(grid, ~mask)
+    cell_km = math.pi * float(grid.radius_km) / max(grid.h, 1)
+    return np.where(mask, np.clip(inside_km / (3.0 * cell_km), 0.0, 1.0), 0.0)
+
+
+def _provisional_dryness(cfg, climate, land: np.ndarray) -> np.ndarray:
+    """How open and dry the ground will be, before the biomes are drawn: the
+    same Köppen dryness test `biomes.classify` applies."""
+    from .biomes import koppen_offset
+    threshold = np.maximum(20.0 * climate.temp_annual + koppen_offset(cfg, climate), 60.0)
+    aridity = climate.precip_annual / np.maximum(threshold, 1e-6)
+    # All of a desert (aridity < 0.5), fading out across the steppe.
+    return np.where(land, np.clip((1.0 - aridity) / 0.5, 0.0, 1.0), 0.0)
+
+
+#: The White Sands calibration (Fishman, Taha & Akbari, LBL 1994): over a
+#: gypsum dune field of about 35 x 40 km, albedo 0.60 against 0.20-0.25 around
+#: it, the daytime air averaged 1-2 °C cooler in June and August. Written as
+#: the daily-mean air change per unit change in the share of sunlight that
+#: heats the ground, at White Sands' own June sunshine: 1.5 °C by day over a
+#: share difference of 0.40, times the 0.59 of a June day the sun is up there.
+AIR_CHANGE_PER_HEATING_SHARE_C = 1.5 / 0.397 * 0.59
+#: White Sands (32.9° N) at the June solstice, Earth's sun, top of atmosphere.
+WHITE_SANDS_LATITUDE_DEG = 32.9
+EARTH_SOLAR_CONSTANT = 1361.0
+#: Never more than this, however bright or dark: the calibration is one
+#: dune field, and nothing measured says a larger one cools further.
+AIR_CHANGE_LIMIT_C = 1.5
+
+
+def _reference_sunshine() -> float:
+    from .orbit import daily_mean_insolation
+    return float(daily_mean_insolation(
+        np.radians(WHITE_SANDS_LATITUDE_DEG), np.radians(23.44),
+        EARTH_SOLAR_CONSTANT))
+
+
+def heating_share(found: GroundMaterial) -> float:
+    """The share of the sunlight reaching the ground that goes into heating it."""
+    return (1.0 - found.albedo) * (1.0 - found.evaporation)
+
+
+def apply_air_temperature(climate, grid, cfg, land: np.ndarray,
+                          briefs: Iterable[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Nudge the air over a described sand, locally; None when no region names one.
+
+    The shift is the White Sands calibration scaled by how much more or less
+    of the sunlight heats this ground than ordinary desert ground, and by the
+    season's own sunshine here against White Sands' June. It applies with
+    the region's soft edge and only as far as the ground is open and dry.
+    """
+    regions = surface_regions(grid, briefs)
+    if not regions:
+        return None
+    land = np.asarray(land, dtype=bool)
+    open_share = _provisional_dryness(cfg, climate, land)
+    per_unit = np.zeros(land.shape)
+    covered = np.zeros(land.shape, dtype=bool)
+    for mask, key in regions:
+        if not (mask & land).any():
+            continue
+        weight = _edge_weight(grid, mask) * open_share
+        change = heating_share(BY_KEY[key]) - heating_share(REFERENCE)
+        # A later region over an earlier one wins, as a later stroke would.
+        per_unit = np.where(weight > 0, change * weight, per_unit)
+        covered |= weight > 0
+    if not covered.any():
+        return {"applied": False, "regions": len(regions), "cells": 0,
+                "note": "No described sand lies on open, dry ground yet."}
+
+    reference = _reference_sunshine()
+    scale = AIR_CHANGE_PER_HEATING_SHARE_C / max(reference, 1e-6)
+
+    def shift(sunshine):
+        value = per_unit * scale * np.asarray(sunshine, dtype=float)
+        return np.clip(value, -AIR_CHANGE_LIMIT_C, AIR_CHANGE_LIMIT_C)
+
+    phases = np.linspace(0.0, 1.0, max(1, len(climate.seasons)), endpoint=False)
+    season_sun = [climate.insolation(climate.declination(ph), ph) for ph in phases]
+    season_shift = [shift(sun) for sun in season_sun]
+    for (name, season), delta in zip(climate.seasons.items(), season_shift):
+        value = season.get("temperature")
+        if isinstance(value, np.ndarray) and value.shape == delta.shape:
+            season["temperature"] = (value + delta).astype(value.dtype, copy=False)
+    stack = np.stack(season_sun)
+    fields = {"temp_annual": shift(climate.q_annual),
+              "temp_warmest": shift(stack.max(axis=0)),
+              "temp_coldest": shift(stack.min(axis=0))}
+    for name, delta in fields.items():
+        value = getattr(climate, name)
+        setattr(climate, name, (value + delta).astype(value.dtype, copy=False))
+    warm = fields["temp_warmest"][covered]
+    return {
+        "applied": True,
+        "regions": len(regions),
+        "cells": int(covered.sum()),
+        "summer_air_shift_c": [round(float(warm.min()), 2), round(float(warm.max()), 2)],
+        "note": ("Air over a described sand was shifted locally, by the White "
+                 "Sands measurement scaled to this ground's colour and this "
+                 "season's sunshine; never more than "
+                 f"{AIR_CHANGE_LIMIT_C:g} °C."),
+    }
+
+
+def ground_surface_map(grid, land: np.ndarray, biome_id: np.ndarray,
+                       briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+    """The described ground per cell (a `MATERIALS` id, 0 for none), or None
+    when no region names one. Only open, dry ground shows its sand."""
+    regions = surface_regions(grid, briefs)
+    if not regions:
+        return None
+    from .biomes import BIOME_INDEX
+    open_dry = np.isin(np.asarray(biome_id),
+                       [BIOME_INDEX[name] for name in OPEN_DRY_BIOMES]) & np.asarray(land, bool)
+    out = np.zeros(np.shape(land), dtype=np.int8)
+    for mask, key in regions:
+        out[mask & open_dry] = MATERIAL_INDEX[key]
+    return out
+
+
+def region_report(grid, surface: Optional[np.ndarray],
+                  briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """What each described sand came to: how much open ground shows it."""
+    if surface is None:
+        return []
+    from .region_briefs import region_mask, surface_briefs
+    rows = []
+    area = np.asarray(getattr(grid, "cell_area_km2"))
+    for brief, key in surface_briefs(briefs):
+        mask = region_mask(grid, brief) & (surface == MATERIAL_INDEX[key])
+        rows.append({"id": brief["id"], "surface": key,
+                     "label": BY_KEY[key].label,
+                     "open_ground_km2": round(float(area[mask].sum()), 0)})
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Reading it back for one place
+# ---------------------------------------------------------------------------
+
+def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
+                warmest_c: Optional[float], coldest_c: Optional[float],
+                elevation_m: float, aridity: Optional[float],
+                obliquity_deg: float = 23.44, stellar_flux_wm2: float = 1361.0,
+                day_hours: float = 24.0) -> Optional[Dict[str, Any]]:
+    """Midday and pre-dawn ground in summer and winter for one open, dry cell.
+
+    None where the ground is not open and dry (a forest floor is shaded and
+    damp, and none of this applies), or where the climate is missing.
+    """
+    found = material(surface_id)
+    if found is None and biome_key not in OPEN_DRY_BIOMES:
+        return None
+    if warmest_c is None or coldest_c is None:
+        return None
+    ground = found or REFERENCE
+    summer, winter = season_declinations(latitude_deg, obliquity_deg)
+    dryness = float(dryness_from_aridity(0.5 if aridity is None else aridity))
+    both = [ground, REFERENCE] if found is not None else [ground]
+    rows = {}
+    for season, decl, air in (("summer", summer, warmest_c), ("winter", winter, coldest_c)):
+        result = ground_day_night(both, latitude_deg, air, declination_deg=decl,
+                                  stellar_flux_wm2=stellar_flux_wm2,
+                                  elevation_m=elevation_m, dryness=dryness,
+                                  day_hours=day_hours)
+        rows[season] = {
+            "midday_c": round(float(result["max_c"][0]), 1),
+            "predawn_c": round(float(result["min_c"][0]), 1),
+            "range_c": round(float(result["max_c"][0] - result["min_c"][0]), 1),
+            "air_max_c": round(float(result["air_max_c"][0]), 1),
+            "air_min_c": round(float(result["air_min_c"][0]), 1),
+        }
+        if found is not None:
+            rows[season]["ordinary_midday_c"] = round(float(result["max_c"][1]), 1)
+            rows[season]["ordinary_predawn_c"] = round(float(result["min_c"][1]), 1)
+    summer_row = rows["summer"]
+    underfoot = underfoot_words(summer_row["midday_c"])
+    return {
+        "surface": ground.key,
+        "label": ground.label,
+        "described": found is not None,
+        "albedo": ground.albedo,
+        "summer": rows["summer"],
+        "winter": rows["winter"],
+        "underfoot": underfoot,
+        "note": ("Ground (skin) temperature, derived from the season's air, the "
+                 "sun and how much light this ground reflects; the climate "
+                 "model itself solves seasons, not days and nights."),
+    }
+
+
+def underfoot_words(midday_c: float) -> str:
+    """What a traveller feels on this ground at midday."""
+    if midday_c >= 65.0:
+        return "too hot to walk on at midday; burns bare skin in seconds"
+    if midday_c >= 55.0:
+        return "punishing at midday; boots and rest in the shade"
+    if midday_c >= 45.0:
+        return "hot underfoot at midday"
+    return "walkable at midday, even barefoot"
+
+
+# ---------------------------------------------------------------------------
+# A journey across it
+# ---------------------------------------------------------------------------
+
+#: Midday ground at or above this is a day a party walks at dawn and dusk and
+#: shelters through the middle of it.
+SCORCHING_GROUND_C = 60.0
+
+
+def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
+                     phase_for_day) -> Optional[Dict[str, Any]]:
+    """Add midday and pre-dawn ground to a journey's days ashore on open, dry
+    ground; return a summary, or None when the route never crosses any.
+
+    ``timeline`` rows are the weather planner's (lat, lon, at_sea,
+    day_of_year, temperature_c); ``phase_for_day`` turns a day of the year
+    into the orbital phase the climate solved its seasons at.
+    """
+    import os
+    from .biomes import BIOMES
+    from .manifest import read_json
+
+    ashore = [row for row in timeline if not row.get("at_sea")]
+    if not ashore:
+        return None
+    path = os.path.join(world_dir, "world_data.npz")
+    with np.load(path, allow_pickle=False) as data:
+        if "biome_id" not in data.files:
+            return None
+        biome = np.asarray(data["biome_id"])
+        height, width = biome.shape
+        fields = {name: np.asarray(data[name]) for name in
+                  ("aridity", "elevation", "ground_surface") if name in data.files}
+    orbit = (read_json(os.path.join(world_dir, "orbital_forcing.json"), {}) or {}).get(
+        "orbital_state") or {}
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    tilt = float(orbit.get("obliquity_deg", config.get("axial_tilt_deg", 23.44)))
+    flux = float(orbit.get("solar_constant_wm2", 1361.0))
+    day_hours = float(config.get("day_length_hours") or 24.0)
+
+    chosen, materials, lats, airs, decls, heights, dryness = [], [], [], [], [], [], []
+    for row in ashore:
+        r = min(height - 1, max(0, int((90.0 - float(row["lat"])) / 180.0 * height)))
+        c = min(width - 1, max(0, int((float(row["lon"]) + 180.0) / 360.0 * width)))
+        key = BIOMES[int(biome[r, c])][0] if 0 <= int(biome[r, c]) < len(BIOMES) else ""
+        found = material(int(fields["ground_surface"][r, c])) if "ground_surface" in fields else None
+        if found is None and key not in OPEN_DRY_BIOMES:
+            continue
+        phase = float(phase_for_day(float(row["day_of_year"])))
+        chosen.append(row)
+        materials.append(found or REFERENCE)
+        lats.append(float(row["lat"]))
+        airs.append(float(row["temperature_c"]))
+        decls.append(-tilt * math.cos(2.0 * math.pi * phase))
+        heights.append(float(fields["elevation"][r, c]) if "elevation" in fields else 0.0)
+        aridity = float(fields["aridity"][r, c]) if "aridity" in fields else 0.5
+        dryness.append(float(dryness_from_aridity(aridity)))
+    if not chosen:
+        return None
+    result = ground_day_night(materials, np.array(lats), np.array(airs),
+                              declination_deg=np.array(decls),
+                              stellar_flux_wm2=flux, elevation_m=np.array(heights),
+                              dryness=np.array(dryness), day_hours=day_hours)
+    scorching = 0.0
+    for index, row in enumerate(chosen):
+        midday = float(result["max_c"][index])
+        row["ground_midday_c"] = round(midday, 0)
+        row["ground_predawn_c"] = round(float(result["min_c"][index]), 0)
+        row["ground"] = materials[index].label
+        if midday >= SCORCHING_GROUND_C:
+            scorching += 1.0
+    hottest = float(result["max_c"].max())
+    worst = chosen[int(result["max_c"].argmax())]
+    return {
+        "ground_days": len(chosen),
+        "scorching_ground_days": int(scorching),
+        "hottest_ground_c": round(hottest, 0),
+        "hottest_ground": worst["ground"],
+        "underfoot": underfoot_words(hottest),
+    }
+
+
+def tint_pixels(rgb: np.ndarray, ids: np.ndarray, mask: np.ndarray,
+                strength: float) -> np.ndarray:
+    """Blend a picture toward each described sand's colour.
+
+    ``ids`` are `MATERIALS` ids sampled to the picture (0 is none) and
+    ``mask`` how much of each pixel may take it (land, not snow), 0..1.
+    """
+    ids = np.asarray(ids, dtype=np.int64)
+    palette = np.array([(0, 0, 0)] + [m.colour for m in MATERIALS], dtype=np.float64)
+    weight = (strength * (ids > 0) * np.asarray(mask, dtype=np.float64))[..., None]
+    return rgb * (1.0 - weight) + palette[np.clip(ids, 0, len(MATERIALS))] * weight

@@ -158,7 +158,14 @@ def _blob(data, prefix, suffix, pending):
 
 def _pack(world_dir, settings):
     from . import render_studio as rs
+    from .map_objects import DEFAULT
     packed, pending = copy.deepcopy(settings), {}
+    # An object is stored as what differs from a new one: reading it back
+    # fills in the rest (clean_objects), so the document is unchanged, and a
+    # five-thousand-object map is a quarter of the size in every saved version.
+    packed["appearance"]["objects"] = [{key: value for key, value in item.items()
+                                        if key == "id" or key not in DEFAULT or DEFAULT[key] != value}
+                                       for item in packed["appearance"]["objects"]]
     for art in packed["appearance"]["assets"]:
         art["data"] = _blob(base64.b64decode(art["data"].split(",", 1)[1]), "art", "png", pending)
     reference = packed["appearance"].get("reference")
@@ -207,6 +214,24 @@ def store_original(world_dir, data):
     """Keep an imported artwork's original with this project's maps."""
     from .map_art import store_original as store
     return store(_folder(world_dir), data)
+
+
+def portable_originals(world_dir, body):
+    """Originals for a portable file, read from or kept with this project's maps.
+
+    ``read-originals`` answers the named files as data URLs; ``keep-originals``
+    keeps the ones that are what their names say (content-named, so a copy
+    from another project is the same file) and answers which it kept.
+    """
+    from .map_art import MAX_ASSETS, adopt_originals, decode_originals, encode_originals
+    if body.get("action") == "read-originals":
+        files = body.get("files")
+        if not isinstance(files, list) or len(files) > MAX_ASSETS:
+            raise ValueError(f"Choose up to {MAX_ASSETS} artwork originals")
+        return {"originals": encode_originals(_folder(world_dir), files)}
+    payload = decode_originals(body.get("originals"))
+    adopt_originals(payload, world_dir)
+    return {"kept": sorted(payload)}
 
 
 @synchronized

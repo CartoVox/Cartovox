@@ -271,3 +271,82 @@ def test_a_chosen_look_repaints_every_illustrated_layer_and_stays_tile_safe(worl
         drawn = whole[..., 3] > 0
         if drawn.any():
             assert not np.array_equal(whole[drawn], before[drawn])
+
+
+# --- the recipe's ink and rivers follow the look (C-27 follow-up) -----------
+
+RECIPE = next(row for row in cart.RECIPES if row["id"] == "illustrated")
+
+
+def _sheet(look, layers=RECIPE["layers"], **styles):
+    appearance = {"layer_styles": {**RECIPE["appearance"]["layer_styles"], **styles}, "custom_ramp": None}
+    return {"map_style": look, "appearance": appearance, "layer_ids": list(layers)}
+
+
+def _lightness(colour):
+    from PIL import ImageColor
+    from world.map_appearance import _to_oklab
+    rgb = ImageColor.getrgb(colour) if isinstance(colour, str) else colour
+    return float(_to_oklab(np.array(rgb[:3], dtype=float))[0])
+
+
+def test_under_the_illustrated_look_the_recipe_ink_is_untouched():
+    plan = _sheet("illustrated")
+    for layer in ("coastline", "labels", "settlements"):
+        assert cart.style(plan, layer) is plan["appearance"]["layer_styles"][layer]
+    assert art.look_water(plan) is None
+    assert rs.water_inks("illustrated", plan) == rs.water_inks("illustrated")
+
+
+@pytest.mark.parametrize("look", ["natural", "dusk", "paper", "blueprint", "fantasy"])
+def test_under_another_look_the_ink_and_rivers_move_and_stay_legible(look):
+    from world.map_appearance import ramp_stops
+    plan = _sheet(look)
+    coast, labels = cart.style(plan, "coastline"), cart.style(plan, "labels")
+    native = RECIPE["appearance"]["layer_styles"]
+    assert coast["color"] != native["coastline"]["color"] and coast["width"] == native["coastline"]["width"]
+    assert labels["color"] != native["labels"]["color"] or labels["halo_color"] != native["labels"]["halo_color"]
+    # Dark names in a pale halo, on every look.
+    assert _lightness(labels["halo_color"]) - _lightness(labels["color"]) > 0.35
+    water = rs.water_inks(look, plan)
+    assert water != rs.water_inks(look) and water != rs.water_inks("illustrated")
+    # A river stands off the lowlands and its casing off the river.
+    ground = art._lowland_lightness(ramp_stops(look)[0])
+    assert abs(_lightness(water["river"]) - ground) >= art._STAND_OFF - 0.01
+    assert abs(_lightness(water["river_casing"]) - _lightness(water["river"])) >= art._STAND_OFF - 0.01
+    # The stored plan is not rewritten: the move is made as the sheet is drawn.
+    assert plan["appearance"]["layer_styles"]["coastline"]["color"] == native["coastline"]["color"]
+
+
+def test_the_authors_own_ink_and_a_sheet_without_artwork_keep_their_colours():
+    plan = _sheet("dusk", coastline={"color": "#123456", "width": 1.0},
+                  labels={"color": "#2b2a24", "halo_color": "#ffffff"})
+    assert cart.style(plan, "coastline")["color"] == "#123456"
+    labels = cart.style(plan, "labels")
+    assert labels["halo_color"] == "#ffffff" and labels["color"] != "#2b2a24"
+    bare = _sheet("dusk", layers=("ocean", "land", "coastline", "labels"))
+    assert cart.style(bare, "coastline") is bare["appearance"]["layer_styles"]["coastline"]
+    assert rs.water_inks("dusk", bare) == rs.water_inks("dusk")
+
+
+def test_an_authors_own_ramp_moves_the_ink_too():
+    plan = _sheet("illustrated")
+    plan["appearance"]["custom_ramp"] = {"land": [[0, "#303030"], [9000, "#f0f0f0"]],
+                                         "sea": [[-11000, "#000010"], [0, "#404060"]]}
+    assert cart.style(plan, "coastline")["color"] != RECIPE["appearance"]["layer_styles"]["coastline"]["color"]
+    assert art.look_water(plan) is not None
+
+
+def test_the_coastline_and_rivers_render_in_the_moved_ink(world):
+    layers = ["ocean", "land", "rivers", "coastline", "paint"]
+    appearance = {"map_style": "dusk", "layer_styles": RECIPE["appearance"]["layer_styles"]}
+    plan = rs.plan(world, resolution=512, layers=layers, appearance=appearance)
+    source = rs.Source(world)
+    coast = rs.render_tile(source, plan, "coastline", rs.tile_grid(512, 512)[0], cache={})
+    coast = cart.finish_layer(coast, plan, "coastline")
+    drawn = coast[coast[..., 3] > 0][:, :3]
+    from PIL import ImageColor
+    assert drawn.size and (drawn == ImageColor.getrgb(cart.style(plan, "coastline")["color"])).all()
+    rivers = rs.render_tile(source, plan, "rivers", rs.tile_grid(512, 512)[0], cache={})
+    colours = {tuple(row) for row in rivers[rivers[..., 3] == 255][:, :3]}
+    assert tuple(art.look_water(plan)["river"]) in colours or not colours

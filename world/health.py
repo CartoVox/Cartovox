@@ -971,10 +971,16 @@ def _hydrology_checks(report: _Report, grid: Grid,
     if reaches:
         graph_loops = []
         invalid_links = []
+        from .hydrology_metrics import network_downstream
+
+        # Links through lakes are part of the graph Strahler order is
+        # computed on, so they are held to the same rule.
         for reach in reaches:
             rid = int(reach.get("id", -1))
             downstream = int(reach.get("downstream_reach", -1))
-            if downstream >= len(reaches) or downstream == rid:
+            through_lake = int(reach.get("lake_outlet_reach", -1))
+            if (downstream >= len(reaches) or downstream == rid
+                    or through_lake >= len(reaches) or through_lake == rid):
                 invalid_links.append(rid)
                 continue
             cursor = rid
@@ -986,7 +992,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
                     graph_loops.append(rid)
                     break
                 seen.add(cursor)
-                cursor = int(reaches[cursor].get("downstream_reach", -1))
+                cursor = network_downstream(reaches[cursor])
         status = "error" if graph_loops or invalid_links else "pass"
         report.add(
             "hydrology.channel_graph", "Hydrology", status,
@@ -1125,27 +1131,43 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                               "and low-resolution grids raise it."),
             caveat="Measured on delivered elevation, not the conditioned routing surface.",
         )
-    median = form["basin_orders"].get("median")
-    if median is not None:
-        low, high = REFERENCE_RANGES["bifurcation_ratio_basin_median"]
+    tokunaga = form["tokunaga"]
+    ratio = tokunaga.get("ratio")
+    if ratio is not None:
+        low, high = REFERENCE_RANGES["bifurcation_ratio_tokunaga"]
+        median = form["basin_orders"].get("median")
         pooled = form["orders"].get("bifurcation_ratio_mean")
-        status = "warning" if not (low <= float(median) <= high) else "pass"
+
+        def rounded(value):
+            return round(float(value), 4) if value is not None else None
+
+        status = "warning" if not (low <= float(ratio) <= high) else "pass"
         report.add(
             "hydrology.network_form", "Hydrology", status,
             "River networks branch like dendritic drainage",
-            (f"The median per-basin Horton bifurcation ratio is {median:.2f} "
-             f"against a {low:.0f}–{high:.0f} dendritic band"
-             + (f"; the pooled ratio is {pooled:.2f}." if pooled is not None else ".")),
-            evidence={"bifurcation_ratio_basin_median": round(float(median), 4),
-                      "bifurcation_ratio_mean": (round(float(pooled), 4)
-                                                 if pooled is not None else None),
+            (f"Streams take {tokunaga['t1']:.2f} side tributaries one order "
+             f"lower and {tokunaga['t2']:.2f} two orders lower, which implies "
+             f"a Horton bifurcation ratio of {ratio:.2f} against a "
+             f"{low:.0f}–{high:.0f} dendritic band"
+             + (f"; the per-basin median is {median:.2f}." if median is not None
+                else ".")),
+            evidence={"bifurcation_ratio_tokunaga": rounded(ratio),
+                      "tokunaga_a": rounded(tokunaga.get("a")),
+                      "tokunaga_c": rounded(tokunaga.get("c")),
+                      "bifurcation_ratio_basin_median": rounded(median),
+                      "bifurcation_ratio_mean": rounded(pooled),
                       "stream_order_max": form["orders"].get("maximum_order"),
                       "reference_range": [low, high]},
-            expectation="Within-basin Strahler stream counts fall by 3–5× per order.",
-            suggested_action=("The channel threshold and continuity rules set "
-                              "this; see docs/HYDROLOGY-VALIDATION.md."),
-            caveat=("The pooled ratio over every basin runs high on purpose: "
-                    "many independent basins never reach the top order."),
+            expectation=("Strahler stream counts fall by 3–5× per order in a "
+                         "large basin."),
+            suggested_action=("Side-branching follows the valley pattern of "
+                              "the terrain more than the channel threshold; "
+                              "see docs/HYDROLOGY-VALIDATION.md."),
+            caveat=("Read from side tributaries over the whole map, so it does "
+                    "not depend on where a basin stops. The per-basin median "
+                    "reads low on basins of three or four orders, and the "
+                    "pooled ratio runs high because many basins never reach "
+                    "the top order; both are recorded, not judged."),
         )
     exponent = form["hack"].get("exponent")
     if exponent is not None:

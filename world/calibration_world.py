@@ -88,6 +88,7 @@ WORLD_METRICS: dict[str, str] = {
     "ocean_outlet_share": "river outlets reaching the ocean",
     "bifurcation_ratio_mean": "mean Strahler bifurcation ratio (pooled)",
     "bifurcation_ratio_basin_median": "median per-basin Horton bifurcation ratio",
+    "bifurcation_ratio_tokunaga": "Horton bifurcation ratio implied by side-branching",
     "hack_exponent": "Hack's law exponent (length vs basin area)",
     "hypsometric_integral_mean": "mean basin hypsometric integral",
     "reach_uphill_share": "share of reaches ending higher than they start",
@@ -453,8 +454,11 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
         if health.get("score") is not None:
             metrics["health_score"] = float(health["score"])
         counts = health.get("counts") or {}
-        metrics["health_error_count"] = float(counts.get("error") or 0)
-        metrics["health_warning_count"] = float(counts.get("warning") or 0)
+        # simulation_health.json counts them as "errors" and "warnings";
+        # reading the singular keys left both at 0, so the cohort's "health
+        # reported errors" warning could never fire.
+        metrics["health_error_count"] = float(counts.get("errors") or 0)
+        metrics["health_warning_count"] = float(counts.get("warnings") or 0)
     lore = read_json(str(root / "world_lore.json"), {}) or {}
     questions = lore.get("author_questions")
     if isinstance(questions, list):
@@ -469,7 +473,7 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
         river_metrics = {}
         notes.append(f"hydrology metrics unavailable: {error}")
     for key in ("bifurcation_ratio_mean", "bifurcation_ratio_basin_median",
-                "hack_exponent",
+                "bifurcation_ratio_tokunaga", "hack_exponent",
                 "hypsometric_integral_mean", "reach_uphill_share",
                 "seasonal_flow_closure", "water_balance_ratio",
                 "delta_coastal_share"):

@@ -68,6 +68,9 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
                                          body.get('columns'))[0]
         elif action == 'list':
             result = lore_import.list_batches(world_dir)
+        elif action == 'aliases':
+            # What a wiki link in the Codex may mean among imported pages.
+            result = lore_import.alias_index(world_dir)
         elif action == 'commit':
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'),
                                         body.get('conversion'), body.get('columns'))
@@ -84,15 +87,45 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.change_location(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), point=body.get('point'), operation=body.get('operation', 'set'),
                 index=body.get('index'))
+        elif action in ('attach', 'detach'):
+            # A file attached to a record after its import, or taken off it.
+            result = lore_import.attach(world_dir, body.get('id'), body.get('revision'),
+                page_id=body.get('page_id'), name=body.get('name'), data=body.get('data'), operation=action)
         elif action == 'edit-page':
             result = lore_import.edit_page(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), markdown=body.get('markdown'),
                 operation=body.get('operation', 'set'))
-        elif action in ('merge-suggest', 'merge', 'unmerge'):
-            # An imported page merged with the world's own entry (world/lore_merges.py).
+        elif action in ('edit-record', 'merge-record', 'unmerge-record', 'duplicates'):
+            # A record's type, aliases and fields edited, and two records for
+            # one thing merged into one (world/lore_records.py).
+            from world import lore_records
+            if action == 'edit-record':
+                result = lore_records.edit_record(world_dir, body.get('id'), body.get('revision'),
+                    page_id=body.get('page_id'), entity_type=body.get('type'), aliases=body.get('aliases'),
+                    fields=body.get('fields'), operation=body.get('operation', 'set'))
+            elif action == 'merge-record':
+                result = lore_records.merge_record(world_dir, body.get('id'), body.get('revision'),
+                    page_id=body.get('page_id'), target_batch=body.get('target_batch'),
+                    target_page=body.get('target_page'))
+            elif action == 'unmerge-record':
+                result = lore_records.unmerge_record(world_dir, body.get('id'), body.get('revision'),
+                                                     page_id=body.get('page_id'))
+            else:
+                result = {'records': lore_records.duplicates(world_dir, body.get('id'), body.get('page_id'))}
+        elif action in ('merge-suggest', 'merge', 'unmerge', 'merge-all-preview', 'merge-all', 'unmerge-all'):
+            # An imported page merged with the world's own entry (world/lore_merges.py),
+            # or every page that names exactly one entry, reviewed first.
             from world import lore_merges
             if action == 'merge-suggest':
                 result = lore_merges.suggestions(world_dir, body.get('id'), body.get('page_id'))
+            elif action == 'merge-all-preview':
+                result = lore_merges.bulk_preview(world_dir, body.get('id'))
+            elif action == 'merge-all':
+                group = lore_merges.bulk_merge(world_dir, body.get('id'), body.get('token'), body.get('pages'))
+                result = dict(lore_import.read(world_dir, body.get('id'), False), bulk=group)
+            elif action == 'unmerge-all':
+                count = lore_merges.unmerge_bulk(world_dir, body.get('id'), body.get('bulk'))
+                result = dict(lore_import.read(world_dir, body.get('id'), False), unmerged=count)
             else:
                 lore_merges.merge(world_dir, body.get('id'), body.get('page_id'),
                                   body.get('entity') if action == 'merge' else None)
@@ -105,13 +138,48 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = getattr(lore_import, action)(world_dir, body.get('id'), body.get('trash', False))
         else:
             raise ValueError('Unknown lore import action')
-        if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'merge', 'unmerge'):
+        if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'merge', 'unmerge', 'attach', 'detach',
+                      'merge-all', 'unmerge-all',
+                      'edit-record', 'merge-record', 'unmerge-record'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except lore_import.Conflict as error:
         return JsonResponse({'error': str(error)}, 409)
     except (OSError, ValueError, TypeError, KeyError) as error:
         return JsonResponse({'error': str(error)}, 400)
+
+
+def post_vault_sync(_world_id: str, world_dir: str, body: Body,
+                    _context: Context) -> JsonResponse:
+    """An edited Obsidian vault brought back: review, apply, undo (world/vault_sync.py)."""
+    from world import vault_sync
+    from world.lore_override import UnreadableProjectFile
+    from world.manager import invalidate_search_index
+    try:
+        action = body.get('action')
+        if action == 'preview':
+            result = vault_sync.prepare(world_dir, body)
+        elif action == 'apply':
+            result = vault_sync.apply(world_dir, body)
+        elif action == 'undo':
+            result = vault_sync.undo(world_dir)
+        elif action == 'forget':
+            result = vault_sync.forget(world_dir, body.get('page'))
+        elif action == 'unhide':
+            result = vault_sync.unhide(world_dir, body.get('page'))
+        elif action == 'status':
+            result = vault_sync.status(world_dir)
+        else:
+            raise ValueError('Unknown vault sync action')
+        if action in ('apply', 'undo', 'forget', 'unhide'):
+            invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+        return JsonResponse(result)
+    except vault_sync.Conflict as error:
+        return JsonResponse({'error': str(error)}, 409)
+    except UnreadableProjectFile as error:
+        return JsonResponse({'error': str(error)}, 409)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse({'error': error_text(error)}, 400)
 
 
 def post_writing_import(_world_id: str, world_dir: str, body: Body,
@@ -345,6 +413,9 @@ def post_map_document(_world_id: str, world_dir: str, body: Body,
             # An imported image's original, kept beside the saved maps; the
             # reply is the asset's working copy and its reference.
             return JsonResponse(map_documents.store_original(world_dir, body.get("data")))
+        if body.get("action") in ("read-originals", "keep-originals"):
+            # Originals travelling in portable files (art packs, recipes).
+            return JsonResponse(map_documents.portable_originals(world_dir, body))
         return JsonResponse({"document": map_documents.save_document(world_dir, dict(body))})
     except map_documents.DocumentConflict as exc:
         return JsonResponse({"error": str(exc)}, 409)
@@ -786,6 +857,8 @@ WORLD_ACTION_ROUTES = (
                  post_map_document),
     _world_route("/api/worlds/{world_id}/writing/import", "writing/import",
                  post_writing_import),
+    _world_route("/api/worlds/{world_id}/codex/vault-sync", "codex/vault-sync",
+                 post_vault_sync),
     _world_route("/api/worlds/{world_id}/travel/route", "travel/route",
                  post_travel_route),
     _world_route("/api/worlds/{world_id}/weather-year/route",

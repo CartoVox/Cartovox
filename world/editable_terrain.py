@@ -65,6 +65,9 @@ _SHAPE_FIELDS = ("kind", "name", "x", "y", "size", "aspect", "angle", "flip", "o
                  "visible", "locked", "stroke", "fill", "width", "points", "asset", "texture",
                  "group", "group_path", "layer", "dash", "cap", "join", "door_state", "shadow", "shadow_blur", "shadow_x",
                  "shadow_y", "shadow_color", "blur", "blend", "masks", "handles", "height")
+#: Edits that came later than the fields above. They join the fingerprint
+#: only when set, so every vector made before them keeps its fingerprint.
+_LATER_SHAPE_FIELDS = ("shear_x", "shear_y", "clip")
 
 
 def _normal(value: Any) -> Any:
@@ -84,6 +87,7 @@ def _normal(value: Any) -> Any:
 def shape_fingerprint(item: dict[str, Any]) -> str:
     merged = {**map_objects.DEFAULT, **item}
     shape = {key: _normal(merged.get(key)) for key in _SHAPE_FIELDS}
+    shape.update({key: _normal(merged[key]) for key in _LATER_SHAPE_FIELDS if merged.get(key)})
     return hashlib.sha256(json.dumps(shape, sort_keys=True, separators=(",", ":"),
                                      default=str).encode("utf-8")).hexdigest()[:16]
 

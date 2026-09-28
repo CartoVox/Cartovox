@@ -138,16 +138,16 @@ def test_capacity_and_locked_layer_reject_without_partial_import(atlas_page,tmp_
     page.locator('#artwork-library-stamp').click();status(page,'Artwork was not added')
     assert page.locator('#render-art-list option').count()==0 and page.locator('#render-object-list option').count()==0
     reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck()
-    # 96 distinct IDs/images are valid; a new saved image must fail atomically.
-    from test_art_capacity import art_assets
-    pack=tmp_path/'full.json';pack.write_text(json.dumps(dict(format='cartovox-art-pack',version=1,assets=art_assets())))
+    # 1,000 distinct IDs/images are valid; a new saved image must fail atomically.
+    from test_scene_capacity import capacity_assets
+    pack=tmp_path/'full.json';pack.write_text(json.dumps(dict(format='cartovox-art-pack',version=1,assets=capacity_assets())))
     reveal(page,'#render-art-import')
     page.locator('#render-art-import').set_input_files(pack)
     page.locator('#render-art-status').get_by_text('Art pack imported.',exact=False).wait_for()
-    page.wait_for_function("document.querySelectorAll('#render-art-list option').length===96")
+    page.wait_for_function("document.querySelectorAll('#render-art-list option').length===1000")
     reveal(page,'#artwork-library-stamp')
-    page.locator('#artwork-library-stamp').click();status(page,'at most 96')
-    assert page.locator('#render-art-list option').count()==96 and page.locator('#render-object-list option').count()==0
+    page.locator('#artwork-library-stamp').click();status(page,'at most 1000')
+    assert page.locator('#render-art-list option').count()==1000 and page.locator('#render-object-list option').count()==0
 
 def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_page,tmp_path):
     page=setup(atlas_page,tmp_path)

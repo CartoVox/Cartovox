@@ -22,7 +22,7 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     page=open_scene(atlas_page)
     load_objects(page,tmp_path,thousand_objects())
     assert page.locator('#render-object-list option').count()==200
-    assert '1000 / 1000' in page.locator('#render-object-count').inner_text()
+    assert '1000 / 5000' in page.locator('#render-object-count').inner_text()
     assert page.locator('#render-object-canvas [data-object-id]').count()==999
     reveal(page,'#btn-object-next')
     page.locator('#btn-object-next').click()
@@ -56,11 +56,12 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     page.locator('#render-object-list').select_option('object-0')
     assert float(page.locator('#render-object-x').input_value())==2.5
     page.locator('#btn-object-undo').click()
+    # A thousand objects are well inside the cap: the grove copies, and Undo
+    # takes the copy back. The cap itself is met in test_scene_capacity_flow.
     reveal(page,'#btn-object-copy');page.locator('#btn-object-copy').click()
-    page.get_by_text('Copying this selection would exceed 1000 objects.',exact=True).wait_for()
-    assert '1000 / 1000' in page.locator('#render-object-count').inner_text()
-    reveal(page,'#btn-object-add');page.locator('#btn-object-add').click()
-    page.get_by_text('A composition can contain up to 1000 objects.',exact=True).wait_for()
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1002 / 5000')")
+    page.locator('#btn-object-undo').click()
+    assert '1000 / 5000' in page.locator('#render-object-count').inner_text()
     reveal(page,'#btn-object-reveal');page.locator('#btn-object-reveal').click()
     assert page.locator('#render-object-list').input_value()!=''
     page.locator('#btn-map-document-save').click()
@@ -68,7 +69,7 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     with navigating(atlas_page): page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1000 / 1000')")
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1000 / 5000')")
     assert page.locator('#render-object-list option').count()==200
 
 

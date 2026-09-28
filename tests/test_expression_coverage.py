@@ -131,6 +131,7 @@ EXPECTED_EXPANSIONS = {
     "moisture_export_fields(clim)",
     "ridge_export_fields(ridge_analysis)",
     "geologic_arrays",
+    "sand_arrays",
 }
 
 
@@ -147,6 +148,8 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(_seasonal_climate_fields())
     if "geologic_arrays" in expansions:
         fields.update(_assigned_dict_keys(tree, "geologic_arrays"))
+    if "sand_arrays" in expansions:
+        fields.update(_assigned_dict_keys(tree, "sand_arrays"))
     if "moisture_export_fields(clim)" in expansions:
         fields.update(SOURCE_FIELD_NAMES)
         fields.add("moisture_provenance_schema")

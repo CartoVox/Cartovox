@@ -103,7 +103,7 @@ EXACT_ROUTES = (
                "context", "generation_activity"),
     ExactRoute("GET", "/api/build-history", get_build_history),
     ExactRoute("GET", "/api/workflows", get_workflows, "query"),
-    ExactRoute("GET", "/api/render-studio", get_render_studio_catalog),
+    ExactRoute("GET", "/api/render-studio", get_render_studio_catalog, "query"),
     ExactRoute("GET", "/api/showcase-cohort", get_showcase_cohort, "query"),
     ExactRoute("GET", "/api/tester-report", get_tester_report_catalog),
     ExactRoute("GET", "/api/tectonic-director", get_tectonic_director_catalog),

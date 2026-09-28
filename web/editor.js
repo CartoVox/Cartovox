@@ -4571,7 +4571,8 @@ class MapEditor {
         title: 'What is here?',
         description: `${shapeText}, centred at ${lat}°, ${lon}°. Say what is here in `
           + 'plain words: "a walled stone city" is built ground no river runs over, '
-          + '"a desert" dries it, "mountains" raise it, "do not change this" keeps it.',
+          + '"a desert" dries it, "white gypsum sand" or "black volcanic sand" says what '
+          + 'its ground is made of, "mountains" raise it, "do not change this" keeps it.',
         initial: '',
         confirmLabel: 'Read it',
         multiline: true,

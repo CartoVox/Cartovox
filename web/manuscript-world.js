@@ -43,6 +43,14 @@
 
     let sideSequence = 0;
 
+    /* Bring the opened entry's title into sight in the panel (gazetteer.js
+       does the same for the Codex view). The title takes the keyboard focus
+       when the author opened the entry from the panel itself; a hand-over
+       from the chapter (`reveal`) scrolls but leaves the caret in the prose. */
+    function showTitle(focus) {
+      gazetteerKit?.revealNode?.(el(ids.sideTitle), { focus });
+    }
+
     async function openLinkTarget(target, { reveal = false } = {}) {
       if (!view.worldId) return null;
       const sequence = ++sideSequence;
@@ -57,17 +65,19 @@
       const row = resolveLinkTarget(targets, target);
       const entryId = gazetteerIdFor(gazetteer, row ? row.title : target);
       if (entryId) {
-        await openGazetteerEntry(entryId, { pagePath: row ? row.path : '', sequence });
+        await openGazetteerEntry(entryId, { pagePath: row ? row.path : '', sequence, focus: !reveal });
         return view.sidePage;
       }
       view.sideDossier = null;
       if (!row) {
         view.sidePage = { title: String(target || ''), missing: true, markdown: '', kind: '', label: '' };
         renderSide();
+        showTitle(!reveal);
         return view.sidePage;
       }
       view.sidePage = { ...row, loading: true, markdown: '' };
       renderSide();
+      showTitle(!reveal);
       let markdown = '';
       let failed = false;
       try {
@@ -87,7 +97,8 @@
     /* Open the dossier for one gazetteer id, and the vault page behind it
        when there is one. `sequence` lets a caller that already claimed the
        panel hand its turn over instead of taking a new one. */
-    async function openGazetteerEntry(entryId, { reveal = false, pagePath = '', sequence = null } = {}) {
+    async function openGazetteerEntry(entryId, { reveal = false, pagePath = '', sequence = null,
+                                                 focus = !reveal } = {}) {
       if (!view.worldId || !entryId) return null;
       const turn = sequence ?? ++sideSequence;
       if (reveal) {
@@ -98,6 +109,7 @@
       view.sideDossier = null;
       view.sidePage = { title: '', path: pagePath || '', kind: 'gazetteer', label: 'Reading the world…', loading: true, markdown: '' };
       renderSide();
+      showTitle(false);
       let result;
       try {
         result = await api(gazetteerUrl(view.worldId, '/entry', { id: entryId }));
@@ -120,6 +132,7 @@
         missing: !page, loading: Boolean(page), failed: false, markdown: '',
       };
       renderSide();
+      showTitle(focus);
       if (page) {
         let markdown = '';
         let failed = false;

@@ -9,8 +9,15 @@
     const schedule = context.setTimeout || setTimeout, cancel = context.clearTimeout || clearTimeout;
     // Model values are JSON data; retain immutable PNG strings without turning
     // each edit into another multi-megabyte stringify/parse allocation.
-    const clone = value => Array.isArray(value) ? value.map(clone)
-      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, clone(child)])) : value;
+    // Parts the editor marks as shared, never-edited copies are kept as they are.
+    const SHARED = Symbol.for('cartovox.shared-copy');
+    function clone(value) {
+      if (Array.isArray(value)) return value.map(clone);
+      if (!value || typeof value !== 'object' || value[SHARED]) return value;
+      const result = {};
+      for (const key in value) if (Object.hasOwn(value, key)) result[key] = clone(value[key]);
+      return result;
+    }
     const node = id => doc.getElementById?.(id);
     const sessions = new Map(), listeners = [];
     let active = null, opening = null, generation = 0, alive = true;
@@ -27,14 +34,30 @@
     const trackWork = (task, options) =>
       (typeof window !== 'undefined' && window.AtlasInteractionState?.track)
         ? window.AtlasInteractionState.track(doc, task, options) : task();
-    function text(session) {
-      // Python and the editor serialize keys in different orders. Only values
-      // are edits; object-key order must not consume another saved version.
-      return JSON.stringify({name: session.name, settings: session.settings}, (_key, value) =>
-        value && typeof value === 'object' && !Array.isArray(value)
-          ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+    /* Equal JSON values, whatever order their keys were written in: Python
+       and the editor serialize keys differently, and only values are edits.
+       Compared in place, a large map costs no text at all, and a changed one
+       usually stops at the first difference. */
+    function same(a, b) {
+      if (a === b) return true;
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+      if (Array.isArray(a)) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
+        return true;
+      }
+      let count = 0;
+      for (const key in a) {
+        if (!Object.hasOwn(a, key) || a[key] === undefined) continue;
+        count += 1;
+        if (!same(a[key], b[key])) return false;
+      }
+      for (const key in b) if (Object.hasOwn(b, key) && b[key] !== undefined) count -= 1;
+      return count === 0;
     }
-    function dirty(session) { return session && text(session) !== session.savedText; }
+    // What the server last acknowledged, as the name and settings objects.
+    const edited = session => !session.saved || session.saved.name !== session.name || !same(session.saved.settings, session.settings);
+    function dirty(session) { return Boolean(session) && edited(session); }
     async function api(world, query = '', body = null) {
       const controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
       const timer = controller ? schedule(() => controller.abort(), 30000) : null;
@@ -70,7 +93,7 @@
     function accept(session, document) {
       session.id = document.id; session.revision = document.revision;
       session.history = document.history; session.name = document.name;
-      session.settings = clone(document.settings); session.savedText = text(session);
+      session.settings = clone(document.settings); session.saved = {name: session.name, settings: session.settings};
       session.rows = [...session.rows.filter(row => row.id !== session.id), {
         id: session.id, name: session.name, revision: session.revision,
       }];
@@ -106,19 +129,21 @@
         if (owns(session)) status(`Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}`);
         return true;
       }
-      const sent = text(session), settings = clone(session.settings), name = session.name;
+      const sent = {name: session.name, settings: session.settings}, settings = clone(session.settings), name = session.name;
       if (owns(session)) status('Saving map document…');
       session.task = (async () => {
         try {
           const result = await api(session.world, '', {id: session.id, revision: session.revision, name, settings});
-          if (text(session) === sent) {
+          // Each edit replaces the settings object, so the same object means
+          // nothing was edited while the request was in flight.
+          if (session.settings === sent.settings && session.name === sent.name) {
             // Texture filenames become portable content references on the first save.
             const texturesChanged = JSON.stringify(session.settings.textures) !== JSON.stringify(result.document.settings.textures);
             accept(session, result.document);
             if (texturesChanged && owns(session)) context.textures(clone(session.settings.textures));
           } else {
             session.revision = result.document.revision; session.history = result.document.history;
-            session.savedText = sent; // Never acknowledge edits made while the request was in flight.
+            session.saved = sent; // Never acknowledge edits made while the request was in flight.
           }
           if (owns(session)) {
             controls(session);
@@ -152,7 +177,7 @@
         active = pending; display(pending); status('Unsaved map edits recovered from this open session. Retry Save now.'); return;
       }
       const session = {world, id: selected || 'composition', revision: 0, name: 'My map',
-        settings: initial, savedText: '', ready: false, rows: [], history: [], timer: null, task: null};
+        settings: initial, saved: null, ready: false, rows: [], history: [], timer: null, task: null};
       active = session; busy(true); status('Opening map documents…');
       opening = (async () => {
         try {
@@ -192,7 +217,7 @@
       session.timer = null;
       const duplicate = {...session, id: win.crypto.randomUUID().replaceAll('-', ''), revision: 0,
         name: `${session.name.slice(0, 73)} (copy)`, settings: clone(context.snapshot()),
-        savedText: '', history: [], task: null, timer: null};
+        saved: null, history: [], task: null, timer: null};
       busy(true);
       // The copy is not the active session, so flushSession's status line
       // stays quiet for it; the button carries the wait instead.

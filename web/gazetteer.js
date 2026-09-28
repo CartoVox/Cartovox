@@ -106,13 +106,18 @@
     const phys = /\((phys_[0-9]+)\)$/.exec(wanted);
     const bare = wanted.replace(/\s*\(phys_[0-9]+\)$/, '');
     let best = null;
+    let named = null;
     for (const entry of gazetteer?.entries || []) {
       if (phys && entry.id === `lands:${phys[1]}`) return entry.id;
-      if (String(entry.name || '').toLowerCase() !== bare) continue;
+      if (String(entry.name || '').toLowerCase() !== bare) {
+        // A character's other names answer a link too, after every real name.
+        if (!named && (entry.aliases || []).some(alias => String(alias).toLowerCase() === bare)) named = entry.id;
+        continue;
+      }
       const rank = GAZETTEER_RANK[entry.kind] ?? 5;
       if (!best || rank < best.rank) best = { rank, id: entry.id };
     }
-    return best ? best.id : null;
+    return best ? best.id : named;
   }
 
 
@@ -323,6 +328,77 @@
     return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml };
   }
 
+  /* Where a scroll box should scroll so `target` can be read, or null when
+     it already can. A target whose top sits in the upper third of the box
+     is left alone, so a dossier opening right under the search does not
+     jolt the page; anything above the box or lower in it (under a long list
+     of results, or where the last dossier's related chips were) comes up to
+     just under the top edge. All positions are client pixels. */
+  function revealScrollTop({ scrollTop = 0, boxTop = 0, boxHeight = 0, targetTop = 0,
+                             margin = 12, comfort = 1 / 3 } = {}) {
+    const offset = targetTop - boxTop;
+    if (offset >= 0 && offset <= boxHeight * comfort) return null;
+    return Math.max(0, Math.round(scrollTop + offset - margin));
+  }
+
+  /* The element that actually scrolls `node`: the nearest ancestor whose
+     overflow scrolls and which has something to scroll. The Codex scrolls
+     its own column on a wide window and the whole stacked layout on a
+     narrow one; the window itself is never it. */
+  function scrollParent(node, view) {
+    const stop = node?.ownerDocument?.body;
+    for (let el = node?.parentElement; el && el !== stop; el = el.parentElement) {
+      const overflow = view?.getComputedStyle ? view.getComputedStyle(el).overflowY : '';
+      if (/auto|scroll|overlay/.test(overflow) && el.scrollHeight > el.clientHeight + 1) return el;
+    }
+    return null;
+  }
+
+  /* The top of `box` that its own sticky children cover (a panel's title
+     bar), so a revealed heading lands below them rather than under them. */
+  function stickyInset(box, view) {
+    const top = box.getBoundingClientRect().top;
+    let inset = 0;
+    for (const child of box.children || []) {
+      if (view.getComputedStyle(child).position !== 'sticky') continue;
+      const rect = child.getBoundingClientRect();
+      if (rect.top - top < 1) inset = Math.max(inset, rect.bottom - top);
+    }
+    return inset;
+  }
+
+  /* Bring what the author just asked for into sight and, when asked, hand
+     it the keyboard focus. Both places that show dossiers (the Codex view
+     and the Manuscript's world panel) redraw on every open, which drops the
+     clicked button's focus while their box keeps its old scroll offset;
+     after a click low in a long list, or on a chip at the foot of the last
+     dossier, the new one is out of view. Only the box that holds the node
+     scrolls, never the window, and it jumps rather than glides when the
+     author asked for less motion. */
+  function revealNode(node, { focus = false, win = null } = {}) {
+    const view = win || node?.ownerDocument?.defaultView || null;
+    if (!node || !view) return;
+    const box = scrollParent(node, view);
+    if (box) {
+      const boxRect = box.getBoundingClientRect();
+      const inset = stickyInset(box, view);
+      const top = revealScrollTop({
+        scrollTop: box.scrollTop, boxTop: boxRect.top + inset, boxHeight: box.clientHeight - inset,
+        targetTop: node.getBoundingClientRect().top,
+      });
+      if (top !== null) {
+        const reduced = node.ownerDocument?.documentElement?.getAttribute?.('data-motion') === 'reduced'
+          || Boolean(view.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+        if (typeof box.scrollTo === 'function') box.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
+        else box.scrollTop = top;
+      }
+    }
+    if (focus && typeof node.focus === 'function') {
+      if (!node.hasAttribute?.('tabindex')) node.setAttribute?.('tabindex', '-1');
+      node.focus({ preventScroll: true });
+    }
+  }
+
   /* The Codex tab's Gazetteer view: a search over every named thing, and one
      dossier at a time, rendered into the codex content area. */
   function create(context = {}) {
@@ -368,6 +444,14 @@
 
     function active() {
       return state.activeCodexView === 'gazetteer';
+    }
+
+    function reveal(node, options = {}) {
+      revealNode(node, { ...options, win: context.window });
+    }
+
+    function dossierHeading() {
+      return host()?.querySelector?.('.gazetteer-article header h3') || null;
     }
 
     function forWorld() {
@@ -434,6 +518,7 @@
       view.loading = true;
       view.error = '';
       render();
+      reveal(host()?.querySelector?.('.gazetteer-status'));
       let result;
       try {
         result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(entryId)}`);
@@ -445,16 +530,18 @@
       if (!result.ok || !Array.isArray(result.body?.sections)) {
         view.error = result.body?.error || 'The dossier could not be read.';
         render();
+        reveal(host()?.querySelector?.('.gazetteer-status'));
         return null;
       }
       view.dossier = result.body;
       render();
+      reveal(dossierHeading(), { focus: true });
       const page = (view.dossier.pages || []).find(row => /^codex\//.test(String(row.path || '')));
       if (page) await loadPage(page, turn);
       return view.dossier;
     }
 
-    async function loadPage(page, turn = sequence) {
+    async function loadPage(page, turn = sequence, { show = false } = {}) {
       const worldId = view.worldId;
       view.page = { ...page, loading: true, markdown: '', failed: false };
       renderPage();
@@ -470,6 +557,8 @@
       if (turn !== sequence) return;
       view.page = { ...page, loading: false, markdown, failed };
       renderPage();
+      // A vault page the author opened from the dossier lands below it.
+      if (show) reveal(doc.getElementById?.('gazetteer-page')?.firstElementChild, { focus: true });
     }
 
     function show(entryId) {
@@ -491,11 +580,17 @@
     }
 
     function back() {
+      const left = view.entryId;
       view.entryId = null;
       view.dossier = null;
       view.page = null;
       view.error = '';
       render();
+      // Back where the author was: on the entry they left when the index
+      // still lists it, otherwise in the search box.
+      const rows = [...(doc.getElementById?.('gazetteer-results')?.querySelectorAll?.('[data-gazetteer-id]') || [])];
+      const row = rows.find(button => button.dataset.gazetteerId === left);
+      reveal(row || doc.getElementById?.('gazetteer-search'), { focus: true });
     }
 
     async function copyBrief() {
@@ -585,9 +680,9 @@
           <ul id="gazetteer-results" class="manuscript-side-results"></ul>
         </div>`];
       if (view.loading) {
-        parts.push('<p class="ms-note">Reading the world…</p>');
+        parts.push('<p class="ms-note gazetteer-status" role="status">Reading the world…</p>');
       } else if (view.error) {
-        parts.push(`<p class="ms-note">${escapeHtml(view.error)}</p>`);
+        parts.push(`<p class="ms-note gazetteer-status" role="status">${escapeHtml(view.error)}</p>`);
       } else if (dossier) {
         parts.push(`<article class="gazetteer-article">
           <header>
@@ -631,7 +726,7 @@
       }
       const page = event.target?.closest?.('[data-open-page]');
       if (page && target?.contains?.(page)) {
-        loadPage({ title: page.textContent || '', path: page.dataset.openPage, label: '' });
+        loadPage({ title: page.textContent || '', path: page.dataset.openPage, label: '' }, sequence, { show: true });
         return true;
       }
       const character = event.target?.closest?.('[data-add-character]');
@@ -729,5 +824,6 @@
     return controller;
   }
 
-  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, encodePath, GROUPS, STATUS_BADGES };
+  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, encodePath, revealScrollTop, scrollParent,
+           revealNode, GROUPS, STATUS_BADGES };
 }));

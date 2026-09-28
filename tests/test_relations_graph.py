@@ -56,3 +56,22 @@ const tied=Math.hypot(one.get('a').x-one.get('b').x,one.get('a').y-one.get('b').
 process.stdout.write(JSON.stringify({{same,inside,closer:tied<loose,hidden:g.visibleEdges(edges,new Set(['stance','family']),false).length,shown:g.visibleEdges(edges,new Set(['stance']),true).length}}));"""
     out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
     assert out == {"same": True, "inside": True, "closer": True, "hidden": 2, "shown": 2}
+
+
+def test_one_entry_and_its_neighbours_and_a_view_that_stays_on_the_web():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "relations-graph.js"
+    script = f"""const g=require({json.dumps(str(module))});
+const edges=[{{from:'a',to:'b'}},{{from:'b',to:'c'}},{{from:'c',to:'d'}},{{from:'x',to:'y'}}];
+const whole={{x:0,y:0,w:900,h:600}};
+const zin=g.zoomed(whole,2,0,0,whole),zout=g.zoomed(zin,0.1,0.5,0.5,whole),corner=g.zoomed(whole,2,1,1,whole);
+process.stdout.write(JSON.stringify({{one:[...g.neighbourhood(edges,'b',1)].sort(),two:[...g.neighbourhood(edges,'a',2)].sort(),
+  zin,zout,corner,deep:g.zoomed(whole,1000,0.5,0.5,whole).w}}));"""
+    out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out["one"] == ["a", "b", "c"] and out["two"] == ["a", "b", "c"]
+    assert out["zin"] == {"x": 0, "y": 0, "w": 450, "h": 300}
+    assert out["corner"] == {"x": 450, "y": 300, "w": 450, "h": 300}
+    assert out["zout"] == {"x": 0, "y": 0, "w": 900, "h": 600}      # never wider than the web
+    assert out["deep"] == 75                                           # nor closer than a twelfth of it

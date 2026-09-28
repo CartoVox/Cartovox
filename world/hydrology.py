@@ -132,6 +132,66 @@ def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
     return tree, path
 
 
+def strahler_orders(reaches, lake_links=None):
+    """Strahler order of every reach, and of every river-fed lake.
+
+    Evaluated on the reach DAG with each river-fed open lake as a node in it:
+    a lake orders like a confluence of the reaches and lakes flowing into it,
+    and the reach its water next enters counts the lake as one more
+    tributary.  Two third-order rivers meeting in a lake leave it as a
+    fourth-order river, as they would meeting at a junction; one third-order
+    river passing through leaves it third-order.  ``lake_links`` is what
+    ``Hydrology._link_reaches_through_lakes`` returns; without it the lakes
+    play no part.  Returns ``(orders, lake_orders)``.
+    """
+    links = lake_links or {}
+    lake_inflow = links.get("inflow", {})
+    upstream_lakes = links.get("upstream_lakes", {})
+    source_lakes = {}
+    for lake, target in links.get("outlet_reach", {}).items():
+        source_lakes.setdefault(int(target), []).append(int(lake))
+    lake_ids = sorted(set(lake_inflow) | set(upstream_lakes)
+                      | set(links.get("outlet_reach", {}))
+                      | set(links.get("downstream_lake", {})))
+    lake_order = {lake: 0 for lake in lake_ids}
+
+    def strahler(incoming):
+        maximum = max(incoming)
+        return maximum + 1 if incoming.count(maximum) >= 2 else maximum
+
+    orders = np.zeros(len(reaches), dtype=np.int16)
+    for _ in range(len(reaches) + len(lake_ids) + 1):
+        changed = False
+        for lake in lake_ids:
+            incoming = ([int(orders[value]) for value in lake_inflow.get(lake, [])]
+                        + [lake_order[value] for value in upstream_lakes.get(lake, [])])
+            if not incoming or any(value == 0 for value in incoming):
+                continue
+            value = strahler(incoming)
+            if lake_order[lake] != value:
+                lake_order[lake] = value
+                changed = True
+        for reach in reaches:
+            rid = int(reach["id"])
+            upstream = [int(value) for value in reach["upstream_reaches"]]
+            lakes = source_lakes.get(rid, [])
+            if not upstream and not lakes:
+                value = 1
+            else:
+                incoming = ([int(orders[value]) for value in upstream]
+                            + [lake_order[value] for value in lakes])
+                if any(value == 0 for value in incoming):
+                    continue
+                value = strahler(incoming)
+            if orders[rid] != value:
+                orders[rid] = value
+                changed = True
+        if not changed:
+            break
+    return orders, {int(lake): int(value)
+                    for lake, value in lake_order.items() if value}
+
+
 def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
                       strength=1.0, area_scale=1.0):
     """One erosion pass, and what each of its three terms moved.
@@ -1308,19 +1368,72 @@ class Hydrology:
         self.drainage_basins = summaries
 
     def _build_channel_graph(self, is_river, downstream, inflow):
-        """Split the canonical channel forest into source/confluence reaches."""
+        """Split the canonical channel forest into source/confluence reaches.
 
-        g = self.g
+        A visible channel stops at a lake shore, so the reach graph alone
+        breaks every river at every lake and the river leaving a lake would
+        start again as a first-order stream.  A lake is a node of the drainage
+        graph (inlets, one solved outlet), so the reaches are also linked
+        through it: ``_link_reaches_through_lakes`` records, for each reach
+        that ends in an open lake, the reach its water next flows in, and the
+        lake is ordered like a confluence of everything entering it.
+        """
+
+        inflow = np.asarray(inflow, dtype=np.int32).reshape(-1)
+        river = np.asarray(is_river, dtype=bool).reshape(-1)
+        reaches, links = self._segment_channels(is_river, downstream, inflow)
+        self.river_reaches = reaches
+        self.lake_reach_links = links
+        self.river_nodes = [
+            {"cell": int(cell), "upstream_count": int(inflow[cell]),
+             "kind": ("source" if inflow[cell] == 0 else "confluence")}
+            for cell in np.flatnonzero(river & (inflow != 1))
+        ]
+        self._characterize_reaches()
+
+    def _segment_channels(self, is_river, downstream, inflow):
+        """Reaches between junctions, and their links through lakes."""
+
         river = np.asarray(is_river, dtype=bool).reshape(-1)
         downstream = np.asarray(downstream, dtype=np.int64).reshape(-1)
-        inflow = np.asarray(inflow, dtype=np.int32).reshape(-1)
+        junction = np.asarray(inflow, dtype=np.int32).reshape(-1) != 1
+        reaches = self._split_reaches(river, downstream, junction)
+        links = self._link_reaches_through_lakes(reaches, river, downstream)
+        if links["split_cells"]:
+            # A lake's outflow can reach a river part-way along one of its
+            # reaches (a trunk running past the outlet).  That cell is a
+            # confluence in all but name, so the reach is split there and the
+            # links are drawn again on the new segmentation.
+            # The new reaches are numbered after the existing ones: a reach's
+            # id seeds its drawn meander, so renumbering would redraw the bends
+            # of every river on the map, not only the one split here.
+            split = links["split_cells"]
+            reaches = self._split_reaches(river, downstream, junction,
+                                          extra_nodes=sorted(split))
+            links = self._link_reaches_through_lakes(reaches, river, downstream)
+            links["split_cells"] = split
+        return reaches, links
+
+    def _split_reaches(self, river, downstream, junction, extra_nodes=()):
+        """Reaches from every junction cell down to the next junction.
+
+        ``extra_nodes`` are further junctions, started after all the others
+        so the reaches already numbered keep their ids.
+        """
+
+        g = self.g
         water = np.asarray(
             getattr(self, "water", np.zeros((g.h, g.w))), dtype=bool).reshape(-1)
         # A channel stops at the edge of ground it may not cross (built
         # ground, where a river runs on in culverts), as it stops at a shore.
         excluded = np.asarray(getattr(
             self, "channel_exclusion_mask", np.zeros((g.h, g.w))), dtype=bool).reshape(-1)
-        nodes = np.flatnonzero(river & (inflow != 1))
+        nodes = np.flatnonzero(river & junction)
+        if len(extra_nodes):
+            extra = np.asarray(extra_nodes, dtype=np.int64)
+            junction = junction.copy()
+            junction[extra] = True
+            nodes = np.concatenate((nodes, extra[river[extra]]))
         reaches = []
         for start in nodes:
             start = int(start)
@@ -1340,7 +1453,7 @@ class Hydrology:
                     break
                 seen.add(nxt)
                 cursor = nxt
-                if inflow[cursor] != 1:
+                if junction[cursor]:
                     break
             if len(path) < 2:
                 continue
@@ -1368,14 +1481,160 @@ class Hydrology:
             reach["upstream_reaches"] = [
                 int(value) for value in ends.get(int(reach["start"]), [])
                 if value != rid]
+        return reaches
 
-        self.river_reaches = reaches
-        self.river_nodes = [
-            {"cell": int(cell), "upstream_count": int(inflow[cell]),
-             "kind": ("source" if inflow[cell] == 0 else "confluence")}
-            for cell in nodes
-        ]
-        self._characterize_reaches()
+    def _link_reaches_through_lakes(self, reaches, river, downstream):
+        """Where the water of each river-fed open lake enters a reach again.
+
+        From a lake's solved outlet the flow is followed down the channel
+        receivers, through any cells too small to be drawn as channel, until
+        it meets a reach start (the lake's successor), another lake (a chain),
+        or leaves the land.  Closed lakes have no outlet and end their
+        networks, as they do on Earth.  Nothing is recorded for a lake no
+        reach enters, so a world whose rivers meet no lake is unchanged.
+
+        Returns lake inflows, lake-to-lake and lake-to-reach successors, the
+        reach cells a lake's outflow meets part-way along (``split_cells``),
+        and writes ``lake_outlet_reach``/``through_lakes`` on each reach that
+        ends in a linked lake and ``lake_inflow_reaches``/``source_lakes`` on
+        the reach that receives it.
+        """
+
+        empty = {"inflow": {}, "upstream_lakes": {}, "outlet_reach": {},
+                 "downstream_lake": {}, "split_cells": set()}
+        nodes = {int(node.id): node for node in getattr(self, "lake_nodes", [])}
+        if not nodes or not reaches:
+            return empty
+        water = np.asarray(self.water, dtype=bool).reshape(-1)
+        land = np.asarray(self.land, dtype=bool).reshape(-1)
+        lake_id = np.asarray(self.lake_id, dtype=np.int64).reshape(-1)
+        excluded = np.asarray(getattr(
+            self, "channel_exclusion_mask", np.zeros(self.land.shape)),
+            dtype=bool).reshape(-1)
+
+        # Reaches whose water enters a lake: the channel stops one cell short
+        # of the shore, so the next receiver is standing water.
+        inflow: dict[int, list[int]] = {}
+        for reach in reaches:
+            if int(reach["downstream_reach"]) >= 0:
+                continue
+            nxt = int(downstream[int(reach["end"])])
+            if nxt >= 0 and water[nxt] and int(lake_id[nxt]) in nodes:
+                inflow.setdefault(int(lake_id[nxt]), []).append(int(reach["id"]))
+        if not inflow:
+            return empty
+
+        starts = {int(reach["start"]): int(reach["id"]) for reach in reaches}
+        interior: dict[int, int] = {}
+        for reach in reaches:
+            for cell in np.asarray(reach["path"])[1:-1]:
+                interior[int(cell)] = int(reach["id"])
+
+        # Every lake's successor, walked once from its outlet.
+        successor: dict[int, tuple[str, int]] = {}
+        meets_part_way: dict[int, int] = {}
+        for lake, node in nodes.items():
+            cursor = int(node.outlet_cell)
+            seen = set()
+            while 0 <= cursor and cursor not in seen:
+                seen.add(cursor)
+                if not land[cursor] or excluded[cursor]:
+                    break
+                if water[cursor]:
+                    other = int(lake_id[cursor])
+                    if other != lake and other in nodes:
+                        successor[lake] = ("lake", other)
+                        break
+                elif river[cursor]:
+                    if cursor in starts:
+                        successor[lake] = ("reach", starts[cursor])
+                        break
+                    if cursor in interior:
+                        meets_part_way[lake] = cursor
+                        break
+                cursor = int(downstream[cursor])
+
+        # A lake whose outflow finds its way back into itself, or round a
+        # ring of lakes, cannot hand its order on: on a level spill rim the
+        # receivers can lead from the solved outlet along the shore and back
+        # in.  Every reach and lake has one successor, so each ring is found
+        # by walking, and the lake in it with the lowest level (water cannot
+        # leave it uphill) keeps no successor, as today.
+        entering = {reach_id: lake for lake, ids in inflow.items() for reach_id in ids}
+        part_way = {lake: ("reach", interior[cell])
+                    for lake, cell in meets_part_way.items()}
+
+        def after(node):
+            kind, value = node
+            if kind == "reach":
+                below = int(reaches[value]["downstream_reach"])
+                if below >= 0:
+                    return ("reach", below)
+                return ("lake", entering[value]) if value in entering else None
+            return successor.get(value) or part_way.get(value)
+
+        state: dict[tuple[str, int], int] = {}
+        for lake in sorted(nodes):
+            path, node = [], ("lake", lake)
+            while node is not None and node not in state:
+                state[node] = 1
+                path.append(node)
+                node = after(node)
+            if node is not None and state.get(node) == 1:
+                ring = [item[1] for item in path[path.index(node):]
+                        if item[0] == "lake"]
+                if ring:
+                    lowest = min(ring, key=lambda value: (
+                        float(nodes[value].level_m), value))
+                    successor.pop(lowest, None)
+                    meets_part_way.pop(lowest, None)
+            for item in path:
+                state[item] = 2
+
+        # Only lakes that rivers feed, directly or through a chain, carry an
+        # order onward; the rest keep the graph exactly as it was.
+        fed = set(inflow)
+        changed = True
+        while changed:
+            changed = False
+            for lake, (kind, target) in successor.items():
+                if kind == "lake" and lake in fed and target not in fed:
+                    fed.add(target)
+                    changed = True
+        upstream_lakes: dict[int, list[int]] = {}
+        outlet_reach: dict[int, int] = {}
+        downstream_lake: dict[int, int] = {}
+        for lake in sorted(fed):
+            kind, target = successor.get(lake, ("", -1))
+            if kind == "lake":
+                upstream_lakes.setdefault(target, []).append(lake)
+                downstream_lake[lake] = target
+            elif kind == "reach":
+                outlet_reach[lake] = target
+        split_cells = {cell for lake, cell in meets_part_way.items() if lake in fed}
+
+        for lake in sorted(inflow):
+            chain = [lake]
+            while chain[-1] in downstream_lake and downstream_lake[chain[-1]] not in chain:
+                chain.append(downstream_lake[chain[-1]])
+            target = outlet_reach.get(chain[-1])
+            if target is None:
+                continue
+            for reach_id in inflow[lake]:
+                reaches[reach_id]["lake_outlet_reach"] = int(target)
+                reaches[reach_id]["through_lakes"] = [int(value) for value in chain]
+                received = reaches[target].setdefault("lake_inflow_reaches", [])
+                received.append(int(reach_id))
+            sources = reaches[target].setdefault("source_lakes", [])
+            if chain[-1] not in sources:
+                sources.append(int(chain[-1]))
+        for reach in reaches:
+            if "lake_inflow_reaches" in reach:
+                reach["lake_inflow_reaches"] = sorted(reach["lake_inflow_reaches"])
+                reach["source_lakes"] = sorted(reach["source_lakes"])
+        return {"inflow": inflow, "upstream_lakes": upstream_lakes,
+                "outlet_reach": outlet_reach, "downstream_lake": downstream_lake,
+                "split_cells": split_cells}
 
     def _characterize_reaches(self):
         """Attach physical hierarchy, dimensions, morphology, and geometry."""
@@ -1494,26 +1753,8 @@ class Hydrology:
                 "length_km": length_km,
             })
 
-        # Strahler order is evaluated on the reach DAG.
-        orders = np.zeros(len(reaches), dtype=np.int16)
-        for _ in range(len(reaches) + 1):
-            changed = False
-            for reach in reaches:
-                rid = int(reach["id"])
-                upstream = [int(value) for value in reach["upstream_reaches"]]
-                if not upstream:
-                    value = 1
-                elif any(orders[value] == 0 for value in upstream):
-                    continue
-                else:
-                    incoming = orders[upstream]
-                    maximum = int(incoming.max())
-                    value = maximum + 1 if int((incoming == maximum).sum()) >= 2 else maximum
-                if orders[rid] != value:
-                    orders[rid] = value
-                    changed = True
-            if not changed:
-                break
+        orders, self.lake_stream_order = strahler_orders(
+            reaches, getattr(self, "lake_reach_links", None))
         for reach in reaches:
             rid = int(reach["id"])
             reach["stream_order"] = int(max(orders[rid], 1))

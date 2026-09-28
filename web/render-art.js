@@ -3,15 +3,26 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderArt=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const PREFIX='data:image/png;base64,';
-  const LIMITS=Object.freeze({assets:96,assetBytes:262144,totalBytes:8*1048576,side:512,fileBytes:16*1048576,originalSide:4096,originalFileBytes:24*1048576});
-  const fingerprints=new WeakMap();let nextFingerprint=0;
+  const LIMITS=Object.freeze({assets:1000,assetBytes:262144,totalBytes:8*1048576,side:512,fileBytes:16*1048576,originalSide:4096,originalFileBytes:24*1048576});
+  // A portable file may carry this much in originals, sent one to a request under the server's limit.
+  const PORTABLE=Object.freeze({originalsBytes:128*1048576,requestBytes:34*1048576});
+  const fingerprints=new WeakMap(),imageKeys=new Map();let nextFingerprint=0;
   // PNG strings are immutable. Track replacements without serializing every
   // image again for each object edit; metadata stays part of the signature.
+  // The same image text keeps its number when the asset is copied (an undo
+  // copies every asset), so a copy reads as the same picture.
   function fingerprint(asset){
     let cached=fingerprints.get(asset);
-    if(!cached||cached.data!==asset.data){cached={data:asset.data,key:++nextFingerprint};fingerprints.set(asset,cached);}
+    if(!cached||cached.data!==asset.data){
+      let key=imageKeys.get(asset.data);
+      if(key===undefined){if(imageKeys.size>=4096)imageKeys.clear();key=++nextFingerprint;imageKeys.set(asset.data,key);}
+      cached={data:asset.data,key};fingerprints.set(asset,cached);
+    }
     return [asset.id,asset.name,asset.pack,asset.tags,cached.key];
   }
+  /* PNGs already read, by their text, with their size in bytes: an undo or a
+     reopened map checks a thousand images again without decoding them. */
+  const verified=new Map();
   function usedIds(objects){return new Set(objects.flatMap(item=>[item.asset,item.texture]).filter(Boolean));}
   function bytes(assets){return assets.reduce((sum,asset)=>sum+(asset.data.length-PREFIX.length)*3/4-(asset.data.endsWith('==')?2:asset.data.endsWith('=')?1:0),0);}
   function validate(value){
@@ -31,6 +42,7 @@
         item[key]=item[key].trim();
       }
       if(typeof item.data!=='string'||!item.data.startsWith(PREFIX)||item.data.length>349555)throw Error('Art must be an embedded PNG of at most 256 KiB.');
+      if(verified.has(item.data)){total+=verified.get(item.data);if(total>LIMITS.totalBytes)throw Error('Composition artwork must total at most 8 MiB; use smaller images.');return item;}
       if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.data.slice(PREFIX.length)))throw Error('Invalid PNG encoding.');
       let bytes;try{bytes=atob(item.data.slice(PREFIX.length));}catch(_){throw Error('Invalid PNG encoding.');}
       if(!bytes.endsWith('\x00\x00\x00\x00IEND\xaeB`\x82'))throw Error('PNG artwork is incomplete.');
@@ -38,6 +50,7 @@
       if(bytes.length>262144||bytes.slice(0,8)!=='\x89PNG\r\n\x1a\n'||bytes.slice(12,16)!=='IHDR'||uint(16)<1||uint(16)>512||uint(20)<1||uint(20)>512)throw Error('Art must be a PNG of at most 512 pixels per side.');
       // Reject animated PNG before it can render differently in the editor and export.
       let at=8;while(at+12<=bytes.length){const length=uint(at);if(bytes.slice(at+4,at+8)==='acTL')throw Error('Animated PNG is not supported.');at+=length+12;}
+      if(verified.size>=4096)verified.clear();verified.set(item.data,bytes.length);
       total+=bytes.length;if(total>LIMITS.totalBytes)throw Error('Composition artwork must total at most 8 MiB; use smaller images.');
       return item;
     });
@@ -75,5 +88,33 @@
       finally{bitmap?.close();}
     }
   }
-  return {validate,importImage,verifyImages,LIMITS,fingerprint,usedIds,bytes};
+  /* Originals in portable files (art packs, recipes). An original lives on
+     the server beside the project's saved maps; a file carries it as
+     `originals` {name: data URL} next to the assets that name it. Reading asks
+     the project for each one; keeping sends each one back, one per request
+     so each stays under the request limit, and an asset whose original did
+     not arrive keeps only its working copy. */
+  const post=async(request,owner,body)=>{
+    const response=await request(`/api/worlds/${encodeURIComponent(owner)}/map-documents`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const value=await response.json();if(!response.ok)throw Error(value.error||'The artwork originals could not be reached.');return value;
+  };
+  async function readOriginals(request,owner,assets){
+    const names=[...new Set(assets.map(asset=>asset.original?.file).filter(Boolean))],out={};
+    if(!request||!owner)return out;
+    for(const name of names)Object.assign(out,(await post(request,owner,{action:'read-originals',files:[name]})).originals);
+    return out;
+  }
+  async function keepOriginals(request,owner,assets,originals){
+    const kept=new Set();
+    if(request&&owner&&originals&&typeof originals==='object'){
+      for(const name of new Set(assets.map(asset=>asset.original?.file).filter(name=>typeof originals[name]==='string'))){
+        if(originals[name].length>PORTABLE.requestBytes)continue;
+        try{if((await post(request,owner,{action:'keep-originals',originals:{[name]:originals[name]}})).kept.includes(name))kept.add(name);}catch(_){/* the working copy stands in */}
+      }
+    }
+    let dropped=0;
+    const out=assets.map(asset=>{if(!asset.original||kept.has(asset.original.file))return asset;dropped++;const {original,...rest}=asset;return rest;});
+    return {assets:out,kept:kept.size,dropped};
+  }
+  return {validate,importImage,verifyImages,LIMITS,PORTABLE,fingerprint,usedIds,bytes,readOriginals,keepOriginals};
 }));

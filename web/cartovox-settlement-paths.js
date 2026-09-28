@@ -62,18 +62,58 @@ export function partitionPathByPolygons(points,polygons){
  return {sections,dry:sections.filter(section=>!section.wet).map(section=>section.points),wet:sections.filter(section=>section.wet).map(section=>section.points)};
 }
 
+/* A river wider than one street segment of the town's graph is crossed by a chain of
+   segments meeting end to end: one enters the water on a bank, the next carry on
+   through it, and the last comes out on the far bank. Each chain is followed from
+   the road that enters, taking the straightest continuation (within 35 degrees) at
+   each junction in the water, for at most twelve segments. */
+function chainedCrossings(roads,riverPolygons,sections){
+ const key=p=>p[0].toFixed(2)+','+p[1].toFixed(2),at=new Map(),out=[];
+ roads.forEach((road,index)=>{for(const end of [0,road.points.length-1]){const k=key(road.points[end]);if(!at.has(k))at.set(k,[]);at.get(k).push({index,end});}});
+ roads.forEach((road,index)=>{
+  const first=sections[index];if(first.length<2)return;
+  for(const [end,entry] of [[road.points.length-1,first.at(-1)],[0,first[0]]]){
+   const before=end?first.at(-2):first[1];
+   if(!entry.wet||before?.wet!==false)continue;
+   const pts=(end?entry.points:entry.points.slice().reverse()).slice(),used=new Set([index]);
+   let here=road.points[end],heading=Math.atan2(pts.at(-1)[1]-pts.at(-2)[1],pts.at(-1)[0]-pts.at(-2)[0]),links=[road];
+   for(let step=0;step<12;step++){
+    let best=null;
+    for(const {index:next,end:joint} of at.get(key(here))||[]){
+     if(used.has(next))continue;const other=roads[next],line=joint?other.points.slice().reverse():other.points;
+     const turn=Math.abs(((Math.atan2(line[1][1]-line[0][1],line[1][0]-line[0][0])-heading)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
+     if(turn<=Math.PI*35/180&&(!best||turn<best.turn))best={next,line,turn};
+    }
+    if(!best)break;
+    used.add(best.next);links.push(roads[best.next]);
+    const parts=partitionPathByPolygons(best.line,riverPolygons).sections;
+    if(!parts.length||!parts[0].wet)break;
+    pts.push(...parts[0].points.slice(1));
+    if(parts.length>1){out.push({road,links,points:pts});break;}
+    here=best.line.at(-1);heading=Math.atan2(best.line.at(-1)[1]-best.line.at(-2)[1],best.line.at(-1)[0]-best.line.at(-2)[0]);
+   }
+  }
+ });
+ return out;
+}
+
 export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation=40}={}){
  if(!riverPolygons.length||limit<1)return [];
  const rank={royal:0,main:0,market:4,town:12,local:28,'farm-spine':42,'farm-access':48,trail:60,foot:60,footpath:60};
- const candidates=[];
+ const candidates=[],sections=[];
  for(const road of roads){
-  const result=partitionPathByPolygons(road.points,riverPolygons);
+  const result=partitionPathByPolygons(road.points,riverPolygons);sections.push(result.sections);
   for(let index=0;index<result.sections.length;index++){
    const section=result.sections[index];
    if(!section.wet||result.sections[index-1]?.wet!==false||result.sections[index+1]?.wet!==false)continue;
    const length=pathLength(section.points),midpoint=pathMidpoint(section.points),priority=rank[road.class]??36;
    candidates.push({road,points:section.points,length,midpoint,score:length+priority-road.width*1.5});
   }
+ }
+ // A chain ranks by its least important street, and pays for each extra segment.
+ for(const chain of chainedCrossings(roads,riverPolygons,sections)){
+  const length=pathLength(chain.points),priority=Math.max(...chain.links.map(road=>rank[road.class]??36)),width=Math.min(...chain.links.map(road=>road.width));
+  candidates.push({road:chain.road,points:chain.points,length,midpoint:pathMidpoint(chain.points),score:length+priority-width*1.5+4*(chain.links.length-1)});
  }
  candidates.sort((a,b)=>a.score-b.score||a.road.id.localeCompare(b.road.id));
  const selected=[],roadsUsed=new Set();

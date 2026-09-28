@@ -291,6 +291,7 @@
           <article><span>${isShip ? 'Passage' : 'Journey'}</span><strong>${Number(summary.adjusted_days || 0).toLocaleString()} days</strong><small>${isShip ? `${summary.wind_effect_pct > 0 ? '+' : ''}${summary.wind_effect_pct}% from the wind along the course` : 'terrain and season as solved'}</small></article>
           <article><span>Storms</span><strong>${summary.worst_category ? escapeHtml(summary.worst_category) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
           <article><span>Sea and sky</span><strong>${summary.ice_days} ice days</strong><small>${Math.round(Number(summary.wet_share || 0) * 100)}% wet days · storm-prone sea ${Math.round(Number(summary.storm_index_mean || 0) * 100)}%${isShip ? ` · headwinds ${Math.round(Number(summary.headwind_share || 0) * 100)}%` : ''}</small></article>
+          ${summary.hottest_ground_c != null ? `<article data-travel-ground><span>Ground underfoot</span><strong>${summary.scorching_ground_days} scorching day${summary.scorching_ground_days === 1 ? '' : 's'}</strong><small>hottest at midday about ${escapeHtml(summary.hottest_ground_c)} °C on ${escapeHtml(String(summary.hottest_ground || '').toLowerCase())} · ${escapeHtml(summary.underfoot)}</small></article>` : ''}
         </div>`;
       }
       if (el.weatherSweep) el.weatherSweep.innerHTML = sweepChart(data);
@@ -310,6 +311,7 @@
           }
           if (row.ice) flags.push('<span class="travel-weather-flag">sea ice</span>');
           if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag">rain</span>');
+          if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">ground ${escapeHtml(row.ground_midday_c)} °C at midday</span>`);
           if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag">headwind</span>');
           const classes = [row.storms?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
           return `<li class="${classes}"><strong>${row.day}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${flags.length ? ' ' : ''}${flags.join(' ')}</span></li>`;
