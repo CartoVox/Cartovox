@@ -1229,10 +1229,13 @@
         const enabled = !context.bestMapDrawingsPreferred?.();
         context.saveBestMapDrawingPreference?.(enabled);
         if (!state.mapCatalog.length && !await loadMapCatalog()) return;
+        // Best quality means four times the saved simulation grid. A saved
+        // sheet's own denser drawings stay the author's choice per sheet.
         const eligible = state.mapCatalog.filter(view => {
-          const supported = context.mapDetailCapability?.(view)
-            ?.supported_scales || [];
-          return view.available && supported.map(Number).includes(4);
+          const capability = context.mapDetailCapability?.(view);
+          const supported = capability?.supported_scales || [];
+          return view.available && capability?.mode !== 'sheet_redraw'
+            && supported.map(Number).includes(4);
         });
         for (const view of eligible) {
           state.mapDetailSelections[context.mapDetailKey?.(view)] =

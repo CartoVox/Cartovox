@@ -1,0 +1,540 @@
+"""What the author's own lore is about, and where it belongs.
+
+An imported page or a note the author wrote used to have one way into the
+world: a pin on the map. That is right for a tavern and wrong for most lore.
+A religion held on every continent, a magic system, an age of history, a
+plague that crosses every border -- none of them is a point, and a tester who
+imported one "that covers nearly all land in the world" found it could only
+be pinned somewhere and then appeared in no category and nowhere else in the
+Codex.
+
+So every piece of the author's lore now carries two things beside its text:
+
+* a **category** -- what kind of thing it is (a phenomenon, a faith, a magic
+  or law, an era, a faction, a creature or species, an event...). For an
+  imported page this is the record type the import review already chose
+  (``entity_type``); for a note written in the Lore editor it is kept in
+  ``lore_overrides.json`` under ``note_meta``.
+* an **applies-to scope** -- the whole world, or a set of the world's own
+  entries (realms, provinces, cultures, faiths, natural regions, continents,
+  seas, cities...) named by their gazetteer ids. With no scope it is what it
+  always was: a note that may carry pins on the map.
+
+This module is the one reader of both. The Codex's "Your lore" page, the
+Overview's world-wide section, the gazetteer (search, dossiers, the
+"Lore that applies here" section on a realm's page), and the Obsidian vault's
+index all read :func:`catalog`, so an entry filed as a phenomenon of the whole
+world appears as one in every one of them.
+"""
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Dict, Iterable, List, Mapping, Optional
+
+#: Categories an entry can be filed under, in the order the Codex lists them.
+#: The keys are the import review's record types; "note" is a page with no
+#: category. ``creature`` covers a species as well as a single beast.
+CATEGORY_LABELS: Dict[str, str] = {
+    "phenomenon": "Phenomenon",
+    "magic": "Magic or law",
+    "faith": "Faith",
+    "faction": "Faction",
+    "era": "Era of history",
+    "event": "Event",
+    "character": "Character",
+    "creature": "Creature or species",
+    "place": "Place",
+    "item": "Item",
+    "note": "Note",
+}
+CATEGORY_PLURALS: Dict[str, str] = {
+    "phenomenon": "Phenomena",
+    "magic": "Magic and laws",
+    "faith": "Faiths",
+    "faction": "Factions",
+    "era": "Eras of history",
+    "event": "Events",
+    "character": "Characters",
+    "creature": "Creatures and species",
+    "place": "Places",
+    "item": "Items",
+    "note": "Notes",
+}
+CATEGORIES = tuple(CATEGORY_LABELS)
+
+#: The world's entries a piece of lore may apply to: everything the gazetteer
+#: names except the world itself (that is the ``world`` scope), its two
+#: extremes, and the author's characters, which are people rather than places.
+SCOPE_KINDS = frozenset({
+    "realms", "divisions", "cultures", "religions", "tongues", "continents",
+    "lands", "ranges", "deserts", "biomes", "rivers", "lakes", "oceans",
+    "waters", "powers", "cities",
+})
+MAX_SCOPE_ENTRIES = 40
+_SCOPE_ID = re.compile(r"[a-z]+:[A-Za-z0-9_.\-]{1,80}")
+MAX_NOTE_META = 2000
+
+
+def category_label(category: Any) -> str:
+    return CATEGORY_LABELS.get(str(category or "note"), "Note")
+
+
+def clean_scope(value: Any) -> Optional[Dict[str, Any]]:
+    """A scope as it is saved, or None for "no scope" (the map, as before).
+
+    ``{"world": true}`` is the whole world. ``{"entries": [...]}`` is a set of
+    the world's own entries, each a gazetteer id (``realms:C1``) or a row
+    ``{"id", "name"}`` -- the name is kept only so the entry can still be
+    read if the world is rebuilt without it. Anything else is refused by name
+    rather than quietly dropped, because a scope the author chose and did not
+    get is lore in the wrong place.
+    """
+    if value is None or value == {} or value == "map":
+        return None
+    if value == "world":
+        return {"world": True}
+    if not isinstance(value, Mapping):
+        raise ValueError("Choose the whole world, or the regions, peoples and places it applies to")
+    if set(value) - {"world", "entries"}:
+        raise ValueError("A scope is the whole world or a list of the world's entries")
+    if value.get("world") is True:
+        if value.get("entries"):
+            raise ValueError("Lore that applies to the whole world names no entries")
+        return {"world": True}
+    rows = value.get("entries")
+    if not isinstance(rows, list):
+        raise ValueError("Choose the regions, peoples and places this lore applies to")
+    out: List[Dict[str, str]] = []
+    seen = set()
+    for row in rows:
+        entry_id = row.get("id") if isinstance(row, Mapping) else row
+        name = row.get("name") if isinstance(row, Mapping) else ""
+        entry_id = str(entry_id or "").strip()
+        if not _SCOPE_ID.fullmatch(entry_id) or entry_id.split(":", 1)[0] not in SCOPE_KINDS:
+            raise ValueError(f"{entry_id or 'An empty entry'} is not a region, people or place of this world")
+        if entry_id in seen:
+            continue
+        seen.add(entry_id)
+        clean = {"id": entry_id}
+        name = " ".join(str(name or "").split())[:120]
+        if name:
+            clean["name"] = name
+        out.append(clean)
+    if not out:
+        return None
+    if len(out) > MAX_SCOPE_ENTRIES:
+        raise ValueError(f"Lore can apply to at most {MAX_SCOPE_ENTRIES} entries; choose the whole world instead")
+    return {"entries": out}
+
+
+def checked_scope(world_dir: str, value: Any) -> Optional[Dict[str, Any]]:
+    """:func:`clean_scope`, with every entry checked against this world and
+    named as the world names it now."""
+    scope = clean_scope(value)
+    if not scope or not scope.get("entries"):
+        return scope
+    known = _entries_by_id(world_dir)
+    rows = []
+    for row in scope["entries"]:
+        entry = known.get(row["id"])
+        if entry is None:
+            raise ValueError(f"{row.get('name') or row['id']} is not in this world")
+        rows.append({"id": row["id"], "name": str(entry.get("name") or row.get("name") or row["id"])})
+    return {"entries": rows}
+
+
+def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
+    """``note_meta`` from ``lore_overrides.json``: a category and scope per note.
+
+    Read leniently, because it sits in a document the author may edit by hand
+    in the raw JSON box: an entry that does not parse is left out rather than
+    refusing the whole canon file.
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+    if not isinstance(value, Mapping):
+        return out
+    for slug, meta in list(value.items())[:MAX_NOTE_META]:
+        if not isinstance(meta, Mapping):
+            continue
+        row: Dict[str, Any] = {}
+        category = str(meta.get("category") or "note")
+        if category in CATEGORY_LABELS and category != "note":
+            row["category"] = category
+        try:
+            scope = clean_scope(meta.get("scope"))
+        except ValueError:
+            scope = None
+        if scope:
+            row["scope"] = scope
+        if row:
+            out[str(slug)] = row
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Reading every piece of the author's lore
+# ---------------------------------------------------------------------------
+
+def _entries_by_id(world_dir: str) -> Dict[str, Mapping[str, Any]]:
+    try:
+        from .gazetteer import build_gazetteer_index
+        return {row["id"]: row for row in build_gazetteer_index(world_dir).get("entries") or []}
+    except Exception:  # noqa: BLE001 - a world without a gazetteer still lists its lore
+        return {}
+
+
+def _excerpt(text: str, limit: int = 280) -> str:
+    """The first paragraph of a page, front matter and headings left out."""
+    text = re.sub(r"^---\n.*?\n---\n", "", str(text or ""), flags=re.S)
+    body = [part.strip() for part in text.split("\n\n")
+            if part.strip() and not part.lstrip().startswith("#")]
+    first = " ".join(body[0].split()) if body else ""
+    first = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", first)
+    first = re.sub(r"\[\[([^\]]+)\]\]", r"\1", first)
+    first = re.sub(r"[*_`>]", "", first)
+    return first[:limit] + ("…" if len(first) > limit else "")
+
+
+def _note_title(slug: str, text: str) -> str:
+    first = re.match(r"^\s*#{1,6}\s+([^\n]+)", str(text or ""))
+    if first:
+        return first[1].strip()
+    return str(slug).replace("_", " ").replace("-", " ").strip().capitalize() or "Untitled note"
+
+
+def _scope_view(scope: Optional[Mapping[str, Any]], pins: int,
+                known: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
+    """The scope as a reader sees it: named, with the world's current names."""
+    if scope and scope.get("world"):
+        return {"kind": "world", "label": "The whole world", "entries": []}
+    if scope and scope.get("entries"):
+        rows = []
+        for row in scope["entries"]:
+            entry = known.get(row["id"])
+            rows.append({"id": row["id"], "name": str((entry or {}).get("name") or row.get("name") or row["id"]),
+                         "kind": row["id"].split(":", 1)[0],
+                         "kind_label": str((entry or {}).get("kind_label") or ""),
+                         **({} if entry or not known else {"missing": True})})
+        names = [row["name"] for row in rows]
+        label = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        return {"kind": "entries", "label": label, "entries": rows}
+    if pins:
+        return {"kind": "map", "label": f"{pins} place{'' if pins == 1 else 's'} on the map", "entries": []}
+    return {"kind": "none", "label": "Not placed yet", "entries": []}
+
+
+def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
+    from . import lore_import as li
+    from .lore_merges import for_batch
+    for batch in li.list_batches(world_dir)["batches"]:
+        if batch.get("trash") or batch.get("error"):
+            continue
+        try:
+            folder = li.batch_folder(world_dir, batch["id"])
+            report = li.report_at(folder)
+            locations = li.locations_at(folder, report)
+            merges = for_batch(world_dir, batch["id"])
+        except (OSError, ValueError, KeyError):
+            continue
+        selected = set(report.get("selected") or [])
+        for page in report["pages"]:
+            if page.get("id") not in selected or page.get("merged_into"):
+                continue
+            try:
+                text = (folder / page["file"]).read_text("utf-8")
+            except (OSError, KeyError, TypeError):
+                text = ""
+            category = str(page.get("entity_type") or "note")
+            pins = len(li.pins(locations, page["id"]))
+            merged = merges.get(page["id"])
+            yield {
+                "id": f"lore:{batch['id']}:{page['id']}",
+                "source": "imported",
+                "title": str(page.get("title") or "Untitled page"),
+                "aliases": list(page.get("aliases") or []),
+                "category": category,
+                "category_label": category_label(category),
+                "saved_scope": page.get("scope"),
+                "pins": pins,
+                "batch": batch["id"],
+                "batch_title": str(batch.get("title") or ""),
+                "revision": batch.get("revision"),
+                "page": page["id"],
+                "path": f"{li.ACTIVE}/{batch['id']}/{page['file']}",
+                "fields": dict(page.get("fields") or {}) if category != "note" else {},
+                "excerpt": _excerpt(text),
+                "text": text,
+                **({"is": {"id": merged.get("entity"), "name": merged.get("name"),
+                           "kind_label": merged.get("kind_label")}} if merged else {}),
+            }
+
+
+def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
+    from .lore_override import get_lore_overrides
+    try:
+        overrides = get_lore_overrides(world_dir)
+    except Exception:  # noqa: BLE001 - an unreadable canon file is reported where it is edited
+        return
+    meta = clean_note_meta(overrides.get("note_meta"))
+    for slug, text in (overrides.get("notes") or {}).items():
+        text = str(text or "")
+        if not text.strip():
+            continue
+        row = meta.get(str(slug)) or {}
+        category = row.get("category", "note")
+        yield {
+            "id": f"lore:note:{slug}",
+            "source": "written",
+            "title": _note_title(slug, text),
+            "aliases": [],
+            "category": category,
+            "category_label": category_label(category),
+            "saved_scope": row.get("scope"),
+            "pins": 0,
+            "slug": str(slug),
+            "path": "codex/_generated/Author_Notes.md",
+            "fields": {},
+            "excerpt": _excerpt(re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", text, count=1)),
+            "text": text,
+        }
+
+
+def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
+    """Every piece of the author's own lore, filed by category, with its scope.
+
+    Imported pages (not in trash, not merged into another record) and the
+    notes written in the Lore editor. ``text`` keeps each page's whole text,
+    for the vault and the gazetteer; the Codex needs only the excerpt.
+    """
+    rows = [*_imported_rows(world_dir), *_written_rows(world_dir)]
+    # The gazetteer is read only when some entry names the world's entries:
+    # a world with no scoped lore (every freshly generated one) never pays for it.
+    known = (_entries_by_id(world_dir)
+             if any((row.get("saved_scope") or {}).get("entries") for row in rows) else {})
+    for row in rows:
+        row["scope"] = _scope_view(row.get("saved_scope"), row.get("pins", 0), known)
+    order = {key: index for index, key in enumerate(CATEGORIES)}
+    rows.sort(key=lambda row: (order.get(row["category"], 99), row["title"].casefold()))
+    if not text:
+        for row in rows:
+            row.pop("text", None)
+    counts: Dict[str, int] = {}
+    for row in rows:
+        counts[row["category"]] = counts.get(row["category"], 0) + 1
+    return {
+        "entries": rows,
+        "categories": [{"id": key, "label": CATEGORY_LABELS[key], "plural": CATEGORY_PLURALS[key],
+                        "count": counts.get(key, 0)} for key in CATEGORIES],
+        "scope_kinds": sorted(SCOPE_KINDS),
+    }
+
+
+def applies_to(rows: Iterable[Mapping[str, Any]], entity_id: str) -> List[Mapping[str, Any]]:
+    """The entries of a catalog that apply to one gazetteer entry.
+
+    ``world:world`` answers with the lore of the whole world.
+    """
+    out = []
+    for row in rows:
+        scope = row.get("scope") or {}
+        if entity_id == "world:world":
+            if scope.get("kind") == "world":
+                out.append(row)
+        elif any(entry.get("id") == entity_id for entry in scope.get("entries") or []):
+            out.append(row)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# The gazetteer: search rows and a dossier per entry
+# ---------------------------------------------------------------------------
+
+GAZETTEER_KIND = "lore"
+GAZETTEER_GROUP = "lore"
+
+
+def gazetteer_rows(world_dir: str) -> List[Dict[str, Any]]:
+    """Search rows for the gazetteer, shaped like its own entries."""
+    rows = []
+    for row in catalog(world_dir)["entries"]:
+        rows.append({
+            "id": row["id"], "kind": GAZETTEER_KIND, "kind_label": row["category_label"],
+            "group": GAZETTEER_GROUP, "name": row["title"],
+            "subtitle": f"{row['category_label']} · {row['scope']['label']}",
+            "lat": None, "lon": None, "page": row.get("path"),
+            "search": " ".join([row["title"], row["category_label"], row["scope"]["label"],
+                                *row.get("aliases", [])]).casefold(),
+            "rank": 1,
+        })
+    return rows
+
+
+def with_lore(index: Mapping[str, Any], world_dir: str) -> Dict[str, Any]:
+    """A gazetteer index with the author's lore added to its entries.
+
+    Only the gazetteer's own route shows it. The cached index every other
+    reader shares -- the player vault, the interactive map, KML, rebuild
+    follow-up -- stays the world's named things alone, so the author's lore
+    never reaches a player-safe export by way of it.
+    """
+    rows = gazetteer_rows(world_dir)
+    if not rows:
+        return dict(index)
+    out = dict(index)
+    out["entries"] = [*index.get("entries", []), *rows]
+    out["kinds"] = [*index.get("kinds", []),
+                    {"id": GAZETTEER_KIND, "label": "Your lore", "group": GAZETTEER_GROUP,
+                     "group_label": "Your lore", "count": len(rows)}]
+    out["groups"] = [*index.get("groups", []), {"id": GAZETTEER_GROUP, "label": "Your lore"}]
+    return out
+
+
+def _find(world_dir: str, entry_id: str) -> Mapping[str, Any]:
+    for row in catalog(world_dir, text=True)["entries"]:
+        if row["id"] == entry_id:
+            return row
+    raise KeyError("That lore entry is not in this world")
+
+
+def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
+    """A gazetteer dossier for one entry of the author's lore."""
+    from .gazetteer import AUTHORED, STATUS_LABELS, _fact, _section
+    row = _find(world_dir, entry_id)
+    scope = row["scope"]
+    subtitle = f"{row['category_label']} · applies to {scope['label'].lower() if scope['kind'] == 'world' else scope['label']}"
+    body = re.sub(r"^---\n.*?\n---\n", "", row.get("text") or "", flags=re.S)
+    body = re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", body, count=1)
+    paragraphs = [" ".join(part.split()) for part in body.split("\n\n")
+                  if part.strip() and not part.lstrip().startswith("#")][:6]
+    facts = [_fact("Category", row["category_label"], AUTHORED),
+             _fact("Applies to", scope["label"], AUTHORED)]
+    if row.get("aliases"):
+        facts.append(_fact("Also called", ", ".join(row["aliases"]), AUTHORED))
+    for key, value in (row.get("fields") or {}).items():
+        facts.append(_fact(str(key), str(value), AUTHORED))
+    if row.get("is"):
+        facts.append(_fact("In the world", f"{row['is'].get('name')} ({row['is'].get('kind_label')})", AUTHORED))
+    related = []
+    if scope["kind"] == "world":
+        related.append({"id": "world:world", "name": "The whole world", "kind": "world", "relation": "applies to"})
+    for entry in scope["entries"]:
+        if not entry.get("missing"):
+            related.append({"id": entry["id"], "name": entry["name"], "kind": entry["kind"],
+                            "relation": "applies to"})
+    if row.get("is") and row["is"].get("id"):
+        related.append({"id": row["is"]["id"], "name": row["is"].get("name"), "kind": row["is"]["id"].split(":")[0],
+                        "relation": "is this in the world"})
+    label = "Imported note" if row["source"] == "imported" else "Your note"
+    return {
+        "schema_version": 1, "id": row["id"], "kind": GAZETTEER_KIND, "kind_label": row["category_label"],
+        "group": GAZETTEER_GROUP, "name": row["title"], "subtitle": subtitle, "location": None,
+        "pronunciation": None,
+        "sections": [_section("lore-text", "In your words", facts, paragraphs=paragraphs, status=AUTHORED)],
+        "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
+        "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
+        "figures": [], "lexicon": [],
+        "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Codex."],
+        "statuses": STATUS_LABELS,
+        "edit": {"lore": row["id"]},
+        "brief_markdown": "\n\n".join([f"# {row['title']}", f"*{subtitle}*", *paragraphs]),
+    }
+
+
+def scoped_section(world_dir: str, entity_id: str,
+                   entries: Optional[List[Mapping[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+    """"Lore that applies here" on a gazetteer dossier, or None.
+
+    ``entries`` is a catalog already read, for the bulk builders that make a
+    dossier of every entry in the world.
+    """
+    from .gazetteer import AUTHORED, _section
+    try:
+        rows = applies_to(entries if entries is not None else catalog(world_dir)["entries"], entity_id)
+    except Exception:  # noqa: BLE001 - lore that cannot be read must not cost the dossier
+        return None
+    if not rows:
+        return None
+    items = [{"kind": "lore", "title": f"{row['title']} ({row['category_label'].lower()})",
+              "text": row.get("excerpt") or "", "id": row["id"]} for row in rows]
+    title = "Lore of the whole world" if entity_id == "world:world" else "Your lore that applies here"
+    section = _section("lore", title, items=items, status=AUTHORED)
+    section["entries"] = [{"id": row["id"], "name": row["title"], "category": row["category_label"]} for row in rows]
+    return section
+
+
+# ---------------------------------------------------------------------------
+# The Obsidian vault: an index page, and the world-wide lore on the Overview
+# ---------------------------------------------------------------------------
+
+VAULT_INDEX = "Your_Lore.md"
+_OVERVIEW_START = "<!-- cartovox:your-lore -->"
+_OVERVIEW_END = "<!-- /cartovox:your-lore -->"
+
+
+def _vault_link(row: Mapping[str, Any]) -> str:
+    if row["source"] == "imported":
+        stem = os.path.splitext(os.path.basename(str(row["path"])))[0]
+        return f"[[{stem}|{row['title']}]]"
+    return f"[[Author_Notes#{row['title']}|{row['title']}]]"
+
+
+def write_vault_index(world_dir: str) -> bool:
+    """``codex/_generated/Your_Lore.md`` and the Overview's world-wide section.
+
+    Written after the generated pages (and again when the vault is packed,
+    because a category or scope changed in the Codex does not rebuild the
+    world). A world with no lore of the author's gets neither, so a freshly
+    generated world's vault is exactly what it was.
+    """
+    generated = os.path.join(world_dir, "codex", "_generated")
+    if not os.path.isdir(generated):
+        return False
+    try:
+        rows = catalog(world_dir)["entries"]
+    except Exception:  # noqa: BLE001 - the vault is still worth having without the index
+        rows = []
+    index_path = os.path.join(generated, VAULT_INDEX)
+    overview_path = os.path.join(generated, "Overview.md")
+    written = ""
+    if os.path.isfile(overview_path):
+        with open(overview_path, encoding="utf-8") as handle:
+            written = handle.read()
+    # The block is always appended as "\n\n" + block, so cutting there gives
+    # back the page exactly as the generator wrote it.
+    overview = written.split("\n\n" + _OVERVIEW_START, 1)[0]
+    if not rows:
+        if os.path.isfile(index_path):
+            os.remove(index_path)
+        if overview != written:
+            with open(overview_path, "w", encoding="utf-8") as handle:
+                handle.write(overview)
+        return False
+    lines = ["# Your lore", "",
+             "> Everything you imported or wrote, filed by what it is and what it applies to.", ""]
+    for key in CATEGORIES:
+        group = [row for row in rows if row["category"] == key]
+        if not group:
+            continue
+        lines += [f"## {CATEGORY_PLURALS[key]}", ""]
+        for row in group:
+            scope = row["scope"]
+            where = ("the whole world" if scope["kind"] == "world"
+                     else ", ".join(f"[[{entry['name']}]]" for entry in scope["entries"])
+                     if scope["kind"] == "entries" else scope["label"].lower())
+            lines.append(f"- {_vault_link(row)} — applies to {where}"
+                         + (f". {row['excerpt']}" if row.get("excerpt") else ""))
+        lines.append("")
+    with open(index_path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+    world_wide = [row for row in rows if row["scope"]["kind"] == "world"]
+    if overview:
+        block = [_OVERVIEW_START, "## Your lore", "",
+                 f"- **[[Your_Lore]]**: {len(rows)} entr{'y' if len(rows) == 1 else 'ies'} of your own, by category."]
+        if world_wide:
+            block += ["", "### Across the whole world", ""]
+            block += [f"- {_vault_link(row)} — {row['category_label'].lower()}" for row in world_wide]
+        block.append(_OVERVIEW_END)
+        with open(overview_path, "w", encoding="utf-8") as handle:
+            handle.write(overview + "\n\n" + "\n".join(block) + "\n")
+    return True

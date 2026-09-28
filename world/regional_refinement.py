@@ -61,7 +61,11 @@ import numpy as np
 from . import downscale as ds
 
 SCHEMA_VERSION = 1
-ALGORITHM = "cartovox-regional-refinement-v1"
+#: v2 (28 September 2026, the wider cohort): water crosses the depressions
+#: the world's own routing crosses, a channel needs the world's specific
+#: discharge, the world's rivers are drawn where their water runs, and salt
+#: pans are kept; realms, roads, city plans and sculpted ground follow.
+ALGORITHM = "cartovox-regional-refinement-v2"
 
 #: Refinement factors an author may choose. Past eight the generated detail
 #: outweighs what the parent simulation contributed to a fine cell.
@@ -105,6 +109,11 @@ MIN_CHANNEL_CELLS = 12
 #: dropping it is the usual cartographic pruning of a drainage network. The
 #: water it carries is still in the river below.
 MIN_HEAD_CELLS = 3
+
+#: Share of the fine relief kept on the floor of a hollow the world fills
+#: for routing (see _route). Enough texture for water to gather into
+#: branching channels; too little for it to decide where the hollow spills.
+FLOOR_TEXTURE = 0.3
 CORRIDOR_DEPTH_DETAIL = 1.1
 CORRIDOR_DEPTH_FLOOR_M = 8.0
 
@@ -119,17 +128,18 @@ ANALOGUE_DISTANCE_WEIGHT = 1.0
 #: the arrays can be simulated again from it bit for bit.
 CACHE_DIR = ".regional-refinements"
 
-#: The child map views drawn from refined data. Realm territories are the
-#: parent's; they are not re-simulated and keep the ordinary lens.
-REFINED_VIEWS = ("relief", "biomes", "precipitation")
+#: The child map views drawn from refined data: every view a child map has.
+REFINED_VIEWS = ("relief", "biomes", "precipitation", "realms")
 
 SHEET_WIDTH = 1800
 
 PARENT_FIELDS = (
     "elevation", "land", "is_river", "lake", "drainage_km2",
     "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
-    "discharge_mean_m3s", "temp_annual", "temp_warmest", "temp_coldest",
+    "discharge_mean_m3s", "discharge_peak_m3s", "hydrology_routing_elevation_m",
+    "salt_pan", "temp_annual", "temp_warmest", "temp_coldest",
     "precip_annual", "runoff_annual_mm", "wind_u", "wind_v", "biome_id",
+    "realm", "canopy", "soil_rockiness", "soil_drainage",
 )
 
 _OFFSETS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
@@ -651,7 +661,12 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
         weight = link_weight(global_row, global_col, min(max(local_row, 0), rows - 1))
         if weight:
             segments.append((here, there, weight))
-        y, x = _entry_cell(shape, here, there)
+        # Injected at the centre of the parent cell it drains into, on its
+        # corridor, rather than on the rim: a rim cell sits beside the rim
+        # cells where the world's other water leaves, and a large river
+        # injected there could leave by one of them at once.
+        y = int(min(max(there[0], 0), shape[0] - 1))
+        x = int(min(max(there[1], 0), shape[1] - 1))
         inflow_area[y, x] += float(drainage[global_row, global_col])
         inflow_discharge[y, x] += float(discharge[global_row, global_col])
     return {"segments": segments, "exits": exits, "sinks": sinks,
@@ -702,7 +717,21 @@ def _grid_geometry(window, planet_radius_km: float, height: int):
     return dy_km, np.maximum(dx_km, dy_km * 0.02), lat
 
 
-def _route(z, land, exits, steps, sea_level, area, inflow_area):
+def _route(z, land, exits, steps, sea_level, area, inflow_area, floor=None):
+    """Route the fine ground; `floor` fills the routing surface only.
+
+    The floor is the world's own depression conditioning: inside a hollow
+    the world routes its water across, the fine ground is filled to the
+    world's routing level (less the river corridors), so the water crosses
+    it where the world's rivers do instead of wandering over the fine
+    relief of its floor to whichever rim cell is lowest. A share of the
+    fine relief is kept on the fill: a plane drains in parallel lines, and
+    a floor with texture gathers its water into branching channels. The
+    ground itself is not raised.
+    """
+    if floor is not None:
+        lifted, level, smooth = floor
+        z = np.where(lifted, np.maximum(z, level + FLOOR_TEXTURE * (z - smooth)), z)
     coast = land & ~_neighbourhood(land, np.min)
     seeds = (coast | exits) & land
     filled, parent, flood_order = priority_flood(z, land, seeds)
@@ -727,9 +756,14 @@ def _slope_to_receiver(z, receiver, dy_km, dx_km):
 
 
 def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: int,
-             *, settlements=(), timings: Optional[Dict[str, float]] = None
-             ) -> Dict[str, Any]:
-    """Refine one child map's window. Pure: reads `fields`, returns arrays."""
+             *, settlements=(), roads=(), edits=(),
+             timings: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    """Refine one child map's window. Pure: reads `fields`, returns arrays.
+
+    `settlements` and `roads` are the world's towns and roads near the
+    window (lore-overlay rows); `edits` are the author's sculpting strokes
+    on this child map (world/regional_sculpt.py).
+    """
     timings = {} if timings is None else timings
     clock = time.perf_counter()
 
@@ -756,7 +790,13 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
                    else coarse_z > sea_level)
 
     # -- terrain: generated detail, scaled by the relief already there -----
-    relief = ds._bilinear(ds._coarse_relief(coarse_z), factor)
+    # The local 3 x 3 range, with the window's edges repeated outward.
+    # (`downscale._coarse_relief` wraps round the window, which on a rim
+    # with sea along the opposite edge reads the whole coast's height as
+    # relief and roughens the rim cells, where the world's rivers enter,
+    # by hundreds of metres.)
+    relief = ds._bilinear(_neighbourhood(coarse_z, np.max) - _neighbourhood(coarse_z, np.min),
+                          factor)
     octaves = max(1, int(round(math.log2(factor))) + 2)
     noise = ds._fbm(rng, shape, octaves=octaves, start=max(coarse_z.shape))
     detail = noise * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
@@ -772,6 +812,15 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
 
     z = guard(z)
+    # The author's strokes, laid on the generated relief before the rivers
+    # cut it; each parent cell's height target moves by what they added
+    # there, so erosion and conservation keep the new ground.
+    target_z = coarse_z
+    if edits:
+        from .regional_sculpt import apply_edits
+        sculpted = apply_edits(z, edits, window, dy_km, dx_km)
+        target_z = coarse_z + ds._block_mean(sculpted - z, factor)
+        z = guard(sculpted)
     lap("terrain")
 
     # -- rivers: the parent's courses as corridors, its outlets and inflows -
@@ -785,6 +834,19 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         block = z[row * factor:(row + 1) * factor, col * factor:(col + 1) * factor]
         low = np.unravel_index(int(np.argmin(block)), block.shape)
         exits[row * factor + low[0], col * factor + low[1]] = True
+    # The world's depressions: where its routing surface stands above its
+    # ground, it routed its water across a filled hollow (a lake, a flat or
+    # a closed basin it spills out of). The fine routing does the same.
+    coarse_routing = _take(fields, "hydrology_routing_elevation_m", window)
+    floor = None
+    if coarse_routing is not None:
+        coarse_lift = np.where(coarse_land, np.maximum(coarse_routing - coarse_z, 0.0), 0.0)
+        if coarse_lift.max() > 0.5:
+            # The fill level less the corridors, and the unfilled ground
+            # without its generated detail: the difference is the texture.
+            smooth = ds._bilinear(coarse_z, factor) - burn
+            floor = (ds._bilinear(coarse_lift, factor) > 0.5,
+                     smooth + ds._bilinear(coarse_lift, factor), smooth)
     lap("boundary")
 
     # -- erosion at the fine cell size ---------------------------------------
@@ -793,7 +855,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         window_relief = float(np.percentile(z[land], 97) - np.percentile(z[land], 3))
         for _ in range(EROSION_PASSES):
             filled, receiver, _order, drainage = _route(
-                z, land, exits & land, steps, sea_level, area, boundary["inflow_area"])
+                z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
             slope = _slope_to_receiver(filled, receiver, dy_km, dx_km)
             power = np.sqrt(np.maximum(drainage, 0.0)) * slope
             peak = float(np.percentile(power[land], 99)) if land.any() else 0.0
@@ -804,18 +866,23 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     lap("erosion")
 
     # Put the parent's cell means back, then the coast guard again.
-    z = guard(conserve(z, coarse_z, factor))
+    z = guard(conserve(z, target_z, factor))
     land = z > sea_level
     lap("conservation")
 
     # -- climate ------------------------------------------------------------
     lapse = float(getattr(cfg, "lapse_rate_c_per_km", 6.2))
-    lifted = (np.maximum(z, sea_level) - ds._bilinear(np.maximum(coarse_z, sea_level), factor)) / 1000.0
+    lifted = (np.maximum(z, sea_level) - ds._bilinear(np.maximum(target_z, sea_level), factor)) / 1000.0
     climate = {}
     for name in ("temp_annual", "temp_warmest", "temp_coldest"):
         coarse = _take(fields, name, window)
         if coarse is None:
             continue
+        if edits:
+            # Sculpted ground changes a parent cell's mean height, and its
+            # mean temperature with it, by the world's own lapse rate.
+            coarse = coarse - lapse * (np.maximum(target_z, sea_level)
+                                       - np.maximum(coarse_z, sea_level)) / 1000.0
         climate[name] = conserve(ds._bilinear(coarse, factor) - lifted * lapse, coarse, factor)
     coarse_rain = _take(fields, "precip_annual", window)
     rain = None
@@ -858,8 +925,18 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     coarse_shown = _take(fields, "lake_displayed", window, float)
     lake_shown = (lake & (ds._bilinear(coarse_shown, factor) > 0.3)) if coarse_shown is not None \
         else lake
+    # Salt pans (the floors of dried closed lakes) keep their place the same
+    # way, and are land: rivers end on them.
+    coarse_pan = _take(fields, "salt_pan", window, float)
+    if coarse_pan is not None and coarse_pan.any():
+        cue = ((ds._bilinear(coarse_z, factor) - z)
+               / (2.0 * detail_amplitude + CORRIDOR_DEPTH_FLOOR_M))
+        pan = land & ~lake & (ds._bilinear(coarse_pan, factor)
+                              + 0.5 * np.clip(cue, -1.0, 1.0) > 0.5)
+    else:
+        pan = np.zeros(shape, dtype=bool)
     filled, receiver, order, drainage = _route(
-        z, land, exits & land, steps, sea_level, area, boundary["inflow_area"])
+        z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
     seconds_year = (float(getattr(cfg, "year_length_days", 365.25))
                     * float(getattr(cfg, "day_length_hours", 24.0)) * 3600.0)
     if runoff is not None:
@@ -879,10 +956,58 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     parent_area = float(getattr(cfg, "river_threshold_km2", 9000.0))
     area_threshold = max(parent_area / factor ** 2,
                          MIN_CHANNEL_CELLS * float(np.median(area)))
-    flow_threshold = (float(getattr(cfg, "river_min_mean_discharge_m3s", 6.0))
-                      * area_threshold / max(parent_area, 1e-6))
-    channels = land & (drainage >= area_threshold) & (
-        discharge >= flow_threshold if runoff is not None else True)
+    # And it must carry water: at least the world's own minimum discharge
+    # per square kilometre of catchment at its threshold (its mean or its
+    # flood peak, as the world allows seasonal and flash channels), so a
+    # desert wash with a river-sized catchment and little water stays dry
+    # at the fine scale as it is in the world. A channel as big as the
+    # world's threshold needs the world's own minimum flow.
+    mean_minimum = float(getattr(cfg, "river_min_mean_discharge_m3s", 6.0))
+    peak_minimum = float(getattr(cfg, "river_min_peak_discharge_m3s", 18.0))
+    size = np.clip(drainage / max(parent_area, 1e-6), 0.0, 1.0)
+    flow_threshold = mean_minimum * area_threshold / max(parent_area, 1e-6)
+    if runoff is not None:
+        coarse_mean = _take(fields, "discharge_mean_m3s", window)
+        coarse_peak = _take(fields, "discharge_peak_m3s", window)
+        mean_flow = discharge
+        peak_flow = discharge
+        if coarse_mean is not None and coarse_peak is not None:
+            peak_flow = discharge * ds._bilinear(
+                np.clip(coarse_peak / np.maximum(coarse_mean, 1e-6), 1.0, 60.0), factor)
+            # The fine flow is the runoff gathered downhill; the world's flow
+            # is what is left of it after evaporation, seepage and closed
+            # lakes on the way. Where the world kept less water per square
+            # kilometre of catchment than the runoff gives, its yield is the
+            # ceiling, so a wash that loses its water stays dry here too.
+            catchment = np.maximum(_take(fields, "drainage_km2", window), 1e-6)
+            mean_flow = np.minimum(mean_flow, drainage * ds._expand(coarse_mean / catchment, factor))
+            peak_flow = np.minimum(peak_flow, drainage * ds._expand(coarse_peak / catchment, factor))
+        active = (mean_flow >= mean_minimum * size) | (peak_flow >= peak_minimum * size)
+    else:
+        active = np.ones(shape, dtype=bool)
+    channels = land & (drainage >= area_threshold) & active
+    # The world's own rivers are drawn wherever their water runs on the
+    # refined ground: a fine cell of a parent river cell that carries at
+    # least half that river's catchment. The world decided these carry
+    # water (by its seasonal, flash and continuity rules, which a mean
+    # discharge alone does not reproduce), and the refinement keeps them.
+    coarse_rivers = _take(fields, "is_river", window, bool)
+    coarse_drainage = _take(fields, "drainage_km2", window)
+    if floor is not None:
+        # Across a hollow the world fills for routing, away from the world's
+        # own rivers only the through-flow is a river, as across a lake that
+        # is not drawn: a filled floor otherwise drains in parallel lines,
+        # each a river by its catchment. Near the world's rivers the fine
+        # channels stand, so a river the world draws across the hollow is
+        # drawn across it here too.
+        hollow = floor[0] & land & ~lake
+        if coarse_rivers is not None:
+            hollow &= ~ds._expand(_neighbourhood(coarse_rivers, np.max), factor).astype(bool)
+        channels &= ~_lake_backwater(hollow, drainage)
+    if coarse_rivers is not None and coarse_drainage is not None:
+        need = ds._expand(np.where(coarse_rivers, 0.5 * coarse_drainage, np.inf), factor)
+        channels |= land & (drainage >= need) & (drainage >= area_threshold)
+    channels &= ~pan
     rivers = prune_stubs(channels & ~lake, receiver, drainage, MIN_HEAD_CELLS)
     # The relief sheet leaves out the small lakes the parent's relief leaves
     # out, so there a river is drawn on through them.
@@ -892,22 +1017,41 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
 
     # -- biomes -------------------------------------------------------------
     biome = _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain,
-                              fine_lat, rng)
+                              fine_lat, rng, pan=pan)
     lap("biomes")
 
     placed = _site_settlements(settlements, window, z, land, lake, rivers, drainage,
                                dy_km, dx_km, width)
     lap("settlements")
 
+    # -- realms and roads on the refined ground -----------------------------
+    from . import regional_refinement_places as places
+    coarse_realm = _take(fields, "realm", window, np.int64)
+    realm = None
+    if coarse_realm is not None:
+        realm = places.refine_realms(coarse_realm, factor, z, land, lake, rivers, drainage,
+                                     steps, dy_km, coarse_land)
+    refined_roads = places.refine_roads(roads, window, z, land, lake, rivers, dy_km, dx_km,
+                                        placed) if roads else []
+    coarse_canopy = _take(fields, "canopy", window)
+    canopy = None if coarse_canopy is None else np.clip(ds._bilinear(coarse_canopy, factor), 0.0, 1.0)
+    lap("places")
+
     return {
         "window": window, "factor": factor, "dy_km": dy_km, "dx_km": dx_km,
         "fine_lat": fine_lat, "sea_level": sea_level,
         "elevation": z, "land": land, "lake": lake, "lake_shown": lake_shown, "filled": filled,
+        "salt_pan": pan,
         "receiver": receiver, "drainage_km2": drainage, "discharge_m3s": discharge,
         "is_river": rivers, "river_drawn": drawn,
         "temperature_c": climate.get("temp_annual"), "precip_mm": rain,
         "biome_id": biome, "settlements": placed, "boundary": boundary,
+        "realm": realm, "roads": refined_roads, "canopy": canopy,
+        "elevation_target": target_z if edits else None, "edit_count": len(edits or ()),
         "thresholds": {"area_km2": area_threshold, "discharge_m3s": flow_threshold},
+        "lapse_c_per_km": lapse,
+        "parent_thresholds": {"area_km2": parent_area, "mean_m3s": mean_minimum,
+                              "peak_m3s": peak_minimum},
     }
 
 
@@ -931,7 +1075,8 @@ def _lake_backwater(lake: np.ndarray, drainage: np.ndarray) -> np.ndarray:
     return lake & (drainage < 0.5 * largest[labels])
 
 
-def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_lat, rng):
+def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_lat, rng,
+                      pan=None):
     """Analogue downscaling of the parent's biomes onto the fine climate."""
     from .biomes import BIOME_INDEX
 
@@ -1011,6 +1156,8 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
             fine_temp > float(getattr(cfg, "reef_min_temp_c", 21.0)))
         out = np.where(reef, BIOME_INDEX["reef"], out)
     out = np.where(lake, BIOME_INDEX["lake"], out)
+    if pan is not None:
+        out = np.where(pan & land & ~lake, BIOME_INDEX["salt_pan"], out)
     return out.astype(np.int16)
 
 
@@ -1272,13 +1419,19 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
     if distance is not None:
         out["coast"].update(distance)
 
-    # Conservation: each parent cell's mean, back from the fine cells.
+    # Conservation: each parent cell's mean, back from the fine cells (the
+    # world's, moved by whatever the author sculpted into that cell).
     blocks = lambda values: values.reshape(r1 - r0, factor, c1 - c0, factor).mean(axis=(1, 3))
-    error = np.abs(blocks(z) - coarse_z)
+    target = result.get("elevation_target")
+    error = np.abs(blocks(z) - (coarse_z if target is None else np.asarray(target)[r0:r1, c0:c1]))
     conservation = {"elevation_max_error_m": _round(error.max(), 3),
                     "elevation_median_error_m": _round(np.median(error), 4)}
     temperature = result.get("temperature_c")
     coarse_temp = _take(fields, "temp_annual", window)
+    if coarse_temp is not None and target is not None:
+        sea = float(result.get("sea_level", 0.0))
+        coarse_temp = coarse_temp - float(result.get("lapse_c_per_km", 6.2)) * (
+            np.maximum(target, sea) - np.maximum(_take(fields, "elevation", window), sea)) / 1000.0
     if temperature is not None and coarse_temp is not None:
         conservation["temperature_max_error_c"] = _round(
             np.abs(blocks(temperature[fine]) - coarse_temp[r0:r1, c0:c1]).max(), 4)
@@ -1312,7 +1465,36 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
             "refined_boundary_km_per_1000km2": _round(
                 _boundary_km(fine_biome, land, dy_km, dx_fine) / max(fine_area, 1e-6) * 1000.0, 3),
         }
-    placed = result.get("settlements") or {}
+    out["water"] = _water_agreement(result, fields, window, factor, fine)
+    from . import regional_refinement_places as places
+    coarse_realm = _take(fields, "realm", window, np.int64)
+    if coarse_realm is not None and result.get("realm") is not None:
+        out["realms"] = places.realm_agreement(result["realm"], coarse_realm, factor, fine,
+                                               result["elevation"], result["land"],
+                                               result["is_river"], dy_km)
+    roads = result.get("roads") or []
+    if roads:
+        ends = [end for road in roads for end in (road["from"], road["to"])]
+        out["roads"] = {
+            "pieces": len(roads),
+            "rim_ends": sum(1 for end in ends if end == "rim"),
+            "town_ends": sum(1 for end in ends if end not in ("rim", "line")),
+            "world_line_kept": sum(1 for road in roads if road.get("world_line_kept")),
+            "cost_ratio_median": _round(np.median([road["cost_ratio"] for road in roads]), 3),
+            "length_ratio_median": _round(np.median([
+                road["length_km"] / max(road["world_length_km"], 1e-6) for road in roads]), 3),
+            "max_offset_km": _round(max(road["max_offset_km"] for road in roads), 1),
+        }
+    if result.get("edit_count"):
+        out["sculpted"] = {"strokes": int(result["edit_count"]),
+                           "cells_changed": int(np.sum(np.abs(blocks(z) - coarse_z) > 1.0))}
+    # Towns inside the child map (the margin's are placed too, so roads
+    # reach them, but are not the child map's to report).
+    def inside(row):
+        y, x = places._to_fine(window, row["from_lon"], row["from_lat"])
+        return r0 * factor <= y < r1 * factor and c0 * factor <= x < c1 * factor
+
+    placed = {key: row for key, row in (result.get("settlements") or {}).items() if inside(row)}
     if placed:
         moved = [row["moved_km"] for row in placed.values()]
         out["settlements"] = {
@@ -1321,6 +1503,47 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
             "mean_moved_km": _round(np.mean(moved), 1),
             "max_moved_km": _round(np.max(moved), 1),
         }
+    return out
+
+
+def _water_agreement(result, fields, window, factor, fine):
+    """Lakes, salt pans and dry washes against the parent's, inside the map.
+
+    A dry wash is a parent land cell with a river-sized catchment that the
+    world draws no river in because too little water reaches it (neither
+    its mean nor its flood peak makes the world's minimum): it should not
+    become a river-sized channel in the refinement.
+    """
+    r0, r1, c0, c1 = window["inner"]
+
+    def parent(name, dtype=float):
+        value = _take(fields, name, window, dtype)
+        return None if value is None else value[r0:r1, c0:c1]
+
+    out: Dict[str, Any] = {}
+    lake = parent("lake", bool)
+    if lake is not None and lake.any():
+        out["lake_area_ratio"] = _round(result["lake"][fine].sum() / (lake.sum() * factor ** 2), 3)
+    pans = parent("salt_pan", bool)
+    fine_pan = result.get("salt_pan")
+    if pans is not None and pans.any() and fine_pan is not None:
+        out["salt_pan_area_ratio"] = _round(fine_pan[fine].sum() / (pans.sum() * factor ** 2), 3)
+    land = parent("land", bool)
+    rivers = parent("is_river", bool)
+    drainage = parent("drainage_km2")
+    mean = parent("discharge_mean_m3s")
+    peak = parent("discharge_peak_m3s")
+    thresholds = result.get("parent_thresholds") or {}
+    if all(value is not None for value in (land, rivers, drainage, mean, peak)) and thresholds:
+        dry = (land & ~rivers & (drainage >= thresholds["area_km2"])
+               & (mean < thresholds["mean_m3s"]) & (peak < thresholds["peak_m3s"]))
+        if lake is not None:
+            dry &= ~lake
+        carried = np.where(result["is_river"][fine], result["drainage_km2"][fine], 0.0)
+        carried = carried.reshape(r1 - r0, factor, c1 - c0, factor).max(axis=(1, 3))
+        out["dry_wash_cells"] = int(dry.sum())
+        out["dry_washes_drawn_share"] = _round(np.mean(carried[dry] >= 0.5 * drainage[dry]), 3) \
+            if dry.any() else None
     return out
 
 
@@ -1516,6 +1739,8 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
         rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elevation - sea_level, 0.0)),
                        SEA_RAMP(np.minimum(elevation - sea_level, 0.0)))
         rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
+    elif view == "realms":
+        rgb = _realm_colours(result, rows, cols, land, shade)
     elif view == "biomes":
         classes = _nearest_at(np.asarray(result["biome_id"], dtype=np.int64), rows, cols)
         rgb = BIOME_COLORS[np.clip(classes, 0, len(BIOME_COLORS) - 1)].astype(float)
@@ -1529,6 +1754,13 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
                                 (0.7, (66, 152, 96)), (1.0, (30, 78, 160))])
         rgb = tint * (0.55 + 0.6 * shade)[..., None]
         rgb = np.where(land[..., None], rgb, sea * (0.75 + 0.45 * shade[..., None]))
+    pans = result.get("salt_pan")
+    if view == "relief" and pans is not None and np.any(pans):
+        # A salt pan is drawn as the world's relief draws it: a pale flat.
+        from .biomes import BIOME_INDEX
+        pan = land & (_bilinear_at(np.asarray(pans, dtype=float), rows, cols) > 0.5)
+        rgb = np.where(pan[..., None], BIOME_COLORS[BIOME_INDEX["salt_pan"]].astype(float)
+                       * (0.80 + 0.25 * shade[..., None]), rgb)
     if view != "precipitation":
         rgb = np.where(lake[..., None], np.array([66.0, 118.0, 160.0])
                        * (0.82 + 0.25 * shade[..., None]), rgb)
@@ -1537,15 +1769,65 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
                       | np.roll(water, 1, 1) | np.roll(water, -1, 1))
     rgb = np.where(coast[..., None], rgb * 0.62, rgb)
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
-    if view in ("relief", "biomes"):
-        drawn = result.get("river_drawn") if view == "relief" else None
-        image = _draw_rivers(image, result, rows, cols,
-                             result["is_river"] if drawn is None else drawn)
+    if view in ("relief", "biomes", "realms"):
+        drawn = result.get("river_drawn") if view in ("relief", "realms") else None
+        rivers = result["is_river"] if drawn is None else drawn
+        if view == "realms":
+            # Only rivers the size of the world's own: the ones a border
+            # may follow, without the hillside streams over the realms.
+            big = float(np.asarray(result.get("parent_river_km2", 0.0)))
+            if big > 0:
+                rivers = rivers & (np.asarray(result["drainage_km2"]) >= big)
+        image = _draw_rivers(image, result, rows, cols, rivers)
     output = io.BytesIO()
     # Not `optimize`: on a 1,800 px sheet it took two seconds a sheet, most
     # of an author's wait, to save about a tenth of the bytes.
     image.save(output, format="PNG", compress_level=6)
     return output.getvalue()
+
+
+def _realm_colours(result, rows, cols, land, shade):
+    """Realm territories as the world's realm sheet tints them
+    (world/styles.py), with their borders, on the refined ground.
+
+    Each realm's cells are sampled smoothly and the most confident realm
+    takes a pixel, so a border drawn at the fine cell size is not a stair.
+    """
+    from .styles import REALM_PALETTE
+
+    paper = np.array([241.0, 238.0, 226.0])
+    sea = np.array([74.0, 132.0, 171.0])
+    rgb = np.where(land[..., None], paper * (0.84 + 0.22 * shade[..., None]),
+                   sea * (0.88 + 0.16 * shade[..., None]))
+    realm = result.get("realm")
+    if realm is None:
+        return rgb
+    realm = np.asarray(realm, dtype=np.int64)
+    owner = np.full(land.shape, -1, dtype=np.int64)
+    best = np.zeros(land.shape)
+    from .regional_refinement_places import _box_mean
+    for value in [int(v) for v in np.unique(realm) if v >= 0]:
+        # Softened over a cell first, so a border cut cell by cell along a
+        # river or a crest is drawn as a line rather than a stair.
+        confidence = _bilinear_at(_box_mean((realm == value).astype(float), 1), rows, cols)
+        take = confidence > best
+        owner[take] = value
+        best[take] = confidence[take]
+    owner = np.where(land & (best >= 0.5), owner, -1)
+    alpha = 122.0 / 255.0
+    for value in [int(v) for v in np.unique(owner) if v >= 0]:
+        colour = np.array(REALM_PALETTE[value % len(REALM_PALETTE)], dtype=float)
+        mask = (owner == value)[..., None]
+        rgb = np.where(mask, rgb * (1.0 - alpha) + colour * alpha, rgb)
+    border = np.zeros(land.shape, dtype=bool)
+    east = (owner[:, 1:] != owner[:, :-1]) & land[:, 1:] & land[:, :-1]
+    south = (owner[1:, :] != owner[:-1, :]) & land[1:, :] & land[:-1, :]
+    border[:, 1:] |= east
+    border[:, :-1] |= east
+    border[1:, :] |= south
+    border[:-1, :] |= south
+    ink = np.array([45.0, 48.0, 52.0])
+    return np.where(border[..., None], rgb * (1.0 - 225.0 / 255.0) + ink * 225.0 / 255.0, rgb)
 
 
 def _river_curves(result, rivers):
@@ -1636,9 +1918,9 @@ _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 
 #: Arrays kept for a refinement. Enough to draw every refined sheet and to
 #: measure it again; the rest is simulated on request.
-SAVED_ARRAYS = ("elevation", "land", "lake", "lake_shown", "receiver", "drainage_km2",
-                "discharge_m3s", "is_river", "river_drawn", "temperature_c",
-                "precip_mm", "biome_id", "dx_km")
+SAVED_ARRAYS = ("elevation", "land", "lake", "lake_shown", "salt_pan", "receiver",
+                "drainage_km2", "discharge_m3s", "is_river", "river_drawn", "temperature_c",
+                "precip_mm", "biome_id", "dx_km", "realm", "canopy")
 
 
 def refinement_dir(world_dir: str, project_id: str) -> str:
@@ -1704,13 +1986,17 @@ def _displayed_lakes(world_dir: str, archive, cfg) -> np.ndarray:
         profile=getattr(cfg, "lake_display_profile", "balanced")).lake, dtype=bool)
 
 
-def _settlements_in(world_dir: str, bounds):
+def _overlay(world_dir: str):
     from .lore_map import build_lore_overlay
 
     try:
-        overlay = build_lore_overlay(world_dir)
+        return build_lore_overlay(world_dir)
     except (OSError, ValueError, FileNotFoundError):
-        return []
+        return {}
+
+
+def _settlements_in(world_dir: str, bounds, overlay=None):
+    overlay = _overlay(world_dir) if overlay is None else overlay
     south, north, west, east = bounds
     rows = []
     for feature in overlay.get("features") or []:
@@ -1729,16 +2015,61 @@ def _settlements_in(world_dir: str, bounds):
     return rows
 
 
-def run(world_dir: str, bounds, factor: int = DEFAULT_FACTOR) -> Dict[str, Any]:
+#: World roads the refinement routes again: the generated roads between
+#: capitals and seats, and roads the author drew or imported.
+ROAD_CATEGORIES = ("roads", "drawn_roads")
+
+
+def roads_near(overlay, bounds, margin_deg: float = 0.0) -> list:
+    """The world's roads with any point within `bounds` (plus a margin)."""
+    south, north, west, east = (float(value) for value in bounds)
+    middle = (west + east) / 2.0
+    out = []
+    for route in (overlay or {}).get("routes") or []:
+        if route.get("category") not in ROAD_CATEGORIES:
+            continue
+        lines = [[[float(lon), float(lat)] for lon, lat in segment]
+                 for segment in route.get("segments") or [] if len(segment) >= 2]
+        near = False
+        for line in lines:
+            for lon, lat in line:
+                while lon < middle - 180.0:
+                    lon += 360.0
+                while lon > middle + 180.0:
+                    lon -= 360.0
+                if (south - margin_deg <= lat <= north + margin_deg
+                        and west - margin_deg <= lon <= east + margin_deg):
+                    near = True
+                    break
+            if near:
+                break
+        if near:
+            out.append({"id": str(route.get("id")), "name": str(route.get("name") or ""),
+                        "kind": str(route.get("kind") or "road"),
+                        "endpoints": [str(value) for value in route.get("endpoints") or []],
+                        "lines": lines})
+    return out
+
+
+def run(world_dir: str, bounds, factor: int = DEFAULT_FACTOR, edits=()) -> Dict[str, Any]:
     """Simulate a refinement of a saved world (reads only) and measure it."""
     timings: Dict[str, float] = {}
     started = time.perf_counter()
     fields, cfg = _parent_fields(world_dir)
-    settlements = _settlements_in(world_dir, bounds)
+    overlay = _overlay(world_dir)
+    # Towns and roads are read as far as the window's margin reaches beyond
+    # the child map, so a road there still ends at its town's refined site.
+    height, width = (int(value) for value in np.shape(fields["elevation"]))
+    reach_lat = (MARGIN_CELLS + 1) * 180.0 / height
+    reach_lon = (MARGIN_CELLS + 1) * 360.0 / width
+    south, north, west, east = (float(value) for value in bounds)
+    settlements = _settlements_in(world_dir, [south - reach_lat, north + reach_lat,
+                                              west - reach_lon, east + reach_lon], overlay)
+    roads = roads_near(overlay, bounds, reach_lat)
     timings["read"] = round(time.perf_counter() - started, 3)
     seed = int(getattr(cfg, "seed", 0))
-    result = simulate(fields, cfg, bounds, factor, seed,
-                      settlements=settlements, timings=timings)
+    result = simulate(fields, cfg, bounds, factor, seed, settlements=settlements,
+                      roads=roads, edits=edits, timings=timings)
     measure_start = time.perf_counter()
     result["measurements"] = measure(result, fields)
     timings["measure"] = round(time.perf_counter() - measure_start, 3)
@@ -1763,7 +2094,9 @@ def _save_arrays(folder: str, result: Mapping[str, Any]) -> None:
     arrays["window"] = np.array([window["row0"], window["row1"], window["col0"],
                                  window["col1"], window["factor"]], dtype=np.int64)
     arrays["geometry"] = np.array([window["dlat"], window["dlon"], result["dy_km"],
-                                   result["sea_level"]], dtype=np.float64)
+                                   result["sea_level"],
+                                   float((result.get("parent_thresholds") or {}).get("area_km2", 0.0))],
+                                  dtype=np.float64)
     temporary = os.path.join(folder, ".refinement.tmp.npz")
     np.savez_compressed(temporary, **arrays)
     os.replace(temporary, os.path.join(folder, "refinement.npz"))
@@ -1776,31 +2109,113 @@ def _load_arrays(folder: str) -> Optional[Dict[str, Any]]:
     with np.load(path, allow_pickle=False) as archive:
         data = {name: np.asarray(archive[name]) for name in archive.files}
     row0, row1, col0, col1, factor = (int(value) for value in data.pop("window"))
-    dlat, dlon, dy_km, sea_level = (float(value) for value in data.pop("geometry"))
+    dlat, dlon, dy_km, sea_level, parent_river_km2 = (float(value) for value in data.pop("geometry"))
     data["window"] = {"row0": row0, "row1": row1, "col0": col0, "col1": col1,
                       "factor": factor, "dlat": dlat, "dlon": dlon}
     data["factor"] = factor
     data["dy_km"] = dy_km
     data["sea_level"] = sea_level
-    for name in ("elevation", "drainage_km2", "temperature_c", "precip_mm", "dx_km"):
+    data["parent_river_km2"] = parent_river_km2
+    for name in ("elevation", "drainage_km2", "temperature_c", "precip_mm", "dx_km", "canopy"):
         if name in data:
             data[name] = data[name].astype(np.float64)
     return data
 
 
+def _plan_sites(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """The world's capitals and seats as city plans know them, by key."""
+    from .city_plans import city_sites
+    from .manifest import read_json
+
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    realm_grid = None
+    path = os.path.join(world_dir, "world_data.npz")
+    if os.path.isfile(path):
+        with np.load(path, allow_pickle=False) as archive:
+            if "realm" in archive.files:
+                realm_grid = np.asarray(archive["realm"])
+    sites = city_sites(summary.get("names") or {}, list(summary.get("cradles") or []),
+                       list(summary.get("secondary_centres") or []),
+                       list((summary.get("lore") or {}).get("realms") or []), realm_grid,
+                       max_plans=10_000)
+    return {site["key"]: site for site in sites}
+
+
+def _city_plans(world_dir: str, result: Mapping[str, Any], sites=None) -> list:
+    """A plan for every capital and seat on the refined map, from its refined site."""
+    from . import regional_refinement_places as places
+    from .city_plans import plan_city, terrain_context
+
+    placed = result.get("settlements") or {}
+    sites = _plan_sites(world_dir) if sites is None else sites
+    wanted = [key for key in sites if key in placed]
+    if not wanted:
+        return []
+    fields = places.plan_fields(result, _radius_km(world_dir))
+    seed = int(result.get("seed") or 0)
+    out = []
+    for key in wanted:
+        site = places.refined_site(sites[key], placed[key], result, fields)
+        plan = plan_city(site, terrain_context(site, fields), seed)
+        out.append(places.plan_summary(site, plan))
+    return out
+
+
+def _radius_km(world_dir: str) -> float:
+    from .manifest import read_json
+
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return float(config.get("radius_km", 6371.0))
+
+
+def _region_rings(world_dir: str, project: Mapping[str, Any], result: Mapping[str, Any]):
+    """The outline of the realm a child map was opened on, on the refined grid."""
+    from . import regional_refinement_places as places
+
+    region_id = str(project.get("region_id") or "")
+    if not region_id.startswith("realm:") or result.get("realm") is None:
+        return None
+    from .divisions import _applied_lore
+    from .provinces import _realm_rows
+    owners = {str(row["id"]): value for value, row in _realm_rows(_applied_lore(world_dir)).items()}
+    value = owners.get(region_id.partition(":")[2])
+    if value is None:
+        return None
+    return places.realm_rings(result["realm"], int(value), result["window"])
+
+
 def refine_project(world_dir: str, project: Mapping[str, Any],
                    factor: int = DEFAULT_FACTOR) -> Dict[str, Any]:
-    """Refine a child map, keep its arrays, and return its record."""
+    """Refine a child map, keep its arrays, and return its record.
+
+    The child map's sculpting strokes (`refined_edits`) are laid on the
+    refined ground; they belong to the child map and outlive the record.
+    """
+    from .regional_sculpt import digest, normalise_edits
+
     bounds = [float(value) for value in project["bounds"]]
+    edits = normalise_edits(project.get("refined_edits"))
     stamp = parent_stamp(world_dir)
-    result = run(world_dir, bounds, factor)
+    result = run(world_dir, bounds, factor, edits=edits)
     folder = refinement_dir(world_dir, project["id"])
     if os.path.isdir(folder):
         shutil.rmtree(folder, ignore_errors=True)
-    # Sheets are drawn the first time each is asked for (refined_sheet):
-    # most child maps are only ever looked at in one or two views.
+    # Sheets and city plans are drawn the first time each is asked for
+    # (refined_sheet, refined_city_plan): most child maps are only ever
+    # looked at in one or two views.
     _save_arrays(folder, result)
+    record_extra: Dict[str, Any] = {
+        "edits_digest": digest(edits), "edit_count": len(edits),
+        "roads": [{**road, "coordinates": [[round(lon, 4), round(lat, 4)]
+                                           for lon, lat in road["coordinates"]]}
+                  for road in result.get("roads") or []],
+        "city_plans": _city_plans(world_dir, result),
+    }
+    rings = _region_rings(world_dir, project, result)
+    if rings:
+        record_extra["region_rings"] = rings
     return {
+        **record_extra,
         "schema_version": SCHEMA_VERSION,
         "algorithm": ALGORITHM,
         "factor": int(result["factor"]),
@@ -1835,6 +2250,10 @@ def normalise_record(value: Any) -> Optional[Dict[str, Any]]:
         return None
     if len(json.dumps(record)) > 400_000:
         record["settlements"] = {}
+    if len(json.dumps(record)) > 400_000:
+        # The roads are drawn from the record; past the bound they are the
+        # world's lines again rather than a record too big to keep.
+        record["roads"] = []
     record.pop("stale", None)
     return record
 
@@ -1851,7 +2270,9 @@ def is_fresh(world_dir: str, project: Mapping[str, Any]) -> bool:
                                   [float(v) for v in project.get("bounds") or []], atol=1e-5)
     except (TypeError, ValueError):
         return False
-    return bool(same_bounds) and record.get("parent_stamp") == parent_stamp(world_dir)
+    from .regional_sculpt import digest, normalise_edits
+    same_edits = record.get("edits_digest", "") == digest(normalise_edits(project.get("refined_edits")))
+    return bool(same_bounds) and same_edits and record.get("parent_stamp") == parent_stamp(world_dir)
 
 
 def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Optional[bytes]:
@@ -1866,16 +2287,60 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
     path = os.path.join(folder, f"{view}.png")
     if not os.path.isfile(path):
         record = project["refinement"]
-        data = _load_arrays(folder)
-        if data is None:
-            result = run(world_dir, record["bounds"], int(record.get("requested_factor")
-                                                           or record["factor"]))
-            _save_arrays(folder, result)
-            # Drawn from the archive, never from the run in memory, so a
-            # sheet is the same bytes however its arrays came to be there.
-            data = _load_arrays(folder)
+        data = _cached_arrays(world_dir, project)
         with open(path, "wb") as handle:
             handle.write(render_sheet(data, record["bounds"], view))
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def _cached_arrays(world_dir: str, project: Mapping[str, Any]) -> Dict[str, Any]:
+    """A fresh refinement's arrays, simulated again (identically) if missing."""
+    from .regional_sculpt import normalise_edits
+
+    folder = refinement_dir(world_dir, project["id"])
+    data = _load_arrays(folder)
+    if data is None:
+        record = project["refinement"]
+        result = run(world_dir, record["bounds"], int(record.get("requested_factor")
+                                                      or record["factor"]),
+                     edits=normalise_edits(project.get("refined_edits")))
+        _save_arrays(folder, result)
+        # Read back from the archive, never from the run in memory, so what
+        # is drawn is the same bytes however the arrays came to be there.
+        data = _load_arrays(folder)
+    return data
+
+
+def refined_city_plan(world_dir: str, project: Mapping[str, Any], key: str) -> Optional[bytes]:
+    """The plan of a capital or seat on its refined site, or None.
+
+    Drawn from the refinement's arrays (world/city_plans.py) the first time
+    it is asked for, and kept with them.
+    """
+    from . import regional_refinement_places as places
+    from .city_plans import plan_city, render_city_plan, terrain_context
+
+    if not is_fresh(world_dir, project):
+        return None
+    record = project["refinement"]
+    if not any(row.get("key") == key for row in record.get("city_plans") or []):
+        return None
+    placed = (record.get("settlements") or {}).get(key)
+    site = _plan_sites(world_dir).get(key)
+    if placed is None or site is None:
+        return None
+    folder = refinement_dir(world_dir, project["id"])
+    path = os.path.join(folder, "plans", f"{_SAFE.sub('_', key)}.png")
+    if not os.path.isfile(path):
+        data = _cached_arrays(world_dir, project)
+        fields = places.plan_fields(data, _radius_km(world_dir))
+        site = places.refined_site(site, placed, data, fields)
+        plan = plan_city(site, terrain_context(site, fields), int(record.get("seed") or 0))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        temporary = path + ".tmp.png"
+        render_city_plan(plan, temporary, seed=int(record.get("seed") or 0))
+        os.replace(temporary, path)
     with open(path, "rb") as handle:
         return handle.read()
 

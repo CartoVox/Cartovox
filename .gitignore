@@ -69,8 +69,12 @@ outputs/
 !docs/scientific-evidence/deep-time-continent-plates-2026-09-25/*.md
 !docs/scientific-evidence/regional-refinement-2026-09-28/*.png
 !docs/scientific-evidence/regional-refinement-2026-09-28/*.md
+!docs/scientific-evidence/regional-refinement-followups-2026-09-28/*.md
 !docs/scientific-evidence/wetlands-2026-09-28/*.png
 !docs/scientific-evidence/wetlands-2026-09-28/*.md
+!docs/scientific-evidence/wet-flat-soils-2026-09-28/*.md
+!docs/scientific-evidence/high-latitudes-2026-09-28/*.png
+!docs/scientific-evidence/high-latitudes-2026-09-28/*.md
 
 # Runtime logs and local configuration
 # build_history.json is how long this machine's own builds took. It is local
@@ -166,3 +170,8 @@ node_modules/
 # Local state wrangler writes when the Delta service is deployed.
 services/delta-service/.wrangler/
 services/delta-service/node_modules/
+!docs/scientific-evidence/painted-stamps-2026-09-28/README.md
+!docs/scientific-evidence/painted-stamps-2026-09-28/contact-sheet-painted.png
+!docs/scientific-evidence/painted-stamps-2026-09-28/contact-sheet-drawn.png
+!docs/scientific-evidence/painted-stamps-2026-09-28/crop-4k-painted.png
+!docs/scientific-evidence/painted-stamps-2026-09-28/crop-4k-drawn.png

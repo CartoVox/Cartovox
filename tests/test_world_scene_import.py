@@ -238,3 +238,74 @@ def test_a_backup_cannot_smuggle_an_unlinked_scene(linked_world,tmp_path,tamper,
     with pytest.raises(ValueError,match=message):
         backup.import_project_backup(source,str(linked_world.parent))
     assert len(scenes.listing()['scenes'])==before
+
+
+def second_world(linked_world, identifier='world_other', created=456):
+    folder=linked_world.parent/identifier;folder.mkdir()
+    atomic_write_json(str(folder/'world.json'),{'id':identifier,'name':'Neighbour','created_at':created,
+        'active_revision':'r0001','project_status':'completed'})
+    atomic_write_json(str(folder/'world_summary.json'),{'planet':{'name':'Neighbour'}})
+    (folder/'world_data.npz').write_bytes(b'other archive')
+    atomic_write_json(str(folder/'regional_projects.json'),{'projects':[
+        {'id':'region_keep','title':'Far district','center':{'lat':0,'lon':0}}]})
+    atomic_write_json(str(folder/'world_features.geojson'),{'features':[
+        {'type':'Feature','geometry':{'type':'Point','coordinates':[0,0]},
+         'properties':{'id':'town_far','name':'Far Keep','kind':'settlement'}}]})
+    return folder
+
+
+def test_a_nested_scene_linked_to_another_world_travels_and_is_linked_again(linked_world):
+    other=second_world(linked_world)
+    village=scenes.create('Village');connect(village,linked_world)
+    tower=scenes.create('Tower',parent_id=village['id']);connect(tower,other)
+    vault=unlinked(scenes.create('Vault',parent_id=tower['id']))
+    exported=backup.export_project_backup(str(linked_world))
+    with zipfile.ZipFile(exported) as archive:
+        meta=json.loads(archive.read('atlas-project.json'))
+    ids=lambda *rows:sorted(row['id']+'.atlas-scene' for row in rows)
+    assert sorted(meta['linked_scenes'])==ids(village,tower,vault)
+    assert meta['other_world_scenes']==ids(tower) and meta['descendant_scenes']==ids(vault)
+    result=backup.import_project_backup(exported,str(linked_world.parent))
+    a,b,c=[imported(result,name) for name in ['Village','Tower','Vault']]
+    assert b['parent']==hierarchy.reference(a) and c['parent']==hierarchy.reference(b)
+    assert a['link']['world_id']==result['world_id']
+    # The other world is in this library: the tower is linked to it again.
+    assert b['link']['world_id']=='world_other' and b['link']['world_created_at']==456
+    assert b['link']['region_id']=='region_keep' and not b.get('source_link')
+    from world import scene_links as links
+    assert links.read(b['id'])['status']=='linked'
+    assert not c.get('link')
+
+
+def test_a_scene_linked_to_a_world_not_in_the_library_arrives_unlinked(linked_world):
+    other=second_world(linked_world)
+    village=scenes.create('Village');connect(village,linked_world)
+    tower=scenes.create('Tower',parent_id=village['id']);connect(tower,other)
+    exported=backup.export_project_backup(str(linked_world))
+    manifest=json.loads((other/'world.json').read_text());manifest['created_at']=789
+    atomic_write_json(str(other/'world.json'),manifest)
+    result=backup.import_project_backup(exported,str(linked_world.parent))
+    b=imported(result,'Tower')
+    # A world with that id but another creation time is not the same world.
+    assert not b.get('link') and b['source_link']['world_id']=='world_other'
+    assert b['parent']==hierarchy.reference(imported(result,'Village'))
+
+
+@pytest.mark.parametrize('tamper,message',[
+    (lambda meta,top,child: meta.update(other_world_scenes=[top]),'linked to another world must sit under'),
+    (lambda meta,top,child: meta.update(other_world_scenes=[]),'belongs to a different world'),
+    (lambda meta,top,child: meta.update(other_world_scenes=[child],descendant_scenes=[child]),'Invalid other-world scene inventory'),
+])
+def test_a_backup_cannot_pass_off_a_scene_as_linked_elsewhere(linked_world,tmp_path,tamper,message):
+    other=second_world(linked_world)
+    village=scenes.create('Village');connect(village,linked_world)
+    tower=scenes.create('Tower',parent_id=village['id']);connect(tower,other)
+    top,child=village['id']+'.atlas-scene',tower['id']+'.atlas-scene'
+    def change(files):
+        meta=json.loads(files['atlas-project.json']);tamper(meta,top,child)
+        files['atlas-project.json']=json.dumps(meta).encode()
+    source=change_archive(backup.export_project_backup(str(linked_world)),tmp_path/'forged.cartovox',change)
+    before=len(scenes.listing()['scenes'])
+    with pytest.raises(ValueError,match=message):
+        backup.import_project_backup(source,str(linked_world.parent))
+    assert len(scenes.listing()['scenes'])==before

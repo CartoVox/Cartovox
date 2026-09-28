@@ -115,6 +115,13 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
     refinement = normalise_record(value.get("refinement"))
     if refinement:
         project["refinement"] = refinement
+    # Strokes sculpted on the refined ground (world/regional_sculpt.py) are
+    # the child map's own: they outlive a refinement made stale by a world
+    # rebuild, and are laid on the ground again when it is refined again.
+    from .regional_sculpt import normalise_edits
+    edits = normalise_edits(value.get("refined_edits"))
+    if edits:
+        project["refined_edits"] = edits
     return project
 
 
@@ -141,8 +148,11 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return result
     overlay = build_lore_overlay(world_dir)
     by_id = {row["id"]: row for row in overlay.get("features") or []}
-    from .regional_refinement import is_fresh
+    from .regional_refinement import is_fresh, roads_near
     for project in result["projects"]:
+        # The world's roads across this map, drawn over any view; a fresh
+        # refinement draws its own, routed on its ground, instead.
+        project["world_roads"] = roads_near(overlay, project["bounds"])
         project["inherited_features"] = [
             by_id[feature_id] for feature_id in project["inherited_feature_ids"]
             if feature_id in by_id
@@ -162,6 +172,10 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
             from .divisions import region_outline
             outline = region_outline(world_dir, project["region_id"])
             if outline:
+                if refinement and not refinement["stale"] and refinement.get("region_rings"):
+                    # A realm's border on a refined map follows the refined
+                    # ground; its provinces' borders are still the world's.
+                    outline = {**outline, "rings": refinement["region_rings"], "refined": True}
                 project["region_outline"] = outline
         project["missing_feature_ids"] = [
             feature_id for feature_id in project["inherited_feature_ids"]
@@ -304,6 +318,27 @@ def update_regional_projects(world_dir: str,
             from .regional_refinement import discard
             project.pop("refinement", None)
             discard(world_dir, project["id"])
+        elif action in ("sculpt", "undo_sculpt", "clear_sculpt"):
+            # Sculpting shapes this child map's refined ground only: the
+            # stroke is kept with the child map and the refinement is
+            # simulated again with it. The world is not touched.
+            from .regional_refinement import is_fresh, refine_project
+            from .regional_sculpt import MAX_EDITS, normalise_edit
+            record = project.get("refinement")
+            if not record or not is_fresh(world_dir, project):
+                raise ValueError("Refine this child map first: sculpting shapes its refined ground")
+            edits = list(project.get("refined_edits") or [])
+            if action == "sculpt":
+                if len(edits) >= MAX_EDITS:
+                    raise ValueError(f"A child map keeps at most {MAX_EDITS} sculpting strokes")
+                edits.append(normalise_edit(command.get("edit")))
+            elif action == "undo_sculpt":
+                edits = edits[:-1]
+            else:
+                edits = []
+            project["refined_edits"] = edits
+            factor = int(record.get("requested_factor") or record.get("factor"))
+            project["refinement"] = refine_project(world_dir, project, factor)
         elif action == "refresh_inherited_features":
             brief = regional_brief(world_dir, project["center"]["lat"],
                                     project["center"]["lon"], project["radius_km"])

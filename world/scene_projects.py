@@ -228,7 +228,8 @@ def export_folder(folder):
 
 
 @documents.synchronized
-def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=False):
+def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=False,
+                  elsewhere=None):
     destination_root = Path(destination_root) if destination_root is not None else root()
     if destination_root.is_symlink() or len(list(destination_root.glob('scene_*'))) >= 100:
         raise ValueError('The scene library is unavailable or already holds 100 projects')
@@ -275,7 +276,16 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         from . import scene_views
         scene_views.read_folder(staged)
         item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
-        if item.get('link'):
+        if item.get('link') and elsewhere is not None and world_rebind:
+            # ``elsewhere``: a world backup carries this scene, linked to
+            # another world, because it sits under one of its own. It is linked
+            # to that world again when the library holds it (the refreshed
+            # link), else it keeps the link as its original context.
+            if elsewhere:
+                item['link'] = elsewhere
+            else:
+                item['source_link'] = item.pop('link')
+        elif item.get('link'):
             if world_rebind:
                 source_id, manifest = world_rebind
                 if item['link']['world_id'] != source_id or item['link']['world_created_at'] != manifest.get('created_at'):

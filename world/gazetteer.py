@@ -349,6 +349,15 @@ class _World:
         return self._json("world_summary.json", {}) or {}
 
     @cached_property
+    def author_lore(self) -> List[dict]:
+        """The author's lore, read once however many dossiers are built."""
+        try:
+            from .lore_scope import catalog
+            return catalog(self.dir)["entries"]
+        except Exception:  # noqa: BLE001 - lore that cannot be read must not cost a dossier
+            return []
+
+    @cached_property
     def names(self) -> dict:
         names = self.summary.get("names") or {}
         if not isinstance(names.get("etymology"), dict):
@@ -1604,10 +1613,12 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
     facts = [_fact("Realm", realm_name, DERIVED)]
     related = [{"id": f"realms:{realm_fid}", "name": realm_name, "kind": "realms", "relation": "held by"}]
     if lore.get("government_type"):
-        facts.append(_fact("Government", f"{lore['government_type']} — {lore.get('government_desc') or ''}".rstrip(" —"), SUGGESTION))
+        facts.append(_fact("Government", f"{lore['government_type']} — {lore.get('government_desc') or ''}".rstrip(" —"),
+                           _status_of(lore, "government_desc")))
     ruler = lore.get("ruler") or {}
     if ruler.get("name"):
-        facts.append(_fact("Ruler", f"{ruler['name']}" + (f" ({ruler['title']})" if ruler.get("title") else ""), SUGGESTION))
+        facts.append(_fact("Ruler", f"{ruler['name']}" + (f" ({ruler['title']})" if ruler.get("title") else ""),
+                           _status_of(ruler, "name")))
     people = (names.get("peoples") or {}).get(realm_fid)
     demonym = (names.get("demonyms") or {}).get(realm_fid)
     if people:
@@ -1891,6 +1902,15 @@ def _books_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[str,
 
 def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     dossier["sections"].insert(0, _imported_section(world, dossier))
+    # The author's lore filed as applying to this entry, or to the whole
+    # world on the world's own dossier (world/lore_scope.py).
+    from .lore_scope import scoped_section
+    scoped = scoped_section(world.dir, str(dossier.get("id") or ""), world.author_lore)
+    dossier["sections"].insert(1, scoped)
+    # Each one opens from the dossier's chips, like any other connection.
+    for row in (scoped or {}).get("entries") or []:
+        dossier["related"].append({"id": row["id"], "name": row["name"], "kind": "lore",
+                                   "relation": str(row["category"]).lower()})
     dossier["sections"].append(_books_section(world, dossier))
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])
@@ -1907,6 +1927,18 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
 # --------------------------------------------------------------------------
 # Kind builders
 # --------------------------------------------------------------------------
+
+def _status_of(record: Mapping[str, Any], key: str, default: str = SUGGESTION) -> str:
+    """A lore field's provenance as a dossier badge: the author's own words
+    are canon wherever they were typed, not a "suggestion" because the field
+    started life as one."""
+    value = str(((record or {}).get("field_status") or {}).get(key) or "")
+    if value in ("author", "author_intent", "author_canon"):
+        return AUTHORED
+    if value == "measured":
+        return MEASURED
+    return default
+
 
 def _authored_settlement_facts(world: _World, fid: str) -> List[Dict[str, Any]]:
     """The author's own description of one settlement, if they wrote one."""
@@ -1931,6 +1963,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     realm_name = (world.names.get("realms") or {}).get(realm_fid) if realm_fid else None
     subtitle = " · ".join(bit for bit in (settlement["tier"], realm_name, data.get("kind")) if bit)
     dossier = _base("cities", fid, name, subtitle, settlement["lat"], settlement["lon"])
+    dossier["edit"] = {"bucket": "settlements", "id": fid}
     cell = world.cell(settlement["lat"], settlement["lon"])
 
     facts = [_fact("Where", _coord(settlement["lat"], settlement["lon"]))]
@@ -2235,13 +2268,24 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name_section, pronunciation = _name_section(world, "realms", fid, str(name))
     dossier["pronunciation"] = pronunciation
     dossier["sections"].append(name_section)
+    if lore.get("id"):
+        dossier["edit"] = {"bucket": "realms", "id": str(lore["id"])}
     facts = []
     if _num(lore.get("territory_share_pct")) is not None:
         facts.append(_fact("Territory", f"{_fmt(lore.get('territory_share_pct'), 1)}% of the world's land", DERIVED))
+    for key, label in (("motto", "Motto"), ("history", "History")):
+        if str(lore.get(key) or "").strip() and _status_of(lore, key, "") == AUTHORED:
+            facts.append(_fact(label, _clean_markdown_links(lore[key]), AUTHORED))
+    ruler = lore.get("ruler") or {}
+    for key, label in (("personality", "Ruler's character"), ("secret_motive", "Ruler's secret")):
+        if str(ruler.get(key) or "").strip() and _status_of(ruler, key, "") == AUTHORED:
+            facts.append(_fact(label, _clean_markdown_links(ruler[key]), AUTHORED))
     if lore.get("strategic_strength"):
-        facts.append(_fact("Strength", _clean_markdown_links(lore["strategic_strength"]), DERIVED))
+        facts.append(_fact("Strength", _clean_markdown_links(lore["strategic_strength"]),
+                           _status_of(lore, "strategic_strength", DERIVED)))
     if lore.get("strategic_vulnerability"):
-        facts.append(_fact("Weakness", _clean_markdown_links(lore["strategic_vulnerability"]), DERIVED))
+        facts.append(_fact("Weakness", _clean_markdown_links(lore["strategic_vulnerability"]),
+                           _status_of(lore, "strategic_vulnerability", DERIVED)))
     pressures = lore.get("pressures") or {}
     if pressures.get("settlement_pattern"):
         facts.append(_fact("Heartland", f"{pressures['settlement_pattern']}, {_mm(pressures.get('annual_rainfall_mm'))} of rain, {_km(pressures.get('coast_distance_km'))} from the coast", DERIVED))
@@ -2337,17 +2381,18 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
     where = hearth or culture.get("centre") or {}
     dossier = _base("cultures", fid, name, str(culture.get("archetype") or culture.get("way_of_life") or ""),
                     where.get("lat"), where.get("lon"))
-    status = culture.get("field_status") or {}
+    if culture.get("id"):
+        dossier["edit"] = {"bucket": "cultures", "id": str(culture["id"])}
 
     def st(key: str) -> str:
-        value = str(status.get(key) or "")
-        return AUTHORED if value == "author_canon" else MEASURED if value == "measured" else SUGGESTION
+        return _status_of(culture, key)
 
     facts = []
     for key, label in (("demonym", "One of them"), ("way_of_life", "Way of life"),
                        ("naming_language", "Naming language"),
                        ("environment", "Environment"), ("archetype", "Archetype"),
-                       ("philosophy", "Outlook"), ("architecture", "Architecture"), ("attire", "Attire"),
+                       ("philosophy", "Outlook"), ("history", "History"),
+                       ("architecture", "Architecture"), ("attire", "Attire"),
                        ("diet", "Diet"), ("taboos", "Taboos"), ("military", "Arms"), ("burial", "Burial")):
         if culture.get(key):
             facts.append(_fact(label, _clean_markdown_links(culture[key]), st(key)))
@@ -2398,10 +2443,12 @@ def _religion_dossier(world: _World, fid: str) -> Dict[str, Any]:
     centre = faith.get("centre") or {}
     subtitle = " · ".join(str(faith[key]) for key in ("kind", "form") if faith.get(key))
     dossier = _base("religions", fid, name, subtitle, centre.get("lat"), centre.get("lon"))
+    dossier["edit"] = {"bucket": "religions", "id": fid}
     facts = [_fact(label, faith[key], AUTHORED) for key, label in (
         ("kind", "Kind"), ("form", "Form"), ("deity", "Deity"), ("culture", "Culture"),
         ("domain", "Domain"), ("holy_symbol", "Holy symbol"), ("clergy_title", "Clergy"),
-        ("primary_doctrine", "Doctrine"), ("sacred_site", "Sacred site")) if faith.get(key)]
+        ("primary_doctrine", "Doctrine"), ("sacred_site", "Sacred site"), ("history", "History"))
+        if faith.get(key)]
     held = faith.get("held") or {}
     if held:
         facts.append(_fact("Held in", ", ".join(
@@ -2768,12 +2815,14 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact("Footprint", f"{_km2(row.get('area_km2'))}, about {_km(row.get('radius_km'))} across", DERIVED),
         _fact("Why here", str(row.get("why") or ""), DERIVED),
     ]
+    if lore.get("id"):
+        dossier["edit"] = {"bucket": "places_of_power", "id": str(lore["id"])}
     for key, label in (("origin_legend", "Origin"), ("supernatural_phenomenon", "What happens"), ("rumored_relic", "Relic")):
         if lore.get(key):
-            facts.append(_fact(label, lore[key], SUGGESTION))
+            facts.append(_fact(label, lore[key], _status_of(lore, key)))
     for key, label in (("source", "Source of power"), ("cost", "Cost"), ("constraint", "Limit"), ("failure_mode", "When it fails"), ("physical_consequence", "Physical trace")):
         if system.get(key):
-            facts.append(_fact(label, system[key], SUGGESTION))
+            facts.append(_fact(label, system[key], _status_of(system, key)))
     intent = world.summary.get("generation_intent") or {}
     if intent.get("magic_source") or intent.get("magic_cost"):
         facts.append(_fact("Magic in this world", f"sourced from the {intent.get('magic_source')}; cost {intent.get('magic_cost')}", AUTHORED))
@@ -2896,6 +2945,7 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
     planet = summary.get("planet") or {}
     classification = summary.get("classification") or {}
     dossier = _base("world", "world", world.world_name, str(classification.get("name") or "the planet"))
+    dossier["edit"] = {"lore_new": "world"}
     facts = [
         _fact("Kind of world", f"{classification.get('name')} — {classification.get('summary')}".strip(" —"), DERIVED),
         _fact("Size", f"radius {_km(planet.get('radius_km'))}, {_km(planet.get('circumference_km'))} around", MEASURED),
@@ -3141,6 +3191,11 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
     Pass ``world`` (a ``_World`` for the same folder) to build many dossiers
     from one reading of the saved files instead of one reading each.
     """
+    if str(entry_id or "").startswith("lore:"):
+        # The author's own lore (world/lore_scope.py): never part of the
+        # shared index, so only asked for by its own id.
+        from .lore_scope import dossier as lore_dossier
+        return lore_dossier(world_dir, str(entry_id))
     world = world if world is not None else _World(world_dir)
     kind, fid = _resolve_entry(world, entry_id)
     if kind == "world":

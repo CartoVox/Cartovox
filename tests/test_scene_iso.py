@@ -287,3 +287,64 @@ def test_convex_pieces_and_subtraction_keep_area_and_mark_cut_edges():
       close(cut.reduce((s, p) => s + Math.abs(iso.signedArea(p.poly)), 0), 3, 1e-9);
       assert.ok(cut.every(p => p.real.some(r => r === false)), 'the cut faces are marked');
     """)
+
+
+def test_fog_leaves_out_what_the_players_have_not_seen():
+    run(r"""
+      // The same rule the fog painter uses: the last step holding a point says.
+      const cover = iso.fogCover([
+        {op: 'reveal', points: [[0, 0], [50, 0], [50, 100], [0, 100]]},
+        {op: 'cover', points: [[20, 20], [30, 20], [30, 30], [20, 30]]},
+        {op: 'reveal', points: [[1, 1], [2, 1]]}]);  // too few points: ignored, as painted
+      assert.equal(cover(10, 10), false);
+      assert.equal(cover(25, 25), true);
+      assert.equal(cover(75, 50), true, 'no step reached it');
+      assert.equal(iso.fogCover([])(10, 10), true, 'a new fog covers everything');
+
+      const seen = obj({kind: 'rectangle', name: 'Crate', x: 25, y: 60, size: 3, height: 1});
+      const hidden = obj({kind: 'rectangle', name: 'Chest', x: 75, y: 60, size: 3, height: 1});
+      const upstairs = obj({kind: 'rectangle', name: 'Crate', x: 25, y: 40, size: 3, height: 1, layer: 'up'});
+      const extra = {scene: {level: 1}, appearance: {
+        object_layers: [{id: 'base', level: 0, visible: true}, {id: 'up', level: 1, visible: true}],
+        lighting: {enabled: true, darkness: .5, lights: [{x: 25, y: 60, radius: 5}, {x: 75, y: 60, radius: 5}]},
+        page_labels: [{text: 'Seen', role: 'terrain', x: 25, y: 60}, {text: 'Unseen', role: 'terrain', x: 75, y: 60}]}};
+      // The fog below is for the floor shown (1): the floor under it goes.
+      const settings = scene([{...seen, layer: 'up'}, {...hidden, layer: 'up'}, {...upstairs, id: 'o-up'}, seen], extra);
+      const steps = [{op: 'reveal', points: [[0, 0], [50, 0], [50, 100], [0, 100]]}];
+      const open = iso.model(settings, catalog, {});
+      const fogged = iso.model(settings, catalog, {fog: steps});
+      const objects = model => new Set(model.units.map(u => u.object));
+      assert.ok(objects(open).has(hidden.id) && open.drawn.length === 2);
+      assert.ok(objects(fogged).has(seen.id) && objects(fogged).has('o-up'));
+      assert.ok(!objects(fogged).has(hidden.id), 'a piece wholly under the fog is left out');
+      assert.deepEqual(fogged.drawn, [1], 'the players see the one floor the fog is for');
+      assert.equal(fogged.fog.hidden, 1);
+      assert.equal(fogged.lighting.lights.length, 1);
+      assert.deepEqual(fogged.captions.map(c => c.text), ['Seen']);
+      // A piece half under the fog is still drawn: the players see part of it.
+      const straddle = obj({kind: 'rectangle', name: 'Crate', x: 50, y: 60, size: 6, height: 1, layer: 'up'});
+      assert.ok(objects(iso.model(scene([straddle], extra), catalog, {fog: steps})).has(straddle.id));
+      // Without fog the model is the one it always was.
+      assert.equal(JSON.stringify(iso.model(settings, catalog, {fog: null}).units),
+                   JSON.stringify(iso.model(settings, catalog, {}).units));
+      assert.equal(open.fog, null);
+    """)
+
+
+def test_a_drag_across_the_picture_is_the_same_move_on_the_plan_from_every_corner():
+    run(r"""
+      const pixels = {width: 1200, height: 800};
+      for (const view of [0, 1, 2, 3]) {
+        const at = (x, y) => scene([obj({id: 'box', kind: 'rectangle', name: 'Crate', x, y, size: 3, height: 1}),
+          obj({kind: 'rectangle', name: 'Walls', x: 50, y: 50, size: 90, fill: 'none', width: 4, height: 3})]);
+        const before = iso.model(at(40, 45), catalog, {view, frame: 'canvas'});
+        const after = iso.model(at(46, 41), catalog, {view, frame: 'canvas'});
+        const centre = model => {
+          const pts = iso.outline(model, pixels, 'box').flat();
+          return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+        };
+        const [x0, y0] = centre(before), [x1, y1] = centre(after);
+        const move = iso.dragDelta(before, pixels, x1 - x0, y1 - y0);
+        close(move.x, 6, 1e-6); close(move.y, -4, 1e-6);
+      }
+    """)

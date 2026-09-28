@@ -39,6 +39,9 @@ def post_artwork(body: Mapping[str, Any]) -> RouteResponse:
     action = body.get('action')
     if action == 'import':
         return response(lambda: JsonResponse(library.import_entries(body.get('entries'))))
+    if action == 'painted':
+        # The painted stamp set, drawn here and filed like an import.
+        return response(lambda: JsonResponse(library.add_painted(body.get('look'))))
     if action == 'save':
         return response(lambda: JsonResponse({'entry': library.create(body.get('artwork'), body.get('source'),
                                                                       _originals_from(body))}, 201))

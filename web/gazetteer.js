@@ -16,7 +16,7 @@
 
   const GROUPS = Object.freeze([
     ['', 'All'], ['places', 'Places'], ['peoples', 'Peoples'], ['lands', 'Lands'],
-    ['waters', 'Waters'], ['pages', 'Pages'],
+    ['waters', 'Waters'], ['lore', 'Your lore'], ['pages', 'Pages'],
   ]);
   const PAGE_KIND_PRIORITY = Object.freeze({
     realms: 0, cities: 1, places_of_power: 2, cultures: 3, religions: 4,
@@ -416,6 +416,10 @@
     const openInManuscript = context.openInManuscript || null;
     // A realm's or a division's own regional child map (world/divisions.py).
     const openChildMap = context.openChildMap || null;
+    // The editor for what a dossier shows (its `edit` record from the
+    // server): a realm's prose, a town's description, an entry of the
+    // author's lore, or new lore for the whole world.
+    const editEntry = context.editEntry || null;
     const ownedListeners = [];
     let initialized = false;
     let sequence = 0;
@@ -689,6 +693,7 @@
             ${draw.headerHtml(dossier)}
             <div class="manuscript-side-page-actions">
               ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing">Write with it</button>' : ''}
+              ${dossier.edit && typeof editEntry === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the brief as Markdown">Copy brief</button>
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A regional child map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a child map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
@@ -747,6 +752,8 @@
           });
         } else if (kind === 'child-map' && view.dossier?.child_map && typeof openChildMap === 'function') {
           openChildMap(view.dossier.child_map.region_id, view.dossier.child_map.name, action);
+        } else if (kind === 'edit' && view.dossier?.edit && typeof editEntry === 'function') {
+          editEntry(view.dossier.edit, view.dossier);
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
           openInManuscript(view.dossier.id);
         } else if (kind === 'back') back();

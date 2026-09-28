@@ -207,6 +207,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "upsample": "zoom",
     # A child map re-simulated at a finer scale: the HD region's zoom, kept.
     "regional_refinement": "zoom",
+    # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
+    "sheet_density": "zoom",
     "regions": "zoom",
     "nation_brief": "nation_brief",
     "projection": "projection",

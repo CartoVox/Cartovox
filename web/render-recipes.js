@@ -124,6 +124,8 @@
       throw new Error('Choose a supported relief depth.');
     }
     appearance.relief_depth = appearance.relief_depth || 'off';
+    if (!['drawn', 'painted'].includes(appearance.stamp_style || 'drawn')) throw new Error('Choose a supported stamp style.');
+    appearance.stamp_style = appearance.stamp_style || 'drawn';
     appearance.relief_depth_strength = number(
       appearance.relief_depth_strength === undefined
         ? 1 : appearance.relief_depth_strength, 0, 1);
@@ -183,7 +185,7 @@
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
                    Blob: BlobType, request, requestConfirmation, settings, history,
-                   previewSettings, previewBlob, renderSettings,
+                   previewSettings, previewBlob, renderSettings, refreshPlan,
                    durable = false, sceneOnly = false}) {
     const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
@@ -381,7 +383,7 @@
       catalog.map_styles.forEach(x => option(palette, x.id, x.label));
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
-        ['render-relief-depth', 'relief_depth'],
+        ['render-relief-depth', 'relief_depth'], ['render-stamp-style', 'stamp_style'],
         ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
         ['render-settlement-density', 'settlement_density']]) node(id).value = studio.appearance[key];
       node('render-base').value = studio.base;
@@ -512,6 +514,9 @@
       });
     }
     let captionRows='';
+    // The render plan's measured caption widths (map_lettering.extents): the
+    // sheet is lettered with the renderer's faces, not the browser's.
+    let captionExtents=[];
     function renderCaptions() {
       const host = node('render-captions'); if (!host) return;
       const signature=JSON.stringify(studio.appearance.page_labels);
@@ -626,14 +631,22 @@
           const host=node('render-captions'),id=host.querySelector(`[data-caption-align-object="${index}"]`)?.value;
           const placement=host.querySelector(`[data-caption-align-placement="${index}"]`)?.value;
           const object=(studio.appearance.objects||[]).find(item=>item.id===id);
-          try{
+          (async()=>{
             if(!object)throw Error('Choose the artwork to align the caption to.');
             if(caption.path?.length)throw Error('This caption follows a path. Detach the path first to place it beside artwork.');
-            const at=lettering.alignTo(objectEditor.frameOf(object.id),placement,caption.size);
+            let extent=null;
+            if(lettering.SIDEWAYS.has(placement)){
+              if(caption.angle||caption.curve)throw Error('Left and right need a level caption: set its rotation and curve to 0 first.');
+              extent=lettering.measured(caption,captionExtents[index]);
+              // An edit the plan has not caught up with yet: measure it now.
+              if(!extent&&refreshPlan){await refreshPlan();extent=lettering.measured(caption,captionExtents[index]);}
+              if(!extent)throw Error('The caption could not be measured. Preview the composition, then try again.');
+            }
+            const at=lettering.alignTo(objectEditor.frameOf(object.id),placement,caption.size,extent);
             const clean=lettering.validate([{...lettering.DEFAULT,...caption,...at}])[0];
             rememberCaptions();Object.assign(caption,clean);captionsChanged('align caption to artwork');renderCaptions();update();
             message(`Caption placed ${lettering.ALIGNMENTS[placement].toLowerCase().replace(' it','')} ${object.name}. Undo takes it back.`);
-          }catch(error){message(error.message);}return;
+          })().catch(error=>message(error.message));return;
         }
         const pathAction=e.target.closest('[data-caption-path-action]');
         if(pathAction){
@@ -692,7 +705,7 @@
       });
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
-        ['render-relief-depth', 'relief_depth'],
+        ['render-relief-depth', 'relief_depth'], ['render-stamp-style', 'stamp_style'],
         ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
         ['render-settlement-density', 'settlement_density']]) {
         listen(node(id), 'change', e => {
@@ -800,7 +813,9 @@
     return {init, render, persist, update, loadDocument, restoreHistory,
       objectCopies: () => objectEditor.objectCopies?.(),
       selectObject: id => objectEditor.selectObject?.(id),
+      moveObject: (id, dx, dy) => objectEditor.moveObject?.(id, dx, dy) || false,
       setLabelCatalog: placeEditor.setCatalog,
+      setCaptionExtents: list => { captionExtents = Array.isArray(list) ? list : []; },
       setShowcaseRenders: showcaseEditor.setRenders,
       dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }

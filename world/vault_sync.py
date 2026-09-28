@@ -88,12 +88,12 @@ IMAGE_SIGNATURES = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",),
 #: everything sheet offers it (web/codex-bulk-describe.js ``FIELDS``; a parity
 #: test holds the two together). Names travel as renames, never as fields.
 PROSE_FIELDS: Dict[str, Tuple[str, ...]] = {
-    "realms": ("government_desc", "motto", "strategic_strength", "strategic_vulnerability",
+    "realms": ("history", "government_desc", "motto", "strategic_strength", "strategic_vulnerability",
                "ruler.name", "ruler.title", "ruler.personality", "ruler.secret_motive"),
-    "cultures": ("demonym", "archetype", "philosophy", "architecture", "attire", "diet",
+    "cultures": ("demonym", "archetype", "philosophy", "history", "architecture", "attire", "diet",
                  "military", "burial", "taboos"),
     "religions": ("primary_doctrine", "commandment", "domain", "clergy_title", "holy_symbol",
-                  "sacred_site"),
+                  "sacred_site", "history"),
     "places_of_power": ("origin_legend", "supernatural_phenomenon", "rumored_relic"),
     "settlements": ("summary", "known_for", "who_runs_it", "history", "trouble", "sights", "notes"),
 }

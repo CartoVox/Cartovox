@@ -2616,6 +2616,19 @@
                           A shore or river mouth counts the ground just inland.</small>
                       </div>
                     </div>
+                    <!-- The Landmarks overlay stays on the map in Sculpt, so a town
+                         is edited where it is drawn (sculpt-landmarks.js). -->
+                    <div class="sculpt-landmarks" id="sculpt-landmarks">
+                      <label class="sculpt-inline-check"
+                             title="Draw the Landmarks overlay while sculpting. In Select, hover a marker for its name, click it to select, or drag a settlement to move it.">
+                        <input type="checkbox" id="editor-show-landmarks" checked>
+                        <span>Show settlements, landmarks and borders</span>
+                      </label>
+                      <details class="sculpt-landmark-kinds" id="sculpt-landmark-kinds">
+                        <summary>Which</summary>
+                        <div id="sculpt-landmark-categories" class="sculpt-landmark-categories"></div>
+                      </details>
+                    </div>
                     <section id="feature-selection-panel" class="feature-selection-panel" hidden
                              aria-live="polite" aria-labelledby="feature-selection-name">
                       <div class="feature-selection-head">
@@ -2948,6 +2961,7 @@
                     <label>Global filter <select id="render-filter"><option value="none">None</option><option value="grayscale">Grayscale</option><option value="sepia">Sepia</option></select></label>
                     <label>Ocean depth bands (0 = smooth) <input id="render-ocean-bands" type="number" min="0" max="24" step="1" value="0"></label>
                     <label title="Cast shadows and sky openness measured from the saved elevation. The hillshade alone knows the angle of each slope and nothing about what stands in front of it.">Relief depth <select id="render-relief-depth"><option value="off">Hillshade only</option><option value="subtle">Shadows, subtle</option><option value="full">Shadows and sky</option></select></label>
+                    <label title="How the Illustrated mountains, forests and painting stamps are made: inked glyphs, or small paintings lit from the west with soft edges and brush marks.">Stamp style <select id="render-stamp-style"><option value="drawn">Drawn (ink outlines)</option><option value="painted">Painted</option></select></label>
                     <label>Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label>Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
                     <label>Scale bar units <select id="render-scale-unit"><option value="km">Kilometres</option><option value="mi">Miles</option><option value="nmi">Nautical miles</option></select></label>
@@ -3000,7 +3014,7 @@
                     </div>
                     <div id="render-paint-stamp-options" hidden>
                       <div class="render-row">
-                        <label>Stamp <select id="render-paint-stamp"><option value="range">Mountain range</option><option value="forest">Forest</option><option value="mountain">Mountains</option><option value="hill">Hills</option><option value="volcano">Volcanoes</option><option value="pine">Pines</option><option value="broadleaf">Broadleaf trees</option><option value="tropical">Tropical trees</option><option value="dead">Dead trees</option><option value="reeds">Reeds</option><option value="art">Your artwork</option></select></label>
+                        <label>Stamp <select id="render-paint-stamp"><option value="range">Mountain range</option><option value="forest">Forest</option><option value="mountain">Mountains</option><option value="hill">Hills</option><option value="volcano">Volcanoes</option><option value="pine">Pines</option><option value="broadleaf">Broadleaf trees</option><option value="tropical">Tropical trees</option><option value="dead">Dead trees</option><option value="reeds">Reeds</option><option value="swamp">Swamp trees (painted)</option><option value="grass">Grass tufts (painted)</option><option value="dune">Dunes (painted)</option><option value="town">Towns (painted)</option><option value="city">Cities (painted)</option><option value="castle">Castles (painted)</option><option value="ruins">Ruins (painted)</option><option value="art">Your artwork</option></select></label>
                         <label id="render-paint-art-row" hidden>Artwork <select id="render-paint-art"></select></label>
                         <label>Stamp size (% of sheet width) <input id="render-paint-stamp-size" type="number" min="0.05" max="25" step="0.05" value="1.5"></label>
                         <label>Snow <select id="render-paint-snow"><option value="0">None</option><option value="1">Dusting</option><option value="2">Caps</option><option value="3">Deep</option></select></label>
@@ -3102,6 +3116,7 @@
                       </div>
                       <p id="artwork-library-status" role="status"></p>
                       <button id="artwork-library-export-all" type="button" class="btn btn-ghost btn-sm">Export whole artwork library</button>
+                      <button id="artwork-library-painted" type="button" class="btn btn-ghost btn-sm" title="Seventeen painted mountains, trees, dunes and places, in this map's look, kept at 1,024 pixels for print.">Add painted stamps to the library</button>
                       <label>Import artwork library file <input id="artwork-library-import" type="file" accept=".json,application/json"></label>
                       <p>Texture selected shapes needs visible, unlocked, filled shapes. Identical images in this map are reused. Add, stamp and texture actions support Undo. Each map still allows 96 images / 8 MiB.</p>
                       <p>500 saved entries / 128 MiB including trash. Export whole artwork library writes every saved entry (not the trash) to one file; importing it, or an art pack, skips what is already here. World and scene backups include map copies, not this shared catalog. Images remain reduced PNGs, at most 512 pixels per side. Source labels describe where a copy was saved, not its license.</p>
@@ -3787,6 +3802,9 @@
                 <svg id="lore-map-overlay" class="lore-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
+                <svg id="sculpt-landmark-overlay" class="sculpt-landmark-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     role="img" aria-label="Staged settlement and landmark edits"></svg>
                 <svg id="map-point-overlay" class="map-point-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="group" aria-label="Inspectable numbered map markers"></svg>
@@ -4275,11 +4293,37 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="route">Draw route</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="hotspot"
                         title="Put a hotspot on this map that opens a scene, a Codex article or a manuscript chapter">Add hotspot</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="sculpt" disabled
+                        title="Refine this region first: sculpting shapes its refined ground.">Sculpt</button>
               </div>
               <div id="region-route-actions" class="regional-route-actions hidden">
                 <span id="region-route-count">Choose at least two points</span>
                 <button type="button" id="region-route-finish" class="btn btn-primary btn-sm" disabled>Finish route</button>
                 <button type="button" id="region-route-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+              </div>
+              <div id="region-sculpt-actions" class="regional-sculpt-actions hidden" role="group" aria-label="Sculpt the refined ground">
+                <label class="travel-field"><span>Brush</span>
+                  <select id="region-sculpt-brush">
+                    <option value="raise">Raise ground</option>
+                    <option value="lower">Lower ground</option>
+                    <option value="flatten">Flatten</option>
+                    <option value="smooth">Smooth</option>
+                  </select>
+                </label>
+                <label class="travel-field"><span>Brush radius (km)</span>
+                  <input id="region-sculpt-size" type="number" min="0.5" max="400" step="any" value="25">
+                </label>
+                <label class="travel-field"><span>Height (m)</span>
+                  <input id="region-sculpt-height" type="number" min="1" max="3000" step="any" value="300">
+                </label>
+                <label class="travel-field"><span>Strength (%)</span>
+                  <input id="region-sculpt-strength" type="range" min="5" max="100" step="5" value="60">
+                </label>
+                <div class="regional-project-buttons">
+                  <button type="button" id="region-sculpt-undo" class="btn btn-ghost btn-sm" disabled>Undo stroke</button>
+                  <button type="button" id="region-sculpt-clear" class="btn btn-ghost btn-sm" disabled>Clear sculpting</button>
+                </div>
+                <p id="region-sculpt-note" class="side-note"></p>
               </div>
             </div>
             <p id="region-project-status" class="side-note" role="status">Choose a regional lens in World, then open it as a child map.</p>
@@ -4903,6 +4947,7 @@
                 <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="lore">Your lore</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="lore_import">Import lore</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
@@ -6773,7 +6818,7 @@
                       data-open-app-settings-section="updates">
                 Open Updates &amp; support
               </button>
-              <a class="btn btn-primary btn-sm" href="https://discord.gg/nGNatfuXe"
+              <a class="btn btn-primary btn-sm" href="https://discord.gg/Y5aRPkk8g2"
                  target="_blank" rel="noopener noreferrer">Join the Discord</a>
               <a class="btn btn-ghost btn-sm" href="https://cartovox.org/"
                  target="_blank" rel="noopener noreferrer">cartovox.org</a>
@@ -6843,7 +6888,7 @@
               <li>Finished projects stay in your local CartoVox worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>
             <p>Report a bug or suggest a feature on
-              <a href="https://discord.gg/nGNatfuXe" target="_blank"
+              <a href="https://discord.gg/Y5aRPkk8g2" target="_blank"
                  rel="noopener noreferrer">the CartoVox Discord</a>. Include the
               seed, preset, Quick/Full mode and any Advanced Settings overrides —
               <em>Copy app info</em> in App settings gathers the build details for
@@ -7034,8 +7079,10 @@
   <script src="lands-browser.js" defer></script>
   <script src="codex-content.js" defer></script>
   <script src="codex-rename.js" defer></script>
+  <script src="codex-edit.js" defer></script>
   <script src="lore-location.js" defer></script>
   <script src="lore-relationships.js" defer></script>
+  <script src="lore-catalog.js" defer></script>
   <script src="lore-import.js" defer></script>
   <script src="codex-bulk-rename.js" defer></script>
   <script src="codex-bulk-describe.js" defer></script>
@@ -7091,6 +7138,7 @@
   <script src="sculpt-engine.js" defer></script>
   <script src="sculpt-live.js" defer></script>
   <script src="overlay-projection.js" defer></script>
+  <script src="sculpt-landmarks.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="rebuild-location-maps.js" defer></script>
   <script src="rebuild-map-browser.js" defer></script>

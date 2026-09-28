@@ -91,8 +91,9 @@ def get_render_studio_catalog(query: QueryParams | None = None) -> JsonResponse:
 
     With ``painting_look`` it returns only the painting stamp sheet drawn in
     that look's colours (``world_id`` names the world whose own look ``world``
-    means; ``ramp`` is the author's colours by height), so the editor shows
-    painted stamps as the export will draw them.
+    means; ``ramp`` is the author's colours by height; ``stamp_style`` the
+    sheet's drawn or painted stamps), so the editor shows painted stamps as
+    the export will draw them.
     """
 
     if query and query.get("painting_look"):
@@ -117,7 +118,9 @@ def _painting_sheet(query: QueryParams) -> JsonResponse:
         style = map_appearance.normalise_map_style(style)
         raw = (query.get("ramp") or [""])[0]
         ramp = map_appearance.clean_custom_ramp(json.loads(raw)) if raw else None
-        return JsonResponse({"painting": map_painting.stamp_sheet(style, ramp)})
+        from world.map_painted_stamps import clean_style
+        stamps = clean_style((query.get("stamp_style") or ["drawn"])[0])
+        return JsonResponse({"painting": map_painting.stamp_sheet(style, ramp, stamps)})
     except (OSError, ValueError, TypeError, KeyError) as error:
         return JsonResponse({"error": str(error)}, 400)
 

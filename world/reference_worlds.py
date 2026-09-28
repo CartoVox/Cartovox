@@ -173,6 +173,30 @@ def wind_driven_basin(width: int = 144, height: int = 72) -> ReferenceWorld:
         tolerances={"minimum_return_flow": .05, "minimum_coastal_anomaly_c": .2})
 
 
+def polar_lowland_and_plateau(width: int = 144,
+                              height: int = 72) -> ReferenceWorld:
+    """Arctic lowland in the north, a high plateau at the same southern
+    latitudes: the same sunlight, so only height separates tundra from ice."""
+    lat = np.broadcast_to((90.0 - (np.arange(height) + .5) * 180.0 / height)[:, None],
+                          (height, width))
+    band = (np.abs(lat) > 62.0) & (np.abs(lat) < 78.0)
+    lowland = band & (lat > 0)
+    plateau = band & (lat < 0)
+    elevation = np.where(lowland, 100.0, np.where(plateau, 3000.0, -3000.0))
+    return _world(
+        "polar-lowland", "A 62-78° N lowland and a 3,000 m plateau at 62-78° S.",
+        {"elevation": elevation, "land": lowland | plateau,
+         "lowland": lowland, "plateau": plateau},
+        exact=("lowland and plateau span the same latitudes",
+               "only the plateau stands above 1,000 m"),
+        qualitative=("the lowland's warmest season is above freezing and it "
+                     "keeps no land ice (tundra, as in the Arctic lowlands)",
+                     "the plateau is glaciated (as Greenland's interior is)"),
+        tolerances={"lowland_warmest_minimum_c": 3.0,
+                    "lowland_ice_maximum": 0.1,
+                    "plateau_ice_minimum": 0.5})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "tilted-plane": tilted_plane,
     "cone": cone,
@@ -184,6 +208,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "zonal-strips": zonal_ocean_continent_strips,
     "signed-plate-boundaries": signed_plate_boundaries,
     "wind-driven-basin": wind_driven_basin,
+    "polar-lowland": polar_lowland_and_plateau,
 }
 
 

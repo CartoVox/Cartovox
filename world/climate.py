@@ -38,6 +38,14 @@ RHO_SW = 1027.0
 CD = 1.5e-3
 CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the planet.
 
+#: Land ice cover by warmest-season temperature, °C: none at the first value,
+#: complete at the second. The ramp starts just above a glacier's equilibrium
+#: line (summer mean near 0 °C; Ohmura, Kasser & Funk 1992, J. Glaciology
+#: 38:397-411, the warmest sample running a degree or two above a summer
+#: mean) and is half-way at -2 °C, the warmest season the biome classifier
+#: already calls an ice cap.
+LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
+
 
 def magnus_qsat(t_c):
     """Saturation humidity proxy, normalised to 1.0 at 30 C."""
@@ -204,8 +212,41 @@ class Climate:
         pre_ice = (base + fixed_offset
                    - self.elev_km * cfg.lapse_rate_c_per_km)
 
+        # The seasonal *anomaly* is measured against the mean of the seasonal
+        # fields, not against the level above. Those two are not equal -- the
+        # response curve is non-linear, so the mean of the seasons differs from
+        # the season of the mean -- and subtracting the wrong one leaves the
+        # swing with a non-zero mean, which quietly biases every annual
+        # temperature on the planet. Defining it this way makes the swing
+        # average to zero by construction, so the annual mean is exactly the
+        # level and the two definitions can never drift apart again.
+        seasonal_stack = np.stack([
+            self._to_temp(self._shape(
+                self.insolation(self.declination(p), p)))
+            for p in phases])
+        self._seasonal_ref = np.tensordot(
+            orbital_weights, seasonal_stack, axes=(0, 0))
+
+        # Land keeps ice only where the summer cannot clear the winter's snow,
+        # so it is the warm season, not the year, that decides it: a glacier's
+        # equilibrium line sits where the summer mean is near 0 °C (Ohmura,
+        # Kasser & Funk 1992). Reading the annual mean instead glaciated every
+        # permafrost lowland -- the Siberian and Canadian tundra average -10 °C
+        # over the year but reach +5 to +15 °C in July -- and the ice then
+        # chilled and damped the very summers that should have melted it.
+        # The warm season here is the undamped-by-ice swing about the same
+        # pre-ice level, so the diagnosis is applied once, like the rest.
+        land_damp = cfg.land_thermal_damping * (
+            1.0 + cfg.continentality_gain * self.continentality)
+        warm_swing = np.clip(
+            seasonal_stack.max(axis=0) - self._seasonal_ref,
+            -cfg.max_seasonal_swing_c, cfg.max_seasonal_swing_c)
+        pre_ice_warm = pre_ice + warm_swing * land_damp
+
         def ice_field(delta):
-            land_ice = smoothstep(0.0, -14.0, pre_ice + delta)
+            land_ice = smoothstep(LAND_ICE_WARM_SEASON_C[0],
+                                  LAND_ICE_WARM_SEASON_C[1],
+                                  pre_ice_warm + delta)
             ocean_ice = smoothstep(ocean_onset, ocean_onset - 14.0,
                                    pre_ice + delta)
             return np.where(self.ocean, ocean_ice, land_ice)
@@ -232,21 +273,6 @@ class Climate:
             base - cfg.ice_albedo_cooling_c * self.ice_fraction
             + fixed_offset + self.ice_target_temperature_offset_c,
             passes=4, weight=0.4)
-
-        # The seasonal *anomaly* is measured against the mean of the seasonal
-        # fields, not against the level above. Those two are not equal -- the
-        # response curve is non-linear, so the mean of the seasons differs from
-        # the season of the mean -- and subtracting the wrong one leaves the
-        # swing with a non-zero mean, which quietly biases every annual
-        # temperature on the planet. Defining it this way makes the swing
-        # average to zero by construction, so the annual mean is exactly the
-        # level and the two definitions can never drift apart again.
-        seasonal_stack = np.stack([
-            self._to_temp(self._shape(
-                self.insolation(self.declination(p), p)))
-            for p in phases])
-        self._seasonal_ref = np.tensordot(
-            orbital_weights, seasonal_stack, axes=(0, 0))
 
     def base_temperature(self, decl, phase=0.0):
         """Surface temperature before ocean-current and wind corrections."""

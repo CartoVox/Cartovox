@@ -1209,6 +1209,9 @@ def _cache_output_records(world_dir: str) -> list[dict]:
                     "size_bytes": size,
                     "last_used_ns": last_used_ns,
                 })
+    # The denser drawings of saved sheets share this budget and its eviction.
+    from .sheet_density import cache_records
+    records.extend(cache_records(world_dir))
     return records
 
 
@@ -1232,6 +1235,9 @@ def is_rebuildable_scaled_cache_path(relative_path: str) -> bool:
                     _scaled_output_path("", view_id, scale, variant))
                 if filename in {output, output + ".cache.json"}:
                     return True
+    from .sheet_density import is_cache_filename
+    if is_cache_filename(filename):
+        return True
     # Metadata for the durable 1x relief/biome source is itself derived. The
     # source PNG remains in backups; a restored world simply rebuilds this
     # sidecar on the next density request.

@@ -241,7 +241,7 @@ def test_feedback_bridge_opens_only_the_fixed_support_server(tmp_path):
     result = api.open_feedback_page()
 
     assert result["ok"] is True
-    assert opened == ["https://discord.gg/nGNatfuXe"]
+    assert opened == ["https://discord.gg/Y5aRPkk8g2"]
 
 
 def test_players_view_opens_only_a_scene_page_on_this_server(tmp_path):

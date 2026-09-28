@@ -49,6 +49,10 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     "timeline": {"append": [], "eras": {}},
     "story_hooks": {"append": []},
     "notes": {},      # {slug: markdown} — the author's own articles
+    # {slug: {"category": "faith", "scope": {"world": true} | {"entries":
+    # [{"id": "realms:C1", "name": ...}]}}} — what each note is and what it
+    # applies to (world/lore_scope.py). A note without one is a plain note.
+    "note_meta": {},
     # {"pairs": {"<id>|<id>": stance}, "vassals": {vassal id: overlord id}}
     # — relations between realms (world/diplomacy.py), applied last.
     "diplomacy": {"pairs": {}, "vassals": {}},
@@ -576,7 +580,7 @@ def _rewrite_references(lore: Dict[str, Any], subs: Dict[str, str]):
     if not subs:
         return
     for key in list(lore.keys()):
-        if key == "author_notes":
+        if key in ("author_notes", "author_note_meta"):
             continue
         lore[key] = _rewrite_value(lore[key], subs)
 
@@ -844,6 +848,13 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     # --- author notes ---------------------------------------------------
     if ov.get("notes"):
         out["author_notes"] = dict(ov["notes"])
+        # Only the notes that exist, and only when one is filed somewhere, so
+        # a world whose notes are plain notes is written exactly as before.
+        from .lore_scope import clean_note_meta
+        meta = {slug: row for slug, row in clean_note_meta(ov.get("note_meta")).items()
+                if slug in out["author_notes"]}
+        if meta:
+            out["author_note_meta"] = meta
 
     # --- follow every rename through cross-references ------------------
     _rewrite_references(out, subs)

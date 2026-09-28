@@ -272,10 +272,39 @@ class SurfaceGeology:
         depth = np.where(L, np.clip(depth, 0.04, 8.0), 0.0)
 
         floodplain = deposition > 0.54
+        # Ground stays waterlogged where water gathers on a humid flat. Three
+        # things, all needed:
+        # - wet: `aridity` is precipitation over the Koeppen dry threshold,
+        #   so it rises with wetness (physiography's ARID_MOISTURE note). The
+        #   ramp runs from steppe (0.62) to humid (1.30). It used to run the
+        #   other way, which put poor drainage and organic soil on semi-dry
+        #   flats and none on humid ones.
+        # - flat: a gentle grade.
+        # - gathering: a few cells of ground draining into this one. Without
+        #   it a coarse grid reads half its land as flat and humid, and
+        #   waterlogged ground covered ~45% of land where Earth's gleyed and
+        #   peat soils are ~8% (docs/scientific-evidence/wet-flat-soils-2026-09-28).
         wet_flat = (
             moisture * smoothstep(0.010, 0.0015, slope)
-            * smoothstep(1.30, 0.62, self.aridity)
+            * smoothstep(0.62, 1.30, self.aridity)
+            * smoothstep(2.0, 12.0, upstream_cells)
         )
+        # Peat builds only where the ground never dries out: a flat that
+        # floods in the wet season and bakes in the dry one (a savanna's)
+        # grows a dark clay, not peat. The driest season's rain as a share of
+        # the seasonal mean stands for that; a climate without seasons (a
+        # test fixture) leaves the rule as it was.
+        seasons = getattr(self.climate, "seasons", None) or {}
+        season_rain = [np.asarray(entry.get("precip_raw"), dtype=float)
+                       for entry in seasons.values()
+                       if isinstance(entry, dict) and entry.get("precip_raw") is not None]
+        season_rain = [rain for rain in season_rain if rain.shape == L.shape]
+        if len(season_rain) >= 2:
+            stack = np.stack(season_rain)
+            driest_share = stack.min(axis=0) / np.maximum(stack.mean(axis=0), 1e-6)
+            year_round = smoothstep(0.15, 0.35, driest_share)
+        else:
+            year_round = np.ones(L.shape)
         free_drainage = np.clip(
             0.22 + 0.48 * smoothstep(0.001, 0.035, slope)
             + 0.24 * smoothstep(0.3, 1.8, depth)
@@ -371,7 +400,7 @@ class SurfaceGeology:
         soil[L & shield & (depth < 1.15) & (rockiness > 0.36)] = \
             SOIL_INDEX["rocky"]
         soil[L & (ice > 0.18)] = SOIL_INDEX["permafrost"]
-        soil[L & (wet_flat > 0.48) & (organic > 0.46)] = SOIL_INDEX["peat"]
+        soil[L & (wet_flat * year_round > 0.48) & (organic > 0.46)] = SOIL_INDEX["peat"]
         soil[L & (volcanic > 0.58)] = SOIL_INDEX["volcanic"]
         soil[L & floodplain] = SOIL_INDEX["alluvial"]
         # Whatever the ground under it, a bog's surface is its own peat.

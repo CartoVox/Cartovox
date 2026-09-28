@@ -62,6 +62,7 @@
         history: commandHistory, previewSettings: value => runPreview(value),
         previewBlob: value => requestPreviewBlob(value),
         renderSettings: value => startBundle(value),
+        refreshPlan: () => refreshPlan(),
       });
       const documents = globalThis.AtlasMapDocuments?.create({
         ownerLabel: context.sceneOnly ? 'scene' : 'world',
@@ -409,6 +410,7 @@
           }
           if (!currentWorld(version, planVersion, worldId)) return;
           recipes?.setLabelCatalog?.(plan.label_editor);
+          recipes?.setCaptionExtents?.(plan.caption_extents);
           if (honesty) honesty.textContent = plan.honesty.statement;
           if (estimate) {
             const megabytes = plan.uncompressed_bytes / 1e6;
@@ -962,6 +964,7 @@
         flush: () => documents?.flush() || Promise.resolve(true),
         history: commandHistory,
         selectObject: id => recipes?.selectObject?.(id) || false,
+        moveObject: (id, dx, dy) => recipes?.moveObject?.(id, dx, dy) || false,
         isInitialized: () => initialized,
       });
       return controller;

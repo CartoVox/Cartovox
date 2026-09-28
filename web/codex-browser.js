@@ -67,6 +67,9 @@
     const openExternal = context.openExternal || (() => {});
     const switchTab = context.switchTab || (() => {});
     const decorateRenames = context.decorateRenames || (() => 0);
+    // Edit buttons and whose-words markers beside the entries a page heads
+    // (web/codex-edit.js), set in front of the rename chips.
+    const decorateEdits = context.decorateEdits || (() => 0);
     const fetcher = context.fetch;
     const FileReaderClass = context.FileReader;
     const ownedListeners = [];
@@ -357,6 +360,9 @@
 
       if (world) context.primeGazetteer?.();
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }
+      // The author's lore by category and scope renders itself: it is a set
+      // of forms as much as a page (web/lore-catalog.js).
+      if (view === 'lore') { context.renderLoreCatalog?.(); return; }
       if (view === 'lands') {
         renderLands();
         return;
@@ -422,6 +428,7 @@
         trustedFigures);
       // Every heading that names a renameable thing gets its rename chip.
       decorateRenames(elements.dossierContent);
+      if (view !== 'raw_dossier') decorateEdits(elements.dossierContent, view);
     }
 
     function openCodexArticle(title) {
@@ -564,6 +571,9 @@
       codexNavLinks().forEach(link => {
         listen(link, 'click', event => {
           event.preventDefault();
+          // A section chosen from the list opens whole, not on whatever one
+          // entry an Edit button last narrowed it to.
+          context.navigated?.(link.dataset.view);
           selectView(link.dataset.view);
           renderActiveCodexView();
         });
@@ -587,6 +597,15 @@
             }
             if (href === '#atlas-canon-place') {
               context.openCanonPlace?.();
+              return;
+            }
+            // The author's lore: one entry, or a new one for the whole world.
+            if (href === '#atlas-lore-new-world') {
+              context.openLore?.({ compose: { scope: 'world' } });
+              return;
+            }
+            if (href.startsWith('#atlas-lore-')) {
+              context.openLore?.({ entry: decodeURIComponent(href.slice('#atlas-lore-'.length)) });
               return;
             }
             if (href.startsWith('#atlas-question-map-')) {

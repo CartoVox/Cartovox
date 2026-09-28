@@ -329,11 +329,17 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         ("towns", "t", "Town", 120),
     )
     for group, prefix, tier, limit in settlement_groups:
-        rows = list(_summary_rows(summary, group))
+        # Numbered by their place in the summary, as the names, the cell
+        # inspector and the Sculptor number them: t7 is the seventh town
+        # whichever towns the limit keeps. Numbering the kept ones afresh
+        # gave a town the name, and the Sculptor id, of another whenever an
+        # author-placed town sat out of suitability order.
+        rows = [(index, item) for index, item in enumerate(summary.get(group) or [], 1)
+                if isinstance(item, Mapping)]
         if limit is not None:
-            rows = sorted(rows, key=lambda row: float(row.get("suitability") or 0.0),
+            rows = sorted(rows, key=lambda pair: float(pair[1].get("suitability") or 0.0),
                           reverse=True)[:limit]
-        for index, item in enumerate(rows, 1):
+        for index, item in rows:
             point = _point(item)
             if not point:
                 continue

@@ -49,6 +49,8 @@
   const kit = isNode ? require('./scene-iso-kit.js') : globalThis.AtlasSceneIsoKit;
   const transforms = isNode ? require('./render-transforms.js') : globalThis.AtlasRenderTransforms;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
+  // Read when a picture is fogged, so a page without the fog still loads this.
+  const fogPainter = () => (isNode ? require('./scene-fog-paint.js') : globalThis.AtlasFogPaint);
 
   /* Screen height of one metre up, against a ground x step of 1 by 1/2. */
   const KZ = Math.sqrt(6) / 2;
@@ -69,7 +71,9 @@
   const DEFAULTS = Object.freeze({view: 'auto', ground: 'earth', floors: 'planks', walls: 'stone', roofs: true,
     windows: true, shadows: true, floorsBelow: true, grid: true, cutaway: 'cut', frame: 'content',
     // The scene's own lamps and dark, and its captions, as the plan has them.
-    lamps: true, captions: true});
+    lamps: true, captions: true,
+    // Fog of war steps (world/scene_fog.py) for the floor shown, or null.
+    fog: null});
   /* Where a lamp hangs, and how big its flame is drawn, in metres. */
   const LAMP_M = 1.7, FLAME_M = 0.12;
   /* Where the viewer stands, per quarter turn of the plan. */
@@ -525,6 +529,23 @@
     return bounds(pts);
   }
 
+  /* Whether fog covers a point of the sheet (x, y in sheet percent), from a
+     scene's fog steps: the last step whose area holds the point says, a
+     reveal clearing it and a cover laying it back; a point no step reached is
+     covered. The same rule scene-fog-paint.js paints, as an exact test. */
+  function fogCover(steps) {
+    const areas = (steps || []).filter(step => (step.points || []).length >= 3)
+      .map(step => ({reveal: step.op === 'reveal', ring: step.points, box: bounds(step.points)}));
+    return (x, y) => {
+      for (let i = areas.length - 1; i >= 0; i -= 1) {
+        const {box, ring, reveal} = areas[i];
+        if (x < box[0] || x > box[2] || y < box[1] || y > box[3] || !inside([x, y], ring)) continue;
+        return !reveal;
+      }
+      return true;
+    };
+  }
+
   /* Everything the picture needs, from the document and the view choices.
      Pure: no canvas, no clock. The same settings give the same model. */
   function model(settings, catalog, options = {}) {
@@ -541,6 +562,14 @@
     const centre = [500 * m, H / 2 * m];
     const vec = (x, y) => [cos * x - sin * y, sin * x + cos * y];
     const toView = (u, v) => { const r = vec(u * m - centre[0], v * m - centre[1]); return [centre[0] + r[0], centre[1] + r[1]]; };
+    // View metres back to sheet units: the turn undone, then the scale.
+    const fromView = (x, y) => {
+      const dx = x - centre[0], dy = y - centre[1];
+      return [(centre[0] + cos * dx + sin * dy) / m, (centre[1] - sin * dx + cos * dy) / m];
+    };
+    // Fogged, the picture is the players' view: only what is revealed of
+    // the one floor the fog belongs to.
+    const fog = Array.isArray(o.fog) ? fogCover(o.fog) : null;
     const az = Number(sun.azimuth) * Math.PI / 180, alt = Math.max(5, Math.min(89, Number(sun.altitude))) * Math.PI / 180;
     const sunPlan = vec(Math.sin(az) * Math.cos(alt), -Math.cos(az) * Math.cos(alt));
     const S = [sunPlan[0], sunPlan[1], Math.sin(alt)];
@@ -562,7 +591,7 @@
     const levels = new Set(objects.filter(item => item.visible !== false && layerShown(item) && !hidden(item)).map(levelOf));
     const allLevels = new Set(layers.map(layer => Number(layer.level || 0)));
     let drawn;
-    if (shown < 0 || !o.floorsBelow) drawn = [shown];
+    if (shown < 0 || !o.floorsBelow || fog) drawn = [shown];
     else drawn = [...new Set([0, ...[...levels].filter(l => l >= 0 && l <= shown), shown])].sort((a, b) => a - b);
     const base = drawn[0];
     const visible = objects.filter(item => item.visible !== false && layerShown(item) && !hidden(item) && drawn.includes(levelOf(item)));
@@ -904,6 +933,22 @@
       }
     }
 
+    // Under the fog a piece is left out unless some of it is revealed: its
+    // corners, the middles of its sides and a few points inside, tried on
+    // the sheet. Its shadow goes with it.
+    let fogged = 0;
+    if (fog) {
+      const seen = u => {
+        const [x0, y0, x1, y1] = bounds(u.poly), points = [...u.poly];
+        u.poly.forEach((a, i) => points.push(scale(add(a, u.poly[(i + 1) % u.poly.length]), 0.5)));
+        for (let i = 1; i < 4; i += 1) for (let j = 1; j < 4; j += 1) {
+          const q = [x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * j / 4];
+          if (inside(q, u.poly)) points.push(q);
+        }
+        return points.some(([x, y]) => { const [a, b] = fromView(x, y); return !fog(a / 10, b * 100 / H); });
+      };
+      for (let i = units.length - 1; i >= 0; i -= 1) if (!seen(units[i])) { units.splice(i, 1); fogged += 1; }
+    }
     resolveOverlaps(units);
     units.forEach((u, i) => { u.index = i; u.key = depthKey(u); });
 
@@ -941,28 +986,24 @@
     }
     const ground = oriented(toViewPoly([[plate.x0, plate.y0], [plate.x1, plate.y0], [plate.x1, plate.y1], [plate.x0, plate.y1]])).poly;
     const extent = Math.max(plate.x1 - plate.x0, plate.y1 - plate.y0) * m;
-    // View metres back to sheet units: the turn undone, then the scale.
-    const fromView = (x, y) => {
-      const dx = x - centre[0], dy = y - centre[1];
-      return [(centre[0] + cos * dx + sin * dy) / m, (centre[1] - sin * dx + cos * dy) / m];
-    };
     // The scene's lamps, where they stand on the floor shown, and its dark.
     const rig = appearance.lighting;
     const lighting = o.lamps && rig?.enabled ? {darkness: Math.max(0, Math.min(0.95, Number(rig.darkness ?? 0.45))),
       shade: kit.rgb(rig.shade) ? rig.shade : '#172033',
-      lights: (rig.lights || []).map(light => ({c: toView(Number(light.x) * 10, Number(light.y) * H / 100),
+      lights: (rig.lights || []).filter(light => !fog || !fog(Number(light.x), Number(light.y))).map(light => ({c: toView(Number(light.x) * 10, Number(light.y) * H / 100),
         r: Math.max(0.5, Number(light.radius ?? 14)) * 10 * m, intensity: Math.max(0, Math.min(1, Number(light.intensity ?? 0.8))),
         softness: Math.max(0, Math.min(1, Number(light.softness ?? 0.7))), color: kit.rgb(light.color) ? light.color : '#ffd58a',
         name: light.name || 'Light'}))} : null;
     // Captions that name a place stand on the ground where they are; titles
     // and plain captions stay on the page, where the author put them.
-    const captions = o.captions ? (appearance.page_labels || []).filter(c => c && String(c.text || '').trim()).map(c => ({
+    const captions = o.captions ? (appearance.page_labels || []).filter(c => c && String(c.text || '').trim()
+      && (!fog || !fog(Number(c.x) || 0, Number(c.y) || 0))).map(c => ({
       text: String(c.text).trim(), role: c.role || 'caption', size: Math.max(0.25, Math.min(4, Number(c.size) || 1)),
       font: c.font || 'layer', page: [Number(c.x) || 0, Number(c.y) || 0],
       at: (c.role || 'caption') === 'caption' ? null : toView(Number(c.x) * 10, Number(c.y) * H / 100)})) : [];
     return {
       version: 1, options: o, scene, sheet: {width: 1000, height: H, m}, turn, corner: CORNERS[turn], toView, fromView, vec, centre,
-      lighting, captions,
+      lighting, captions, fog: fog ? {steps: o.fog, at: fog, hidden: fogged} : null,
       sun: {...sun, S, alt, shade: kit.rgb(sun.shade) ? sun.shade : SUN_DEFAULT.shade, strength: Number(sun.strength) || 0.7},
       ground: {poly: ground, sheet: plate, z: 0, thickness: Math.max(0.25, Math.min(3, extent * 0.012)), level: base,
         decals: groundDecals.get(base) || []},
@@ -1437,6 +1478,7 @@
     if (background) { ctx.fillStyle = background; ctx.fillRect(0, 0, width, height); }
     ctx.lineJoin = 'round';
     drawGround(ctx, scene, p, images);
+    if (scene.fog) drawFog(ctx, scene, p);
     for (const u of scene.ordered.units) {
       // A piece of furniture is several solids; they are ordered among
       // themselves the same way the pieces are ordered among each other.
@@ -1455,6 +1497,19 @@
     return {ms: clock() - started, units: scene.units.length, cycles: scene.ordered.cycles, scale: p.s};
   }
 
+  /* The fog lying on the floor, painted in the sheet's own plane: what the
+     players have not seen of the floor and whatever lies flat on it. The
+     standing pieces under it were left out of the model. */
+  function drawFog(ctx, scene, p) {
+    const painter = fogPainter();
+    if (!painter) return;
+    const H = scene.sheet.height;
+    // About a pixel of fog per pixel of floor, so an 8K export has clean edges.
+    const across = Math.max(256, Math.min(4096, Math.round(1000 * p.s * scene.sheet.m)));
+    const mask = sheetLike(ctx, across, Math.max(1, Math.round(across * H / 1000)));
+    painter.paint(mask.getContext('2d'), mask.width, mask.height, scene.fog.steps);
+    drawPlane(ctx, scene, p, 0, scene.ground.poly, () => ctx.drawImage(mask, 0, 0, 1000, H));
+  }
   /* A canvas the size of the picture, for a layer composited onto it. */
   function sheetLike(ctx, width, height) {
     if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
@@ -1591,6 +1646,7 @@
     if (hit && !slab) return null;
     // The point on that floor, in sheet units.
     const [u, v] = scene.fromView(sy + z * KZ + sx / 2, sy + z * KZ - sx / 2);
+    if (scene.fog?.at(u / 10, v * 100 / scene.sheet.height)) return null;
     const decals = level === scene.base ? scene.ground.decals : scene.groundDecals.get(level) || [];
     const reach = 4 / (p.s * scene.sheet.m);
     for (let i = decals.length - 1; i >= 0; i -= 1) {
@@ -1608,6 +1664,30 @@
     return null;
   }
 
+  /* A drag across a picture drawn at `width` by `height`, as a move on the
+     plan in sheet percent. On a level floor a step across the picture is a
+     step along the floor whatever the floor's height, so the inverse of the
+     projection is exact: screen x = x - y and screen y = (x + y) / 2 give
+     x = sy + sx / 2 and y = sy - sx / 2, then the turn is undone. */
+  function dragDelta(scene, {width, height, margin = 0.04}, dpx, dpy) {
+    const p = pen(scene, width, height, margin), sx = dpx / p.s, sy = dpy / p.s;
+    const [cx, cy] = scene.centre, a = scene.fromView(cx, cy), b = scene.fromView(cx + sy + sx / 2, cy + sy - sx / 2);
+    return {x: (b[0] - a[0]) / 10, y: (b[1] - a[1]) * 100 / scene.sheet.height};
+  }
+  /* Where an object's standing pieces are in the picture, in pixels: one
+     outline each, for showing a piece being dragged. */
+  function outline(scene, {width, height, margin = 0.04}, id) {
+    const p = pen(scene, width, height, margin), result = [];
+    for (const u of scene.units) {
+      if (u.object !== id) continue;
+      const pts = [];
+      for (const [x, y] of u.poly) { pts.push(p.P(x, y, u.z0)); pts.push(p.P(x, y, u.z1)); }
+      result.push(hull(pts));
+    }
+    return result;
+  }
+
   return {KZ, VIEW, DEPTH_Z, UNIT_METRES, DEFAULTS, project, hull, overlaps, separation, subtract, convexPieces,
-    wallQuads, compare, order, hitHeight, nearest, pick, model, size, extent, render, signedArea, oriented, bestTurn, CORNERS};
+    wallQuads, compare, order, hitHeight, nearest, pick, model, size, extent, render, signedArea, oriented, bestTurn, CORNERS,
+    fogCover, dragDelta, outline};
 }));

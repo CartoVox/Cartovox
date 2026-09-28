@@ -113,8 +113,10 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
     assert result == {
         "enabled": True,
         "categories": ["capitals"],
+        # Whether the landmarks stay on the map in Sculpt is remembered
+        # with the world's other overlay choices; on unless turned off.
         "writes": [["cartovox.loreOverlay.world_7", {
-            "enabled": True, "categories": ["capitals"],
+            "enabled": True, "categories": ["capitals"], "sculpt": True,
         }]],
     }
 

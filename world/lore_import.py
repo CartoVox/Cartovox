@@ -473,7 +473,12 @@ def embeds(text):
             names.append(name)
     return names[:100]
 
-ENTITY_TYPES = ('note', 'place', 'character', 'faction', 'event', 'item', 'creature')
+#: What a page can be filed as (world/lore_scope.py labels them): a note, or
+#: a typed record. Faiths, phenomena, magic and laws and eras of history are
+#: lore that is rarely a point on the map, which is why they arrived with the
+#: applies-to scope rather than with pins.
+ENTITY_TYPES = ('note', 'place', 'character', 'faction', 'event', 'item', 'creature',
+                'faith', 'phenomenon', 'magic', 'era')
 #: Custom fields a record carries beside its page: a CSV's extra columns, a
 #: page's other front matter keys, or a re-imported record's own fields.
 MAX_FIELDS = 40
@@ -552,16 +557,22 @@ def clean_conversion(value, page_ids):
     if value is None: return {}
     if not isinstance(value, dict) or not set(value) <= page_ids:
         raise ValueError('Conversion choices must refer to source rows')
+    from .lore_scope import clean_scope
     result = {}
     for key, choice in value.items():
-        if not isinstance(choice, dict) or set(choice) != {'type', 'coordinates'}:
+        if not isinstance(choice, dict) or not {'type', 'coordinates'} <= set(choice) <= {'type', 'coordinates', 'scope'}:
             raise ValueError('Choose a record type and coordinate option for each row')
         kind, coordinates = choice['type'], choice['coordinates']
         if kind not in ENTITY_TYPES or type(coordinates) is not bool:
             raise ValueError('Unsupported lore record type or coordinate option')
         if coordinates and kind != 'place':
             raise ValueError('Source coordinates can only be imported for place records')
-        if kind != 'note': result[key] = dict(type=kind, coordinates=coordinates)
+        # What the page applies to: the whole world, or some of its entries.
+        # A plain note may have one too; lore about the whole world is often
+        # prose before it is anything more particular.
+        scope = clean_scope(choice.get('scope'))
+        if kind != 'note' or scope:
+            result[key] = dict(type=kind, coordinates=coordinates, **({'scope': scope} if scope else {}))
     return result
 
 
@@ -575,7 +586,8 @@ def typed_records(report, locations):
                  source=dict(batch_id=report['id'], page_id=page['id'],
                      file=report['files'][page['source']]['name'], row=page['row'],
                      sha256=report['files'][page['source']]['sha256']),
-                 codex_page=ACTIVE+'/'+report['id']+'/'+page['file'])
+                 codex_page=ACTIVE+'/'+report['id']+'/'+page['file'],
+                 **({'scope': page['scope']} if page.get('scope') else {}))
             for page in report['pages'] if page['id'] in report['selected']
             and page.get('entity_type', 'note') != 'note']
 
@@ -804,7 +816,10 @@ def record_pages(index, name, text):
         error = error or problem
         page = dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
                     unknown=list(fields), fields=fields, error=error, warnings=warnings,
-                    suggested=dict(type=kind, coordinates=coordinates is not None and kind == 'place'))
+                    suggested=dict(type=kind, coordinates=coordinates is not None and kind == 'place',
+                                   # A record exported as lore of the whole world comes back as one;
+                                   # entries of another world's gazetteer would not mean the same.
+                                   **({'scope': {'world': True}} if (record.get('scope') or {}).get('world') is True else {})))
         if coordinates:
             page['source_coordinates'] = coordinates
             if extras:
@@ -979,10 +994,19 @@ def prepare(root, files, conversion=None, columns=None):
             for alias in set([page['title'], *page['aliases']]):
                 names.setdefault(alias.casefold(), []).append(page['id'])
     conversion = clean_conversion(conversion, {page['id'] for page in pages})
+    if any((choice.get('scope') or {}).get('entries') for choice in conversion.values()):
+        # Entries are named as this world names them, and one it does not
+        # have is refused before anything is saved.
+        from .lore_scope import checked_scope
+        for choice in conversion.values():
+            if (choice.get('scope') or {}).get('entries'):
+                choice['scope'] = checked_scope(str(root), choice['scope'])
     attachment_names = {s['name'] for s in decoded if s.get('attachment')}
     for page in pages:
         choice = conversion.get(page['id'], dict(type='note', coordinates=False))
         page['entity_type'] = choice['type']
+        if choice.get('scope'):
+            page['scope'] = choice['scope']
         page['import_point'] = None
         page['import_extras'] = []
         if choice['coordinates']:

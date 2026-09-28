@@ -235,8 +235,8 @@ PRESETS = {
         "config": {
             # The craton limit is the whole archetype, and land still reaches
             # about a craton radius further poleward than it. 22° keeps the
-            # share of land past 45° at 4.6%, against 11.1% on a default
-            # world: the belt reads as a belt.
+            # share of land past 45° at a median 7% over 24 seeds, against 24%
+            # on a default world: the belt reads as a belt.
             "craton_max_latitude_deg": 22.0,
             "n_cratons": 13,
             "n_assemblies": 4,

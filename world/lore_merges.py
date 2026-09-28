@@ -29,6 +29,7 @@ COMPATIBLE = {
               "powers", "extremes"},
     "faction": {"realms", "cultures"},
     "character": {"characters"},
+    "faith": {"religions"},
 }
 
 

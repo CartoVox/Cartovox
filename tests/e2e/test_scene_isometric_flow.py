@@ -244,3 +244,61 @@ def test_lamps_captions_a_click_and_the_corner_all_come_through_in_isometric(atl
                            timeout=20000)
     assert page.locator('#scene-view-iso').is_checked()
     assert not page.locator('#scene-iso-lamps').is_checked()
+
+
+def test_the_fog_and_a_dragged_piece_come_through_in_isometric(atlas_page, tmp_path):
+    """With the fog shown the picture is the players' view; a piece dragged in
+    it moves on the plan by the step the pointer took across its floor."""
+    from test_standalone_scene_flow import navigating, open_scene_sections
+    from world import scene_fog
+    identifier = lit_tavern()
+    # The party has seen the west half of the taproom, round the table.
+    scene_fog.save(identifier, {'document': 'composition', 'revision': 0, 'action': 'reveal',
+                                'points': [[30, 35], [50, 35], [50, 60], [30, 60]]})
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/scene-studio.html?scene={identifier}')
+    page.locator('#scene-title').get_by_text('The Crooked Oar', exact=True).wait_for()
+    open_scene_sections(page)
+    # The scene has read its fog (and its saved picture settings, in the same load)
+    # before the view is switched: a settings read landing later puts the plan back.
+    page.wait_for_function("document.querySelector('#fog-status').textContent.includes('revealed')")
+    everything = drawn(page, lambda: page.locator('#scene-view-iso').check())
+    fogged = drawn(page, lambda: page.locator('#fog-show').check())
+    assert page.locator('#scene-iso-canvas').get_attribute('data-fog') == 'shown'
+    assert 'As the players see it' in page.locator('#scene-iso-status').inner_text()
+    assert 0 < fogged < everything, (fogged, everything)
+    page.locator('#scene-iso').screenshot(path=str(tmp_path / 'fog-in-isometric.png'))
+    assert drawn(page, lambda: page.locator('#fog-show').uncheck()) == everything
+
+    # Drag the table 60 pixels right and 20 down across the picture.
+    lamps = page.locator('#scene-iso-lamps')
+    if lamps.is_checked():
+        drawn(page, lambda: lamps.uncheck())
+    found = page.evaluate("""async () => {
+      const iso = window.AtlasSceneIso, canvas = document.querySelector('#scene-iso-canvas');
+      const catalog = await renderStudioDomain.load();
+      const model = iso.model(renderStudioDomain.payload(), catalog, {view: 'auto', lamps: false});
+      const ring = iso.outline(model, {width: canvas.width, height: canvas.height}, 'table')[0];
+      const c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]);
+      const box = canvas.getBoundingClientRect(), k = box.width / canvas.width;
+      const move = iso.dragDelta(model, {width: canvas.width, height: canvas.height}, 60 / k, 20 / k);
+      const table = renderStudioDomain.payload().appearance.objects.find(o => o.id === 'table');
+      return {x: box.left + c[0] * k, y: box.top + c[1] * k, move, before: [table.x, table.y]};
+    }""")
+    page.mouse.move(found['x'], found['y'])
+    page.mouse.down()
+    page.mouse.move(found['x'] + 30, found['y'] + 10, steps=3)
+    page.mouse.move(found['x'] + 60, found['y'] + 20, steps=3)
+    assert 'is-dragging' in (page.locator('#scene-iso-canvas').get_attribute('class') or '')
+    page.mouse.up()
+    page.wait_for_function("document.querySelector('#scene-iso-status').textContent.startsWith('Moved Table')")
+    after = page.evaluate("renderStudioDomain.payload().appearance.objects.find(o => o.id === 'table')")
+    expected = [found['before'][0] + found['move']['x'], found['before'][1] + found['move']['y']]
+    assert abs(after['x'] - expected[0]) <= .06 and abs(after['y'] - expected[1]) <= .06, (after, expected)
+    assert abs(found['move']['x']) + abs(found['move']['y']) > 1
+    assert page.locator('#scene-iso-canvas').get_attribute('data-selected') == 'table'
+    # One undo step takes it back.
+    page.keyboard.press('Control+z' if 'darwin' not in __import__('sys').platform else 'Meta+z')
+    page.wait_for_function("(() => { const t = renderStudioDomain.payload().appearance.objects.find(o => o.id === 'table');"
+                           f" return Math.abs(t.x - {found['before'][0]}) < 1e-9 && Math.abs(t.y - {found['before'][1]}) < 1e-9; }})()")

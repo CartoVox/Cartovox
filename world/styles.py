@@ -968,10 +968,18 @@ STYLE_RENDERERS = {
 }
 
 
-def render_saved_derived_style(world_dir, style_key, width_px=1440):
-    """Lazily add a new derived style to a world generated before it existed."""
-    if style_key not in {"ink", "political", "realms", "grimdark", "imhof"}:
-        raise ValueError(f"unsupported derived style: {style_key}")
+def draw_saved_derived_style(world_dir, style_key, width_px=1440):
+    """Draw one derived style from the saved world, without keeping it.
+
+    The sheet a world keeps is drawn at 1440 px; the dashboard's denser
+    drawings of it (world.sheet_density) are this same drawing at a greater
+    width, so both come from here. Every style can be drawn this way, and on
+    seed 991 each one drawn here at 1440 px is the sheet generation drew,
+    pixel for pixel; only the five derived ones are also added lazily to a
+    world that lacks them (render_saved_derived_style).
+    """
+    if style_key not in STYLE_RENDERERS:
+        raise ValueError(f"unsupported style: {style_key}")
 
     def read_json(path):
         if not os.path.isfile(path):
@@ -991,8 +999,12 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
         land = np.asarray(data["land"], dtype=bool)
         rivers = np.asarray(data["is_river"], dtype=bool)
         lakes = np.asarray(data["lake"], dtype=bool)
+        drainage = (np.asarray(data["drainage_km2"], dtype=float)
+                    if "drainage_km2" in data else None)
         canopy = (np.asarray(data["canopy"], dtype=float)
                   if "canopy" in data else np.zeros_like(elevation))
+        data_biome = (np.asarray(data["biome_id"])
+                      if "biome_id" in data else None)
         realm = (np.asarray(data["realm"], dtype=np.int32)
                  if "realm" in data else np.full(elevation.shape, -1, np.int32))
         fantasy_id = (np.asarray(data["fantasy_id"], dtype=np.int16)
@@ -1002,8 +1014,20 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
             if "fantasy_intensity" in data else np.zeros(elevation.shape, np.float32))
     grid = Grid(elevation.shape[1], elevation.shape[0],
                 float(config.get("radius_km", 6371.0)))
-    hydro = SimpleNamespace(is_river=rivers, lake=lakes, rivers=[])
-    if style_key == "ink":
+    # The main stems as generation traced them, so a redrawn style draws the
+    # same tapered rivers as the sheet drawn with the world rather than
+    # stamping every river cell (hydrology_export.saved_main_rivers).
+    from .hydrology_export import saved_main_rivers
+    hydro = SimpleNamespace(is_river=rivers, lake=lakes,
+                            rivers=saved_main_rivers(world_dir))
+    if drainage is not None:
+        hydro.drainage_km2 = drainage
+    biome_id = (np.asarray(data_biome) if data_biome is not None else None)
+    if style_key in {"tolkien", "nautical", "modern"}:
+        image = STYLE_RENDERERS[style_key][1](
+            grid, elevation, land, hydro, names=summary.get("names") or {},
+            width_px=width_px, biome_id=biome_id, canopy=canopy)
+    elif style_key == "ink":
         image = render_ink_style(
             grid, elevation, land, hydro, names=summary.get("names") or {},
             width_px=width_px, canopy=canopy)
@@ -1025,16 +1049,33 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
                 names=summary.get("names") or {}, width_px=width_px,
                 fantasy=SimpleNamespace(
                     id_map=fantasy_id, intensity=fantasy_intensity))
+    return image
+
+
+def render_saved_derived_style(world_dir, style_key, width_px=1440):
+    """Lazily add a new derived style to a world generated before it existed."""
+    if style_key not in {"ink", "political", "realms", "grimdark", "imhof"}:
+        raise ValueError(f"unsupported derived style: {style_key}")
+    image = draw_saved_derived_style(world_dir, style_key, width_px)
     styles_dir = os.path.join(world_dir, "styles")
     os.makedirs(styles_dir, exist_ok=True)
     output = os.path.join(styles_dir, f"style_{style_key}.png")
     image.save(output)
+    mark_derived_style_current(styles_dir, style_key)
+    return output
+
+
+def mark_derived_style_current(styles_dir, style_key):
+    """Record that a derived style sheet was drawn by the current renderer.
+
+    Without the mark, the dashboard redraws the sheet the first time it is
+    opened; generation marks what it draws, so a new world's sheet is kept.
+    """
     version = DERIVED_STYLE_VERSIONS.get(style_key)
     if version is not None:
         with open(os.path.join(styles_dir, f".style_{style_key}.version"),
                   "w", encoding="utf-8") as handle:
             handle.write(str(version))
-    return output
 
 
 def saved_derived_style_needs_refresh(world_dir, style_key):

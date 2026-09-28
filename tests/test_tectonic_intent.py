@@ -189,17 +189,19 @@ class NeutralityTests(unittest.TestCase):
         # margin type: those changes were to terrain everywhere and on
         # purpose, so the golden moves with them. What the test still asserts
         # is what it always asserted -- that *intent* is what leaves this
-        # number alone.
+        # number alone. Re-measured again (2026-09-28, A-29) when continent
+        # cores stopped being squeezed towards the equator: moving land
+        # poleward changes this share because it counts cells, not area.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.221543209877, delta=2.0 / (180 * 90))
+                               0.245123456790, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
     def test_a_second_unconstrained_seed_also_holds(self):
         _grid, tectonics = build(None, seed=991)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.216604938272, places=11)
+                               0.292777777778, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)

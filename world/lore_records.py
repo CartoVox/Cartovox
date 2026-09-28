@@ -41,7 +41,7 @@ def _empty() -> dict:
 
 
 def _clean_record(page_id: str, value: Any) -> dict:
-    if not isinstance(value, dict) or set(value) - {"entity_type", "aliases", "fields", "merged_into", "merge"}:
+    if not isinstance(value, dict) or set(value) - {"entity_type", "aliases", "fields", "scope", "merged_into", "merge"}:
         raise ValueError("Invalid record edit")
     out = {}
     if "entity_type" in value:
@@ -55,6 +55,10 @@ def _clean_record(page_id: str, value: Any) -> dict:
         if problem:
             raise ValueError(problem)
         out["fields"] = fields
+    if "scope" in value:
+        # None is a choice too: "a point on the map" over an imported scope.
+        from .lore_scope import clean_scope
+        out["scope"] = clean_scope(value["scope"])
     if "merged_into" in value:
         target = value["merged_into"]
         if not isinstance(target, dict) or set(target) != {"batch", "page", "title"} \
@@ -114,10 +118,15 @@ def apply_records(report: dict, records: Dict[str, dict]) -> dict:
         edit = records.get(page.get("id"))
         if not edit:
             continue
-        page.setdefault("imported_as", {key: page.get(key) for key in ("entity_type", "aliases", "fields")})
+        page.setdefault("imported_as", {key: page.get(key) for key in ("entity_type", "aliases", "fields", "scope")})
         for key in ("entity_type", "aliases", "fields"):
             if key in edit:
                 page[key] = copy.deepcopy(edit[key])
+        if "scope" in edit:
+            if edit["scope"]:
+                page["scope"] = copy.deepcopy(edit["scope"])
+            else:
+                page.pop("scope", None)
         if edit.get("merged_into"):
             # The record lives on in the one it was merged into; this page is a note.
             page["entity_type"] = "note"
@@ -300,10 +309,14 @@ def _check_revision(folder, expected):
         raise li.Conflict("This lore batch changed. Reopen it before editing its records.")
 
 
+_KEEP = object()
+
+
 @synchronized
 def edit_record(root, identifier, expected, *, page_id=None, entity_type=None, aliases=None, fields=None,
-                operation="set"):
-    """Change a record's type, aliases or custom fields, or undo/redo the last change."""
+                scope=_KEEP, operation="set"):
+    """Change a record's category (type), aliases, custom fields or what it
+    applies to, or undo/redo the last change."""
     folder = li.batch_folder(root, identifier)
     _check_revision(folder, expected)
     base = _base(folder)
@@ -327,11 +340,16 @@ def edit_record(root, identifier, expected, *, page_id=None, entity_type=None, a
             if problem:
                 raise ValueError(problem)
             edit["fields"] = cleaned
+        if scope is not _KEEP:
+            from .lore_scope import checked_scope
+            edit["scope"] = checked_scope(str(root), scope)
         # A value set back to what the import wrote is no edit at all.
         for key in ("entity_type", "aliases", "fields"):
             imported = page.get(key) if key != "entity_type" else page.get("entity_type", "note")
             if key in edit and edit[key] == (imported if imported is not None else ([] if key == "aliases" else {})):
                 edit.pop(key)
+        if "scope" in edit and edit["scope"] == page.get("scope"):
+            edit.pop("scope")
         if edit == (records.get(page_id) or {}):
             return li.read(root, identifier)
         if edit:

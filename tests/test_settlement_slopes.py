@@ -70,6 +70,27 @@ console.log(JSON.stringify({mainLegs:main.flatMap(legs).filter(inside).length,ma
     assert result["report"]["stepped_lanes"] == result["stepped"]
 
 
+def test_a_crag_approach_ramps_all_the_way_to_the_innermost_ring():
+    result = worker(TOWNS + """
+const out=await generate(CRAG),f=out.semantic.features,g=groundOf(CRAG,out),R=out.source.geojson.metadata.town.built_radius_m;
+const rings=f.filter(x=>x.properties.kind==='road'&&x.properties.role==='ring').map(x=>x.geometry.coordinates.reduce((s,q)=>s+Math.hypot(...q),0)/x.geometry.coordinates.length);
+const inner=Math.min(...rings),approach=f.filter(x=>x.properties.kind==='road'&&x.properties.role==='approach');
+// The approach's stretches inside the town: each against what the ground allows (as in
+// the hill town above), and the band from the second ring in to the innermost one.
+const legsIn=approach.flatMap(legs).filter(([a,b])=>Math.hypot(...a)<R&&Math.hypot(...b)<R);
+const allowed=([a,b])=>Math.max(MAX_ROAD_GRADE,Math.max(slopeAt(g.height,a),slopeAt(g.height,b))*.7)*1.05+.005;
+const band=legsIn.filter(([a,b])=>Math.min(Math.hypot(...a),Math.hypot(...b))<inner*1.9);
+console.log(JSON.stringify({inner,over:legsIn.filter(l=>stretchGrade(g.height,...l)>allowed(l)).length,
+  band:band.length,steepest:Math.max(...band.map(l=>stretchGrade(g.height,...l))),
+  slope:Math.max(...band.map(([a])=>slopeAt(g.height,a)))}));
+""")
+    # Ground about 1 in 3 round the innermost ring: the last ramp used to run straight
+    # up it (31%). It now turns, crossing the contours at 45 degrees or less.
+    assert result["slope"] > 0.25
+    assert result["over"] == 0
+    assert result["band"] >= 3 and result["steepest"] < 0.25
+
+
 def test_a_regional_slope_lays_the_main_street_along_the_contour():
     result = worker(TOWNS + """
 const out=await generate(SLOPE),g=siteTerrain(SLOPE,{radius:300,archetype:'linear'});

@@ -44,7 +44,7 @@ what it costs you in time and disk, which most pages bury.
 ## Getting CartoVox
 
 Published builds are shared on the
-[CartoVox Discord](https://discord.gg/nGNatfuXe), where each release is
+[CartoVox Discord](https://discord.gg/Y5aRPkk8g2), where each release is
 announced with its supported operating systems and processor architecture.
 The current release is **Delta V1** (version 0.9.2), an invite-only programme:
 the installer asks for a Delta access code on first launch (it looks like

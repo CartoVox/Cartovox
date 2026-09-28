@@ -37,6 +37,30 @@ DRY_BASIN_DEPTH_SHARE = 0.08
 DRY_WORLD_FLOOR_M = 5.0
 
 
+#: How far below the latitude limit a continental nucleus starts to be eased
+#: toward the equator, degrees (never more than half the limit).
+LATITUDE_EASE_DEG = 15.0
+
+
+def ease_latitude(lat, lim):
+    """Move a latitude (radians) inside ``lim`` without disturbing the rest.
+
+    Nuclei are drawn evenly over the sphere; only those poleward of
+    ``lim - ease`` are eased, by a tanh, into the band just inside the limit,
+    so no hard parallel piles them up. The tanh used to act on the whole
+    range (``lim * tanh(lat / lim)``), which moved a nucleus drawn at 45° to
+    38° and one at 60° to 45° under the default 58° limit: it halved the land
+    poleward of 45° (a median 18% of land on Earth-like worlds, against 25%
+    for no limit at all and a third on Earth) and left the boreal and tundra
+    belts almost empty.
+    """
+    ease = min(np.deg2rad(LATITUDE_EASE_DEG), lim * 0.5)
+    knee = lim - ease
+    size = np.abs(lat)
+    eased = knee + ease * np.tanh((size - knee) / ease)
+    return np.sign(lat) * np.where(size > knee, eased, size)
+
+
 def is_dry_world(cfg) -> bool:
     return float(getattr(cfg, "target_land_fraction", 0.3)) >= DRY_WORLD_LAND_FRACTION
 
@@ -744,8 +768,9 @@ class Tectonics:
         `craton_max_latitude_deg` sets where continental nuclei stop being
         placed. The squeeze is a tanh rather than a clamp: a hard cut-off piles
         every affected craton onto the same parallel and draws a visible
-        straight edge across the map, whereas tanh leaves low latitudes almost
-        untouched and eases everything else inward.
+        straight edge across the map. It acts only in the last stretch below
+        the limit (`ease_latitude`), so everywhere else nuclei keep the even
+        spread they were drawn with.
 
         Note this positions the *nucleus*. A craton still grows outward by up to
         its own radius, so land reaches roughly `craton_radius_km` (~15 deg)
@@ -757,7 +782,7 @@ class Tectonics:
         lim = np.deg2rad(lim_deg)
         lat = np.arcsin(np.clip(v[2], -1.0, 1.0))
         lon = np.arctan2(v[1], v[0])
-        lat = lim * np.tanh(lat / lim)
+        lat = ease_latitude(lat, lim)
         return np.array([np.cos(lat) * np.cos(lon),
                          np.cos(lat) * np.sin(lon),
                          np.sin(lat)])
@@ -953,7 +978,7 @@ class Tectonics:
         lim = np.deg2rad(lim_deg)
         lat = np.arcsin(np.clip(v[..., 2], -1.0, 1.0))
         lon = np.arctan2(v[..., 1], v[..., 0])
-        lat = lim * np.tanh(lat / lim)
+        lat = ease_latitude(lat, lim)
         return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
                          np.sin(lat)], axis=-1)
 

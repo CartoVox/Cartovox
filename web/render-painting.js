@@ -21,7 +21,10 @@
   const TREE_STAMPS = {pine: 0, broadleaf: 1, tropical: 2, dead: 3, reeds: 4};
   const RELIEF_STAMPS = {mountain: 0, hill: 1, volcano: 2};
   // 'art' scatters one of the sheet's own artwork assets (stroke.asset).
-  const STAMPS = ['forest', 'range', 'mountain', 'hill', 'volcano', 'pine', 'broadleaf', 'tropical', 'dead', 'reeds', 'art'];
+  // Subjects only the painted set draws (world/map_painted_stamps.py).
+  const PAINTED_TREE_STAMPS = {swamp: 5, grass: 6};
+  const STAMPS = ['forest', 'range', 'mountain', 'hill', 'volcano', 'pine', 'broadleaf', 'tropical', 'dead', 'reeds',
+    'swamp', 'grass', 'dune', 'town', 'city', 'castle', 'ruins', 'art'];
   const COMMON = ['id', 'layer', 'tool', 'points', 'size', 'opacity', 'pressure'];
   const KEYS = {
     brush: [...COMMON, 'hardness', 'grain', 'color'].sort().join(','),
@@ -254,7 +257,7 @@
     for (const instance of instances) {
       const cx = instance.x * width, cy = instance.y * height, reach = instance.size * width * 1.9 + 4;
       if (cx + reach < ox || cx - reach > ox + cols || cy + reach < oy || cy - reach > oy + rows) continue;
-      const tree = Object.hasOwn(TREE_STAMPS, instance.kind);
+      const tree = Object.hasOwn(TREE_STAMPS, instance.kind) || Object.hasOwn(PAINTED_TREE_STAMPS, instance.kind);
       const px = Math.max(Math.round(instance.size * width), tree ? MIN_TREE_PX : MIN_RELIEF_PX);
       const art = sprite(instance, px);
       if (!art) { complete = false; continue; }
@@ -327,12 +330,13 @@
     function stampSheet() {
       const appearance = studio.appearance || {};
       const style = appearance.map_style || 'world', ramp = appearance.custom_ramp || null;
-      const key = JSON.stringify([style, ramp, style === 'world' ? ownerId() : '']);
+      const stamps = appearance.stamp_style || 'drawn';
+      const key = JSON.stringify([style, ramp, stamps, style === 'world' ? ownerId() : '']);
       if (!request) return studio.catalog?.painting;
       if (key !== lookKey) {
         lookKey = key; lookSheet = null; sprites.clear(); scaled.clear();
         for (const entry of cache.values()) entry.stale = true;
-        const query = new URLSearchParams({painting_look: style, world_id: ownerId() || ''});
+        const query = new URLSearchParams({painting_look: style, stamp_style: stamps, world_id: ownerId() || ''});
         if (ramp) query.set('ramp', JSON.stringify(ramp));
         request(`/api/render-studio?${query}`).then(async response => {
           const value = await response.json();

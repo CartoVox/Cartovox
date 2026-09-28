@@ -31,6 +31,9 @@
     const announceInteraction = context.announceInteraction || (() => {});
     const requestTextInput = context.requestTextInput || (() => null);
     const requestConfirmation = context.requestConfirmation || (async () => true);
+    // The author's own lore, filed by category and scope (web/lore-catalog.js):
+    // null until it has been read, when the page is drawn again.
+    const authoredLore = context.authoredLore || (() => null);
     const scheduleFrame = context.requestAnimationFrame
       || (callback => globalThis.requestAnimationFrame?.(callback));
     // Node tests build this module with a stand-in document and no window;
@@ -95,6 +98,59 @@ function loreFieldValue(record, field) {
 
 function authorPrompt(question) {
   return `> **Author prompt:** ${question}`;
+}
+
+// The author's own words for an entry's history, when they have written one.
+// The forge writes none, so a page without one reads as it always has.
+function historyMarkdown(record) {
+  const history = loreFieldValue(record, 'history');
+  return history ? `**History**\n\n${history}\n` : '';
+}
+
+// A link to one entry of the author's lore on the Your lore page.
+function loreLink(row) {
+  return `<a href="#atlas-lore-${encodeURIComponent(row.id)}">${escapeHtml(row.title)}</a>`;
+}
+
+/* The author's lore of the kinds a page is about, under the page's own
+   entries: a faith imported as a faith belongs on the Faith page, an era on
+   the History page. Empty until the catalog has been read. */
+function authoredLoreMarkdown(categories, heading) {
+  const catalog = authoredLore();
+  const rows = (catalog?.entries || []).filter(row => categories.includes(row.category));
+  if (!rows.length) return '';
+  return `
+## ${heading}
+
+${rows.map(row => `- ${loreLink(row)} — ${escapeHtml(row.category_label)}, applies to ${
+    escapeHtml(loreWhere(row))}${row.excerpt ? `. ${escapeHtml(row.excerpt)}` : ''}`).join('\n')}
+`;
+}
+
+// What an entry applies to, in a sentence.
+function loreWhere(row) {
+  const scope = row?.scope || {};
+  if (scope.kind === 'world') return 'the whole world';
+  if (scope.kind === 'entries' || scope.kind === 'map') return String(scope.label || '');
+  return 'nothing yet';
+}
+
+/* The Overview's section for lore that applies to the whole world. */
+function worldLoreMarkdown() {
+  const catalog = authoredLore();
+  if (!catalog) return '';
+  const rows = (catalog.entries || []).filter(row => row.scope?.kind === 'world');
+  const count = (catalog.entries || []).length;
+  const write = '<a href="#atlas-lore-new-world">Write lore for the whole world</a>';
+  return `
+## Across the whole world
+
+${rows.length
+    ? rows.map(row => `- ${loreLink(row)} — ${escapeHtml(row.category_label.toLowerCase())}${row.excerpt ? `. ${escapeHtml(row.excerpt)}` : ''}`).join('\n')
+    : '> Nothing of yours applies to the whole world yet: a faith held everywhere, a magic system, an age, a plague.'}
+
+${write}${count ? ` · ${viewLink('lore', `All ${count} entr${count === 1 ? 'y' : 'ies'} of your lore`)}` : ''}
+`;
 }
 
 function politicalPresentation(lore) {
@@ -356,7 +412,7 @@ ${questions.length ? `## Questions this world raises
 ${questionPreview.map(question => authorQuestionCard(question, { compact: true })).join('\n\n')}
 
 ${viewLink('questions', `Open all ${questions.length} measured author questions`)}` : ''}
-
+${worldLoreMarkdown()}
 ## ${presentation.compact.length ? 'Promoted realms' : 'Sovereign realms'}
 ${presentation.detailed.map(r => kv([
   [`[[${r.name}]]`, `${r.government_type || 'Realm'} · capital [[${r.capital}]] · [[${r.culture_name}]]`],
@@ -384,6 +440,7 @@ ${kv([
   [viewLink('trade', 'Trade'), 'Strategic resources, caravan roads and sea lanes.'],
   [viewLink('places_of_power', 'Places of power'), `${lore.places_of_power ? lore.places_of_power.length : 0} places where the world stops behaving.`],
   [viewLink('story_hooks', 'Story hooks'), `${lore.story_hooks.length} plot seeds, ready to write.`],
+  [viewLink('lore', 'Your lore'), 'Everything you imported or wrote, by category and by what it applies to.'],
 ])}
   `;
 }
@@ -484,6 +541,8 @@ ${presentation.detailed.map(r => {
 ${armsFigure(world, r, figures)}
 ${motto ? `*${motto}*` : ''}
 
+${historyMarkdown(r)}
+
 ${kv([
   ['Government', loreFieldValue(r, 'government_type')],
   ['Capital', `[[${r.capital}]]`],
@@ -509,6 +568,7 @@ ${presentation.compact.length ? `## Other polities
 > These secondary political regions remain on political maps and in structured world data. Promote one in the Lore editor to give it a full Codex section and handbook.
 
 ${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
+${authoredLoreMarkdown(['faction'], 'Your factions')}
   `;
 }
 
@@ -538,9 +598,12 @@ ${kv([
   ['Environment', c.environment],
 ])}
 
+${historyMarkdown(c)}
+
 ${societyBlock}
 `;
   }).join('\n')}
+${authoredLoreMarkdown(['creature'], 'Your creatures and species')}
   `;
 }
 
@@ -584,6 +647,7 @@ ${(era.events || []).map(ev => {
     return `- ${year ? `**${year}** — ` : ''}${ev.event}${detailLines ? `\n${detailLines}` : ''}`;
   }).join('\n')}
 `).join('\n')}
+${authoredLoreMarkdown(['era', 'event'], 'Your eras and events')}
   `;
 }
 
@@ -623,8 +687,11 @@ ${kv([
 ])}
 
 ${symbol === null && suggestions.length ? `**Symbol suggestions · not canon**\n${suggestions.map(row => `- ${row.suggestion} — ${row.basis || ''}`).join('\n')}` : ''}
+
+${historyMarkdown(r)}
 `;
   }).join('\n')}
+${authoredLoreMarkdown(['faith'], 'Your faiths')}
   `;
 }
 
@@ -677,6 +744,7 @@ ${relic === null
     ? authorPrompt('What, if anything, can be recovered from this place?') : ''}
 `;
   }).join('\n')}
+${authoredLoreMarkdown(['phenomenon', 'magic'], 'Your phenomena, magic and laws')}
   `;
 }
 

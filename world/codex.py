@@ -162,6 +162,12 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     from .vault_sync import apply_page_edits
     apply_page_edits(out_dir)
 
+    # 15. The author's own lore by category, and the lore of the whole world
+    #     on the Overview (world/lore_scope.py). Nothing is written for a
+    #     world with none, which is every world as it is generated.
+    from .lore_scope import write_vault_index
+    write_vault_index(out_dir)
+
     # 10. Save JSON database
     json_path = os.path.join(out_dir, "world_lore.json")
     with open(json_path, "w", encoding="utf-8") as f:
@@ -214,6 +220,10 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     codex_dir = os.path.join(world_dir, "codex")
     if not os.path.isdir(os.path.join(codex_dir, "_generated")):
         _rebuild_generated_pages(world_dir)
+    # A category or scope changed in the Codex rebuilds nothing, so the index
+    # of the author's lore is brought up to date as the vault leaves.
+    from .lore_scope import write_vault_index
+    write_vault_index(world_dir)
     target = target or os.path.join(world_dir, VAULT_CACHE)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     temporary = f"{target}.{os.getpid()}.tmp"
@@ -691,6 +701,9 @@ def _write_religions(codex_dir: str, world_name: str, religions: list):
         commandment = lore_value(rel, "commandment")
         if commandment is not None:
             lines.append(f"- **Sacred Law**: *\"{commandment}\"*")
+        history = lore_value(rel, "history")
+        if history is not None:
+            lines.append(f"- **History**: {history}")
         suggestions = [row for row in rel.get("symbol_suggestions", [])
                        if isinstance(row, dict) and row.get("suggestion")]
         if lore_value(rel, "holy_symbol") is None and suggestions:
@@ -867,6 +880,11 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
     motto = lore_value(realm, "motto")
     if motto is not None:
         lines.append(f"**House Motto**: *{motto}*  ")
+    # The realm's story as the author tells it; the forge writes none, so a
+    # page without one is exactly as it was.
+    history = lore_value(realm, "history")
+    if history is not None:
+        lines.extend(["", "## History", "", str(history)])
     lines.extend(["", "## Sovereign & Court"])
     ruler = realm.get("ruler") or {}
     ruler_name = lore_value(ruler, "name")
@@ -1021,6 +1039,9 @@ def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
         "> **Author prompt:** What do these people believe, and what do they fear?",
         "",
     ])
+    history = lore_value(culture, "history")
+    if history is not None:
+        lines.extend(["## History", "", str(history), ""])
     society_fields = (
         ("Architecture", "architecture"),
         ("Traditional Attire", "attire"),

@@ -41,7 +41,11 @@
        descriptions -- offering a box over one would invite an author to
        contradict their own map and call it canon. */
     const FIELDS = Object.freeze({
+      /* `extra` marks prose the world never writes at all -- a realm's or
+         a people's history is the author's story, not a blank the generator
+         left -- so it is offered but not counted among the open questions. */
       realms: Object.freeze([
+        { key: 'history', label: 'History', lines: 5, extra: true },
         { key: 'government_desc', label: 'How it governs', lines: 3 },
         { key: 'motto', label: 'Motto', lines: 2 },
         { key: 'strategic_strength', label: 'Strength', lines: 3 },
@@ -55,6 +59,7 @@
         { key: 'demonym', label: 'What one of them is called', lines: 1 },
         { key: 'archetype', label: 'In a phrase', lines: 1 },
         { key: 'philosophy', label: 'What they believe', lines: 4 },
+        { key: 'history', label: 'Their history', lines: 5, extra: true },
         { key: 'architecture', label: 'What they build', lines: 3 },
         { key: 'attire', label: 'What they wear', lines: 3 },
         { key: 'diet', label: 'What they eat', lines: 3 },
@@ -69,6 +74,7 @@
         { key: 'clergy_title', label: 'What its clergy are called', lines: 1 },
         { key: 'holy_symbol', label: 'Holy symbol', lines: 2 },
         { key: 'sacred_site', label: 'Sacred site', lines: 1 },
+        { key: 'history', label: 'Its history', lines: 4, extra: true },
       ]),
       places_of_power: Object.freeze([
         { key: 'origin_legend', label: 'How it came to be', lines: 4 },
@@ -80,6 +86,15 @@
          so every one of these starts empty and all of it is the author's.
          The labels match `lore_override.SETTLEMENT_PROSE_LABELS`, which is
          what the dossier and the vault page render from. */
+      /* An era of the History page: its summary is generated, and the
+         author's own words replace it (`timeline.eras` in the overrides). */
+      eras: Object.freeze([
+        { key: 'summary', label: 'What this era was', lines: 3 },
+      ]),
+      /* Trade has one field the world leaves open on purpose: what money is. */
+      trade: Object.freeze([
+        { key: 'currency_system', label: 'Currency', lines: 2 },
+      ]),
       settlements: Object.freeze([
         { key: 'summary', label: 'In a phrase', lines: 2 },
         { key: 'known_for', label: 'Known for', lines: 3 },
@@ -96,18 +111,20 @@
        hundreds of them and they would otherwise push everything else off
        the first screen. */
     const KINDS = Object.freeze(['realms', 'cultures', 'religions',
-                                 'places_of_power', 'settlements']);
+                                 'places_of_power', 'eras', 'trade',
+                                 'settlements']);
 
     /* The kinds the world writes prose for. A settlement's every field is
        blank by design rather than by omission, so counting those among the
        blanks would bury the hundred real open questions under three
        thousand empty boxes nobody asked for. */
     const GENERATED_KINDS = Object.freeze(['realms', 'cultures', 'religions',
-                                           'places_of_power']);
+                                           'places_of_power', 'eras', 'trade']);
 
     const KIND_LABELS = Object.freeze({
       realms: 'Realms', cultures: 'Cultures', religions: 'Faiths',
-      places_of_power: 'Places of power', settlements: 'Cities & towns',
+      places_of_power: 'Places of power', eras: 'Eras of history',
+      trade: 'Trade', settlements: 'Cities & towns',
     });
 
     /* Capitals, then secondary centres, then towns, each in its own order --
@@ -216,20 +233,37 @@
       return rows;
     }
 
+    /** The entries of one kind as the sheet lists them. Eras are the History
+        page's, keyed by their name (the overrides match an era by it); trade
+        is one entry, the world's economy. */
+    function rowsFor(lore, bucket, settlements = []) {
+      if (bucket === 'settlements') return settlements || [];
+      if (bucket === 'eras') {
+        return (Array.isArray(lore?.timeline) ? lore.timeline : [])
+          .filter(era => era && era.era)
+          .map(era => ({ ...era, id: String(era.era), name: String(era.era) }));
+      }
+      if (bucket === 'trade') {
+        return lore?.trade && typeof lore.trade === 'object'
+          ? [{ ...lore.trade, id: 'trade', name: 'Trade and economy' }] : [];
+      }
+      return Array.isArray(lore?.[bucket]) ? lore[bucket] : [];
+    }
+
     /** The cards a filter, a search and the blanks toggle leave, in lore
-        order, each carrying the fields it is allowed to offer. */
+        order, each carrying the fields it is allowed to offer. `only` keeps
+        one entry, for an Edit button beside that entry in the Codex. */
     function entities(lore, { kind = 'all', query = '', blanksOnly = false,
-                              settlements = [] } = {}) {
+                              settlements = [], only = '' } = {}) {
       const needle = String(query || '').trim().toLowerCase();
       const out = [];
       for (const bucket of KINDS) {
         if (kind !== 'all' && kind !== bucket) continue;
-        const rows = bucket === 'settlements'
-          ? (settlements || [])
-          : (Array.isArray(lore?.[bucket]) ? lore[bucket] : []);
+        const rows = rowsFor(lore, bucket, settlements);
         for (const entry of rows) {
           const id = entityKey(entry);
           if (!id) continue;
+          if (only && id !== only) continue;
           const name = String(entry.name || id);
           const subtitle = String(entry.subtitle || '');
           if (needle && !`${name} ${kindLabel(bucket)} ${id} ${subtitle} `
@@ -241,7 +275,7 @@
               value: valueAt(entry, field.key),
               status: statusAt(entry, field.key),
             }))
-            .filter(field => !blanksOnly || !field.value);
+            .filter(field => !blanksOnly || (!field.value && !field.extra));
           if (!fields.length) continue;
           out.push({ bucket, id, name, fields, subtitle,
                      /* The generator asks faith questions in prose; they are
@@ -257,9 +291,7 @@
     function tally(lore, settlements = []) {
       const counts = new Map();
       for (const bucket of KINDS) {
-        const rows = bucket === 'settlements'
-          ? (settlements || [])
-          : (Array.isArray(lore?.[bucket]) ? lore[bucket] : []);
+        const rows = rowsFor(lore, bucket, settlements);
         const n = rows.filter(entry => entityKey(entry)).length;
         if (n) counts.set(bucket, n);
       }
@@ -303,6 +335,19 @@
       for (const [key, value] of edits || []) {
         const parsed = parseKey(key);
         if (!parsed) continue;
+        // An era's words live in `timeline.eras`, keyed by the era's name,
+        // and trade's in the flat `trade` bucket: the two shapes the canon
+        // engine reads that are not a list of entries by id.
+        if (parsed.bucket === 'eras') {
+          const timeline = patch.timeline || (patch.timeline = { eras: {} });
+          const era = timeline.eras[parsed.id] || (timeline.eras[parsed.id] = {});
+          era[parsed.key] = String(value ?? '');
+          continue;
+        }
+        if (parsed.bucket === 'trade') {
+          (patch.trade || (patch.trade = {}))[parsed.key] = String(value ?? '');
+          continue;
+        }
         const bucket = patch[parsed.bucket] || (patch[parsed.bucket] = {});
         const entry = bucket[parsed.id] || (bucket[parsed.id] = {});
         const path = parsed.key.split('.');
@@ -325,6 +370,11 @@
       for (const [bucket, entries] of Object.entries(patch || {})) {
         const kept = { ...(out[bucket] || {}) };
         for (const [id, fields] of Object.entries(entries)) {
+          // A flat bucket (trade) holds its values directly.
+          if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+            kept[id] = fields;
+            continue;
+          }
           const before = kept[id];
           const after = { ...(before && typeof before === 'object' ? before : {}) };
           for (const [field, value] of Object.entries(fields)) {
@@ -352,6 +402,11 @@
       let filterKind = 'all';
       let query = '';
       let blanksOnly = false;
+      /* One entry, opened from its Edit button in the Codex or a dossier,
+         and where the author came from so they can go straight back. */
+      let only = '';
+      let back = null;
+      let focusField = '';
       let busy = false;
       let initialized = false;
       let subtitles = new Map();
@@ -383,7 +438,7 @@
 
       function cards() {
         return entities(lore(), { kind: filterKind, query, blanksOnly,
-                                  settlements: settlements() });
+                                  settlements: settlements(), only });
       }
 
       /* One line of measured context per settlement -- "Capital · Miyakoku ·
@@ -473,10 +528,22 @@
         const written = describedCount(places);
         const changed = edits.size;
         const options = ['all', ...byKind.keys()];
+        const focused = only ? shown[0] : null;
+        /* A redraw (the settlement subtitles arriving, say) must not take the
+           author out of the box they are typing in. */
+        const typing = doc.activeElement?.closest?.('[data-describe-field]');
+        const typingKey = typing && target.contains?.(typing) ? typing.dataset.describeField : '';
         target.innerHTML = `
           <div class="bulk-describe" data-bulk-describe>
-            <h1>Describe everything</h1>
-            <p class="bulk-describe-intro">The prose of this world in one place:
+            ${focused || back ? `<div class="bulk-describe-focus" role="group" aria-label="Where you came from">
+              ${back ? `<button type="button" class="btn btn-ghost btn-sm" data-describe-back>Back to ${escapeHtml(back.label)}</button>` : ''}
+              ${focused ? `<span>Editing ${escapeHtml(focused.name)} only.</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-describe-all>Show everything</button>` : ''}
+            </div>` : ''}
+            <h1>${focused ? `Edit ${escapeHtml(focused.name)}` : 'Describe everything'}</h1>
+            ${focused ? `<p class="bulk-describe-intro">Change what the world wrote, or
+              write what it left blank. Your words are kept with the world, so
+              regenerating it keeps them.</p>` : `<p class="bulk-describe-intro">The prose of this world in one place:
               every realm, culture, faith, place of power, city and town, with
               the fields the world wrote and the ones it left for you. Type
               over any of it and apply together — each line is recorded against
@@ -487,7 +554,7 @@
               ${places.length ? ` The world measures its ${places.length}
               settlements and writes none of their story: ${written
                 ? `you have described ${written} so far.`
-                : 'all of them are yours.'}` : ''}</p>
+                : 'all of them are yours.'}` : ''}</p>`}
             <div class="bulk-describe-bar">
               <label class="bulk-describe-filter">
                 <span>Show</span>
@@ -526,6 +593,10 @@
             ${shown.length ? '' : `<p class="bulk-describe-overflow">Nothing
               matches that${blanksOnly ? ' — try turning off “Only what is blank”' : ''}.</p>`}
           </div>`;
+        if (typingKey) {
+          [...(target.querySelectorAll?.('[data-describe-field]') || [])]
+            .find(box => box.dataset.describeField === typingKey)?.focus?.({ preventScroll: true });
+        }
       }
 
       /* Only the bar, so a repaint never takes the cursor out of the
@@ -552,8 +623,7 @@
       function currentValue(id) {
         const parsed = parseKey(id);
         if (!parsed) return '';
-        const rows = parsed.bucket === 'settlements'
-          ? settlements() : lore()?.[parsed.bucket];
+        const rows = rowsFor(lore(), parsed.bucket, settlements());
         const entry = Array.isArray(rows)
           ? rows.find(row => entityKey(row) === parsed.id) : null;
         return entry ? valueAt(entry, parsed.key) : '';
@@ -643,7 +713,47 @@
 
       function onClick(event) {
         if (event.target?.closest?.('[data-describe-apply]')) { apply(); return; }
-        if (event.target?.closest?.('[data-describe-revert]')) revert();
+        if (event.target?.closest?.('[data-describe-revert]')) { revert(); return; }
+        if (event.target?.closest?.('[data-describe-all]')) {
+          only = ''; filterKind = 'all'; render(); return;
+        }
+        if (event.target?.closest?.('[data-describe-back]') && back) {
+          const target = back;
+          back = null; only = '';
+          context.openView?.(target.view);
+        }
+      }
+
+      /* Open the sheet on one entry: the Edit button beside a realm in the
+         Codex, or on its dossier, lands here with that realm's boxes and
+         nothing else, the first box (or the one asked for) ready to type in. */
+      function focus({ bucket = 'all', id = '', field = '', from = null } = {}) {
+        filterKind = KINDS.includes(bucket) ? bucket : 'all';
+        only = String(id || '');
+        query = '';
+        blanksOnly = false;
+        back = from && from.view ? { view: String(from.view), label: String(from.label || 'the page') } : null;
+        focusField = String(field || '');
+        render();
+        const target = host();
+        const box = (focusField
+          && target?.querySelector?.(`[data-describe-field="${fieldKey(bucket, only, focusField)
+            .replace(/["\\]/g, '\\$&')}"]`))
+          || target?.querySelector?.('[data-describe-field]');
+        box?.focus?.({ preventScroll: true });
+        // The way back and the entry's name sit above its boxes; show them.
+        target?.querySelector?.('.bulk-describe')?.scrollIntoView?.({ block: 'start' });
+        return Boolean(shownCount());
+      }
+
+      function shownCount() {
+        return cards().length;
+      }
+
+      /* Leaving the sheet by its own navigation forgets the one-entry view,
+         so opening "Describe everything" from the list shows everything. */
+      function reset() {
+        only = ''; back = null; focusField = '';
       }
 
       function init() {
@@ -665,14 +775,14 @@
       }
 
       const controller = Object.freeze({
-        init, dispose, render, apply, revert,
+        init, dispose, render, apply, revert, focus, reset,
         pendingCount: () => edits.size,
         isInitialized: () => initialized,
       });
       return controller;
     }
 
-    return { create, entities, tally, blanks, plan, merge, isEdit, valueAt,
+    return { create, entities, rowsFor, tally, blanks, plan, merge, isEdit, valueAt,
              statusAt, entityKey, fieldKey, parseKey, kindLabel,
              settlementRows, settlementOrder, describedCount,
              CARD_LIMIT, FIELDS, KINDS, GENERATED_KINDS, KIND_LABELS,

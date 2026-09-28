@@ -6238,6 +6238,20 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .regional-route-line { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .regional-route-shadow { stroke: rgba(8,10,14,.88); stroke-width: 7; }
 .regional-route-line { stroke: var(--route-colour, var(--accent-hi)); stroke-width: 3.2; }
+/* The world's roads on a child map; a refined map's roads, routed on its ground, are solid. */
+.regional-world-road-casing,
+.regional-world-road { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.regional-world-road-casing { stroke: rgba(40,28,16,.55); stroke-width: 4.4; }
+.regional-world-road { stroke: #d9a877; stroke-width: 2.2; stroke-dasharray: 7 4; }
+.regional-world-road.is-refined { stroke-dasharray: none; }
+.regional-sculpt-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: .38; }
+polyline.regional-sculpt-stroke { stroke: #f1d27a; }
+circle.regional-sculpt-stroke { fill: #f1d27a; }
+polyline.regional-sculpt-stroke.is-lower { stroke: #7fb2e0; }
+circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
+.regional-sculpt-actions { display: grid; gap: 6px; margin: 8px 0 0; }
+.regional-sculpt-actions .side-note { margin: 0; }
+.regional-city-plan { flex: none; align-self: center; }
 .regional-route-handle {
   fill: var(--accent-hi);
   stroke: #15171b;
@@ -10472,3 +10486,49 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-reference-list { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .25rem; }
 .render-reference-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .render-reference-list li.is-selected > button { font-weight: 600; text-decoration: underline; }
+
+/* The landmarks in Sculpt (sculpt-landmarks.js). The Landmarks overlay rises
+   above the terrain editing layers (live ground, fit and feature pictures,
+   brush footprints) and stays under the brush ring (z 5); its markers stop
+   taking the pointer, because in Sculpt they are aimed at by the Sculptor. */
+.lore-map-overlay.is-sculpting { z-index: 4; }
+.lore-map-overlay.is-sculpting .lore-marker,
+.lore-map-overlay.is-sculpting .lore-hotspot-area { pointer-events: none; }
+.lore-map-overlay.is-sculpting .lore-marker.is-sculpt-hover circle { filter: brightness(1.35); }
+.lore-map-overlay.is-sculpting .lore-marker.is-sculpt-hover .lore-marker-ring { r: 8.5px; }
+.lore-map-overlay .lore-marker.is-staged-away { opacity: .38; }
+.sculpt-landmark-overlay {
+  position: absolute; left: 0; top: 0; z-index: 4;
+  overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,.85));
+}
+.sculpt-landmark-overlay.hidden { display: none; }
+.sculpt-landmark-overlay circle, .sculpt-landmark-overlay line, .sculpt-landmark-overlay path {
+  vector-effect: non-scaling-stroke;
+}
+.sculpt-landmark-halo { fill: rgba(255, 236, 187, .12); stroke: #ffe7ae; stroke-width: 2; }
+.sculpt-landmark-hover.is-draggable .sculpt-landmark-halo { stroke-dasharray: 5 3; }
+.sculpt-landmark-label {
+  fill: #fff6dc; font-family: var(--mono); font-weight: 700;
+  dominant-baseline: middle; paint-order: stroke;
+  stroke: rgba(8,9,11,.88); stroke-width: 3px; vector-effect: non-scaling-stroke;
+}
+.sculpt-landmark-label.is-pending { fill: #b8f0c9; }
+.sculpt-landmark-label.is-unfit { fill: #f6b3a4; }
+.sculpt-landmark-label.is-fit { fill: #b8f0c9; }
+/* Where it stands today (coral, dashed) and where it is going (green),
+   the colours of the server's own staged-move preview. */
+.sculpt-landmark-ghost { fill: rgba(242,132,105,.16); stroke: #f28469; stroke-width: 1.8; stroke-dasharray: 4 3; }
+.sculpt-landmark-new { fill: rgba(102,214,142,.3); stroke: #66d68e; stroke-width: 2.2; }
+.sculpt-landmark-new.is-pin { fill: rgba(229,123,111,.3); stroke: #e57b6f; }
+.sculpt-landmark-drag.is-unfit .sculpt-landmark-new { fill: rgba(242,132,105,.3); stroke: #f28469; }
+.sculpt-landmark-link { stroke: #ffe7ae; stroke-width: 1.4; stroke-dasharray: 6 4; opacity: .85; }
+.sculpt-landmark-cross { fill: none; stroke: #f28469; stroke-width: 2.2; stroke-linecap: round; }
+.sculpt-landmark-kept { fill: none; stroke: #9ed3ff; stroke-width: 1.8; stroke-dasharray: 2 2; }
+.sculpt-landmarks { display: grid; gap: 4px; margin: 6px 0 2px; }
+.sculpt-landmark-kinds > summary { color: var(--ink-3); font-size: 0.6875rem; cursor: pointer; }
+.sculpt-landmark-kinds[hidden] { display: none; }
+.sculpt-landmark-categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 2px 10px; padding: 4px 0 2px; }
+.sculpt-landmark-categories label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--ink-2); font-size: 0.6875rem; }
+.sculpt-landmark-categories i { width: 9px; height: 9px; border-radius: 50%; background: var(--marker-colour); flex: none; }
+.sculpt-landmark-categories i.is-route { height: 0; border-radius: 0; border-top: 2px solid var(--marker-colour); background: none; }

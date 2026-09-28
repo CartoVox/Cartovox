@@ -3869,6 +3869,21 @@
     return {init, objectCopies, keeper, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
       // Another view of the sheet (the isometric picture) picks an object.
       selectObject(id) { if (!objects().some(o => o.id === id)) return false; select(id); fields(); draw(); return true; },
+      // ... or drags it (sheet percent): the plan's own move, with its
+      // group, one undo step. False when nothing moved (locked, or gone).
+      moveObject(id, dx, dy) {
+        if (!objects().some(o => o.id === id) || !Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+        if (!selection.has(id)) select(id);
+        if (blocked()) { message('Locked artwork stays where it is. Unlock it in the plan to move it.'); return false; }
+        const moved = change(() => {
+          for (const item of chosen()) {
+            item.x = Math.round(clamp(item.x + dx, 0, 100) * 10) / 10;
+            item.y = Math.round(clamp(item.y + dy, 0, 100) * 10) / 10;
+          }
+        }, 'move artwork in isometric', true, new Set(selection));
+        if (moved) fields();
+        return moved;
+      },
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 

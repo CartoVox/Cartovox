@@ -136,6 +136,11 @@ class MapEditor {
     this.relocatingFeature = null;
     this.featureActionOverlay = null;
     this.featurePreviewOverlays = new Map();
+    // The Landmarks overlay as the Sculptor's targets (sculpt-landmarks.js):
+    // the marker under the pointer, and a settlement being dragged.
+    this.landmarkHover = null;
+    this.markerDrag = null;
+    this.settlementFitPixels = null;
     this._feedbackTimer = null;
     this.appliedEdits = [];
     this.appliedBaseline = [];
@@ -200,7 +205,19 @@ class MapEditor {
       else if (this.currentWorldId) this.ensureLive();
       this.layoutLive();
       this.scheduleBrushCursor();
+      // The landmarks come with the Sculptor and go when it closes.
+      this.refreshLandmarks();
     });
+    document.getElementById('editor-show-landmarks')?.addEventListener(
+      'change', event => this.setLandmarksShown(event.target.checked));
+    document.getElementById('sculpt-landmark-categories')?.addEventListener(
+      'change', event => {
+        const input = event.target.closest?.('[data-sculpt-landmark-category]');
+        if (input) this.setLandmarkCategory(
+          input.dataset.sculptLandmarkCategory, input.checked);
+      });
+    document.getElementById('sculpt-landmark-kinds')?.addEventListener(
+      'toggle', () => this.renderLandmarkCategories());
     document.getElementById('btn-minimize-sculptor')?.addEventListener(
       'click', event => {
         event.preventDefault();
@@ -366,7 +383,8 @@ class MapEditor {
       // first thing anyone who paints in Krita notices.
       img.addEventListener('pointermove', (e) => {
         this.syncAltFromPointer(e);
-        if (this.gesture) return;  // the window handler owns a live gesture
+        // The window handler owns a live gesture or a dragged marker.
+        if (this.gesture || this.markerDrag) return;
         const point = this.mapCoordinate(e, false);
         this.pointerCoordinate = point;
         this._pointerClient = { x: e.clientX, y: e.clientY };
@@ -375,12 +393,14 @@ class MapEditor {
           return;
         }
         this.hoverOperationIndex = this.operationIndexNearPointer(e, point);
+        this.landmarkHover = this.landmarkHoverAt(e);
         this.refreshImmediatePreview();
       });
       img.addEventListener('pointerleave', () => {
-        if (this.gesture) return;
+        if (this.gesture || this.markerDrag) return;
         this.pointerCoordinate = null;
         this.hoverOperationIndex = null;
+        this.landmarkHover = null;
         this.scheduleBrushCursor();
         if (!this.isBrushTool()) this.refreshImmediatePreview();
       });
@@ -430,6 +450,13 @@ class MapEditor {
           e.stopImmediatePropagation();
           if (this.relocatingFeature) {
             this.stageSettlementFeatureAction('move', lat, lon);
+            return;
+          }
+          // A drawn marker means the place it names, not whatever else
+          // shares its cell.
+          const landmark = this.landmarkAt(e);
+          if (landmark) {
+            this.selectLandmark(landmark);
             return;
           }
           this.selectFeatureAt(lat, lon);
@@ -631,6 +658,7 @@ class MapEditor {
       button.setAttribute('aria-pressed', String(on));
     });
     this.activeTool = tool;
+    this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
     this.recallTool(tool);
     this.updateCursor();
@@ -1554,6 +1582,10 @@ class MapEditor {
       if (state) state.mapWasDragged = false;
       this._selectionPointerStart = { x: event.clientX, y: event.clientY,
         moved: false };
+      // A settlement's marker is picked up; it only moves once dragged, so
+      // a plain click on it still selects it.
+      const landmark = this.relocatingFeature ? null : this.landmarkAt(event);
+      if (landmark?.draggable) this.beginMarkerDrag(event, landmark);
       return;
     }
     if (this.eyedropperArmed
@@ -1713,6 +1745,10 @@ class MapEditor {
         event.clientY - this._selectionPointerStart.y) > GESTURE_MOVE_PX) {
       this._selectionPointerStart.moved = true;
     }
+    if (this.markerDrag) {
+      this.moveMarkerDrag(event);
+      return;
+    }
     const gesture = this.gesture;
     if (!gesture) return;
     this._pointerClient = { x: event.clientX, y: event.clientY };
@@ -1820,6 +1856,11 @@ class MapEditor {
       if (this._selectionPointerStart.moved) this.suppressNextMapClick();
       this._selectionPointerStart = null;
     }
+    if (this.markerDrag && (!event || event.button === 0
+        || event.type === 'pointercancel')) {
+      this.releaseMarkerDrag(event);
+      return;
+    }
     const gesture = this.gesture;
     if (!gesture || (event && event.button !== 0 && event.type !== 'pointercancel')) return;
     if (gesture.phase === 'paint') {
@@ -1911,6 +1952,14 @@ class MapEditor {
   }
 
   handleGestureKey(event) {
+    if (this.markerDrag && event.key === 'Escape') {
+      event.preventDefault();
+      this.markerDrag = null;
+      this.flashFeedback('Move cancelled');
+      this.updateCursor();
+      this.syncPreviewOverlay();
+      return;
+    }
     if (!this.gesture) return;
     const target = event.target;
     if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) {
@@ -2512,6 +2561,8 @@ class MapEditor {
     this.relocatingFeature = null;
     this.featureActionOverlay = null;
     this.featurePreviewOverlays.clear();
+    this.landmarkHover = null;
+    this.markerDrag = null;
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -2562,16 +2613,19 @@ class MapEditor {
     if (document.getElementById('editor-toolbar')?.open) this.ensureLive();
   }
 
-  async selectFeatureAt(lat, lon) {
-    if (!this.currentWorldId) return;
+  /* `options.prefer` is a drawn marker (sculpt-landmarks.js): the feature it
+     names is chosen among the candidates, and a second click on it keeps it
+     selected rather than clearing it. Answers the selected feature. */
+  async selectFeatureAt(lat, lon, options = {}) {
+    if (!this.currentWorldId) return null;
     const clickedCell = window.AtlasMapGeometry?.latLonToGridCell(
       lat, lon, this.featureSelectionGrid?.width,
       this.featureSelectionGrid?.height);
-    if (this.selectedFeature && clickedCell && this.featureSelectionCell
+    if (!options.prefer && this.selectedFeature && clickedCell && this.featureSelectionCell
         && clickedCell.row === this.featureSelectionCell.row
         && clickedCell.column === this.featureSelectionCell.column) {
       this.clearFeatureSelection();
-      return;
+      return null;
     }
     const worldId = this.currentWorldId;
     const sequence = ++this._featureSelectionSequence;
@@ -2591,7 +2645,7 @@ class MapEditor {
           reach ? `&pick_km=${encodeURIComponent(reach.toFixed(1))}` : ''}`);
       const data = await response.json();
       if (sequence !== this._featureSelectionSequence
-          || worldId !== this.currentWorldId) return;
+          || worldId !== this.currentWorldId) return null;
       if (!response.ok) throw new Error(data.error || 'feature query failed');
       const coordinates = data.coordinates || {};
       const width = Number(coordinates.grid_width);
@@ -2607,7 +2661,10 @@ class MapEditor {
         ? { row, column } : null;
       this.featureCandidates = Array.isArray(data.editable_features)
         ? data.editable_features : [];
-      this.selectedFeature = this.featureCandidates[0] || null;
+      this.selectedFeature = (options.prefer && window.AtlasSculptLandmarks
+        ? window.AtlasSculptLandmarks.matchCandidate(
+          options.prefer, this.featureCandidates)
+        : this.featureCandidates[0]) || null;
       this.renderFeatureSelection();
       this.updateToolControls();
       this.refreshImmediatePreview();
@@ -2615,9 +2672,10 @@ class MapEditor {
       if (!this.selectedFeature) {
         this.flashProblem('No editable feature was found at that location');
       }
+      return this.selectedFeature;
     } catch (error) {
       if (sequence !== this._featureSelectionSequence
-          || worldId !== this.currentWorldId) return;
+          || worldId !== this.currentWorldId) return null;
       this.featureCandidates = [];
       this.selectedFeature = null;
       this.featureSelectionCell = null;
@@ -2629,6 +2687,7 @@ class MapEditor {
       this.updateToolControls();
       if (name) name.textContent = 'Selection unavailable';
       if (detail) detail.textContent = error.message;
+      return null;
     }
   }
 
@@ -3265,11 +3324,13 @@ class MapEditor {
       }
       this.relocatingFeature = null;
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+      return operation;
     } catch (error) {
       if (sequence === this._featureCivilizationSequence) {
         this.flashProblem(
           error.message || 'Could not move that settlement there');
       }
+      return null;
     } finally {
       if (sequence === this._featureCivilizationSequence) {
         this.featureCivilizationPending = false;
@@ -3282,7 +3343,8 @@ class MapEditor {
   /* "Show where settlements fit": the land a placement would be accepted
      on, fetched once per world revision while the Settlement tool is out. */
   settlementFitShown() {
-    return this.activeTool === 'settlement'
+    // Dragging a settlement shows the same land a placement would take.
+    return (this.activeTool === 'settlement' || this.markerDrag?.phase === 'drag')
       && document.getElementById('editor-settlement-fit')?.checked !== false;
   }
 
@@ -3297,6 +3359,7 @@ class MapEditor {
     const worldId = this.currentWorldId;
     const key = this.settlementFitKey();
     if (!worldId || this.settlementFit?.key === key || this._settlementFitKey === key) {
+      this.loadSettlementFitPixels();
       this.syncPreviewOverlay();
       return;
     }
@@ -3312,6 +3375,7 @@ class MapEditor {
       if (!response.ok) throw new Error(data.error || 'could not read settlement suitability');
       if (this._settlementFitKey !== key) return;
       this.settlementFit = { key, overlay: data.overlay, share: data.land_share };
+      this.loadSettlementFitPixels();
     } catch (error) {
       if (this._settlementFitKey === key) {
         this.settlementFit = null;
@@ -3399,6 +3463,379 @@ class MapEditor {
       this.featureCivilizationPending = false;
       this.renderFeatureSelection();
     }
+  }
+
+  /* ----- the landmarks, as targets --------------------------------------
+
+     The Landmarks overlay stays on the map while the Sculptor is out, in the
+     author's own categories, and its markers become targets in Select: hover
+     names one, a click selects it, and a settlement's marker drags to stage
+     a move. Brushes keep the map to themselves; a town under a stroke is
+     painted over, not picked up. What the markers stand for, and how a
+     pointer reaches one, is sculpt-landmarks.js. */
+
+  /** Whether the landmarks are on the map as the Sculptor's layer. */
+  landmarksVisible() {
+    return Boolean(this.currentWorldId
+      && document.getElementById('editor-toolbar')?.open
+      && editorAppBridge().state?.sculptLandmarks !== false);
+  }
+
+  setLandmarksShown(shown) {
+    const state = editorAppBridge().state;
+    if (state) state.sculptLandmarks = Boolean(shown);
+    editorAppBridge().saveLandmarkChoices?.();
+    if (!shown) {
+      this.landmarkHover = null;
+      this.markerDrag = null;
+    }
+    this.refreshLandmarks();
+  }
+
+  /** The same categories the Landmarks panel ticks: a change here is a
+      change there, and it is remembered with the world. */
+  setLandmarkCategory(category, on) {
+    const state = editorAppBridge().state;
+    if (!state || !category) return;
+    if (!(state.loreOverlayCategories instanceof Set)) {
+      state.loreOverlayCategories = new Set(state.loreOverlayCategories || []);
+    }
+    if (on) state.loreOverlayCategories.add(category);
+    else state.loreOverlayCategories.delete(category);
+    editorAppBridge().saveLandmarkChoices?.();
+    this.landmarkHover = null;
+    this.refreshLandmarks();
+  }
+
+  refreshLandmarks() {
+    const toggle = document.getElementById('editor-show-landmarks');
+    if (toggle) toggle.checked = editorAppBridge().state?.sculptLandmarks !== false;
+    editorAppBridge().renderLandmarks?.();
+    this.renderLandmarkCategories();
+    this.syncPreviewOverlay();
+  }
+
+  renderLandmarkCategories() {
+    const host = document.getElementById('sculpt-landmark-categories');
+    const details = document.getElementById('sculpt-landmark-kinds');
+    if (!host) return;
+    const state = editorAppBridge().state || {};
+    const rows = (state.loreMapData?.categories || [])
+      .filter(row => !row.always && Number(row.count) > 0);
+    if (details) details.hidden = !rows.length;
+    if (!details?.open) return;
+    const chosen = state.loreOverlayCategories || new Set();
+    host.innerHTML = rows.map(row => `<label>
+        <input type="checkbox" data-sculpt-landmark-category="${editorEscapeHtml(row.id)}"
+               ${chosen.has?.(row.id) ? 'checked' : ''}>
+        <i class="${row.geometry === 'line' ? 'is-route' : ''}"
+           style="--marker-colour:${editorEscapeHtml(row.colour)}"></i>
+        <span>${editorEscapeHtml(row.label)}</span>
+      </label>`).join('');
+  }
+
+  /** Screen pixels per unit of the map's own layout: the zoom. */
+  mapScale() {
+    const rect = this.sheetRect();
+    const plate = this.plateRect();
+    return rect && plate ? rect.width / plate.width : 1;
+  }
+
+  /** The drawn markers that stand for something to edit, and the staged
+      moves (a moved town can be dragged again). */
+  landmarkTargets() {
+    const api = window.AtlasSculptLandmarks;
+    const state = editorAppBridge().state;
+    if (!api || !this.landmarksVisible()) return [];
+    const drawn = api.targets(state?.loreMapData, state?.loreOverlayCategories);
+    const staged = api.pendingMarks(this.pendingEdits)
+      .filter(mark => mark.kind === 'move')
+      .map(mark => ({
+        id: `staged:${mark.id}`, name: mark.name, category: 'settlements',
+        lat: mark.to.lat, lon: mark.to.lon, radius: 7, draggable: true,
+        featureId: mark.featureId, staged: mark,
+      }));
+    return [...staged, ...drawn];
+  }
+
+  /** The target under a pointer event, or null. */
+  landmarkAt(event) {
+    const api = window.AtlasSculptLandmarks;
+    const geometry = window.AtlasMapGeometry;
+    const rect = this.sheetRect();
+    if (!api || !geometry || !rect || !event) return null;
+    const scale = this.mapScale();
+    const points = this.landmarkTargets().map(target => {
+      const point = geometry.latLonToPoint(rect, target.lat, target.lon);
+      return point && { x: point.x, y: point.y, target,
+        reach: api.reachPx(target, scale) };
+    }).filter(Boolean);
+    // Only a plain sheet repeats past its edge (map-wrap.js); on any other
+    // projection the far edge is somewhere else entirely.
+    const plain = (window.AtlasMapProjection?.activeId?.() || 'equirectangular')
+      === 'equirectangular';
+    const hit = api.hitTest(points, { x: event.clientX, y: event.clientY },
+      plain ? rect.width : 0);
+    return hit?.target || null;
+  }
+
+  /** What the pointer names in Select (and, so a new town is not dropped on
+      an old one unseen, in the Settlement tool). */
+  landmarkHoverAt(event) {
+    if (!['select', 'settlement'].includes(this.activeTool) || this.spaceHeld) {
+      return null;
+    }
+    const target = this.landmarkAt(event);
+    if (!target) return null;
+    const hint = this.activeTool !== 'select' ? ''
+      : target.staged ? 'staged move · drag to move again'
+        : target.draggable ? 'click to select · drag to move' : 'click to select';
+    return { ...target, hint };
+  }
+
+  /** Select the feature a marker stands for. */
+  selectLandmark(target) {
+    if (!target) return Promise.resolve(null);
+    const origin = target.staged ? {
+      ...target, lat: target.staged.from.lat, lon: target.staged.from.lon,
+    } : target;
+    return this.selectFeatureAt(origin.lat, origin.lon, { prefer: origin });
+  }
+
+  /** Enter on a focused marker while sculpting: select it, never open the
+      lore card over the Sculptor. */
+  activateLandmark(markerId) {
+    if (!this.landmarksVisible()) return false;
+    const state = editorAppBridge().state;
+    const feature = (state?.loreMapData?.features || [])
+      .find(row => String(row.id) === String(markerId));
+    if (!feature) return true;
+    const target = window.AtlasSculptLandmarks?.targets(
+      { features: [feature] }, [feature.category])[0]
+      || { id: String(feature.id), name: feature.name, category: feature.category,
+        lat: Number(feature.lat), lon: Number(feature.lon) };
+    if (this.activeTool !== 'select') this.selectTool('select');
+    this.selectLandmark(target);
+    return true;
+  }
+
+  beginMarkerDrag(event, target) {
+    this.markerDrag = {
+      target, name: target.name, phase: 'press',
+      from: { lat: target.lat, lon: target.lon }, to: null, fit: null,
+      anchorClient: { x: event.clientX, y: event.clientY },
+    };
+    this.capturePointer(event);
+  }
+
+  moveMarkerDrag(event) {
+    const drag = this.markerDrag;
+    if (!drag) return;
+    if (drag.phase === 'press') {
+      if (Math.hypot(event.clientX - drag.anchorClient.x,
+        event.clientY - drag.anchorClient.y) <= GESTURE_MOVE_PX) return;
+      drag.phase = 'drag';
+      this.landmarkHover = null;
+      // The land a settlement may stand on, under the marker as it goes.
+      this.refreshSettlementFit();
+    }
+    const point = this.mapCoordinate(event, true);
+    if (point) drag.to = { lat: point.lat, lon: point.lon };
+    drag.fit = this.dragFit();
+    this.scheduleLandmarkFrame();
+  }
+
+  dragFit() {
+    const drag = this.markerDrag;
+    const pixels = this.settlementFitPixels?.key === this.settlementFitKey()
+      ? this.settlementFitPixels : null;
+    return drag?.to ? window.AtlasSculptLandmarks?.fitAt(
+      pixels, drag.to.lat, drag.to.lon, drag.from) ?? null : null;
+  }
+
+  scheduleLandmarkFrame() {
+    if (this._landmarkFrame) return;
+    this._landmarkFrame = window.requestAnimationFrame(() => {
+      this._landmarkFrame = 0;
+      this.syncPreviewOverlay();
+    });
+  }
+
+  async releaseMarkerDrag(event) {
+    const drag = this.markerDrag;
+    this.markerDrag = null;
+    this.updateCursor();
+    // A press that never travelled is a click; the click selects it.
+    if (!drag || drag.phase !== 'drag' || !drag.to
+        || event?.type === 'pointercancel') {
+      this.syncPreviewOverlay();
+      return null;
+    }
+    this.suppressNextMapClick();
+    if (event && !this.pointerOverPlate(event)) {
+      this.flashFeedback('Move cancelled: released off the map');
+      this.syncPreviewOverlay();
+      return null;
+    }
+    if (drag.fit === 'here') {
+      this.flashFeedback(`${drag.name} stays where it is`);
+      this.syncPreviewOverlay();
+      return null;
+    }
+    // A staged move carried back to where the town stands is taken back.
+    const staged = drag.target.staged;
+    if (staged && window.AtlasSculptLandmarks?.fitAt(
+      this.settlementFitPixels, drag.to.lat, drag.to.lon, staged.from) === 'here') {
+      const index = (this.pendingEdits.feature_removals || [])
+        .findIndex(row => row.id === staged.id);
+      if (index >= 0) this.removePendingOperation('feature_removals', index);
+      this.flashFeedback(`${drag.name} stays where it is — Undo brings the move back`);
+      this.renderFeatureSelection();
+      this.syncPreviewOverlay();
+      return null;
+    }
+    return this.stageLandmarkMove(drag.target, drag.to);
+  }
+
+  /** Stage a dragged settlement's move through the panel's own path: the
+      feature is selected, the move is checked by the server exactly as a
+      Move click is, and it lands in the same pending list, Undo and review.
+      Refused, nothing is staged and the marker stays where it was. */
+  async stageLandmarkMove(target, to) {
+    let restore = null;
+    if (target.staged) {
+      // Moving a staged move again replaces it.
+      const rows = this.pendingEdits.feature_removals || [];
+      const index = rows.findIndex(row => row.id === target.staged.id);
+      if (index >= 0) {
+        restore = { index, value: structuredClone(rows[index]) };
+        this.removePendingOperation('feature_removals', index);
+      }
+    }
+    const feature = await this.selectLandmark(target);
+    let staged = null;
+    if (feature?.domain === 'civilization' && feature.type === 'settlement') {
+      this.relocatingFeature = { ...feature };
+      staged = await this.stageSettlementFeatureAction('move', to.lat, to.lon);
+    } else {
+      this.flashProblem(`Could not find ${target.name} to move`);
+    }
+    if (!staged) {
+      this.relocatingFeature = null;
+      if (restore) this.restorePendingOperation(
+        'feature_removals', restore.index, restore.value);
+      this.renderFeatureSelection();
+      this.updateToolControls();
+    }
+    this.syncPreviewOverlay();
+    return staged;
+  }
+
+  /** Put back a pending edit this code removed a moment ago, as though it
+      had never gone (its removal leaves no step in Undo). */
+  restorePendingOperation(bucket, index, value) {
+    const last = this.history[this.history.length - 1];
+    if (last?.type === 'pending-remove' && last.value?.id === value.id) {
+      this.history.pop();
+    }
+    const rows = this.pendingEdits[bucket] || [];
+    rows.splice(Math.min(index, rows.length), 0, value);
+    this.updateEditsBadge();
+  }
+
+  /** The fit picture as pixels, so a dragged marker can say whether it
+      would be accepted before it is let go. */
+  loadSettlementFitPixels() {
+    const fit = this.settlementFit;
+    if (!fit?.overlay || this.settlementFitPixels?.key === fit.key
+        || this._fitPixelsKey === fit.key) return;
+    this._fitPixelsKey = fit.key;
+    const image = new Image();
+    image.onload = () => {
+      if (this._fitPixelsKey !== fit.key) return;
+      this._fitPixelsKey = null;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d');
+      if (!context || !canvas.width || !canvas.height) return;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      this.settlementFitPixels = {
+        key: fit.key, data: pixels.data, width: pixels.width, height: pixels.height,
+      };
+      if (this.markerDrag) {
+        this.markerDrag.fit = this.dragFit();
+        this.scheduleLandmarkFrame();
+      }
+    };
+    image.onerror = () => {
+      if (this._fitPixelsKey === fit.key) this._fitPixelsKey = null;
+    };
+    image.src = fit.overlay;
+  }
+
+  /** Fade the markers a staged edit takes away. Called from the Landmarks
+      overlay's own layout too, so a redraw of it keeps them faded. */
+  decorateLandmarks(svg, marks = null) {
+    const overlay = svg || document.getElementById('lore-map-overlay');
+    const api = window.AtlasSculptLandmarks;
+    if (!overlay || !api) return;
+    const shown = this.landmarksVisible();
+    const state = editorAppBridge().state;
+    const away = shown ? api.ghostedTargets(
+      marks || api.pendingMarks(this.pendingEdits),
+      api.targets(state?.loreMapData, state?.loreOverlayCategories)) : new Set();
+    const hovered = shown && !this.markerDrag ? this.landmarkHover?.id : null;
+    overlay.querySelectorAll('.lore-marker[data-lore-feature]').forEach(marker => {
+      const id = marker.dataset.loreFeature;
+      marker.classList.toggle('is-staged-away', away.has(id));
+      marker.classList.toggle('is-sculpt-hover', id === hovered);
+    });
+  }
+
+  /** The editing layer over the landmarks: staged places, the marker under
+      the pointer and a settlement being dragged. */
+  syncLandmarkOverlay(plate = this.plateRect()) {
+    const svg = document.getElementById('sculpt-landmark-overlay');
+    const api = window.AtlasSculptLandmarks;
+    const geometry = window.AtlasMapGeometry;
+    if (!svg || !api || !geometry) return;
+    const open = Boolean(this.currentWorldId
+      && document.getElementById('editor-toolbar')?.open);
+    // Staged places are the Sculptor's own, drawn whenever it is out; the
+    // marker under the pointer only while the landmarks are.
+    const marks = open && this.previewVisible ? api.pendingMarks(this.pendingEdits) : [];
+    this.decorateLandmarks(null, marks);
+    const shown = this.landmarksVisible();
+    const hover = shown ? this.landmarkHover : null;
+    const drag = shown && this.markerDrag?.phase === 'drag' ? this.markerDrag : null;
+    if (this.activeTool === 'select' && open) {
+      const container = document.getElementById('map-container');
+      if (container && !this.spaceHeld) {
+        container.style.cursor = drag ? 'grabbing'
+          : hover ? (hover.draggable ? 'grab' : 'pointer') : 'crosshair';
+      }
+    }
+    if (!plate || (!marks.length && !hover && !drag)) {
+      svg.classList.add('hidden');
+      svg.innerHTML = '';
+      return;
+    }
+    svg.style.left = `${plate.left}px`;
+    svg.style.top = `${plate.top}px`;
+    svg.style.width = `${plate.width}px`;
+    svg.style.height = `${plate.height}px`;
+    svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+    const project = (lat, lon) => {
+      const fraction = geometry.latLonToFraction(lat, lon);
+      return fraction && Number.isFinite(fraction.x) && Number.isFinite(fraction.y)
+        ? { x: fraction.x * plate.width, y: fraction.y * plate.height } : null;
+    };
+    svg.innerHTML = api.markup({
+      project, scale: this.mapScale(), width: plate.width, marks, hover, drag,
+    });
+    svg.classList.remove('hidden');
   }
 
   async loadAppliedEdits() {
@@ -4252,6 +4689,7 @@ class MapEditor {
       && (this.pendingEdits.elevation_nudges || []).length > 0;
     result.classList.toggle('hidden', !showResult);
     delta.classList.toggle('hidden', !showDelta);
+    this.syncLandmarkOverlay(plate);
     this.layoutLive();
     this.scheduleBrushCursor();
   }

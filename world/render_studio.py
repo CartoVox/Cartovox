@@ -890,6 +890,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "appearance": appearance,
         "label_editor": label_editor,
         "caption_notes": map_lettering.notes(appearance,width,height) if "captions" in chosen else [],
+        "caption_extents": map_lettering.extents(appearance, width, height),
         "resolution": {"width": width, "height": height},
         # What ground the sheet covers. The whole world unless an author asked
         # for less, and expressed the same way either way.

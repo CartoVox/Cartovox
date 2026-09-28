@@ -271,6 +271,14 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
             from world.regional_refinement import refined_sheet
             projects = load_regional_projects(world_dir, decorate=False)["projects"]
             project = next((row for row in projects if row["id"] == project_id), None)
+            city_plan = str(query_value(query, "city_plan", "") or "")
+            if city_plan:
+                # A capital's or seat's plan on its refined site.
+                from world.regional_refinement import refined_city_plan
+                body = refined_city_plan(world_dir, project, city_plan) if project is not None else None
+                if body is None:
+                    return JsonResponse({"error": "This child map has no refined plan of that town"}, 404)
+                return BinaryResponse(body, "image/png", body_etag=True)
             body = refined_sheet(world_dir, project, str(query_value(query, "view", "relief"))) \
                 if project is not None else None
             if body is not None:
@@ -419,6 +427,39 @@ def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def _scaled_sheet(world_id: str, world_dir: str, query: Query,
+                  view: str) -> RouteResponse:
+    """A saved sheet drawn again at a multiple of its own size."""
+    from world import sheet_density
+
+    try:
+        scale = sheet_density.validate_scale(
+            query_value(query, "scale", "") or "")
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    try:
+        target = sheet_density.render_sheet(world_dir, view, scale)
+        etag = sheet_density.etag(world_dir, view, scale)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc), "world_id": world_id,
+                             "view": view}, 409)
+    except (EOFError, KeyError, TypeError, ValueError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({
+            "error": "The saved world cannot draw this sheet again.",
+            "detail": str(exc),
+        }, 422)
+    except OSError as exc:
+        return JsonResponse({
+            "error": "The denser sheet is temporarily unavailable.",
+            "detail": str(exc),
+        }, 503)
+    return _projected(FileResponse(
+        target, content_type="image/png",
+        cache_control="private, no-cache, must-revalidate", etag=etag),
+        world_dir, query)
+
+
 def get_scaled_map(world_id: str, world_dir: str, query: Query,
                    _params: Mapping[str, str]) -> RouteResponse:
     from world.upsample import (
@@ -426,11 +467,16 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
         scaled_source_etag, validate_scale, validate_view_variant,
     )
 
+    from world import sheet_density
+
     view = query_value(query, "view", "") or ""
+    if view in sheet_density.SHEET_REGISTRY:
+        return _scaled_sheet(world_id, world_dir, query, view)
     if view not in SCALED_SOURCE_FILES:
         return JsonResponse({
             "error": "That view cannot be redrawn from saved numerical fields.",
-            "supported_views": list(SCALED_SOURCE_FILES),
+            "supported_views": [*SCALED_SOURCE_FILES,
+                                *sheet_density.sheet_views()],
         }, 400)
     try:
         scale = validate_scale(query_value(query, "scale", "") or "")
@@ -1087,7 +1133,10 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
         if resolve:
             return JsonResponse({
                 "name": resolve, "id": find_gazetteer_id(world_dir, resolve)})
-        index = build_gazetteer_index(world_dir)
+        # The author's own lore is searchable here too (world/lore_scope.py),
+        # though never part of the index other readers share.
+        from world.lore_scope import with_lore
+        index = with_lore(build_gazetteer_index(world_dir), world_dir)
         needle = query_value(query, "q", "")
         kind = query_value(query, "kind", "")
         group = query_value(query, "group", "")

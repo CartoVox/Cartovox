@@ -348,3 +348,11 @@ def test_a_vertex_lands_on_another_shapes_vertex_and_a_caption_sits_above_artwor
     ox=float(page.locator('#render-object-x').input_value());oy=float(page.locator('#render-object-y').input_value())
     # Centred across the artwork and above it.
     assert abs(x-ox)<6 and y<oy-3, (x,y,ox,oy)
+    # Right of it: the plan measures the caption, which then clears the art.
+    page.locator('[data-caption-align-object="0"]').select_option(first)
+    page.locator('[data-caption-align-placement="0"]').select_option('right')
+    page.locator('[data-caption-align="0"]').click()
+    page.wait_for_function("() => { const y = Number(document.querySelector('input[data-caption-index=\"0\"][data-caption-key=\"y\"]').value);"
+                           f" return Math.abs(y - {oy}) < 6; }}")
+    rx=float(page.locator('input[data-caption-index="0"][data-caption-key="x"]').input_value())
+    assert rx>ox+3, (rx,ox)

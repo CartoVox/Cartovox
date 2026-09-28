@@ -101,7 +101,7 @@ def test_the_updates_row_opens_discord_rather_than_polling_a_release_feed():
         btnDesktopUpdatesDiscord:discord};
       const window = {pywebview:{api:{async open_feedback_page() {
         calls.push('feedback');
-        return {ok:true, url:'https://discord.gg/nGNatfuXe'};
+        return {ok:true, url:'https://discord.gg/Y5aRPkk8g2'};
       }}}};
       const controller = desktop.create({
         document:{querySelectorAll(){return [];}}, window, elements,

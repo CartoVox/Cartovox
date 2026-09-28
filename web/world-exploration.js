@@ -61,6 +61,10 @@
     const createOption = context.createOption
       || ((text, value) => ({ text, value }));
     const logWarn = context.logWarn || (() => {});
+    // While the Sculptor is out the overlay is its editing layer: drawn in
+    // the author's categories whether or not Landmarks is switched on, and
+    // its markers belong to the Sculptor (sculpt-landmarks.js).
+    const sculpting = () => Boolean(context.sculptLandmarks?.());
     const ownedListeners = [];
     let initialized = false, regionRequest = 0;
     let loadVersion = 0;
@@ -81,6 +85,7 @@
         storage?.setItem(loreOverlayStorageKey(), JSON.stringify({
           enabled: state.loreOverlayEnabled,
           categories: Array.from(state.loreOverlayCategories),
+          sculpt: state.sculptLandmarks !== false,
         }));
       } catch (_) { /* local persistence may be unavailable */ }
     }
@@ -97,6 +102,7 @@
           row => row.default !== false).map(row => row.id);
       state.loreOverlayCategories = new Set(selected);
       state.loreOverlayEnabled = Boolean(saved?.enabled);
+      state.sculptLandmarks = saved?.sculpt !== false;
     }
 
     function refreshLoreOverlayVisibility() {
@@ -106,7 +112,9 @@
         view && view.layout === 'world-map' && view.inspectable !== false);
       const hotspots = (state.loreMapData?.features || []).some(row => row.category === 'hotspots')
         || Boolean(state.hotspotAreaDraft && !state.hotspotAreaDraft.map);
-      const visible = (state.loreOverlayEnabled || hotspots) && canPlace && state.loreMapData;
+      const editing = sculpting();
+      const visible = (state.loreOverlayEnabled || hotspots || editing) && canPlace && state.loreMapData;
+      elements.loreMapOverlay?.classList.toggle('is-sculpting', editing);
       // While a hotspot is being placed, a click inside an area places, not opens.
       elements.loreMapOverlay?.classList.toggle('is-placing', Boolean(context.hotspotPlacing?.()));
       elements.loreMapOverlay?.classList.toggle('hidden', !visible);
@@ -168,9 +176,10 @@
         </label>`).join('');
       // Hotspots are the author's navigation and show with or without the
       // Landmarks overlay; everything else follows it and its filters.
+      const drawn = state.loreOverlayEnabled || sculpting();
       const visible = (data.features || []).filter(feature => always.has(feature.category)
-        || (state.loreOverlayEnabled && state.loreOverlayCategories.has(feature.category)));
-      const visibleRoutes = state.loreOverlayEnabled ? (data.routes || []).filter(route =>
+        || (drawn && state.loreOverlayCategories.has(feature.category)));
+      const visibleRoutes = drawn ? (data.routes || []).filter(route =>
         state.loreOverlayCategories.has(route.category)) : [];
       renderRelationsChoice();
       // Every realm tinted by its stance toward the chosen one, under the
@@ -189,7 +198,7 @@
            </path>`)).join('');
       // Where an imported map's faiths and peoples are held, filled under
       // the routes; each area in its own colour when the file gave one.
-      const areaFills = state.loreOverlayEnabled ? (data.areas || []).filter(area =>
+      const areaFills = drawn ? (data.areas || []).filter(area =>
         state.loreOverlayCategories.has(area.category)).map(area =>
         `<path class="lore-area is-${escapeHtml(area.category)}" data-lore-area="${escapeHtml(area.id)}"
                fill-rule="evenodd" style="--tint:${escapeHtml(area.colour || colour.get(area.category) || '#b69ae0')}"><title>${escapeHtml(area.name)}</title></path>`).join('') : '';
@@ -361,6 +370,7 @@
             + `${(fraction.y * plate.height).toFixed(3)})`);
       });
       declutterProvinceNames();
+      context.decorateOverlay?.(svg);
     }
 
     function syncMapOverlays() {
@@ -673,7 +683,10 @@
         event => event.stopPropagation());
       const activateMarker = event => {
         const marker = event.target.closest('[data-lore-feature]');
-        if (marker) openLoreFeature(marker.dataset.loreFeature);
+        if (!marker) return;
+        // In Sculpt a marker is chosen for editing, not opened as lore.
+        if (context.sculptActivate?.(marker.dataset.loreFeature)) return;
+        openLoreFeature(marker.dataset.loreFeature);
       };
       listen(elements.loreMapOverlay, 'click', activateMarker);
       listen(elements.loreMapOverlay, 'keydown', event => {

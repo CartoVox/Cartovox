@@ -39,7 +39,7 @@ WindowOpener = Callable[[str, str], None]
 # actually read, rather than an issue tracker nobody watches.  It is also where
 # new builds are announced and shared, so CartoVox never has to poll a release
 # feed of its own.
-FEEDBACK_URL = "https://discord.gg/nGNatfuXe"
+FEEDBACK_URL = "https://discord.gg/Y5aRPkk8g2"
 
 
 def _open_folder(path: Path) -> None:

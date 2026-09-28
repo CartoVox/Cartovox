@@ -170,14 +170,17 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertEqual(handler.byte_responses[0][0], body)
 
     def test_only_registered_saved_field_views_are_supported(self):
+        from world.sheet_density import sheet_views
         from world.upsample import SCALED_SOURCE_FILES
 
+        # The winds stay at their saved size: their seasonal fields are
+        # saved at half the grid (world.sheet_density).
         with patch("world.upsample.render_scaled_source") as render:
-            handler = self._dispatch("?view=tectonics&scale=2")
+            handler = self._dispatch("?view=wind_midwinter&scale=2")
         self.assertEqual(handler.json_responses[-1][1], 400)
         self.assertEqual(
             handler.json_responses[-1][0]["supported_views"],
-            list(SCALED_SOURCE_FILES),
+            [*SCALED_SOURCE_FILES, *sheet_views()],
         )
         render.assert_not_called()
 

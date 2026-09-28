@@ -284,8 +284,42 @@ def test_a_caption_aligns_above_below_or_on_artwork_and_stays_on_the_sheet():
       assert.deepEqual(api.alignTo(frame,'above',1),{x:50,y:27});
       assert.deepEqual(api.alignTo(frame,'below',2),{x:50,y:56});
       assert.deepEqual(api.alignTo({...frame,top:1},'above',1),{x:50,y:0});
-      assert.throws(()=>api.alignTo(frame,'left'));assert.throws(()=>api.alignTo(null,'above'));
-      assert.deepEqual(Object.keys(api.ALIGNMENTS),['center','above','below']);
+      assert.throws(()=>api.alignTo(null,'above'));assert.throws(()=>api.alignTo(frame,'beside'));
+      assert.deepEqual(Object.keys(api.ALIGNMENTS),['center','above','below','left','right']);
+      // Left and right need the caption's measured width: its centre sits
+      // half a letter plus half its width clear of the artwork.
+      assert.throws(()=>api.alignTo(frame,'left'),/not been measured/);
+      const extent={width:12,em:2};
+      assert.deepEqual(api.alignTo(frame,'left',1,extent),{x:33,y:40});
+      assert.deepEqual(api.alignTo(frame,'right',1,extent),{x:67,y:40});
+      assert.throws(()=>api.alignTo({...frame,left:10},'left',1,extent),/no room on the sheet left/);
+      assert.throws(()=>api.alignTo({...frame,right:90},'right',1,extent),/no room on the sheet right/);
+      // A measurement is used only for the caption as it is now.
+      const caption={text:'Tor',size:1,font:'layer',spacing:0};
+      const made={text:'Tor',size:1,font:'layer',spacing:0,width:3,em:1.3};
+      assert.equal(api.measured(caption,made),made);
+      assert.equal(api.measured({...caption,text:'Tor Hill'},made),null);
+      assert.equal(api.measured({...caption,size:2},made),null);
+      assert.equal(api.measured({...caption,angle:10},made),null);
+      assert.equal(api.measured(caption,null),null);
     """
     subprocess.run([NODE, '-e', script, str(Path(__file__).parents[1] / 'web/render-lettering.js')],
                    capture_output=True, text=True, check=True)
+
+
+def test_the_plan_measures_level_captions_with_the_renderers_own_faces():
+    from world import map_lettering
+    captions = map_lettering.clean_captions([
+        {'text': 'Tor'}, {'text': 'Tor of the Long Hill'}, {'text': 'Tor', 'size': 2},
+        {'text': 'Bent', 'curve': 20}, {'text': 'Turned', 'angle': 15}])
+    appearance = {'page_labels': captions, 'layer_styles': {}}
+    small, long, big, bent, turned = map_lettering.extents(appearance, 2000, 1000)
+    assert bent is None and turned is None, 'a turned or bent caption has no one width across'
+    assert 0 < small['width'] < long['width'] < 100
+    assert big['width'] > small['width'] * 1.8 and big['em'] > small['em'] * 1.8
+    assert small['text'] == 'Tor' and small['size'] == 1 and small['font'] == 'layer'
+    # The same caption on a larger sheet is the same share of it.
+    again = map_lettering.extents(appearance, 4000, 2000)[0]
+    assert abs(again['width'] - small['width']) < small['width'] * 0.08
+    layout = map_lettering.layout(captions[1], appearance, 2000, 1000, {})
+    assert abs(long['width'] - layout['length'] / 2000 * 100) < 1e-3

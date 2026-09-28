@@ -16,6 +16,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         "tilted-plane", "cone", "two-sided-ridge", "closed-bowl",
         "saddle-pass", "island-chain", "rain-shadow-transect",
         "zonal-strips", "signed-plate-boundaries", "wind-driven-basin",
+        "polar-lowland",
     }
     report = catalog()
     assert set(BUILDERS) == expected

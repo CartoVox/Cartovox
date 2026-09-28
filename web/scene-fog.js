@@ -2,7 +2,7 @@
 /* Fog of war for running a scene at the table (world/scene_fog.py). The game
    master reveals the saved map as the party explores -- what a point can see,
    or an area -- and the players watch it in their own window. */
-window.AtlasSceneFog = {create({json, sceneId}) {
+window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
   const node = id => document.getElementById(id);
   // A control that starts a wait says so until it ends (interaction-state.js).
   const trackWork = (task, options) => window.AtlasInteractionState?.track
@@ -55,6 +55,8 @@ window.AtlasSceneFog = {create({json, sceneId}) {
     stage.classList.toggle('fog-armed', Boolean(tool));
   }
   function draw() {
+    // The isometric picture shows the same fog (scene-iso-view.js).
+    changed();
     overlay.hidden = !showing();
     if (overlay.hidden) return;
     const width = image.clientWidth, height = image.clientHeight;
@@ -198,5 +200,7 @@ window.AtlasSceneFog = {create({json, sceneId}) {
   image.addEventListener('load', draw);
   window.addEventListener('resize', draw);
   node('map-document-select')?.addEventListener('change', load);
-  return {load, flush: () => true};
+  return {load, flush: () => true,
+    /* The fog as shown, for another view of the map: null while it is off. */
+    shown: () => (node('fog-show').checked && data ? {steps: data.steps, floor: data.floor, revision: data.revision} : null)};
 }};

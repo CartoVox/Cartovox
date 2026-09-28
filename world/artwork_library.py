@@ -252,6 +252,17 @@ def import_entries(items):
         return {'added': added, 'skipped': skipped}
 
 
+def add_painted(look=None):
+    """Add the painted stamp set (``map_painted_stamps.LIBRARY_SET``) to the
+    library, in the colours of ``look`` (a map look's id) or the Illustrated
+    look's own. Entries already here are skipped, as an import skips them."""
+    from .map_appearance import MAP_STYLES
+    from .map_painted_stamps import library_artworks
+    if look is not None and look not in MAP_STYLES:
+        raise ValueError('Unknown map look for the painted stamps')
+    return import_entries(library_artworks({'map_style': look, 'appearance': {}} if look else None))
+
+
 def update(body):
     with LOCK:
         info = metadata(body.get('id'))

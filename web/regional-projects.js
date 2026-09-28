@@ -80,16 +80,31 @@ function regionalProjectElements() {
     refine: document.getElementById('region-project-refine'),
     refineClear: document.getElementById('region-project-refine-clear'),
     refineNote: document.getElementById('region-project-refine-note'),
+    sculptTool: document.querySelector?.('[data-region-project-tool="sculpt"]'),
+    sculptActions: document.getElementById('region-sculpt-actions'),
+    sculptBrush: document.getElementById('region-sculpt-brush'),
+    sculptSize: document.getElementById('region-sculpt-size'),
+    sculptHeight: document.getElementById('region-sculpt-height'),
+    sculptStrength: document.getElementById('region-sculpt-strength'),
+    sculptUndo: document.getElementById('region-sculpt-undo'),
+    sculptClear: document.getElementById('region-sculpt-clear'),
+    sculptNote: document.getElementById('region-sculpt-note'),
   };
 }
 
 // The child map views drawn from a refinement (world/regional_refinement.py
-// REFINED_VIEWS); realm territories stay the parent's.
-const REFINED_VIEWS = ['relief', 'biomes', 'precipitation'];
+// REFINED_VIEWS): every view, realm territories included.
+const REFINED_VIEWS = ['relief', 'biomes', 'precipitation', 'realms'];
 
 function freshRefinement(project) {
   const refinement = project?.refinement;
   return refinement && !refinement.stale ? refinement : null;
+}
+
+/* What makes one refinement's pictures differ from another's: when it was
+   made (to the second), its factor and the strokes sculpted into it. */
+function refinementStamp(refinement) {
+  return [refinement?.created_at || '', refinement?.factor || '', refinement?.edits_digest || ''].join('.');
 }
 
 /* What the refinement added, in a line an author can read. */
@@ -100,7 +115,15 @@ function refinementSummary(refinement) {
   if (m.rivers?.reproduced_share != null) parts.push(`${Math.round(m.rivers.reproduced_share * 100)}% of the world's rivers kept`);
   if (m.coast?.parent_cells_agreeing_share != null) parts.push(`coast agrees in ${Math.round(m.coast.parent_cells_agreeing_share * 100)}% of cells`);
   if (m.settlements?.count) parts.push(`${m.settlements.count} town${m.settlements.count === 1 ? '' : 's'} placed on the refined ground`);
+  if (m.roads?.pieces) parts.push(`${m.roads.pieces} road${m.roads.pieces === 1 ? '' : 's'} routed on it`);
   return parts.join(' · ');
+}
+
+/* Sculpted strokes, said plainly with what a world rebuild does to them. */
+function sculptSummary(project) {
+  const count = project?.refined_edits?.length || 0;
+  if (!count) return '';
+  return `${count} sculpted stroke${count === 1 ? '' : 's'} shape${count === 1 ? 's' : ''} this refined ground`;
 }
 
 function renderRegionalRefinement(project) {
@@ -113,16 +136,80 @@ function renderRegionalRefinement(project) {
     el.refineFactor.value = String(refinement.requested_factor);
   }
   el.refine.textContent = refinement ? 'Refine again' : 'Refine this region';
+  renderRegionalSculpt(project);
   if (!el.refineNote) return;
+  const strokes = sculptSummary(project);
   if (!refinement) {
-    el.refineNote.textContent = 'Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.';
+    el.refineNote.textContent = strokes
+      ? `Drawn from the world’s own cells. ${strokes} once it is refined again.`
+      : 'Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.';
   } else if (refinement.stale) {
-    el.refineNote.textContent = 'The world has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it.';
+    el.refineNote.textContent = 'The world has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it'
+      + (strokes ? `; your ${project.refined_edits.length} sculpted stroke${project.refined_edits.length === 1 ? ' is' : 's are'} kept and laid on the new ground.` : '.');
   } else {
     const served = refinement.factor !== refinement.requested_factor
       ? ` (${refinement.requested_factor}× would not fit, so ${refinement.factor}×)` : '';
-    el.refineNote.textContent = `${refinementSummary(refinement)}${served}. Realm territories are the world’s own.`;
+    el.refineNote.textContent = `${refinementSummary(refinement)}${served}. Realm borders, roads and city plans follow the refined ground.`
+      + (strokes ? ` ${strokes}.` : '');
   }
+}
+
+/* The Sculpt tool works on a fresh refinement only: it shapes the refined
+   ground, and the world is never changed. */
+function renderRegionalSculpt(project) {
+  const el = regionalProjectElements();
+  const fresh = Boolean(freshRefinement(project));
+  if (el.sculptTool) {
+    el.sculptTool.disabled = !fresh;
+    el.sculptTool.title = fresh
+      ? 'Shape this child map’s refined ground with a brush; its rivers, climate, realms, roads and towns follow. The world is not changed.'
+      : 'Refine this region first: sculpting shapes its refined ground.';
+  }
+  if (!fresh && state.activeRegionalProjectTool === 'sculpt') state.activeRegionalProjectTool = 'inspect';
+  const count = project?.refined_edits?.length || 0;
+  if (el.sculptUndo) el.sculptUndo.disabled = !fresh || !count;
+  if (el.sculptClear) el.sculptClear.disabled = !fresh || !count;
+  if (el.sculptHeight) el.sculptHeight.closest('label')?.classList.toggle('hidden', !['raise', 'lower'].includes(el.sculptBrush?.value || 'raise'));
+  if (el.sculptNote) {
+    el.sculptNote.textContent = (count ? `${sculptSummary(project)}. ` : 'Press and drag on the map to paint a stroke. ')
+      + 'Only this child map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.';
+  }
+}
+
+/* A brush stroke's width on the 1000 x 500 sheet, from its radius in km. */
+function sculptStrokeWidth(project, radiusKm) {
+  const [south, north, west, east] = project.bounds || [];
+  const lat = (Number(south) + Number(north)) / 2;
+  const kmPerDegree = 111.2 * Math.max(0.05, Math.cos(lat * Math.PI / 180));
+  return Math.max(2, 2 * radiusKm / kmPerDegree / Math.max(0.001, east - west) * 1000);
+}
+
+function sculptBrush() {
+  const el = regionalProjectElements();
+  const number = (input, fallback) => {
+    const value = Number(input?.value);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  };
+  return {
+    tool: el.sculptBrush?.value || 'raise',
+    radius_km: number(el.sculptSize, 25),
+    delta_m: number(el.sculptHeight, 300),
+    strength: Math.min(1, number(el.sculptStrength, 60) / 100),
+  };
+}
+
+async function sendRegionalSculpt(command, control = null) {
+  const project = activeRegionalProject();
+  if (!project) return;
+  const el = regionalProjectElements();
+  try {
+    await regionalProjectCommand({ ...command, project_id: project.id }, {
+      busy: { control, region: el.map, working: 'Sculpting…',
+        notice: { title: 'Sculpting the refined ground', detail: 'Laying the stroke on this child map and simulating its refinement again. The world itself is not changed.' } },
+    });
+    const refined = activeRegionalProject()?.refinement;
+    setRegionalProjectStatus(refined ? `Refined ground sculpted in ${refined.seconds ?? '?'} s: ${sculptSummary(activeRegionalProject()) || 'no strokes left'}.` : 'Sculpted.');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
 async function refineRegionalProject() {
@@ -274,8 +361,9 @@ function updateRegionalRouteDraftControls() {
       'active', button.dataset.regionProjectTool === state.activeRegionalProjectTool));
   el.routeActions?.classList.toggle(
     'hidden', state.activeRegionalProjectTool !== 'route');
+  el.sculptActions?.classList.toggle('hidden', state.activeRegionalProjectTool !== 'sculpt');
   if (el.overlay) {
-    el.overlay.style.cursor = ['pin', 'hotspot'].includes(state.activeRegionalProjectTool)
+    el.overlay.style.cursor = ['pin', 'hotspot', 'sculpt'].includes(state.activeRegionalProjectTool)
       || regionalHotspotDrawing() ? 'crosshair' : state.activeRegionalProjectTool === 'route'
         ? 'cell' : 'default';
   }
@@ -354,8 +442,15 @@ function regionalProjectImageUrl(project) {
     // The server draws this child map from its refinement; the stamp keeps
     // a refinement made again from showing the one before it.
     params.set('project_id', project.id);
-    params.set('refined', String(refinement.created_at || ''));
+    params.set('refined', refinementStamp(refinement));
   }
+  return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
+}
+
+function regionalCityPlanUrl(project, key) {
+  const refinement = freshRefinement(project);
+  const params = new URLSearchParams({ project_id: project.id, city_plan: key,
+    refined: refinementStamp(refinement) });
   return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
 }
 
@@ -499,10 +594,40 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     line: 'regional-region-inner', colour: '#f3e2b3' }, project_)).join('')
     + (outline.rings || []).map(ring => annotations.pathMarkup([...ring, ring[0]], {
       line: 'regional-region-border', colour: '#f2d488', title: outline.name }, project_)).join('') : '';
-  el.overlay.innerHTML = region + routes + draft + draftPoints + inherited + pins
-    + regionalHotspotMarkup(project, project_);
+  el.overlay.innerHTML = region + regionalRoadMarkup(project) + routes + draft + draftPoints
+    + inherited + pins + regionalHotspotMarkup(project, project_) + regionalSculptMarkup(project);
   el.overlay.classList.toggle('is-placing',
     state.activeRegionalProjectTool !== 'inspect' || regionalHotspotDrawing(project));
+}
+
+/* The world's roads across this map, or on a fresh refinement the same
+   roads routed again on its ground (world/regional_refinement_places.py).
+   Drawn whole, not split at the sheet's edge: a road's ends often lie off
+   the sheet (where it meets the world outside), and the sheet cuts it. */
+function regionalRoadMarkup(project) {
+  const refined = freshRefinement(project)?.roads;
+  const roads = refined?.length
+    ? refined.map(road => ({ title: road.name, lines: [road.coordinates], refined: true }))
+    : (project.world_roads || []).map(road => ({ title: road.name, lines: road.lines || [] }));
+  const className = road => (road.refined ? 'regional-world-road is-refined' : 'regional-world-road');
+  return roads.map(road => road.lines.filter(line => Array.isArray(line) && line.length > 1).map(line => {
+    const points = line.map(([lon, lat]) => regionalSheetPoint(project, lon, lat))
+      .map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+    return `<polyline class="regional-world-road-casing" points="${points}"></polyline>`
+      + `<polyline class="${className(road)}" points="${points}"><title>${escapeHtml(road.title)}</title></polyline>`;
+  }).join('')).join('');
+}
+
+/* The stroke being painted, as wide on the sheet as the brush on the ground. */
+function regionalSculptMarkup(project) {
+  const stroke = state.regionalSculptStroke;
+  if (!stroke || stroke.project !== project.id || !stroke.path.length) return '';
+  const points = stroke.path.map(([lon, lat]) => regionalSheetPoint(project, lon, lat));
+  const width = sculptStrokeWidth(project, stroke.brush.radius_km);
+  const value = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+  return points.length > 1
+    ? `<polyline class="regional-sculpt-stroke is-${escapeHtml(stroke.brush.tool)}" points="${value}" style="stroke-width:${width.toFixed(1)}px"></polyline>`
+    : `<circle class="regional-sculpt-stroke is-${escapeHtml(stroke.brush.tool)}" cx="${points[0].x.toFixed(2)}" cy="${points[0].y.toFixed(2)}" r="${(width / 2).toFixed(1)}"></circle>`;
 }
 
 function renderRegionalProjectLedger(project) {
@@ -511,8 +636,16 @@ function renderRegionalProjectLedger(project) {
     el.inherited.innerHTML = el.pins.innerHTML = el.routes.innerHTML = '<p class="side-note">Nothing mapped yet.</p>';
     return;
   }
+  // A capital or seat on a fresh refinement has a city plan drawn on its
+  // refined site; the link opens it.
+  const refinement = freshRefinement(project);
+  const plans = new Map((refinement?.city_plans || []).map(plan => [plan.key, plan]));
   el.inherited.innerHTML = project.inherited_features?.length
-    ? project.inherited_features.map(feature => `<button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}</span></button>`).join('')
+    ? project.inherited_features.map(feature => {
+      const plan = plans.get(feature.id);
+      const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(`The plan of ${plan.name} on its refined site: ${plan.why}`)}">City plan</a>` : '';
+      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}</div>`;
+    }).join('')
     : '<p class="side-note">No parent-world features fall inside this lens.</p>';
   if (project.missing_feature_ids?.length) {
     el.inherited.innerHTML += `<p class="regional-missing-note">${project.missing_feature_ids.length} parent link${project.missing_feature_ids.length === 1 ? '' : 's'} need refreshing.</p>`;
@@ -725,6 +858,19 @@ function setupRegionalProjects() {
       setRegionalProjectStatus('This child map is drawn from the world’s own cells again.');
     } catch (error) { setRegionalProjectStatus(error.message, true); }
   });
+  listen(el.sculptUndo, 'click', () => sendRegionalSculpt({ action: 'undo_sculpt' }, el.sculptUndo));
+  listen(el.sculptClear, 'click', async () => {
+    const project = activeRegionalProject();
+    const count = project?.refined_edits?.length || 0;
+    if (!count || !await requestConfirmation({
+      eyebrow: 'Child map',
+      title: `Clear the ${count} sculpted stroke${count === 1 ? '' : 's'}?`,
+      description: 'The refined ground goes back to what the refinement makes of the world. The world is not changed.',
+      confirmLabel: 'Clear sculpting',
+    })) return;
+    await sendRegionalSculpt({ action: 'clear_sculpt' }, el.sculptClear);
+  });
+  listen(el.sculptBrush, 'change', () => renderRegionalSculpt(activeRegionalProject()));
   listen(el.view, 'change', () => {
     const project = activeRegionalProject();
     if (project) { project.view = el.view.value; renderRegionalProjectMap(project); }
@@ -801,6 +947,16 @@ function setupRegionalProjects() {
       }
       return;
     }
+    if (state.activeRegionalProjectTool === 'sculpt') {
+      if (!freshRefinement(project)) return;
+      // Press and drag paints one stroke; it is sent when the press ends.
+      event.preventDefault();
+      el.overlay.setPointerCapture?.(event.pointerId);
+      state.regionalSculptStroke = { pointerId: event.pointerId, project: project.id,
+        brush: sculptBrush(), path: [regionalProjectCoordinate(event, project, el.overlay)] };
+      renderRegionalProjectMap(project);
+      return;
+    }
     const coordinate = regionalProjectCoordinate(event, project, el.overlay);
     if (state.activeRegionalProjectTool === 'hotspot') {
       setRegionalProjectTool('inspect');
@@ -832,6 +988,21 @@ function setupRegionalProjects() {
     }
   });
   listen(el.overlay, 'pointermove', event => {
+    const stroke = state.regionalSculptStroke;
+    if (stroke && stroke.pointerId === event.pointerId) {
+      const project = activeRegionalProject();
+      if (!project) return;
+      const next = regionalProjectCoordinate(event, project, el.overlay);
+      const last = stroke.path[stroke.path.length - 1];
+      // A point every quarter brush width on the ground, at most.
+      const km = Math.hypot((next[1] - last[1]) * 111.2,
+        (next[0] - last[0]) * 111.2 * Math.cos(next[1] * Math.PI / 180));
+      if (km >= stroke.brush.radius_km / 4 && stroke.path.length < 400) {
+        stroke.path.push(next);
+        renderRegionalProjectMap(project);
+      }
+      return;
+    }
     const drag = state.regionalRouteDrag;
     const project = activeRegionalProject();
     if (!drag || !project || drag.pointerId !== event.pointerId) return;
@@ -839,6 +1010,13 @@ function setupRegionalProjects() {
     renderRegionalProjectMap(project);
   });
   const finishDrag = async event => {
+    const stroke = state.regionalSculptStroke;
+    if (stroke && stroke.pointerId === event.pointerId) {
+      state.regionalSculptStroke = null;
+      if (event.type === 'pointercancel') { renderRegionalProjectMap(); return; }
+      await sendRegionalSculpt({ action: 'sculpt', edit: { ...stroke.brush, path: stroke.path } });
+      return;
+    }
     const drag = state.regionalRouteDrag;
     const project = activeRegionalProject();
     if (!drag || !project || drag.pointerId !== event.pointerId) return;
@@ -931,6 +1109,7 @@ function setupRegionalProjects() {
           listener.type, listener.handler, listener.options);
       }
       state.regionalRouteDrag = null;
+      state.regionalSculptStroke = null;
       initialized = false;
     }
 

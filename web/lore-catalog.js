@@ -1,0 +1,620 @@
+/* Your lore: everything the author imported or wrote, filed by category and
+   by what it applies to (world/lore_scope.py).
+
+   A tester imported lore "that covers nearly all land in the world" and
+   found they could only pin it to one place on the map; it then appeared in
+   no category and nowhere else in the Codex. This page is where such lore
+   lives now. Each entry says what it is (a phenomenon, a faith, a magic or
+   law, an era, a faction...) and what it applies to (the whole world, some
+   of the world's realms, provinces, peoples, regions or places, or a point on
+   the map), and both can be changed here at any time. The Overview, the
+   category pages of the Codex, the gazetteer and the vault all read the same
+   catalog.
+
+   It also exports the applies-to control the import review uses, so the
+   choice looks and behaves the same before and after an import. */
+(function attachAtlasLoreCatalog(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasLoreCatalog = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function loreCatalogModule() {
+  'use strict';
+
+  /* The categories, in the order the page lists them. Mirrors
+     CATEGORY_LABELS in world/lore_scope.py; the keys are the import review's
+     record types. */
+  const CATEGORIES = Object.freeze([
+    ['phenomenon', 'Phenomenon', 'Phenomena'],
+    ['magic', 'Magic or law', 'Magic and laws'],
+    ['faith', 'Faith', 'Faiths'],
+    ['faction', 'Faction', 'Factions'],
+    ['era', 'Era of history', 'Eras of history'],
+    ['event', 'Event', 'Events'],
+    ['character', 'Character', 'Characters'],
+    ['creature', 'Creature or species', 'Creatures and species'],
+    ['place', 'Place', 'Places'],
+    ['item', 'Item', 'Items'],
+    ['note', 'Note', 'Notes'],
+  ].map(row => Object.freeze(row)));
+  const CATEGORY_LABELS = Object.freeze(Object.fromEntries(CATEGORIES.map(([id, label]) => [id, label])));
+
+  /* The world's entries lore may apply to: mirrors SCOPE_KINDS. */
+  const SCOPE_KINDS = Object.freeze(new Set([
+    'realms', 'divisions', 'cultures', 'religions', 'tongues', 'continents',
+    'lands', 'ranges', 'deserts', 'biomes', 'rivers', 'lakes', 'oceans',
+    'waters', 'powers', 'cities',
+  ]));
+  const MAX_SCOPE_ENTRIES = 40;
+
+  const SCOPE_MODES = Object.freeze([
+    ['map', 'A point on the map, or not placed yet'],
+    ['world', 'The whole world'],
+    ['entries', 'Chosen regions, peoples and places'],
+  ]);
+
+  /** The scope as it is saved, from what the control holds. */
+  function scopeValue(mode, entries) {
+    if (mode === 'world') return { world: true };
+    if (mode === 'entries') {
+      const rows = (entries || []).filter(row => row && row.id)
+        .map(row => ({ id: String(row.id), ...(row.name ? { name: String(row.name) } : {}) }));
+      return rows.length ? { entries: rows } : null;
+    }
+    return null;
+  }
+
+  /** The control's mode and entries for a saved (or read) scope. */
+  function scopeMode(scope) {
+    if (scope?.world === true || scope?.kind === 'world') return 'world';
+    if ((scope?.entries || []).length) return 'entries';
+    return 'map';
+  }
+
+  /** Targets matching what the author typed: names first, then kinds. */
+  function matchTargets(targets, query, chosen = [], limit = 12) {
+    const needle = String(query || '').trim().toLowerCase();
+    if (!needle) return [];
+    const taken = new Set((chosen || []).map(row => row.id));
+    const rows = [];
+    for (const row of targets || []) {
+      if (!SCOPE_KINDS.has(String(row.kind)) || taken.has(row.id)) continue;
+      const name = String(row.name || '').toLowerCase();
+      const score = name.startsWith(needle) ? 0 : name.includes(needle) ? 1
+        : String(row.kind_label || '').toLowerCase().includes(needle) ? 2 : -1;
+      if (score >= 0) rows.push([score, row]);
+    }
+    rows.sort((a, b) => a[0] - b[0] || String(a[1].name).localeCompare(String(b[1].name)));
+    return rows.slice(0, limit).map(([, row]) => row);
+  }
+
+  /** A slug for a new written entry that no other note already has. */
+  function slugFor(title, taken = {}) {
+    const base = String(title || '').toLowerCase().normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '').slice(0, 60) || 'lore';
+    let slug = base;
+    for (let n = 2; Object.prototype.hasOwnProperty.call(taken || {}, slug); n += 1) slug = `${base}-${n}`;
+    return slug;
+  }
+
+  /** A note and its filing folded into the overrides document on the server,
+      so saving one never erases the renames and notes beside it. */
+  function withNote(overrides, slug, { text, category, scope } = {}) {
+    const out = { ...(overrides || {}) };
+    if (text !== undefined) out.notes = { ...(out.notes || {}), [slug]: text };
+    const meta = { ...(out.note_meta || {}) };
+    const row = {};
+    if (category && category !== 'note') row.category = category;
+    if (scope) row.scope = scope;
+    if (Object.keys(row).length) meta[slug] = row;
+    else delete meta[slug];
+    out.note_meta = meta;
+    return out;
+  }
+
+  /* A DOM helper shared by both builders below. */
+  function builder(doc) {
+    return function element(tag, text, attrs = {}) {
+      const node = doc.createElement(tag);
+      if (text !== null && text !== undefined) node.textContent = text;
+      for (const [key, value] of Object.entries(attrs)) {
+        if (value !== undefined && value !== null && value !== false) node.setAttribute(key, value === true ? '' : value);
+      }
+      return node;
+    };
+  }
+
+  /** The applies-to control: a choice of the whole world, some of its
+      entries, or the map; for entries, a search over the world's own
+      gazetteer and the chosen ones as removable chips. `onChange` gets the
+      scope as it would be saved, or null. */
+  function scopeControl(doc, { label = 'this lore', scope = null, loadTargets = async () => [],
+                               onChange = () => {}, disabled = false, idPrefix = 'lore-scope' } = {}) {
+    const element = builder(doc);
+    let mode = scopeMode(scope);
+    let chosen = (scope?.entries || []).map(row => ({ id: row.id, name: row.name || row.id,
+                                                     kind_label: row.kind_label || '' }));
+    const box = element('fieldset', null, { class: 'lore-scope' });
+    box.append(element('legend', 'Applies to'));
+    const select = element('select', null, { 'aria-label': `Applies to for ${label}`, id: `${idPrefix}-mode` });
+    for (const [value, text] of SCOPE_MODES) select.append(element('option', text, { value }));
+    select.value = mode;
+    select.disabled = disabled;
+    const entries = element('div', null, { class: 'lore-scope-entries' });
+    const chips = element('div', null, { class: 'lore-scope-chips', 'aria-label': `Chosen for ${label}` });
+    const search = element('input', null, {
+      type: 'search', autocomplete: 'off', id: `${idPrefix}-search`,
+      'aria-label': `Find a region, people or place for ${label}`,
+      placeholder: 'Find a realm, province, people, region, sea or city…',
+    });
+    search.disabled = disabled;
+    const results = element('ul', null, { class: 'lore-scope-results', role: 'list' });
+    const note = element('p', null, { class: 'side-note lore-scope-note', role: 'status' });
+    entries.append(chips, search, results, note);
+    box.append(select, entries);
+    let targets = null;
+
+    function emit() { onChange(scopeValue(mode, chosen)); }
+
+    function drawChips() {
+      chips.replaceChildren();
+      for (const row of chosen) {
+        const chip = element('button', `${row.name} ×`, {
+          type: 'button', class: 'ms-chip', 'data-scope-remove': row.id,
+          'aria-label': `Remove ${row.name} from what ${label} applies to`,
+        });
+        chip.disabled = disabled;
+        chip.addEventListener('click', () => {
+          chosen = chosen.filter(item => item.id !== row.id);
+          drawChips(); emit();
+        });
+        chips.append(chip);
+      }
+      note.textContent = chosen.length ? '' : 'Nothing chosen yet: search above and pick one or more.';
+    }
+
+    async function drawResults() {
+      results.replaceChildren();
+      if (!search.value.trim()) return;
+      if (!targets) {
+        note.textContent = 'Reading the world…';
+        try { targets = await loadTargets(); } catch (_error) { targets = []; }
+        note.textContent = '';
+      }
+      const rows = matchTargets(targets, search.value, chosen);
+      if (!rows.length) {
+        results.append(element('li', `Nothing in the world is called “${search.value.trim()}”.`, { class: 'side-note' }));
+        return;
+      }
+      for (const row of rows) {
+        const item = element('li', null);
+        const pick = element('button', `${row.name} · ${row.kind_label || row.kind}`, {
+          type: 'button', class: 'btn btn-ghost btn-sm', 'data-scope-add': row.id,
+        });
+        pick.disabled = disabled || chosen.length >= MAX_SCOPE_ENTRIES;
+        pick.addEventListener('click', () => {
+          chosen = [...chosen, { id: row.id, name: row.name, kind_label: row.kind_label }];
+          search.value = '';
+          results.replaceChildren();
+          drawChips(); emit();
+          search.focus();
+        });
+        item.append(pick);
+        results.append(item);
+      }
+    }
+
+    function sync() {
+      entries.hidden = mode !== 'entries';
+    }
+    select.addEventListener('change', () => {
+      mode = select.value;
+      sync();
+      // Choosing "regions, peoples and places" with none chosen yet changes
+      // nothing until one is picked; the search is where to start.
+      if (mode === 'entries' && !chosen.length) { search.focus(); return; }
+      emit();
+    });
+    search.addEventListener('input', () => { drawResults(); });
+    drawChips();
+    sync();
+    return box;
+  }
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const request = context.fetch;
+    const announce = context.announce || (() => {});
+    const element = builder(doc);
+    const cache = { world: null, worldData: null, data: null, pending: null, error: '' };
+    let targetsCache = { world: null, rows: null };
+    let editing = '';
+    let composing = null;
+    let highlight = '';
+    // The highlighted entry is brought into view once, not on every redraw.
+    let reveal = false;
+    let busy = false;
+    let message = '';
+
+    function host() {
+      return context.host?.() || doc.getElementById?.('dossier-content') || null;
+    }
+
+    function active() {
+      return state.activeCodexView === 'lore';
+    }
+
+    async function api(body, world = state.activeWorldId) {
+      const response = await request(`/api/worlds/${encodeURIComponent(world)}/lore-import`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The lore could not be read.');
+      return data;
+    }
+
+    /** Read the catalog again for the open world. */
+    function load() {
+      const world = state.activeWorldId;
+      if (!world || typeof request !== 'function') return Promise.resolve(null);
+      const ticket = { world, worldData: state.activeWorldData };
+      cache.world = world;
+      cache.worldData = state.activeWorldData;
+      const job = api({ action: 'catalog' }, world).then(data => {
+        if (cache.world !== world) return null;
+        cache.data = data;
+        cache.error = '';
+        return data;
+      }).catch(error => {
+        if (cache.world === world) cache.error = error.message;
+        return null;
+      }).finally(() => {
+        if (cache.pending === job) cache.pending = null;
+        if (state.activeWorldId === ticket.world) context.rerender?.();
+      });
+      cache.pending = job;
+      return job;
+    }
+
+    /** The catalog if it has been read for this world, starting a read when
+        it has not (or when the world was saved since). Pages that list the
+        author's lore draw without it and again when it arrives. */
+    function current() {
+      const world = state.activeWorldId;
+      if (!world) return null;
+      if (cache.world !== world) {
+        cache.data = null;
+        load();
+        return null;
+      }
+      if (cache.worldData !== state.activeWorldData && !cache.pending) load();
+      return cache.data;
+    }
+
+    /** Forget the catalog: an import, a record edit or a merge changed it. */
+    function invalidate() {
+      cache.worldData = null;
+      if (cache.world === state.activeWorldId && !cache.pending) load();
+    }
+
+    async function loadTargets() {
+      const world = state.activeWorldId;
+      if (targetsCache.world === world && targetsCache.rows) return targetsCache.rows;
+      const response = await request(`/api/worlds/${encodeURIComponent(world)}/gazetteer`);
+      const data = await response.json();
+      const rows = (data.entries || []).filter(row => SCOPE_KINDS.has(String(row.kind)));
+      targetsCache = { world, rows };
+      return rows;
+    }
+
+    async function readOverrides(world) {
+      const response = await request(`/api/worlds/${encodeURIComponent(world)}/lore_overrides`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Your canon could not be read.');
+      return data.overrides || {};
+    }
+
+    async function writeOverrides(world, overrides) {
+      const response = await request(`/api/worlds/${encodeURIComponent(world)}/lore_overrides`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ overrides }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Your canon could not be saved.');
+      return data;
+    }
+
+    function track(task, control, working) {
+      const tracker = typeof window !== 'undefined' && window.AtlasInteractionState?.track;
+      return tracker ? tracker(doc, task, { control, working, region: host(),
+        notice: { title: 'Still filing your lore', detail: 'The world is being saved with it.' } }) : task();
+    }
+
+    async function run(task, control, working, done) {
+      if (busy) return;
+      const world = state.activeWorldId;
+      busy = true;
+      message = working;
+      render();
+      try {
+        await track(task, control, working);
+        if (state.activeWorldId !== world) return;
+        message = done;
+        await load();
+        announce('completed', done, 'Kept with the world; regenerating it does not change your lore.');
+      } catch (error) {
+        message = `Not saved. ${error.message}`;
+      } finally {
+        busy = false;
+        if (state.activeWorldId === world) render();
+      }
+    }
+
+    /* Moving an entry: its category, what it applies to, or both. */
+    function saveFiling(row, category, scope, control) {
+      return run(async () => {
+        if (row.source === 'imported') {
+          await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
+                      type: category, scope });
+          context.importChanged?.();
+        } else {
+          const world = state.activeWorldId;
+          const held = await readOverrides(world);
+          const saved = await writeOverrides(world, withNote(held, row.slug, { category, scope }));
+          state.loreOverrides = saved.overrides;
+          await context.refreshWorldData?.();
+        }
+        editing = '';
+        highlight = row.id;
+        reveal = true;
+      }, control, 'Saving…', `${row.title} is filed as ${CATEGORY_LABELS[category] || 'a note'}.`);
+    }
+
+    function saveNew(draft, control) {
+      const title = String(draft.title || '').trim();
+      if (!title) { message = 'Give the new entry a title first.'; render(); return null; }
+      return run(async () => {
+        const world = state.activeWorldId;
+        const held = await readOverrides(world);
+        const slug = slugFor(title, held.notes || {});
+        const text = `# ${title}\n\n${String(draft.text || '').trim()}\n`;
+        const saved = await writeOverrides(world, withNote(held, slug, {
+          text, category: draft.category, scope: draft.scope }));
+        state.loreOverrides = saved.overrides;
+        composing = null;
+        highlight = `lore:note:${slug}`;
+        reveal = true;
+        await context.refreshWorldData?.();
+      }, control, 'Saving…', `${title} is written.`);
+    }
+
+    function categorySelect(value, label, id) {
+      const select = element('select', null, { 'aria-label': `Category of ${label}`, id });
+      for (const [key, text] of CATEGORIES) {
+        select.append(element('option', key === 'note' ? 'Note (no category)' : text, { value: key }));
+      }
+      select.value = CATEGORY_LABELS[value] ? value : 'note';
+      select.disabled = busy;
+      return select;
+    }
+
+    function composer() {
+      const draft = composing;
+      const box = element('section', null, { class: 'lore-catalog-new', id: 'lore-catalog-new',
+                                              'aria-label': 'Write a new entry' });
+      box.append(element('h2', 'Write a new entry'));
+      const title = element('input', null, { type: 'text', 'aria-label': 'Title of the new entry',
+                                             placeholder: 'The Grey Blight', maxlength: '120' });
+      title.value = draft.title || '';
+      title.addEventListener('input', () => { draft.title = title.value; });
+      const category = categorySelect(draft.category, 'the new entry', 'lore-new-category');
+      category.addEventListener('change', () => { draft.category = category.value; });
+      const text = element('textarea', null, { rows: '8', 'aria-label': 'Text of the new entry',
+                                               placeholder: 'What it is, where it reaches, what it costs…' });
+      text.value = draft.text || '';
+      text.addEventListener('input', () => { draft.text = text.value; });
+      const field = (label, control) => {
+        const wrap = element('label', null, { class: 'lore-catalog-field' });
+        wrap.append(element('span', label), control);
+        return wrap;
+      };
+      const scope = scopeControl(doc, { label: 'the new entry', scope: draft.scope, loadTargets,
+                                        onChange: value => { draft.scope = value; }, disabled: busy,
+                                        idPrefix: 'lore-new-scope' });
+      const save = element('button', 'Save entry', { type: 'button', class: 'btn btn-primary btn-sm',
+                                                      id: 'lore-new-save' });
+      save.disabled = busy;
+      save.addEventListener('click', () => saveNew(draft, save));
+      const cancel = element('button', 'Cancel', { type: 'button', class: 'btn btn-ghost btn-sm' });
+      cancel.addEventListener('click', () => { composing = null; render(); });
+      box.append(field('Title', title), field('Category', category), scope, field('Text', text));
+      box.append(element('p', 'Kept with the world as your own canon; regenerating the world never touches it.',
+                         { class: 'side-note' }), save, cancel);
+      return box;
+    }
+
+    function entryCard(row) {
+      const card = element('article', null, { class: `lore-entry${highlight === row.id ? ' is-highlighted' : ''}`,
+                                              'data-lore-entry': row.id, tabindex: '-1' });
+      card.append(element('h3', row.title));
+      const source = row.source === 'imported'
+        ? `imported from ${row.batch_title || 'a file'}` : 'written in CartoVox';
+      const where = row.scope?.kind === 'world' ? 'the whole world'
+        : row.scope?.kind === 'none' ? 'nothing yet' : row.scope?.label || '';
+      card.append(element('p', `${row.category_label} · applies to ${where} · ${source}`,
+                          { class: 'lore-entry-meta' }));
+      if (row.excerpt) card.append(element('p', row.excerpt, { class: 'lore-entry-excerpt' }));
+      const links = element('div', null, { class: 'ms-chips' });
+      for (const entry of row.scope?.entries || []) {
+        const chip = element('button', entry.name, { type: 'button', class: 'ms-chip',
+                                                     'data-lore-open-entry': entry.id });
+        if (entry.missing) { chip.disabled = true; chip.title = 'No longer in this world'; }
+        links.append(chip);
+      }
+      if (row.is?.id) {
+        links.append(element('button', `Is ${row.is.name}`, { type: 'button', class: 'ms-chip',
+                                                             'data-lore-open-entry': row.is.id }));
+      }
+      if (links.childNodes.length) card.append(links);
+      const actions = element('div', null, { class: 'btn-row lore-entry-actions' });
+      const change = element('button', 'Change category or scope', {
+        type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': `Change the category or scope of ${row.title}`,
+      });
+      change.disabled = busy;
+      change.addEventListener('click', () => { editing = editing === row.id ? '' : row.id; render();
+        doc.querySelector?.(`[data-lore-entry="${CSS_ESCAPE(row.id)}"] select`)?.focus(); });
+      const read = element('button', 'Read it', { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                  'aria-label': `Read ${row.title}` });
+      read.addEventListener('click', () => {
+        if (row.source === 'imported') context.openImported?.(row.batch, row.page);
+        else context.openView?.('notes');
+      });
+      const dossier = element('button', 'Dossier', { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                     'aria-label': `Open the dossier of ${row.title}` });
+      dossier.addEventListener('click', () => context.openGazetteer?.(row.id));
+      actions.append(change, read, dossier);
+      card.append(actions);
+      if (editing === row.id) card.append(filingForm(row));
+      return card;
+    }
+
+    function filingForm(row) {
+      const box = element('div', null, { class: 'lore-entry-filing', role: 'group',
+                                         'aria-label': `Category and scope of ${row.title}` });
+      let scope = row.saved_scope || null;
+      const category = categorySelect(row.category, row.title, `lore-filing-category`);
+      const label = element('label', null, { class: 'lore-catalog-field' });
+      label.append(element('span', 'Category'), category);
+      const control = scopeControl(doc, { label: row.title, scope: row.saved_scope ? { ...row.saved_scope,
+        entries: row.scope?.entries || [] } : null, loadTargets, onChange: value => { scope = value; },
+        disabled: busy, idPrefix: 'lore-filing-scope' });
+      const save = element('button', 'Save', { type: 'button', class: 'btn btn-primary btn-sm',
+                                                'aria-label': `Save the category and scope of ${row.title}` });
+      save.disabled = busy;
+      save.addEventListener('click', () => saveFiling(row, category.value, scope, save));
+      const cancel = element('button', 'Cancel', { type: 'button', class: 'btn btn-ghost btn-sm' });
+      cancel.addEventListener('click', () => { editing = ''; render(); });
+      if (row.source === 'imported' && row.pins && scopeMode(scope) !== 'map') {
+        box.append(element('p', `Its ${row.pins} pin${row.pins === 1 ? '' : 's'} on the map stay${row.pins === 1 ? 's' : ''} as well.`,
+                           { class: 'side-note' }));
+      }
+      box.append(label, control, save, cancel);
+      return box;
+    }
+
+    function render() {
+      if (!active()) return;
+      const target = host();
+      if (!target) return;
+      const world = state.activeWorldId;
+      target.replaceChildren();
+      const page = element('div', null, { class: 'lore-catalog' });
+      target.append(page);
+      page.append(element('h1', 'Your lore'));
+      if (!world) {
+        page.append(element('p', 'Open a world to file its lore.'));
+        return;
+      }
+      page.append(element('p', 'Everything you imported or wrote, filed by what it is and what it applies to: '
+        + 'the whole world, some of its realms, provinces, peoples, regions and places, or a point on the map. '
+        + 'Change either at any time. Regenerating the world never touches any of it.', { class: 'lore-catalog-intro' }));
+      const bar = element('div', null, { class: 'btn-row lore-catalog-bar' });
+      const write = element('button', 'Write a new entry', { type: 'button', class: 'btn btn-primary btn-sm',
+                                                             id: 'lore-catalog-write' });
+      write.disabled = busy;
+      write.addEventListener('click', () => { composing = composing || { title: '', text: '', category: 'note', scope: null };
+        render(); doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus(); });
+      const bring = element('button', 'Import lore…', { type: 'button', class: 'btn btn-ghost btn-sm' });
+      bring.addEventListener('click', () => context.openView?.('lore_import'));
+      bar.append(write, bring);
+      page.append(bar);
+      page.append(element('p', message, { role: 'status', 'aria-live': 'polite', id: 'lore-catalog-status' }));
+      if (composing) page.append(composer());
+      const data = current();
+      if (!data) {
+        page.append(element('p', cache.error || 'Reading your lore…', { class: 'side-note' }));
+        return;
+      }
+      // The Codex's search box narrows this page too.
+      const needle = String(state.codexSearchQuery || '').trim().toLowerCase();
+      const rows = (data.entries || []).filter(row => !needle || [row.title, row.category_label, row.excerpt,
+        row.scope?.label, ...(row.aliases || [])].some(text => String(text || '').toLowerCase().includes(needle)));
+      if (needle && !rows.length && (data.entries || []).length) {
+        page.append(element('p', `Nothing of yours mentions “${state.codexSearchQuery}”.`, { class: 'side-note' }));
+        return;
+      }
+      if (!rows.length) {
+        page.append(element('p', 'Nothing of yours yet. Write a new entry, or import pages from Markdown, '
+          + 'spreadsheets or a CartoVox export and choose what each one is.', { class: 'empty-state' }));
+        return;
+      }
+      const jump = element('nav', null, { class: 'lore-catalog-jump', 'aria-label': 'Categories' });
+      for (const category of data.categories || []) {
+        if (!category.count) continue;
+        jump.append(element('a', `${category.plural} (${category.count})`, { href: `#lore-category-${category.id}`,
+                                                                             'data-lore-jump': category.id }));
+      }
+      page.append(jump);
+      for (const category of data.categories || []) {
+        const group = rows.filter(row => row.category === category.id);
+        if (!group.length) continue;
+        const section = element('section', null, { class: 'lore-category', id: `lore-category-${category.id}` });
+        section.append(element('h2', category.plural));
+        for (const row of group) section.append(entryCard(row));
+        page.append(section);
+      }
+      if (highlight && reveal) {
+        reveal = false;
+        const card = target.querySelector?.(`[data-lore-entry="${CSS_ESCAPE(highlight)}"]`);
+        card?.scrollIntoView?.({ block: 'center' });
+        card?.focus?.({ preventScroll: true });
+      }
+    }
+
+    function onClick(event) {
+      if (!active()) return;
+      const open = event.target?.closest?.('[data-lore-open-entry]');
+      if (open) { event.preventDefault(); context.openGazetteer?.(open.getAttribute('data-lore-open-entry')); return; }
+      const jump = event.target?.closest?.('[data-lore-jump]');
+      if (jump) {
+        event.preventDefault();
+        doc.getElementById?.(`lore-category-${jump.getAttribute('data-lore-jump')}`)?.scrollIntoView?.({ block: 'start' });
+      }
+    }
+
+    let initialized = false;
+    function init() {
+      if (initialized) return controller;
+      initialized = true;
+      host()?.addEventListener?.('click', onClick);
+      return controller;
+    }
+
+    /** Open the page on one entry, or on a new one (optionally of the whole
+        world), from a link anywhere in the Codex or a dossier's Edit. */
+    function show({ entry = '', compose = null, edit = false } = {}) {
+      highlight = String(entry || '');
+      reveal = Boolean(highlight);
+      editing = edit ? highlight : '';
+      if (compose) composing = { title: '', text: '', category: compose.category || 'note',
+                                 scope: compose.scope === 'world' ? { world: true } : null };
+      message = '';
+      context.openView?.('lore');
+      // Already on the page, opening it again does not redraw it.
+      render();
+      if (compose) doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus?.();
+    }
+
+    const controller = Object.freeze({ init, render, load, current, invalidate, show, loadTargets });
+    return controller;
+  }
+
+  // CSS.escape is a browser global; node tests have none and never need it.
+  function CSS_ESCAPE(value) {
+    return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(value)) : String(value).replace(/["\\]/g, '\\$&');
+  }
+
+  return { create, scopeControl, scopeValue, scopeMode, matchTargets, slugFor, withNote,
+           CATEGORIES, CATEGORY_LABELS, SCOPE_KINDS, SCOPE_MODES, MAX_SCOPE_ENTRIES };
+}));

@@ -697,6 +697,12 @@ class DeltaTelemetry:
             return
         from world import usage
         self._halt.set()
+        # A beat already past its wait would otherwise land after the end and
+        # put back the marker just removed, so the next run reports this clean
+        # stop as a crash. The beat is a line in a file: waiting for it is cheap.
+        if self._beat is not None and self._beat is not threading.current_thread():
+            self._beat.join(timeout=5.0)
+        self._beat = None
         usage.flush_counts()
         usage.record("session", "end", seconds=self.seconds())
         try:

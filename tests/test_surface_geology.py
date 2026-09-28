@@ -187,3 +187,58 @@ def test_soil_map_inspector_and_scientific_allowlist_expose_the_new_layer():
         "surface_crust_age_myr", "igneous_province_intensity",
     }
     assert expected <= FIELD_METADATA.keys()
+
+
+def _wet_flat_world(aridity_value, *, gathering=True, dry_season=False):
+    """The synthetic world with one flat patch whose wetness can be set.
+
+    The patch lies away from the floodplain and the arc. `gathering` gives it
+    a dozen cells of ground draining in (a valley floor); without it the same
+    flat only catches its own rain. `dry_season` gives its climate a season
+    with almost no rain.
+    """
+    (grid, cfg, elevation, land, tectonics, climate, hydrology, biome,
+     aridity) = synthetic_surface_world()
+    patch = (land & (grid.lon2d_deg > -60.0) & (grid.lon2d_deg < -40.0)
+             & (np.abs(grid.lat2d_deg) < 20.0))
+    hydrology.max_slope = np.where(patch, 0.0008, hydrology.max_slope)
+    if gathering:
+        hydrology.drainage_km2 = np.where(
+            patch, 12.0 * grid.cell_area_km2, hydrology.drainage_km2)
+    aridity = np.where(patch, aridity_value, aridity)
+    rain = np.asarray(climate.precip_annual, dtype=float)
+    driest = rain * (0.02 if dry_season else 1.0)
+    climate.seasons = {name: {"precip_raw": value} for name, value in (
+        ("midwinter", driest), ("spring", rain), ("midsummer", rain),
+        ("autumn", rain))}
+    args = (grid, cfg, elevation, land, tectonics, climate, hydrology,
+            biome, aridity)
+    return SurfaceGeology(*args).run(), patch
+
+
+def test_waterlogged_ground_is_on_humid_flats_not_dry_ones():
+    # `aridity` is rainfall over the Koeppen dry threshold: higher is wetter.
+    # The waterlogging ramp once ran the other way, so a steppe flat drained
+    # worst and a humid one drained freely.
+    humid, patch = _wet_flat_world(2.0)
+    steppe, _ = _wet_flat_world(0.7)
+    assert float(humid.drainage[patch].mean()) < float(steppe.drainage[patch].mean()) - 0.2
+    assert float(humid.organic_carbon[patch].mean()) > float(
+        steppe.organic_carbon[patch].mean()) + 0.2
+    assert not (steppe.soil_id[patch] == SOIL_INDEX["peat"]).any()
+    assert (humid.soil_id[patch] == SOIL_INDEX["peat"]).mean() > 0.5
+
+
+def test_peat_needs_water_gathering_and_a_wet_driest_season():
+    # A humid flat that only catches its own rain is not a valley bog: on a
+    # coarse grid half the land reads as flat, and waterlogging all of it put
+    # peat under ~40% of a world's land.
+    lone, patch = _wet_flat_world(2.0, gathering=False)
+    assert not (lone.soil_id[patch] == SOIL_INDEX["peat"]).any()
+    gathered, _ = _wet_flat_world(2.0)
+    assert float(gathered.drainage[patch].mean()) < float(lone.drainage[patch].mean()) - 0.2
+    # A flat that floods in one season and bakes in another is still poorly
+    # drained, but grows no peat: it never stays wet long enough.
+    seasonal, _ = _wet_flat_world(2.0, dry_season=True)
+    np.testing.assert_allclose(seasonal.drainage[patch], gathered.drainage[patch])
+    assert not (seasonal.soil_id[patch] == SOIL_INDEX["peat"]).any()

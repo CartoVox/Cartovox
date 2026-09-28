@@ -153,7 +153,7 @@ def test_layers_without_paint_are_left_exactly_as_they_were():
     [dict(brush(), extra=1)], [dict(brush(), color="red")], [dict(brush(), layer="missing")],
     [dict(brush(), size=0)], [dict(brush(), points=[])], [dict(brush(), points=[[1, 2]])],
     [dict(brush(), points=[[1, 2, 3]])], [dict(brush(), points=[[1, 2, 1]] * 257)],
-    [dict(stamp(), stamp="castle")], [dict(stamp(), seed=-1)], [dict(stamp(), seed=True)], [dict(stamp(), snow=4)],
+    [dict(stamp(), stamp="dragon")], [dict(stamp(), seed=-1)], [dict(stamp(), seed=True)], [dict(stamp(), snow=4)],
     [dict(eraser(), color="#ffffff")], [brush(), brush()], [dict(brush(), pressure="tilt")],
     [dict(stamp("art"), asset="missing")], [dict(stamp("forest"), asset="art-1")], [{k: v for k, v in stamp("art").items() if k != "asset"}],
     [dict(brush(), id=f"x{i}", points=[[1, 1, 1]] * 250) for i in range(241)],

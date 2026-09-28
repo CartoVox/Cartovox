@@ -1,9 +1,12 @@
 /* The isometric view in Scene Studio: a live picture of the plan, and a PNG.
 
    Editing stays in the plan, which is what authors already know how to use.
-   This panel only reads the open document (never writes it), redraws when
-   the plan changes, and exports the same picture at print sizes. Clicking a
-   piece in the picture selects it in the plan, for its properties. The
+   This panel reads the open document, redraws when the plan changes, and
+   exports the same picture at print sizes. Clicking a piece in the picture
+   selects it in the plan, for its properties; dragging it moves it there,
+   through the plan's own move (one undo step), since a step across a level
+   floor in the picture maps back to exactly one step on the plan. With the
+   fog of war shown, the picture is what the players see. The
    choices here -- which corner, which finishes, the lamps and captions --
    are how the picture is drawn, not facts about the scene, so they are kept
    beside the map (world/scene_views.py), never in it: an author who turned
@@ -24,7 +27,7 @@
     frame: 'scene-iso-frame', roofs: 'scene-iso-roofs', windows: 'scene-iso-windows', shadows: 'scene-iso-shadows',
     floorsBelow: 'scene-iso-below', lamps: 'scene-iso-lamps', captions: 'scene-iso-captions'};
 
-  function mount({document: doc, domain, title, track, views = null, documentId = () => 'composition'}) {
+  function mount({document: doc, domain, title, track, views = null, documentId = () => 'composition', fog = () => null}) {
     const node = id => doc.getElementById(id);
     const viewport = node('render-object-viewport');
     if (!iso || !kit || !viewport) return null;
@@ -79,13 +82,15 @@
         select('scene-iso-background', 'Background', [['paper', 'Paper'], ['transparent', 'Transparent']], 'paper'),
         exportButton]),
       exportStatus,
-      make('p', {class: 'scene-task-help', text: 'Editing stays in the plan; this picture follows it. A shape with a height '
+      make('p', {class: 'scene-task-help', text: 'Drag a piece to move it; everything else is edited in the plan, and this '
+        + 'picture follows it. A shape with a height '
         + 'stands up: an outline or a line becomes a wall, a filled shape a solid block. Doors open in the wall they sit on. '
         + 'The scene sun lights every face. Named shapes become the kit piece: bed, table, bench, stool, chair, chest, crate, '
         + 'barrel, bookcase, hearth, altar, pillar, statue, well, stairs, tent, tower, house, tree, bush and rock. '
         + 'Stairs climb toward the top of their drawing. Each floor stands on the one below. The scene’s lighting '
         + 'darkens the picture round its lamps, and its captions are lettered on it. Click a piece to select it in the '
-        + 'plan. The corner and these choices are kept with this map.'})]);
+        + 'plan. With the fog of war shown on the preview, this picture is the players’ view: only the floor the fog '
+        + 'belongs to, and nothing the fog still covers. The corner and these choices are kept with this map.'})]);
     // The switch shares the action bar under the plan rather than taking a
     // row of its own: the canvas column is one screen high, and every row
     // added to it is taken from the drawing.
@@ -98,7 +103,7 @@
       floorsBelow: node('scene-iso-below').checked, frame: node('scene-iso-frame').value,
       lamps: node('scene-iso-lamps').checked, captions: node('scene-iso-captions').checked});
     let turn = 'auto', mode = 'plan', catalog = null, pending = 0, lastSignature = '', lastModel = null, busy = false;
-    let lastPixels = null, selected = new Set(), saving = 0;
+    let lastPixels = null, selected = new Set(), saving = 0, press = null, dragged = false;
     const images = new Map();
 
     function imagesFor(appearance) {
@@ -118,10 +123,21 @@
       const settings = domain()?.payload?.();
       return settings?.appearance ? settings : null;
     }
+    /* The fog as the table has it (scene-fog.js), when it is shown and is
+       kept for the floor this picture draws. */
+    function fogFor(settings) {
+      const value = fog();
+      if (!value) return {steps: null, note: ''};
+      const floor = Number(settings.appearance.scene?.level || 0);
+      if (Number(value.floor) !== floor) {
+        return {steps: null, note: ` The fog is kept for floor ${value.floor} of the saved map; this picture shows floor ${floor}, so it is drawn without it.`};
+      }
+      return {steps: value.steps, note: ''};
+    }
     function signature(settings) {
-      const a = settings.appearance;
+      const a = settings.appearance, shown = fog();
       return JSON.stringify([a.objects, a.object_layers, a.object_groups, a.scene, a.scene_sun, a.lighting, a.page_labels,
-        (a.assets || []).map(x => x.id), options(), [...selected]]);
+        (a.assets || []).map(x => x.id), options(), [...selected], shown ? [shown.revision, shown.floor] : null]);
     }
     function describe(model, result) {
       const s = model.stats;
@@ -131,7 +147,9 @@
       if (s.props) parts.push(`${s.props} kit piece${s.props === 1 ? '' : 's'}`);
       const floors = model.drawn.length > 1 ? ` Floors ${model.drawn.join(', ')} are stacked; the floor shown in the plan is on top.` : '';
       const cycles = result.cycles ? ` ${result.cycles} overlap${result.cycles === 1 ? ' was' : 's were'} too tangled to order exactly.` : '';
-      return `Drawn in ${Math.round(result.ms)} ms: ${parts.join(', ')}. Seen from the ${model.corner}.${floors}${cycles}`;
+      const hidden = model.fog ? ` As the players see it: the fog covers the rest${model.fog.hidden
+        ? `, and ${model.fog.hidden} piece${model.fog.hidden === 1 ? '' : 's'} under it ${model.fog.hidden === 1 ? 'is' : 'are'} left out` : ''}.` : '';
+      return `Drawn in ${Math.round(result.ms)} ms: ${parts.join(', ')}. Seen from the ${model.corner}.${floors}${cycles}${hidden}`;
     }
     async function draw(force = false) {
       pending = 0;
@@ -145,7 +163,8 @@
       try {
         catalog ||= await domain().load();
         const started = root.performance.now();
-        const model = iso.model(settings, catalog, options());
+        const fogged = fogFor(settings);
+        const model = iso.model(settings, catalog, {...options(), fog: fogged.steps});
         const stage = canvas.parentElement;
         const cssWidth = Math.max(240, stage.clientWidth || 800);
         const dpr = Math.min(2, root.devicePixelRatio || 1);
@@ -165,7 +184,8 @@
         canvas.dataset.corner = model.corner;
         canvas.dataset.drawnMs = String(Math.round(result.ms));
         canvas.dataset.draws = String(Number(canvas.dataset.draws || 0) + 1);
-        status.textContent = describe(model, result);
+        canvas.dataset.fog = model.fog ? 'shown' : '';
+        status.textContent = describe(model, result) + fogged.note;
       } catch (error) {
         status.textContent = 'The isometric view could not be drawn: ' + error.message;
       } finally {
@@ -229,12 +249,15 @@
       schedule(true);
       persist();
     };
+    const pixelAt = event => {
+      const box = canvas.getBoundingClientRect();
+      return [(event.clientX - box.left) * lastPixels.width / box.width, (event.clientY - box.top) * lastPixels.height / box.height];
+    };
     // A click on a piece selects it in the plan, where its properties are.
     canvas.addEventListener('click', event => {
       if (!lastModel || !lastPixels) return;
-      const box = canvas.getBoundingClientRect();
-      const px = (event.clientX - box.left) * lastPixels.width / box.width;
-      const py = (event.clientY - box.top) * lastPixels.height / box.height;
+      if (dragged) { dragged = false; return; }
+      const [px, py] = pixelAt(event);
       const picked = iso.pick(lastModel, lastPixels, px, py);
       selected = new Set(picked ? [picked] : []);
       canvas.dataset.selected = picked || '';
@@ -243,6 +266,62 @@
       status.textContent = item ? `Selected ${item.name} in the plan.` : 'Nothing there to select.';
       draw(true);
     });
+    /* Dragging a piece moves it on its floor. While the pointer is down the
+       picture is the one already drawn, with the piece's outline following
+       the pointer; the move is made once, on release. */
+    canvas.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !lastModel || !lastPixels || busy) return;
+      const [px, py] = pixelAt(event);
+      const picked = iso.pick(lastModel, lastPixels, px, py);
+      const id = picked && lastModel.units.some(u => u.object === picked) ? picked : null;
+      if (!id) return;
+      press = {id, px, py, dx: 0, dy: 0, moving: false, model: lastModel, pixels: lastPixels, still: null};
+      canvas.setPointerCapture?.(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!press) return;
+      const [px, py] = pixelAt(event);
+      press.dx = px - press.px; press.dy = py - press.py;
+      const box = canvas.getBoundingClientRect(), css = Math.hypot(press.dx, press.dy) * box.width / press.pixels.width;
+      if (!press.moving && css < 4) return;
+      if (!press.moving) {
+        press.moving = true;
+        press.still = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        canvas.classList.add('is-dragging');
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.putImageData(press.still, 0, 0);
+      ctx.save();
+      ctx.strokeStyle = '#2879cd'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      for (const ring of iso.outline(press.model, press.pixels, press.id)) {
+        ctx.beginPath();
+        ring.forEach(([x, y], i) => (i ? ctx.lineTo(x + press.dx, y + press.dy) : ctx.moveTo(x + press.dx, y + press.dy)));
+        ctx.closePath(); ctx.stroke();
+      }
+      ctx.restore();
+    });
+    const release = event => {
+      const done = press;
+      press = null;
+      canvas.classList.remove('is-dragging');
+      if (!done?.moving) return;
+      // The click that follows this release is the drag's, not a pick; if
+      // none comes (released off the picture), the next click is a pick.
+      dragged = event.type === 'pointerup';
+      root.setTimeout(() => { dragged = false; }, 0);
+      if (event.type !== 'pointerup') { draw(true); return; }
+      const move = iso.dragDelta(done.model, done.pixels, done.dx, done.dy);
+      const item = (current()?.appearance?.objects || []).find(o => o.id === done.id);
+      const moved = domain()?.moveObject?.(done.id, move.x, move.y);
+      selected = new Set([done.id]);
+      canvas.dataset.selected = done.id;
+      draw(true).then(() => {
+        status.textContent = moved ? `Moved ${item?.name || 'the piece'} in the plan. Undo takes it back.`
+          : `${item?.name || 'That piece'} could not be moved: it is locked, or on a locked layer, in the plan.`;
+      });
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
     turnLeft.addEventListener('click', () => rotate(1));
     turnRight.addEventListener('click', () => rotate(-1));
 
@@ -263,7 +342,7 @@
       const work = async () => {
         catalog ||= await domain().load();
         const started = root.performance.now();
-        const model = iso.model(settings, catalog, options());
+        const model = iso.model(settings, catalog, {...options(), fog: fogFor(settings).steps});
         const {width, height} = iso.size(model, edge);
         const sheet = doc.createElement('canvas');
         sheet.width = width; sheet.height = height;
@@ -271,7 +350,7 @@
         iso.render(sheet.getContext('2d'), model, {width, height, background, images: imagesFor(settings.appearance)});
         const blob = await new Promise((resolve, reject) => sheet.toBlob(value => (value ? resolve(value)
           : reject(Error('This browser could not encode a picture this large. Choose a smaller size.'))), 'image/png'));
-        return {blob, width, height, ms: root.performance.now() - started, corner: model.corner};
+        return {blob, width, height, ms: root.performance.now() - started, corner: model.corner, fogged: Boolean(model.fog)};
       };
       try {
         const result = await (track ? track(work, {control: exportButton, working: 'Exporting…',
@@ -283,7 +362,7 @@
         exportStatus.dataset.width = String(result.width);
         exportStatus.dataset.height = String(result.height);
         exportStatus.textContent = `Exported ${result.width.toLocaleString()} × ${result.height.toLocaleString()} px, seen from the `
-          + `${result.corner}, in ${(result.ms / 1000).toFixed(1)} s.`;
+          + `${result.corner}, in ${(result.ms / 1000).toFixed(1)} s.${result.fogged ? ' The fog is on it, as the players see it.' : ''}`;
       } catch (error) {
         exportStatus.textContent = error.message;
       }
@@ -298,6 +377,8 @@
       state: () => ({mode, view: turn}),
       /* Look the way a viewpoint says, without changing what is saved. */
       look({mode: value, view}) { turn = view ?? 'auto'; setMode(value); schedule(true); },
+      /* The fog changed or was shown or hidden (scene-fog.js). */
+      fogChanged() { schedule(); },
       dispose() { observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); root.clearTimeout(saving); },
     };
   }

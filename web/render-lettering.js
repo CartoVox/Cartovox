@@ -50,15 +50,33 @@
   }
   /* Where a caption goes to sit with a piece of artwork. `frame` is the
      artwork's frame in sheet percentages (left/right/cx across, top/bottom/cy
-     down). A caption is centred on its x, so only placements that keep it
-     centred across are offered; above and below leave a gap of about one
-     line of the caption's own size. */
-  const ALIGNMENTS={center:'Centred on it',above:'Above it',below:'Below it'};
-  function alignTo(frame,placement,size=1){
+     down). Above and below leave a gap of about one line of the caption's own
+     size. A caption is centred on its x, so left and right need its measured
+     width (`extent`, from the render plan: {width, em} in sheet percent); they
+     leave half a letter between text and artwork, and refuse rather than push
+     the caption off the sheet or over the artwork. */
+  const ALIGNMENTS={center:'Centred on it',above:'Above it',below:'Below it',left:'Left of it',right:'Right of it'};
+  const SIDEWAYS=new Set(['left','right']);
+  function alignTo(frame,placement,size=1,extent=null){
     if(!frame||!Object.hasOwn(ALIGNMENTS,placement))throw Error('Choose artwork and where the caption sits.');
-    const gap=3*Math.max(.25,Math.min(4,Number(size)||1)),clamp=v=>Math.round(Math.max(0,Math.min(100,v))*100)/100;
+    const gap=3*Math.max(.25,Math.min(4,Number(size)||1)),round=v=>Math.round(v*100)/100,clamp=v=>round(Math.max(0,Math.min(100,v)));
+    if(SIDEWAYS.has(placement)){
+      const width=Number(extent?.width),em=Number(extent?.em)||0;
+      if(!(width>0))throw Error('The caption has not been measured yet.');
+      const half=width/2,x=placement==='left'?frame.left-em/2-half:frame.right+em/2+half;
+      if(x-half<0||x+half>100)throw Error(`There is no room on the sheet ${placement} of it for this caption.`);
+      return {x:round(x),y:clamp(frame.cy)};
+    }
     const y=placement==='center'?frame.cy:placement==='above'?frame.top-gap:frame.bottom+gap;
     return {x:clamp(frame.cx),y:clamp(y)};
   }
-  return {DEFAULT,ROLES,ALIGNMENTS,validate,preset,copyPath,alignTo};
+  /* The plan's measurement of this caption, if it was made of the caption as
+     it is now (an edit since has not been measured yet); null otherwise. */
+  function measured(caption,extent){
+    if(!caption||!extent)return null;
+    const value={...DEFAULT,...caption};
+    if(value.path.length||value.angle||value.curve)return null;
+    return ['text','size','font','spacing'].every(key=>extent[key]===value[key])?extent:null;
+  }
+  return {DEFAULT,ROLES,ALIGNMENTS,SIDEWAYS,validate,preset,copyPath,alignTo,measured};
 }));

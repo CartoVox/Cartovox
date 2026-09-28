@@ -235,6 +235,11 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     cell_ns_km = math.pi * radius_km / land.shape[0]
     cell_ew_km = 2 * math.pi * radius_km / land.shape[1] * max(
         0.0, math.cos(math.radians(float(site.get("lat") or 0.0))))
+    # A site on a refined child map's grid (world/regional_refinement_places.py)
+    # is not a whole globe, so it says its own cell size.
+    if site.get("cell_ns_km") and site.get("cell_ew_km"):
+        cell_ns_km = float(site["cell_ns_km"])
+        cell_ew_km = float(site["cell_ew_km"])
     lake_distance = None
     if lakeside is not None:
         ys, xs = np.nonzero(win_lake & win_land)

@@ -17,7 +17,7 @@
     function sync(){
       if(!node('artwork-library-panel'))return;
       const entry=current();
-      for(const id of ['refresh','search','filter','list','import'])if(node('artwork-library-'+id))node('artwork-library-'+id).disabled=busy;
+      for(const id of ['refresh','search','filter','list','import','painted'])if(node('artwork-library-'+id))node('artwork-library-'+id).disabled=busy;
       if(node('artwork-library-export-all'))node('artwork-library-export-all').disabled=busy||(ready&&!entries.some(entry=>!entry.trashed));
       node('artwork-library-save').disabled=busy||!capture();
       for(const id of ['add','stamp','export','metadata','name','tags','pack'])node('artwork-library-'+id).disabled=busy||!entry;
@@ -170,6 +170,17 @@
       for(const action of ['add','stamp','texture','scatter'])listen('artwork-library-'+action,'click',()=>use(action));
       for(const action of ['metadata','trash','restore','delete'])listen('artwork-library-'+action,'click',()=>mutate(action));
       listen('artwork-library-export-all','click',exportAll);listen('artwork-library-import','change',importFile);
+      /* The painted stamp set (world/map_painted_stamps.py), in the sheet's
+         look when it has chosen one; painting seventeen pictures takes a few
+         seconds, so the button says it is working. */
+      listen('artwork-library-painted','click',()=>run(async()=>{
+        const look=node('render-palette')?.value;
+        status('Painting the stamp set…');
+        const result=await json('/api/artwork-library',{action:'painted',...(look&&look!=='world'?{look}:{})});if(!alive)return;
+        node('artwork-library-search').value='painted';node('artwork-library-filter').value='active';
+        await refreshData(result.added[0]?.id||'');
+        status(`Added ${result.added.length} painted stamp${result.added.length===1?'':'s'}${result.skipped.length?`; ${result.skipped.length} already in the library were skipped`:''}.`);
+      },node('artwork-library-painted')));
       listen('artwork-library-export','click',()=>run(async()=>{
         const entry=current();if(!entry)return;const asset=await read(entry);if(!alive)return;
         // Must match what Render Studio imports. This file is branch-only, so main's

@@ -73,7 +73,8 @@ def test_a_region_is_refined_into_its_child_map(atlas_page, tmp_path):
     assert pixels["width"] == 1800 and pixels["blue"] > 200, pixels
     page.locator("#region-project-map").screenshot(path=str(tmp_path / "refined-relief.png"))
 
-    # Biomes are refined too; realm territories stay the world's own.
+    # Biomes are refined too, and realm territories (their borders set on
+    # the refined ground: world/regional_refinement_places.py).
     page.locator("#region-project-view").select_option("biomes")
     page.wait_for_function("""() => {
       const img = document.getElementById('region-project-image');
@@ -82,7 +83,7 @@ def test_a_region_is_refined_into_its_child_map(atlas_page, tmp_path):
     page.locator("#region-project-view").select_option("realms")
     page.wait_for_function("""() => {
       const img = document.getElementById('region-project-image');
-      return img.src.includes('view=realms') && !img.src.includes('project_id=');
+      return img.src.includes('view=realms') && img.src.includes('project_id=') && img.complete;
     }""")
     page.locator("#region-project-view").select_option("relief")
 

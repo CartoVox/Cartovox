@@ -288,6 +288,32 @@ def svg_document(appearance, width, height):
     return ET.tostring(root, encoding='unicode')
 
 
+def extents(appearance, width, height):
+    """How wide each level caption stands on the sheet, in sheet percent.
+
+    The panel sits a caption left or right of a piece of artwork from this. A
+    caption is centred on its x, so how far it reaches either side is its
+    measured width, and only the renderer's own faces can say that: the
+    browser's fonts are not the ones the sheet is lettered with. ``em`` is the
+    caption's letter size, for the gap. The caption's own fields are echoed so
+    the panel can tell a measurement of the caption it has now from one made
+    before an edit. A caption on a path, turned or bent is None: it has no one
+    width across.
+    """
+    cache = {}
+    result = []
+    for record in appearance['page_labels']:
+        if record['path'] or record['angle'] or record['curve']:
+            result.append(None)
+            continue
+        item = layout(record, appearance, width, height, cache)
+        result.append({'text': record['text'], 'size': record['size'], 'font': record['font'],
+                       'spacing': record['spacing'],
+                       'width': round(item['length'] / width * 100, 4),
+                       'em': round(item['size'] / width * 100, 4)})
+    return result
+
+
 def notes(appearance, width, height):
     """Plan warnings: captions that shrink to fit their copied path."""
     cache = {}

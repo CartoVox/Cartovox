@@ -127,18 +127,26 @@
         }
       }
 
+      /* Two kinds of denser drawing: a data map redrawn at a multiple of the
+         saved simulation grid, and a saved sheet (a figure, the globes, a
+         derived style) drawn again at a multiple of its own size. */
+      const DENSITY_MODES = new Set(['saved_field_rerender', 'sheet_redraw']);
+
       function capability(view) {
         const resolution = view?.resolution;
-        return resolution?.selector
-          && resolution?.mode === 'saved_field_rerender'
+        return resolution?.selector && DENSITY_MODES.has(resolution?.mode)
           ? resolution : null;
       }
 
       function selection(view) {
         const key = detailKey(view);
         if (!state.mapDetailSelections[key]) {
-          state.mapDetailSelections[key] = capability(view)
-            ? (bestPreferred() ? '4' : 'auto') : 'original';
+          const mapCapability = capability(view);
+          // A sheet opens as the world saved it; drawing it denser takes a
+          // few seconds, so that is asked for, not assumed.
+          state.mapDetailSelections[key] = !mapCapability ? 'original'
+            : mapCapability.default_selection
+              || (bestPreferred() ? '4' : 'auto');
         }
         return state.mapDetailSelections[key];
       }
@@ -208,10 +216,14 @@
         const reasons = {
           dynamic_view_not_yet_supported: 'This filterable view is currently available only at its original drawing density.',
           composite_sheet: 'This composite sheet is available only at its authored resolution.',
-          illustrated_product: 'This illustrated plate is available only at its authored resolution.',
+          illustrated_product: 'This illustrated plate is painted at its authored size. For a larger illustrated sheet, render one in Render Studio.',
           alternate_projection: 'This alternate projection is available only at its rendered resolution.',
           cartographic_style_not_yet_supported: 'This cartographic style is currently available only at its original drawing density.',
           imported_product_not_rerenderable: 'This imported product cannot be redrawn from saved simulation fields.',
+          seasonal_fields_saved_coarse: 'The seasonal fields are saved at half the grid, so a denser drawing would be coarser than this sheet. It is available at its original size.',
+          traced_rivers_not_saved: 'This sheet draws its major rivers from the channel network the simulation traced, which the saved world does not keep. It is available at its original size.',
+          authored_picture: 'This is the picture you imported; it has only the pixels it came with.',
+          required_saved_fields_missing: 'This world did not save what this sheet is drawn from. It is available at its original size.',
           static_product_not_rerenderable: 'This saved sheet is available only at its original resolution.',
           not_rerenderable: 'This saved product is available only at its original resolution.',
         };
@@ -273,7 +285,9 @@
         if (elements.mapDetailControl) {
           elements.mapDetailControl.title = !mapCapability
             ? unavailableCopy(view)
-            : 'Choose the drawing density. Filters and context overlays are preserved.';
+            : mapCapability.mode === 'sheet_redraw'
+              ? 'Choose the drawing density. 2x to 4x draw this sheet again from the saved world, two to four times its saved size.'
+              : 'Choose the drawing density. Filters and context overlays are preserved.';
         }
         if (!state.mapDetailPending && !mapCapability) setStatus('');
       }
@@ -398,9 +412,13 @@
       }
 
       function globeTextureUrl(view) {
+        // A globe wraps the sheet as saved; only a data map's 1x redraw
+        // stands in for it.
+        const mapCapability = capability(view);
         return workspace?.globeTextureUrl?.({
           viewId: view?.id,
-          capability: capability(view),
+          capability: mapCapability?.mode === 'saved_field_rerender'
+            ? mapCapability : null,
           originalUrl: context.mapViewUrl?.(view),
           variant: context.dynamicMapFilter?.(view)?.variant || null,
         });

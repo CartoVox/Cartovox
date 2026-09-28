@@ -84,8 +84,29 @@ def recover(folder):
         shutil.rmtree(staged)
 
 
+def other_world(folder, link):
+    """The link again if the library beside ``folder`` holds that exact world.
+
+    A scene linked to another world comes in with a world backup; it is linked
+    to that world again only when the same world (id and creation time) is in
+    this library. Otherwise it arrives unlinked, keeping the link as its
+    original context, as a scene imported on its own does.
+    """
+    from .manifest import load_manifest
+    worlds = Path(folder).parent / 'worlds'
+    target = worlds / str(link.get('world_id') or '')
+    if (not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', str(link.get('world_id') or ''))
+            or worlds.is_symlink() or target.is_symlink() or not target.is_dir()):
+        return None
+    manifest = load_manifest(str(target)) or {}
+    if (manifest.get('id') != link['world_id'] or not manifest.get('active_revision')
+            or manifest.get('created_at') != link.get('world_created_at')):
+        return None
+    return dict(link, world_name=str(manifest.get('name') or link.get('world_name') or '')[:120])
+
+
 def prepare(folder, world_stage, manifest, source_world_id, payloads, originals,
-            nested=frozenset()):
+            nested=frozenset(), elsewhere=frozenset()):
     """Validate every scene and graph before publishing any new scene."""
     folder=Path(folder);world_stage=Path(world_stage)
     folder.mkdir(parents=True,exist_ok=True)
@@ -103,8 +124,11 @@ def prepare(folder, world_stage, manifest, source_world_id, payloads, originals,
     imported={}
     try:
         for old_id,packed in payloads.items():
+            relink=None
+            if old_id in elsewhere:
+                relink=other_world(folder,originals[old_id].get('link') or {}) or False
             item=scenes.import_backup(base64.b64encode(packed.read_bytes()).decode(),destination_root=ready,
-                world_rebind=(source_world_id,manifest),nested=old_id in nested)
+                world_rebind=(source_world_id,manifest),nested=old_id in nested,elsewhere=relink)
             imported[old_id]=item
         for old_id,item in imported.items():
             parent=hierarchy.parent_of(originals[old_id],originals)

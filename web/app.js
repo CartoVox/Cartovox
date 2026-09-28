@@ -619,6 +619,7 @@ const codexContentDomain = window.AtlasCodexContent.create({
   openLoreFeature,
   refreshWorldData,
   saveNote: (slug, text) => loreEditorDomain.saveNote(slug, text),
+  authoredLore: () => loreCatalogDomain.current(),
   renderActiveCodexView,
   renderWorldDashboard,
   announceInteraction,
@@ -648,8 +649,9 @@ vaultSyncDomain.mount();
 const loreImportDomain = window.AtlasLoreImport.create({
   document, state, fetch: (...args) => window.fetch(...args),
   openCodexArticle: title => codexBrowserDomain.openArticle(title),
-  aliasesChanged: () => codexBrowserDomain.aliasesChanged(),
+  aliasesChanged: () => { codexBrowserDomain.aliasesChanged(); loreCatalogDomain.invalidate(); },
   openImportView: () => codexBrowserDomain.openView('lore_import'),
+  loadScopeTargets: () => loreCatalogDomain.loadTargets(),
   locationsChanged: () => { state.loreMapData=null; elements.loreFeatureCard?.classList.add('hidden'); renderLoreOverlay(); loadWorldExploration({force:true}); },
   showNoteMap: async (point, featureId) => {
     const world=state.activeWorldId;
@@ -690,7 +692,56 @@ const codexBulkDescribeDomain = window.AtlasCodexBulkDescribe.create({
   host: () => elements.dossierContent,
   announceInteraction,
   refreshWorldData: () => refreshWorldData(),
+  openView: view => codexBrowserDomain.openView(view),
 });
+
+/* Your lore: the author's imported and written lore by category and by what
+   it applies to -- the whole world, some of its entries, or the map. */
+const loreCatalogDomain = window.AtlasLoreCatalog.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  host: () => elements.dossierContent,
+  announce: announceInteraction,
+  rerender: () => {
+    if (['lore', 'overview', 'realms', 'cultures', 'timeline', 'religions', 'places_of_power']
+      .includes(state.activeCodexView)
+      && document.getElementById('tab-dossier')?.classList.contains('active')) renderActiveCodexView();
+  },
+  openView: view => codexBrowserDomain.openView(view),
+  openImported: (batch, page) => loreImportDomain.openMappedNote(batch, page),
+  openGazetteer: id => openGazetteerEntry(id),
+  importChanged: () => { codexBrowserDomain.aliasesChanged(); state.loreMapData = null; },
+  refreshWorldData: () => refreshWorldData(),
+});
+
+/* Change generated lore where you read it: an Edit button beside every
+   realm, culture, faith question, place of power and era the Codex heads,
+   and each page's own actions (web/codex-edit.js). */
+const codexEditDomain = window.AtlasCodexEdit.create({
+  document,
+  state,
+  describe: window.AtlasCodexBulkDescribe,
+  openDescribe: target => openDescribeSheet(target),
+  openLore: options => loreCatalogDomain.show(options),
+  openLoreEditor: fieldId => openLoreEditorAt(fieldId),
+});
+codexEditDomain.init(elements.dossierContent);
+
+function openDescribeSheet({ bucket, id = '', from = null } = {}) {
+  codexBrowserDomain.openView('descriptions');
+  codexBulkDescribeDomain.init();
+  codexBulkDescribeDomain.focus({ bucket, id, from });
+}
+
+function openLoreEditorAt(fieldId) {
+  const editor = document.getElementById('lore-editor');
+  if (!editor) return;
+  editor.open = true;
+  const field = document.getElementById(fieldId);
+  field?.scrollIntoView({ block: 'center' });
+  field?.focus();
+}
 
 const codexBrowserDomain = window.AtlasCodexBrowser.create({
   document,
@@ -712,6 +763,10 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   DOMParser: window.DOMParser,
   escapeHtml,
   decorateRenames: host => codexRenameDomain.decorate(host),
+  decorateEdits: (host, view) => codexEditDomain.decorate(host, view),
+  renderLoreCatalog: () => { loreCatalogDomain.init(); loreCatalogDomain.render(); },
+  openLore: options => loreCatalogDomain.show(options),
+  navigated: view => { if (view === 'descriptions') codexBulkDescribeDomain.reset(); },
   renderers: {
     overview: codexContentDomain.overview,
     questions: codexContentDomain.questions,
@@ -768,6 +823,12 @@ const gazetteerDomain = window.AtlasGazetteer.create({
     return manuscriptDomain.openGazetteerEntry(id, { reveal: true });
   },
   openChildMap: (id, name, control) => regionalProjectsDomain.openRegion(id, name, control),
+  editEntry: (edit, dossier) => {
+    if (edit.lore) loreCatalogDomain.show({ entry: edit.lore, edit: true });
+    else if (edit.lore_new) loreCatalogDomain.show({ compose: { scope: edit.lore_new } });
+    else openDescribeSheet({ bucket: edit.bucket, id: edit.id,
+                             from: { view: 'gazetteer', label: dossier?.name || 'the dossier' } });
+  },
 });
 
 function openGazetteerEntry(id) {
@@ -1818,6 +1879,10 @@ const worldExplorationDomain = window.AtlasWorldExploration.create({
   mapGeometry: window.AtlasMapGeometry,
   syncMapMeasurementOverlay,
   syncEditorOverlay: () => window.mapEditor?.syncPreviewOverlay(),
+  // In Sculpt the landmarks stay on the map as the Sculptor's targets.
+  sculptLandmarks: () => Boolean(window.mapEditor?.landmarksVisible?.()),
+  sculptActivate: featureId => Boolean(window.mapEditor?.activateLandmark?.(featureId)),
+  decorateOverlay: svg => window.mapEditor?.decorateLandmarks?.(svg),
   claimWorldPanel,
   selectMapView,
   setMapMeasureEnabled,
@@ -3659,6 +3724,9 @@ window.AtlasEditorBridge = Object.freeze({
   requestTextInput,
   requestConfirmation,
   renameCanonicalName: renameCanonicalNameFromMap,
+  // The Sculptor keeps the landmarks on the map while it edits them.
+  renderLandmarks: () => renderLoreOverlay(),
+  saveLandmarkChoices: () => saveLoreOverlayChoices(),
   notify: announceInteraction,
   pollGenerationLogs,
   answerCreateRoute,

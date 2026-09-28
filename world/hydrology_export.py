@@ -134,6 +134,21 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             record["source_lakes"] = [int(value) for value in reach["source_lakes"]]
         reaches.append(record)
 
+    # The named main stems, one per mouth, in the order the simulation ranked
+    # them. Their courses are already in the reaches above (source reach to
+    # mouth); what the reaches cannot say is which headwater is a mouth's
+    # longest, or the channel catchment the cartographic styles rank rivers
+    # by -- that tree is not saved. With these two, a style redrawn from the
+    # saved world draws the same rivers as the one drawn at generation.
+    graph_extra = {}
+    main = getattr(hydrology, "rivers", None)
+    if main is not None:
+        graph_extra["main_rivers"] = [{
+            "head": int(np.asarray(river["path"]).reshape(-1)[0]),
+            "mouth": int(river["mouth"]),
+            "drainage_km2": round(float(river["drainage_km2"]), 3),
+        } for river in main if len(np.asarray(river["path"]).reshape(-1))]
+
     return {
         "schema_version": HYDROLOGY_GRAPH_SCHEMA_VERSION,
         "model": "Hydrology V2",
@@ -151,7 +166,89 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         "lakes": lakes,
         "river_nodes": list(getattr(hydrology, "river_nodes", [])),
         "river_reaches": reaches,
+        **graph_extra,
     }
+
+
+def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:
+    """The main stems as the styles draw them, rebuilt from the saved graph.
+
+    Each course is its headwater reach followed downstream to the mouth, cell
+    for cell the path generation traced. A graph written before the ranking
+    was kept has no ``main_rivers``; its stems are then every mouth's longest
+    course, ranked by the saved drainage-basin area, the closest saved
+    stand-in for the channel catchment: on seed 991 it picks 65 of the 70
+    rivers the grimdark style draws, and 83 of Imhof's 90.
+    """
+    if graph is None:
+        from .manifest import read_json
+        graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    reaches = {int(row["id"]): row for row in graph.get("river_reaches") or []
+               if row.get("cells")}
+    heads = {int(row["cells"][0]): row for row in reaches.values()
+             if not row.get("upstream_reaches")}
+
+    def course(head_reach):
+        cells, seen, reach = [], set(), head_reach
+        while reach is not None and int(reach["id"]) not in seen:
+            seen.add(int(reach["id"]))
+            run = [int(value) for value in reach["cells"]]
+            if cells and run and run[0] == cells[-1]:
+                run = run[1:]
+            cells.extend(run)
+            reach = reaches.get(int(reach.get("downstream_reach", -1)))
+        return cells
+
+    ranked = graph.get("main_rivers")
+    if isinstance(ranked, list):
+        rivers = []
+        for row in ranked:
+            head = heads.get(int(row.get("head", -1)))
+            if head is None:
+                continue
+            path = course(head)
+            if not path or path[-1] != int(row.get("mouth", -2)):
+                continue
+            rivers.append({"path": np.asarray(path, dtype=np.int64),
+                           "mouth": path[-1],
+                           "drainage_km2": float(row["drainage_km2"])})
+        return rivers
+
+    basins = {int(row["id"]): float(row.get("area_km2") or 0.0)
+              for row in graph.get("drainage_basins") or []}
+    lengths = {int(row["id"]): float(row.get("length_km") or 0.0)
+               for row in reaches.values()}
+    by_mouth = {}
+    for head in heads.values():
+        path = course(head)
+        if len(path) < 6:
+            continue
+        length, reach, seen = 0.0, head, set()
+        while reach is not None and int(reach["id"]) not in seen:
+            seen.add(int(reach["id"]))
+            length += lengths[int(reach["id"])]
+            reach = reaches.get(int(reach.get("downstream_reach", -1)))
+        current = by_mouth.get(path[-1])
+        if current is None or length > current[0]:
+            by_mouth[path[-1]] = (length, path)
+    basin_id = None
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if os.path.isfile(data_path):
+        with np.load(data_path, allow_pickle=False) as data:
+            if "drainage_basin_id" in data.files and "land" in data.files:
+                basin_id = np.asarray(data["drainage_basin_id"]).reshape(-1)
+                land = np.asarray(data["land"], dtype=bool).reshape(-1)
+    rivers = []
+    for mouth, (_length, path) in by_mouth.items():
+        last_land = path[-1]
+        if basin_id is not None and not land[last_land] and len(path) > 1:
+            last_land = path[-2]
+        area = (basins.get(int(basin_id[last_land]), 0.0)
+                if basin_id is not None else 0.0)
+        rivers.append({"path": np.asarray(path, dtype=np.int64),
+                       "mouth": mouth, "drainage_km2": area})
+    rivers.sort(key=lambda river: -river["drainage_km2"])
+    return rivers
 
 
 def write_hydrology_graph(world_dir: str, hydrology: Any) -> str:

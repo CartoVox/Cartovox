@@ -71,6 +71,10 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         elif action == 'aliases':
             # What a wiki link in the Codex may mean among imported pages.
             result = lore_import.alias_index(world_dir)
+        elif action == 'catalog':
+            # The author's lore by category and what it applies to (world/lore_scope.py).
+            from world.lore_scope import catalog
+            result = catalog(world_dir)
         elif action == 'commit':
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'),
                                         body.get('conversion'), body.get('columns'))
@@ -102,7 +106,9 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             if action == 'edit-record':
                 result = lore_records.edit_record(world_dir, body.get('id'), body.get('revision'),
                     page_id=body.get('page_id'), entity_type=body.get('type'), aliases=body.get('aliases'),
-                    fields=body.get('fields'), operation=body.get('operation', 'set'))
+                    fields=body.get('fields'), operation=body.get('operation', 'set'),
+                    # Absent keeps what it applies to; null is "a point on the map".
+                    **({'scope': body.get('scope')} if 'scope' in body else {}))
             elif action == 'merge-record':
                 result = lore_records.merge_record(world_dir, body.get('id'), body.get('revision'),
                     page_id=body.get('page_id'), target_batch=body.get('target_batch'),

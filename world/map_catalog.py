@@ -17,6 +17,7 @@ from urllib.parse import quote
 import numpy as np
 from PIL import Image
 
+from . import sheet_density
 from .dynamic_maps import dynamic_map_spec
 from .manifest import read_json
 from .map_frame import plate_frame
@@ -57,7 +58,10 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 30 says of every view whether its central meridian can be moved.
 # Schema 29 adds the geological survey and its optional structural evidence.
 # Schema 31 adds Species & varieties, one dynamic view with a species picker.
-MAP_CATALOG_SCHEMA_VERSION = 31
+# Schema 32 adds the `sheet_redraw` density mode: figures, globes and derived
+# styles drawn again at a multiple of their own saved size
+# (world.sheet_density), and a plain reason on every sheet that has none.
+MAP_CATALOG_SCHEMA_VERSION = 32
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -1009,6 +1013,14 @@ def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
         return "required_saved_reports_missing"
     if not view.get("available"):
         return "not_generated"
+    sheet_reason = sheet_density.original_only_reason(view.get("id"))
+    if sheet_reason:
+        return sheet_reason
+    if view.get("id") in sheet_density.SHEET_REGISTRY:
+        if not context["archive_valid"]:
+            return ("numerical_archive_unreadable" if context["archive_present"]
+                    else "no_saved_numerical_archive")
+        return "required_saved_fields_missing"
     return {
         "dynamic": "dynamic_view_not_yet_supported",
         "composite": "composite_sheet",
@@ -1089,6 +1101,32 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
             "current_file_above_1x": bool(
                 current_scale is not None and current_scale > 1),
             "simulation_resolution_unchanged": True,
+        }
+
+    # A sheet whose page is not one pixel per cell -- a captioned figure,
+    # the globes, a derived style -- is drawn again at a multiple of its own
+    # size instead, when the saved world holds what it was drawn from.
+    sheet = (
+        sheet_density.capability(
+            world_dir, view_id,
+            fields=context["fields"] if context["archive_valid"] else None,
+            simulation=context["simulation_dimensions"])
+        if view.get("available") else None)
+    if sheet:
+        note = sheet.pop("sheet_note", None)
+        return {
+            **common,
+            "source_dimensions": (
+                common["source_dimensions"] or sheet["scale_basis_dimensions"]),
+            "honesty": {
+                **common["honesty"],
+                "notice": (f"{sheet_density.SHEET_NOTICE} {note}"
+                           if note else sheet_density.SHEET_NOTICE),
+            },
+            **sheet,
+            "endpoint": (
+                f"/api/worlds/{quote(world_id, safe='')}/scaled-map"
+            ),
         }
 
     return {

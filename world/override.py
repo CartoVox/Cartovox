@@ -44,7 +44,8 @@ from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
 from .hydrology_export import write_hydrology_graph
-from .styles import STYLE_RENDERERS, PreparedStyleFields
+from .styles import (STYLE_RENDERERS, PreparedStyleFields,
+                     mark_derived_style_current)
 from .manager import register_world, worlds_dir
 import world.render as render
 import world.atlas as atlas
@@ -1818,6 +1819,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                              biome_id=biome_id, canopy=canopy, fantasy=fant,
                              settle=settle, _prepared=prepared_styles)
             sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))
+            # Drawn by today's renderer: the dashboard keeps it as it is.
+            mark_derived_style_current(styles_dir, skey)
         except GenerationCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - one sheet, not the world

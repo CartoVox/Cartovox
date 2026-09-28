@@ -135,6 +135,7 @@ _DUNES = _biome_set("hot_desert", "cold_desert")
 _SCRUB = _biome_set("semi_arid")
 _GRASS = _biome_set("temperate_grass", "savanna", "cold_steppe", "tundra", "semi_arid")
 _MARSH = _biome_set("marsh", "mangrove", "swamp", "bog", "salt_marsh")
+_SWAMPY = _biome_set("swamp", "mangrove")
 _REEF = BIOME_INDEX["reef"]
 _SALT = BIOME_INDEX["salt_pan"]
 
@@ -208,29 +209,40 @@ def look_colours(plan) -> Dict[str, Any]:
     carries each colour across by how the native ramps became the chosen ones
     (`map_appearance.shift_colors`), stop for stop at the same heights.
     """
+    move = look_mover(plan)
+    if move is None:
+        return DEFAULT_COLOURS
+    colours = {name.lower(): move(globals()[name], "land") for name in _LAND_COLOURS}
+    colours.update({name.lower(): move(globals()[name], "sea") for name in _SEA_COLOURS})
+    colours["paint"] = move(PAINT_COLORS, "land")
+    colours["trees"] = {kind: tuple(move(color, "land") for color in palette)
+                        for kind, palette in TREE_PALETTES.items()}
+    return colours
+
+
+def look_mover(plan):
+    """How a colour painted for the Illustrated look moves to the sheet's look.
+
+    Returns ``move(colour, ramp)``, ``ramp`` being "land" or "sea", or None
+    under the Illustrated look itself, where nothing moves. Artwork with
+    colours of its own (the painted stamps) moves them with this, so they
+    follow the look exactly as the colours above do.
+    """
     from .map_appearance import normalise_map_style, ramp, ramp_stops, shift_colors
 
     style = normalise_map_style(plan.get("map_style"))
     custom = (plan.get("appearance") or {}).get("custom_ramp")
     if style == NATIVE_LOOK and not custom:
-        return DEFAULT_COLOURS
-    pairs = []
-    for native, chosen in zip(ramp_stops(NATIVE_LOOK), ramp_stops(style, custom)):
+        return None
+    pairs = {}
+    for name, native, chosen in zip(("land", "sea"), ramp_stops(NATIVE_LOOK), ramp_stops(style, custom)):
         heights = np.array([height for height, _ in native], dtype=np.float64)
-        pairs.append((np.array([color for _, color in native], dtype=np.float64),
-                      ramp(heights, chosen)))
-    land, sea = pairs
+        pairs[name] = (np.array([color for _, color in native], dtype=np.float64), ramp(heights, chosen))
 
-    def move(value, pair):
-        moved = np.rint(shift_colors(np.asarray(value, dtype=np.float64), *pair))
+    def move(value, which):
+        moved = np.rint(shift_colors(np.asarray(value, dtype=np.float64), *pairs[which]))
         return moved if isinstance(value, np.ndarray) else tuple(int(v) for v in moved)
-
-    colours = {name.lower(): move(globals()[name], land) for name in _LAND_COLOURS}
-    colours.update({name.lower(): move(globals()[name], sea) for name in _SEA_COLOURS})
-    colours["paint"] = move(PAINT_COLORS, land)
-    colours["trees"] = {kind: tuple(move(color, land) for color in palette)
-                        for kind, palette in TREE_PALETTES.items()}
-    return colours
+    return move
 
 
 #: The layers whose presence makes a sheet an illustrated one, and the ink
@@ -593,6 +605,15 @@ def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray
     kind = np.where(dead, 3, np.where(marsh, 4, kind))
     keep = live | dead | marsh
     tree_height = base_height * (0.7 + 0.6 * draws[:, 1]) * np.where(live, 0.85 + 0.3 * canopy, 0.8)
+    if _painted(plan):
+        # The painted set has two more subjects: drooping swamp trees where
+        # the ground is waterlogged and tufts of grass in open grassland.
+        from .map_painted_stamps import GRASS_TUFT, SWAMP_TREE
+        kind = np.where(live & _SWAMPY[biome], SWAMP_TREE, kind)
+        tuft = ~water & ~keep & _GRASS[biome] & (canopy < 0.35) & (snow < 0.3) & (draws[:, 3] < 0.16)
+        kind = np.where(tuft, GRASS_TUFT, kind)
+        tree_height = np.where(tuft, tree_height * 0.6, tree_height)
+        keep = keep | tuft
     placed = {
         "x": (fx * width)[keep], "y": (fy * height)[keep],
         "height": np.maximum(np.rint(tree_height[keep]), MIN_TREE_PX).astype(np.int64),
@@ -600,9 +621,17 @@ def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray
         "variant": (draws[keep, 2] * VARIANTS).astype(np.int64) % VARIANTS,
         "mirror": draws[keep, 4] < 0.5,
     }
+    if _painted(plan):
+        placed["variant"] = _painted_variant(draws[keep, 2])
     order = np.lexsort((placed["x"], placed["y"]))
     cache[key] = {name: values[order] for name, values in placed.items()}
     return cache[key]
+
+
+def _painted_variant(draw: np.ndarray) -> np.ndarray:
+    """The painted set has more drawings per subject than the drawn one."""
+    from .map_painted_stamps import VARIANTS as PAINTED_VARIANTS
+    return (draw * PAINTED_VARIANTS).astype(np.int64) % PAINTED_VARIANTS
 
 
 def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
@@ -635,7 +664,12 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
                | (~water & ~mountain & (volcanic > 0.6) & (elevation > 100.0) & (draws[:, 3] < 0.05)))
     mountain &= ~volcano
     hill &= ~volcano
-    keep = mountain | hill | volcano
+    dune = np.zeros_like(mountain)
+    if _painted(plan):
+        # Painted sand seas carry dunes as stamps as well as ridged paint.
+        dune = ~water & ~mountain & ~hill & ~volcano & _DUNES[biome] & (draws[:, 3] < 0.22) \
+            & (grid["snow"][row, col] < 0.2)
+    keep = mountain | hill | volcano | dune
     glyph_width = np.where(
         mountain | volcano,
         base_width * (0.55 + 0.75 * np.clip(rise / 1600.0, 0.0, 1.0)) * (0.85 + 0.3 * draws[:, 1]),
@@ -650,6 +684,12 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
         "variant": (draws[keep, 2] * VARIANTS).astype(np.int64) % VARIANTS,
         "mirror": draws[keep, 4] < 0.5,
     }
+    if _painted(plan):
+        placed["variant"] = _painted_variant(draws[keep, 2])
+        placed["kind"] = np.where(dune[keep], 3, placed["kind"])
+        dune_width = base_width * 0.5 * (0.8 + 0.4 * draws[:, 1])
+        placed["width"] = np.where(dune[keep], np.maximum(np.rint(dune_width[keep]), MIN_RELIEF_PX),
+                                   placed["width"]).astype(np.int64)
     order = np.lexsort((placed["x"], placed["y"]))
     cache[key] = {name: values[order] for name, values in placed.items()}
     return cache[key]
@@ -1022,9 +1062,18 @@ class Stamps:
         return _finish(image, target), anchor[0], anchor[1]
 
 
+def _painted(plan) -> bool:
+    """Whether the sheet asks for the painted stamps (``map_painted_stamps``)."""
+    return ((plan or {}).get("appearance") or {}).get("stamp_style") == "painted"
+
+
 def stamps(window, cache: Dict[str, Any]) -> Stamps:
     if "illustration_stamps" not in cache:
-        cache["illustration_stamps"] = Stamps(window.source.seed, _colours(window, cache))
+        if _painted(window.plan):
+            from .map_painted_stamps import PaintedStamps, painted_colours
+            cache["illustration_stamps"] = PaintedStamps(window.source.seed, painted_colours(window.plan))
+        else:
+            cache["illustration_stamps"] = Stamps(window.source.seed, _colours(window, cache))
     return cache["illustration_stamps"]
 
 
@@ -1091,6 +1140,8 @@ def render_mountains(window, cache: Dict[str, Any]) -> np.ndarray:
                                     placed["snow"][index], placed["mirror"][index])
         if kind == 2:
             return sprites.volcano(placed["variant"][index], placed["width"][index], placed["mirror"][index])
+        if kind == 3:
+            return sprites.dune(placed["variant"][index], placed["width"][index], placed["mirror"][index])
         return sprites.hill(placed["variant"][index], placed["width"][index], placed["mirror"][index])
     return _draw_placed(window, placed, reach, fetch)
 

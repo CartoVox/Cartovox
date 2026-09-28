@@ -326,13 +326,13 @@ let renderStudioDomain;
     hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview(),
       openView: identifier => sceneViews.open(identifier),
       leave: async href => { if (await renderStudioDomain.flush()) location.href = href; }});
-    fog = AtlasSceneFog.create({json, sceneId: () => state.activeWorldId});
+    fog = AtlasSceneFog.create({json, sceneId: () => state.activeWorldId, changed: () => isometric?.fogChanged?.()});
     workspace = AtlasSceneWorkspace.init();
     // A picture of the same document, never a copy of it (scene-iso-view.js).
     isometric = globalThis.AtlasSceneIsoView?.mount({document, domain: () => renderStudioDomain,
       title: () => node('scene-title').textContent, track: trackWork,
       views: {save: (map, settings) => sceneViews?.saveSettings(map, settings)},
-      documentId: () => node('map-document-select')?.value || 'composition'});
+      documentId: () => node('map-document-select')?.value || 'composition', fog: () => fog?.shown?.() || null});
     sceneViews = AtlasSceneViews.create({json, sceneId: () => state.activeWorldId, isometric, track: trackWork});
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};

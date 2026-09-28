@@ -120,7 +120,7 @@
     select: {
       name: 'Select a feature', kind: 'select', controls: [],
       description: 'Reads terrain, water, ecology, settlements, routes, realms and magical regions under one map point.',
-      instruction: 'Click the map, then choose the exact feature you intend to edit.',
+      instruction: 'Click a marker or the map, then choose the exact feature to edit; drag a settlement’s marker to move it.',
     },
     raise: {
       name: 'Raise', kind: 'paint', stroke: 'raise', invert: 'lower',

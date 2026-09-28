@@ -273,9 +273,16 @@ function rampLine(pts,contours,height,bound,sign,longOnly,extra=0,stopAtTop=fals
    // it would meet the ring too obliquely or where another street crosses the ring.
    // Failing every turn clear of the other streets' crossings the band turns anyway:
    // whether the plan still builds a clean graph is checked for the whole street after.
+   //
+   // Where no turn gets the band down to the bound (the hill is steeper than the bound
+   // over the sine of the least crossing angle), `extra` asks instead for another place
+   // on the innermost ring: the turns that pass every check, best first, each a few
+   // steps round from those before it. There the other streets' crossings leave the
+   // ring only short stretches to meet, and the best of them can be one the finished
+   // plan cannot join cleanly (a crossing a few metres from where the ramp ends).
    let chosen=null;
    for(const clear of [true,false]){
-    let least=Infinity,met=null;
+    let least=Infinity,met=null;const passed=[];
     for(let d=.02;d<2;d+=.02){
      const q=at(c,theta+offset+sign*d);if(!q)break;
      const ramp=polarRamp(prev,q);if(pathCrossing(prev,ramp)<MIN_CROSSING_DEG)break;
@@ -284,8 +291,14 @@ function rampLine(pts,contours,height,bound,sign,longOnly,extra=0,stopAtTop=fals
      if(prev.sides?.some(side=>sideAngle([first[0]-prev[0],first[1]-prev[1]],side)<SIDE_MIN_DEG))continue;
      if(q.sides?.some(side=>sideAngle([q[0]-last[0],q[1]-last[1]],side)<SIDE_MIN_DEG))continue;
      const grade=pathGrade(height,prev,ramp);
+     passed.push({d,grade,ramp});
      if(grade<least){least=grade;chosen=ramp;}
      if(grade<=bound*1.05){met??=d;if(d>=met+extra-1e-9){chosen=ramp;break;}}
+    }
+    if(met===null&&extra>0&&c===list.at(-1)&&passed.length>1){
+     const ranked=[];
+     for(const x of passed.sort((p,q)=>p.grade-q.grade))if(ranked.every(y=>Math.abs(y.d-x.d)>.05))ranked.push(x);
+     chosen=ranked[Math.round(extra/.06)%ranked.length].ramp;
     }
     if(chosen)break;
    }
@@ -367,6 +380,20 @@ function cutsCleanly(lines,index,trial){
  return true;
 }
 
+/* How far a re-laid street's steepest stretch goes past what the ground allows there:
+   the bound, or where the hill is too steep for a ramp to reach the bound while it
+   crosses the contours at the least angle, seven tenths of the hill's own slope (a
+   ramp at about 45 degrees to it). Zero or less when every stretch keeps within it. */
+const GROUND_SHARE=.7;
+function overGround(height,pts,bound){
+ let worst=-Infinity;
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],b=pts[i],allowed=Math.max(bound,Math.max(slopeAt(height,a),slopeAt(height,b))*GROUND_SHARE)*1.05;
+  worst=Math.max(worst,stretchGrade(height,a,b)-allowed);
+ }
+ return worst;
+}
+
 /**
  * The plan's streets laid to the ground: `lines` are the plan's polylines
  * ({pts, cls, width, role}); returns them with the steep ones re-laid, or the very
@@ -404,13 +431,21 @@ export function conformStreets(lines,ground){
   for(const c of contours)if(c.ring)c.avoid=[];
   for(let k=0;k<out.length;k++){if(k===index||out[k].role==='ring')continue;for(const c of contours)if(c.ring)c.avoid.push(...crossPoints(out[k].pts,c.ring));}
   const tries=[];for(const extra of [0,.06,.12,.2])for(const sign of index%2?[1,-1]:[-1,1])tries.push([sign,extra]);
+  // The first clean way is taken. For the approach, the one street carts must climb,
+  // only if it keeps within what the ground allows: one with a stretch steeper than that
+  // (a band that could not turn) is kept only if no later way does better. A lane
+  // steeper than a cart can take is drawn as steps instead.
+  const bound=approach?MAX_ROAD_GRADE:LANE_GRADE;let best=null;
   for(const [sign,extra] of tries){
-   const pts=rampLine(next.pts,contours,height,approach?MAX_ROAD_GRADE:LANE_GRADE,sign,!approach,extra,approach);
+   const pts=rampLine(next.pts,contours,height,bound,sign,!approach,extra,approach);
    if(!pts)break;
    const trial={...next,pts:relieve(pts,out.filter((_,k)=>k!==index).map(l=>l.pts)),follows_contour:true};
    if(!cutsCleanly(out,index,trial))continue;
-   next=trial;changed=true;break;
+   const over=overGround(height,trial.pts,bound);
+   if(!best||over<best.over)best={trial,over};
+   if(over<=0||!approach)break;
   }
+  if(best){next=best.trial;changed=true;}
   out[index]=next;
  }
  return changed?out:lines;

@@ -182,7 +182,9 @@
         viewportWidth: options.viewportWidth,
         mapZoom: options.mapZoom,
         devicePixelRatio: options.devicePixelRatio,
-        simulationWidth: capability.simulation_dimensions?.width,
+        // A sheet's tiers are multiples of the sheet, not of the grid.
+        simulationWidth: capability.scale_basis_dimensions?.width
+          || capability.simulation_dimensions?.width,
         supportedScales: capability.supported_scales,
         currentScale: options.currentScale,
       })

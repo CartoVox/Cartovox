@@ -264,6 +264,10 @@ DEFAULTS = {
     # because the renderer learned something new.
     "relief_depth": "off", "relief_depth_strength": 1.0,
     "settlement_density": 1,
+    # How the Illustrated artwork's stamps are made: "drawn" (inked glyphs)
+    # or "painted" (world/map_painted_stamps.py). Applies to the mountains
+    # and forests layers and to the painting brushes' stamps.
+    "stamp_style": "drawn",
     # The author's own land and sea colours by height; None uses the palette.
     "custom_ramp": None,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
@@ -411,6 +415,8 @@ def clean_appearance(value, layer_ids):
         raise ValueError("unknown map filter")
     if result["scale_unit"] not in ("km", "mi", "nmi"):
         raise ValueError("unknown scale unit")
+    from .map_painted_stamps import clean_style as clean_stamp_style
+    result["stamp_style"] = clean_stamp_style(result["stamp_style"])
     from .relief_depth import QUALITY as RELIEF_DEPTH_QUALITY
     if result["relief_depth"] not in RELIEF_DEPTH_QUALITY:
         raise ValueError("unknown relief depth")
@@ -601,6 +607,9 @@ def settlements(window, cache):
         cache["settlement_symbols"] = settlement_records(window.source, width,
             window.plan["appearance"]["settlement_density"], factor)[0]
     records = cache["settlement_symbols"]
+    symbol = style(window.plan, "settlements").get("symbol", "default")
+    if symbol == "default" and (window.plan["appearance"].get("stamp_style") == "painted"):
+        return _painted_settlements(window, cache, records, factor)
     for record in records:
         if record.get("water"):
             continue
@@ -613,6 +622,35 @@ def settlements(window, cache):
             if symbol == "default":
                 symbol = "square" if record["rank"] == 0 else "circle"
             draw_symbol(draw, x + shift, y, radius, symbol, ink)
+    return np.asarray(image)
+
+
+def _painted_settlements(window, cache, records, factor):
+    """Settlements as painted places on a sheet with painted stamps: a city
+    or a castle for a capital, a town for the rest, each standing on its
+    saved position and about as wide as five of the plain symbols' radii.
+    Positions are rounded in sheet pixels, so tiles agree."""
+    from .map_illustration import _blit
+    from .map_painted_stamps import PaintedStamps, painted_colours
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    ox, oy = window.origin
+    if "painted_places" not in cache:
+        cache["painted_places"] = PaintedStamps(window.source.seed, painted_colours(window.plan))
+    art = cache["painted_places"]
+    image = Image.new("RGBA", window.size)
+    for record in records:
+        if record.get("water"):
+            continue
+        radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
+        pick = (int(record["column"]) * 73856093 ^ int(record["row"]) * 19349663) & 0xFFFF
+        kind = ("city" if pick % 3 else "castle") if record["rank"] == 0 else "town"
+        sprite, ax, ay = art.place(kind, pick % 6, max(6, int(round(radius * 5))), bool(pick & 64))
+        x = int(round(record["column"] / window.source.columns * width))
+        y = int(round(record["row"] / window.source.rows * height + radius * 0.8))
+        for shift in (-width, 0, width):
+            left, top = x + shift - ax - ox, y - ay - oy
+            if left < window.size[0] and top < window.size[1] and left + sprite.width > 0 and top + sprite.height > 0:
+                _blit(image, sprite, left, top)
     return np.asarray(image)
 
 

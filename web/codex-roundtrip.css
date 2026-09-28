@@ -60,3 +60,38 @@
 
 /* A link to another name of an imported page says whose name it is. */
 .wikilink.is-alias { text-decoration-style: dotted; }
+
+/* Change generated lore where you read it (web/codex-edit.js): an Edit
+   button beside each entry a Codex page heads, whose words the section holds,
+   and the page's own actions. */
+h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: normal; }
+.codex-provenance {
+  display: inline-block; margin-left: 10px; vertical-align: middle;
+  font: italic 400 0.75rem/1.5 var(--sans); color: var(--ink-3);
+}
+.codex-provenance[data-provenance="author"],
+.codex-provenance[data-provenance="mixed"] { color: var(--success); font-style: normal; }
+.codex-answer-button { margin-left: 6px; vertical-align: baseline; }
+.codex-page-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.bulk-describe-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--ink-2); }
+
+/* Your lore (web/lore-catalog.js), and the applies-to choice it shares with
+   the import review. */
+.lore-catalog { max-width: 960px; overflow-wrap: anywhere; }
+.lore-catalog-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.lore-catalog-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 4px; }
+.lore-catalog-new, .lore-entry-filing { display: grid; gap: 10px; padding: 12px; margin: 10px 0; border: 1px solid var(--line-strong); }
+.lore-catalog-field { display: grid; gap: 2px; }
+.lore-catalog-field > span { font-size: 0.85em; color: var(--ink-2); }
+.lore-entry { border: 1px solid var(--line); padding: 12px; margin: 10px 0; }
+.lore-entry.is-highlighted { border-color: var(--accent-line); }
+.lore-entry h3 { margin: 0 0 4px; }
+.lore-entry-meta { margin: 0 0 6px; color: var(--ink-2); font-size: 0.85em; }
+.lore-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lore-scope { display: grid; gap: 6px; margin: 6px 0; padding: 8px; border: 1px solid var(--line); min-width: 0; }
+.lore-scope legend { padding: 0 4px; font-size: 0.85em; color: var(--ink-2); }
+.lore-scope select, .lore-scope input { max-width: 100%; min-width: 0; }
+.lore-scope-entries { display: grid; gap: 6px; }
+.lore-scope-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lore-scope-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lore-scope-entries[hidden] { display: none; }

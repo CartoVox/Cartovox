@@ -1,0 +1,249 @@
+/* CartoVox Codex editing: change generated lore where you read it.
+
+   Every realm, culture, faith question, place of power and era the forge
+   wrote has had a durable edit path for a while -- the per-entry override
+   buckets "Describe everything" writes, which survive regeneration -- but a
+   tester reading the Realms page found no way to reach it: "I can't find an
+   option to, say, change the generated lore." The page only offered Rename.
+
+   So each heading that names one of those entries gets an Edit button beside
+   its Rename chip, opening that entry alone in the describe sheet with a way
+   straight back, and a marker saying whose words the section holds: Written
+   by you, Partly yours, or Generated. An author prompt under the heading
+   ("What demeanor and private aim should this ruler carry?") gets a Write it
+   button that goes to the same place, so a question the page asks is never
+   a dead end. Each page also gets the actions that belong to it as a whole:
+   add an event to History, a story hook, lore for the whole world. */
+(function attachAtlasCodexEdit(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCodexEdit = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function codexEditModule() {
+  'use strict';
+
+  /* The Codex page, and the describe sheet's kind for the entries it heads. */
+  const VIEW_BUCKETS = Object.freeze({
+    realms: 'realms', cultures: 'cultures', religions: 'religions',
+    places_of_power: 'places_of_power', timeline: 'eras',
+  });
+  const VIEW_LABELS = Object.freeze({
+    overview: 'the Overview', realms: 'Realms', cultures: 'Cultures', religions: 'Faith questions',
+    places_of_power: 'Places of power', timeline: 'History', trade: 'Trade', story_hooks: 'Story hooks',
+    notes: 'Your canon', gazetteer: 'the Gazetteer',
+  });
+  const PROVENANCE = Object.freeze({
+    author: 'Written by you', mixed: 'Partly yours', generated: 'Generated', blank: 'Yours to write',
+  });
+
+  function normalise(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function valueAt(entry, key) {
+    let at = entry;
+    for (const step of String(key || '').split('.')) {
+      if (at === null || typeof at !== 'object') return '';
+      at = at[step];
+    }
+    return at === null || at === undefined ? '' : String(at);
+  }
+
+  function statusAt(entry, key) {
+    const path = String(key || '').split('.');
+    const leaf = path.pop();
+    let at = entry;
+    for (const step of path) {
+      if (at === null || typeof at !== 'object') return '';
+      at = at[step];
+    }
+    return String(at?.field_status?.[leaf] || '');
+  }
+
+  /** Whose words an entry's prose is: every written field the author's,
+      some of them, none, or nothing written at all yet. `fields` are the
+      describe sheet's fields for the entry's kind. */
+  function provenance(entry, fields) {
+    let author = 0;
+    let other = 0;
+    for (const field of fields || []) {
+      if (!valueAt(entry, field.key).trim()) continue;
+      const status = statusAt(entry, field.key);
+      if (status === 'author' || status === 'author_intent' || status === 'author_canon') author += 1;
+      else other += 1;
+    }
+    if (author && !other) return 'author';
+    if (author) return 'mixed';
+    return other ? 'generated' : 'blank';
+  }
+
+  /** The entries a Codex page's headings may name, by lowercase name. */
+  function entriesFor(view, lore, rowsFor) {
+    const bucket = VIEW_BUCKETS[view];
+    const index = new Map();
+    if (!bucket || typeof rowsFor !== 'function') return index;
+    for (const entry of rowsFor(lore, bucket) || []) {
+      const id = String(entry?.id || entry?.name || '');
+      const name = normalise(entry?.name);
+      if (id && name && !index.has(name)) index.set(name, { bucket, id, name: String(entry.name), entry });
+    }
+    return index;
+  }
+
+  /* A page's own actions, above its first heading. */
+  const PAGE_ACTIONS = Object.freeze({
+    overview: [['lore-new-world', 'Write lore for the whole world'], ['open-lore', 'Your lore']],
+    notes: [['lore-new', 'Write a new entry'], ['open-lore', 'Your lore, by category']],
+    realms: [['describe-all', 'Describe every realm…']],
+    cultures: [['describe-all', 'Describe every culture…']],
+    religions: [['describe-all', 'Answer every faith question…']],
+    places_of_power: [['describe-all', 'Describe every place of power…']],
+    timeline: [['add-event', 'Add an event'], ['describe-all', 'Rewrite the eras…']],
+    story_hooks: [['add-hook', 'Add a story hook']],
+    trade: [['edit-trade', 'Edit the currency']],
+  });
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const describe = context.describe || {};
+    const ownedListeners = [];
+    let initialized = false;
+
+    function listen(target, type, handler) {
+      if (!target?.addEventListener) return;
+      target.addEventListener(type, handler);
+      ownedListeners.push({ target, type, handler });
+    }
+
+    /* The heading's own words: its wiki link, or its text without the
+       chips already set beside it. */
+    function headingText(heading) {
+      const link = heading.querySelector?.('[data-wikilink]');
+      if (link) return link.getAttribute('data-wikilink');
+      return [...(heading.childNodes || [])]
+        .filter(node => !(node.tagName === 'BUTTON' || node.classList?.contains?.('codex-provenance')))
+        .map(node => node.textContent).join('');
+    }
+
+    function button(text, attrs) {
+      const node = doc.createElement('button');
+      node.type = 'button';
+      node.textContent = text;
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      return node;
+    }
+
+    /** Decorate a rendered Codex page, after the rename chips: Edit goes in
+        front of Rename and the marker after both. Returns the entries found. */
+    function decorate(host, view = state.activeCodexView) {
+      if (!host || !state.activeWorldId) return 0;
+      const lore = state.activeWorldData?.lore || null;
+      const actions = PAGE_ACTIONS[view];
+      if (actions && !state.codexSearchQuery && !host.querySelector?.('[data-codex-page-actions]')) {
+        const bar = doc.createElement('div');
+        bar.className = 'codex-page-actions';
+        bar.setAttribute('data-codex-page-actions', view);
+        bar.setAttribute('role', 'group');
+        bar.setAttribute('aria-label', 'Change this page');
+        for (const [action, label] of actions) {
+          bar.append(button(label, { class: 'btn btn-ghost btn-sm', 'data-codex-page-action': action }));
+        }
+        const title = host.querySelector?.('h1');
+        if (title) title.after(bar); else host.prepend?.(bar);
+      }
+      // Trade heads no entries, but asks one question of its own: what money is.
+      if (view === 'trade') {
+        host.querySelectorAll('blockquote').forEach(node => {
+          if (node.querySelector?.('[data-codex-edit]') || !/^\s*Author prompt/i.test(node.textContent || '')) return;
+          (node.lastElementChild || node).append(doc.createTextNode(' '), button('Write it', {
+            class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': 'trade',
+            'data-codex-edit-id': 'trade', 'aria-label': 'Write the currency',
+          }));
+        });
+      }
+      const entries = entriesFor(view, lore, describe.rowsFor);
+      if (!entries.size) return 0;
+      const fields = describe.FIELDS?.[VIEW_BUCKETS[view]] || [];
+      let count = 0;
+      host.querySelectorAll('h2').forEach(heading => {
+        if (heading.querySelector?.('[data-codex-edit]')) return;
+        const found = entries.get(normalise(headingText(heading)));
+        if (!found) return;
+        const mark = provenance(found.entry, fields);
+        const badge = doc.createElement('span');
+        badge.className = 'codex-provenance';
+        badge.setAttribute('data-provenance', mark);
+        badge.textContent = PROVENANCE[mark];
+        const edit = button('Edit', {
+          class: 'land-rename-button codex-edit-button',
+          'data-codex-edit': found.bucket, 'data-codex-edit-id': found.id,
+          'aria-label': `Edit ${found.name}`,
+          'data-tip': 'Change what the world wrote here, or write what it left blank. Kept with the world; regenerating it keeps your words.',
+        });
+        const rename = heading.querySelector?.('[data-codex-rename]');
+        if (rename) heading.insertBefore(edit, rename); else heading.append(edit);
+        heading.append(badge);
+        // A question the section asks is answered in the same place.
+        for (let node = heading.nextElementSibling; node && node.tagName !== 'H2'; node = node.nextElementSibling) {
+          if (node.tagName !== 'BLOCKQUOTE' || node.querySelector?.('[data-codex-edit]')) continue;
+          if (!/^\s*(Author prompt|Author decision)/i.test(node.textContent || '')) continue;
+          const answer = button('Write it', {
+            class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': found.bucket,
+            'data-codex-edit-id': found.id, 'aria-label': `Write the answer for ${found.name}`,
+          });
+          (node.lastElementChild || node).append(doc.createTextNode(' '), answer);
+        }
+        count += 1;
+      });
+      return count;
+    }
+
+    function from(view) {
+      return { view, label: VIEW_LABELS[view] || 'the page' };
+    }
+
+    function onClick(event) {
+      const edit = event.target?.closest?.('[data-codex-edit]');
+      if (edit) {
+        event.preventDefault();
+        event.stopPropagation();
+        context.openDescribe?.({ bucket: edit.getAttribute('data-codex-edit'),
+                                 id: edit.getAttribute('data-codex-edit-id'), from: from(state.activeCodexView) });
+        return;
+      }
+      const page = event.target?.closest?.('[data-codex-page-action]');
+      if (!page) return;
+      event.preventDefault();
+      const action = page.getAttribute('data-codex-page-action');
+      const view = state.activeCodexView;
+      if (action === 'lore-new-world') context.openLore?.({ compose: { scope: 'world' } });
+      else if (action === 'lore-new') context.openLore?.({ compose: {} });
+      else if (action === 'open-lore') context.openLore?.({});
+      else if (action === 'describe-all') context.openDescribe?.({ bucket: VIEW_BUCKETS[view], from: from(view) });
+      else if (action === 'edit-trade') context.openDescribe?.({ bucket: 'trade', id: 'trade', from: from(view) });
+      else if (action === 'add-event') context.openLoreEditor?.('le-era-select');
+      else if (action === 'add-hook') context.openLoreEditor?.('le-hook-title');
+    }
+
+    function init(host) {
+      if (initialized) return controller;
+      initialized = true;
+      listen(host, 'click', onClick);
+      return controller;
+    }
+
+    function dispose() {
+      while (ownedListeners.length) {
+        const row = ownedListeners.pop();
+        row.target.removeEventListener?.(row.type, row.handler);
+      }
+      initialized = false;
+    }
+
+    const controller = Object.freeze({ init, dispose, decorate });
+    return controller;
+  }
+
+  return { create, provenance, entriesFor, normalise, VIEW_BUCKETS, PAGE_ACTIONS, PROVENANCE };
+}));

@@ -9,6 +9,8 @@ Two styles on purpose:
     they carry the scales and legends you need to actually read the numbers.
 """
 
+import contextlib
+import contextvars
 import os
 import shutil
 
@@ -733,7 +735,7 @@ def _caption(img, text):
 # ---------------------------------------------------------------------------
 
 def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), (180, 20), (270, 20)),
-                  background=(14, 16, 22)):
+                  background=(14, 16, 22), pad=16):
     """Reproject the finished equirectangular sheet onto globes."""
     src = np.asarray(base_img).astype(np.float64)
     h, w = src.shape[:2]
@@ -761,7 +763,6 @@ def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), 
         tile = tile * (0.35 + 0.65 * limb) + np.array(background) * (1 - limb) * 0.0
         tiles.append(np.clip(tile, 0, 255).astype(np.uint8))
 
-    pad = 16
     cols = 2
     rows = int(np.ceil(len(tiles) / cols))
     canvas = np.full((rows * size + pad * (rows + 1), cols * size + pad * (cols + 1), 3),
@@ -778,8 +779,28 @@ def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), 
 # Analytical sheets (matplotlib)
 # ---------------------------------------------------------------------------
 
+# How many times denser than the saved sheet an analytical figure is drawn.
+# A figure's size is set in inches and its lines, markers and lettering in
+# points, so raising the dots per inch draws the same page again with every
+# stroke in proportion -- a sharper sheet, not an enlarged one. A context
+# variable rather than an argument keeps every sheet's signature as it was,
+# and keeps one request's density from reaching a figure another thread is
+# drawing at the same moment (world.sheet_density).
+_FIGURE_DENSITY = contextvars.ContextVar("figure_density", default=1)
+
+
+@contextlib.contextmanager
+def figure_density(scale):
+    """Draw the analytical figures inside this block `scale` times denser."""
+    token = _FIGURE_DENSITY.set(int(scale))
+    try:
+        yield
+    finally:
+        _FIGURE_DENSITY.reset(token)
+
+
 def _base_fig(grid, figsize=(16, 8.6)):
-    fig, ax = plt.subplots(figsize=figsize, dpi=110)
+    fig, ax = plt.subplots(figsize=figsize, dpi=110 * _FIGURE_DENSITY.get())
     ax.set_xlim(-180, 180)
     ax.set_ylim(-90, 90)
     ax.set_xticks(range(-180, 181, 30))
