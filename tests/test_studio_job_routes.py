@@ -58,8 +58,9 @@ def test_job_registry_is_unique_governed_and_matches_examples():
     keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
     # 12 before `/api/example-world`, which launches an ordinary
     # generation from a fixed recipe; 13 before a saved world could take its
-    # generated lore out (`/generated-lore`, a story rebuild).
-    assert len(keys) == len(set(keys)) == 14
+    # generated lore out (`/generated-lore`, a story rebuild); 15 with a
+    # campaign's player atlas.
+    assert len(keys) == len(set(keys)) == 15
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory
@@ -83,7 +84,7 @@ def test_dispatch_validates_the_world_before_any_adapter_runs(tmp_path):
 def test_later_plate_routes_refuse_before_launching(tmp_path):
     _world(tmp_path, atlas_source=False)
     for suffix in ("atlas/render-variants", "atlas/render-unlabelled",
-                   "atlas/render-deferred"):
+                   "atlas/render-deferred", "player-atlas/render"):
         response, launcher = _dispatch(
             tmp_path, f"/api/worlds/{WORLD_ID}/{suffix}")
         assert response.status == 409, suffix
@@ -360,3 +361,32 @@ def test_repeated_render_launches_get_distinct_outputs_before_queueing(tmp_path)
     assert len({spec.out_dir for spec in specs}) == 3
     assert all(Path(spec.out_dir).name == name for spec, name in zip(specs, launches))
     assert old.joinpath('sentinel').read_text() == 'existing render'
+
+
+def test_the_player_atlas_is_a_stoppable_job_for_one_campaign(tmp_path):
+    world = _world(tmp_path)
+    (world / "campaigns.json").write_text(json.dumps(
+        {"active_id": "c1", "campaigns": [{"id": "c1", "name": "Table"}]}), encoding="utf-8")
+    missing, launcher = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/player-atlas/render",
+                                  {"campaign": "nobody"})
+    assert missing.status == 404 and launcher.launches == []
+    response, launcher = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/player-atlas/render",
+                                   {"campaign": "c1"})
+    assert response.status == 200
+    spec = launcher.launches[0]
+    assert spec.kind == "player_atlas" and spec.cancellable is True
+    assert spec.memory_estimate_bytes > 0
+    with patch("world.job_runners.run_player_atlas") as run:
+        spec.runner("handle")
+    assert run.call_args.args[1].campaign_id == "c1"
+
+
+def test_plates_already_drawn_need_no_job(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+    (world / "campaigns.json").write_text(json.dumps(
+        {"active_id": "c1", "campaigns": [{"id": "c1", "name": "Table"}]}), encoding="utf-8")
+    monkeypatch.setattr("world.player_atlas.current_record", lambda _w, _c: {"state": "complete"})
+    response, launcher = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/player-atlas/render",
+                                   {"campaign": "c1"})
+    assert response.status == 200 and response.body["status"] == "ready"
+    assert launcher.launches == []

@@ -48,7 +48,7 @@
           ? result.results.length
           : Math.max(0, Number(result?.result_count)
             || state.candidateWorlds?.length || 0);
-        const checkedText = `${passed} of ${checked} structures passed the brief's hard checks`;
+        const checkedText = `${passed} of ${checked} seeds met your brief's requirements`;
         if (!shown) return checkedText;
         return shown === checked
           ? `${checkedText} · showing all ${shown}`
@@ -80,14 +80,14 @@
         if (!target) return;
         const profile = tasteProfile();
         if (profile.influence === 'off') {
-          target.innerHTML = '<strong>Taste guidance off.</strong> The World '
-            + 'Brief and diversity rules alone will rank the next search.';
+          target.innerHTML = '<strong>Taste guidance off.</strong> The next '
+            + 'search is ranked by your brief alone, with a push for variety.';
           return;
         }
         if (!profile.liked.length && !profile.rejected.length) {
           target.innerHTML = '<strong>Taste guidance is ready.</strong> '
-            + 'Favourite or reject candidates to guide the next search. '
-            + 'Written notes and rejection reasons stay private in this browser.';
+            + 'Favourite or reject worlds and the next search leans your way. '
+            + 'Your notes and reasons stay private in this browser.';
           return;
         }
         target.innerHTML = `<strong>${escapeHtml(profile.influence)} guidance:`
@@ -95,8 +95,8 @@
             profile.liked.length === 1 ? '' : 's'} and ${
             profile.rejected.length} rejection${
             profile.rejected.length === 1 ? '' : 's'} will influence the next `
-          + 'search. Hard brief constraints still decide eligibility; written '
-          + 'text stays local.';
+          + 'search. Your brief\'s requirements still decide what makes the list, '
+          + 'and your notes stay in this browser.';
       }
 
       function save() {

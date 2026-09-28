@@ -472,10 +472,18 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
                              and ruled_share >= REALM_COVERAGE_SHARE),
             "placed": owner is not None,
             "dominant": dominant,
+            # Why a border holds nothing, when the ground is the reason. A
+            # border over the sea cannot be held however strongly it is
+            # drawn, and saying so is the difference between an author
+            # redrawing it and an author filing a bug.
+            "reason": ("drawn over open water" if land is not None and not land_cells else
+                       "no realm carried this name" if owner is None else None),
         })
     return {
         "count": len(rows),
         "honoured_count": sum(1 for row in rows if row["honoured"]),
+        "open_water_count": sum(1 for row in rows
+                                if row["reason"] == "drawn over open water"),
         "threshold": REALM_COVERAGE_SHARE,
         "realms": rows,
         "note": ("At full drawn-border strength, every land cell inside an "

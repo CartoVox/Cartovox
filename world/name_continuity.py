@@ -200,6 +200,135 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
             "of": sum(len(old_sites.get(bucket) or {}) for bucket, _key, _prefix in FEATURE_LISTS)}
 
 
+#: How much of a natural region must lie where a previous one lay for the two
+#: to be the same region: more than half of the smaller of the two.
+REGION_OVERLAP = 0.5
+REGION_MAP = "physiographic_region"
+
+
+def _previous_region_map(world_dir: str) -> Optional[Any]:
+    """The natural-region raster of the world as it stands, before a rebuild."""
+    import numpy as np
+    path = os.path.join(world_dir, "world_data.npz")
+    try:
+        with np.load(path, allow_pickle=False) as saved:
+            return np.asarray(saved[REGION_MAP]) if REGION_MAP in saved.files else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def keep_regions(world_dir: str, physiography: Dict[str, Any]) -> Dict[str, Any]:
+    """Give each natural region that is still the same ground its old number.
+
+    Natural regions are numbered by area (``phys_0000`` is the largest), and
+    the name forge draws each one's name in that order, refusing names too
+    like one already given; so a sculpt that grew one region renumbered and
+    renamed nearly all of them -- 190 of 237 regions on a Sketch world, and
+    every ``[[… (phys_0042)]]`` link an author had written with them. A
+    region is the same one when more than half of the smaller of the two
+    lies on the same cells. Each such region takes the previous one's
+    number (the raster, the list and the neighbour lists are renumbered in
+    place, before anything names or reads them); the rest fill the free
+    numbers in area order. Returns the pairing under the new numbers (new
+    id -> previous id) and how many kept their number.
+    """
+    import numpy as np
+    regions = physiography.get("regions")
+    now = physiography.get("region_map")
+    previous = _previous_region_map(world_dir)
+    empty = {"pairs": {}, "kept": 0, "of": 0}
+    if not isinstance(regions, list) or not regions or now is None or previous is None \
+            or np.shape(previous) != np.shape(now):
+        return empty
+    old = np.asarray(previous, dtype=np.int64)
+    new = np.asarray(now, dtype=np.int64)
+    count = len(regions)
+    if not (old >= 0).any():
+        return empty
+    old_count = int(old.max()) + 1
+    both = (old >= 0) & (new >= 0) & (new < count)
+    codes, overlap = np.unique(old[both] * count + new[both], return_counts=True)
+    old_size = np.bincount(old[old >= 0], minlength=old_count)
+    new_size = np.bincount(new[(new >= 0) & (new < count)], minlength=count)
+    # Largest shared ground first; ties in a fixed order.
+    ranked = sorted(zip((-overlap).tolist(), (codes // count).tolist(), (codes % count).tolist()))
+    wanted: Dict[int, int] = {}
+    taken_old = set()
+    for negative, before, after in ranked:
+        if after + 1 in wanted or before in taken_old:
+            continue
+        if -negative <= REGION_OVERLAP * min(int(old_size[before]), int(new_size[after])):
+            continue
+        wanted[after + 1] = before + 1
+        taken_old.add(before)
+    slots = _slots(count, wanted)
+    pairs = {f"phys_{slot - 1:04d}": f"phys_{wanted[index] - 1:04d}"
+             for slot, index in enumerate(slots, 1) if index in wanted}
+    result = {"pairs": pairs, "kept": sum(1 for new_id, old_id in pairs.items() if new_id == old_id),
+              "of": old_count}
+    if slots == list(range(1, count + 1)):
+        return result
+    renamed = {regions[index - 1]["id"]: f"phys_{slot - 1:04d}" for slot, index in enumerate(slots, 1)}
+    lookup = np.arange(count, dtype=np.int64)
+    for slot, index in enumerate(slots, 1):
+        lookup[index - 1] = slot - 1
+    reordered = []
+    for index in slots:
+        region = regions[index - 1]
+        region["id"] = renamed[region["id"]]
+        region["neighbours"] = sorted(renamed.get(value, value) for value in region.get("neighbours") or [])
+        reordered.append(region)
+    physiography["regions"] = reordered
+    raster = np.asarray(now)
+    inside = (raster >= 0) & (raster < count)
+    physiography["region_map"] = np.where(inside, lookup[np.clip(raster, 0, count - 1)],
+                                          raster).astype(raster.dtype)
+    return result
+
+
+def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[str, Any]],
+                       pairs: Mapping[str, str], forge: Any = None) -> int:
+    """Give each natural region that is the same ground its previous generated name.
+
+    Runs after the forge has named the regions (world/physiography.name_regions)
+    and before the author's region renames are applied. The carried names are
+    reserved in the forge so nothing drawn after them repeats one.
+    """
+    old = (((before or {}).get("names") or {}).get("etymology") or {}).get("physiography") or {}
+    carried, held = [], set()
+    for region in regions:
+        record = old.get(pairs.get(str(region.get("id")), ""))
+        if not isinstance(record, Mapping) or not isinstance(record.get("name"), str) or not record["name"]:
+            continue
+        held.add(record["name"].casefold())
+        if record["name"] == region.get("name"):
+            continue
+        region["name"] = record["name"]
+        if forge is not None:
+            forge.etymology.setdefault("physiography", {})[region["id"]] = copy.deepcopy(dict(record))
+        carried.append(record["name"])
+    if forge is None:
+        return len(carried)
+    reserve, redraw = forge_hands(forge)
+    if carried:
+        reserve(carried)
+    # A new region drew its name from its number: in the number of a region
+    # that is gone it drew that region's name, and beside a carried name it
+    # may repeat one. Either way it gets a new one.
+    for region in regions:
+        ident, name = str(region.get("id")), region.get("name")
+        if ident in pairs or not isinstance(name, str):
+            continue
+        previous = old.get(ident)
+        vacated = isinstance(previous, Mapping) and str(previous.get("name") or "").casefold() == name.casefold()
+        if vacated or name.casefold() in held:
+            fresh = redraw("physiography", ident)
+            if fresh:
+                region["name"] = fresh[0]
+                forge.etymology.setdefault("physiography", {})[ident] = dict(fresh[1])
+    return len(carried)
+
+
 def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:
     points = {}
     for prefix, attribute in SETTLEMENT_LISTS:
@@ -263,7 +392,10 @@ def keep_places(before: Optional[Mapping[str, Any]], civ: Any, grid: Any,
 ID_PATTERNS = {"cities": r"[Cst][1-9][0-9]*", "realms": r"C[1-9][0-9]*", "cultures": r"C[1-9][0-9]*",
                "continents": r"L[1-9][0-9]*", "ranges": r"M[1-9][0-9]*", "rivers": r"R[1-9][0-9]*",
                "lakes": r"K[1-9][0-9]*", "waters": r"W[1-9][0-9]*", "oceans": r"O[1-9][0-9]*",
-               "deserts": r"D[1-9][0-9]*", "powers": r"P[1-9][0-9]*"}
+               "deserts": r"D[1-9][0-9]*", "powers": r"P[1-9][0-9]*",
+               # Natural regions: renamed under ``regions``, filed in the
+               # gazetteer (and so linked from a scene) under ``lands``.
+               "regions": r"phys_[0-9]{4}", "lands": r"phys_[0-9]{4}"}
 #: lore_overrides sections keyed by an entity's id or name, and their bucket.
 OVERRIDE_SECTIONS = (("settlements", "cities"), ("realms", "realms"), ("cultures", "cultures"),
                      ("places_of_power", "powers"))
@@ -292,8 +424,14 @@ class Fates:
         self.known["cities"] = cities
         self.known["realms"] = capitals | set(old_sites.get("realm_seats") or {})
         self.known["cultures"] = capitals
-        self.now = {bucket: {old: new for new, old in (rows or {}).items()} for bucket, rows in pairs.items()}
         self.names = (before or {}).get("names") or {}
+        self.now = {bucket: {old: new for new, old in (rows or {}).items()} for bucket, rows in pairs.items()}
+        # Natural regions are judged only when the rebuild could pair them
+        # (a world saved without its region raster keeps what it has).
+        regions = (self.names.get("etymology") or {}).get("physiography") or {}
+        if "regions" in self.now:
+            self.known["regions"] = self.known["lands"] = set(regions)
+            self.now["lands"] = self.now["regions"]
         self.sites = old_sites
 
     def of(self, bucket: str, ident: Any) -> Tuple[str, Optional[str]]:
@@ -308,6 +446,10 @@ class Fates:
         return ("keep" if new == ident else "move"), new
 
     def name(self, bucket: str, ident: str) -> str:
+        if bucket in ("regions", "lands"):
+            record = ((self.names.get("etymology") or {}).get("physiography") or {}).get(ident)
+            name = record.get("name") if isinstance(record, Mapping) else None
+            return name if isinstance(name, str) else ""
         name = (self.names.get(bucket) or {}).get(ident)
         return name if isinstance(name, str) else ""
 
@@ -460,6 +602,26 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                 if ident not in rows:
                     rows.append(ident)
             item[field] = rows
+            # A campaign's discovery snapshots hold the reveals as they were;
+            # restoring one after the rebuild must reveal the same places.
+            # A vanished place is dropped from them quietly: the live reveal
+            # above already reports it.
+            for snapshot in item.get("snapshots") or [] if collection == "campaigns" else []:
+                state = snapshot.get("state") if isinstance(snapshot, dict) else None
+                if not isinstance(state, dict) or not isinstance(state.get(field), list):
+                    continue
+                kept_ids: List[Any] = []
+                for ident in state[field]:
+                    fate, new, _bucket = _overlay_fate(fates, ident)
+                    if fate == "release":
+                        changed = True
+                        continue
+                    if fate == "move":
+                        changed = True
+                        ident = new
+                    if ident not in kept_ids:
+                        kept_ids.append(ident)
+                state[field] = kept_ids
         if changed:
             write(name, data)
 
@@ -805,6 +967,17 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     held = {name.casefold() for name in held_names}
     if reserve is not None:
         reserve(held_names)
+    # A name is drawn from its place's number, so a new place that took the
+    # number of one that is gone drew that place's name too -- a town 400 km
+    # away became Cuiledor, and every link to Cuiledor opened it. A new place
+    # gets a new name. Capitals are left alone: C1 is the first hearth's
+    # capital wherever it now stands, and its realm and people are named by it.
+    vacated = {(bucket, key) for bucket in ("cities", *REACH_KM)
+               for key, name in (named.get(bucket) or {}).items()
+               if key not in pairs.get(bucket, {}) and not key.startswith("C")
+               and key not in authored and isinstance(name, str)
+               and isinstance((old_names.get(bucket) or {}).get(key), str)
+               and old_names[bucket][key].casefold() == name.casefold()}
     redrawn, repeated = 0, 0
     for bucket in ("cities", "realms", *REACH_KM):
         rows = named.get(bucket)
@@ -813,7 +986,7 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
         for key, name in list(rows.items()):
             if key in (carried.get(bucket) or {}) or not isinstance(name, str):
                 continue
-            if name.casefold() in held:
+            if name.casefold() in held or (bucket, key) in vacated:
                 fresh = redraw(bucket, key) if redraw else None
                 if fresh:
                     rows[key] = fresh[0]

@@ -623,8 +623,24 @@ def _write_religions(codex_dir: str, world_name: str, religions: list):
          "by the saved brief and map."),
         ""
     ]
+    if any(isinstance(rel, dict) and rel.get("canon_status") == "author_canon"
+           for rel in religions):
+        # Faiths the author brought with an imported map are theirs, so the
+        # page stops disclaiming them.
+        lines[:3] = [
+            "# Religions",
+            "",
+            (f"The faiths of {world_name} as the author's imported map records "
+             "them, with the realms whose people follow each."),
+        ]
     for rel in religions:
         lines.append(f"## {rel.get('name', 'Unsettled faith question')}")
+        for label, field in (("Kind", "kind"), ("Form", "form"), ("Deity", "deity"),
+                             ("Culture", "culture")):
+            if rel.get(field):
+                lines.append(f"- **{label}**: {rel[field]}")
+        if rel.get("followers"):
+            lines.append(f"- **Followed in**: {', '.join(rel['followers'])}")
         if rel.get("author_question"):
             lines.extend([
                 "> **Author decision — awaiting acceptance:** "

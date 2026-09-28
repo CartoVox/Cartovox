@@ -96,6 +96,13 @@ class PlanetConfig:
     terrain_land_heights: str = "auto"
     terrain_sea_floor: str = "auto"
     terrain_range_height_m: float = 2000.0    # painted or drawn ranges rise this far
+    # What the simulation may do to the author's ground. "reconstruct" reads
+    # a picture's tones onto a planet's height curve and lets ice and rivers
+    # wear the surface, as every import has; "as_supplied" maps the tones
+    # straight onto the height range and keeps the imported land and heights
+    # out of reach of that wear, so climate, rivers, biomes and settlements
+    # run on the ground exactly as it came in.
+    terrain_ground: str = "reconstruct"
     terrain_class_steer: float = 1.0          # how far climate follows painted classes
 
     # ================================================================
@@ -147,6 +154,20 @@ class PlanetConfig:
     craton_shape_spread: float = 0.38
     continental_crust_fraction: float = 0.395  # of the globe, including shelves
     n_microcontinents: int = 7                 # rifted-off fragments / big islands
+
+    # --- a counted world ---------------------------------------------------
+    # The cratons above weld into `n_assemblies` clusters, which is why a
+    # world settles at four to six continents whatever its brief says. A
+    # count lays down that many continents instead, each with open sea around
+    # it, so "thirty continents" is a thing the geography aims at rather than
+    # a number the seed search hopes to stumble on. 0 keeps the cratons.
+    continent_target: int = 0
+    # Zones group those continents, with wider sea between groups than
+    # within them. Cold zones sit toward the poles. An isolated zone has
+    # 1,800 km of open ocean around it and no sea lane in or out.
+    continent_zones: int = 0
+    continent_cold_zones: int = 0
+    continent_isolated_zones: int = 0
 
     # --- how ragged the shores are -----------------------------------------
     # Every coast is warped at three scales -- gulfs, peninsulas, a fringe of
@@ -699,6 +720,10 @@ SETTING_CHOICES = {
         ("picture", "Always from the picture"),
         ("generated", "Shaped by CartoVox"),
     ),
+    "terrain_ground": (
+        ("reconstruct", "Rebuilt by the simulation from my map"),
+        ("as_supplied", "Kept as I supplied it"),
+    ),
     "terrain_relief_placement": (
         ("tectonic", "Wherever the seed puts it"),
         ("coastal", "Along the coasts"),
@@ -833,6 +858,10 @@ LIMITS = {
     "n_cratons": (1, 200),
     "n_assemblies": (1, 60),
     "n_microcontinents": (0, 200),
+    "continent_target": (0, 60),
+    "continent_zones": (0, 12),
+    "continent_cold_zones": (0, 12),
+    "continent_isolated_zones": (0, 12),
     "coast_raggedness": (0.0, 2.0),
     "n_igneous_provinces": (0, 12),
     "igneous_province_km": (150.0, 3000.0),
@@ -1216,7 +1245,11 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    did; "none" keeps names, capitals and territories and no invented
 #:    histories, faiths, governments or hooks).
 #: 21 also adds forest_cover (1 keeps every world's forests as they were).
-CONFIG_SCHEMA_VERSION = 21
+#: 22 adds terrain_ground ("reconstruct" builds every import as before;
+#:    "as_supplied" keeps the imported land and heights as they came in).
+#: 22 also adds continent_target and the three continent_zones fields
+#:    (0 keeps the craton assemblies every world was built from).
+CONFIG_SCHEMA_VERSION = 22
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

@@ -21,7 +21,7 @@ from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
                      describe_config_migration,
                      write_world_config)
 from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
-from .tectonics import Tectonics
+from .tectonics import Tectonics, isolated_zones
 from .climate import Climate, seasonal_frames as _seasonal_climate_frames
 from .glaciation import Glaciation
 from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
@@ -555,6 +555,9 @@ def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
             "include_world": bool(plan.get("include_world", True)),
             "include_continents": bool(plan.get("include_continents", True)),
             "include_regions": bool(plan.get("include_regions", True)),
+            # Recorded only when chosen, so a world that never asks keeps
+            # exactly the plan (and summary) it always had.
+            **_region_plates_choice(plan),
         },
         # The selection filters only the ordinary atlas; a window given on
         # the command line is drawn as asked.
@@ -566,6 +569,14 @@ def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
         "stop": atlas_stop_callback,
         "previous_audits": {},
     }
+
+
+def _region_plates_choice(options: Mapping[str, Any]) -> Dict[str, str]:
+    """``{"region_plates": "mine"}`` when the author's regions frame the
+    regional plates (world/author_plates.py), else nothing."""
+    from .author_plates import FOLLOW, normalise_choice
+    return ({"region_plates": FOLLOW}
+            if normalise_choice(options.get("region_plates")) == FOLLOW else {})
 
 
 def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
@@ -585,6 +596,7 @@ def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
             "include_world": bool(selection.get("include_world", True)),
             "include_continents": bool(selection.get("include_continents", True)),
             "include_regions": bool(selection.get("include_regions", True)),
+            **_region_plates_choice(selection),
         },
         "filter": True,
         "label_output": (
@@ -725,6 +737,20 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     return _publish_world(ctx, _simulate_world(ctx))
 
 
+def _kept_ground(elev: np.ndarray, coverage, terrain_protection):
+    """A protection over the imported cells, holding them as they stand now.
+
+    ``coverage`` is where the author's sheet lies (None: the whole world);
+    cells an author's own kept area already holds keep that area's values,
+    which ``elev`` carries after the sculpt pass restored them.
+    """
+    mask = (np.ones(elev.shape, dtype=bool) if coverage is None
+            else np.asarray(coverage, dtype=bool).copy())
+    if terrain_protection is not None:
+        mask |= terrain_protection.mask
+    return TerrainProtection(mask, np.asarray(elev[mask], dtype=np.float64).copy())
+
+
 def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     """Tectonics through settlements, natural regions and aquifers.
 
@@ -850,6 +876,22 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection)
         land = elev > 0.0
 
+    # Ground the author asked for as supplied: what the import gave, with
+    # their own sculpting on top, is held against glacial and river wear the
+    # way a kept area is. The solvers still read it -- ice, rivers and lakes
+    # form on it -- they only may not reshape it.
+    wear_protection = terrain_protection
+    kept_ground = None
+    if terrain_import is not None:
+        from .terrain_import import ground_as_supplied
+        if ground_as_supplied(cfg):
+            kept_ground = _kept_ground(elev, terrain_import.coverage, terrain_protection)
+            wear_protection = kept_ground
+            terrain_import.report.setdefault("ground", {})["kept_cells"] = int(
+                kept_ground.mask.sum())
+            step(f"  imported ground kept as supplied on "
+                 f"{kept_ground.mask.mean():.0%} of the world")
+
     # 3. Climate Cascade
     step("climate: insolation, pressure, winds, currents, moisture transport",
          phase="climate")
@@ -885,7 +927,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
          phase="glaciation")
     glacial = Glaciation(
         grid, cfg, elev, land, clim, tectonics=tec,
-        terrain_protection=terrain_protection).run()
+        terrain_protection=wear_protection).run()
     elev = glacial.elevation
 
     # 4. Hydrology Cascade
@@ -910,6 +952,10 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
                 elev, land, author_rivers, sea_level_m=float(cfg.sea_level_m),
                 within=within)
             terrain_import.report["forced_rivers"] = forced
+            if kept_ground is not None:
+                # The author's rivers are theirs too: the channels just cut
+                # are part of the ground that is kept.
+                kept_ground.values = np.asarray(elev[kept_ground.mask], dtype=np.float64).copy()
             if forced["forced"]:
                 step(f"  author rivers forced: {forced['count']} lines cut "
                      f"into {forced['cells']} channel cells, "
@@ -917,7 +963,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd = Hydrology(
         grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
         climate=clim, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
-        terrain_protection=terrain_protection)
+        terrain_protection=wear_protection)
     hyd.land = land
     feature_removals = overrides_data.get("feature_removals", [])
     configure_hydrology_feature_removals(grid, hyd, feature_removals)
@@ -999,6 +1045,7 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     # ground before selecting hearths.
     from .nation_brief import Ground as NationGround
     from .nation_brief import anchors as nation_anchors, load_brief
+    from .nation_brief import unhomed_realms as _unhomed_realms
     from .biomes import BIOME_NAMES
     nation_brief = load_brief(out_dir)
     from .drawn_rivers import (
@@ -1054,7 +1101,15 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         # itself checks `use_domestication_hearths` before letting it decide
         # anything, and duplicating that gate here is how the two paths drift.
         farming=domestication["farming_potential"],
-        anchors=brief_anchors).run()
+        anchors=brief_anchors,
+        adopt=_unhomed_realms(nation_brief, brief_anchors)).run()
+    if (getattr(cfg, "civilisation", "full") == "none"
+            and (nation_brief.get("realms") or drawn_cities)):
+        # "No peoples at all" promises to leave out what was drawn; it must
+        # not do it without a word (the brief report says so realm by realm).
+        step(f"  Peoples is set to no peoples at all, so the "
+             f"{len(nation_brief.get('realms') or [])} realms and "
+             f"{len(drawn_cities)} cities you drew or described were left out")
     feature_edit_report["civilization"] = apply_civilization_feature_changes(
         grid, civ, feature_removals)
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
@@ -1098,7 +1153,8 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     step("roads, realms", phase="settlement")
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
                          fantasy=fant, surface=surface,
-                         drawn_realms=drawn_realms)
+                         drawn_realms=drawn_realms,
+                         zones=isolated_zones(tec))
     configure_route_feature_changes(grid, settle, feature_removals)
     if continuing:
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
@@ -1230,6 +1286,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     civ, fant, settle = sim.civ, sim.fant, sim.settle
     nation_brief, physiography = sim.nation_brief, sim.physiography
     continuing, settlement_order = sim.continuing, sim.settlement_order
+    # A prose link names a place by its page title. What each title named is
+    # read now, before this rebuild writes anything, so the links can follow
+    # their places once the rebuilt world is written (world/rebuild_follow.py).
+    from . import rebuild_follow as _follow
+    places_before = (_follow.place_index(out_dir)
+                     if continuing and _follow.has_links(out_dir) else None)
+    follow_pairs = None
     frame_record, published = sim.frame_record, sim.published
     feature_edit_report = sim.feature_edit_report
     region_briefs = overrides_data.get("region_briefs", [])
@@ -1294,7 +1357,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             grid, land, suitability=civ.suitability, biome_id=biome_id,
             biome_names=BIOME_NAMES,
             resource=getattr(resources, "prospectivity", None),
-            fantasy=getattr(fant, "intensity", None)))
+            fantasy=getattr(fant, "intensity", None)),
+            founded=[record.get("nation_realm_id") for record in civ.cradles
+                     if record.get("nation_realm_id")],
+            unfounded_reason=("Peoples is set to no peoples at all"
+                              if getattr(cfg, "civilisation", "full") == "none" else ""))
         atomic_write_json(os.path.join(out_dir, "nation_brief_report.json"), brief_report)
         step(f"  brief reconciled: {brief_report['counts']['satisfied']} satisfied, "
              f"{brief_report['counts']['compromised']} compromised, "
@@ -1309,12 +1376,17 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     step("naming the world", phase="names")
     forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief)
     from world.physiography import name_regions
+    # A natural region that is still the same ground keeps its number and its
+    # name, as a settlement does (world/name_continuity.keep_regions).
+    region_order = (_continuity.keep_regions(out_dir, physiography)
+                    if continuing else None)
     # The natural regions are named in the language spoken where they sit, the
     # same way the build names them.
     name_regions(forge, physiography["regions"], grid)
+    if region_order and region_order["pairs"]:
+        _continuity.carry_region_names(names_before, physiography["regions"],
+                                       region_order["pairs"], forge)
     from .lore_override import get_lore_overrides, rename_regions
-    rename_regions(physiography["regions"],
-                   (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     # A feature that is still the same one keeps its number, as a settlement
     # does; the order its number now points at travels with the names.
@@ -1328,12 +1400,16 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if continuing:
         if feature_order["of"]:
             step(f"  features kept their numbers: {feature_order['kept']} of {feature_order['of']}")
+        if region_order["of"]:
+            step(f"  natural regions kept their numbers: {region_order['kept']} of {region_order['of']}")
         reserve, redraw = _continuity.forge_hands(forge)
         kept = _continuity.carry(
             names_before, named, name_sites, radius_km=float(cfg.radius_km),
             settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km)),
             settlement_pairs=settlement_order["pairs"], feature_pairs=feature_order["pairs"],
             redraw=redraw, reserve=reserve)
+        if region_order["of"]:
+            kept["pairs"]["regions"] = dict(region_order["pairs"])
         held, total = sum(kept["carried"].values()), sum(kept["of"].values())
         step(f"  names kept where their places stayed: {held} of {total}"
              + (f"; {kept['redrawn']} redrawn to avoid a repeat" if kept["redrawn"] else ""))
@@ -1355,6 +1431,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                  f"did not find; they are held in the naming studio, under Released in a rebuild, "
                  f"to give to another place: {', '.join(released[:12])}"
                  + (" …" if len(released) > 12 else ""))
+        follow_pairs = kept["pairs"]
+        _follow_marks_and_regions(ctx, sim, kept["pairs"], name_sites, named)
+    # The author's region renames, read after the carry above has moved each
+    # one to its region's number (or released it with the region).
+    rename_regions(physiography["regions"],
+                   (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
     if nation_brief.get("realms"):
         try:
             from .nation_brief import resolve_name_locks
@@ -1394,8 +1476,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             if _drawn_realms is not None:
                 published["terrain_import"]["drawn_realms"] = _drawn_realms
                 atomic_write_json(f"{o}/terrain_import.json", published["terrain_import"])
+                _at_sea = _drawn_realms["open_water_count"]
                 step(f"  drawn borders: {_drawn_realms['honoured_count']} of "
-                     f"{_drawn_realms['count']} held by the realm drawn there")
+                     f"{_drawn_realms['count']} held by the realm drawn there"
+                     + (f"; {_at_sea} enclose no land and cannot be held"
+                        if _at_sea else ""))
         except Exception as exc:  # a report must never fail a build
             print(f"Warning: drawn borders were not evaluated: {exc}")
     # Deferred publication rendering must describe this revision, not the
@@ -1481,6 +1566,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # invented histories, faiths and governments.
     from .lore import apply_generated_lore_setting
     lore_data = apply_generated_lore_setting(lore_data, cfg)
+    # Faiths an imported project brought are the author's, not suggestions,
+    # so they stand whatever the lore setting says.
+    from . import imported_structure
+    imported_faiths = imported_structure.apply_religions(lore_data, out_dir)
+    if imported_faiths:
+        step(f"  {imported_faiths} religion{'' if imported_faiths == 1 else 's'} "
+             "from the imported map")
     # The author's lore edits survive re-simulation too.
     from .lore_override import (get_lore_overrides, apply_lore_overrides,
                                 save_generated_lore)
@@ -1496,7 +1588,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         else np.full(land.shape, -1, np.int16),
         elev, hyd.drainage_km2, stats, lore_data, radius_km=float(cfg.radius_km),
         seed=int(cfg.seed), size=provinces.clean_overrides(author_lore.get("provinces"))["size"],
-        names=named, specs=installed_specs())
+        names=named, specs=installed_specs(),
+        imported=imported_structure.provinces(out_dir))
     lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
     from .regiments import generated as generated_regiments, stations as regiment_stations
     lore_data["regiments"] = generated_regiments(lore_data, stats, province_geometry["realms"], named)
@@ -1705,6 +1798,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if cfg.save_json:
         atomic_write_json(f"{o}/world_summary.json", stats)
     write_world_config(o, cfg, **(ctx.local_paths or {}))
+    if places_before is not None and follow_pairs is not None:
+        _follow_prose_links(ctx, places_before, follow_pairs, named)
 
     actual_name = (named or {}).get("world", f"World {seed}")
     abs_lat = np.abs(grid.lat2d_deg)
@@ -1762,6 +1857,11 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     plates = choose_plates(grid, cfg, sim.land, sim.elev, sim.hyd, sim.civ, sim.fant,
                            sim.settle, named, max_continents=cfg.plate_max_continents,
                            max_regions=cfg.plate_max_regions)
+    from .author_plates import plan as _follow_regions
+    plates, note = _follow_regions(plates, grid, cfg, sim.land, ctx.out_dir,
+                                   request["selection"].get("region_plates"))
+    if note:
+        ctx.step(f"  {note}")
     if request["region"]:
         # A window given on the command line, beside the world sheet.
         box = [float(v) for v in str(request["region"]).split(",")]
@@ -2083,6 +2183,86 @@ def _run_extensions(ctx: SimpleNamespace, stats: Dict[str, Any],
     for failure in stats["extensions"]["failures"]:
         ctx.step(f"  extension {failure['extension']} failed "
                  f"{failure['hook']}: {failure['error']}")
+
+
+def _follow_marks_and_regions(ctx: SimpleNamespace, sim: SimpleNamespace,
+                              pairs: Mapping[str, Mapping[str, str]],
+                              name_sites: Mapping[str, Any], named: Mapping[str, Any]) -> None:
+    """Marks drawn on a place that moved go with it; regional projects say what changed.
+
+    Before the commit point, like the rest of the author's re-keyed files:
+    a cancelled rebuild puts back what this wrote (world/rebuild_follow.py).
+    """
+    from . import rebuild_follow as follow
+    out_dir, grid, step = ctx.out_dir, ctx.grid, ctx.step
+    radius = float(ctx.cfg.radius_km)
+    before = (ctx.names_before or {}).get("sites") or {}
+    shown = (ctx.previous_summary or {}).get("names") or {}
+
+    def old_name(bucket: str, ident: str) -> str:
+        return str((shown.get(bucket) or {}).get(ident)
+                   or (((ctx.names_before or {}).get("names") or {}).get(bucket) or {}).get(ident)
+                   or ident)
+
+    def new_name(bucket: str, ident: str) -> str:
+        return str((named.get(bucket) or {}).get(ident) or ident)
+
+    def write(name: str, payload: Any) -> None:
+        atomic_write_json(os.path.join(out_dir, name), payload)
+        if ctx.precommit_hold is not None:
+            ctx.precommit_hold.wrote(name)
+
+    try:
+        anchors = follow.Anchors(pairs, before, name_sites, cell_km=math.pi * radius / grid.h,
+                                 radius_km=radius)
+        marks = follow.follow_marks(out_dir, anchors, write=write)
+        for name, what in (("regional_projects.json", "regional projects"),
+                           ("historical_map.json", "the Chronicle"), ("campaigns.json", "campaigns"),
+                           ("world_hotspots.json", "World map hotspots")):
+            row = marks["files"].get(name) or {}
+            if row.get("moved"):
+                step(f"  marks in {what} moved with {len(row['moved'])} place(s): "
+                     + ", ".join(old_name(*place) for place in row["moved"][:8])
+                     + (" …" if len(row["moved"]) > 8 else ""))
+            if row.get("stranded"):
+                step(f"  marks in {what} stand where a place this rebuild did not find stood; "
+                     f"left as drawn: " + ", ".join(old_name(*place) for place in row["stranded"][:8]))
+        notes = follow.regional_changes(
+            out_dir, grid, sim.elev, sim.land, follow.previous_ground(out_dir), pairs, before,
+            name_sites, marks["projects"], old_name=old_name, new_name=new_name, write=write)
+        for note in notes:
+            step(f"  regional project {note['project']}: {' '.join(note['lines'])}")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        step(f"  marks and regional projects were not followed: {type(exc).__name__}: {exc}")
+
+
+def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
+                        pairs: Mapping[str, Mapping[str, str]], named: Mapping[str, Any]) -> None:
+    """Prose links follow a renamed or renumbered place; links to a vanished one are listed.
+
+    After the rebuilt world's summary, lore and Codex are written, since a
+    link resolves against them. The world is committed by now, so a failure
+    here is said and stepped over.
+    """
+    from . import name_continuity as continuity, rebuild_follow as follow
+    out_dir, step = ctx.out_dir, ctx.step
+    try:
+        result = follow.follow_links(out_dir, places_before, pairs)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        step(f"  your links were not checked against the rebuilt world: {type(exc).__name__}: {exc}")
+        return
+    if result["followed"]:
+        titles = list(dict.fromkeys(f"{row['title']} → {row['now']}" for row in result["followed"]))
+        step(f"  {len(result['followed'])} link(s) in your writing followed their place to its "
+             f"page now: {', '.join(titles[:8])}" + (" …" if len(titles) > 8 else ""))
+    if result["gone"]:
+        rows = follow.released_link_entries(result["gone"])
+        places = list(dict.fromkeys(row["name"] for row in rows))
+        step(f"  {len(result['gone'])} link(s) in your writing name a place this rebuild did not "
+             f"find; they are left as written and listed under Released in a rebuild: "
+             f"{', '.join(places[:8])}" + (" …" if len(places) > 8 else ""))
+        continuity.write_released(out_dir, {"previous": continuity.read_released(out_dir),
+                                            "released_names": [], "released_entries": rows}, named)
 
 
 def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],

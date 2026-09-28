@@ -135,6 +135,11 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
                              or "author"),
         "confirmed": False,
     }
+    outcome = report.get("outcome")
+    if isinstance(outcome, Mapping) and outcome.get("choice"):
+        # What the author wanted from the map (world/import_outcomes.py);
+        # absent for a rebuild, which is what a recipe without it means.
+        interpretation["outcome"] = str(outcome["choice"])
     interview = report.get("interview")
     if isinstance(interview, Mapping) and isinstance(interview.get("answers"), Mapping):
         interpretation["answers"] = {
@@ -442,6 +447,10 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
             "confirmed": False,
         },
     }
+    from .import_outcomes import DEFAULT as DEFAULT_OUTCOME, OUTCOMES
+    if interpretation_raw.get("outcome") in OUTCOMES \
+            and interpretation_raw.get("outcome") != DEFAULT_OUTCOME:
+        terrain["interpretation"]["outcome"] = str(interpretation_raw["outcome"])
     answers_raw = interpretation_raw.get("answers")
     if isinstance(answers_raw, Mapping):
         answers = {str(k)[:40]: str(v)[:40] for k, v in list(answers_raw.items())[:16]
@@ -504,6 +513,8 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
         "include_world": bool(source.get("include_world", True)),
         "include_continents": bool(source.get("include_continents", True)),
         "include_regions": bool(source.get("include_regions", True)),
+        # Kept only when chosen, like the build's own record of it.
+        **({"region_plates": "mine"} if source.get("region_plates") == "mine" else {}),
         "label_output": (label_output if label_output in ATLAS_LABEL_OUTPUTS
                          else "both"),
         "label_profile": (label_profile if label_profile in ATLAS_LABEL_PROFILES

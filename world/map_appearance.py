@@ -219,6 +219,54 @@ def ramp(values, stops):
                      for c in range(3)], axis=-1)
 
 
+_OKLAB_LMS = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
+                       [0.2119034982, 0.6806995451, 0.1073969566],
+                       [0.0883024619, 0.2817188376, 0.6299787005]])
+_OKLAB_LAB = np.array([[0.2104542553, 0.7936177850, -0.0040720468],
+                       [1.9779984951, -2.4285922050, 0.4505937099],
+                       [0.0259040371, 0.7827717662, -0.8086757660]])
+
+
+def _to_oklab(rgb):
+    c = np.asarray(rgb, dtype=float) / 255.0
+    linear = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return np.cbrt(linear @ _OKLAB_LMS.T) @ _OKLAB_LAB.T
+
+
+def _from_oklab(lab):
+    linear = ((np.asarray(lab, dtype=float) @ np.linalg.inv(_OKLAB_LAB).T) ** 3) @ np.linalg.inv(_OKLAB_LMS).T
+    linear = np.clip(linear, 0.0, 1.0)
+    return np.where(linear <= 0.0031308, 12.92 * linear,
+                    1.055 * linear ** (1 / 2.4) - 0.055) * 255.0
+
+
+#: How far, in OKLab units, a stop's move reaches when shifting colours from
+#: one ramp to another. Small enough that a white peak follows the snow stop
+#: and not the green lowlands; large enough that a tree's dark green, which
+#: matches no stop exactly, still moves with the lowland stops beside it.
+SHIFT_REACH = 0.06
+
+
+def shift_colors(colors, source_stops, target_stops, reach=SHIFT_REACH):
+    """Carry colours painted against one ramp across to another.
+
+    Each pair of stops says how one colour of the source ramp became its
+    counterpart in the target. A colour moves by a blend of those moves,
+    weighted by how close it sits to each source stop in OKLab, so a forest's
+    dark green moves as the lowlands did and a snow cap as the peaks did. The
+    blend is a convex one: no colour moves further than some stop moved, which
+    keeps accents that match no stop from being thrown out of gamut.
+    """
+    colors = np.asarray(colors, dtype=float)
+    source = _to_oklab(np.asarray(source_stops, dtype=float))
+    moves = _to_oklab(np.asarray(target_stops, dtype=float)) - source
+    lab = _to_oklab(colors.reshape(-1, 3))
+    distance = ((lab[:, None, :] - source[None]) ** 2).sum(axis=-1)
+    weight = np.exp(-(distance - distance.min(axis=1, keepdims=True)) / (2 * reach ** 2))
+    weight /= weight.sum(axis=1, keepdims=True)
+    return np.clip(_from_oklab(lab + weight @ moves), 0, 255).reshape(colors.shape)
+
+
 def grade_colors(colors, style=DEFAULT_MAP_STYLE):
     """Coordinate categorical swatches and continuous map colors."""
     colors = np.asarray(colors, dtype=float)

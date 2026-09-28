@@ -43,6 +43,7 @@ HIGH_MEMORY = "high"
 LIGHT_MEMORY = "light"
 RENDER_KINDS = frozenset({
     "atlas_variants", "atlas_unlabelled", "atlas_deferred", "render_studio",
+    "player_atlas",
 })
 
 

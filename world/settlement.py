@@ -150,7 +150,8 @@ def confine_drawn_realms(grid, realm, claims, land):
 
 class Settlements:
     def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ,
-                 fantasy=None, surface=None, drawn_realms=None):
+                 fantasy=None, surface=None, drawn_realms=None,
+                 zones=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -164,6 +165,9 @@ class Settlements:
         # their land as author canon; lower strengths bias the realm flood.
         # See `build_realms`.
         self.drawn_realms = list(drawn_realms or [])
+        # Zones of continents the author said cannot be reached, as
+        # (zone centres, which are isolated); see `build_sea_lanes`.
+        self.zones = zones
         # Where the minor realms' seats stood before a re-simulation, so a
         # realm that is still the same place keeps its number (and with it the
         # name and canon keyed to it). Set by the re-simulation only.
@@ -1019,11 +1023,24 @@ class Settlements:
                                   [(p[0], p[1]) for p in ports], cost.shape)
 
         xyz = g.xyz
+        # A zone the author set beyond reach has no lane into or out of it.
+        # Its ocean is wide, but width is only a number: a lane builder asked
+        # for the two nearest harbours would still find one across it from a
+        # harbour with no neighbour closer.
+        zone_of = [0] * len(ports)
+        cut_off = None
+        if self.zones is not None:
+            centres, cut_off = self.zones
+            zone_of = [int(np.argmax(np.asarray(centres) @ xyz[
+                p[2]["row"], p[2]["col"]])) for p in ports]
         seen = set()
         for a in range(len(ports)):
             d = []
             for b in range(len(ports)):
                 if a == b:
+                    continue
+                if cut_off is not None and zone_of[a] != zone_of[b] and (
+                        cut_off[zone_of[a]] or cut_off[zone_of[b]]):
                     continue
                 pa = xyz[ports[a][2]["row"], ports[a][2]["col"]]
                 pb = xyz[ports[b][2]["row"], ports[b][2]["col"]]

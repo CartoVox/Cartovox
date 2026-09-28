@@ -15,7 +15,7 @@ SERVER = (ROOT / "studio_routes" / "actions.py").read_text(encoding="utf-8")
 
 def test_controlled_variations_request_and_describe_all_24_cards():
     assert "rollBatch(24, seed)" in CREATE_CONTROLS
-    assert "Show 24 controlled variations" in MARKUP
+    assert "Show 24 variations of this seed" in MARKUP
     assert "count=body.get(\"count\", 24)" in SERVER
 
 

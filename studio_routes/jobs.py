@@ -160,6 +160,32 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
 
 
+def post_player_atlas_render(world_id: str, world_dir: str, body: Body,
+                             context: Context) -> JsonResponse:
+    """Draw one campaign's player atlas in the background, as the author's is."""
+    from world.player_handout import _campaign
+    seed, preset, error = _atlas_preconditions(world_dir)
+    if error is not None:
+        return error
+    try:
+        campaign = _campaign(world_dir, str(body.get("campaign") or "") or None)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    # Plates already drawn under the same rules need no job: the page binds
+    # and downloads them at once.
+    from world.player_atlas import current_record
+    if current_record(world_dir, campaign)["state"] == "complete":
+        return JsonResponse({"status": "ready", "world_id": world_id, "campaign": campaign["id"]})
+    spec = job_runners.PlayerAtlasSpec(world_dir, str(campaign["id"]))
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] drawing the player atlas for {world_id}",
+        first_step="Reading what the players know…",
+        runner=lambda handle: job_runners.run_player_atlas(handle, spec),
+        kind="player_atlas", cancellable=True, world_dir=world_dir,
+        memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+
+
 def post_atlas_render_unlabelled(world_id: str, world_dir: str, _body: Body,
                                  context: Context) -> JsonResponse:
     seed, preset, error = _atlas_preconditions(world_dir)
@@ -188,7 +214,13 @@ def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
     label_output = str(body.get("label_output") or "").strip().lower()
     if label_output and label_output not in ("named", "unlabelled", "both"):
         return JsonResponse(dict(LABEL_OUTPUT_ERROR), 400)
-    spec = job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output)
+    # Whose regions the waiting regional plates are framed on: the author's
+    # drawn realms and child maps, or the settlement model's hearths.
+    region_plates = str(body.get("region_plates") or "").strip().lower()
+    if region_plates and region_plates not in ("mine", "hearths"):
+        return JsonResponse({"error": "region_plates must be mine or hearths"}, 400)
+    spec = job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output,
+                                         region_plates)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] resuming deferred atlas plates for {world_id}"
@@ -326,6 +358,10 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         "include_continents": bool(
             raw_atlas_options.get("include_continents", True)),
         "include_regions": bool(raw_atlas_options.get("include_regions", True)),
+        # The author's drawn realms and child maps frame the regional plates
+        # (world/author_plates.py); absent, the hearths do, as before.
+        **({"region_plates": "mine"}
+           if str(raw_atlas_options.get("region_plates") or "") == "mine" else {}),
         "label_output": label_output,
         "label_profile": label_profile,
         "lake_profile": normalise_lake_display_profile(raw_lake_profile),
@@ -417,6 +453,9 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         },
         drawn=isinstance(terrain_upload.get("drawn"), dict),
         guides=guides, follow_biomes=follow_biomes,
+        # What the author wants from the map: rebuilt, kept as supplied,
+        # kept as the picture, or taken as a project with its own places.
+        outcome=str(interpretation.get("outcome") or "reconstruct"),
         painted_classes=[
             str(c) for c in (((terrain_upload.get("drawn") or {}).get("cover") or {})
                              .get("classes") or [])
@@ -483,6 +522,11 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                    if geometry.get("realm_details") else {}),
                 # The look the author's FMG style preset is nearest to.
                 **({"map_look": geometry["map_look"]} if geometry.get("map_look") else {}),
+                # FMG's provinces (seated at kept towns) and religions (with
+                # the realms that follow them) become the world's own; see
+                # world.provinces and world.imported_structure.
+                **{key: _place_drawn_geometry({key: geometry[key]}, preparation)[key]
+                   for key in ("provinces", "religions") if geometry.get(key)},
                 "canvas_width": 0, "canvas_height": 0, "strokes": 0, "tools_used": [],
                 "starter_seed": None, "land_share": 0.0,
             }
@@ -649,13 +693,17 @@ def post_generate(body: Body, context: Context,
         # Borders and capitals drawn on the canvas are constraints, so they
         # join the brief: seeded inside their border, names locked, and each
         # answered satisfied, compromised or impossible like any other.
+        # A realm the brief already names is the same realm, drawn: its
+        # border and capital fold into that entry rather than being dropped.
         from world.drawn_rivers import brief_realms_from_drawing
+        from world.nation_brief import merge_drawn_realms
         existing = [row for row in (brief_document.get("realms") or [])
                     if isinstance(row, dict)]
         taken = {str(row.get("name") or "").strip().lower() for row in existing}
-        drawn_realms = [row for row in brief_realms_from_drawing(drawn_canvas)
-                        if row["name"].lower() not in taken]
-        brief_document["realms"] = existing + drawn_realms
+        drawn = brief_realms_from_drawing(drawn_canvas)
+        brief_document["realms"] = (
+            merge_drawn_realms(existing, drawn)
+            + [row for row in drawn if row["name"].lower() not in taken])
     if brief_document.get("realms"):
         from world.names import installed_tongues
         from world.nation_brief import normalise as normalise_brief
@@ -1174,6 +1222,8 @@ WORLD_JOB_ROUTES = (
                  "atlas/render-unlabelled", post_atlas_render_unlabelled),
     _world_route("/api/worlds/{world_id}/atlas/render-deferred",
                  "atlas/render-deferred", post_atlas_render_deferred),
+    _world_route("/api/worlds/{world_id}/player-atlas/render",
+                 "player-atlas/render", post_player_atlas_render),
     _world_route("/api/worlds/{world_id}/city-plans/render",
                  "city-plans/render", post_city_plans_render),
     _world_route("/api/worlds/{world_id}/render-studio/render",

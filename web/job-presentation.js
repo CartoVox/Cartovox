@@ -19,7 +19,33 @@
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
 
+  /* A campaign's player atlas is drawn like the author's but is not the
+     author's atlas: it is downloaded from the campaign, not viewed in Atlas. */
+  function describePlayerAtlas(job) {
+    const status = job.status || 'running';
+    const result = job.outputs?.player_atlas || {};
+    const deferred = Number(result.deferred?.length || 0);
+    const paused = result.state === 'stopped';
+    const title = status === 'queued' ? 'Waiting · drawing the player atlas'
+      : status === 'failed' ? 'Player atlas failed'
+      : status === 'cancelled' || paused ? 'Player atlas stopped'
+      : status === 'completed' ? (deferred ? 'Player atlas partially ready' : 'Player atlas ready')
+      : 'Drawing the player atlas';
+    return {
+      title, atlas: false, sheets: true,
+      completed: paused
+        ? 'The plates already drawn are kept; download again to carry on.'
+        : deferred
+          ? `${deferred} plate${deferred === 1 ? '' : 's'} did not fit in memory and ${deferred === 1 ? 'was' : 'were'} left out. Download it from the campaign, or try again for smaller plates.`
+          : 'The player atlas is drawn. Download it from the campaign.',
+      recovery: 'The plates already drawn are kept. Review the error and download again to retry.',
+      openLabel: 'Open campaign',
+      destination: 'campaign',
+    };
+  }
+
   function describe(job = {}) {
+    if (job.kind === 'player_atlas') return describePlayerAtlas(job);
     const atlas = ATLAS_KINDS.has(job.kind);
     const sheets = atlas || job.kind === 'city_plans' || job.kind === 'render_studio';
     const labels = atlas ? ATLAS : OPERATIONS[job.kind] || OPERATIONS.generation;

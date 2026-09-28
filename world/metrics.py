@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, Iterable, List, Tuple
 
 import numpy as np
 from PIL import Image
 
 from .analysis import label_components
-from .story_contract import (CONTINENT_METHOD, MAJOR_CONTINENT_KM2,
-                             exact_continent_count, rule_text)
+from .story_contract import (CONTINENT_METHOD, MAJOR_CONTINENT_KM2, NUMBER,
+                             band_target, continent_band, continent_rule,
+                             rule_text)
 
 
 MAJOR_LAND_KM2 = MAJOR_CONTINENT_KM2
@@ -119,6 +121,11 @@ def _check(label: str, value: float, low: float = None, high: float = None,
     passed = (low is None or value >= low) and (high is None or value <= high)
     return {"label": label, "value": round(float(value), 3),
             "target": _range_target(low, high, unit), "passed": passed, "hard": hard}
+
+
+#: The topology checks that count continents themselves.
+_SILHOUETTE_COUNT_CHECKS = frozenset(("Major continents",
+                                      "Major continent variety"))
 
 
 def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]:
@@ -253,12 +260,16 @@ def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
     label_prefix = "Avoid: " if mode == "avoid" else ""
     base = {"label": label_prefix + (text or "Unnamed author constraint"),
             "hard": hard, "source": "author", "mode": mode}
-    count = exact_continent_count(rule)
-    if count is not None:
-        return {**base, "metric": "major_continent_count", "expected_count": count,
-                "target": ("not exactly " if mode == "avoid" else "exactly ")
-                          + f"{count} major continent{'s' if count != 1 else ''}",
+    band = continent_band(rule)
+    if band is not None:
+        spec = {**base, "metric": "major_continent_count",
+                "count_band": list(band), "count_target": band_target(band),
+                "target": ("not " if mode == "avoid" else "")
+                          + continent_rule(band),
                 "method": CONTINENT_METHOD, "scored": True}
+        if band[0] == band[1]:
+            spec["expected_count"] = band[0]
+        return spec
     if isinstance(rule, dict) and rule.get("metric"):
         metric = str(rule["metric"])
         low, high = rule.get("min"), rule.get("max")
@@ -276,9 +287,7 @@ def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
     specs = []
     remedy = False
     # A longer continent request is not satisfied by one smaller clause in it.
-    if "continent" in lowered and any(token.isdigit() or token in
-            {"one", "two", "three", "four", "five", "six", "seven", "eight",
-             "nine", "ten", "eleven", "twelve", "zero"} for token in lowered.split()):
+    if "continent" in lowered and re.search(r"\b" + NUMBER, lowered):
         pass
     else:
         for terms, spec, is_remedy in RULE_PHRASES:
@@ -315,11 +324,15 @@ def _author_rule_check(rule: Any, metrics: Dict[str, Any], mode: str
         return {**spec, "value": None, "passed": None, "scored": False,
                 "target": "author review", "requires_author_review": True}
     value = float(metrics[spec["metric"]])
-    if "expected_count" in spec:
-        passed = value == spec["expected_count"]
+    if "count_band" in spec:
+        low, high = spec["count_band"]
+        # How far outside the band, so a search that cannot hit thirty can
+        # still prefer twenty-eight to nine.
+        gap = max(0.0, low - value, value - high)
+        passed = gap == 0.0
         if mode == "avoid":
             passed = not passed
-        return {**spec, "value": value, "passed": passed,
+        return {**spec, "value": value, "passed": passed, "count_gap": gap,
                 "actual": f"{value:g} major continent{'s' if value != 1 else ''}"}
     checked = _check(spec["label"], value * spec["multiplier"],
                      spec["low"], spec["high"], spec["hard"], spec["unit"])
@@ -330,17 +343,17 @@ def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
     checks = [author_rule_spec(rule, mode)
               for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
               for rule in brief.get(key, []) or []]
-    counts = {check["expected_count"] for check in checks
-              if check["mode"] == "must" and "expected_count" in check}
-    avoided = {check["expected_count"] for check in checks
-               if check["mode"] == "avoid" and "expected_count" in check}
+    counts = {tuple(check["count_band"]) for check in checks
+              if check["mode"] == "must" and "count_band" in check}
+    avoided = {tuple(check["count_band"]) for check in checks
+               if check["mode"] == "avoid" and "count_band" in check}
     conflicts = []
     if len(counts) > 1:
         conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
     if counts & avoided:
         conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
     return {"checks": checks, "conflicts": conflicts,
-            "note": "Search also compares the preset's shape checks. Climate and story details beyond these measurements need your review."}
+            "note": "The search also checks each world has the land shape you picked. Climate and story details it can't measure are left for you to judge."}
 
 
 def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, Any]]:
@@ -348,7 +361,7 @@ def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, 
     return [{**_author_rule_check(rule, {"major_continent_count": count}, mode),
              "basis": "saved_simulation", "method": "Connected landmasses of at least 2 million km² in this saved simulation."}
             for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
-            for rule in brief.get(key, []) or [] if exact_continent_count(rule) is not None]
+            for rule in brief.get(key, []) or [] if continent_band(rule) is not None]
 
 
 def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
@@ -357,6 +370,14 @@ def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
     contract = evaluate_topology(archetype, metrics)
     checks = list(contract["checks"])
+    # A silhouette's own continent count is its default, not the author's
+    # word. Asked for thirty, a balanced world's "three to seven" would mark
+    # every seed that has thirty as only a near match.
+    if any(continent_band(rule) is not None
+           for mode in ("must_have", "prefer")
+           for rule in brief.get(mode, []) or []):
+        checks = [item for item in checks
+                  if item.get("label") not in _SILHOUETTE_COUNT_CHECKS]
     for mode in ("must_have", "prefer", "avoid"):
         check_mode = {"must_have": "must", "prefer": "prefer", "avoid": "avoid"}[mode]
         for rule in brief.get(mode, []) or []:

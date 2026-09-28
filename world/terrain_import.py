@@ -193,6 +193,16 @@ FLAT_TONE_SHARE = 0.97
 #: where the coast is, not how high or deep the ground beyond it stands.
 SHORE_BAND_SHARE = 1.0 / 128.0
 HEIGHT_SOURCES = ("auto", "picture", "generated")
+#: What the simulation may do to imported ground (``cfg.terrain_ground``).
+GROUND_CHOICES = ("reconstruct", "as_supplied")
+
+
+def ground_as_supplied(cfg) -> bool:
+    """Whether the author asked for their land and heights as they came in."""
+    choice = str(getattr(cfg, "terrain_ground", "reconstruct") or "reconstruct")
+    if choice not in GROUND_CHOICES:
+        raise ValueError("terrain_ground must be reconstruct or as_supplied")
+    return choice == "as_supplied"
 
 
 def tone_evidence(field: np.ndarray, mask: np.ndarray) -> dict[str, Any]:
@@ -285,6 +295,7 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
 def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     source = _resolve_source(cfg)
+    as_supplied = ground_as_supplied(cfg)
     extension = os.path.splitext(source)[1].lower()
     source_kind = (
         "elevation-metres" if extension in (".npy", ".npz")
@@ -435,14 +446,24 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 + ("" if placement_report["placement"] == "tectonic"
                    else f", gathered {placement_report['placement']}"))
         else:
-            elevation, calibration = elevation_from_tone(
-                normalized, land, summit_m=summit_m,
-                trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
-                within=coverage,
-                # A colour ramp read off a printed map is an approximation of
-                # somebody's tints, not their heights.
-                correction=("always" if applied_mode == "hypsometric-map"
-                            else "as needed"))
+            if as_supplied and applied_mode == "heightfield":
+                # The author's ramp, measured from the water line they
+                # confirmed: no planet curve, nothing re-ranked.
+                from .hypsometry import supplied_elevation
+                elevation, calibration = supplied_elevation(
+                    normalized, land, sea_level=sea, summit_m=summit_m,
+                    trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma)
+            else:
+                elevation, calibration = elevation_from_tone(
+                    normalized, land, summit_m=summit_m,
+                    trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
+                    within=coverage,
+                    # A colour ramp read off a printed map is an approximation
+                    # of somebody's tints, not their heights -- unless the
+                    # author asked for exactly what they drew.
+                    correction=("never" if as_supplied
+                                else "always" if applied_mode == "hypsometric-map"
+                                else "as needed"))
             relief_basis = "author image luminance"
             # A side of the picture that is one flat tone carries no heights:
             # land coloured in rather than shaded, or a sea left one blue.
@@ -556,10 +577,12 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         # laid over them. Basins are still drained so rivers reach the sea.
         keep_heights = bool(flags.get("keep_heights"))
         elevation = np.asarray(elevation, dtype=np.float32).copy()
+        # Ground kept as supplied is not drained either: its hollows are the
+        # author's, and hydrology fills them as lakes on a routing copy.
         land_borrowed = bool(
             (mapping.get("height_sources") or {}).get("land", {}).get("source") == "generated")
         if not categorical and reference_elevation is not None and not land_borrowed \
-                and not keep_heights:
+                and not keep_heights and not as_supplied:
             # A surface read from a map's colours is broad ramp and painted
             # range; it has no valleys, so water runs down its flanks in
             # parallel lines. The generated tectonic relief has the
@@ -570,7 +593,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 elevation, land, np.asarray(reference_elevation, dtype=np.float64), grid)
         range_height = float(getattr(cfg, "terrain_range_height_m", 2000.0))
         nothing = np.zeros(land.shape, dtype=bool)
-        relief_report = apply_relief(
+        relief_report = None if as_supplied else apply_relief(
             elevation, land, nothing if keep_heights else intent["ridge"],
             nothing if keep_heights else intent["ice"], grid,
             seed=int(getattr(cfg, "seed", 1) or 1),
@@ -579,7 +602,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             ridge_height_m=range_height)
         map_reading_report = {
             "classed_land_share": intent["classed_land_share"],
-            "heights_kept": keep_heights,
+            "heights_kept": keep_heights or as_supplied,
             "biomes_followed": intent["follow_biomes"],
             "relief": relief_report,
             "range_height_m": range_height,
@@ -632,6 +655,15 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     }
     if map_reading_report is not None:
         report["map_reading"] = map_reading_report
+    if as_supplied:
+        # Only written when chosen, so a reconstructed import's report is
+        # the one it always was.
+        report["ground"] = {
+            "choice": "as_supplied",
+            "note": ("The imported land and heights are kept as supplied: no "
+                     "planet height curve, generated valleys, raised ranges, "
+                     "glacial or river wear inside the import."),
+        }
     atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"), report)
     return TerrainImport(elevation, land.astype(bool), report, local_name,
                          intent, coverage)

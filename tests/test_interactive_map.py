@@ -77,3 +77,47 @@ def test_an_unknown_map_or_a_missing_sheet_is_refused(tmp_path, monkeypatch):
         interactive_map.build(str(world), "political")
     with pytest.raises(FileNotFoundError):
         interactive_map.build(str(world), "biomes")
+
+
+def test_hotspots_open_what_they_name(tmp_path, monkeypatch):
+    from world import world_hotspots as wh
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    world = _world(tmp_path, monkeypatch, [_entry("cities:C1", "cities", "Anchor")])
+    (world / "codex").mkdir()
+    (world / "codex" / "The Stacks.md").write_text(
+        "---\ntags: [x]\n---\n# The Stacks\n\nShelves of **salt** under [[Anchor|the harbour]].\n\n"
+        "- Kept by the </script> guild\n")
+    (world / "codex" / "Gone.md").write_text("# Gone\n")
+    (world / "world_summary.json").write_text(json.dumps({"names": {"world": "Dulbar"}}))
+    article = {"kind": "article", "title": "The Stacks", "path": "codex/The Stacks.md"}
+    gone = {"kind": "article", "title": "Gone", "path": "codex/Gone.md"}
+    wh.save(str(world), {"revision": 0, "pins": [
+        {"id": "a", "label": "The stacks", "lat": 10, "lon": 20, "target": article, "note": "Mind the tide"},
+        {"id": "b", "label": "Salt marsh", "lat": 5, "lon": 5, "target": gone,
+         "area": [[4, 4], [6, 4], [6, 6], [4, 6]]}]})
+    (world / "codex" / "Gone.md").unlink()
+    result = interactive_map.build(str(world))
+    data = _data(result["html"])
+    spots = [row for row in data["places"] if row["group"] == "hotspots"]
+    assert result["hotspots"] == 2 and data["groups"][0] == {"id": "hotspots", "title": "Hotspots",
+                                                             "count": 2, "open": True}
+    stacks, marsh = spots
+    assert stacks["summary"] == "Mind the tide"
+    assert stacks["opens"] == {"kind": "article", "label": "Codex article", "title": "The Stacks",
+                               "text": ["The Stacks", "Shelves of salt under the harbour.",
+                                        "Kept by the </script> guild"]}
+    assert marsh["label"] == "Hotspot area" and marsh["area"][0] == [4.0, 4.0]
+    assert marsh["opens"]["gone"] and "text" not in marsh["opens"]
+    # The article's words stay words: one script element of data, one of code.
+    assert result["html"].count("</script>") == 2
+
+
+def test_a_scene_or_chapter_is_named_not_carried(tmp_path, monkeypatch):
+    from world import world_hotspots as wh
+    world = _world(tmp_path, monkeypatch, [])
+    pins = [{"id": "c", "label": "Landfall", "lat": 1.0, "lon": 1.0, "available": True,
+             "target": {"kind": "chapter", "book": "b", "chapter": "c.md", "name": "The Long Tide — Landfall"}}]
+    monkeypatch.setattr(wh, "read_file", lambda _w: {"version": 1, "revision": 1, "pins": pins})
+    monkeypatch.setattr(wh, "describe", lambda _w, value, choices=False: value)
+    row = interactive_map.hotspots(str(world))[0]
+    assert row["opens"]["reference"] == "Read “The Long Tide — Landfall” in the Write workspace."

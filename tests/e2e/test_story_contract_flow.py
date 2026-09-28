@@ -19,7 +19,7 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
     apply.wait_for()
     assert 'exactly 3' not in page.locator('#brief-must-have').input_value()
     apply.click()
-    page.locator('.thesis-search-contract').filter(has_text='1 measurable').wait_for()
+    page.locator('.thesis-search-contract').filter(has_text='1 it can measure').wait_for()
     assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
@@ -51,5 +51,5 @@ def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page
     with page.expect_response(lambda response: response.url.endswith('/api/search')) as pending:
         page.locator('#btn-roll-batch').click()
     assert pending.value.json()['budget'] == 0
-    page.locator('#seed-grid').filter(has_text='Resolve conflicting checks').wait_for()
+    page.locator('#seed-grid').filter(has_text='Two of your checks disagree').wait_for()
     assert control.evaluate('el => document.activeElement === el')

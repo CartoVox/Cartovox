@@ -52,6 +52,18 @@ def _quality(candidate: Dict[str, Any]) -> float:
     # it is deliberately capped so it cannot overpower the author's contract.
     score += min(float(metrics.get("coast_complexity", 0.0)) / 20.0, 4.0)
     score += float((candidate.get("taste") or {}).get("bonus", 0.0))
+    # A count the author asked for ranks by how close each seed comes, not
+    # only by whether it lands inside the band: asked for thirty, a seed
+    # with twenty-six is a strong near match and a seed with five is not,
+    # and pass/fail alone scored them the same.
+    for check in contract.get("checks") or []:
+        if "count_gap" not in check or check.get("mode") == "avoid":
+            continue
+        reach = max(2.0, 0.3 * float(check.get("count_target") or 0))
+        weight = 30.0 if check.get("mode") == "must" else 12.0
+        score -= weight * min(float(check["count_gap"]) / reach, 1.0)
+        centre = abs(float(check["value"]) - float(check["count_target"]))
+        score -= 2.0 * min(centre / reach, 1.0)
     return score
 
 

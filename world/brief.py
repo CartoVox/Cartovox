@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -677,33 +678,33 @@ THESIS_SETTING_CUES = (
 THESIS_UNSUPPORTED = (
     (r"\b(two moons|twin moons|three moons|second moon|many moons|"
      r"moons hang)\b",
-     "CartoVox models one dominant moon. A second moon stays author canon: "
-     "it will not appear in the tide model."),
+     "CartoVox models one dominant moon. A second moon can live in your "
+     "story, but it won't pull on the tides."),
     (r"\b(tidally locked|one face|eternal day and night|eyeball world|"
      r"the sun never moves)\b",
-     "A tidally locked world is a documented class with no Generate button "
-     "— the climate solver assumes a diurnal cycle. The nearest buildable "
-     "thing is the long-day planet type."),
+     "CartoVox can't build a tidally locked world yet: its climate needs a "
+     "sun that rises and sets. The closest it can make is the long-day "
+     "planet type."),
     (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
-     "Planetary rings are not modelled: no ring shadow, no ring light. "
-     "Kept as author canon."),
+     "Rings aren't modelled, so they cast no shadow and add no light. Keep "
+     "them in your story."),
     (r"\b(hollow world|flat world|world on the back of|disc ?world|"
      r"world tree|infinite plane)\b",
-     "CartoVox simulates a sphere. A hollow, flat or stacked world is author "
-     "canon the maps cannot carry."),
+     "CartoVox builds round planets. A hollow, flat or stacked world can be "
+     "part of your story, but the maps can't show it."),
     (r"\b(no sun|sunless|starless sky|the sun went out)\b",
-     "A sunless world has no climate to solve — insolation drives the "
-     "whole pipeline. Kept as author canon."),
+     "Without a sun there is no climate to work out: sunlight drives "
+     "everything CartoVox simulates. Keep it in your story."),
     (r"\b(seas? of (methane|ammonia|acid)|not water|liquid methane)\b",
-     "Hydrology assumes water throughout. A different solvent is author "
-     "canon, not a parameter."),
+     "Seas and rivers are always water here. Methane or acid seas can be "
+     "part of your story, but not something you can set."),
     (r"\b(binary (star|sun)s?|two suns|twin suns|double star)\b",
-     "One star is modelled. A second sun stays author canon: it will not "
-     "change insolation or the seasons."),
+     "CartoVox models one star. A second sun can be part of your story, but "
+     "it won't change the sunlight or the seasons."),
     (r"\b(floating islands?|sky ?islands?|islands? in the sky|"
      r"levitating (rock|stone|land))\b",
-     "Floating land is not terrain CartoVox can build; it can only exist as "
-     "a place of power in the impossible layer and in your own lore."),
+     "CartoVox can't build floating land as terrain. It can be one of the "
+     "world's places of power, and part of your own lore."),
     # An exact count of polities is the one number authors most often ask
     # for and the one the pipeline cannot promise. Continents are counted on
     # the structural preview, before any people exist; realms are grown
@@ -836,8 +837,8 @@ THESIS_ADVICE = {
                   "controls from it."),
     "people": ("Say how people live with it: seafaring, a dense old "
                "heartland, a sparse frontier."),
-    "map": ("Say what the map must show. A strait, a delta, where the ice "
-            "ends: keep these for author review unless a supported check measures them."),
+    "map": ("Say what the map must show: a strait, a delta, where the ice "
+            "ends. Whatever CartoVox can't measure is left for you to judge."),
     "length": ("Two or three sentences work best: what the world is, what "
                "is scarce or contested, and what the map must show."),
 }
@@ -968,13 +969,68 @@ def _echo(field: str, control: str, start: int, evidence: str, label: str,
     needs nothing, a clash asks for something else and the author has to
     choose.
     """
-    note = (f"“{evidence}” agrees with “{won}” and is already applied"
+    note = (f"“{evidence}” says the same as “{won}”, which is already set"
             if same else
-            f"“{evidence}” reads as {label}, which disagrees with “{won}”"
-            f" — the earlier phrase set the control")
+            f"“{evidence}” asks for {label}, but “{won}” comes first in your "
+            f"description, so that is the one used")
     return {"kind": "echo", "field": field, "control": control, "at": start,
             "evidence": evidence, "label": label, "agrees_with": won,
             "same": same, "note": note}
+
+
+#: Words that ask each zone for a character of its own.
+_ZONE_CHARACTER = re.compile(
+    r"\b(landscapes?|terrains?|features|biomes?|scenery|own (?:climate|"
+    r"weather|temperature))\b", re.I)
+
+
+def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
+              cfg: Any, text: str) -> Tuple[Dict[str, Any], List[str]]:
+    """The Advanced cue a zones sentence proposes, and what it cannot do.
+
+    Three numbers reach the geography: how many zones, how many sit toward
+    the poles, and how many are beyond reach. Everything else a zones
+    sentence says is reported, not dropped.
+    """
+    from .tectonics import ISOLATION_GAP_KM
+    zones, cold, cut_off = (grouping["zones"], grouping["cold"],
+                            grouping["isolated"])
+    values = {"continent_zones": zones, "continent_cold_zones": cold,
+              "continent_isolated_zones": cut_off}
+    parts = [f"{zones} zones of continents, with wider sea between zones "
+             "than within them"]
+    if cold:
+        parts.append(f"{cold} cold, toward the poles")
+    if cut_off:
+        parts.append(f"{cut_off} beyond reach: {ISOLATION_GAP_KM:,.0f} km of "
+                     "open ocean around them and no sea lane in or out")
+    notes = list(grouping["notes"])
+    per = grouping.get("per_zone")
+    if per and continent and per * zones != int(continent.get("target", 0)):
+        notes.append(f"{zones} zones of {per} continents make {per * zones}, "
+                     f"not {continent['target']}: the continent count comes "
+                     "from the count, and each zone gets its share of it.")
+    elif per and not continent:
+        notes.append(f"{zones} zones of {per} continents each: add a "
+                     f"continent count ({per * zones} continents) so the "
+                     "geography lays that many down.")
+    if cold > 2:
+        notes.append("A world has two poles: cold zones past the second sit "
+                     "at high latitude between them.")
+    if _ZONE_CHARACTER.search(text):
+        notes.append("Each zone takes its temperature from its latitude — "
+                     "cold ones at the poles, the rest spread from north to "
+                     "south — but its landscape comes from the simulation, "
+                     "not from being a zone. To give one zone a desert or a "
+                     "mountain spine, draw it a region brief.")
+    current = {name: int(getattr(cfg, name, 0) or 0) for name in values}
+    return ({"kind": "setting", "at": grouping["at"],
+             "field": "settings." + "+".join(sorted(values)),
+             "control": "settings-body", "value": values,
+             "label": "; ".join(parts), "evidence": grouping["evidence"],
+             "current": current,
+             "agrees": all(current[name] == value
+                           for name, value in values.items())}, notes)
 
 
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
@@ -1008,11 +1064,19 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     echoes: List[Dict[str, Any]] = []
     brief_claims: Dict[str, List[tuple]] = {}
     zones = zone_matches(lowered)
+    # Zones of continents: "the other two zones, frosty" is two cold zones,
+    # not a cold planet, so the climate words inside them are theirs.
+    from .story_contract import zone_reading
+    grouping = zone_reading(text)
+    grouped = grouping["spans"] if grouping else []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         # A desert with a place is one desert, not an arid planet.
         if field.startswith("climate.") and any(
                 match.start() < row["end"] and row["start"] < match.end()
                 for row in zones):
+            continue
+        if field.startswith("climate.") and any(
+                start <= match.start() < end for start, end in grouped):
             continue
         evidence = match.group(0)
         # "Few deserts" asks for the opposite of "deserts". A negating word
@@ -1159,15 +1223,25 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "kind": "brief", "at": start,
             "field": "must_have.inland_sea", "control": "brief-must-have",
             "value": INNER_SEA_RULE, "rule": INNER_SEA_RULE,
-            "label": "an inland sea inside it — a must-have the world is "
-                     "searched for",
+            "label": "an inland sea inside it — added to Must have so the "
+                     "search looks for one",
             "evidence": evidence, "current": held, "agrees": bool(held),
             "replace_rules": [],
         })
 
-    from .story_contract import continent_suggestion
+    from .story_contract import continent_suggestion, island_note
     from .metrics import describe_brief_contract
-    continent = continent_suggestion(text, brief.get("must_have") or [])
+    # What a count means depends on how much land there is to share out.
+    # Read to describe the count, not to build anything from it.
+    sheet = cfg
+    land_km2 = float(sheet.target_land_fraction) * 4.0 * math.pi \
+        * float(sheet.radius_km) ** 2
+    continent = continent_suggestion(text, brief.get("must_have") or [],
+                                     land_km2)
+    group_notes: List[str] = []
+    if grouping:
+        cue, group_notes = _zone_cue(grouping, continent, cfg, text)
+        cues.append(cue)
     cues.sort(key=lambda cue: cue.get("at", 0))
     if continent:
         cues.insert(0, {**continent, "kind": "brief", "at": -1})
@@ -1175,6 +1249,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # --- what CartoVox will not pretend to model -----------------------------
     unsupported = [note for pattern, note in THESIS_UNSUPPORTED
                    if re.search(pattern, lowered)]
+    unsupported.extend(group_notes)
+    islands = island_note(text)
+    if islands:
+        unsupported.append(islands)
 
     conflicts = [cue for cue in cues if not cue["agrees"]]
     themes = {cue["field"].split(".")[0] for cue in cues}
@@ -1212,12 +1290,12 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # the thesis feels like "a mass of connected feelings" rather than
         # word-to-map. That is true of the thesis and false of the checks
         # beneath it, so the panel has to say which is which.
-        "note": ("The thesis suggests, it never sets anything: apply a cue "
-                 "and it moves that control. For exact language use Must-have "
-                 "and Avoid instead — those are measured against every "
-                 "candidate, so “exactly 3 major continents” is counted and "
-                 "reported rather than approximated. The full thesis is kept "
-                 "with the world for author review."),
+        "note": ("Your description only makes suggestions: nothing changes "
+                 "until you press Apply beside one. When something must be "
+                 "exact, write it in Must have or Avoid instead. Every world "
+                 "the search finds is checked against those, so “exactly 3 "
+                 "major continents” is counted, not guessed. Your whole "
+                 "description is saved with the world either way."),
     }
 
 
@@ -1359,14 +1437,14 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
                                         "Inland seas keep rain."})
         elif (lo < 0.08 or hi > 0.65) and band != "inland":
             messages.append({"level": "warning", "field": "topology.land_fraction",
-                             "message": "Extreme land coverage may overwhelm other requested features."})
+                             "message": "With this much or this little land, some of the other things you asked for may not fit."})
     archetype = brief["topology"]["archetype"]
     if archetype == "archipelago" and land_values is not None and land_values[0] > 0.4:
         messages.append({"level": "warning", "field": "topology.land_fraction",
                          "message": "High land coverage conflicts with a shattered archipelago."})
     if archetype == "pangaea" and brief["civilisation"].get("maritime") == "dominant":
         messages.append({"level": "warning", "field": "civilisation.maritime",
-                         "message": "A single compact continent offers fewer independent maritime theatres."})
+                         "message": "One compact continent leaves fewer separate seas for rival sea powers."})
     naming = brief["naming"]
     from .tongues import key_for
     installed = tuple(LANGUAGE_FAMILIES) + tuple(
@@ -1504,6 +1582,17 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
             overrides["target_land_fraction"] = (float(land[0]) + float(land[1])) / 2.0
         except (TypeError, ValueError):
             pass
+    # A continent count the search measures is one the geography aims at
+    # too: the same Must-have line lays that many continents down.
+    from .story_contract import MAX_CONTINENTS, band_target, continent_band
+    for key in ("must_have", "prefer"):
+        bands = [band for band in (continent_band(rule)
+                                   for rule in brief.get(key) or [])
+                 if band is not None and band[1] > 0]
+        if bands:
+            overrides["continent_target"] = max(
+                1, min(MAX_CONTINENTS, band_target(bands[0])))
+            break
 
     geology = brief.get("geology", {})
     age = geology.get("age", "mature")
@@ -1800,6 +1889,17 @@ def vocabulary() -> Dict[str, Any]:
         "reads_as": ("already a complaint, so Avoid leaves it alone"
                      if is_remedy else "flips to its complement under Avoid"),
     } for phrases, spec, is_remedy in RULE_PHRASES]
+    # Counts are a grammar, not a phrase list, so the row shows examples.
+    rule_rows.insert(0, {
+        "phrases": ["exactly 3 continents", "thirty continents",
+                    "about 30 continents", "20 to 30 continents",
+                    "a dozen continents"],
+        "sets": "major_continent_count",
+        "control": "brief-must-have",
+        "value": {"minimum": None, "maximum": None, "unit": ""},
+        "reads_as": ("counted on every candidate, and the geography lays "
+                     "that many continents down"),
+    })
 
     return {
         "brief": brief_rows,
@@ -1822,5 +1922,11 @@ def vocabulary() -> Dict[str, Any]:
             "means the family accepts any ending of that word.",
             "The thesis only ever proposes. Nothing here changes a control "
             "until you apply it.",
+            "Counts of continents are read in words or digits — “30 "
+            "continents”, “a dozen continents”, “20 to 30 continents” — and "
+            "zones of them too: “5 zones of 6 continents”, “the other two "
+            "zones, frosty”, “cannot be reached” set how many zones there "
+            "are, how many sit toward the poles and how many no sea lane "
+            "reaches.",
         ],
     }

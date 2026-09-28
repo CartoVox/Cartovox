@@ -233,6 +233,10 @@ def _side_heights(values: np.ndarray, mask: np.ndarray, weights: np.ndarray,
         / max(CORRECTION_FULL - CORRECTION_TOLERANCE, 1e-6), 0.0, 1.0))
     if correction == "always" or tones.size == 1:
         strength = 1.0
+    elif correction == "never":
+        # The author asked for their ground as supplied: the ramp they drew,
+        # scaled to the height range, and no planet's curve imposed on it.
+        strength = 0.0
     heights = floor_m + (1.0 - strength) * drawn + strength * curved
     return heights, {
         "read_as_drawn_share": round(as_drawn, 4),
@@ -258,7 +262,8 @@ def elevation_from_tone(field: np.ndarray, land: np.ndarray, *,
     ``correction`` is "as needed" for a sheet whose tones are somebody's
     heights, and "always" for one whose tones are not: a silhouette filled
     with borrowed relief, or a colour ramp read off a printed map, has no
-    height data in it to respect.
+    height data in it to respect. "never" reads the tones as drawn, for an
+    author who asked for their ground as supplied.
     """
     field = np.asarray(field, dtype=np.float64)
     land = np.asarray(land, dtype=bool)
@@ -305,6 +310,63 @@ def elevation_from_tone(field: np.ndarray, land: np.ndarray, *,
             "median_depth_m": round(float(-np.median(elevation[sea])), 1),
             "mean_depth_m": round(float(-np.mean(elevation[sea])), 1),
         }
+    return elevation.astype(np.float32), report
+
+
+#: Grey levels (of 256) between the water line and the nearest land or sea
+#: tone past which a sheet is read as drawing its shore at that tone. A
+#: "bright land" export leaves a gap of half the ramp; a real coast of
+#: cliffs a few hundred metres high leaves a few levels, and keeps them.
+SUPPLIED_SHORE_GAP = 16.0 / 255.0
+
+
+def supplied_elevation(field: np.ndarray, land: np.ndarray, *, sea_level: float,
+                       summit_m: float, trench_m: float, gamma: float = 1.0
+                       ) -> tuple[np.ndarray, dict[str, Any]]:
+    """Metres for a heightmap read exactly as drawn, measured from its water line.
+
+    The tone at ``sea_level`` is 0 m, white is ``summit_m`` and black is
+    ``trench_m`` down; ``gamma`` bends both ramps as it does for a calibrated
+    read. No curve is imposed and no tail is clipped, so every tone keeps the
+    height its place on the ramp gives it -- the author's ground as supplied.
+    ``land`` is the confirmed coastline: a land cell never falls below 1 m nor
+    a sea cell rises above -1 m, so the reading cannot move the shore.
+    """
+    field = np.asarray(field, dtype=np.float64)
+    land = np.asarray(land, dtype=bool)
+    sea = float(np.clip(sea_level, 1e-6, 1.0 - 1e-6))
+    gamma = float(np.clip(gamma, 0.15, 5.0))
+    # A sheet that draws its land in its own tone family ("bright land":
+    # every shore half-way up the ramp) says where its coast stands by the
+    # lowest land tone, not by the water line under it. Counted only past a
+    # gap of SUPPLIED_SHORE_GAP, so a continuous ramp keeps its water line.
+    shore = sea
+    if land.any():
+        lowest = float(field[land].min())
+        if lowest - sea > SUPPLIED_SHORE_GAP:
+            shore = lowest
+    shelf = sea
+    if (~land).any():
+        highest = float(field[~land].max())
+        if sea - highest > SUPPLIED_SHORE_GAP:
+            shelf = highest
+    up = np.power(np.clip((field - shore) / max(1.0 - shore, 1e-6), 0.0, 1.0), gamma)
+    down = np.power(np.clip((shelf - field) / max(shelf, 1e-6), 0.0, 1.0), gamma)
+    elevation = np.where(land, np.maximum(up * float(summit_m), 1.0),
+                         np.minimum(-down * float(trench_m), -1.0))
+    report: dict[str, Any] = {
+        "method": "as supplied: tones read linearly from the water line",
+        "sea_level_tone": round(sea, 4), "shore_tone": round(shore, 4),
+        "shelf_tone": round(shelf, 4), "summit_m": round(float(summit_m), 1),
+        "trench_m": round(float(trench_m), 1), "height_gamma": round(gamma, 3),
+    }
+    if land.any():
+        sample = elevation[land]
+        report["land"] = {"median_m": round(float(np.median(sample)), 1),
+                          "mean_m": round(float(np.mean(sample)), 1),
+                          "share_above_2000m": round(float(np.mean(sample > 2000.0)), 4)}
+    if (~land).any():
+        report["sea"] = {"median_depth_m": round(float(-np.median(elevation[~land])), 1)}
     return elevation.astype(np.float32), report
 
 

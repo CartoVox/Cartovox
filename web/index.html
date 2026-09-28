@@ -1326,6 +1326,7 @@
                       <label><input id="header-atlas-world" type="checkbox" checked> World plate</label>
                       <label><input id="header-atlas-continents" type="checkbox" checked> Continent plates</label>
                       <label><input id="header-atlas-regions" type="checkbox" checked> Regional plates</label>
+                      <label title="One regional plate per realm you drew and per child map you kept, framed on it, instead of one per founding city."><input id="header-atlas-follow-regions" type="checkbox"> Plates follow my regions</label>
                     </fieldset>
                     <small>Progress and time remaining are recalculated after every completed plate. You can stop after the current plate and finish the rest later.</small>
                   </div>
@@ -1369,18 +1370,18 @@
               <div class="create-action-choice">
                 <button id="btn-quick-preview" class="btn btn-ghost"
                         aria-describedby="create-preview-consequence">Preview this seed</button>
-                <small id="create-preview-consequence">Approximate map · not saved</small>
+                <small id="create-preview-consequence">A quick rough map · nothing is saved</small>
               </div>
               <div class="create-action-choice">
                 <button id="btn-generate-full" class="btn btn-ghost"
                         aria-describedby="create-generate-consequence">Generate world</button>
-                <small id="create-generate-consequence">Saved world with reproducible simulation data</small>
+                <small id="create-generate-consequence">A saved world you can rebuild exactly</small>
               </div>
             </div>
             <details id="create-output-details" class="create-output-details">
               <summary>
                 <span class="contract-field-label">Output</span>
-                <strong id="create-output-summary">Saved reproducible world</strong>
+                <strong id="create-output-summary">A saved world you can rebuild exactly</strong>
                 <small>Details</small>
               </summary>
               <p id="create-primary-note" class="create-primary-note"
@@ -1390,7 +1391,7 @@
               <summary>
                 <span class="contract-field-label">Cost</span>
                 <strong id="create-cost-summary" role="status" aria-live="polite">
-                  Calculating time and local storage…
+                  Working out how long it takes and how much space it needs…
                 </strong>
                 <small>Details</small>
               </summary>
@@ -1422,7 +1423,7 @@
               <button type="button" class="btn btn-ghost btn-sm"
                       data-checklist-shortcut="shape">Planet &amp; geography</button>
               <button type="button" class="btn btn-ghost btn-sm"
-                      data-checklist-shortcut="variations">24 controlled variations</button>
+                      data-checklist-shortcut="variations">24 variations of this seed</button>
             </div>
             <div class="checklist-modes" role="group" aria-label="Setup view">
               <button type="button" id="btn-checklist-mode"
@@ -1445,8 +1446,9 @@
             <div class="side-head">
               <span class="eyebrow">World brief</span>
               <h1>Describe the world worth keeping</h1>
-              <p>Start with the story. Apply suggested controls, then compare
-                 measured matches and the conditions that need your judgment.</p>
+              <p>Start with a few sentences about your world. CartoVox offers
+                 settings to match them, finds worlds that fit, and tells you
+                 what it can't check so you can judge it yourself.</p>
             </div>
             <div class="brief-section-head"><span class="brief-step">1</span><strong>Your story</strong></div>
             <label class="brief-field">
@@ -1488,9 +1490,9 @@
             <input type="checkbox" id="brief-domestication-hearths">
             <span>
               <strong>Let crops shape the first civilizations</strong>
-              <small>This can move founding hearths; realms, roads, and names
-                are rebuilt downstream. Off by default for existing and
-                migrated worlds.</small>
+              <small>Your first peoples settle where crops can be farmed, so
+                realms, roads and names may land elsewhere. Off unless you
+                turn it on.</small>
             </span>
           </label>
             <!-- The query moved here from above the results.
@@ -1516,11 +1518,11 @@
               <!-- Two decisions, not one growing preset name: what kind of
                    planet this is, and how its land is arranged. -->
               <div class="archetypes">
-                <span class="field-label" title="The planetary conditions: orbit, atmosphere, body">Planet type</span>
+                <span class="field-label" title="What the planet itself is like: its sun, orbit, moon, air and size">Planet type</span>
                 <div id="planet-pills" class="pill-group"></div>
               </div>
               <div class="archetypes">
-                <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
+                <span class="field-label" title="How the continents and seas are laid out. Switching keeps what you've written and chosen in your brief.">Shape of the land</span>
                 <div id="preset-pills" class="pill-group"></div>
                 <!-- Where a saved recipe is loaded. It lists recipes and the
                      current shape, not the nine shapes again: the pills above
@@ -1536,11 +1538,11 @@
                 <summary>
                   <strong>Star, orbit &amp; moon</strong>
                   <span id="celestial-summary-chip" class="side-note"
-                        aria-live="polite">Loading consequences…</span>
+                        aria-live="polite">Working out what these change…</span>
                 </summary>
-                <p class="side-note celestial-intro">These are the same physical
-                  settings used by Advanced. Changes here alter the next generated
-                  world; they never rewrite an existing one.</p>
+                <p class="side-note celestial-intro">The same settings you'll find
+                  in Advanced, gathered here. They shape the next world you
+                  generate and never change one you already have.</p>
                 <div id="celestial-controls" class="celestial-controls"></div>
                 <div id="celestial-consequences" class="celestial-consequences"
                      role="status" aria-live="polite"></div>
@@ -1562,8 +1564,8 @@
             <div id="quickstart-card" class="quickstart-card" hidden>
               <div>
                 <span class="eyebrow">First world?</span>
-                <strong>Brief → shortlist → build → inspect</strong>
-                <p>Start with previews. A finished simulation is deliberately slower.</p>
+                <strong>Describe it, pick a favourite, build it, explore it</strong>
+                <p>Previews take seconds; building the finished world takes minutes, so look first.</p>
               </div>
               <div class="quickstart-actions">
                 <button type="button" id="btn-example-world"
@@ -1602,8 +1604,9 @@
               <summary><strong>Language families</strong>
                 <span class="side-note" data-brief-summary="languages"></span>
               </summary>
-              <p class="side-note">Set the world's linguistic scope before
-                individual realms.</p>
+              <p class="side-note">How many language families your world has
+                and how closely they're related. A realm can still be given a
+                tongue of its own under Nations.</p>
               <div class="brief-grid">
                 <label class="brief-field"><span>Relationship</span>
                   <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
@@ -1644,7 +1647,7 @@
                 <button type="button" id="btn-add-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
               </div>
             </details>
-            <div class="brief-section-head"><span class="brief-step">4</span><strong>World constraints</strong></div>
+            <div class="brief-section-head"><span class="brief-step">4</span><strong>The world in detail</strong></div>
             <!-- Thirteen selects used to stand open in one grid behind a
                  single "Detailed world constraints" toggle: 969px of column
                  that said nothing about itself until you scrolled it, and
@@ -1727,17 +1730,18 @@
             <label class="brief-field"><span>Avoid</span>
               <input id="brief-avoid" type="text" placeholder="deserts, one round blob, too much polar land">
             </label>
-            <p class="side-note brief-constraint-note">Each line is checked
-              against the measured world where CartoVox can measure it — islands,
-              coastline, continents, peaks, trenches, how much of the land is
-              polar or tropical. Anything else is kept for your review.</p>
+            <p class="side-note brief-constraint-note">Every world the search
+              finds is checked against these wherever CartoVox can count the
+              thing: islands, coastline, continents, peaks, trenches, how much
+              of the land is polar or tropical. Anything it can't count is
+              kept for you to judge.</p>
             <!-- Author canon, entered before the generator invents over it.
                  Each request is answered with a verdict against the measured
                  ground rather than treated as a wish. -->
             <!-- Tectonic Director: constrain the causes, not the result.
                  Nothing here paints terrain; it sets what the tectonic solver
                  starts from, and the conflict report says what came of it. -->
-            <div class="brief-section-head"><span class="brief-step">5</span><strong>Tectonic intent</strong></div>
+            <div class="brief-section-head"><span class="brief-step">5</span><strong>Plate tectonics</strong></div>
             <details class="director-panel" id="director-panel">
               <summary><strong>Tectonic Director</strong>
                 <span id="director-count" class="side-note">nothing pinned</span>
@@ -1745,8 +1749,8 @@
               <p class="side-note" id="director-note"></p>
               <section class="director-map-editor" aria-label="Tectonic intent map editor">
                 <div class="director-map-head">
-                  <strong>Coordinate canvas</strong>
-                  <span>Draft only until you apply it</span>
+                  <strong>Plate map</strong>
+                  <span>Nothing changes until you apply it</span>
                 </div>
                 <div class="director-map-toolbar" role="toolbar"
                      aria-label="Tectonic map tools">
@@ -1772,7 +1776,7 @@
                      preserveAspectRatio="none" tabindex="0" role="group"
                      aria-label="World coordinate canvas for plate seeds and craton nuclei"></svg>
                 <p id="director-map-status" class="director-map-status" aria-live="polite">
-                  Select and drag a seed, or choose an add tool. Typed coordinates remain available below.
+                  Drag a plate or shield to move it, or pick a tool above to add one. You can also type positions below.
                 </p>
               </section>
               <div id="director-stages" class="director-stages"></div>
@@ -1798,8 +1802,8 @@
           <div class="candidate-stage">
             <header class="page-head compact">
               <div>
-                <span class="eyebrow">Candidate search</span>
-                <h2>Distinct worlds, measured against your brief</h2>
+                <span class="eyebrow">Find your world</span>
+                <h2>Worlds checked against your brief</h2>
               </div>
               <div class="candidate-search-actions">
                 <div class="search-budget">
@@ -1812,13 +1816,13 @@
                     <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
                   </button>
                   <small id="candidate-search-consequence">
-                    Scored previews · no world is saved
+                    Previews only · nothing is saved
                   </small>
                 </div>
               </div>
             </header>
             <div class="roll-actions">
-              <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Show 24 controlled variations</button>
+              <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Show 24 variations of this seed</button>
               <!-- The shortlist filters open from here rather than from a bar
                    of their own. Collapsed — which is their default — that bar
                    held one button and 41px of nothing else. `data-collapse-toggle`
@@ -1863,7 +1867,7 @@
               <button id="btn-clear-curation" class="btn btn-ghost btn-sm" type="button">Clear decisions</button>
             </div>
             <div id="candidate-taste-summary" class="candidate-taste-summary" aria-live="polite"></div>
-            <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Searching candidate worlds…</span></div>
+            <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
             <div id="seed-grid" class="card-grid candidate-grid"></div>
           </div>
           </div>
@@ -3017,7 +3021,7 @@
                   </details>
                   <details class="render-art-library">
                     <summary>Custom art library</summary>
-                    <p class="side-note">Import one or several PNG, JPEG or WebP images. Stamps are reduced to 512 pixels per side and embedded in recipes. Up to 96 assets, 8 MiB total; each PNG stays within 256 KiB.</p>
+                    <p class="side-note">Import one or several PNG, JPEG or WebP images of up to 24 MiB. Each stamp keeps a working copy of 512 pixels per side, embedded in recipes (up to 96 assets, 8 MiB total); a larger image also keeps its original, up to 4,096 pixels per side, with this world's maps, and big stamps on large sheets are drawn from it.</p>
                     <label>Import artwork <input id="render-art-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
                     <label>Search names, packs and tags <input id="render-art-search" type="search"></label>
                     <div class="render-row"><label>Filter pack <select id="render-art-pack-filter"><option value="">All packs</option></select></label>
@@ -4000,7 +4004,7 @@
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
                       <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
                       <a href="#" id="btn-dl-glb">Terrain for 3D tools, textured (glTF)</a>
-                      <a href="#" id="btn-dl-print-stl">Printable terrain, solid (STL)…</a>
+                      <a href="#" id="btn-dl-print-stl">Printable terrain or globe (STL)…</a>
                       <a href="#" id="btn-dl-atlas-pdf-quick">Bound atlas — quick A4 with labels (PDF)</a>
                       <a href="#" id="btn-dl-atlas-pdf">Set up bound atlas (PDF)…</a>
                       <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
@@ -4053,6 +4057,8 @@
                   </label>
                   <span id="map-detail-status" class="map-detail-status hidden"
                         role="status" aria-live="polite"></span>
+                  <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
+                  <div id="map-political-layers" class="map-political-layers"></div>
                 </div>
                 <div class="map-hud-tools" id="map-hud-tools">
                   <button id="btn-map-measure" class="hud-action" type="button"
@@ -4139,6 +4145,8 @@
                 <button type="button" class="btn btn-ghost btn-sm active" data-region-project-tool="inspect">Inspect</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="pin">Add pin</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="route">Draw route</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="hotspot"
+                        title="Put a hotspot on this map that opens a scene, a Codex article or a manuscript chapter">Add hotspot</button>
               </div>
               <div id="region-route-actions" class="regional-route-actions hidden">
                 <span id="region-route-count">Choose at least two points</span>
@@ -4173,6 +4181,8 @@
               <section><span class="eyebrow">Inherited from parent</span><div id="region-project-inherited" class="regional-project-list"></div></section>
               <section><span class="eyebrow">Local pins</span><div id="region-project-pins" class="regional-project-list"></div></section>
               <section><span class="eyebrow">Local routes</span><div id="region-project-routes" class="regional-project-list"></div></section>
+              <section><span class="eyebrow">Hotspots</span><div id="region-project-hotspots" class="regional-project-list"></div>
+                <div id="region-hotspot-editor" class="regional-hotspot-editor"></div></section>
             </div>
           </div>
         </div>
@@ -4382,6 +4392,12 @@
                 <summary>Secret pins and wonders</summary>
                 <div id="campaign-feature-reveals" class="campaign-reveal-list"></div>
               </details>
+              <details class="campaign-disclosure">
+                <summary>Characters players know</summary>
+                <p class="side-note">A character is on the players' token sheet and in their
+                  vault once revealed here, or while a token players can see bears their name.</p>
+                <div id="campaign-character-reveals" class="campaign-reveal-list"></div>
+              </details>
               <details class="campaign-disclosure" id="campaign-snapshots-panel">
                 <summary>Discovery snapshots</summary>
                 <p class="side-note">Save what the party knows right now, so you
@@ -4435,6 +4451,14 @@
                         title="A single page players can open anywhere, offline: the player map with only the places, journeys and regions this campaign shows them">Download player handout</button>
                 <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
                         title="The Codex for players, as an Obsidian vault: the world's geography and realms, and only the towns and places of power this campaign shows them, without story material">Download player vault</button>
+                <button type="button" id="campaign-atlas" class="btn btn-ghost" disabled
+                        title="The bound atlas for players, as a PDF: every plate drawn again with only the places this campaign shows them, under its fog">Download player atlas</button>
+                <button type="button" id="campaign-token-sheet" class="btn btn-ghost" disabled
+                        title="Tokens to print and cut out, as a PDF: the party and units players can see, the characters they have met, a banner in each realm's arms and a marker for each settlement this campaign shows them">Download token sheet</button>
+                <label id="campaign-token-sheet-option" class="campaign-token-option">
+                  <input type="checkbox" id="campaign-token-all-characters">
+                  Include every character, even ones players haven't met
+                </label>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
               </div>
             </header>
@@ -5643,27 +5667,25 @@
         <div class="modal-head">
           <div>
             <span class="eyebrow">Map deliverable</span>
-            <h2 id="print-stl-title">Print the terrain</h2>
+            <h2 id="print-stl-title">Print the world</h2>
           </div>
           <button type="button" id="btn-print-stl-close" class="close-modal"
                   aria-label="Close print setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
-          <p class="side-note">A closed solid for a 3D printer, in millimetres: the relief on a flat
-            base with walls, so a slicer can print it as it is. The plain terrain surfaces above
-            stay in metres for GIS and 3D tools.</p>
+          <p class="side-note">A closed solid for a 3D printer, in millimetres, that a slicer can
+            print as it is: the map as a slab on a base, or the world as a globe. The plain
+            terrain surfaces above stay in metres for GIS and 3D tools.</p>
           <div class="atlas-pdf-fields">
-            <label><span>Width, mm</span>
-              <input id="print-stl-width" type="number" min="50" max="500" step="10" value="200"
-                     aria-describedby="print-stl-plan"></label>
-            <label><span>Relief height, mm</span>
-              <input id="print-stl-relief" type="number" min="1" max="60" step="1" value="12"
-                     aria-describedby="print-stl-plan"></label>
-            <label><span>Base, mm</span>
-              <input id="print-stl-base" type="number" min="1" max="20" step="0.5" value="3"></label>
+            <label><span>Shape</span>
+              <select id="print-stl-shape">
+                <option value="flat" selected>Flat: the map on a base</option>
+                <option value="globe">Globe: the whole world as a ball</option>
+              </select>
+            </label>
             <label><span>Sea</span>
               <select id="print-stl-sea">
-                <option value="flat" selected>Flat: the continents stand on the sea</option>
+                <option value="flat" selected>Smooth: the land stands up from the sea</option>
                 <option value="floor">Sea floor: carve the ocean basins</option>
               </select>
             </label>
@@ -5673,6 +5695,58 @@
                 <option value="quarter">Quarter of the grid</option>
                 <option value="half" selected>Half of the grid</option>
                 <option value="full">Every cell</option>
+              </select>
+            </label>
+            <label><span>File</span>
+              <select id="print-stl-format">
+                <option value="stl" selected>STL</option>
+                <option value="obj">OBJ</option>
+              </select>
+            </label>
+          </div>
+          <div id="print-stl-flat-fields" class="atlas-pdf-fields">
+            <label><span>Width, mm</span>
+              <input id="print-stl-width" type="number" min="50" max="500" step="10" value="200"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Relief height, mm</span>
+              <input id="print-stl-relief" type="number" min="1" max="60" step="1" value="12"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Base, mm</span>
+              <input id="print-stl-base" type="number" min="1" max="20" step="0.5" value="3"></label>
+          </div>
+          <div id="print-stl-globe-fields" class="atlas-pdf-fields hidden">
+            <label><span>Diameter, mm</span>
+              <input id="print-stl-diameter" type="number" min="50" max="300" step="10" value="150"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Relief exaggeration, times</span>
+              <input id="print-stl-exaggeration" type="number" min="1" max="100" step="1" value="20"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Body</span>
+              <select id="print-stl-body">
+                <option value="hollow" selected>Hollow shell: about half the plastic</option>
+                <option value="solid">Solid: the slicer fills it</option>
+              </select>
+            </label>
+            <label><span>Wall, mm</span>
+              <input id="print-stl-wall" type="number" min="1.2" max="10" step="0.2" value="2.4"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Stand</span>
+              <select id="print-stl-stand">
+                <option value="flat" selected>A flat at the south pole to sit on</option>
+                <option value="socket">A socket for a stand's rod</option>
+                <option value="none">None: a round ball</option>
+              </select>
+            </label>
+            <label><span>Drain hole</span>
+              <select id="print-stl-drain">
+                <option value="0" selected>None: filament seals a cavity</option>
+                <option value="1">At the south pole, for resin</option>
+              </select>
+            </label>
+            <label><span>Pieces</span>
+              <select id="print-stl-split">
+                <option value="whole" selected>Whole globe</option>
+                <option value="halves">Two halves, joined at the equator</option>
               </select>
             </label>
           </div>
@@ -6793,6 +6867,7 @@
   <script src="codex-bulk-describe.js" defer></script>
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer></script>
+  <script src="map-political-layers.js" defer></script>
   <script src="world-hotspots.js" defer></script>
   <script src="atlas-browser.js" defer></script>
   <script src="map-geometry.js" defer></script>

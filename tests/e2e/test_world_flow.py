@@ -190,7 +190,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         "Named places for globe tools (KML)",
         "Terrain surface (STL)",
         "Terrain surface (OBJ)",
-        "Printable terrain, solid (STL)…",
+        "Printable terrain or globe (STL)…",
         "Vector bundle (.zip)",
         "Scientific rasters + metadata (.zip)",
         "Complete project backup (.cartovox)",

@@ -1,9 +1,13 @@
-/* Places on the World map that open a scene, an article or a chapter.
+/* Places on the World map, and on regional maps, that open a scene, an
+   article or a chapter.
 
-   Hotspots are author data (world/world_hotspots.py). They show on the map
-   as a category of the lore overlay, so clicking one opens the lore card;
-   this module places new ones, edits them and follows them to their
-   destination. */
+   Hotspots are author data (world/world_hotspots.py). On the World map they
+   show as a category of the lore overlay, so clicking one opens the lore
+   card; on a regional map (regional-projects.js) they are drawn with that
+   map's pins. This module places new ones, edits them and follows them to
+   their destination. A hotspot is a pin, or an area outlined click by click
+   on the map; the outline being drawn is kept in state.hotspotAreaDraft so
+   whichever map shows it can draw it. */
 (function(root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -11,16 +15,43 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
   const KINDS = [['scene', 'Scene'], ['article', 'Codex article'], ['chapter', 'Manuscript chapter']];
+  const SHAPES = [['pin', 'A pin'], ['area', 'An area']];
+  const MAX_AREA_POINTS = 120;
 
   function describeTarget(target) {
     if (!target) return '';
     return target.kind === 'article' ? target.title : target.name;
   }
 
+  /* Where an area's label sits: the middle of its points, or its first point
+     when the middle falls outside a bent outline. */
+  function anchor(area) {
+    const lon = area.reduce((sum, point) => sum + point[0], 0) / area.length;
+    const lat = area.reduce((sum, point) => sum + point[1], 0) / area.length;
+    return contains(area, lon, lat) ? { lon, lat } : { lon: area[0][0], lat: area[0][1] };
+  }
+
+  function contains(area, lon, lat) {
+    let inside = false;
+    for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+      const [x1, y1] = area[i]; const [x2, y2] = area[j];
+      if ((y1 > lat) !== (y2 > lat) && lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1)) inside = !inside;
+    }
+    return inside;
+  }
+
+  /* The server refuses an outline with an edge across the date line; say so
+     while the author draws rather than after they save. */
+  function crossesDateLine(area) {
+    return area.some((point, index) => Math.abs(area[(index + 1) % area.length][0] - point[0]) >= 180);
+  }
+
   function create(context) {
     const { document: doc, state } = context;
     let data = null;
     let armed = false;
+    let armedMap = null;
+    let drawing = false;
     let draft = null;
     let busy = false;
 
@@ -33,13 +64,18 @@
       ? window.AtlasInteractionState.track(document, task, options)
       : task();
 
+    function publish(value) {
+      data = value;
+      state.worldHotspots = value;
+    }
+
     async function load() {
       const world = state.activeWorldId;
       if (!world) return null;
       const response = await fetch(`/api/worlds/${encodeURIComponent(world)}/hotspots`);
       const value = await response.json();
       if (!response.ok) throw Error(value.error || 'Hotspots could not be read.');
-      if (state.activeWorldId === world) data = value;
+      if (state.activeWorldId === world) publish(value);
       return value;
     }
 
@@ -51,7 +87,7 @@
       });
       const value = await response.json();
       if (!response.ok) throw Error(value.error || 'Hotspots could not be saved.');
-      data = value;
+      publish(value);
       await context.refreshOverlay?.();
       return value;
     }
@@ -63,17 +99,40 @@
       if (target) target.textContent = text;
     }
 
-    function setArmed(on) {
+    function setArmed(on, options = {}) {
       armed = Boolean(on && state.activeWorldId);
+      armedMap = armed ? (options.map || null) : null;
       const button = node('btn-add-hotspot');
-      button?.setAttribute('aria-pressed', String(armed));
-      if (button) button.textContent = armed ? 'Choose its place…' : 'Hotspot';
-      context.hint?.(armed ? 'Click the map where the hotspot goes · Escape cancels' : null);
+      const world = armed && !armedMap;
+      button?.setAttribute('aria-pressed', String(world));
+      if (button) button.textContent = world ? 'Choose its place…' : 'Hotspot';
+      if (!armedMap) context.hint?.(world ? 'Click the map where the hotspot goes · Escape cancels' : null);
+      context.placingChanged?.();
+    }
+
+    /* The outline being drawn, for whichever map shows it. */
+    function syncDraft() {
+      state.hotspotAreaDraft = draft?.shape === 'area'
+        ? { points: draft.area.map(point => [...point]), map: draft.map || null } : null;
+      context.placingChanged?.();
+      context.redraw?.(draft?.map || null);
+    }
+
+    function setDrawing(on) {
+      drawing = Boolean(on && draft?.shape === 'area');
+      if (!draft?.map) {
+        context.hint?.(drawing ? 'Click the map to add points to the outline · Escape stops' : null);
+      }
+      context.placingChanged?.();
     }
 
     function close() {
+      const host = draft?.host;
       draft = null;
-      if (node('hotspot-editor')) context.closeCard?.();
+      setDrawing(false);
+      syncDraft();
+      if (host) host.replaceChildren();
+      else if (node('hotspot-editor')) context.closeCard?.();
     }
 
     function choicesFor(kind) {
@@ -85,7 +144,8 @@
     }
 
     /* The editor is drawn in the World map's place card, which already
-       shares the right edge with the other map panels. */
+       shares the right edge with the other map panels, or in the host a
+       regional map gives it. */
     function field(tag, attrs, parent) {
       const el = doc.createElement(tag);
       for (const [key, value] of Object.entries(attrs)) {
@@ -95,25 +155,73 @@
       return el;
     }
 
+    function place(lat, lon) {
+      return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+    }
+
+    /* What the form says now, kept in the draft before the form is redrawn. */
+    function capture() {
+      if (!draft || !node('hotspot-editor')) return;
+      draft.label = node('hotspot-label')?.value ?? draft.label;
+      draft.note = node('hotspot-note')?.value ?? draft.note;
+      const chosen = choicesFor(draft.kind)[Number(node('hotspot-target')?.value)];
+      if (chosen) draft.target = chosen;
+    }
+
     function render() {
-      const body = node('lore-feature-body');
+      const body = draft?.host || node('lore-feature-body');
       if (!body || !draft) return;
-      node('lore-feature-kind').textContent = 'Hotspot';
-      node('lore-feature-name').textContent = draft.id ? 'Edit hotspot' : 'New hotspot';
+      if (!draft.host) {
+        node('lore-feature-kind').textContent = 'Hotspot';
+        node('lore-feature-name').textContent = draft.id ? 'Edit hotspot' : 'New hotspot';
+      }
       body.replaceChildren();
-      const form = field('form', { id: 'hotspot-editor', class: 'hotspot-editor' }, body);
+      // While an outline is drawn the form folds to its drawing tools, so on
+      // a narrow screen the card stops covering the map being clicked.
+      const outlining = drawing && draft.shape === 'area';
+      const form = field('form', { id: 'hotspot-editor', class: `hotspot-editor${outlining ? ' is-outlining' : ''}` }, body);
       form.addEventListener('submit', event => { event.preventDefault(); save(); });
-      field('p', { class: 'lore-feature-meta', text:
-        `${Math.abs(draft.lat).toFixed(2)}°${draft.lat >= 0 ? 'N' : 'S'} · ${Math.abs(draft.lon).toFixed(2)}°${draft.lon >= 0 ? 'E' : 'W'}` }, form);
+      if (draft.host) field('h4', { text: draft.id ? 'Edit hotspot' : 'New hotspot' }, form);
+      field('p', { class: 'lore-feature-meta', text: draft.shape === 'area'
+        ? `An area of ${draft.area.length} point${draft.area.length === 1 ? '' : 's'}`
+        : place(draft.lat, draft.lon) }, form);
       const labelRow = field('label', { text: 'Label ' }, form);
       const label = field('input', { id: 'hotspot-label', type: 'text', maxlength: '80', autocomplete: 'off' }, labelRow);
       label.value = draft.label || '';
+      const shapeRow = field('label', { text: 'Shape ' }, form);
+      const shape = field('select', { id: 'hotspot-shape' }, shapeRow);
+      for (const [value, text] of SHAPES) shape.append(new Option(text, value));
+      shape.value = draft.shape;
+      shape.addEventListener('change', () => {
+        capture();
+        draft.shape = shape.value;
+        if (draft.shape === 'area' && !draft.area.length) draft.area = [[draft.lon, draft.lat]];
+        setDrawing(draft.shape === 'area');
+        syncDraft();
+        render();
+        status(draft.shape === 'area'
+          ? 'Click the map to outline the area. Each click adds a point.' : '');
+        node('hotspot-shape')?.focus();
+      });
+      if (draft.shape === 'area') {
+        const tools = field('div', { class: 'hotspot-area-tools' }, form);
+        field('span', { id: 'hotspot-area-count', text: `${draft.area.length} point${draft.area.length === 1 ? '' : 's'}` }, tools);
+        const drawButton = field('button', { type: 'button', id: 'hotspot-area-draw', class: 'btn btn-ghost btn-sm',
+          'aria-pressed': String(drawing), text: drawing ? 'Stop adding points' : 'Add points' }, tools);
+        drawButton.addEventListener('click', () => { capture(); setDrawing(!drawing); render(); });
+        const undo = field('button', { type: 'button', id: 'hotspot-area-undo', class: 'btn btn-ghost btn-sm',
+          text: 'Undo last point' }, tools);
+        undo.disabled = !draft.area.length;
+        undo.addEventListener('click', () => {
+          capture(); draft.area.pop(); syncDraft(); render();
+        });
+      }
       const kindRow = field('label', { text: 'Opens ' }, form);
       const kind = field('select', { id: 'hotspot-kind' }, kindRow);
       for (const [value, text] of KINDS) kind.append(new Option(text, value));
       kind.value = draft.kind;
       kind.addEventListener('change', () => {
-        draft.label = label.value; draft.note = noteBox.value; draft.kind = kind.value; draft.target = null;
+        capture(); draft.kind = kind.value; draft.target = null;
         render(); node('hotspot-kind')?.focus();
       });
       const targetRow = field('label', { text: 'Destination ' }, form);
@@ -136,55 +244,110 @@
         field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Remove hotspot' }, actions)
           .addEventListener('click', remove);
       }
-      context.showCard?.();
+      if (!draft.host) context.showCard?.();
     }
 
-    async function placeAt(lat, lon) {
+    function addPoint(lat, lon) {
+      if (draft.area.length >= MAX_AREA_POINTS) {
+        status(`An area has at most ${MAX_AREA_POINTS} points.`);
+        return;
+      }
+      capture();
+      draft.area.push([Number(lon.toFixed(5)), Number(lat.toFixed(5))]);
+      syncDraft();
+      render();
+      status(crossesDateLine(draft.area)
+        ? 'An area cannot cross the date line (180°). Undo that point and keep to one side.'
+        : `${draft.area.length} point${draft.area.length === 1 ? '' : 's'} · keep clicking, then save.`);
+    }
+
+    /* A click on a map while this module is placing: a new hotspot there,
+       or the next point of the outline being drawn. */
+    async function placeAt(lat, lon, options = {}) {
+      if (drawing && draft) {
+        if ((options.map || null) === (draft.map || null)) addPoint(lat, lon);
+        return;
+      }
+      const map = options.map || armedMap || null;
       setArmed(false);
       try { await load(); } catch (error) { context.announce?.('failed', error.message); return; }
-      draft = { id: null, label: '', lat, lon, kind: 'scene', target: null, note: '' };
+      draft = { id: null, label: '', lat, lon, kind: 'scene', target: null, note: '',
+        shape: 'pin', area: [], map, host: options.host || null };
       if (!choicesFor('scene').length) {
         draft.kind = KINDS.map(([kind]) => kind).find(kind => choicesFor(kind).length) || 'scene';
       }
+      syncDraft();
       render();
-      status('Name it and choose what it opens.');
+      status('Name it and choose what it opens. Choose An area to outline it instead.');
       node('hotspot-label')?.focus();
     }
 
-    async function edit(pinId) {
+    async function edit(pinId, options = {}) {
       try { await load(); } catch (error) { context.announce?.('failed', error.message); return; }
       const pin = data.pins.find(row => row.id === pinId);
       if (!pin) return;
-      draft = { ...pin, kind: pin.target.kind };
+      draft = { ...pin, kind: pin.target.kind, shape: pin.area ? 'area' : 'pin',
+        area: (pin.area || []).map(point => [...point]), map: pin.map || null, host: options.host || null };
+      setDrawing(false);
+      syncDraft();
       render();
       status(pin.available ? '' : 'Its destination has gone; choose another to keep it working.');
       node('hotspot-label')?.focus();
     }
 
+    /* A regional map's hotspot, read in the map's own side panel. */
+    async function show(pinId, host) {
+      if (!host) return;
+      try { await load(); } catch (error) { context.announce?.('failed', error.message); return; }
+      const pin = data.pins.find(row => row.id === pinId);
+      if (!pin) return;
+      if (draft) close();
+      host.replaceChildren();
+      const card = field('div', { class: 'hotspot-card', 'data-hotspot': pin.id }, host);
+      field('h4', { text: pin.label }, card);
+      field('p', { class: 'lore-feature-meta', text: `${pin.area ? 'Area' : 'Pin'} · ${pin.map ? 'this regional map' : 'the World map'}` }, card);
+      field('p', { text: pin.note || `Opens ${describeTarget(pin.target)}.` }, card);
+      if (!pin.available) field('p', { class: 'hotspot-gone', text: 'Its destination has gone. Edit the hotspot to choose another.' }, card);
+      const actions = field('div', { class: 'lore-feature-actions' }, card);
+      const opens = { scene: 'Open scene', article: 'Open article', chapter: 'Open chapter' }[pin.target.kind] || 'Open';
+      const open_ = field('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-hotspot-open': pin.id, text: opens }, actions);
+      open_.disabled = !pin.available;
+      open_.addEventListener('click', () => open(pin.target, pin.available));
+      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-hotspot-edit': pin.id, text: 'Edit hotspot' }, actions)
+        .addEventListener('click', () => edit(pin.id, { host }));
+      field('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Close' }, actions)
+        .addEventListener('click', () => host.replaceChildren());
+    }
+
     async function save() {
       if (!draft || busy) return;
-      const label = node('hotspot-label').value.trim();
-      draft.label = node('hotspot-label').value;
-      draft.note = node('hotspot-note').value;
+      capture();
+      const label = (draft.label || '').trim();
       const chosen = choicesFor(node('hotspot-kind').value)[Number(node('hotspot-target').value)];
-      if (chosen) draft.target = chosen;
       if (!label) { status('Give the hotspot a label.'); node('hotspot-label').focus(); return; }
       if (!chosen) { status('Choose what it opens.'); return; }
+      const area = draft.shape === 'area' ? draft.area : null;
+      if (area && area.length < 3) { status('An area needs at least three points. Click the map to add them.'); return; }
+      if (area && crossesDateLine(area)) { status('An area cannot cross the date line (180°). Undo points until it keeps to one side.'); return; }
+      const at = area ? anchor(area) : { lat: draft.lat, lon: draft.lon };
       const pin = { id: draft.id || `hotspot_${Date.now().toString(36)}`, label,
-        lat: draft.lat, lon: draft.lon, target: chosen };
-      const note = node('hotspot-note').value.trim();
+        lat: Number(at.lat.toFixed(6)), lon: Number(at.lon.toFixed(6)), target: chosen };
+      const note = (draft.note || '').trim();
       if (note) pin.note = note;
+      if (area) pin.area = area;
+      if (draft.map) pin.map = draft.map;
       const pins = draft.id ? data.pins.map(row => (row.id === draft.id ? pin : strip(row)))
         : [...data.pins.map(strip), pin];
       // The form is not redrawn until the save settles: the button the
       // author pressed stays where it is and carries the spinner.
       busy = true;
+      setDrawing(false);
       try {
         await trackWork(() => persist(pins), {
           control: node('hotspot-editor')?.querySelector('button[type="submit"]'),
           working: 'Saving…', region: node('hotspot-editor'),
           notice: { title: 'Still saving the hotspot',
-            detail: 'The map overlay is redrawn once the hotspot is written.' } });
+            detail: 'The map is redrawn once the hotspot is written.' } });
         busy = false;
         close();
         context.announce?.('completed', `Hotspot “${label}” saved.`);
@@ -205,7 +368,7 @@
         await trackWork(() => persist(data.pins.filter(row => row.id !== draft.id).map(strip)), {
           control: event?.currentTarget, working: 'Removing…', region: node('hotspot-editor'),
           notice: { title: 'Still removing the hotspot',
-            detail: 'The map overlay is redrawn once the hotspot is gone.' } });
+            detail: 'The map is redrawn once the hotspot is gone.' } });
         close();
         context.announce?.('completed', 'Hotspot removed.');
       } catch (error) { status(error.message); } finally { busy = false; }
@@ -226,16 +389,32 @@
       }
     }
 
+    /* The hotspots a map shows: the World map's own, and on a regional map
+       its own with the World map's. */
+    function pinsFor(map = null) {
+      return (data?.pins || []).filter(pin => !pin.map || pin.map === map)
+        .filter(pin => map || !pin.map);
+    }
+
     function init() {
       node('btn-add-hotspot')?.addEventListener('click', () => setArmed(!armed));
+      // Closing the place card mid-edit leaves nothing drawing behind it.
+      node('btn-close-lore-feature')?.addEventListener('click', () => {
+        if (draft && !draft.host) { draft = null; setDrawing(false); syncDraft(); }
+      });
       doc.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && armed) setArmed(false);
+        if (event.key !== 'Escape') return;
+        if (drawing) { setDrawing(false); if (draft) render(); status('Outline paused. Add points to carry on, or save.'); }
+        else if (armed) setArmed(false);
       });
     }
 
-    return { init, load, placeAt, edit, open, close, setArmed, isArmed: () => armed,
+    return { init, load, placeAt, edit, show, open, close, setArmed, pinsFor,
+      isArmed: () => armed || drawing,
+      armedFor: () => (drawing ? (draft?.map || null) : armedMap),
+      isDrawing: () => drawing,
       editing: () => Boolean(draft), url };
   }
 
-  return { create, describeTarget };
+  return { create, describeTarget, anchor, contains, crossesDateLine };
 }));

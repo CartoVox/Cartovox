@@ -84,8 +84,8 @@
           doc.getElementById?.('brief-budget')?.value || '36', 10);
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
-            ? `Searching ${budget} structures for ${count} strong, distinct matches…`
-            : `Building ${count} controlled variations around seed ${baseSeed}…`;
+            ? `Trying ${budget} seeds to find ${count} good, different matches…`
+            : `Building ${count} variations of seed ${baseSeed}…`;
         }
 
         try {
@@ -126,14 +126,14 @@
             const control = doc.getElementById?.('brief-must-have');
             control?.scrollIntoView?.({ block: 'center' });
             control?.focus?.({ preventScroll: true });
-            announce('warning', 'Resolve conflicting checks', conflicts.join(' '),
+            announce('warning', 'Two of your checks disagree', conflicts.join(' '),
               'Edit Must have or Avoid, then search again.');
           } else announce(
             'completed',
-            'Candidate shortlist ready',
-            `${state.candidateWorlds.length} measured candidate${
-              state.candidateWorlds.length === 1 ? '' : 's'} are saved in this browser.`,
-            'Preview a candidate, compare at least two, or generate the world you want to keep.',
+            'Your shortlist is ready',
+            `${state.candidateWorlds.length} world${
+              state.candidateWorlds.length === 1 ? ' is' : 's are'} saved in this browser.`,
+            'Preview one, compare two or more, or generate the one you want to keep.',
           );
           const messages = doc.getElementById?.('brief-messages');
           if (messages) {
@@ -184,17 +184,16 @@
         const reviews = Number(
           contract?.review_required_count || inferredReviews || 0);
         const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
-        const tail = cues ? ` · ${cues} thesis cue${cues === 1 ? '' : 's'} not applied` : '';
+        const tail = cues ? ` · ${cues} idea${cues === 1 ? '' : 's'} from your description not applied` : '';
         const failures = (contract?.checks || []).filter(check => check.hard && check.passed === false);
         const miss = failures.find(check => check.source === 'author') || failures[0];
         if (miss) return `Must-have missed: ${miss.actual || miss.label}; wanted ${miss.target}${tail}`;
         if (reviews > 0 || contract?.fully_evaluated === false) {
           const count = reviews || 1;
-          return `Measured ${score} · ${count} author review${
-            count === 1 ? '' : 's'}${tail}`;
+          return `Fits ${score} · ${count} left for you to judge${tail}`;
         }
-        return `${contract?.passed ? 'Measured constraints satisfied'
-          : 'Measured constraints partly met'} · ${score}${tail}`;
+        return `${contract?.passed ? 'Meets everything it can measure'
+          : 'Meets some of what it can measure'} · ${score}${tail}`;
       }
 
       function contractTone(contract) {
@@ -222,7 +221,7 @@
           tone,
           mark: value(contract?.score, '%'),
           word: tone === 'failed' ? 'Missed'
-            : tone === 'review' ? 'Review' : 'Measured',
+            : tone === 'review' ? 'Check' : 'Fits',
         };
       }
 
@@ -239,7 +238,7 @@
       function contractNote(contract) {
         const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
         const tail = cues
-          ? `${cues} thesis cue${cues === 1 ? '' : 's'} not applied` : '';
+          ? `${cues} idea${cues === 1 ? '' : 's'} from your description not applied` : '';
         const failures = (contract?.checks || [])
           .filter(check => check.hard && check.passed === false);
         const miss = failures.find(check => check.source === 'author')
@@ -249,12 +248,12 @@
           parts.push(`Must-have missed: ${miss.actual || miss.label}; wanted ${
             miss.target}`);
         } else if (!contract?.passed && contract?.passed !== undefined) {
-          parts.push('Measured constraints partly met');
+          parts.push('Meets some of what it can measure');
         }
         const reviews = reviewCount(contract);
         if (reviews > 0 || contract?.fully_evaluated === false) {
           const count = reviews || 1;
-          parts.push(`${count} author review${count === 1 ? '' : 's'}`);
+          parts.push(`${count} left for you to judge`);
         }
         if (tail) parts.push(tail);
         return parts.join(' · ');
@@ -402,11 +401,11 @@
           const conflicts = state.searchResult?.search_contract?.conflicts || [];
           renderProductState(elements.seedGrid, {
             kind: 'empty',
-            title: conflicts.length ? 'Resolve conflicting checks' : 'No candidate met every must-have',
-            detail: conflicts.length ? conflicts.join(' ') : 'The search completed, but none of the measured worlds '
-              + 'satisfied this brief strongly enough.',
+            title: conflicts.length ? 'Two of your checks disagree' : 'No world met every must-have',
+            detail: conflicts.length ? conflicts.join(' ') : 'The search finished, but none of the worlds it '
+              + 'tried fit this brief closely enough.',
             recovery: conflicts.length ? 'Keep one exact count in Must have and remove any Avoid rule that forbids it.'
-              : 'Relax one must-have or increase search depth; your current brief remains unchanged until you edit it.',
+              : 'Loosen one must-have or search deeper. Your brief stays as it is until you change it.',
             action: {
               label: 'Review the brief',
               className: 'route-step',

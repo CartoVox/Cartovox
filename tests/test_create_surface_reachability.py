@@ -174,6 +174,7 @@ BRIEF = {
     "header-atlas-world": "NESTED:composer-options",
     "header-atlas-continents": "NESTED:composer-options",
     "header-atlas-regions": "NESTED:composer-options",
+    "header-atlas-follow-regions": "NESTED:composer-options",
     "header-atlas-quality": "NESTED:composer-options",
     # Arrived in main's atlas-output work. Classified here on the way in,
     # which is the test doing its job on someone else's change.
@@ -436,7 +437,7 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 145, (
+    assert controls <= 146, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the vocabulary "
         "disclosure beside the thesis, the Deep Time look-ahead and the "
@@ -477,6 +478,10 @@ def test_brief_is_still_the_biggest_surface_in_create():
         "adopted, and the plate layer itself, a canvas like the crust's) "
         "are the Delta V3 answer to 'I'd like to be able to draw my own "
         "plates': one new mode, and the plate layer it paints on. "
+        "Plates follow my regions beside Regional plates answers a "
+        "tester's 'preferentially create regions in the atlas': one "
+        "checkbox, off by default, so the atlas can frame a plate on each "
+        "realm the author drew. "
         "Re-measure before "
         "continuing.")
 
@@ -735,7 +740,7 @@ def test_the_first_run_answer_carries_facts_not_instructions():
     """
     start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
     boot = APP[start:APP.index("const priorWorldId", start)]
-    assert "No candidates yet" in boot
+    assert "No worlds yet" in boot
     assert "Thorough about 45" in boot and "Quick search takes about 20" in boot, (
         "the cost has to be stated, and it is the measured one")
     assert "Results stay here between visits" in boot, "and that it is paid once"

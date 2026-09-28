@@ -421,7 +421,10 @@ def azgaar_field(data: bytes):
     # Land, by FMG's own curve, shifted so the waterline is 0 m rather than
     # the 4 m their formula puts it at.
     datum = (AZGAAR_SEA_LEVEL - 18) ** exponent
-    land = np.power(np.maximum(raw - 18.0, 0.0), exponent) - datum
+    # FMG's lowest land (h = 20) is land, but its curve puts it at exactly the
+    # waterline, which the importer reads as sea: every such coastal plain
+    # was lost. A metre above it keeps the author's coastline.
+    land = np.maximum(np.power(np.maximum(raw - 18.0, 0.0), exponent) - datum, 1.0)
     # Their shelf: a linear run from the waterline down to the deep floor.
     with np.errstate(divide='ignore', invalid='ignore'):
         shelf = np.where(raw > 0, (raw - AZGAAR_SEA_LEVEL) / np.maximum(raw, 1e-9) * 50.0, -990.0)
@@ -916,6 +919,21 @@ def print_bytes(elevation, kind: str, land=None, radius_km=6371.0, detail='half'
     return _encode(vertices, faces, kind, header), report
 
 
+def globe_bytes(elevation, kind: str, land=None, radius_km=6371.0, detail='half', settings=None):
+    """The world as a printable globe (world/print_globe.py), encoded.
+
+    ``detail`` picks how many samples run round the equator, as it picks how
+    many run across a flat print.
+    """
+    from .print_globe import globe_header, globe_mesh
+    if kind not in {'obj', 'stl'}:
+        raise ValueError('Choose OBJ or STL')
+    columns = mesh_sample_width(elevation, detail)
+    vertices, faces, report = globe_mesh(elevation, land, radius_km, columns, settings)
+    report['detail'] = detail
+    return _encode(vertices, faces, kind, globe_header(report)), report
+
+
 def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
     """Write the terrain mesh under ``exports/``; ``printed`` asks for a solid."""
     report = None
@@ -934,13 +952,20 @@ def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
             except (OSError, ValueError, TypeError):
                 pass
             land = saved['land'] if 'land' in saved.files else None
-            data, report = print_bytes(saved['elevation'], kind, land, radius, detail, printed)
+            shape = printed.get('shape') or 'flat'
+            if shape not in ('flat', 'globe'):
+                raise ValueError('Choose a flat print or a globe')
+            build = globe_bytes if shape == 'globe' else print_bytes
+            data, report = build(saved['elevation'], kind, land, radius, detail, printed)
     directory = os.path.join(world_dir, 'exports')
     os.makedirs(directory, exist_ok=True)
     # The detail is in the filename: two exports of the same world at
     # different detail are different files, not one that silently changed.
     suffix = '' if detail == 'full' else f'-{detail}'
-    if report is not None:
+    if report is not None and report.get('shape') == 'globe':
+        halves = '-halves' if report['split'] == 'halves' else ''
+        suffix = f"-globe-{report['diameter_mm']:g}mm-{report['body']}{halves}{suffix}"
+    elif report is not None:
         suffix = f"-print-{report['width_mm']:g}mm{suffix}"
     target = os.path.join(directory, f'terrain{suffix}.{kind}')
     fd, temporary = tempfile.mkstemp(dir=directory, suffix='.tmp')

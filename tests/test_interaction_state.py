@@ -186,9 +186,9 @@ class InteractionStateIntegrationTests(unittest.TestCase):
     def test_priority_surfaces_use_the_shared_state_renderer(self):
         self.assertIn("function renderProductState(host, config)", APP)
         for title in (
-            "No candidates yet",
+            "No worlds yet",
             "Candidate search did not finish",
-            "No candidate met every must-have",
+            "No world met every must-have",
             "No candidates selected for comparison",
         ):
             self.assertIn(title, APP + CANDIDATE_RESULTS)

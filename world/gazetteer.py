@@ -49,6 +49,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("extremes", "Highest or deepest point", "world"),
     ("cities", "Settlement", "places"),
     ("realms", "Realm", "peoples"),
+    # A realm's provinces and, in a world divided deeper, their counties,
+    # baronies and so on (world/provinces.py, world/divisions.py).
+    ("divisions", "Division", "lands"),
     ("cultures", "Culture", "peoples"),
     ("tongues", "Tongue", "peoples"),
     ("continents", "Continent", "lands"),
@@ -67,7 +70,7 @@ KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
-    "powers": 2, "cultures": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
+    "powers": 2, "divisions": 3, "cultures": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
@@ -676,7 +679,7 @@ def _stamp(world_dir: str) -> tuple:
     parts = []
     for name in ("world_summary.json", "world_lore.json", "physiography.json",
                  os.path.join("codex", "_generated"), os.path.join("city_plans", "city_plans.json"),
-                 os.path.join("codex", "characters")):
+                 os.path.join("codex", "characters"), "divisions.json", "lore_overrides.json"):
         try:
             parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
         except OSError:
@@ -749,6 +752,13 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             "realms", str(fid), str(name), " · ".join(bits), seat.get("lat"), seat.get("lon"),
             world.page_for("realms", str(name)),
             aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")]))
+
+    for row in _divisions(world):
+        label = row.get("label") or {}
+        entry = _entry("divisions", str(row["id"]), str(row.get("name") or row["id"]), _division_subtitle(row),
+                       label.get("lat"), label.get("lon"), aliases=[str(row.get("seat") or "")])
+        entry["rank"] = int(row.get("level") or 1)
+        entries.append(entry)
 
     for culture in world.lore_cultures:
         hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
@@ -1639,11 +1649,16 @@ def _story_material(world: _World, name: str, *, realm_name: str = "",
     for religion in lore.get("religions") or []:
         if not isinstance(religion, Mapping):
             continue
-        if _mentions(religion.get("sacred_site"), name) or (realm_name and _mentions(religion.get("name"), realm_name)):
+        followed = bool(realm_name) and realm_name in (religion.get("followers") or [])
+        if _mentions(religion.get("sacred_site"), name) or followed or (
+                realm_name and _mentions(religion.get("name"), realm_name)):
             items.append({"kind": "faith", "title": religion.get("name"),
-                          "text": religion.get("primary_doctrine") or religion.get("focus_suggestion"),
+                          "text": (religion.get("primary_doctrine") or religion.get("focus_suggestion")
+                                   or ", ".join(str(religion[key]) for key in ("kind", "form", "deity")
+                                                if religion.get(key)) or None),
                           "question": religion.get("author_question"),
-                          "status": AUTHORED if religion.get("primary_doctrine") else SUGGESTION})
+                          "status": AUTHORED if religion.get("primary_doctrine")
+                          or religion.get("canon_status") == "author_canon" else SUGGESTION})
     trade = lore.get("trade") or {}
     for bundle in trade.get("resources") or []:
         if isinstance(bundle, Mapping) and _mentions(bundle.get("location"), name):
@@ -2023,6 +2038,89 @@ def _provinces_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict
     return _section("provinces", "Provinces", facts)
 
 
+def _divisions(world: _World) -> List[Dict[str, Any]]:
+    """Every province (level 1) and every division below them, named."""
+    from .divisions import named_rows
+    rows = [{**row, "level": 1} for row in world.lore.get("provinces") or []
+            if isinstance(row, Mapping) and row.get("id")]
+    return rows + named_rows(world.dir)
+
+
+def _division_subtitle(row: Mapping[str, Any]) -> str:
+    from .divisions import term_word
+    word = term_word(str(row.get("term") or ""))
+    within = row.get("parent_name") if int(row.get("level") or 1) > 1 else row.get("realm_name")
+    return f"{word} in {within}" if within else word
+
+
+def _division_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A province or a division below one: where it is, what it holds, what
+    it is part of and what it is divided into."""
+    from .divisions import term_word
+    rows = _divisions(world)
+    row = next((item for item in rows if str(item.get("id")) == fid), None)
+    if row is None:
+        raise KeyError(f"No division {fid!r} in this world")
+    level = int(row.get("level") or 1)
+    word = term_word(str(row.get("term") or ""))
+    label = row.get("label") or {}
+    lat, lon = label.get("lat"), label.get("lon")
+    dossier = _base("divisions", fid, str(row.get("name") or fid), _division_subtitle(row), lat, lon)
+    realm_fid = next((key for key, realm in world.lore_realm_by_fid.items()
+                      if str(realm.get("id")) == str(row.get("realm_id"))), None)
+    status = AUTHORED if row.get("authored") else DERIVED
+    seat = str(row.get("seat") or "")
+    if row.get("capital"):
+        seat += ", the realm's capital"
+    elif row.get("manor"):
+        seat += ", a manor rather than a town"
+    within = row.get("parent_name") if level > 1 else row.get("realm_name")
+    count = len(row.get("settlements") or [])
+    facts = [
+        _fact("Kind", f"{word}, {('a province' if level == 1 else f'level {level} below the realm')}", DERIVED),
+        _fact("Realm", str(row.get("realm_name") or ""), DERIVED),
+        _fact("Part of", str(row.get("parent_name") or ""), DERIVED) if level > 1 else None,
+        _fact("Seat", seat, DERIVED),
+        _fact("Area", f"{_km2(row.get('area_km2'))}, {_fmt(row.get('share_pct'), 1)}% of {within or 'its realm'}", DERIVED),
+        _fact("Settlements", f"{count} settlement{'' if count == 1 else 's'}", DERIVED),
+    ]
+    if row.get("generated_name") and row.get("generated_name") != row.get("name"):
+        facts.append(_fact("Generated as", str(row["generated_name"]), DERIVED))
+    dossier["sections"].append(_section("division", f"The {word.lower()}", [fact for fact in facts if fact]))
+    if row.get("description"):
+        dossier["sections"].append(_section("description", "What it is", paragraphs=[str(row["description"])],
+                                            status=status))
+    parts = sorted((item for item in rows if str(item.get("parent_id")) == fid),
+                   key=lambda item: (not item.get("capital"), -(_num(item.get("share_pct")) or 0.0)))
+    if parts:
+        part_word = term_word(str(parts[0].get("term") or ""))
+        dossier["sections"].append(_section("parts", f"Divided into {len(parts)}", [
+            _fact(str(item.get("name")), f"seat {item.get('seat')} · {_km2(item.get('area_km2'))}, "
+                                         f"{_fmt(item.get('share_pct'), 1)}%",
+                  AUTHORED if item.get("authored") else DERIVED, str(item.get("description") or ""))
+            for item in parts]))
+        for item in parts:
+            dossier["related"].append({"id": f"divisions:{item['id']}", "name": item.get("name"), "kind": "divisions",
+                                       "relation": f"a {part_word.lower()} of it"})
+    if level > 1:
+        dossier["related"].insert(0, {"id": f"divisions:{row.get('parent_id')}", "name": row.get("parent_name"),
+                                      "kind": "divisions", "relation": "part of it"})
+    if realm_fid:
+        dossier["related"].insert(0, {"id": f"realms:{realm_fid}", "name": row.get("realm_name"),
+                                      "kind": "realms", "relation": "its realm"})
+    for sid in row.get("settlements") or []:
+        place = world.settlements_by_id.get(sid)
+        if place:
+            dossier["related"].append({"id": f"cities:{sid}", "name": place["name"], "kind": "cities",
+                                       "relation": "its seat" if sid == row.get("seat_id") else place["tier"].lower()})
+    dossier["child_map"] = {"region_id": f"division:{fid}", "name": str(row.get("name") or fid)}
+    if lat is not None:
+        cell = world.cell(lat, lon)
+        dossier["seasons"] = _seasons(world, lat, lon, cell)
+        dossier["senses"] = _senses(world, cell, {})
+    return _finish(world, dossier)
+
+
 def _armies_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The realm's regiments and fleets (world/regiments.py): the world's are suggestions."""
     from .regiments import describe, of_realm
@@ -2106,6 +2204,12 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["sections"].append(_section("realm", "The realm", facts))
     dossier["sections"].append(_relations_section(lore))
     dossier["sections"].append(_provinces_section(world, lore))
+    for row in _divisions(world):
+        if row.get("level") == 1 and str(row.get("realm_id")) == str(lore.get("id")):
+            dossier["related"].append({"id": f"divisions:{row['id']}", "name": row.get("name"),
+                                       "kind": "divisions", "relation": "a province"})
+    if lore.get("id"):
+        dossier["child_map"] = {"region_id": f"realm:{lore['id']}", "name": str(name)}
     dossier["sections"].append(_armies_section(world, lore))
     dossier["sections"].append(_trade_section(world, lore))
 
@@ -2941,6 +3045,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _settlement_dossier(world, fid)
     if kind == "realms":
         return _realm_dossier(world, fid)
+    if kind == "divisions":
+        return _division_dossier(world, fid)
     if kind == "cultures":
         return _culture_dossier(world, fid)
     if kind == "tongues":

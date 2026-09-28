@@ -390,7 +390,9 @@ def planet_class(class_id: str) -> Dict[str, Any]:
 PLANET_PROFILES: Tuple[Dict[str, Any], ...] = (
     {"profile_id": "earthlike", "preset": None,
      "class_id": "terrestrial_habitable", "subclass_id": "temperate",
-     "name": "Earth-like", "summary": "Nothing unusual about the planet."},
+     "name": "Earth-like", "summary": "Nothing unusual about the planet.",
+     # No preset stands behind the default planet, so it says itself.
+     "tip": "A planet like ours: Earth's sun, moon, day, year and seasons."},
     {"profile_id": "glaciated", "preset": "ice_age",
      "class_id": "terrestrial_habitable", "subclass_id": "glaciated",
      "name": "Ice age", "summary": "A cold phase with wide ice sheets."},
@@ -780,12 +782,16 @@ def catalog() -> Dict[str, Any]:
         ],
         "planet_profiles": [
             {**entry, "class_code": planet_class(entry["class_id"])["code"],
-             "can_generate": planet_class(entry["class_id"])["supported"]}
+             "can_generate": planet_class(entry["class_id"])["supported"],
+             # The pill's hover line comes from the preset the profile is
+             # built from, so it describes the planet that is actually made.
+             "tip": entry.get("tip") or PRESETS[entry["preset"]]["tip"]}
             for entry in PLANET_PROFILES
         ],
         "geographies": [
             {"id": key, "name": PRESETS[key]["name"],
-             "description": PRESETS[key]["description"]}
+             "description": PRESETS[key]["description"],
+             "tip": PRESETS[key]["tip"]}
             for key in GEOGRAPHY_PRESETS
         ],
     }

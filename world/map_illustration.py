@@ -176,6 +176,63 @@ UPLAND = np.array([152, 160, 108], dtype=np.float64)
 ROCK = np.array([166, 170, 164], dtype=np.float64)
 SNOW = np.array([244, 247, 246], dtype=np.float64)
 
+#: The look every colour above was painted for. Under any other look, or the
+#: author's own colours by height, the artwork's colours move with the ramps
+#: (see `look_colours`), so paint, ink, mountains and forests read as the same
+#: map as the land and sea beneath them.
+NATIVE_LOOK = "illustrated"
+#: Which ramp each colour moves with. Water glows follow the sea's shallows;
+#: sea ice and mist follow the land's snow. Lava keeps its glow in every look:
+#: it is a light on the sheet, not a colour of the ground.
+_LAND_COLOURS = ("UPLAND", "ROCK", "FOREST_FLOOR", "SNOW", "ASH", "EMBER", "CRACK",
+                 "ROCK_LIT", "ROCK_SHADE", "ROCK_FOOT", "SNOW_LIT", "SNOW_SHADE", "ROCK_INK",
+                 "HILL_LIT", "HILL_SHADE", "HILL_INK", "VOLCANO_LIT", "VOLCANO_SHADE",
+                 "VOLCANO_INK", "SMOKE", "CLOUD", "SEA_ICE")
+_SEA_COLOURS = ("WATER_WASH", "SHORE_GLOW", "REEF")
+DEFAULT_COLOURS: Dict[str, Any] = {
+    **{name.lower(): globals()[name] for name in _LAND_COLOURS + _SEA_COLOURS},
+    "paint": PAINT_COLORS, "trees": TREE_PALETTES,
+}
+
+
+def look_colours(plan) -> Dict[str, Any]:
+    """The artwork's colours under the sheet's look.
+
+    The native look gets the constants themselves, untouched, so an
+    Illustrated realm sheet is the same picture it always was. Any other look
+    carries each colour across by how the native ramps became the chosen ones
+    (`map_appearance.shift_colors`), stop for stop at the same heights.
+    """
+    from .map_appearance import normalise_map_style, ramp, ramp_stops, shift_colors
+
+    style = normalise_map_style(plan.get("map_style"))
+    custom = (plan.get("appearance") or {}).get("custom_ramp")
+    if style == NATIVE_LOOK and not custom:
+        return DEFAULT_COLOURS
+    pairs = []
+    for native, chosen in zip(ramp_stops(NATIVE_LOOK), ramp_stops(style, custom)):
+        heights = np.array([height for height, _ in native], dtype=np.float64)
+        pairs.append((np.array([color for _, color in native], dtype=np.float64),
+                      ramp(heights, chosen)))
+    land, sea = pairs
+
+    def move(value, pair):
+        moved = np.rint(shift_colors(np.asarray(value, dtype=np.float64), *pair))
+        return moved if isinstance(value, np.ndarray) else tuple(int(v) for v in moved)
+
+    colours = {name.lower(): move(globals()[name], land) for name in _LAND_COLOURS}
+    colours.update({name.lower(): move(globals()[name], sea) for name in _SEA_COLOURS})
+    colours["paint"] = move(PAINT_COLORS, land)
+    colours["trees"] = {kind: tuple(move(color, land) for color in palette)
+                        for kind, palette in TREE_PALETTES.items()}
+    return colours
+
+
+def _colours(window, cache: Dict[str, Any]) -> Dict[str, Any]:
+    if "illustration_colours" not in cache:
+        cache["illustration_colours"] = look_colours(window.plan)
+    return cache["illustration_colours"]
+
 
 # ---------------------------------------------------------------------------
 # Deterministic randomness and grid-level fields
@@ -511,8 +568,9 @@ def _finish(big: Image.Image, target: Tuple[int, int]) -> Image.Image:
 class Stamps:
     """Procedural sprites, rendered once per size and shape and reused."""
 
-    def __init__(self, seed: int):
+    def __init__(self, seed: int, colours: Optional[Dict[str, Any]] = None):
         self.seed = int(seed)
+        self.colours = DEFAULT_COLOURS if colours is None else colours
         self.cache: Dict[Any, Tuple[Image.Image, int, int]] = {}
 
     def _store(self, key, value):
@@ -541,7 +599,7 @@ class Stamps:
 
     def _draw_tree(self, kind: int, variant: int, height: int):
         name = TREE_KINDS[kind]
-        fill, lit, ink, trunk = TREE_PALETTES[name]
+        fill, lit, ink, trunk = self.colours["trees"][name]
         rng = _rng(self.seed, STAMP_STREAM, kind, variant)
         target = (max(2, int(round(height * 1.55))), max(2, int(round(height * 1.25))))
         anchor = (int(round(height * 0.7)), int(round(height * 1.0)))
@@ -696,14 +754,14 @@ class Stamps:
         for t in np.linspace(0.0, 1.0, 6):
             cx, cy = drift * t + rng.uniform(-0.03, 0.03), top - 0.04 - 0.5 * t
             r = 0.08 + 0.2 * t
-            plume_draw.ellipse([at(cx - r, cy - r * 0.8), at(cx + r, cy + r * 0.8)], fill=SMOKE + (int(235 - 110 * t),))
+            plume_draw.ellipse([at(cx - r, cy - r * 0.8), at(cx + r, cy + r * 0.8)], fill=self.colours["smoke"] + (int(235 - 110 * t),))
         image.alpha_composite(plume.filter(ImageFilter.GaussianBlur(w * 0.025)))
-        _paint_mask(image, _mask(size, to_px(left_face)), VOLCANO_LIT)
-        _paint_mask(image, _mask(size, to_px(right_face)), VOLCANO_SHADE)
+        _paint_mask(image, _mask(size, to_px(left_face)), self.colours["volcano_lit"])
+        _paint_mask(image, _mask(size, to_px(right_face)), self.colours["volcano_shade"])
         rows = (np.arange(size[1]) + 0.5) / w - 0.54
         foot = np.clip((rows - 0.5) / (base_y - 0.5), 0.0, 1.0) ** 1.3 * 0.7
         foot_mask = Image.fromarray(np.rint(np.broadcast_to(foot[:, None], size[::-1]) * 255).astype(np.uint8), "L")
-        foot_layer = Image.new("RGBA", size, ROCK_FOOT + (255,))
+        foot_layer = Image.new("RGBA", size, self.colours["rock_foot"] + (255,))
         foot_layer.putalpha(Image.fromarray(np.minimum(np.asarray(foot_mask), np.asarray(_mask(size, to_px(silhouette))))))
         image.alpha_composite(foot_layer)
         draw = ImageDraw.Draw(image)
@@ -720,13 +778,13 @@ class Stamps:
         image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(w * 0.03)))
         draw.ellipse([at(-crater * 1.15, top - 0.045), at(crater * 1.15, top + 0.045)], fill=LAVA + (255,))
         draw.ellipse([at(-crater * 0.55, top - 0.022), at(crater * 0.55, top + 0.022)], fill=LAVA_CORE + (255,))
-        draw.line(to_px(silhouette), fill=VOLCANO_INK + (215,), width=line, joint="curve")
-        draw.line(to_px([(crease_x * 0.4, top + 0.03), (crease_x, base_y)]), fill=VOLCANO_INK + (140,), width=line)
+        draw.line(to_px(silhouette), fill=self.colours["volcano_ink"] + (215,), width=line, joint="curve")
+        draw.line(to_px([(crease_x * 0.4, top + 0.03), (crease_x, base_y)]), fill=self.colours["volcano_ink"] + (140,), width=line)
         for t in np.linspace(0.25, 0.8, 3):
             x0 = crease_x * t
             y0 = top + (base_y - top) * t
             draw.line([at(x0, y0), at(x0 + rng.uniform(0.1, 0.2), min(y0 + rng.uniform(0.04, 0.1), base_y - 0.03))],
-                      fill=VOLCANO_INK + (80,), width=max(1, line // 2))
+                      fill=self.colours["volcano_ink"] + (80,), width=max(1, line // 2))
         image = _feather_bottom(image, 0.84, 0.92, 0.22)
         return _finish(image, target), anchor[0], anchor[1]
 
@@ -769,14 +827,14 @@ class Stamps:
         image = _shadow_layer(size, [at(-0.5, base_y - 0.05), at(0.56, base_y + 0.12)], w * 0.04, 84)
         left_mask = _mask(size, to_px(left_face))
         right_mask = _mask(size, to_px(right_face))
-        _paint_mask(image, left_mask, ROCK_LIT)
-        _paint_mask(image, right_mask, ROCK_SHADE)
+        _paint_mask(image, left_mask, self.colours["rock_lit"])
+        _paint_mask(image, right_mask, self.colours["rock_shade"])
         # Green foot: the rock takes the colour of the land it stands on.
         rows = (np.arange(size[1]) + 0.5) / w - 0.04
         foot = np.clip((rows - 0.42) / (base_y - 0.42), 0.0, 1.0) ** 1.3 * 0.85
         foot_mask = Image.fromarray(np.rint(np.broadcast_to(foot[:, None], size[::-1]) * 255).astype(np.uint8), "L")
         silhouette_mask = _mask(size, to_px(silhouette))
-        foot_layer = Image.new("RGBA", size, ROCK_FOOT + (255,))
+        foot_layer = Image.new("RGBA", size, self.colours["rock_foot"] + (255,))
         foot_layer.putalpha(Image.fromarray(np.minimum(np.asarray(foot_mask), np.asarray(silhouette_mask))))
         image.alpha_composite(foot_layer)
         if snow > 0:
@@ -786,22 +844,22 @@ class Stamps:
             snow_region = _mask(size, to_px([(-0.6, -0.1), (0.6, -0.1)] + jag))
             snow_left = np.minimum(np.asarray(snow_region), np.asarray(left_mask))
             snow_right = np.minimum(np.asarray(snow_region), np.asarray(right_mask))
-            _paint_mask(image, Image.fromarray(snow_left), SNOW_LIT)
-            _paint_mask(image, Image.fromarray(snow_right), SNOW_SHADE)
+            _paint_mask(image, Image.fromarray(snow_left), self.colours["snow_lit"])
+            _paint_mask(image, Image.fromarray(snow_right), self.colours["snow_shade"])
         draw = ImageDraw.Draw(image)
         line = _line_width(width, 0.013)
-        draw.line(to_px(silhouette), fill=ROCK_INK + (215,), width=line, joint="curve")
-        draw.line(to_px([summit] + crease + [(crease_x, base_y)]), fill=ROCK_INK + (150,), width=line, joint="curve")
+        draw.line(to_px(silhouette), fill=self.colours["rock_ink"] + (215,), width=line, joint="curve")
+        draw.line(to_px([summit] + crease + [(crease_x, base_y)]), fill=self.colours["rock_ink"] + (150,), width=line, joint="curve")
         for x, y in left_ridge[1:] + right_ridge[:-1]:
             end = (x + rng.uniform(-0.06, 0.06), min(y + rng.uniform(0.12, 0.22), base_y - 0.03))
-            draw.line([at(x, y), at(*end)], fill=ROCK_INK + (95,), width=max(1, line // 2))
+            draw.line([at(x, y), at(*end)], fill=self.colours["rock_ink"] + (95,), width=max(1, line // 2))
         # Hatching down the shaded face gives the rock its grain.
         for t in np.linspace(0.2, 0.8, 4):
             x0 = summit[0] + (crease_x - summit[0]) * t
             y0 = summit[1] + (base_y - summit[1]) * t
             x1 = x0 + rng.uniform(0.1, 0.22)
             y1 = min(y0 + rng.uniform(0.04, 0.1), base_y - 0.03)
-            draw.line([at(x0, y0), at(x1, y1)], fill=ROCK_INK + (70,), width=max(1, line // 2))
+            draw.line([at(x0, y0), at(x1, y1)], fill=self.colours["rock_ink"] + (70,), width=max(1, line // 2))
         image = _feather_bottom(image, 0.62, 0.8, 0.22)
         return _finish(image, target), anchor[0], anchor[1]
 
@@ -826,18 +884,18 @@ class Stamps:
         left = [(-0.5, base_y)] + [p for p in dome if p[0] <= crest_x] + [(crest_x, base_y)]
         right = [p for p in dome if p[0] > crest_x] + [(0.5, base_y), (crest_x, base_y)]
         image = _shadow_layer(size, [at(-0.45, base_y - 0.04), at(0.55, base_y + 0.1)], w * 0.03, 64)
-        _paint_mask(image, _mask(size, [at(x, y) for x, y in left]), HILL_LIT)
-        _paint_mask(image, _mask(size, [at(x, y) for x, y in right]), HILL_SHADE)
+        _paint_mask(image, _mask(size, [at(x, y) for x, y in left]), self.colours["hill_lit"])
+        _paint_mask(image, _mask(size, [at(x, y) for x, y in right]), self.colours["hill_shade"])
         draw = ImageDraw.Draw(image)
         line = _line_width(width, 0.012)
-        draw.line([at(x, y) for x, y in dome], fill=HILL_INK + (140,), width=line, joint="curve")
+        draw.line([at(x, y) for x, y in dome], fill=self.colours["hill_ink"] + (140,), width=line, joint="curve")
         image = _feather_bottom(image, 0.55, 0.8, 0.15)
         return _finish(image, target), anchor[0], anchor[1]
 
 
-def stamps(source, cache: Dict[str, Any]) -> Stamps:
+def stamps(window, cache: Dict[str, Any]) -> Stamps:
     if "illustration_stamps" not in cache:
-        cache["illustration_stamps"] = Stamps(source.seed)
+        cache["illustration_stamps"] = Stamps(window.source.seed, _colours(window, cache))
     return cache["illustration_stamps"]
 
 
@@ -883,7 +941,7 @@ def _draw_placed(window, placed: Dict[str, np.ndarray], reach: np.ndarray, fetch
 
 def render_forests(window, cache: Dict[str, Any]) -> np.ndarray:
     placed = tree_placements(window.source, window.plan, cache)
-    sprites = stamps(window.source, cache)
+    sprites = stamps(window, cache)
     reach = placed["height"] * 1.6 + 2
 
     def fetch(index):
@@ -894,7 +952,7 @@ def render_forests(window, cache: Dict[str, Any]) -> np.ndarray:
 
 def render_mountains(window, cache: Dict[str, Any]) -> np.ndarray:
     placed = relief_placements(window.source, window.plan, cache)
-    sprites = stamps(window.source, cache)
+    sprites = stamps(window, cache)
     reach = placed["width"] * np.where(placed["kind"] == 2, 1.8, 1.3) + 2
 
     def fetch(index):
@@ -917,6 +975,7 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     from .render_studio import _rgba, sample_categorical, sample_continuous, sample_mask
 
     grid = fields(window.source, cache)
+    colours = _colours(window, cache)
     width = window.plan["resolution"]["width"]
     detail = float(window.plan.get("detail", 0.0) or 0.0)
     biome = np.clip(window.biome, 0, len(BIOMES) - 1)
@@ -927,22 +986,22 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     snow = np.clip(sample_continuous(grid["snow"], window.box, window.size), 0.0, 1.0)
     fine = window.noise if window.noise is not None else np.zeros(window.size[::-1])
 
-    rgb = PAINT_COLORS[biome].astype(np.float64)
+    rgb = colours["paint"][biome].astype(np.float64)
     upland = np.clip((elevation - 900.0) / 1500.0, 0.0, 1.0)[..., None] * 0.35
     rock = np.clip((elevation - 2200.0) / 1500.0, 0.0, 1.0)[..., None] * 0.7
-    rgb = rgb * (1.0 - upland) + UPLAND * upland
-    rgb = rgb * (1.0 - rock) + ROCK * rock
+    rgb = rgb * (1.0 - upland) + colours["upland"] * upland
+    rgb = rgb * (1.0 - rock) + colours["rock"] * rock
     floor = (0.28 * canopy)[..., None]
-    rgb = rgb * (1.0 - floor) + FOREST_FLOOR * floor
+    rgb = rgb * (1.0 - floor) + colours["forest_floor"] * floor
     snowy = snow[..., None]
-    rgb = rgb * (1.0 - snowy) + SNOW * snowy
+    rgb = rgb * (1.0 - snowy) + colours["snow"] * snowy
     # Ash and cinders on volcanic ground; embers in the Firelands.
     volcanic = np.clip(sample_continuous(grid["volcanic"], window.box, window.size), 0.0, 1.0)
     ashen = (0.4 * volcanic * (1.0 - snow))[..., None]
-    rgb = rgb * (1.0 - ashen) + ASH * ashen
+    rgb = rgb * (1.0 - ashen) + colours["ash"] * ashen
     fantasy = sample_categorical(np.asarray(window.source.fantasy_id, dtype=np.int64), window.box, window.size)
     ember = (0.35 * (fantasy == FANTASY_FIRELANDS))[..., None]
-    rgb = rgb * (1.0 - ember) + EMBER * ember
+    rgb = rgb * (1.0 - ember) + colours["ember"] * ember
     grain = 1.0 + 0.09 * mottle + 0.07 * detail * fine
     rgb = rgb * grain[..., None]
     # Textures that read at any size: dune ridges are counted across the
@@ -960,7 +1019,7 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     floe_edge = np.clip(1.0 - gap / (0.5 * CRACK_CELL), 0.0, 1.0) * 0.5
     frozen = (biome == BIOME_INDEX["ice_cap"]) | (snow > 0.85)
     cracked = np.clip(0.55 * crack + 0.12 * floe_edge, 0.0, 1.0) * frozen
-    rgb = rgb * (1.0 - cracked)[..., None] + CRACK * cracked[..., None]
+    rgb = rgb * (1.0 - cracked)[..., None] + colours["crack"] * cracked[..., None]
     rgb = rgb * (1.0 - 0.14 * crack * window.salt_pan)[..., None]
 
     # Wet banks beside every kind of water, and a glow on the water side of
@@ -977,15 +1036,15 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     water_alpha = np.clip(wash + 0.55 * glow + reef, 0.0, 1.0)
     glow_share = np.where(water_alpha > 0, (0.55 * glow) / np.maximum(water_alpha, 1e-6), 0.0)[..., None]
     reef_share = np.where(water_alpha > 0, reef / np.maximum(water_alpha, 1e-6), 0.0)[..., None]
-    water_rgb = (np.asarray(WATER_WASH, dtype=np.float64) * (1.0 - glow_share - reef_share)
-                 + np.asarray(SHORE_GLOW, dtype=np.float64) * glow_share + REEF * reef_share)
+    water_rgb = (np.asarray(colours["water_wash"], dtype=np.float64) * (1.0 - glow_share - reef_share)
+                 + np.asarray(colours["shore_glow"], dtype=np.float64) * glow_share + colours["reef"] * reef_share)
 
     # Sea ice: floes cracked along the same network as the caps.
     ice = np.clip(sample_continuous(window.source.ice, window.box, window.size), 0.0, 1.0)
     ice_alpha = np.clip((ice - 0.2) / 0.4, 0.0, 1.0) * (0.86 + 0.14 * mottle) * (~land)
     floes = np.clip(0.6 * crack + 0.15 * floe_edge, 0.0, 1.0)[..., None]
-    ice_rgb = np.asarray(SEA_ICE, dtype=np.float64) * (1.0 + 0.04 * mottle)[..., None]
-    ice_rgb = ice_rgb * (1.0 - floes) + CRACK * floes
+    ice_rgb = np.asarray(colours["sea_ice"], dtype=np.float64) * (1.0 + 0.04 * mottle)[..., None]
+    ice_rgb = ice_rgb * (1.0 - floes) + colours["crack"] * floes
 
     alpha = np.where(land, 1.0, np.maximum(water_alpha, ice_alpha))
     out = np.where(land[..., None], rgb,
@@ -1005,7 +1064,7 @@ def render_clouds(window, cache: Dict[str, Any]) -> np.ndarray:
     if window.noise is not None:
         alpha = alpha * (0.85 + 0.15 * np.clip(window.noise, -1.0, 1.0))
     shade = np.clip((noise - threshold) / 0.6, 0.0, 1.0)[..., None]
-    rgb = np.asarray(CLOUD, dtype=np.float64) * (0.93 + 0.07 * shade)
+    rgb = np.asarray(_colours(window, cache)["cloud"], dtype=np.float64) * (0.93 + 0.07 * shade)
     return _rgba(np.broadcast_to(rgb, window.size[::-1] + (3,)), alpha)
 
 

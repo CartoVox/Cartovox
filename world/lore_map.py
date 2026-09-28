@@ -27,7 +27,12 @@ CATEGORIES = (
      "default": True, "geometry": "line"},
     {"id": "sea_lanes", "label": "Sea lanes", "colour": "#58aeca",
      "default": True, "geometry": "line"},
+    # Where one realm ends and the next begins (world/divisions.py), and
+    # each realm's name on its land.
+    {"id": "realm_borders", "label": "Realm borders", "colour": "#f2d488",
+     "default": False, "geometry": "line"},
     # Each realm's provinces: the borders between them and their names.
+    # A world divided deeper adds a category for each level below them.
     {"id": "provinces", "label": "Provinces", "colour": "#e6d3a3",
      "default": False, "geometry": "line"},
     # The world's markets and what they sell.
@@ -490,7 +495,17 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                   "codex_view": "realms"})
         label["label_kind"] = "province"
         label["area_km2"] = int(row.get("area_km2") or 0)   # the larger keeps its name where two meet
+        label["region_id"] = f"division:{row['id']}"
+        label["gazetteer_id"] = f"divisions:{row['id']}"
         features.append(label)
+
+    # Realm borders, and the counties, baronies and so on below the
+    # provinces of a world divided deeper (world/divisions.py).
+    from .divisions import overlay_layers
+    political = overlay_layers(world_dir, lore if isinstance(lore, Mapping) else {},
+                               _route_segments, _feature)
+    routes.extend(political["routes"])
+    features.extend(political["features"])
 
     # Armies and fleets (world/regiments.py), at the settlements they hold.
     from .provinces import settlements as summary_settlements
@@ -543,6 +558,9 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     except (OSError, ValueError, KeyError):
         hotspots = []
     for pin in hotspots:
+        # A regional map's own hotspots are drawn on that map, not here.
+        if pin.get("map"):
+            continue
         target = pin["target"]
         opens = (target.get("name") or target.get("title") or "")
         row = _feature(f"hotspot_{pin['id']}", pin["label"], "hotspots", pin["lat"], pin["lon"],
@@ -550,6 +568,8 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                        lore={"summary": pin.get("note") or f"Opens {opens}.",
                              "canon_status": "author_canon"})
         row.update(hotspot_id=pin["id"], target=target, available=pin["available"])
+        if pin.get("area"):
+            row["area"] = pin["area"]
         features.append(row)
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}
@@ -558,10 +578,14 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     for row in features:
         counts[row["category"]] = counts.get(row["category"], 0) + 1
     for row in routes:
-        # A province's borders are drawn with it, not counted as provinces.
-        if row["category"] != "provinces":
+        # A province's borders are drawn with it, not counted as provinces;
+        # so are a realm's and a division's.
+        if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
+    # A division level counts its divisions, named on the map or not.
+    at = next(index for index, row in enumerate(categories) if row["id"] == "provinces") + 1
+    categories[at:at] = [row for row in political["categories"] if row["id"] != "realm_borders"]
     return {
         "schema_version": LORE_OVERLAY_SCHEMA_VERSION,
         "import_warnings": import_warnings,

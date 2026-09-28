@@ -118,13 +118,15 @@ def _plate_kind(name: str) -> str:
     return "continent" if order.isdigit() and int(order) < 10 else "region"
 
 
-def plate_sequence(world_dir: str, *, labelled: bool = True) -> List[Dict[str, Any]]:
+def plate_sequence(world_dir: str, *, labelled: bool = True,
+                   plates_dir: Optional[str] = None) -> List[Dict[str, Any]]:
     """Every plate that would be bound, in printing order.
 
     The unlabelled variants are a separate product -- a map to letter yourself --
-    so an atlas takes one or the other rather than both.
+    so an atlas takes one or the other rather than both. ``plates_dir`` binds
+    plates drawn elsewhere, as a campaign's player copy is.
     """
-    plates_dir = os.path.join(world_dir, "plates")
+    plates_dir = plates_dir or os.path.join(world_dir, "plates")
     try:
         files = sorted(os.listdir(plates_dir))
     except OSError:
@@ -183,14 +185,19 @@ def _check_edges(edges: str) -> str:
 
 def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
                labelled: bool = True,
-               edges: str = DEFAULT_EDGES) -> Dict[str, Any]:
-    """What binding this world would produce, before anyone waits for it."""
+               edges: str = DEFAULT_EDGES,
+               plates_dir: Optional[str] = None,
+               facts: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What binding this world would produce, before anyone waits for it.
+
+    ``facts`` replaces what the title page and colophon say of the world.
+    """
     if page not in PAGE_SIZES_MM:
         raise ValueError(
             f"Choose a page size of {', '.join(sorted(PAGE_SIZES_MM))}")
     _check_edges(edges)
-    plates = plate_sequence(world_dir, labelled=labelled)
-    facts = _world_facts(world_dir)
+    plates = plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)
+    facts = {**_world_facts(world_dir), **(facts or {})}
     source_bytes = 0
     density = []
     from PIL import Image
@@ -405,22 +412,28 @@ def _text_page(pdf, page: str, draw, edges: str = DEFAULT_EDGES,
 def build_pdf_atlas(world_dir: str, out_path: str, *,
                     page: str = DEFAULT_PAGE, labelled: bool = True,
                     edges: str = DEFAULT_EDGES,
-                    progress=None) -> Dict[str, Any]:
-    """Bind the rendered plates into ``out_path`` and describe the result."""
+                    progress=None, plates_dir: Optional[str] = None,
+                    facts: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Bind the rendered plates into ``out_path`` and describe the result.
+
+    ``plates_dir`` and ``facts`` bind other plates under another title page,
+    as a campaign's player copy does (world/player_atlas.py).
+    """
     import matplotlib
     matplotlib.use("Agg", force=False)
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
     from PIL import Image
 
-    plan = atlas_plan(world_dir, page=page, labelled=labelled, edges=edges)
+    plan = atlas_plan(world_dir, page=page, labelled=labelled, edges=edges,
+                      plates_dir=plates_dir, facts=facts)
     if not plan["ready"]:
         raise FileNotFoundError(
             "This world has no illustrated plates to bind. Draw the atlas "
             "first, then export the book.")
 
-    plates = plate_sequence(world_dir, labelled=labelled)
-    facts = _world_facts(world_dir)
+    plates = plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)
+    facts = {**_world_facts(world_dir), **(facts or {})}
     faces = _font_properties()
     margin = _mm_to_inch(MARGIN_MM)
 

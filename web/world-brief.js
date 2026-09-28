@@ -477,8 +477,11 @@
         // A phrase from the vocabulary opens what it does on its own.
         const index = (lastReading?.cues || []).indexOf(cue);
         const field = String(cue.field || '');
+        // Counts and zones of continents are grammar, not a vocabulary row,
+        // so there is no phrase-on-its-own build to open for them.
         const quote = index >= 0 && !field.startsWith('must_have.')
           && !field.startsWith('climate_zones.')
+          && !field.startsWith('settings.continent_')
           ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
                title="Show what this phrase does on its own">“${escapeHtml(cue.evidence)}”</button>`
           : `“${escapeHtml(cue.evidence)}”`;
@@ -551,10 +554,10 @@
         const searchContract = checks.length ? `
           <details class="thesis-search-contract"${
             foldAttr('search-checks', !(data.cues || []).length)}>
-            <summary><strong>Search checks</strong> · ${measured.length} measurable · ${review.length} for your review</summary>
+            <summary><strong>What the search checks</strong> · ${measured.length} it can measure · ${review.length} left to you</summary>
             <ul>${checks.map(check => `<li><strong>${check.scored
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
-              : 'Your review'}:</strong> ${escapeHtml(check.label)}${check.scored
+              : 'Left to you'}:</strong> ${escapeHtml(check.label)}${check.scored
               ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
             ${method ? `<p>${escapeHtml(method)}</p>` : ''}
             <p>${escapeHtml(plan.note || '')}</p>
@@ -582,7 +585,7 @@
             + 'Use an example</button></p>' + searchContract);
           return;
         }
-        const strength = { thin: 'Thin', workable: 'Workable', strong: 'Strong' }[
+        const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
           data.strength] || 'Read';
         const all = data.cues || [];
         const groups = CUE_GROUPS.map(group => {
@@ -607,8 +610,8 @@
           <div class="thesis-reading-head">
             <strong>${strength} thesis</strong>
             <span>${data.word_count} word${data.word_count === 1 ? '' : 's'} · ${
-              all.length} cue${all.length === 1 ? '' : 's'} read${
-              conflicts ? ` · ${conflicts} differ${conflicts === 1 ? 's' : ''} from the controls` : ''}</span>
+              all.length} idea${all.length === 1 ? '' : 's'} picked up${
+              conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
           </div>
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
@@ -631,11 +634,11 @@
       let vocabularyCache = null;
 
       const VOCABULARY_SECTIONS = [
-        ['brief', 'Sets a control on this page'],
-        ['planet', 'Names a whole planet type'],
-        ['settings', 'Reaches into Advanced settings'],
-        ['rules', 'Measured in Must-have and Avoid lines'],
-        ['unsupported', 'Recognised, and not modelled'],
+        ['brief', 'Sets something on this page'],
+        ['planet', 'Picks a planet type'],
+        ['settings', 'Changes Advanced settings'],
+        ['rules', 'Counted when you use them in Must have or Avoid'],
+        ['unsupported', 'Understood, but not something CartoVox can make'],
       ];
 
       function renderVocabulary(host, data) {
@@ -926,8 +929,8 @@
           const confirmed = await requestConfirmation({
             eyebrow: 'World thesis',
             title: 'Replace your thesis with the example?',
-            description: 'The example is a worked starting point for the current '
-              + 'silhouette. Your current sentences are discarded.',
+            description: 'The example is written for the land shape you have '
+              + 'picked. What you have written here will be replaced.',
             confirmLabel: 'Use the example',
           });
           if (!confirmed) return false;

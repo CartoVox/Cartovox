@@ -178,6 +178,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "atlas": "atlas",
     "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
+    "author_plates": "atlas",
+    # A campaign's player copy draws the same plates again.
+    "player_atlas": "atlas",
     "performance": "atlas",
     "generation_quality": "atlas",
     "cartographer_packs": "atlas",
@@ -917,6 +920,14 @@ DEFINITIONS: Dict[str, str] = {
                             "relief placement says. Picture always reads "
                             "the tones; Raised by CartoVox keeps only the "
                             "coastline.",
+    "terrain_ground": "What the simulation may do to imported ground. "
+                      "Rebuilt reads a picture's tones onto a real planet's "
+                      "height curve and lets ice and rivers wear the "
+                      "surface. Kept maps the tones straight onto the height "
+                      "range and leaves the land and heights as they came "
+                      "in: climate, rivers, biomes and settlements run on "
+                      "them without reshaping them. Chosen in the import "
+                      "panel; read only for imported worlds.",
     "terrain_sea_floor": "Where an imported picture's sea depths come from. "
                          "Auto reads its shading unless the sea is one flat "
                          "tone, and then CartoVox shapes shelves, basins "
@@ -992,6 +1003,19 @@ DEFINITIONS: Dict[str, str] = {
     "n_cratons": "How many ancient continental nuclei the world starts with. "
                  "This, more than plate count, is what decides how many "
                  "continents there are.",
+    "continent_target": "How many continents to lay down, each with open "
+                        "sea around it. 0 leaves it to the cratons, which "
+                        "make four to six on most seeds. A Must-have "
+                        "continent count sets this for you.",
+    "continent_zones": "Group the continents into this many zones, with "
+                       "wider sea between zones than within one. 0 or 1 "
+                       "keeps a single group.",
+    "continent_cold_zones": "How many of the zones sit toward the poles: the "
+                            "first two take the poles themselves, any more "
+                            "sit at high latitude between them.",
+    "continent_isolated_zones": "How many zones nobody can reach: 1,800 km "
+                                "of open ocean around each and no sea lane "
+                                "in or out. Cold zones are cut off first.",
     "craton_shape_spread": "How much continents differ from one another in "
                            "temperament. 0 makes every landmass the same kind "
                            "of shape; higher lets one come out wildly lobed.",
@@ -1508,6 +1532,7 @@ LABEL_OVERRIDES = {
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
+    "terrain_ground": "Imported ground",
     "land_relief": "Land relief",
     "terrain_range_height_m": "Painted range height",
     "terrain_class_steer": "Climate follows painted classes",
@@ -1593,6 +1618,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "land_relief": 19,
     "terrain_land_heights": 19,
     "terrain_sea_floor": 19,
+    "terrain_ground": 22,
     "rotation_direction": 21,
 }
 

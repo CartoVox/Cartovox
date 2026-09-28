@@ -101,7 +101,7 @@ def test_restore_migrates_old_decisions_and_controls_are_owned_once():
     assert result["state"]["candidateCuration"] == {}
     assert result["state"]["compareSeeds"] == []
     assert result["controls"]["candidate-search-summary"]["text"].startswith(
-        "6 of 18 structures passed")
+        "6 of 18 seeds met")
     assert result["controls"]["compare-count"]["text"] == "0"
     assert "Taste guidance is ready" in result["controls"][
         "candidate-taste-summary"]["html"]

@@ -311,6 +311,60 @@ def get_player_vault(world_id: str, world_dir: str, query: Query,
                         content_type="application/zip")
 
 
+def get_player_atlas(world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """One campaign's bound atlas for its players, from plates already drawn.
+
+    Drawing the plates is a background job (``player-atlas/render``); this
+    only binds them, which takes a second or two. Plates not drawn, or drawn
+    under rules or plates that have since changed, answer 409 so the page
+    starts the job. ``partial=1`` binds a book missing plates that did not
+    fit in memory, when the author asks for it by name.
+    """
+    from world.pdf_atlas import DEFAULT_EDGES, DEFAULT_PAGE, atlas_file_suffix
+    from world.player_atlas import NotDrawn, export
+    campaign = _query_value(query, "campaign", "")
+    page = _query_value(query, "page", DEFAULT_PAGE)
+    edges = _query_value(query, "edges", DEFAULT_EDGES)
+    try:
+        result = export(world_dir, campaign or None, page=page, edges=edges,
+                        allow_partial=_query_value(query, "partial", "") == "1")
+    except NotDrawn as exc:
+        return JsonResponse({"error": str(exc), "reason": "player_atlas_not_drawn"}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not bind the player atlas: {exc}"}, 400)
+    return FileResponse(
+        result["path"],
+        download_name=f"{world_id}_player_atlas_{page}{atlas_file_suffix(True, edges)}.pdf",
+        content_type="application/pdf")
+
+
+def get_token_sheet(world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """Printable tokens for one campaign's table, by its player rules.
+
+    ``characters=all`` adds every character page, met or not: asked for by
+    name, never the default.
+    """
+    from world.token_sheets import export
+    campaign = _query_value(query, "campaign", "")
+    page = _query_value(query, "page", "a4")
+    every = _query_value(query, "characters", "") == "all"
+    try:
+        result = export(world_dir, campaign or None, page=page, every_character=every)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(result["path"],
+                        download_name=f"{world_id}_tokens_{page}{'_every_character' if every else ''}.pdf",
+                        content_type="application/pdf")
+
+
 def get_mesh(world_id: str, world_dir: str, query: Query,
              params: Mapping[str, str]) -> RouteResponse:
     """Export the saved terrain as a mesh, at the detail the caller asked for.
@@ -325,7 +379,11 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
     # rather than the open surface in metres that GIS and 3D tools read.
     printed = None
     if _query_value(query, "print", "") in {"1", "solid", "true"}:
-        printed = {key: _query_value(query, key, "") for key in ("width_mm", "relief_mm", "base_mm", "sea")}
+        # ``shape=globe`` asks for the relief on a sphere instead of a slab;
+        # its own settings are read only then (world/print_globe.py).
+        printed = {key: _query_value(query, key, "") for key in (
+            "width_mm", "relief_mm", "base_mm", "sea", "shape", "diameter_mm", "exaggeration",
+            "body", "wall_mm", "stand", "drain", "split")}
     detail = _query_value(query, "detail", "full" if printed is None else "half")
     try:
         path = export_mesh(world_dir, kind, detail, printed)
@@ -654,6 +712,10 @@ WORLD_EXPORT_ROUTES = (
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
                  get_player_vault),
+    _world_route("/api/worlds/{world_id}/export/player-atlas", "export/player-atlas",
+                 get_player_atlas),
+    _world_route("/api/worlds/{world_id}/export/token-sheet", "export/token-sheet",
+                 get_token_sheet),
     _world_route("/api/worlds/{world_id}/export/reader-packet", "export/reader-packet",
                  get_reader_packet),
     _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),

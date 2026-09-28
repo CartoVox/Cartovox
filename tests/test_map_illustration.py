@@ -210,3 +210,64 @@ def test_volcanic_ground_reads_seams_hotspots_and_firelands(world):
     source.fantasy_id = np.zeros(source.elevation.shape, dtype=np.int16)
     source.fantasy_id[20, 20] = art.FANTASY_FIRELANDS
     assert art.volcanic_ground(source)[20, 20] == 1.0
+
+
+def test_the_native_look_keeps_the_artworks_own_colours():
+    # The Illustrated look is what the artwork was painted for: the constants
+    # themselves, so an Illustrated realm sheet stays byte for byte the same.
+    assert art.look_colours({"map_style": "illustrated", "appearance": {}}) is art.DEFAULT_COLOURS
+    assert art.Stamps(seed=7).colours is art.DEFAULT_COLOURS
+
+
+def test_shifted_colours_land_on_the_chosen_ramp_and_stay_in_bounds():
+    from world.map_appearance import ramp_stops, shift_colors
+    source = np.array([color for _, color in ramp_stops("illustrated")[0]], dtype=float)
+    target = np.array([color for _, color in ramp_stops("blueprint")[0]], dtype=float)
+    moved = shift_colors(source, source, target)
+    # Each stop lands near its counterpart; nothing leaves the gamut.
+    assert np.abs(moved - target).max() < 40 and np.abs(moved - target).mean() < 12
+    assert shift_colors(source, source, source) == pytest.approx(source, abs=1e-6)
+    lava = shift_colors(np.array([[255.0, 0.0, 255.0]]), source, target)
+    assert lava.min() >= 0 and lava.max() <= 255
+
+
+@pytest.mark.parametrize("look", ["blueprint", "paper", "dusk"])
+def test_another_look_carries_into_paint_stamps_and_mist(look):
+    from world.map_appearance import ramp_stops
+    colours = art.look_colours({"map_style": look, "appearance": {}})
+    land = np.array([color for _, color in ramp_stops(look)[0]], dtype=float)
+    native = np.array([color for _, color in ramp_stops("illustrated")[0]], dtype=float)
+    # The painted land sits nearer the chosen look's land colours than it did.
+    def distance(paint, ramp):
+        return np.min(np.linalg.norm(paint[:, None, :] - ramp[None], axis=-1), axis=1).mean()
+    assert distance(colours["paint"], land) < distance(art.PAINT_COLORS, land) - 10
+    assert distance(art.PAINT_COLORS, native) < distance(colours["paint"], native)
+    for key in ("rock_lit", "snow_lit", "rock_ink", "cloud", "shore_glow"):
+        assert colours[key] != art.DEFAULT_COLOURS[key]
+        assert type(colours[key]) is type(art.DEFAULT_COLOURS[key])
+    assert set(colours["trees"]) == set(art.TREE_PALETTES)
+    assert colours["trees"]["pine"] != art.TREE_PALETTES["pine"]
+
+
+def test_colours_by_height_move_the_artwork_even_under_the_native_look():
+    custom = {"land": [[0, "#aa3322"], [9000, "#ffeecc"]], "sea": [[-11000, "#001122"], [0, "#335577"]]}
+    colours = art.look_colours({"map_style": "illustrated", "appearance": {"custom_ramp": custom}})
+    assert colours is not art.DEFAULT_COLOURS
+    # A red lowland ramp reddens the forests.
+    fill = colours["trees"]["broadleaf"][0]
+    assert fill[0] > art.TREE_PALETTES["broadleaf"][0][0] + 20
+
+
+def test_a_chosen_look_repaints_every_illustrated_layer_and_stays_tile_safe(world):
+    source = rs.Source(world)
+    noise = rs.detail_field(source.seed, (source.rows * 4, source.columns * 4))
+    for layer in LAYERS:
+        native = rs.plan(world, resolution=512, layers=[layer], appearance={"map_style": "illustrated"})
+        chosen = rs.plan(world, resolution=512, layers=[layer], appearance={"map_style": "blueprint"})
+        whole = _tile_pixels(source, chosen, layer, 512, noise)
+        assert np.array_equal(whole, _tile_pixels(source, chosen, layer, 128, noise))
+        before = _tile_pixels(source, native, layer, 512, noise)
+        assert np.array_equal(whole[..., 3], before[..., 3])
+        drawn = whole[..., 3] > 0
+        if drawn.any():
+            assert not np.array_equal(whole[drawn], before[drawn])

@@ -80,7 +80,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert contract.evaluate(
         "element => getComputedStyle(element).position") == expected_position
     page.locator("#create-output-summary").filter(
-        has_text="Saved half-resolution simulation").wait_for(state="visible")
+        has_text="Saved half-resolution world").wait_for(state="visible")
     page.locator("#create-cost-summary").filter(has_text="·").wait_for(
         state="visible")
     typography = page.evaluate("""() => Object.fromEntries(Object.entries({
@@ -109,7 +109,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator("#create-generation-preflight").is_visible()
     page.locator("#create-output-details > summary").click()
     assert page.locator("#create-primary-note").filter(
-        has_text="Commits a 720 × 360-or-larger simulation").is_visible()
+        has_text="Builds and saves a 720 × 360 or larger world").is_visible()
     # On a first run the consequence stands where it was written, rather than
     # folding behind a hover mark: someone meeting this button for the first
     # time is exactly who the sentence is for, and a mark is invisible on a
@@ -119,7 +119,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     # tests/test_ui_hints_folding.py.
     consequence = page.locator("#candidate-search-consequence")
     consequence.wait_for(state="visible")
-    assert "no world is saved" in consequence.text_content()
+    assert "nothing is saved" in consequence.text_content()
     assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
     assert page.locator("#btn-roll-batch").get_attribute(
         "aria-describedby") == "candidate-search-consequence"
@@ -362,3 +362,55 @@ def test_advanced_settings_edits_undo_redo_and_survive_a_reset(atlas_page):
     undo.click()
     page.wait_for_function(
         "([name, value]) => Number(state.settingsValues[name]) === Number(value)", arg=[name, changed])
+
+
+
+@pytest.mark.parametrize("group, attribute, value", [
+    ("#preset-pills", "data-preset", "pangaea"),
+    ("#planet-pills", "data-profile", "high_obliquity"),
+])
+def test_every_world_shape_pill_explains_itself_on_hover(
+        atlas_page, group, attribute, value):
+    """A tester found the geography row had no word on what each type makes.
+
+    Every pill in both rows carries a hover line from its preset's own entry,
+    and it reaches the screen through the one shared tooltip: ui-hints moves
+    the native title into data-tip, so the browser's own tooltip never shows,
+    and the disabled-reason surface stays silent beside it.
+    """
+    from world.planet_classes import catalog
+
+    shapes = catalog()
+    tips = {row["id"]: row["tip"] for row in shapes["geographies"]}
+    tips.update({row["profile_id"]: row["tip"]
+                 for row in shapes["planet_profiles"]})
+
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    pills = page.locator(f"{group} .pill-btn")
+    pills.first.wait_for(state="attached")
+    # Every pill, not just the one hovered: a row where one type explains
+    # itself and its neighbours do not is the report this answers.
+    described = dict(pills.evaluate_all(
+        f"els => els.map(el => [el.getAttribute('{attribute}'),"
+        " el.dataset.tip || el.title || ''])"))
+    assert described == {key: tips[key] for key in described}, described
+    assert value in described
+
+    pill = page.locator(f'{group} .pill-btn[{attribute}="{value}"]')
+    pill.scroll_into_view_if_needed()
+    page.wait_for_timeout(250)
+    pill.hover()
+    page.locator("#ui-tip.is-visible").wait_for(state="attached")
+    shown = page.evaluate("""() => {
+      const hint = document.getElementById('ui-tip');
+      const reason = document.getElementById('disabled-action-tooltip');
+      return {
+        hint: hint && hint.classList.contains('is-visible') ? hint.textContent : null,
+        reason: reason && !reason.classList.contains('hidden') ? reason.textContent : null,
+      };
+    }""")
+    assert shown["hint"] and tips[value] in shown["hint"], shown
+    assert shown["reason"] is None, shown
+    assert pill.get_attribute("title") is None, (
+        "the native title must be handed to ui-hints, or two tooltips stack")

@@ -237,7 +237,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json', 'settlement-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'settlement-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name

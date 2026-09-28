@@ -173,7 +173,7 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
             "influence": "balanced", "liked": [], "rejected": []},
     }]]
     assert result["calls"]["saved"] == 1
-    assert result["calls"]["announced"][0][1] == "Candidate shortlist ready"
+    assert result["calls"]["announced"][0][1] == "Your shortlist is ready"
     assert result["isScanning"] is False
     assert result["candidates"] == 1
     assert result["summary"] == "7 of 18 structures"
@@ -234,7 +234,7 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     assert result['seeds'] == [11, 22]
     assert 'Must-have missed: 5 major continents; wanted exactly 3 major continents' in result['html']
     assert 'contract-badge failed' in result['html']
-    assert 'thesis cues not applied' not in result['html']
+    assert 'from your description not applied' not in result['html']
 
 
 def test_module_loads_before_app_and_keeps_private_compatibility_shims():

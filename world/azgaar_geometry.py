@@ -221,9 +221,13 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
     states = _live(pack.get("states"))
     state_names = {int(state["i"]): str(state.get("name") or "").strip() for state in states}
 
-    # Towns: capitals first, then by population, as many as a world pins.
+    # Towns: capitals first, then the seats of provinces (a province can only
+    # come through on a town that did), then by population, as many as a
+    # world pins.
+    seats = {int(province.get("burg") or 0) for province in _live(pack.get("provinces"))}
     burgs = [burg for burg in _live(pack.get("burgs")) if str(burg.get("name") or "").strip()]
-    burgs.sort(key=lambda burg: (not burg.get("capital"), -float(burg.get("population") or 0)))
+    burgs.sort(key=lambda burg: (not burg.get("capital"), int(burg["i"]) not in seats,
+                                 -float(burg.get("population") or 0)))
     cities = []
     for burg in burgs[:MAX_CITIES]:
         point = _lonlat(burg.get("x"), burg.get("y"), width, height)
@@ -296,7 +300,133 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
     geometry["skipped"] = skipped
     geometry["realm_details"] = geometry_details
     geometry["map_look"] = map_look(document)
+    kept_towns = {row["name"].casefold() for row in geometry["cities"]}
+    kept_realms = [realm["name"] for realm in geometry["realms"]]
+    geometry["provinces"] = _provinces(pack, state_names, kept_towns, width, height)
+    geometry["religions"] = _religions(document, pack, state_names, kept_realms, width, height)
+    skipped["provinces"] = max(0, sum(1 for row in _live(pack.get("provinces"))
+                                      if str(row.get("name") or "").strip())
+                               - len(geometry["provinces"]))
+    geometry["markers"] = len(_markers(pack, width, height))
     return geometry
+
+
+#: Provinces and religions a world takes from one export.
+MAX_PROVINCES = 240
+MAX_RELIGIONS = 24
+#: A religion is listed as held in a realm where this share of the realm's
+#: cells follow it; the realm's own faith is the one most of them follow.
+RELIGION_HELD_SHARE = 0.1
+
+
+def _provinces(pack: Mapping[str, Any], state_names: Mapping[int, str],
+               kept_towns: set, width: float, height: float) -> List[Dict[str, Any]]:
+    """FMG's provinces whose seat town came through, for the world's division.
+
+    A CartoVox province is seated at a town and grown from it by travel cost
+    (``world.provinces``); an FMG province names its seat (``burg``). So the
+    provinces come through as seats and names: the realm is divided among the
+    author's seats and each part keeps the author's name. Only a province
+    whose seat is one of the towns the world keeps can be seated.
+    """
+    burgs = {int(row["i"]): row for row in _live(pack.get("burgs"))}
+    rows: List[Dict[str, Any]] = []
+    for province in _live(pack.get("provinces")):
+        name = str(province.get("fullName") or province.get("name") or "").strip()
+        burg = burgs.get(int(province.get("burg") or 0))
+        seat = str((burg or {}).get("name") or "").strip()
+        if not name or not seat or seat.casefold() not in kept_towns:
+            continue
+        point = _lonlat(burg.get("x"), burg.get("y"), width, height)
+        if point is None:
+            continue
+        rows.append({"name": name[:120], "seat": seat,
+                     "realm": state_names.get(int(province.get("state") or 0), ""),
+                     "form": str(province.get("formName") or "")[:40],
+                     "lon": point[0], "lat": point[1]})
+        if len(rows) >= MAX_PROVINCES:
+            break
+    return rows
+
+
+def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
+               state_names: Mapping[int, str], kept_realms: Sequence[str],
+               width: float, height: float) -> List[Dict[str, Any]]:
+    """FMG's religions with the realms that follow them.
+
+    Every pack cell names its state and its religion, so which faith holds a
+    realm is counted, not guessed: a realm's faith is the one most of its
+    cells follow, and a religion is also listed wherever it holds a tenth.
+    """
+    cultures = {int(row["i"]): row for row in _live(pack.get("cultures"))}
+    kept = {name.casefold(): name for name in kept_realms}
+    counts: Dict[int, Dict[int, int]] = {}
+    for cell in _pack_cells(document):
+        try:
+            state, religion = int(cell.get("state") or 0), int(cell.get("religion") or 0)
+        except (TypeError, ValueError):
+            continue
+        if state > 0:
+            by_state = counts.setdefault(state, {})
+            by_state[religion] = by_state.get(religion, 0) + 1
+    followers: Dict[int, List[str]] = {}
+    held: Dict[int, Dict[str, float]] = {}
+    for state, tally in counts.items():
+        realm = kept.get(state_names.get(state, "").casefold())
+        total = sum(tally.values())
+        if not realm or not total:
+            continue
+        faiths = {religion: count for religion, count in tally.items() if religion > 0}
+        if faiths:
+            main = max(sorted(faiths), key=lambda religion: faiths[religion])
+            followers.setdefault(main, []).append(realm)
+        for religion, count in faiths.items():
+            if count / total >= RELIGION_HELD_SHARE:
+                held.setdefault(religion, {})[realm] = round(count / total, 3)
+    points = _cell_points(document)
+    rows: List[Dict[str, Any]] = []
+    for religion in _live(pack.get("religions")):
+        name = str(religion.get("name") or "").strip()
+        if not name:
+            continue
+        number = int(religion["i"])
+        centre = religion.get("center")
+        point = (_lonlat(*points[int(centre)][:2], width, height)
+                 if isinstance(centre, (int, float)) and int(centre) in points else None)
+        culture = cultures.get(int(religion.get("culture") or 0))
+        rows.append({
+            "name": name[:120], "type": str(religion.get("type") or "")[:40],
+            "form": str(religion.get("form") or "")[:60],
+            "deity": str(religion.get("deity") or "")[:120] or None,
+            "culture": str((culture or {}).get("name") or "")[:80] or None,
+            "realms": sorted(followers.get(number, [])),
+            "held": dict(sorted((held.get(number) or {}).items())),
+            **({"lon": point[0], "lat": point[1]} if point else {}),
+        })
+    # The faiths that hold the most realms first; a religion no kept realm
+    # follows is still the author's and still listed, after them.
+    rows.sort(key=lambda row: (-len(row["realms"]), -len(row["held"]), row["name"]))
+    return rows[:MAX_RELIGIONS]
+
+
+def _markers(pack: Mapping[str, Any], width: float, height: float) -> List[Dict[str, Any]]:
+    """FMG's map markers: a type, an icon, a point, and (in today's FMG) a
+    name and a note. Older exports kept the notes elsewhere and carry only
+    the type, which then names the marker ("hot-springs" -> "Hot springs",
+    as FMG itself does)."""
+    rows = []
+    # Markers have no placeholder at index 0, unlike burgs and states.
+    markers = pack.get("markers") if isinstance(pack.get("markers"), list) else []
+    for marker in (row for row in markers if isinstance(row, Mapping) and not row.get("removed")):
+        point = _lonlat(marker.get("x"), marker.get("y"), width, height)
+        if point is None:
+            continue
+        kind = str(marker.get("type") or "").strip()
+        name = (str(marker.get("name") or "").strip()
+                or (kind.replace("-", " ").capitalize() if kind else "Marker"))
+        rows.append({"name": name[:120], "type": kind[:40], "icon": str(marker.get("icon") or "")[:8],
+                     "note": str(marker.get("note") or "").strip(), "lon": point[0], "lat": point[1]})
+    return rows
 
 
 def _realm_details(document: Mapping[str, Any], pack: Mapping[str, Any], kept: Sequence[str],
@@ -367,17 +497,18 @@ def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
 
 
 #: Lore pages an FMG export can seed, in the order a batch fills them.
-LORE_KINDS = ("states", "cultures", "religions", "provinces")
+LORE_KINDS = ("states", "cultures", "religions", "provinces", "markers")
 
 
 def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    """The export's states, cultures, religions and provinces as lore records.
+    """The export's states, cultures, religions, markers and provinces as lore records.
 
     Each record is ``{"title", "kind", "body", "point"}`` with the point in
     whole-sheet longitude and latitude (or None), for the lore importer
     (``world.lore_import.azgaar_pages``) to review and pin. A state is a
     faction, and so is a religion; a culture is a note about a people; a
-    province is a place, pinned at its centre. What FMG says about each is
+    marker and a province are places, pinned where they stand (a province at
+    its seat). What FMG says about each is
     written as the page's text, so nothing the author set there is lost.
     """
     width, height = _canvas(document)
@@ -463,4 +594,9 @@ def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
                                       line("Form", province.get("formName")),
                                       line("Seat", str(burg.get("name") or "") if burg else "")],
                                      province.get("note"))})
+    for marker in _markers(pack, width, height) if width > 0 else []:
+        records.append({"title": marker["name"], "kind": "place", "point": [marker["lon"], marker["lat"]],
+                        "body": body([line("Marker", " ".join(
+                                          part for part in (marker["icon"], marker["type"].replace("-", " "))
+                                          if part))], marker["note"])})
     return records

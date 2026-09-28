@@ -267,6 +267,80 @@ def test_printable_terrain_setup_downloads_a_closed_solid(atlas_page):
     assert all(value == 1 for value in directed.values())
     assert all((b, a) in directed for a, b in directed)
 
+def test_printable_globe_downloads_a_closed_sphere(atlas_page):
+    """The tester, 2026-09-27: "i was very surprised that it did a flat map
+    and not a globe!! we need a globe option for 3d printing"."""
+    import re
+    import struct
+
+    import numpy as np
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#btn-dl-print-stl").click()
+    modal = page.locator("#print-stl-modal")
+    modal.wait_for(state="visible")
+    assert page.locator("#print-stl-width").is_visible()
+    assert not page.locator("#print-stl-diameter").is_visible()
+    page.locator("#print-stl-shape").select_option("globe")
+    assert page.locator("#print-stl-diameter").is_visible()
+    assert not page.locator("#print-stl-width").is_visible()
+    plan = page.locator("#print-stl-plan")
+    text = plan.inner_text()
+    # The file's size is claimed only when the library knows the world's
+    # grid; the fixture world does not say, so the plan does not guess.
+    assert text.startswith("A 150 mm globe, hollow with a 2.4 mm wall")
+    # The world's own highest peak when the library knows it, an
+    # Everest-high one when it does not (the fixture world).
+    assert re.search(r"At 20× (the highest peak \([\d,]+ m\)|an Everest-high peak) rises [\d.]+ mm "
+                     r"from a smooth sea\.$", text), text
+    page.locator("#print-stl-diameter").fill("400")
+    assert plan.inner_text() == "Globe diameter must be between 50 and 300 mm"
+    assert page.locator("#btn-print-stl-export").is_disabled()
+    page.locator("#print-stl-diameter").fill("100")
+    page.locator("#print-stl-detail").select_option("quarter")
+    with page.expect_request(lambda request: "/export/stl?" in request.url) as sent, \
+            page.expect_download(timeout=120_000) as saved:
+        page.locator("#btn-print-stl-export").click()
+    modal.wait_for(state="hidden")
+    url = sent.value.url
+    assert "print=solid&shape=globe&diameter_mm=100&" in url and "detail=quarter" in url
+    with open(saved.value.path(), "rb") as handle:
+        data = handle.read()
+    assert data[:80].startswith(b"CartoVox globe; 100 mm; 20x relief; flat sea; hollow, 2.4 mm wall")
+    (count,) = struct.unpack("<I", data[80:84])
+    records = np.frombuffer(data[84:], dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]))
+    assert len(records) == count and len(data) == 84 + 50 * count
+    # The count the server's own builder gives for this world's saved grid.
+    import json as _json
+    import os
+
+    from world.paths import worlds_root
+    from world.terrain_interchange import globe_bytes
+    name = saved.value.suggested_filename
+    assert name.endswith("_terrain_globe_100mm_hollow_quarter.stl"), name
+    world_dir = os.path.join(worlds_root(), name[:-len("_terrain_globe_100mm_hollow_quarter.stl")])
+    with np.load(os.path.join(world_dir, "world_data.npz")) as saved_world:
+        with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as stream:
+            radius = float(_json.load(stream).get("radius_km") or 6371.0)
+        land = saved_world["land"] if "land" in saved_world.files else None
+        _data, report = globe_bytes(saved_world["elevation"], "stl", land, radius, "quarter",
+                                    {"shape": "globe", "diameter_mm": 100})
+    assert count == report["triangles"]
+    # Watertight after float32: weld corners by position, then every directed
+    # edge is used once and its reverse once.
+    corners = np.round(records["v"].reshape(-1, 3).astype(float), 4)
+    _unique, index = np.unique(corners, axis=0, return_inverse=True)
+    faces = index.reshape(-1, 3).astype(np.int64)
+    edges = faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+    keys = edges[:, 0] * len(_unique) + edges[:, 1]
+    used, uses = np.unique(keys, return_counts=True)
+    assert uses.max() == 1
+    assert np.isin(edges[:, 1] * len(_unique) + edges[:, 0], used).all()
+    size = corners.max(axis=0) - corners.min(axis=0)
+    assert 99.0 < size[0] < 104.0 and 99.0 < size[1] < 104.0
+
 
 def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
     import io

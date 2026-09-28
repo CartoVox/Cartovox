@@ -1,0 +1,274 @@
+"""Divisions within divisions: provinces cut into counties, counties into baronies, as deep as an author asks."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from world import divisions, provinces
+
+H, W = 90, 180        # two-degree cells
+
+
+def lat(row):
+    return 90.0 - (row + 0.5) * 180.0 / H
+
+
+def lon(col):
+    return -180.0 + (col + 0.5) * 360.0 / W
+
+
+def place(row, col, score=0.5):
+    return {"row": row, "col": col, "lat": lat(row), "lon": lon(col), "suitability": score}
+
+
+def world():
+    """Two realms: a large one with a ridge through it, and one that runs
+    across the sheet's seam (the date line)."""
+    realm = np.full((H, W), -1, np.int16)
+    realm[20:70, 30:110] = 0
+    realm[25:60, 165:180] = 1
+    realm[25:60, 0:20] = 1
+    elevation = np.where(realm >= 0, 300.0, -3000.0).astype(np.float32)
+    elevation[20:70, 69:71] = 3200.0
+    towns = [place(r, c, 0.2 + 0.05 * i) for i, (r, c) in enumerate(
+        [(25, 40), (35, 45), (45, 38), (60, 50), (28, 80), (40, 95), (55, 85), (65, 100), (50, 60),
+         (30, 170), (50, 175), (35, 5), (55, 12), (42, 15)])]
+    summary = {
+        "cradles": [place(45, 55)],
+        "secondary_centres": [place(40, 2)],
+        "towns": towns,
+        "names": {"cities": {"C1": "Aldhaven", "s1": "Seamark", **{f"t{i}": f"Town{i}" for i in range(1, 15)}},
+                  "languages": {"C1": "aeloria", "C2": "qadir"}},
+    }
+    lore = {"realms": [
+        {"id": "realm_a", "name": "Westmark", "capital": "Aldhaven",
+         "provenance": {"realm_owner_id": 0, "seat": {"lat": lat(45), "lon": lon(55)}}},
+        {"id": "realm_b", "name": "Seaward", "capital": "Seamark",
+         "provenance": {"realm_owner_id": 1, "seat": {"lat": lat(40), "lon": lon(2)}}},
+    ]}
+    return realm, elevation, summary, lore
+
+
+def divided(depth=4, size="balanced"):
+    realm, elevation, summary, lore = world()
+    geometry, raster = provinces.divide(realm, elevation, None, summary, lore, radius_km=6100.0, seed=7,
+                                        size="more")
+    deeper, rasters = divisions.divide(raster, geometry["provinces"], elevation, None, summary,
+                                       radius_km=6100.0, seed=7, depth=depth, size=size)
+    return geometry, raster, deeper, rasters
+
+
+def test_every_level_nests_exactly_in_the_one_above():
+    geometry, raster, deeper, rasters = divided()
+    assert len(geometry["provinces"]) >= 4
+    assert [entry["level"] for entry in deeper["levels"]] == [2, 3, 4]
+    parents, parent_raster = geometry["provinces"], raster.astype(np.int32)
+    places = {row["id"]: row for row in provinces.settlements(world()[2])}
+    for entry in deeper["levels"]:
+        level, rows = entry["level"], entry["divisions"]
+        child = rasters[f"level{level}"].astype(np.int32)
+        assert rows, f"level {level} divided nothing"
+        index_of = {row["id"]: index for index, row in enumerate(parents)}
+        # Nothing outside the level above; every child inside its own parent.
+        assert (child[parent_raster < 0] == -1).all()
+        for index, row in enumerate(rows):
+            cells = child == index
+            assert cells.any()
+            assert (parent_raster[cells] == index_of[row["parent_id"]]).all()
+            assert row["level"] == level and row["id"].startswith(f"d{level}_")
+            # The seat stands in its own division.
+            seat = row["seat_cell"] if row.get("manor") else places[row["seat_id"]]
+            assert child[seat["row"], seat["col"]] == index
+        # A divided parent is its children's union, no cell left out; an
+        # undivided one has no children at all.
+        for index, parent in enumerate(parents):
+            inside = child[parent_raster == index]
+            kids = {i for i, row in enumerate(rows) if row["parent_id"] == parent["id"]}
+            if kids:
+                assert len(kids) >= 2 and (inside >= 0).all() and set(np.unique(inside)) == kids
+                assert abs(sum(rows[i]["share_pct"] for i in kids) - 100.0) < 0.5
+            else:
+                assert (inside == -1).all()
+        # The parent's own seat seats one of its parts.
+        for parent in parents:
+            kids = [row for row in rows if row["parent_id"] == parent["id"]]
+            if kids:
+                assert any(row["seat_id"] == parent["seat_id"] for row in kids)
+        ids = [row["id"] for row in rows]
+        assert len(ids) == len(set(ids))
+        parents, parent_raster = rows, child
+    again = divided()
+    assert json.dumps(again[2]) == json.dumps(deeper)
+    assert all(np.array_equal(again[3][key], rasters[key]) for key in rasters)
+
+
+def test_a_realm_across_the_seam_is_divided_whole():
+    geometry, raster, deeper, rasters = divided(depth=2)
+    seaward = [index for index, row in enumerate(geometry["provinces"]) if row["realm_id"] == "realm_b"]
+    assert seaward
+    rows = deeper["levels"][0]["divisions"]
+    child = rasters["level2"]
+    for index in seaward:
+        kids = [i for i, row in enumerate(rows) if row["parent_id"] == geometry["provinces"][index]["id"]]
+        if kids:
+            assert (child[raster == index] >= 0).all()
+    # Some division of the seam realm holds ground on both sides of the date line.
+    spans = [((child == i)[:, :20].any() and (child == i)[:, 160:].any())
+             for i, row in enumerate(rows) if row["realm_id"] == "realm_b"]
+    assert any(spans)
+
+
+def test_the_depth_is_bounded_and_one_level_is_the_provinces_alone():
+    assert divisions.clean_depth(9) == 4 and divisions.clean_depth("x") == 1 and divisions.clean_depth(0) == 1
+    assert divisions.depth_of({"depth": 3}) == 3 and divisions.depth_of({}) == 1 and divisions.depth_of(None) == 1
+    _geometry, _raster, deeper, rasters = divided(depth=2)
+    assert [entry["level"] for entry in deeper["levels"]] == [2] and list(rasters) == ["level2"]
+    fewer = divided(depth=2, size="fewer")[2]["levels"][0]["divisions"]
+    more = divided(depth=2, size="more")[2]["levels"][0]["divisions"]
+    assert len(fewer) < len(more)
+
+
+def test_each_realm_names_its_levels_one_rank_down_its_own_ladder():
+    assert divisions.level_terms("Duchy of {}", "aeloria", {}) == {
+        2: "County of {}", 3: "Barony of {}", 4: "Domain of {}"}
+    assert divisions.level_terms("County of {}", "default", {}) == {
+        2: "Barony of {}", 3: "Domain of {}", 4: "Manor of {}"}
+    assert divisions.level_terms("Barony of {}", "khorash", {})[2] == "Delving of {}"
+    assert divisions.level_terms("Wilayat of {}", "qadir", {})[2] == "Sanjak of {}"
+    tongue = {"tongue": {"flavours": {"greek": 2, "norse": 1}}}
+    assert divisions.level_terms("Theme of {}", "tongue_x", {"tongue_x": tongue})[2] == "Tourma of {}"
+    # Past the smallest rank the smallest word repeats rather than failing.
+    assert divisions.level_terms("Vill of {}", "old_english", {})[4] == "Hide of {}"
+    assert divisions.term_word("County of {}") == "County" and divisions.term_word("{} Shire") == "Shire"
+    assert divisions.plural("Barony") == "Baronies" and divisions.plural("Domain") == "Domains"
+    _geometry, _raster, deeper, _rasters = divided()
+    westmark = [row for row in deeper["levels"][0]["divisions"] if row["realm_id"] == "realm_a"]
+    assert {row["term"] for row in westmark} <= set(divisions.level_terms(
+        next(row for row in _geometry["provinces"] if row["realm_id"] == "realm_a")["term"], "aeloria", {}).values())
+
+
+def test_names_follow_the_seat_and_an_author_keeps_theirs():
+    geometry, _raster, deeper, _rasters = divided(depth=3)
+    rows = divisions.rows_of(deeper)
+    town = next(row for row in rows if not row.get("manor") and row["level"] == 2)
+    manor = next(row for row in rows if row.get("manor"))
+    lore = {"realms": world()[3]["realms"], "provinces": geometry["provinces"]}
+    named = {row["id"]: row for row in divisions.apply(
+        rows, {"edits": {town["id"]: {"name": "The Low Weald", "description": "Sheep and flint."}}},
+        {"cities": {town["seat_id"]: "Renamed"}}, lore)}
+    assert named[town["id"]]["name"] == "The Low Weald" and named[town["id"]]["authored"] is True
+    assert named[town["id"]]["generated_name"] == provinces.name_for(town["term"], "Renamed")
+    assert named[manor["id"]]["seat"] == manor["seat"] and named[manor["id"]]["name"] == provinces.name_for(
+        manor["term"], manor["seat"])
+    child = next(row for row in rows if row["parent_id"] == town["id"])
+    assert named[child["id"]]["parent_name"] == "The Low Weald"
+    # A rename of the seat town is carried to every level it seats, and the
+    # ids (level and seat) do not move.
+    renamed = {row["id"]: row for row in divisions.apply(rows, {}, {"cities": {town["seat_id"]: "Renamed"}}, lore)}
+    assert all(renamed[row["id"]]["seat"] == "Renamed" for row in rows if row["seat_id"] == town["seat_id"])
+
+
+def _saved_world(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    world_dir = build_professionalization_world(tmp_path)
+    summary_path = world_dir / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    grid = 24, 48
+
+    def town(row, col, score):
+        return {"row": row, "col": col, "lat": 90.0 - (row + 0.5) * 180.0 / grid[0],
+                "lon": -180.0 + (col + 0.5) * 360.0 / grid[1], "suitability": score, "kind": "market town"}
+
+    summary["towns"] = [town(7, 6, 0.6), town(17, 6, 0.5), town(7, 16, 0.9), town(17, 16, 0.4), town(12, 14, 0.3)]
+    summary["names"]["cities"].update({"t1": "Northwick", "t2": "Southwick", "t3": "Highcross", "t4": "Lowcross",
+                                       "t5": "Midden"})
+    summary_path.write_text(json.dumps(summary))
+    return world_dir
+
+
+def test_a_saved_world_is_divided_deeper_only_when_asked_and_every_reader_agrees(tmp_path):
+    from world.gazetteer import build_gazetteer_entry, build_gazetteer_index
+    from world.lore_map import build_lore_overlay
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    from world.regional_projects import update_regional_projects
+
+    world_dir = _saved_world(tmp_path)
+    reapply_to_world(str(world_dir))
+    assert not (world_dir / divisions.FILE).exists() and divisions.current(str(world_dir)) is None
+    ids = {row["id"] for row in build_lore_overlay(str(world_dir))["categories"]}
+    assert "realm_borders" in ids and not any(key.startswith("divisions_") for key in ids)
+
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 2, "edits": {}}})
+    reapply_to_world(str(world_dir))
+    assert (world_dir / divisions.FILE).is_file() and (world_dir / divisions.RASTER).is_file()
+    rows = divisions.named_rows(str(world_dir))
+    assert rows and {row["level"] for row in rows} == {2}
+    county = rows[0]
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    assert "divisions" not in lore                     # written beside the world, not into its lore
+
+    # A name given to a county is kept through a re-divide, and every reader says it.
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 2, "edits": {
+        county["id"]: {"name": "The Salt County", "description": "Brine pans."}}}})
+    reapply_to_world(str(world_dir))
+    (world_dir / divisions.FILE).unlink()               # as a rebuild leaves it: divided again on read
+    named = {row["id"]: row for row in divisions.named_rows(str(world_dir))}
+    assert named[county["id"]]["name"] == "The Salt County" and named[county["id"]]["authored"]
+    dossier = build_gazetteer_entry(str(world_dir), f"divisions:{county['id']}")
+    assert dossier["name"] == "The Salt County" and dossier["child_map"]["region_id"] == f"division:{county['id']}"
+    assert any(row["id"] == f"divisions:{county['parent_id']}" for row in dossier["related"])
+    parent = build_gazetteer_entry(str(world_dir), f"divisions:{county['parent_id']}")
+    assert any(row["id"] == f"divisions:{county['id']}" for row in parent["related"])
+    assert any(entry["id"] == f"divisions:{county['id']}" for entry in build_gazetteer_index(str(world_dir))["entries"])
+    overlay = build_lore_overlay(str(world_dir))
+    level = next(row for row in overlay["categories"] if row["id"] == "divisions_2")
+    assert level["count"] == len(named)
+    assert any(row["category"] == "divisions_2" for row in overlay["routes"])
+    label = next(row for row in overlay["features"] if row["id"] == county["id"])
+    assert label["name"] == "The Salt County" and label["region_id"] == f"division:{county['id']}"
+    assert any(row["category"] == "realm_borders" for row in overlay["features"])
+
+    # A child map of the county: framed on it, its outline drawn in, and
+    # opened again rather than made twice.
+    first = update_regional_projects(str(world_dir), {"action": "open_region", "region_id": f"division:{county['id']}"})
+    project = next(row for row in first["projects"] if row["id"] == first["active_id"])
+    assert project["title"] == "The Salt County" and project["region_id"] == f"division:{county['id']}"
+    assert project["region_outline"]["rings"]
+    south, north, west, east = project["bounds"]
+    for ring in project["region_outline"]["rings"]:
+        for x, y in ring:
+            assert south - 0.01 <= y <= north + 0.01 and west - 0.01 <= x <= east + 0.01
+    again = update_regional_projects(str(world_dir), {"action": "open_region", "region_id": f"division:{county['id']}"})
+    assert len(again["projects"]) == len(first["projects"]) and again["active_id"] == project["id"]
+    realm_map = update_regional_projects(str(world_dir), {"action": "open_region", "region_id": "realm:realm_0"})
+    assert len(realm_map["projects"]) == len(first["projects"]) + 1
+    with pytest.raises(KeyError):
+        update_regional_projects(str(world_dir), {"action": "open_region", "region_id": "division:d2_nowhere"})
+
+    # Back to the provinces alone: the deeper files go.
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "edits": {}}})
+    reapply_to_world(str(world_dir))
+    assert not (world_dir / divisions.FILE).exists() and divisions.named_rows(str(world_dir)) == []
+
+
+def test_the_editor_keeps_the_depth_only_when_deeper_than_the_provinces():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "province-editor.js"
+    script = f"""const p=require({json.dumps(str(module))});
+const deep=p.nextOverrides({{size:'balanced',edits:{{}}}},[{{id:'d2_t1',name:'Low Weald',generated:'County of Brack',description:''}}],'balanced',3);
+const flat=p.nextOverrides({{size:'balanced',depth:3,edits:{{}}}},[],'balanced',1);
+const kept=p.nextOverrides({{size:'more',depth:4,edits:{{}}}},[],'more');
+const cleared=p.withoutProvinces({{size:'more',depth:2,edits:{{d2_t1:{{name:'x'}}}}}},['d2_t1']);
+process.stdout.write(JSON.stringify([deep,flat,kept,cleared,p.termWord('{{}} Shire')]));"""
+    deep, flat, kept, cleared, word = json.loads(
+        subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert deep == {"size": "balanced", "depth": 3, "edits": {"d2_t1": {"name": "Low Weald"}}}
+    assert flat == {"size": "balanced", "edits": {}}
+    assert kept == {"size": "more", "depth": 4, "edits": {}}
+    assert cleared == {"size": "more", "depth": 2, "edits": {}}
+    assert word == "Shire"

@@ -84,7 +84,7 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
     pins = anno.normalise_children(value.get("pins"), _normalise_pin, MAX_PINS)
     routes = anno.normalise_children(value.get("routes"), _normalise_route,
                                      MAX_ROUTES)
-    return {
+    project = {
         "id": _text(value.get("id"), 80) or _id("regional"),
         "title": _text(value.get("title"), 120) or "Regional project",
         "description": _text(value.get("description"), 2000),
@@ -101,6 +101,27 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
         "created_at": int(value.get("created_at") or now),
         "updated_at": int(value.get("updated_at") or now),
     }
+    # A child map opened on a realm or a division (world/divisions.py)
+    # remembers which, so opening it again reopens this map.
+    region_id = _text(value.get("region_id"), 120)
+    if region_id:
+        project["region_id"] = region_id
+    changes = _rebuild_changes(value.get("rebuild_changes"))
+    if changes:
+        project["rebuild_changes"] = changes
+    return project
+
+
+def _rebuild_changes(value: Any) -> Dict[str, Any] | None:
+    """What the last rebuild that changed this region changed (world/rebuild_follow.py).
+
+    Kept until the author dismisses it (action ``dismiss_rebuild_changes``).
+    """
+    if not isinstance(value, Mapping):
+        return None
+    lines = [_text(line, 400) for line in (value.get("lines") or [])[:8] if isinstance(line, str)]
+    lines = [line for line in lines if line]
+    return {"at": anno.timestamp(value.get("at")), "lines": lines} if lines else None
 
 
 def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -119,6 +140,11 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
             by_id[feature_id] for feature_id in project["inherited_feature_ids"]
             if feature_id in by_id
         ]
+        if project.get("region_id"):
+            from .divisions import region_outline
+            outline = region_outline(world_dir, project["region_id"])
+            if outline:
+                project["region_outline"] = outline
         project["missing_feature_ids"] = [
             feature_id for feature_id in project["inherited_feature_ids"]
             if feature_id not in by_id
@@ -173,6 +199,19 @@ def update_regional_projects(world_dir: str,
                              command: Mapping[str, Any]) -> Dict[str, Any]:
     data = load_regional_projects(world_dir, decorate=False)
     action = str(command.get("action") or "update")
+    if action == "open_region":
+        # A child map of one realm or division, framed on its ground: the
+        # one already made for it if there is one, else a new one.
+        from .divisions import region_frame
+        frame = region_frame(world_dir, _text(command.get("region_id"), 120))
+        existing = next((row for row in data["projects"] if row.get("region_id") == frame["region_id"]), None)
+        if existing is not None:
+            data["active_id"] = existing["id"]
+            return save_regional_projects(world_dir, data)
+        command = {**command, "title": command.get("title") or frame["title"],
+                   "lat": frame["center"]["lat"], "lon": frame["center"]["lon"],
+                   "radius_km": frame["radius_km"], "region_id": frame["region_id"]}
+        action = "create"
     if action == "create":
         # Without a location this reached float(None) and put a raw Python
         # TypeError in front of the author.
@@ -194,6 +233,7 @@ def update_regional_projects(world_dir: str,
             "inherited_feature_ids": [row["id"] for row in brief.get("nearby_features") or []],
             "parent_world_id": os.path.basename(os.path.realpath(world_dir)),
             "parent_revision": manifest.get("active_revision"),
+            "region_id": command.get("region_id"),
         })
         data["projects"].append(project)
         data["active_id"] = project["id"]
@@ -206,6 +246,9 @@ def update_regional_projects(world_dir: str,
         project_id = _text(command.get("project_id"), 80)
         _find(data, project_id)
         data["projects"] = [row for row in data["projects"] if row["id"] != project_id]
+        # Its hotspots were drawn on this map and nowhere else.
+        from .world_hotspots import drop_map
+        drop_map(world_dir, project_id)
         if data["active_id"] == project_id:
             data["active_id"] = data["projects"][0]["id"] if data["projects"] else None
     else:
@@ -227,6 +270,8 @@ def update_regional_projects(world_dir: str,
         elif action == "delete_route":
             route_id = _text(command.get("route_id"), 80)
             project["routes"] = [row for row in project["routes"] if row["id"] != route_id]
+        elif action == "dismiss_rebuild_changes":
+            project.pop("rebuild_changes", None)
         elif action == "refresh_inherited_features":
             brief = regional_brief(world_dir, project["center"]["lat"],
                                     project["center"]["lon"], project["radius_km"])

@@ -453,3 +453,31 @@ def test_failed_palette_save_restores_selection_and_reports_recoverable_error():
     assert result['ok'] is False
     assert result['style'] == 'natural' and result['disabled'] is False
     assert 'Could not update' in result['note']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_kept_as_its_picture_opens_on_it_once():
+    """D-5: an author who kept their imported picture as the map sees it
+    first; after that the view they pick stands through catalogue reloads."""
+    result = _run("""
+      const catalog={views:[{id:'relief',group:'terrain',title:'Relief',available:true},
+          {id:'imported_map',group:'cartography',title:'Your map, as imported',available:true}],
+        groups:[{id:'terrain',title:'Terrain'},{id:'cartography',title:'Cartography'}],
+        evidence_classes:[],presentation:{projection:'equal-earth',home_view:'imported_map'}};
+      const asked=[];
+      const state={...baseState,activeLayer:'relief'};
+      const controller=mapCatalog.create({document,elements,state,
+        fetch:async()=>({ok:true,status:200,text:async()=>JSON.stringify(catalog)}),
+        mapWorkspace:{catalogueSelection:(payload,layer)=>{asked.push(layer);
+          return {views:payload.views,groups:payload.groups,
+            selected:payload.views.find(view=>view.id===layer)||payload.views[0]};}},
+        setTimeout:(fn)=>fn(),logError(){}});
+      controller.init();
+      (async()=>{
+        await controller.loadMapCatalog();
+        state.activeLayer='relief';
+        await controller.loadMapCatalog();
+        process.stdout.write(JSON.stringify(asked));
+      })();
+    """)
+    assert result == ["imported_map", "relief"]

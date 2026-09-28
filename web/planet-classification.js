@@ -85,7 +85,8 @@
         if (!host || !catalog) return;
         host.innerHTML = catalog.planet_profiles.map(profile =>
           `<button class="pill-btn ${profile.profile_id === taxonomy.profile ? 'active' : ''}"`
-          + ` data-profile="${escapeHtml(profile.profile_id)}" title="${escapeHtml(profile.summary)}">`
+          + ` data-profile="${escapeHtml(profile.profile_id)}" title="${
+            escapeHtml(profile.tip || profile.summary)}">`
           + `${escapeHtml(profile.name)}</button>`).join('');
       }
 

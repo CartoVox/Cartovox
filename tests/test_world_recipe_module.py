@@ -356,7 +356,7 @@ def test_the_thesis_reading_suggests_and_applies_cues():
       controller.dispose();
       process.stdout.write(JSON.stringify({pending,requests:requests.map(r=>r.url),
         posted:requests.find(r=>r.url==='/api/brief/reading')?.body,
-        html:{strong:html.includes('Strong thesis'),differs:html.includes('2 differ from the controls'),
+        html:{strong:html.includes('Strong thesis'),differs:html.includes('2 not applied yet'),
           apply:html.includes('data-thesis-apply="climate.temperature"'),
           all:html.includes('data-thesis-apply-all'),set:html.includes('<em>set</em>')},
         afterApply,afterAll,afterExample,timersLeft:timers.size}));
@@ -449,7 +449,7 @@ def test_applying_a_continent_check_is_explicit_replaces_only_counts_and_autosav
     assert result['before'] == 'five continents, a single strait'
     assert result['after'] == 'a single strait, exactly 3 major continents'
     assert 'Replace check' in result['html']
-    assert '1 measurable · 1 for your review' in result['html']
+    assert '1 it can measure · 1 left to you' in result['html']
     assert [rule['rule'] for rule in result['saved']['must_have']] == [
         'a single strait', 'exactly 3 major continents']
 

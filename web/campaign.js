@@ -108,6 +108,8 @@
     const switchTab = context.switchTab || (() => {});
     const loadRegionAt = context.loadRegionAt || (async () => {});
     const regionImageUrl = context.regionImageUrl || (() => '');
+    // Follows a background job in the build window and the dock.
+    const startJob = context.startJob || (() => false);
     let initialized = false;
     const ownedListeners = [];
 
@@ -130,6 +132,7 @@ function campaignElements() {
     mapViews: document.getElementById('campaign-map-views'),
     loreCategories: document.getElementById('campaign-lore-categories'),
     featureReveals: document.getElementById('campaign-feature-reveals'),
+    characterReveals: document.getElementById('campaign-character-reveals'),
     save: document.getElementById('campaign-save'),
     remove: document.getElementById('campaign-delete'),
     status: document.getElementById('campaign-status'),
@@ -140,6 +143,10 @@ function campaignElements() {
     present: document.getElementById('campaign-present'),
     handout: document.getElementById('campaign-handout'),
     vault: document.getElementById('campaign-vault'),
+    atlas: document.getElementById('campaign-atlas'),
+    tokenSheet: document.getElementById('campaign-token-sheet'),
+    tokenSheetOption: document.getElementById('campaign-token-sheet-option'),
+    everyCharacter: document.getElementById('campaign-token-all-characters'),
     exitPresent: document.getElementById('campaign-exit-present'),
     image: document.getElementById('campaign-map-image'),
     overlay: document.getElementById('campaign-map-overlay'),
@@ -493,10 +500,50 @@ function renderCampaignEditor(campaign) {
       ${campaign.revealed_feature_ids?.includes(feature.id) ? 'checked' : ''}>
       <span><strong>${escapeHtml(feature.name)}</strong><small>${escapeHtml(feature.kind || feature.category)}</small></span></label>`
   ).join('') || '<p class="side-note">No secret pins or wonders have been authored yet.</p>';
+  renderCharacterReveals(campaign);
   el.remove.disabled = state.campaignData.campaigns.length <= 1;
   return restoreCampaignDraft(campaign);
 }
 
+
+/* Characters the players know, by the player vault's rule: revealed here,
+   or on a token they can see (world/player_vault.py known_characters). */
+function characterOnTable(campaign, person) {
+  const names = new Set((campaign.tokens || []).filter(token => token.player_visible !== false)
+    .map(token => String(token.name || '').trim().toLowerCase()));
+  return [person.name, ...(person.aliases || [])].some(name => names.has(String(name || '').trim().toLowerCase()));
+}
+
+function renderCharacterReveals(campaign) {
+  const host = campaignElements().characterReveals;
+  if (!host) return;
+  const people = state.campaignData?.characters || [];
+  const revealed = new Set(campaign?.revealed_feature_ids || []);
+  host.innerHTML = people.map(person => {
+    const shown = revealed.has(person.id);
+    const note = shown ? 'Revealed to players'
+      : characterOnTable(campaign, person) ? 'Known from a token on the table' : 'Not met yet';
+    return `<div class="campaign-character-reveal"><span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(note)}</small></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-campaign-character="${escapeHtml(person.id)}"
+        data-reveal="${shown ? 'false' : 'true'}">${shown ? 'Hide from players' : 'Reveal to players'}</button></div>`;
+  }).join('') || '<p class="side-note">No character pages have been written yet.</p>';
+}
+
+async function toggleCharacterReveal(event) {
+  const button = event.target.closest('[data-campaign-character]');
+  const campaign = activeCampaign();
+  if (!button || !campaign) return;
+  const reveal = button.dataset.reveal === 'true';
+  try {
+    await campaignCommand({
+      action: 'reveal_feature', campaign_id: campaign.id,
+      feature_id: button.dataset.campaignCharacter, revealed: reveal,
+    }, { busy: { control: button, working: 'Saving…' } });
+    setCampaignStatus(reveal
+      ? 'Revealed: this character is now on the players’ token sheet and in their vault.'
+      : 'Hidden: this character is off the players’ token sheet and out of their vault.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
 
 /* A whole-world base sheet in the projection its catalogue view declares,
    without the data sheet's title band. The lens is set to match so tracks,
@@ -657,6 +704,9 @@ function renderCampaignStudio() {
     el.present.disabled = true;
     if (el.handout) el.handout.disabled = true;
     if (el.vault) el.vault.disabled = true;
+    if (el.atlas) el.atlas.disabled = true;
+    if (el.tokenSheet) el.tokenSheet.disabled = true;
+    if (el.everyCharacter) el.everyCharacter.disabled = true;
     renderCampaignMap(null);
     renderCampaignLinks(null);
     setCampaignStatus(state.activeWorldId ? 'No campaign profile yet.' : 'Open a generated world to begin.');
@@ -673,6 +723,9 @@ function renderCampaignStudio() {
   el.present.disabled = !visibleViews.length;
   if (el.handout) el.handout.disabled = !visibleViews.length;
   if (el.vault) el.vault.disabled = false;
+  if (el.atlas) el.atlas.disabled = false;
+  if (el.tokenSheet) el.tokenSheet.disabled = false;
+  if (el.everyCharacter) el.everyCharacter.disabled = false;
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
   renderCampaignSnapshots(campaign);
@@ -764,6 +817,132 @@ async function downloadPlayerHandout() {
   }
 }
 
+/* The bound atlas for players. Drawing its plates takes seconds a plate on a
+   Sketch world and minutes on a Full one, so it is a background job like the
+   author's atlas: progress in the dock, Stop, the memory allowance. Once the
+   plates are drawn, binding them is quick, so a second download is instant
+   and only a first one, or one after the campaign's player rules changed,
+   starts the job. */
+function playerAtlasName(campaign) {
+  return `${String(campaign.player_title || campaign.name || 'Player').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — player atlas.pdf`;
+}
+
+function playerAtlasUrl(worldId, campaign, partial = false) {
+  return `/api/worlds/${encodeURIComponent(worldId)}/export/player-atlas?campaign=${encodeURIComponent(campaign.id)}${partial ? '&partial=1' : ''}`;
+}
+
+async function downloadPlayerAtlas() {
+  const campaign = activeCampaign();
+  const worldId = state.activeWorldId;
+  if (!campaign || !worldId) return;
+  setCampaignStatus('Checking the player atlas…');
+  try {
+    // Asking to draw it answers at once when the plates are already drawn
+    // under these rules; otherwise it starts the job.
+    const started = await trackWork(() => request(`/api/worlds/${encodeURIComponent(worldId)}/player-atlas/render`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ campaign: campaign.id }),
+    }), { control: campaignElements().atlas, working: 'Checking…', notice: false });
+    const result = await started.json().catch(() => ({}));
+    if (!started.ok) throw Error(result.error || 'The player atlas could not be started.');
+    if (result.status !== 'ready') {
+      followPlayerAtlas(campaign, worldId, result.world_id || worldId);
+      return;
+    }
+    const response = await trackWork(() => request(`/api/worlds/${encodeURIComponent(worldId)}/export/player-atlas?campaign=${encodeURIComponent(campaign.id)}`), {
+      control: campaignElements().atlas, working: 'Binding…',
+      notice: { title: 'Still binding the player atlas', detail: 'The drawn plates are being bound into one book.' },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw Error(body.error || 'The player atlas could not be bound.');
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = playerAtlasName(campaign);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setCampaignStatus('Player atlas downloaded: the plates with only the places this campaign shows players, under its fog.');
+  } catch (error) {
+    setCampaignStatus(error.message, true);
+  }
+}
+
+function followPlayerAtlas(campaign, worldId, jobId) {
+  setCampaignStatus('Drawing the player atlas in the background. Its progress is in the dock; the download appears here when it is ready.');
+  startJob(jobId, {
+    kind: 'player_atlas',
+    startText: 'Reading what the players know…',
+    subtitle: `${campaign.player_title || campaign.name} · player atlas`,
+    doneText: 'The player atlas is drawn.',
+    onComplete: data => offerPlayerAtlas(campaign, worldId, data?.outputs?.player_atlas || {}),
+  });
+}
+
+/* When the job is done: a link to the book, saying what is missing if a
+   plate did not fit in memory. */
+function offerPlayerAtlas(campaign, worldId, result) {
+  const target = campaignElements().status;
+  if (!target) return;
+  if (result.state === 'stopped') {
+    setCampaignStatus('The player atlas was stopped. The plates already drawn are kept; download again to carry on.');
+    return;
+  }
+  const missing = Number(result.deferred?.length || 0);
+  setCampaignStatus(missing
+    ? `The player atlas is drawn without ${missing} plate${missing === 1 ? '' : 's'} that did not fit in memory. Download again later to try ${missing === 1 ? 'it' : 'them'} smaller. `
+    : 'The player atlas is drawn. ');
+  const link = document.createElement('a');
+  link.id = 'campaign-atlas-download';
+  link.className = 'btn btn-primary btn-sm';
+  link.href = playerAtlasUrl(worldId, campaign, missing > 0);
+  link.download = playerAtlasName(campaign);
+  link.textContent = missing ? `Download it without ${missing} plate${missing === 1 ? '' : 's'}` : 'Download the player atlas';
+  target.append(link);
+}
+
+/* Tokens to print and cut out for the table: the party and units, the
+   characters the party has met (the player vault's rule), realm banners and
+   the settlements the players know. The game master may ask for every
+   character instead; that sheet is named for it and is not the table's. */
+async function downloadTokenSheet() {
+  const campaign = activeCampaign();
+  const worldId = state.activeWorldId;
+  if (!campaign || !worldId) return;
+  const every = Boolean(campaignElements().everyCharacter?.checked);
+  setCampaignStatus('Drawing the token sheet…');
+  try {
+    const blob = await trackWork(async () => {
+      const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/token-sheet?campaign=${encodeURIComponent(campaign.id)}${every ? '&characters=all' : ''}`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw Error(body.error || 'The token sheet could not be drawn.');
+      }
+      return response.blob();
+    }, {
+      control: campaignElements().tokenSheet, working: 'Drawing…',
+      notice: { title: 'Still drawing the token sheet',
+        detail: 'Every realm’s arms are drawn at print size. It is still being laid out.' },
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${String(campaign.player_title || campaign.name || 'Player').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — ${every ? 'tokens, every character' : 'tokens'}.pdf`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setCampaignStatus(every
+      ? 'Token sheet downloaded with every character, including ones players have not met: keep it off the table.'
+      : 'Token sheet downloaded: the tokens and settlements this campaign shows players, the characters they have met and every realm’s banner.');
+  } catch (error) {
+    setCampaignStatus(error.message, true);
+  }
+}
+
 /* The Codex for players: the server writes it from the campaign's rules, so
    story material and unrevealed places never leave the machine. */
 async function downloadPlayerVault() {
@@ -806,6 +985,9 @@ function setCampaignPlayerMode(enabled, options = {}) {
   el.present?.classList.toggle('hidden', state.campaignPlayerMode);
   el.handout?.classList.toggle('hidden', state.campaignPlayerMode);
   el.vault?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.atlas?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.tokenSheet?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.tokenSheetOption?.classList.toggle('hidden', state.campaignPlayerMode);
   el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
   if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
   renderCampaignMap();
@@ -865,7 +1047,12 @@ async function saveCampaignProfile() {
         base_map_view: baseMap,
         visible_map_views: visibleMapViews,
         visible_lore_categories: checkedCampaignValues(el.loreCategories, 'data-campaign-lore-category'),
-        revealed_feature_ids: checkedCampaignValues(el.featureReveals, 'data-campaign-feature'),
+        // Characters are revealed one at a time below; saving the places
+        // must not take them back.
+        revealed_feature_ids: [
+          ...checkedCampaignValues(el.featureReveals, 'data-campaign-feature'),
+          ...(campaign.revealed_feature_ids || []).filter(id => String(id).startsWith('characters:')),
+        ],
       },
     }, { busy: { control: el.save, working: 'Saving…' } });
     clearCampaignDraft(campaign);
@@ -1137,6 +1324,9 @@ function setupCampaignStudio() {
   listen(el.present, 'click', () => setCampaignPlayerMode(true));
   listen(el.handout, 'click', downloadPlayerHandout);
   listen(el.vault, 'click', downloadPlayerVault);
+  listen(el.atlas, 'click', downloadPlayerAtlas);
+  listen(el.tokenSheet, 'click', downloadTokenSheet);
+  listen(el.characterReveals, 'click', toggleCharacterReveal);
   // Only an explicit exit clears the saved state. Anything else — a reload, a
   // crash, the desktop app restarting — must come back into player mode.
   listen(el.exitPresent, 'click', () => setCampaignPlayerMode(false));

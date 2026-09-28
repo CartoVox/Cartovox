@@ -93,8 +93,8 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 1,
         "name": "Choose how to begin",
         "question": "Where does this world come from?",
-        "why": "The three paths are genuinely different pipelines, and they "
-               "decide which of the later settings apply at all.",
+        "why": "Each way in builds the world differently, and it decides "
+               "which of the later settings matter at all.",
         "required": True,
         "settings_step": None,
         "tab": "explorer",
@@ -105,10 +105,10 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 2,
         "name": "Say what it is for",
         "question": "What are you making this world for, and what is it about?",
-        "why": "The purpose configures the run — whether the illustrated atlas "
-               "is drawn at all is the difference between minutes and an "
-               "afternoon. The brief scores candidate seeds against what you "
-               "asked for.",
+        "why": "What the world is for sets up the run: whether the "
+               "illustrated atlas is drawn is the difference between minutes "
+               "and an afternoon. Your brief is what the seed search looks "
+               "for.",
         "required": False,
         "optional_note": "Optional. Skipping it builds a world with no thesis "
                          "and no seed search, which is a perfectly good world.",
@@ -137,8 +137,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 4,
         "name": "Shape the physical world",
         "question": "What kind of planet, and what kind of geography?",
-        "why": "These reach the simulation itself, so they decide the terrain, "
-               "the climate, the water and everything downstream of them.",
+        "why": "These go into the simulation itself, so they shape the "
+               "terrain, the climate, the water and everything that grows "
+               "from them.",
         "required": False,
         "optional_note": "Optional. Every one of these has a recommended "
                          "default, and the planet and geography choices set "

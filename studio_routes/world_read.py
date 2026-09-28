@@ -1292,7 +1292,12 @@ def get_annotations(_world_id: str, world_dir: str, _query: Query,
 
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
-    return JsonResponse(world_plate_records(world_id, world_dir))
+    from world.author_plates import author_regions
+    records = world_plate_records(world_id, world_dir)
+    # How many regions of their own the author could frame plates on; the
+    # Atlas tab offers "Plates follow my regions" only when there are some.
+    records["author_regions"] = len(author_regions(world_dir))
+    return JsonResponse(records)
 
 
 def world_plate_records(world_id: str, world_dir: str) -> dict:
@@ -1462,6 +1467,17 @@ def get_settlement_catalog(
         return JsonResponse({'error':str(error)},400)
 
 
+def get_divisions(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """How deep the world is divided, and one province's or division's
+    parts with their names (world/divisions.py), for the lore editor."""
+    from world.divisions import describe
+    try:
+        return JsonResponse(describe(world_dir, query_value(query, "parent", "")))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": f"The divisions could not be read: {exc}"}, 400)
+
+
 def get_settlement_context(
         world_id: str, world_dir: str, query: Query,
         _params: Mapping[str, str]) -> JsonResponse:
@@ -1483,6 +1499,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
     _world_route("/api/worlds/{world_id}/realm-shapes", "realm-shapes", get_realm_shapes),
+    _world_route("/api/worlds/{world_id}/divisions", "divisions", get_divisions),
     _world_route("/api/worlds/{world_id}/relations-graph", "relations-graph", get_relations_graph),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
                  get_domestication),

@@ -1,8 +1,9 @@
-/* Portable composition art: imported images are reduced to bounded PNG stamps. */
+/* Portable composition art: every asset carries a working PNG of at most 512 pixels a side;
+   an image imported larger keeps its original on the server (world/map_art.py), named in `original`. */
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderArt=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const PREFIX='data:image/png;base64,';
-  const LIMITS=Object.freeze({assets:96,assetBytes:262144,totalBytes:8*1048576,side:512,fileBytes:16*1048576});
+  const LIMITS=Object.freeze({assets:96,assetBytes:262144,totalBytes:8*1048576,side:512,fileBytes:16*1048576,originalSide:4096,originalFileBytes:24*1048576});
   const fingerprints=new WeakMap();let nextFingerprint=0;
   // PNG strings are immutable. Track replacements without serializing every
   // image again for each object edit; metadata stays part of the signature.
@@ -17,8 +18,13 @@
     if(!Array.isArray(value)||value.length>LIMITS.assets)throw Error(`Use at most ${LIMITS.assets} custom art assets.`);
     let total=0;const ids=new Set();
     return value.map(raw=>{
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='data,id,name,pack,tags')throw Error('Invalid custom art asset.');
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).filter(key=>key!=='original').sort().join(',')!=='data,id,name,pack,tags')throw Error('Invalid custom art asset.');
       const item={...raw};
+      if('original' in item){
+        const original=item.original;
+        if(!original||typeof original!=='object'||Object.keys(original).sort().join(',')!=='file,side'||typeof original.file!=='string'||!/^original-[0-9a-f]{64}\.png$/.test(original.file)||!Number.isInteger(original.side)||original.side<=LIMITS.side||original.side>LIMITS.originalSide)throw Error('Invalid original artwork reference.');
+        item.original={file:original.file,side:original.side};
+      }
       if(typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(item.id)||ids.has(item.id))throw Error('Invalid or duplicate art ID.');ids.add(item.id);
       for(const [key,max] of [['name',80],['pack',40],['tags',160]]){
         if(typeof item[key]!=='string'||item[key].length>max||/[\x00-\x1f]/.test(item[key])||(key==='name'&&!item[key].trim()))throw Error(`Invalid art ${key}.`);
@@ -36,10 +42,24 @@
       return item;
     });
   }
-  async function importImage(file,doc){
-    if(file.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Choose a PNG, JPEG or WebP smaller than 8 MiB.');
+  function readDataUrl(file){
+    return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('The image file could not be read.'));reader.readAsDataURL(file);});
+  }
+  // `upload(dataUrl)` keeps the original of an image larger than a working
+  // copy and answers {data, original, note}; the server derives the working
+  // copy from the same pixels, so the two always agree.
+  async function importImage(file,doc,upload){
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Choose a PNG, JPEG or WebP image.');
+    const limit=upload?LIMITS.originalFileBytes:8*1024*1024;
+    if(file.size>limit)throw Error(`Choose an image smaller than ${limit/1048576} MiB.`);
     const bitmap=await createImageBitmap(file);
     try{
+      if(upload&&Math.max(bitmap.width,bitmap.height)>LIMITS.side){
+        const kept=await upload(await readDataUrl(file));
+        const asset={id:crypto.randomUUID(),name:file.name.replace(/\.[^.]+$/,'').slice(0,80)||'Custom artwork',pack:'',tags:'',data:kept.data};
+        if(kept.original)asset.original=kept.original;
+        validate([asset]);return asset;
+      }
       const ratio=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
       const canvas=doc.createElement('canvas');canvas.width=canvas.height=Math.max(1,Math.round(Math.max(bitmap.width,bitmap.height)*ratio));
       canvas.getContext('2d').drawImage(bitmap,(canvas.width-bitmap.width*ratio)/2,(canvas.height-bitmap.height*ratio)/2,bitmap.width*ratio,bitmap.height*ratio);

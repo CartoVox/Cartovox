@@ -10,6 +10,10 @@ the rules its player view already applies:
 * a town appears when the campaign shows it on the map (its category is
   visible), and a place of power or an author landmark only once the
   campaign has revealed it;
+* a character the author has written a page for appears only once the party
+  has met them (``known_characters``: revealed in the campaign, or on a
+  token the players can see), and then by name alone, since a character's
+  page is the author's working notes; the token sheet uses the same rule;
 * each page is the place's dossier without its story material, and without
   any line that names a place the players have not been shown;
 * no author notes, imported lore, manuscripts or game-master summaries.
@@ -36,11 +40,39 @@ PUBLIC_KINDS = ("continents", "oceans", "waters", "lands", "ranges", "rivers", "
                 "deserts", "biomes", "realms", "cultures", "tongues")
 #: Kinds that are in a vault only when the campaign shows the place on the map.
 SHOWN_KINDS = ("cities", "powers")
+#: How a campaign reveals a character: their Codex entry's id, as the
+#: gazetteer writes it, in ``revealed_feature_ids``.
+CHARACTER_PREFIX = "characters:"
 #: Folder per kind, in the order the index lists them.
 FOLDERS = {"realms": "Realms", "cities": "Settlements", "powers": "Places of power",
            "continents": "Continents", "lands": "Lands", "ranges": "Mountain ranges",
            "rivers": "Rivers", "lakes": "Lakes", "deserts": "Deserts", "waters": "Seas",
-           "oceans": "Oceans", "biomes": "Biomes", "cultures": "Cultures", "tongues": "Tongues"}
+           "oceans": "Oceans", "biomes": "Biomes", "cultures": "Cultures", "tongues": "Tongues",
+           "characters": "Characters"}
+
+
+def known_characters(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The character pages the party knows of, and the ones it does not.
+
+    A character is known once the campaign has revealed them (their Codex id,
+    ``characters:<page>``, in ``revealed_feature_ids``) or once they stand on
+    the table as a token the players can see, by their name or an alias.
+    """
+    try:
+        from .manuscript.characters import list_characters
+        people = list_characters(world_dir)
+    except (OSError, ValueError, KeyError):
+        return [], []
+    revealed = set(campaign.get("revealed_feature_ids") or [])
+    on_table = {str(token.get("name") or "").strip().casefold()
+                for token in campaign.get("tokens") or [] if token.get("player_visible", True)}
+    known, unknown = [], []
+    for person in people:
+        names = [person.get("name"), *(person.get("aliases") or [])]
+        met = (f"{CHARACTER_PREFIX}{person['id']}" in revealed
+               or any(str(name).strip().casefold() in on_table for name in names if name))
+        (known if met else unknown).append(person)
+    return known, unknown
 
 
 def _file_name(name: str) -> str:
@@ -63,7 +95,8 @@ def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str
         elif feature.get("category") in ("wonders", "story_pins") and feature.get("name"):
             hidden_names.add(str(feature["name"]))
     kept = []
-    for entry in build_gazetteer_index(world_dir).get("entries") or []:
+    index = build_gazetteer_index(world_dir).get("entries") or []
+    for entry in index:
         kind = entry.get("kind")
         if kind in PUBLIC_KINDS:
             kept.append(entry)
@@ -72,6 +105,12 @@ def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str
                 kept.append(entry)
             elif kind == "powers":
                 hidden_names.add(str(entry.get("name") or ""))
+    met, strangers = known_characters(world_dir, campaign)
+    met_ids = {f"{CHARACTER_PREFIX}{person['id']}" for person in met}
+    kept += [entry for entry in index if entry.get("kind") == "characters" and entry["id"] in met_ids]
+    # A line naming someone the party has not met gives them away.
+    for person in strangers:
+        hidden_names.update(str(name) for name in [person.get("name"), *(person.get("aliases") or [])] if name)
     return kept, {name for name in hidden_names if len(name) >= 3}
 
 
@@ -143,8 +182,15 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive, \
             bulk_world(world_dir) as world:
         for entry in entries:
-            dossier = build_gazetteer_entry(world_dir, entry["id"], world=world)
             folder = FOLDERS.get(entry.get("kind"), "Places")
+            if entry.get("kind") == "characters":
+                # By name alone: the page itself is the author's notes.
+                archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md",
+                                 f'---\nkind: "Character"\n---\n\n# {entry.get("name")}\n\n'
+                                 "Someone the party has met.\n")
+                counts[folder] = counts.get(folder, 0) + 1
+                continue
+            dossier = build_gazetteer_entry(world_dir, entry["id"], world=world)
             text = page(dossier, names, hidden_names)
             arms = next((row for row in dossier.get("figures") or [] if row.get("kind") == "arms"), None)
             source = os.path.join(world_dir, str(arms.get("path") or "")) if arms else ""

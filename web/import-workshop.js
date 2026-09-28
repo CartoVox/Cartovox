@@ -9,6 +9,7 @@
     'use strict';
 
     const MAX_SOURCE_BYTES = 24 * 1024 * 1024;
+    const OUTCOME_IDS = ['reconstruct', 'as_supplied', 'picture', 'project'];
     // Guide layers an import may carry beside its main map (world/import_guides.py).
     const GUIDE_KINDS = Object.freeze(['height', 'biome']);
 
@@ -50,6 +51,9 @@
         centre_latitude: 0,
         ocean_margin: 1,
         import_rivers: 'author',
+        // What the author wants from the map (world/import_outcomes.py):
+        // reconstruct, as_supplied, picture or project.
+        outcome: 'reconstruct',
         // Transient: set when the author types a share of the planet, and
         // cleared as soon as the server answers with the width that reaches
         // it. The width, not the target, is what a world is generated from.
@@ -94,6 +98,7 @@
         cleanup.centre_latitude = 0;
         cleanup.ocean_margin = 1;
         cleanup.import_rivers = 'author';
+        cleanup.outcome = 'reconstruct';
         cleanup.target_land_fraction = null;
         cleanup.target_out_of_reach = null;
         cleanup.coverage_ceiling = 0.90;
@@ -286,6 +291,39 @@
         </fieldset>`;
       }
 
+      /* What the author wants from this map, offered as the outcomes this
+         file can have (world/import_outcomes.py). One the file cannot have is
+         shown switched off with the reason, so the choice is learnt rather
+         than hidden. */
+      function renderOutcomes(options) {
+        const rows = Array.isArray(options) ? options : [];
+        if (!rows.length) return '';
+        const choice = row => {
+          const selected = cleanup.outcome === row.id;
+          return `<label class="import-extent-choice import-outcome-choice ${selected ? 'is-selected' : ''} ${row.available ? '' : 'is-unavailable'}">
+            <input type="radio" name="import-outcome" value="${escapeHtml(row.id)}"
+                   data-import-outcome ${selected ? 'checked' : ''} ${row.available ? '' : 'disabled'}>
+            <span class="import-extent-copy"><strong>${escapeHtml(row.label)}</strong>
+              <em>${escapeHtml(row.available ? row.note : row.reason || row.note)}</em></span>
+          </label>`;
+        };
+        return `<fieldset class="import-world-extent import-outcome-field" data-import-outcome-field>
+          <legend>What do you want from this map?</legend>
+          ${rows.map(choice).join('')}
+        </fieldset>`;
+      }
+
+      function chooseOutcome(value, panel = node('import-workshop')) {
+        const upload = state.terrainImportUpload;
+        const row = (upload?.outcomes || []).find(item => item.id === value && item.available);
+        cleanup.outcome = row ? row.id : 'reconstruct';
+        if (upload?.interpretation) upload.interpretation.outcome = cleanup.outcome;
+        panel?.querySelectorAll?.('[data-import-outcome-field] .import-outcome-choice')
+          ?.forEach?.(choice => choice.classList.toggle(
+            'is-selected', choice.querySelector('input')?.value === cleanup.outcome));
+        return cleanup.outcome;
+      }
+
       /* An imported sheet is usually a continent adrift in the author's own
          painted ocean, and the width control resizes both. This spends the
          width on the land instead. */
@@ -443,6 +481,11 @@
           upload.placement_land_fraction = reached;
           upload.land_mask_data_url = data.land_mask_data_url || '';
           upload.interview = data.interview || null;
+          // An outcome this reading no longer offers falls back to a rebuild.
+          upload.outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
+          if (!upload.outcomes.some(row => row.id === cleanup.outcome && row.available)) {
+            cleanup.outcome = 'reconstruct';
+          }
           // Answers only count for questions this reading still asks.
           cleanup.answers = Object.fromEntries(Object.entries(cleanup.answers || {})
             .filter(([question, option]) => interviewApi?.option(upload.interview, question, option)));
@@ -461,6 +504,7 @@
             centre_latitude: cleanup.centre_latitude,
             ocean_margin: cleanup.ocean_margin,
             import_rivers: riverMode(),
+            outcome: cleanup.outcome,
             operations: importOperations(),
             legend: importLegend(),
             reading: data.reading ? {
@@ -748,7 +792,7 @@
               image needs inverting.</p>` : ''}
           ${(data.interpretation?.warnings || []).map(note =>
             `<p class="workshop-warn">${escapeHtml(note)}</p>`).join('')}
-          <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${
+          <p class="workshop-boundary" data-import-boundary><strong>Kept:</strong> the coastline shown above${
             data.guides?.layers?.height ? ', the heights from your heightmap guide'
               : ['heightfield', 'elevation-metres', 'hypsometric-map']
                 .includes(data.using_kind) ? ' and supplied or inferred heights' : ''}${
@@ -763,6 +807,7 @@
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
+          ${renderOutcomes(data.outcomes)}
           ${renderGuides(data.guides)}
           ${renderImportReport(data.report, data.source)}
           ${renderMapRivers(data.map_rivers)}
@@ -1159,6 +1204,8 @@
         cleanup.ocean_margin = Number.isFinite(Number(interpretation.ocean_margin))
           ? Math.min(1, Math.max(0, Number(interpretation.ocean_margin))) : 1;
         cleanup.import_rivers = interpretation.import_rivers ?? 'author';
+        cleanup.outcome = OUTCOME_IDS.includes(interpretation.outcome)
+          ? interpretation.outcome : 'reconstruct';
         cleanup.extent_chosen = true;
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
@@ -1543,6 +1590,11 @@
               ?.forEach?.(choice => choice.classList.toggle(
                 'is-selected', choice.querySelector('input')?.checked === true));
             inspectImportSource();
+            return;
+          }
+          if (event.target.dataset.importOutcome !== undefined) {
+            // Nothing in the preview changes, so the confirmation stands.
+            chooseOutcome(String(event.target.value || 'reconstruct'), panel);
             return;
           }
           if (event.target.dataset.importFill !== undefined) {

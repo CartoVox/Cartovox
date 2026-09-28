@@ -150,6 +150,11 @@
             preset.id === state.activePreset ? ' active' : ''}`;
           button.dataset.preset = preset.id;
           button.textContent = preset.name;
+          // What the shape makes, from the preset's own entry. A native
+          // title, so ui-hints carries it into the shared tooltip; the pills
+          // are rebuilt rather than retitled, so it never goes stale.
+          const tip = preset.tip || preset.description;
+          if (tip) button.title = tip;
           return button;
         });
         host.replaceChildren?.(...buttons);

@@ -107,7 +107,7 @@
         </div>`;
     }
 
-    function renderAtlasDeferredCard(render) {
+    function renderAtlasDeferredCard(render, authorRegions = 0) {
       const deferred = render?.deferred || [];
       if (!deferred.length) return '';
       const availableLater = Boolean(render?.available_later);
@@ -159,6 +159,13 @@
             </select>
             <small>Names and lore stay in the project even when plate labels are omitted.</small>
           </label>
+          ${authorRegions > 0 && render?.selection?.include_regions !== false ? `
+          <label class="atlas-deferred-lettering" for="deferred-atlas-follow-regions">
+            <span><input type="checkbox" id="deferred-atlas-follow-regions"
+              ${render?.selection?.region_plates === 'mine' ? 'checked' : ''}>
+              Plates follow my regions</span>
+            <small>One regional plate for each of your ${Number(authorRegions)} drawn realms and child maps, framed on it, instead of one per founding city.</small>
+          </label>` : ''}
           <div class="btn-row">${buttons}</div>
         </div>`;
     }
@@ -184,7 +191,7 @@
         }, { region: [list, styles, packs], notice: false });
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         const plates = data.plates || [];
-        const deferredAction = renderAtlasDeferredCard(data.atlas_render)
+        const deferredAction = renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
         const variantAction = renderMissingAtlasVariantCard(plates);
         if (!plates.length) {
@@ -349,6 +356,7 @@
       const lettering = {
         named: 'labeled', unlabelled: 'no labels', both: 'both versions',
       }[labelOutput] || 'both versions';
+      const follow = doc.getElementById('deferred-atlas-follow-regions');
       state.isGenerating = true;
       presentJob({ kind: 'atlas_deferred', status: 'running' });
       elements.generationModal.classList.remove('hidden');
@@ -368,6 +376,7 @@
           { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               ...(quality ? { quality } : {}), label_output: labelOutput,
+              ...(follow ? { region_plates: follow.checked ? 'mine' : 'hearths' } : {}),
             }) });
         const result = await response.json();
         if (!response.ok) {

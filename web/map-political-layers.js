@@ -1,0 +1,76 @@
+/* Borders and places as layers on whichever map sheet is showing.
+
+   The realms' borders, each level of their divisions (provinces, and the
+   counties, baronies and so on of a world divided deeper) and the capitals
+   and settlements are categories of the landmarks overlay
+   (world/lore_map.py, world/divisions.py), drawn in degrees through the
+   sheet's projection and turn. A tester looked for them among the map's own
+   choices, to see a realm's borders over the biomes or the relief, so they
+   are offered in the View menu too: ticking one there shows the overlay with
+   that layer on, and the Landmarks panel's own boxes follow. */
+(function attachAtlasPoliticalLayers(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasPoliticalLayers = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function politicalLayersModule() {
+  'use strict';
+
+  const LAYERS = Object.freeze(['realm_borders', 'provinces', 'divisions_2', 'divisions_3', 'divisions_4',
+    'capitals', 'settlements']);
+
+  /* The layers this world has, in the order a map reader wants them. */
+  function layersOf(data) {
+    const byId = new Map((data?.categories || []).map(row => [row.id, row]));
+    return LAYERS.map(id => byId.get(id)).filter(Boolean);
+  }
+
+  function create({ document: doc, state, escapeHtml = value => String(value ?? ''),
+    load = async () => {}, setLayer = () => {} }) {
+    let host = null;
+
+    function render() {
+      host = host || doc.getElementById('map-political-layers');
+      if (!host) return;
+      const rows = layersOf(state.loreMapData);
+      const on = id => Boolean(state.loreOverlayEnabled && state.loreOverlayCategories?.has?.(id));
+      host.innerHTML = `<strong class="map-political-title">Borders and places</strong>
+        ${rows.length ? `<div class="map-political-list">${rows.map(row => `
+          <label title="${escapeHtml(row.count ? `Draw ${row.label.toLowerCase()} over this map` : `No ${row.label.toLowerCase()} in this world`)}">
+            <input type="checkbox" data-political-layer="${escapeHtml(row.id)}"${on(row.id) ? ' checked' : ''}${row.count ? '' : ' disabled'}>
+            <i class="${row.geometry === 'line' ? 'is-route' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
+            <span>${escapeHtml(row.label)}</span>
+          </label>`).join('')}</div>`
+          : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}`;
+    }
+
+    async function refresh() {
+      if (state.activeWorldId && !state.loreMapData) {
+        render();
+        await load();
+      }
+      render();
+    }
+
+    function init() {
+      host = doc.getElementById('map-political-layers');
+      if (!host) return;
+      host.addEventListener('change', event => {
+        const input = event.target.closest?.('[data-political-layer]');
+        if (!input) return;
+        setLayer(input.dataset.politicalLayer, input.checked);
+        render();
+      });
+      // The View menu is built by the dock after this runs; its opening is
+      // when the choices are read again.
+      doc.addEventListener('toggle', event => {
+        if (event.target?.id === 'map-view-menu' && event.target.open) refresh();
+      }, true);
+      render();
+    }
+
+    return Object.freeze({ init, render, refresh });
+  }
+
+  return { create, layersOf, LAYERS };
+}));

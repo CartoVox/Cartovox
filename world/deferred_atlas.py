@@ -208,17 +208,25 @@ def render_deferred_atlas(
         log_callback: Callable[[str], None] | None = None,
         quality: str = "",
         label_output: str = "",
+        region_plates: str = "",
 ) -> dict:
     """Render deferred plate definitions from authoritative saved fields.
 
     ``quality="draft"`` retries at one sample per pixel and smaller sheets,
     which is what a plate deferred for want of memory needs: the same plate at
     the same settings would fail the same way.
+
+    ``region_plates`` changes what the waiting regional plates are framed on
+    before they are drawn: ``"mine"`` for the author's drawn realms and child
+    maps (world/author_plates.py), ``"hearths"`` for the settlement model's.
     """
     summary_path = os.path.join(world_dir, "world_summary.json")
     summary = read_json(summary_path, {}) or {}
     render_state = dict(summary.get("atlas_render") or {})
     deferred = list(render_state.get("deferred") or [])
+    if deferred and region_plates:
+        deferred = _replan_regions(world_dir, render_state, deferred,
+                                   region_plates, log_callback)
     if not deferred:
         return {"completed": [], "deferred": [], "atlas_render": render_state}
     requested_label_output = (
@@ -392,8 +400,10 @@ def _authored_completed_plates(records: list[dict]) -> list[dict]:
     return list(authored.values())
 
 
-def _current_plate_titles(inputs: Mapping[str, Any]) -> dict[tuple[str, str], str]:
-    """Current canon titles matched to stable numeric plate slots."""
+def _fresh_plates(inputs: Mapping[str, Any], world_dir: str,
+                  region_plates: Any) -> tuple[list[dict], str | None]:
+    """The plates a build would choose now, framed as the world asks."""
+    from .author_plates import plan
     cfg = inputs["cfg"]
     fresh = choose_plates(
         inputs["grid"], cfg, inputs["land"], inputs["elevation"],
@@ -402,6 +412,42 @@ def _current_plate_titles(inputs: Mapping[str, Any]) -> dict[tuple[str, str], st
         max_continents=cfg.plate_max_continents,
         max_regions=cfg.plate_max_regions,
     )
+    return plan(fresh, inputs["grid"], cfg, inputs["land"], world_dir, region_plates)
+
+
+def _replan_regions(world_dir: str, render_state: dict, deferred: list[dict],
+                    region_plates: str, log_callback) -> list[dict]:
+    """The waiting plan with its regional sheets framed as the author chose.
+
+    Only plates not yet drawn are re-framed; a sheet already on disk stays
+    what it is. The choice is recorded in the selection, so a later rebuild
+    frames its plates the same way.
+    """
+    from .author_plates import FOLLOW, normalise_choice
+    choice = normalise_choice(region_plates)
+    selection = dict(render_state.get("selection") or {})
+    if normalise_choice(selection.get("region_plates")) == choice:
+        return deferred
+    fresh, note = _fresh_plates(_saved_atlas_inputs(world_dir), world_dir, choice)
+    if note and log_callback:
+        log_callback(note)
+    regions = ([deferred_plate(plate) for plate in fresh if plate["kind"] == "region"]
+               if selection.get("include_regions", True) else [])
+    deferred = [plate for plate in deferred if plate.get("kind") != "region"] + regions
+    selection.pop("region_plates", None)
+    if choice == FOLLOW:
+        selection["region_plates"] = FOLLOW
+    render_state["selection"] = selection
+    render_state["deferred"] = deferred
+    return deferred
+
+
+def _current_plate_titles(inputs: Mapping[str, Any],
+                          world_dir: str = "") -> dict[tuple[str, str], str]:
+    """Current canon titles matched to stable numeric plate slots."""
+    selection = (inputs["summary"].get("atlas_render") or {}).get("selection") or {}
+    fresh, _note = _fresh_plates(inputs, world_dir,
+                                 selection.get("region_plates") if world_dir else None)
     return {
         (str(plate.get("kind")), str(plate.get("file") or "")[:2]):
             str(plate.get("title") or "")
@@ -438,7 +484,7 @@ def render_saved_atlas_variants(
         raise FileNotFoundError(
             "This world has no completed atlas plate framing to redraw")
 
-    titles = _current_plate_titles(inputs)
+    titles = _current_plate_titles(inputs, world_dir)
     plates_dir = os.path.join(world_dir, "plates")
     os.makedirs(plates_dir, exist_ok=True)
     completed = []

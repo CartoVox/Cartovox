@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import xml.etree.ElementTree as ET
 
@@ -559,14 +560,23 @@ def render_objects(window, cache):
                       if item["visible"]]
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
-    art_cache = cache.setdefault("map_art_decoded", {})
+    def drawn(item):
+        # The art's two units across, in sheet pixels along its longer side:
+        # a stamp drawn larger than its working copy is drawn from its original.
+        return width * item["size"] / 100 * max(abs(item["aspect"]), 1)
 
-    def art(identifier):
-        if identifier not in art_cache:
-            from .map_art import decode
-            asset = next(a for a in window.plan["appearance"].get("assets", []) if a["id"] == identifier)
-            art_cache[identifier] = decode(asset["data"])[0]
-        return art_cache[identifier]
+    if "map_art_reader" not in cache:
+        from .map_art import ArtReader
+        folder = window.plan.get("world_dir")
+        demands = [(item[slot], drawn(item)) for item, _ in cache[key]
+                   for slot in ("asset", "texture") if item.get(slot)]
+        cache["map_art_reader"] = ArtReader(window.plan["appearance"].get("assets", []),
+                                            os.path.join(folder, "map_documents") if folder else None,
+                                            demands)
+    reader = cache["map_art_reader"]
+
+    def art(identifier, item):
+        return reader(identifier, drawn(item))
 
     groups = window.plan["appearance"].get("object_groups") or {}
     floor = shown_floor(window.plan["appearance"])
@@ -615,11 +625,11 @@ def render_objects(window, cache):
                 continue
             sprite = Image.new("RGBA", (right - left, bottom - top))
             if item["kind"] == "art" and item["asset"]:
-                sprite = art_transform(item, art(item["asset"]), sprite.size, (left, top), width, height)
+                sprite = art_transform(item, art(item["asset"], item), sprite.size, (left, top), width, height)
             else:
                 _draw_vectors(sprite, item, paths, [left, top], weight)
                 if item["texture"]:
-                    texture = art_transform(item, art(item["texture"]), sprite.size, (left, top), width, height, repeat=True)
+                    texture = art_transform(item, art(item["texture"], item), sprite.size, (left, top), width, height, repeat=True)
                     texture.putalpha(ImageChops.multiply(texture.getchannel("A"), sprite.getchannel("A")))
                     sprite = texture
             if item["blur"]:

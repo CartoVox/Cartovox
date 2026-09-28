@@ -55,11 +55,11 @@ def page(browser):
 
 def test_the_search_consequence_becomes_the_buttons_own_tooltip(page):
     """#btn-roll-batch and the `<small>` beside it, from the shipped page."""
-    assert "no world is saved" in page.get_attribute("#btn-roll-batch", "data-tip")
+    assert "nothing is saved" in page.get_attribute("#btn-roll-batch", "data-tip")
     # The sentence stays in the page and stays linked; it is folded, not cut.
     assert page.get_attribute(
         "#btn-roll-batch", "aria-describedby") == "candidate-search-consequence"
-    assert "no world is saved" in page.text_content("#candidate-search-consequence")
+    assert "nothing is saved" in page.text_content("#candidate-search-consequence")
     assert "hint-collapsed" in page.get_attribute(
         "#candidate-search-consequence", "class")
 
@@ -124,7 +124,7 @@ def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(pa
     """
     wire_disabled_explanations(page)
     own = page.get_attribute("#btn-roll-batch", "data-tip")
-    assert "no world is saved" in own
+    assert "nothing is saved" in own
 
     assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
 

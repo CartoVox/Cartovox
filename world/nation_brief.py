@@ -572,10 +572,29 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
     return _finding(request, "compromised", f"{label} was not checked.")
 
 
-def reconcile(brief: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
-    """Check a whole brief and report what the world can and cannot honour."""
+def reconcile(brief: Mapping[str, Any], ground: Ground,
+              founded: Optional[Sequence[str]] = None,
+              unfounded_reason: str = "") -> Dict[str, Any]:
+    """Check a whole brief and report what the world can and cannot honour.
+
+    ``founded`` is what the build did: the ids of the realms a hearth now
+    carries, and ``unfounded_reason`` a setting that founded none. Without it the report judges the ground alone, which is all a check made
+    before a build can do.
+    """
     realms = list(brief.get("realms") or [])
     reports = [reconcile_realm(realm, ground) for realm in realms]
+    if founded is not None:
+        founded = {str(realm_id) for realm_id in founded}
+        for realm, report in zip(realms, reports):
+            if str(realm.get("id")) in founded:
+                continue
+            # Every other finding is about the ground; this one is about the
+            # world. A realm no hearth carries has its name and capital on
+            # nothing, and saying only that its homeland was "satisfied"
+            # would be the quiet drop this report exists to refuse.
+            report["findings"].insert(0, _finding(
+                "founded", "impossible",
+                *_unfounded(realm, report, unfounded_reason)))
 
     counts = {verdict: 0 for verdict in VERDICTS}
     for report in reports:
@@ -630,6 +649,24 @@ def reconcile(brief: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
                  "quietly dropped nor quietly granted — the ground is "
                  "reported and the choice stays with you."),
     }
+
+
+def _unfounded(realm: Mapping[str, Any], report: Mapping[str, Any],
+               reason: str = "") -> Tuple[str, str]:
+    """Why a briefed realm has no hearth, and what the author can do."""
+    if reason:
+        return (f"No realm was founded for it: {reason}, so its border, name "
+                "and capital were left out.",
+                "Set Peoples to A settled world or Only the places I placed.")
+    measured = report.get("measured") or {}
+    if (realm.get("border") or realm.get("homeland")) and not measured.get("land_cells"):
+        where = "border" if realm.get("border") else "homeland"
+        return (f"Its {where} encloses no land — it was drawn over open water — "
+                "so no realm could be founded there, and its name and capital "
+                "are on nothing.", "Move the border or homeland onto land.")
+    return ("No hearth was left to found it, so its name and capital are on "
+            "nothing.", "Raise the number of founding hearths, or pin this "
+            "realm's homeland.")
 
 
 # ---------------------------------------------------------------------------
@@ -815,19 +852,86 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
     return {"entities": entities, "banned": []}
 
 
+def merge_drawn_realms(realms: Sequence[Mapping[str, Any]],
+                       drawn: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """The brief's realms with the borders drawn for them folded in, by name.
+
+    An author who names a realm in the brief and then draws its border on the
+    canvas has described one realm twice, not two realms. The drawn row used
+    to be dropped as a duplicate, which left the brief's entry with no border,
+    no homeland and no capital site: it was never founded, so the border, the
+    name and the capital all vanished from the world together. Measured on two
+    realms drawn with capitals and also named in the brief: 0 of 2 borders
+    held, neither name nor capital anywhere on the map.
+
+    The drawing decides where: its border, its homeland (pinned when a capital
+    was placed) and the capital it placed. The brief decides who: identity,
+    language, relations and anything else it describes. A realm the brief
+    already carries a border for is left as it is.
+    """
+    by_name = {str(row.get("name") or "").strip().lower(): row for row in drawn}
+    out: List[Dict[str, Any]] = []
+    for realm in realms:
+        row = by_name.get(str(realm.get("name") or "").strip().lower())
+        if row is None or realm.get("border"):
+            out.append(dict(realm))
+            continue
+        merged = dict(realm)
+        merged["border"] = [list(point) for point in row.get("border") or []]
+        merged["drawn"] = True
+        drawn_home = row.get("homeland") or None
+        # A capital placed on the canvas outranks a pin: it is where the city
+        # is, where a pin is where to look for one.
+        if drawn_home and (drawn_home.get("pinned") or not realm.get("homeland")):
+            merged["homeland"] = dict(drawn_home)
+        if row.get("capital"):
+            merged["capital"] = row["capital"]
+        cities = [str(city) for city in (row.get("cities") or [])]
+        cities += [str(city) for city in (realm.get("cities") or [])
+                   if str(city).strip().lower() not in {c.strip().lower() for c in cities}]
+        merged["cities"] = [city for city in cities
+                            if city.strip().lower() != str(merged.get("capital") or "").strip().lower()
+                            ][:MAX_CITIES]
+        out.append(merged)
+    return out
+
+
+def unhomed_realms(brief: Mapping[str, Any],
+                   placed: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Briefed realms with nowhere of their own, in brief order.
+
+    A realm described by name alone -- no homeland pin and no border -- is,
+    by the brief's own promise, "placed wherever the settlement model
+    prefers". No anchor carried it, so nothing did: the name and capital were
+    locked against a hearth id no hearth ever held, and the realm vanished.
+    These rows let the settlement model's own best hearths take the names.
+    A realm that *was* given a place the ground refused (a homeland at sea)
+    is not here: moving it somewhere the author never chose would be the
+    quiet grant the brief exists to refuse, and reconciliation reports it.
+    """
+    anchored = {str(anchor.get("id")) for anchor in placed if anchor.get("id")}
+    return [{"id": realm.get("id"), "realm": realm.get("name")}
+            for realm in brief.get("realms") or []
+            if not realm.get("homeland") and not realm.get("border")
+            and str(realm.get("id")) not in anchored]
+
+
 def load_brief(world_dir: str) -> Dict[str, Any]:
-    from .drawn_rivers import drawn_realms_from_recipe
+    from .drawn_rivers import (brief_from_drawing, drawn_cities_from_recipe,
+                               drawn_realms_from_recipe)
     from .manifest import read_json
     brief = normalise(read_json(os.path.join(world_dir, BRIEF_FILE), {}))
     # A realm traced on the canvas is founded inside the border it was
-    # traced with. Briefs written before the border travelled with the realm
-    # find it again, by name, in the drawing saved beside the world.
-    missing = [realm for realm in brief["realms"] if not realm.get("border")]
-    if missing:
-        drawn = {row["name"].strip().lower(): row["points"]
-                 for row in drawn_realms_from_recipe(world_dir)}
-        for realm in missing:
-            realm["border"] = drawn.get(realm["name"].strip().lower())
+    # traced with. A brief whose realm lost its border (written before the
+    # border travelled with the realm, or before a drawn realm with the same
+    # name was merged rather than dropped) finds it again, by name, in the
+    # drawing saved beside the world -- with the capital placed inside it.
+    if any(not realm.get("border") for realm in brief["realms"]):
+        drawn = drawn_realms_from_recipe(world_dir)
+        if drawn:
+            brief["realms"] = merge_drawn_realms(
+                brief["realms"],
+                brief_from_drawing(drawn, drawn_cities_from_recipe(world_dir)))
     return brief
 
 

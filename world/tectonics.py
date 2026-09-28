@@ -40,6 +40,56 @@ DRY_WORLD_FLOOR_M = 5.0
 def is_dry_world(cfg) -> bool:
     return float(getattr(cfg, "target_land_fraction", 0.3)) >= DRY_WORLD_LAND_FRACTION
 
+#: Open sea kept between two counted continents, and between two zones of
+#: them that can still reach each other. Both are wide enough to survive the
+#: coarsest grid the seed search measures on (240 columns, ~160 km a cell),
+#: or two continents a strait apart would be counted as one.
+CONTINENT_GAP_KM = 420.0
+ZONE_GAP_KM = 900.0
+#: The open ocean around a zone nobody can reach: twice the widest sea
+#: between reachable zones. Width alone is not what makes it unreachable --
+#: the sea-lane builder refuses any lane into or out of it (settlement.py) --
+#: but an unreachable coast with its neighbour in sight would read as a lie.
+ISOLATION_GAP_KM = 1800.0
+#: How far land can reach past the edge of its crust into a moat: the coastal
+#: plain, the grading of margins, a volcanic island.
+ISOLATION_SLACK_KM = 300.0
+
+
+def continent_plan(cfg):
+    """How many continents, in how many zones, or None to leave the cratons.
+
+    A zone count alone still counts: it needs at least one continent per
+    zone, and otherwise as many as the craton assemblies would have made.
+    Isolated zones are taken from the cold ones first, because the sentence
+    authors write is "the frozen lands at the ends of the world cannot be
+    reached", and cold zones sit at the poles.
+    """
+    target = int(getattr(cfg, "continent_target", 0) or 0)
+    zones = int(getattr(cfg, "continent_zones", 0) or 0)
+    if target <= 0 and zones <= 1:
+        return None
+    if target <= 0:
+        target = max(zones, int(cfg.n_assemblies))
+    zones = max(1, min(zones or 1, target))
+    cold = max(0, min(int(getattr(cfg, "continent_cold_zones", 0) or 0), zones))
+    isolated = max(0, min(
+        int(getattr(cfg, "continent_isolated_zones", 0) or 0), zones))
+    if zones == 1:
+        cold = isolated = 0
+    return {"continents": target, "zones": zones, "cold": cold,
+            "isolated": isolated}
+
+
+def isolated_zones(tec):
+    """(zone centres, which are cut off) for the sea-lane builder, or None."""
+    isolated = getattr(tec, "continent_zone_isolated", None)
+    centres = getattr(tec, "continent_zone_centres", None)
+    if isolated is None or centres is None or not np.any(isolated):
+        return None
+    return np.asarray(centres, dtype=float), [bool(v) for v in isolated]
+
+
 # How many cells a landform needs before a grid can draw it rather than merely
 # store it. Two is Nyquist and is not enough: a ridge one cell wide renders as
 # speckle. Four gives a crest, two flanks, and a valley beside it.
@@ -236,6 +286,10 @@ class Tectonics:
                 (rotate(centre), radius)
                 for centre, radius in craton.get("lobes", [])
             ]
+        centres = getattr(self, "continent_zone_centres", None)
+        if centres is not None:
+            self.continent_zone_centres = np.array(
+                [rotate(centre) for centre in centres])
         for hotspot in getattr(self, "hotspots", []):
             hotspot["root"] = rotate(hotspot["root"])
             hotspot["chain"] = [
@@ -708,6 +762,66 @@ class Tectonics:
                          np.cos(lat) * np.sin(lon),
                          np.sin(lat)])
 
+    def _craton_query_points(self, temper):
+        """Where each cell is measured from when asking how far a craton is.
+
+        Domain warp: bending the query point before measuring distance to a
+        craton is what turns cones into coastlines. It is applied to position
+        rather than to the result, so the whole landmass deforms coherently
+        instead of just getting a fuzzy edge.
+        """
+        cfg, g = self.cfg, self.grid
+        warp = np.stack(
+            [self.noise.fbm(g.xyz, 5, 1.45, 2.05, 0.55, offset=310.0 + 41.0 * k)
+             for k in range(3)],
+            axis=-1,
+        )
+        self._report(0.23)
+        # A second warp an octave and a half below the first. The fine one
+        # crinkles the shore; this one moves whole stretches of it, which is
+        # what puts a Hudson Bay or a Bay of Biscay into an outline instead of
+        # a uniform wobble.
+        gulf = np.stack(
+            [self.noise.fbm(g.xyz, 3, cfg.craton_gulf_scale, 2.0, 0.5,
+                            offset=770.0 + 53.0 * k)
+             for k in range(3)],
+            axis=-1,
+        )
+        self._report(0.27)
+        # The warp follows the world's temperament only as its square root:
+        # applied in full, a lobed world did not merely grow gulfs, it tore its
+        # continents into an archipelago.
+        wq = g.xyz + warp * cfg.craton_warp \
+            + gulf * cfg.craton_gulf_warp * np.sqrt(temper)
+        wq /= np.linalg.norm(wq, axis=-1, keepdims=True)
+        return wq
+
+    def _crust_budget(self):
+        """The share of the globe continental crust must cover.
+
+        There has to be enough crust to stand the requested land on. Sea level
+        is solved by bisection to hit `target_land_fraction` whatever the
+        cost, so asking for more land than there is continental crust does not
+        fail -- it drains the sea into the ocean basins until enough *seafloor*
+        is exposed to make up the difference. The result is a world whose
+        median ground sits above 2,000 m and whose biomes are two-fifths bare
+        alpine rock: pale, dead, and with no explanation offered to whoever
+        asked for 40% land. Earth carries about 1.35 times as much continental
+        crust as it has dry land, the surplus being continental shelf; the
+        same ratio is the floor here.
+        """
+        cfg = self.cfg
+        want_crust = cfg.target_land_fraction * CRUST_TO_LAND
+        crust_fraction = float(cfg.continental_crust_fraction)
+        # A world with no ocean keeps its crust as configured: its land is the
+        # continents *and* the dry ocean basins between them (see `run`).
+        if want_crust > crust_fraction and not is_dry_world(cfg):
+            _note_crust_adjustment(
+                cfg.target_land_fraction, crust_fraction, min(want_crust, 0.92))
+            crust_fraction = min(want_crust, 0.92)
+        self.crust_fraction = crust_fraction
+        return crust_fraction
+
     def build_cratons(self):
         """
         Continental crust is laid down as cratons, not as whole plates.
@@ -720,6 +834,9 @@ class Tectonics:
         real continents are collages of cratons stitched by old orogenies.
         """
         cfg, g, rng = self.cfg, self.grid, self.rng
+        plan = continent_plan(cfg)
+        if plan is not None:
+            return self._build_counted_continents(plan)
         n = cfg.n_cratons
 
         def unit(v):
@@ -798,33 +915,7 @@ class Tectonics:
                 entry["intent_name"] = pinned_cratons[k]["name"]
             self.cratons.append(entry)
 
-        # Domain warp: bending the query point before measuring distance to a
-        # craton is what turns cones into coastlines. It is applied to position
-        # rather than to the result, so the whole landmass deforms coherently
-        # instead of just getting a fuzzy edge.
-        warp = np.stack(
-            [self.noise.fbm(g.xyz, 5, 1.45, 2.05, 0.55, offset=310.0 + 41.0 * k)
-             for k in range(3)],
-            axis=-1,
-        )
-        self._report(0.23)
-        # A second warp an octave and a half below the first. The fine one
-        # crinkles the shore; this one moves whole stretches of it, which is
-        # what puts a Hudson Bay or a Bay of Biscay into an outline instead of
-        # a uniform wobble.
-        gulf = np.stack(
-            [self.noise.fbm(g.xyz, 3, cfg.craton_gulf_scale, 2.0, 0.5,
-                            offset=770.0 + 53.0 * k)
-             for k in range(3)],
-            axis=-1,
-        )
-        self._report(0.27)
-        # The warp follows the world's temperament only as its square root:
-        # applied in full, a lobed world did not merely grow gulfs, it tore its
-        # continents into an archipelago.
-        wq = g.xyz + warp * cfg.craton_warp \
-            + gulf * cfg.craton_gulf_warp * np.sqrt(temper)
-        wq /= np.linalg.norm(wq, axis=-1, keepdims=True)
+        wq = self._craton_query_points(temper)
 
         # Continental-ness as a signed distance: >0 inside continental crust.
         def field(scale):
@@ -837,26 +928,7 @@ class Tectonics:
 
         # Rescale the whole inventory so continental crust covers the configured
         # fraction of the globe; that is what fixes the land budget.
-        #
-        # There has to be enough crust to stand the requested land on. Sea level
-        # is solved by bisection to hit `target_land_fraction` whatever the
-        # cost, so asking for more land than there is continental crust does not
-        # fail -- it drains the sea into the ocean basins until enough *seafloor*
-        # is exposed to make up the difference. The result is a world whose
-        # median ground sits above 2,000 m and whose biomes are two-fifths bare
-        # alpine rock: pale, dead, and with no explanation offered to whoever
-        # asked for 40% land. Earth carries about 1.35 times as much continental
-        # crust as it has dry land, the surplus being continental shelf; the
-        # same ratio is the floor here.
-        want_crust = cfg.target_land_fraction * CRUST_TO_LAND
-        crust_fraction = float(cfg.continental_crust_fraction)
-        # A world with no ocean keeps its crust as configured: its land is the
-        # continents *and* the dry ocean basins between them (see `run`).
-        if want_crust > crust_fraction and not is_dry_world(cfg):
-            _note_crust_adjustment(
-                cfg.target_land_fraction, crust_fraction, min(want_crust, 0.92))
-            crust_fraction = min(want_crust, 0.92)
-        self.crust_fraction = crust_fraction
+        crust_fraction = self._crust_budget()
         scale = 1.0
         for _ in range(24):
             f = field(scale)
@@ -869,6 +941,315 @@ class Tectonics:
         # crust-fraction rescale. Reported, not hidden.
         self._note_intent_if_active("applied_scale", round(float(scale), 4))
         self.craton_field = field(scale)
+        self.continental_mask = self.craton_field > 0.0
+        self._report(0.35)
+
+    # -- 1c. a counted world ----------------------------------------------
+
+    def _pull_to(self, v, lim_deg):
+        """`_temperate_pull` against a latitude limit other than the config's."""
+        if lim_deg >= 89.0:
+            return v
+        lim = np.deg2rad(lim_deg)
+        lat = np.arcsin(np.clip(v[..., 2], -1.0, 1.0))
+        lon = np.arctan2(v[..., 1], v[..., 0])
+        lat = lim * np.tanh(lat / lim)
+        return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
+                         np.sin(lat)], axis=-1)
+
+    def _zone_centres(self, plan, lim_deg):
+        """Where each zone of continents is centred.
+
+        Cold zones take the poles, north first; a third or fourth cold zone
+        sits at high latitude between them. The rest are spread as far apart
+        as the temperate band allows, so each zone gets its own stretch of
+        latitude and with it its own climate.
+        """
+        rng = self.rng
+        zones, cold = plan["zones"], plan["cold"]
+        centres = []
+        for k in range(cold):
+            if k < 2:
+                lat = np.pi / 2 if k == 0 else -np.pi / 2
+            else:
+                lat = np.deg2rad(68.0) * (1 if k % 2 == 0 else -1)
+            lon = rng.uniform(-np.pi, np.pi)
+            centres.append([np.cos(lat) * np.cos(lon),
+                            np.cos(lat) * np.sin(lon), np.sin(lat)])
+        cand = rng.normal(size=(600, 3))
+        cand /= np.linalg.norm(cand, axis=1, keepdims=True)
+        cand = self._pull_to(cand, lim_deg)
+        warm = zones - cold
+        if cold and warm > 1:
+            # Farthest from the poles is the equator, and three zones on the
+            # equator share one climate. Stagger them from north to south
+            # instead, around the globe, so each has a latitude of its own.
+            reach = np.deg2rad(min(lim_deg, 35.0 if cold >= 2 else 45.0))
+            phase = rng.uniform(-np.pi, np.pi)
+            for k in range(warm):
+                lat = reach * (1.0 - 2.0 * k / (warm - 1))
+                if cold == 1:
+                    lat -= reach * 0.5         # away from the one cold pole
+                lon = phase + 2.0 * np.pi * k / warm
+                centres.append([np.cos(lat) * np.cos(lon),
+                                np.cos(lat) * np.sin(lon), np.sin(lat)])
+        if not centres and zones:
+            centres.append(cand[0])
+        while len(centres) < zones:
+            d = np.min(np.arccos(np.clip(cand @ np.array(centres).T, -1, 1)),
+                       axis=1)
+            centres.append(cand[int(rng.choice(np.argsort(d)[-6:]))])
+        return np.array(centres, dtype=float)
+
+    def _zone_split(self, xyz, centres, gaps):
+        """Signed distance, km, from each point to the edge of its zone's moat.
+
+        Zones are the spherical Voronoi cells of their centres, measured on
+        the true sphere rather than the warped one, because an isolated zone
+        is a promise: every point of zone A kept at least g/2 from the great
+        circle that bisects A and B, and every point of B likewise, puts any
+        two of them at least g apart -- the path between them has to cross
+        that circle. Positive inside a zone's usable ground, negative in the
+        moat. Returns (zone of each point, split, split against isolated
+        neighbours only).
+        """
+        R = self.grid.radius_km
+        dots = np.einsum("...k,zk->...z", xyz, centres)
+        zone = np.argmax(dots, axis=-1)
+        split = np.full(zone.shape, 1e9)
+        isolated = np.full(zone.shape, 1e9)
+        count = len(centres)
+        for a in range(count):
+            mine = zone == a
+            if not mine.any():
+                continue
+            for b in range(count):
+                if a == b:
+                    continue
+                norm = float(np.linalg.norm(centres[a] - centres[b]))
+                if norm < 1e-9:
+                    continue
+                edge = R * np.arcsin(np.clip(
+                    (dots[..., a] - dots[..., b]) / norm, -1.0, 1.0))
+                value = edge - gaps[a, b] / 2.0
+                split = np.where(mine, np.minimum(split, value), split)
+                if gaps[a, b] > ZONE_GAP_KM:
+                    isolated = np.where(mine, np.minimum(isolated, value),
+                                        isolated)
+        return zone, split, isolated
+
+    @staticmethod
+    def _reachable_from(mask, owner, starts):
+        """Cells of `mask` joined to their owner's start cell within `owner`.
+
+        A flood by repeated neighbour steps, four-connected, wrapping in
+        longitude. It stops when a pass adds nothing, which is a continent's
+        width in cells: tens of passes, each a handful of array operations.
+        """
+        reach = np.zeros(mask.shape, dtype=bool)
+        for c, (row, col) in enumerate(starts):
+            if mask[row, col] and owner[row, col] == c:
+                reach[row, col] = True
+        while True:
+            grown = reach.copy()
+            for shift in (1, -1):
+                side = np.roll(reach, shift, axis=1) \
+                    & (np.roll(owner, shift, axis=1) == owner)
+                grown |= side
+            grown[1:] |= reach[:-1] & (owner[:-1] == owner[1:])
+            grown[:-1] |= reach[1:] & (owner[1:] == owner[:-1])
+            grown &= mask
+            if np.array_equal(grown, reach):
+                return reach
+            reach = grown
+
+    def _build_counted_continents(self, plan):
+        """Lay down the number of continents the author asked for.
+
+        The craton assemblies make four to six continents on nearly every
+        seed, because five clusters of cratons on a sphere touch wherever
+        their shelves do; given thirty clusters, they still made about ten,
+        welded across their shelves and orogens. Here each
+        continent is its own nucleus, placed as far from the others as its
+        zone allows, sized from the land budget so thirty of them fit, and
+        kept apart by a moat: a band of open sea along the line halfway
+        between each pair. The moat follows the continents' own warped
+        shapes, so their facing coasts are curved rather than ruled.
+        """
+        cfg, g, rng = self.cfg, self.grid, self.rng
+        R = g.radius_km
+        target, zones = plan["continents"], plan["zones"]
+        crust_fraction = self._crust_budget()
+        # Each continent's share of the crust, as a disc. Arms and gulfs
+        # spread it, and the rescale below settles the real size.
+        radius = float(np.sqrt(crust_fraction * g.total_area_km2
+                               / target / np.pi))
+        # Thirty nuclei squeezed into the temperate band touch each other;
+        # the band opens toward the poles as the count rises.
+        need = min(1.0, target * np.pi * (radius + CONTINENT_GAP_KM) ** 2
+                   / (0.55 * g.total_area_km2))
+        lim_deg = float(np.clip(np.rad2deg(np.arcsin(need)),
+                                cfg.craton_max_latitude_deg, 78.0))
+
+        # Zones, and the gap each pair keeps. Cold zones come first, so the
+        # first `isolated` of them are the ones cut off.
+        centres = self._zone_centres(plan, lim_deg)
+        isolated = np.arange(zones) < plan["isolated"]
+        gaps = np.full((zones, zones), ZONE_GAP_KM)
+        gaps[isolated, :] = ISOLATION_GAP_KM
+        gaps[:, isolated] = ISOLATION_GAP_KM
+        self.continent_zone_centres = centres
+        self.continent_zone_cold = np.arange(zones) < plan["cold"]
+        self.continent_zone_isolated = isolated
+
+        # Nuclei: farthest-point sampling inside each zone's usable ground,
+        # with the zone's own edge counted as a neighbour so continents stay
+        # off the moat. Cold zones draw from the whole sphere; the rest from
+        # the temperate band.
+        raw = rng.normal(size=(5000, 3))
+        raw /= np.linalg.norm(raw, axis=1, keepdims=True)
+        pulled = self._pull_to(raw, lim_deg)
+        sets = {True: (raw,) + self._zone_split(raw, centres, gaps)[:2],
+                False: (pulled,) + self._zone_split(pulled, centres, gaps)[:2]}
+        per_zone = [target // zones + (1 if k < target % zones else 0)
+                    for k in range(zones)]
+        nuclei, zone_of = [], []
+        for z in range(zones):
+            cand, owner, split = sets[bool(self.continent_zone_cold[z])]
+            inside = (owner == z) & (split > 0.6 * radius)
+            if inside.sum() < per_zone[z]:
+                inside = owner == z
+            if not inside.any():
+                inside = np.argsort(-(cand @ centres[z]))[:per_zone[z] * 4]
+                pool, room = cand[inside], np.full(len(inside), R)
+            else:
+                pool, room = cand[inside], split[inside]
+            chosen = [pool[int(rng.integers(len(pool)))]]
+            while len(chosen) < per_zone[z]:
+                apart = np.min(np.arccos(np.clip(
+                    pool @ np.array(chosen).T, -1, 1)), axis=1) * R
+                score = np.minimum(apart, 2.0 * np.maximum(room, 0.0))
+                chosen.append(pool[int(rng.choice(np.argsort(score)[-4:]))])
+            nuclei.extend(chosen)
+            zone_of.extend([z] * len(chosen))
+
+        # A continent is one craton or two welded ones, sizes close to the
+        # budget: asked for thirty, an author means thirty, not four giants
+        # and a scatter of islands under the counting threshold.
+        temper = float(np.clip(rng.lognormal(0.0, max(
+            0.0, float(cfg.craton_shape_spread))), 0.55, 2.2)) \
+            if cfg.craton_shape_spread > 0 else 1.0
+        self.shape_temper = temper
+        reach = cfg.craton_lobe_reach * temper * 0.7
+
+        def unit(v):
+            return v / np.linalg.norm(v)
+
+        def offset(point, angle):
+            off = rng.normal(size=3)
+            off = unit(off - off.dot(point) * point)
+            return unit(point * np.cos(angle) + off * np.sin(angle))
+
+        self.cratons = []
+        continent_lobes = []
+        for c, (nucleus, zone) in enumerate(zip(nuclei, zone_of)):
+            size = radius * float(np.clip(rng.lognormal(0.0, 0.22), 0.6, 1.5))
+            seeds = [(nucleus, size * 0.85)]
+            if rng.random() < 0.55:
+                seeds.append((offset(nucleus, 0.6 * size / R),
+                              size * rng.uniform(0.5, 0.75)))
+            lobes_here = []
+            for centre, r0 in seeds:
+                lobes, cursor, r = [], centre, r0
+                for _ in range(int(rng.integers(2, 5))):
+                    lobes.append((cursor, r))
+                    cursor = offset(cursor,
+                                    r / R * rng.uniform(0.65, 1.35) * reach)
+                    r = r0 * cfg.craton_lobe_taper * rng.uniform(0.75, 1.25)
+                self.cratons.append({"centre": centre, "radius_km": float(r0),
+                                     "lobes": lobes, "continent": c,
+                                     "zone": int(zone)})
+                lobes_here.extend(lobes)
+            continent_lobes.append(lobes_here)
+
+        wq = self._craton_query_points(temper)
+        _, zone_split, isolated_split = self._zone_split(g.xyz, centres, gaps)
+
+        count = len(continent_lobes)
+
+        def fields(scale, grow, step):
+            q = wq[::step, ::step]
+            first = np.full(q.shape[:2], -1e9)
+            second = np.full(q.shape[:2], -1e9)
+            owner = np.zeros(q.shape[:2], dtype=np.int32)
+            for c, lobes in enumerate(continent_lobes):
+                own = np.full(q.shape[:2], -1e9)
+                for centre, r in lobes:
+                    d = np.arccos(np.clip(np.einsum("ijk,k->ij", q, centre),
+                                          -1, 1))
+                    own = np.maximum(own, r * scale * grow[c] - d * R)
+                second = np.maximum(second, np.minimum(first, own))
+                owner = np.where(own > first, c, owner)
+                first = np.maximum(first, own)
+            # Halved, so the moat edge reads as a distance: walking toward
+            # the midline raises one field and lowers the other.
+            split = np.minimum((first - second - CONTINENT_GAP_KM) / 2.0,
+                               zone_split[::step, ::step])
+            return np.minimum(first, split), split, owner
+
+        # The same rescale as the cratons, measured on a coarser sample of
+        # the grid: a hundred lobes at full resolution for every step of the
+        # search would cost more than the rest of the tectonics. Each
+        # continent is also grown or shrunk toward its own share, because a
+        # moat cuts crowded continents and spares lonely ones, and a
+        # continent trimmed below the counting threshold is one the author
+        # asked for and did not get.
+        share = rng.lognormal(0.0, 0.18, count)
+        share /= share.sum()
+        step = max(1, g.w // 360)
+        area = g.cell_area_km2[::step, ::step]
+        scale, grow = 1.0, np.ones(count)
+        for _ in range(24):
+            crust, _, owner = fields(scale, grow, step)
+            frac = float(area[crust > 0].sum() / area.sum())
+            held = np.bincount(owner[crust > 0], weights=area[crust > 0],
+                               minlength=count) / area.sum()
+            want = share * crust_fraction
+            even = np.abs(held / np.maximum(want, 1e-9) - 1.0).max() < 0.08
+            if abs(frac - crust_fraction) < 0.004 and even:
+                break
+            scale *= (crust_fraction / max(frac, 1e-4)) ** 0.45
+            grow = np.clip(grow * (want / np.maximum(held, want * 0.05))
+                           ** 0.3, 0.4, 2.5)
+            grow /= np.exp(np.mean(np.log(grow)))
+        self.craton_scale = scale
+        crust, split, owner = fields(scale, grow, 1)
+        # The moat above is measured in the warped space the shapes live in,
+        # and a strong warp can squeeze it to less than a cell, which is a
+        # land bridge. Measured again on the true sphere, from the line where
+        # one continent's ground gives way to the next, it holds everywhere.
+        edge = ((owner != np.roll(owner, 1, axis=1))
+                | (owner != np.roll(owner, -1, axis=1)))
+        edge[1:] |= owner[1:] != owner[:-1]
+        edge[:-1] |= owner[:-1] != owner[1:]
+        if edge.any():
+            to_edge, _ = jump_flood_distance(g, edge)
+            split = np.minimum(split, to_edge - CONTINENT_GAP_KM / 2.0)
+        # An arm that reaches round a neighbour is cut off by that
+        # neighbour's moat and would float free as a continent nobody asked
+        # for. Keep only the ground each nucleus can walk to over its own
+        # crust; the rest goes under the shelf.
+        crust = np.minimum(crust, split)
+        # Each continent is walked from the deepest point of its own ground,
+        # which is its body even where a neighbour's arm reaches its nucleus.
+        starts = [np.unravel_index(int(np.argmax(np.where(
+            owner == c, crust, -np.inf))), owner.shape) for c in range(count)]
+        held = self._reachable_from(crust > 0.0, owner, starts)
+        split = np.where((crust > 0.0) & ~held,
+                         np.minimum(split, -CONTINENT_GAP_KM / 2.0), split)
+        self.craton_field = np.minimum(crust, split)
+        self.continent_split = split
+        self.isolation_split = (isolated_split if isolated.any() else None)
         self.continental_mask = self.craton_field > 0.0
         self._report(0.35)
 
@@ -1456,6 +1837,13 @@ class Tectonics:
             d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, p), -1, 1)) * g.radius_km
             signed += rng.uniform(500.0, 950.0) * np.exp(-((d / reach) ** 2))
 
+        # A counted world keeps its moats through every warp above: a bay dug
+        # by the coast noise must not become a land bridge between two of the
+        # continents the author counted.
+        split = getattr(self, "continent_split", None)
+        if split is not None:
+            signed = np.minimum(signed, split)
+
         self.craton_distance = signed
 
         # Map signed distance -> base elevation with an explicit shelf bench.
@@ -1757,6 +2145,21 @@ class Tectonics:
         # meridian. Nothing downstream wants them; drop them here rather than
         # leave six planet-sized index arrays alive and wrong.
         self._boundary_seed.clear()
+
+        # A moat caps everything built on it at the shelf-and-slope profile
+        # its distance asks for. Without the cap an orogen at the boundary of
+        # two plates spills across the strait and the two continents the
+        # author counted come out as one.
+        if split is not None:
+            elev = np.minimum(elev, np.where(
+                split < 0.0, np.interp(split, xs, ys), np.inf))
+        # Nothing stands in an isolation moat: not an island arc, not a
+        # hotspot, not the flank of an orogen. One volcanic island halfway
+        # across would be a harbour a sea lane could reach.
+        isolation = getattr(self, "isolation_split", None)
+        if isolation is not None:
+            elev = np.where(isolation < -ISOLATION_SLACK_KM / 2.0,
+                            np.minimum(elev, cfg.oceanic_base_m * 0.6), elev)
 
         self.raw_elevation = elev
         return elev

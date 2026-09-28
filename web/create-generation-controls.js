@@ -118,8 +118,8 @@
         const status = node('create-foundation-state');
         if (status) {
           status.textContent = model.confirmed
-            ? 'Its coastline replaces generated geography on the next run. Remove it to generate an ordinary world.'
-            : 'Its coastline is not confirmed, so nothing can be generated until you review this map or remove it.';
+            ? 'Its coastline replaces generated geography on the next run. Remove it to let CartoVox make the land instead.'
+            : 'Its coastline is not confirmed yet. Review the map or remove it before you generate.';
         }
         host.classList?.toggle('needs-review', !model.confirmed);
         return model;
@@ -151,7 +151,7 @@
         } else {
           parts.push(`seed ${seed}`);
         }
-        if (!thesis) parts.push('next: write the world thesis');
+        if (!thesis) parts.push('next: describe your world');
         else if (state.briefSaveFailed) {
           parts.push('brief changed · local autosave unavailable');
         } else {
@@ -254,7 +254,7 @@
         const note = node('create-primary-note');
         if (note) note.textContent = model.note;
         const consequenceText = model.consequence
-          || 'Saved world with reproducible simulation data';
+          || 'A saved world you can rebuild exactly';
         const consequence = node('create-generate-consequence');
         if (consequence) consequence.textContent = consequenceText;
         const output = node('create-output-summary');
@@ -277,6 +277,8 @@
           include_world: Boolean(node('header-atlas-world')?.checked),
           include_continents: Boolean(node('header-atlas-continents')?.checked),
           include_regions: Boolean(node('header-atlas-regions')?.checked),
+          // Sent only when chosen, like the other author-only choices.
+          ...(node('header-atlas-follow-regions')?.checked ? { region_plates: 'mine' } : {}),
           label_output: node('header-atlas-label-output')?.value || 'both',
           label_profile: node('header-atlas-label-profile')?.value || 'balanced',
           lake_profile: node('header-lake-display-profile')?.value || 'balanced',
@@ -300,6 +302,7 @@
             atlasWorld: Boolean(node('header-atlas-world')?.checked),
             atlasContinents: Boolean(node('header-atlas-continents')?.checked),
             atlasRegions: Boolean(node('header-atlas-regions')?.checked),
+            atlasFollowRegions: Boolean(node('header-atlas-follow-regions')?.checked),
           }));
           return true;
         } catch (_) {
@@ -366,6 +369,7 @@
             ['header-atlas-world', 'atlasWorld'],
             ['header-atlas-continents', 'atlasContinents'],
             ['header-atlas-regions', 'atlasRegions'],
+            ['header-atlas-follow-regions', 'atlasFollowRegions'],
           ]) {
             const input = node(id);
             if (input && typeof saved[key] === 'boolean') {
@@ -412,6 +416,9 @@
         ]) {
           if (typeof atlas[key] === 'boolean') assign(id, 'checked', atlas[key]);
         }
+        if (['mine', 'hearths'].includes(atlas.region_plates)) {
+          assign('header-atlas-follow-regions', 'checked', atlas.region_plates === 'mine');
+        }
         syncAtlasOptions();
         return atlasOptions();
       }
@@ -431,6 +438,7 @@
         assign('header-atlas-world', 'checked', true);
         assign('header-atlas-continents', 'checked', true);
         assign('header-atlas-regions', 'checked', true);
+        assign('header-atlas-follow-regions', 'checked', false);
         syncAtlasOptions();
         return atlasOptions();
       }

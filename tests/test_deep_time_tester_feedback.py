@@ -108,14 +108,14 @@ def test_squeezed_crust_conserves_the_continental_inventory(welded_run):
 
 def test_welding_takes_time_and_is_undone_when_the_pair_parts():
     cycle = _cycle()
-    cycle._suture_pairs = {(0, 1)}
+    cycle._suture_contact_km = {(0, 1): 2000.0}
     cycle._apply_sutures(5.0)
     assert cycle.plate_group_id[0] != cycle.plate_group_id[1]
     cycle._apply_sutures(5.0)
     assert cycle.plate_group_id[0] != cycle.plate_group_id[1]
-    cycle._suture_pairs = set()
+    cycle._suture_contact_km = {}
     cycle._apply_sutures(5.0)
-    cycle._suture_pairs = {(0, 1)}
+    cycle._suture_contact_km = {(0, 1): 2000.0}
     cycle._apply_sutures(5.0)
     cycle._apply_sutures(5.0)
     assert cycle.plate_group_id[0] != cycle.plate_group_id[1], (

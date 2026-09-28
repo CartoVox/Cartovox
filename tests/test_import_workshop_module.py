@@ -472,3 +472,53 @@ def test_the_reader_suggests_region_or_planet_and_the_author_has_the_last_word()
     assert result["afterChoice"] is False
     assert result["final"]["complete_world"] is True
     assert result["final"]["centre_latitude"] == 45
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_author_chooses_what_they_want_from_the_map_and_it_travels():
+    """D-5: the outcomes the file can have are offered; one it cannot have is
+    shown with its reason and cannot be chosen; the choice rides the
+    confirmed interpretation and survives a recipe."""
+    result = _run("""
+      state.terrainImportUpload={name:'heights.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null};
+      const outcomes=[
+        {id:'reconstruct',label:'Rebuild a world from my map',available:true,note:'Rebuilt.'},
+        {id:'as_supplied',label:'Keep my land and heights as they are',available:true,note:'Kept.'},
+        {id:'picture',label:'Keep my picture as the map',available:true,note:'Picture.'},
+        {id:'project',label:"Import the project's own places",available:false,
+         note:'Places.',reason:'Only a project file carries places.'}];
+      const response={using_kind:'heightfield',after:{land_share:.4,landmasses:1},
+        detected:{kind:'heightfield'},outcomes};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      controller.init();
+      await controller.inspectImportSource();
+      const panel=nodes['import-workshop'];
+      const html=panel.innerHTML;
+      const first=state.terrainImportUpload.interpretation.outcome;
+      state.terrainImportUpload.interpretation.confirmed=true;
+      panel.listeners.change({target:{dataset:{importOutcome:''},value:'as_supplied'}});
+      const chosen=state.terrainImportUpload.interpretation.outcome;
+      const stillConfirmed=state.terrainImportUpload.interpretation.confirmed;
+      panel.listeners.change({target:{dataset:{importOutcome:''},value:'project'}});
+      const refused=state.terrainImportUpload.interpretation.outcome;
+      controller.restoreUpload({name:'recipe.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{kind:'heightfield',outcome:'as_supplied'}});
+      await controller.inspectImportSource();
+      const restored=state.terrainImportUpload.interpretation.outcome;
+      controller.restoreUpload({name:'recipe.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{kind:'heightfield',outcome:'project'}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({html,first,chosen,stillConfirmed,refused,restored,
+        unavailable:state.terrainImportUpload.interpretation.outcome}));
+    """)
+    assert "What do you want from this map?" in result["html"]
+    assert 'value="project"' in result["html"] and "Only a project file carries places." in result["html"]
+    assert result["html"].count("data-import-outcome ") == 4
+    assert result["first"] == "reconstruct"
+    assert result["chosen"] == "as_supplied" and result["stillConfirmed"] is True
+    assert result["refused"] == "reconstruct"
+    assert result["restored"] == "as_supplied"
+    assert result["unavailable"] == "reconstruct"

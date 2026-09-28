@@ -9,6 +9,11 @@ a scene by id and creation time (a scene deleted and recreated under the
 same name is not the one linked), a chapter by book and chapter file, an
 article by its title. A destination that has gone is shown as unavailable,
 never silently retargeted.
+
+A hotspot is a pin, or an area: ``area`` is a drawn outline of longitude,
+latitude points and the pin's own position is where its label sits. It
+belongs to the World map, or with ``map`` to one regional child map
+(``regional_projects.json``), whose sheet shows it with the world's own.
 """
 
 from __future__ import annotations
@@ -22,8 +27,11 @@ from typing import Any, Dict, List, Mapping
 from .manifest import atomic_write_json
 
 FILE = "world_hotspots.json"
-MAX_PINS = 100
-MAX_BYTES = 128 * 1024
+MAX_PINS = 200
+MAX_BYTES = 512 * 1024
+#: An outline needs a triangle and is kept to what a hand draws.
+MIN_AREA_POINTS = 3
+MAX_AREA_POINTS = 120
 TARGET_KINDS = ("scene", "article", "chapter")
 _ID = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 
@@ -71,6 +79,37 @@ def clean_target(target: Any) -> Dict[str, Any]:
             "name": _text(target["name"], 200, "A chapter name")}
 
 
+def clean_area(value: Any) -> List[List[float]]:
+    """An outline as [lon, lat] points, or ValueError.
+
+    An outline may not cross the date line: every edge, the closing one
+    included, spans less than half the world in longitude, so the shape a map
+    draws edge by edge is the shape the author drew.
+    """
+    if (not isinstance(value, list) or not MIN_AREA_POINTS <= len(value) <= MAX_AREA_POINTS):
+        raise ValueError(f"An area has {MIN_AREA_POINTS} to {MAX_AREA_POINTS} points")
+    points = []
+    for point in value:
+        if (not isinstance(point, list) or len(point) != 2
+                or any(type(n) not in (int, float) or not math.isfinite(n) for n in point)
+                or abs(point[0]) > 180 or abs(point[1]) > 90):
+            raise ValueError("An area point is a longitude and a latitude")
+        points.append([round(float(point[0]), 5), round(float(point[1]), 5)])
+    for (lon_a, _), (lon_b, _) in zip(points, points[1:] + points[:1]):
+        if abs(lon_b - lon_a) >= 180:
+            raise ValueError("An area cannot cross the date line; draw it on one side of 180°")
+    return points
+
+
+def contains(area: List[List[float]], lon: float, lat: float) -> bool:
+    """Whether a point is inside an outline (even-odd, in degrees)."""
+    inside = False
+    for (x1, y1), (x2, y2) in zip(area, area[1:] + area[:1]):
+        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
 def clean(value: Any) -> Dict[str, Any]:
     if (not isinstance(value, dict) or set(value) != {"version", "revision", "pins"}
             or value["version"] != 1 or type(value["revision"]) is not int or value["revision"] < 0
@@ -79,8 +118,9 @@ def clean(value: Any) -> Dict[str, Any]:
     pins, seen = [], set()
     for pin in value["pins"]:
         if not isinstance(pin, dict) or not {"id", "label", "lat", "lon", "target"} <= set(pin) \
-                or set(pin) - {"id", "label", "lat", "lon", "target", "note"}:
-            raise ValueError("A hotspot has an id, label, position, destination and optional note")
+                or set(pin) - {"id", "label", "lat", "lon", "target", "note", "area", "map"}:
+            raise ValueError("A hotspot has an id, label, position, destination "
+                             "and optional note, area and map")
         if not isinstance(pin["id"], str) or not _ID.fullmatch(pin["id"]) or pin["id"] in seen:
             raise ValueError("Invalid or repeated hotspot id")
         seen.add(pin["id"])
@@ -94,6 +134,12 @@ def clean(value: Any) -> Dict[str, Any]:
         note = _text(pin.get("note", ""), 500, "A hotspot note", required=False)
         if note:
             row["note"] = note
+        if "area" in pin:
+            row["area"] = clean_area(pin["area"])
+        if "map" in pin:
+            if not isinstance(pin["map"], str) or not _ID.fullmatch(pin["map"]):
+                raise ValueError("A hotspot's map is a regional map id")
+            row["map"] = pin["map"]
         pins.append(row)
     return {"version": 1, "revision": value["revision"], "pins": pins}
 
@@ -141,6 +187,32 @@ def _chapters(world_dir: str) -> List[Dict[str, str]]:
             if chapter.get("file")]
 
 
+def regional_maps(world_dir: str) -> Dict[str, str]:
+    """The world's regional child maps, id to title."""
+    try:
+        from .regional_projects import load_regional_projects
+        data = load_regional_projects(world_dir, decorate=False)
+    except (OSError, ValueError, KeyError):
+        return {}
+    return {row["id"]: row["title"] for row in data.get("projects") or []}
+
+
+def drop_map(world_dir: str, map_id: str) -> int:
+    """Remove a deleted regional map's hotspots; how many went with it."""
+    try:
+        before = read_file(world_dir)
+    except (OSError, ValueError):
+        # An unreadable hotspot file is reported where hotspots are edited;
+        # it must not stop the map being deleted.
+        return 0
+    kept = [pin for pin in before["pins"] if pin.get("map") != map_id]
+    if len(kept) == len(before["pins"]):
+        return 0
+    atomic_write_json(os.path.join(world_dir, FILE),
+                      {"version": 1, "revision": before["revision"] + 1, "pins": kept})
+    return len(before["pins"]) - len(kept)
+
+
 def available(target: Mapping[str, Any], scenes, articles, chapters) -> bool:
     if target["kind"] == "scene":
         live = scenes.get(target["id"])
@@ -180,7 +252,10 @@ def save(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
     value = clean({"version": 1, "revision": before["revision"] + 1, "pins": command.get("pins")})
     old = {pin["id"]: pin for pin in before["pins"]}
     scenes, articles, chapters = _scenes(), _articles(world_dir), _chapters(world_dir)
+    maps = regional_maps(world_dir)
     for pin in value["pins"]:
+        if pin.get("map") and old.get(pin["id"], {}).get("map") != pin["map"] and pin["map"] not in maps:
+            raise ValueError("That regional map is not in this world. Reload hotspots and try again.")
         # A destination that has gone may stay where it was; a new one must exist.
         if old.get(pin["id"], {}).get("target") != pin["target"] \
                 and not available(pin["target"], scenes, articles, chapters):

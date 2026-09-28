@@ -1087,7 +1087,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
-                 progress=None, budget_bytes=None):
+                 progress=None, budget_bytes=None, veil=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1113,6 +1113,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
     budget_bytes: plan the plate against this many bytes rather than the
     memory free when it starts (a memory allowance, ``world.performance``).
+
+    veil: called as ``veil(img, (r0, r1, c0, c1), grid)`` on the finished,
+    lettered map before the paper, projection and frame, returning the image
+    to carry on with. A player's copy lays its campaign's fog here, so the
+    fog is projected and framed with the map it covers.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1283,6 +1288,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 "overlaps": 0,
                 "misplaced": [],
             }
+
+        if veil is not None:
+            img = veil(img, (r0, r1, c0, c1), grid)
 
         # ---- aged paper vignette ---------------------------------------
         arr = np.asarray(img).astype(np.float32)

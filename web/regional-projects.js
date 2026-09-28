@@ -33,6 +33,9 @@
     const requestConfirmation = context.requestConfirmation || (async () => false);
     const switchTab = context.switchTab || (() => {});
     const openLoreFeature = context.openLoreFeature || (() => {});
+    // The World map's hotspot module (world-hotspots.js), shared so a
+    // regional map's hotspots are edited by the same form and rules.
+    const hotspots = () => (typeof context.hotspots === 'function' ? context.hotspots() : null);
     let initialized = false;
     const ownedListeners = [];
 
@@ -70,6 +73,8 @@ function regionalProjectElements() {
     routeActions: document.getElementById('region-route-actions'),
     routeCount: document.getElementById('region-route-count'),
     routeFinish: document.getElementById('region-route-finish'),
+    hotspots: document.getElementById('region-project-hotspots'),
+    hotspotEditor: document.getElementById('region-hotspot-editor'),
   };
 }
 
@@ -208,8 +213,8 @@ function updateRegionalRouteDraftControls() {
   el.routeActions?.classList.toggle(
     'hidden', state.activeRegionalProjectTool !== 'route');
   if (el.overlay) {
-    el.overlay.style.cursor = state.activeRegionalProjectTool === 'pin'
-      ? 'crosshair' : state.activeRegionalProjectTool === 'route'
+    el.overlay.style.cursor = ['pin', 'hotspot'].includes(state.activeRegionalProjectTool)
+      || regionalHotspotDrawing() ? 'crosshair' : state.activeRegionalProjectTool === 'route'
         ? 'cell' : 'default';
   }
 }
@@ -263,6 +268,9 @@ async function loadRegionalProjects(options = {}) {
     state.regionalProjectData = result;
     restoreRegionalRouteDraft();
     renderRegionalProjectStudio();
+    // Hotspots are read after the map so a slow read never holds it back.
+    hotspots()?.load?.().then(() => { renderRegionalProjectMap(); renderRegionalHotspotList(); })
+      .catch(error => setRegionalProjectStatus(error.message, true));
   } catch (error) {
     state.regionalProjectData = null;
     state.regionalRouteDraft = [];
@@ -302,6 +310,62 @@ function regionalProjectCoordinate(event, project, svg) {
   const [south, north, west, east] = project.bounds;
   const lon = ((west + (east - west) * fractionX + 180) % 360) - 180;
   return [lon, north - (north - south) * fractionY];
+}
+
+/* Whether a hotspot outline is being drawn on this regional map. */
+function regionalHotspotDrawing(project = activeRegionalProject()) {
+  const module = hotspots();
+  return Boolean(project && module?.isDrawing?.() && module.armedFor() === project.id);
+}
+
+/* A point on the regional sheet without clipping to it, so an area running
+   off the edge keeps its shape and the sheet cuts it. */
+function regionalSheetPoint(project, lon, lat) {
+  const [south, north, west, east] = project.bounds || [];
+  let adjusted = Number(lon);
+  const middle = (west + east) / 2;
+  while (adjusted < middle - 180) adjusted += 360;
+  while (adjusted > middle + 180) adjusted -= 360;
+  return {
+    x: (adjusted - west) / Math.max(.001, east - west) * 1000,
+    y: (north - Number(lat)) / Math.max(.001, north - south) * 500,
+  };
+}
+
+function regionalAreaPoints(project, area) {
+  return area.map(([lon, lat]) => regionalSheetPoint(project, lon, lat))
+    .map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+}
+
+/* This map's hotspots and the World map's that fall on it, with the outline
+   being drawn here, if any. */
+function regionalHotspotMarkup(project, project_) {
+  const pins = hotspots()?.pinsFor?.(project.id) || [];
+  const areas = pins.filter(pin => Array.isArray(pin.area)).map(pin =>
+    `<polygon class="regional-hotspot-area" data-regional-hotspot="${escapeHtml(pin.id)}"
+              points="${regionalAreaPoints(project, pin.area)}"><title>${escapeHtml(pin.label)}</title></polygon>`).join('');
+  const marks = pins.map(pin => annotations.pointMarkup(pin.lon, pin.lat, {
+    className: 'regional-hotspot-pin', radius: 5.5, labelOffset: 8, label: pin.label, title: pin.label,
+    attributes: { 'data-regional-hotspot': pin.id },
+  }, project_)).join('');
+  const draft = state.hotspotAreaDraft;
+  const points = draft && draft.map === project.id ? draft.points : [];
+  const draftMarkup = points.length ? `<g class="lore-hotspot-draft">
+      <${points.length > 2 ? 'polygon' : 'polyline'} points="${regionalAreaPoints(project, points)}"></${points.length > 2 ? 'polygon' : 'polyline'}>
+      ${points.map(([lon, lat]) => { const at = regionalSheetPoint(project, lon, lat); return `<circle r="4" cx="${at.x.toFixed(2)}" cy="${at.y.toFixed(2)}"></circle>`; }).join('')}
+    </g>` : '';
+  return areas + marks + draftMarkup;
+}
+
+function renderRegionalHotspotList(project = activeRegionalProject()) {
+  const el = regionalProjectElements();
+  if (!el.hotspots) return;
+  if (!project) { el.hotspots.innerHTML = '<p class="side-note">Nothing mapped yet.</p>'; return; }
+  const pins = hotspots()?.pinsFor?.(project.id) || [];
+  const kinds = { scene: 'scene', article: 'article', chapter: 'chapter' };
+  el.hotspots.innerHTML = pins.length
+    ? pins.map(pin => `<button type="button" data-regional-hotspot-show="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.label)}</strong><span>${pin.area ? 'Area' : 'Pin'}${pin.map ? '' : ' · World map'} · opens a ${kinds[pin.target?.kind] || 'page'}${pin.available === false ? ' · destination gone' : ''}</span></button>`).join('')
+    : '<p class="side-note">Choose Add hotspot, then click the map.</p>';
 }
 
 function regionalProjectRouteMarkup(project, route, editable = true) {
@@ -359,7 +423,17 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     const point = regionalProjectPoint(project, coordinate[0], coordinate[1]);
     return point ? `<circle class="regional-route-draft-point" cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="4"></circle>` : '';
   }).join('');
-  el.overlay.innerHTML = routes + draft + draftPoints + inherited + pins;
+  // A map opened on a realm or division has its outline and its own parts'
+  // borders drawn in, under everything the author adds.
+  const outline = project.region_outline;
+  const region = outline ? (outline.inner || []).map(line => annotations.pathMarkup(line, {
+    line: 'regional-region-inner', colour: '#f3e2b3' }, project_)).join('')
+    + (outline.rings || []).map(ring => annotations.pathMarkup([...ring, ring[0]], {
+      line: 'regional-region-border', colour: '#f2d488', title: outline.name }, project_)).join('') : '';
+  el.overlay.innerHTML = region + routes + draft + draftPoints + inherited + pins
+    + regionalHotspotMarkup(project, project_);
+  el.overlay.classList.toggle('is-placing',
+    state.activeRegionalProjectTool !== 'inspect' || regionalHotspotDrawing(project));
 }
 
 function renderRegionalProjectLedger(project) {
@@ -373,6 +447,16 @@ function renderRegionalProjectLedger(project) {
     : '<p class="side-note">No parent-world features fall inside this lens.</p>';
   if (project.missing_feature_ids?.length) {
     el.inherited.innerHTML += `<p class="regional-missing-note">${project.missing_feature_ids.length} parent link${project.missing_feature_ids.length === 1 ? '' : 's'} need refreshing.</p>`;
+  }
+  // What the last rebuild that changed this stretch of the world changed
+  // (world/rebuild_follow.py), until the author dismisses it.
+  const changes = project.rebuild_changes;
+  if (changes?.lines?.length) {
+    const when = changes.at ? new Date(changes.at * 1000).toLocaleDateString() : '';
+    el.inherited.insertAdjacentHTML('afterbegin', `<div class="regional-missing-note regional-rebuild-note">
+<strong>Changed by the rebuild${when ? ` on ${escapeHtml(when)}` : ''}</strong>
+${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
+<button type="button" class="btn btn-ghost btn-sm" data-regional-dismiss-changes>Dismiss</button></div>`);
   }
   el.pins.innerHTML = project.pins?.length
     ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
@@ -396,6 +480,7 @@ function renderRegionalProjectStudio() {
     el.parent.textContent = state.activeWorldId ? 'Parent world open' : '';
     renderRegionalProjectMap(null);
     renderRegionalProjectLedger(null);
+    renderRegionalHotspotList(null);
     setRegionalProjectStatus('Choose a regional lens in World, then open it as a child map.');
     updateRegionalRouteDraftControls();
     return;
@@ -415,6 +500,7 @@ function renderRegionalProjectStudio() {
     ? 'Linked to saved parent world' : 'Parent legacy world';
   renderRegionalProjectMap(project);
   renderRegionalProjectLedger(project);
+  renderRegionalHotspotList(project);
   updateRegionalRouteDraftControls();
   const missing = project.missing_feature_ids?.length || 0;
   const recovered = [
@@ -458,6 +544,25 @@ async function createRegionalProjectFromLens() {
     switchTab('region-project');
     setRegionalProjectStatus('Child map created from the committed parent world.');
   } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+/* A child map of one realm or division (world/divisions.py), framed on its
+   ground with its borders drawn in; the one already made for it reopens. */
+async function openRegionChildMap(regionId, name = '', control = null) {
+  if (!regionId || !state.activeWorldId) return null;
+  try {
+    const result = await regionalProjectCommand({ action: 'open_region', region_id: regionId },
+      { busy: { control, working: 'Opening…', notice: `Framing a child map of ${name || 'the region'}…` } });
+    setRegionalProjectTool('inspect');
+    switchTab('region-project');
+    const project = activeRegionalProject();
+    setRegionalProjectStatus(`${project?.title || name}: a child map framed on its ground, its borders drawn in.`);
+    return result;
+  } catch (error) {
+    setRegionalProjectStatus(error.message, true);
+    context.announce?.('error', error.message);
+    return null;
+  }
 }
 
 async function saveRegionalProject() {
@@ -558,7 +663,7 @@ function setupRegionalProjects() {
     if (!project) return;
     if (!await requestConfirmation({
       title: `Delete the “${project.title}” regional child map?`,
-      description: 'The parent world is not changed.',
+      description: 'The parent world is not changed. Hotspots drawn on this map go with it.',
       confirmLabel: 'Delete child map',
     })) return;
     try {
@@ -586,6 +691,12 @@ function setupRegionalProjects() {
   listen(el.overlay, 'pointerdown', async event => {
     const project = activeRegionalProject();
     if (!project) return;
+    // The next point of a hotspot outline, before any other tool reads the click.
+    if (regionalHotspotDrawing(project)) {
+      const [lon, lat] = regionalProjectCoordinate(event, project, el.overlay);
+      hotspots().placeAt(lat, lon, { map: project.id, host: el.hotspotEditor });
+      return;
+    }
     const handle = event.target.closest('[data-regional-route]');
     if (handle) {
       const route = project.routes.find(row => row.id === handle.dataset.regionalRoute);
@@ -598,6 +709,11 @@ function setupRegionalProjects() {
       return;
     }
     if (state.activeRegionalProjectTool === 'inspect') {
+      const spot = event.target.closest('[data-regional-hotspot]');
+      if (spot) {
+        hotspots()?.show(spot.dataset.regionalHotspot, el.hotspotEditor);
+        return;
+      }
       const parentFeature = event.target.closest('[data-regional-parent-feature]');
       if (parentFeature) {
         switchTab('studio');
@@ -606,6 +722,12 @@ function setupRegionalProjects() {
       return;
     }
     const coordinate = regionalProjectCoordinate(event, project, el.overlay);
+    if (state.activeRegionalProjectTool === 'hotspot') {
+      setRegionalProjectTool('inspect');
+      await hotspots()?.placeAt(coordinate[1], coordinate[0], { map: project.id, host: el.hotspotEditor });
+      el.hotspotEditor?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
     if (state.activeRegionalProjectTool === 'route') {
       state.regionalRouteDraft.push(coordinate);
       saveRegionalRouteDraft();
@@ -650,7 +772,20 @@ function setupRegionalProjects() {
   listen(el.overlay, 'pointerup', finishDrag);
   listen(el.overlay, 'pointercancel', finishDrag);
 
-  listen(el.inherited, 'click', event => {
+  listen(el.hotspots, 'click', event => {
+    const target = event.target.closest('[data-regional-hotspot-show]');
+    if (target) hotspots()?.show(target.dataset.regionalHotspotShow, el.hotspotEditor);
+  });
+  listen(el.inherited, 'click', async event => {
+    const dismiss = event.target.closest('[data-regional-dismiss-changes]');
+    const project = activeRegionalProject();
+    if (dismiss && project) {
+      try {
+        await regionalProjectCommand({ action: 'dismiss_rebuild_changes', project_id: project.id },
+          { busy: { control: dismiss, working: 'Dismissing…' } });
+      } catch (error) { setRegionalProjectStatus(error.message, true); }
+      return;
+    }
     const target = event.target.closest('[data-regional-open-parent]');
     if (!target) return;
     switchTab('studio');
@@ -722,10 +857,17 @@ function setupRegionalProjects() {
     const controller = Object.freeze({
       init: setupRegionalProjects,
       render: renderRegionalProjectStudio,
+      renderMap: () => {
+        if (!document.getElementById?.('tab-region-project')) return;
+        renderRegionalProjectMap();
+        renderRegionalHotspotList();
+        updateRegionalRouteDraftControls();
+      },
       dispose,
       active: activeRegionalProject,
       load: loadRegionalProjects,
       createFromLens: createRegionalProjectFromLens,
+      openRegion: openRegionChildMap,
       elements: regionalProjectElements,
       command: regionalProjectCommand,
       point: regionalProjectPoint,

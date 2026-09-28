@@ -32,7 +32,7 @@ CRADLE_TYPES = [
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
-                 anchors=None):
+                 anchors=None, adopt=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -52,6 +52,9 @@ class Civilization:
         # selection begins; everything else is chosen exactly as before, so a
         # world with no brief is untouched.
         self.anchors = list(anchors or [])
+        # Briefed realms with no place of their own (`nation_brief.
+        # unhomed_realms`): the model's own best hearths carry their names.
+        self.adopt = list(adopt or [])
 
     # ------------------------------------------------------------------
 
@@ -362,6 +365,8 @@ class Civilization:
             wanted = 0 if (anchored or pinned_secondary) else 1
         else:
             wanted = max(0, cfg.n_cradles - len(anchored))
+        # A realm briefed by name alone still needs a hearth to be a realm.
+        wanted = max(wanted, len(self.adopt))
         cradle_idx = take(
             wanted, cfg.cradle_min_separation_km, diversify_types=True)
         if authored and not anchored and pinned_secondary:
@@ -417,6 +422,13 @@ class Civilization:
             if anchor.get("pinned"):
                 record["pinned_site"] = True
                 record["pinned_moved_km"] = anchor.get("moved_km")
+        # The model's own hearths, best first, take the briefed realms that
+        # named no place; the names then follow the hearth like any other.
+        free = [record for record in self.cradles
+                if int(record["index"]) not in anchor_by_index]
+        for record, realm in zip(free, self.adopt):
+            record["nation_realm_id"] = realm.get("id")
+            record["nation_realm_name"] = realm.get("realm")
         # A landmass seat is the only city on its continent, so it has to
         # outrank the realm-seat cut however modest its farmland is. Without
         # this a continent gains a city and stays 100% wilderness -- a named

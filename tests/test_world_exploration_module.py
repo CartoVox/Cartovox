@@ -135,7 +135,8 @@ def test_landmark_symbols_are_semantic_vector_shapes():
 def test_landmark_overlay_draws_solved_routes_before_interactive_symbols():
     source = (WEB / "world-exploration.js").read_text(encoding="utf-8")
     assert "data-lore-route" in source
-    assert "routeMarkup + markerMarkup" in source
+    # Routes, then hotspot outlines, then the clickable symbols on top.
+    assert "routeMarkup + areaMarkup + markerMarkup" in source
     assert "Landmarks on" in source
 
 

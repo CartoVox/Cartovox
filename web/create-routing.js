@@ -304,8 +304,9 @@
         elements.route?.classList.remove('hidden');
         if (elements.title) elements.title.textContent = 'Set up by hand';
         if (elements.detail) {
-          elements.detail.textContent = 'No defaults were applied. Review Generation setup, '
-            + 'Advanced Settings, and the current illustrated-atlas option before building.';
+          elements.detail.textContent = 'Nothing has been set for you. Before you build, '
+            + 'look over the generation options behind the gear, Advanced settings, and '
+            + 'whether the illustrated atlas is on.';
         }
         if (elements.steps) elements.steps.innerHTML = '';
         setCreateRouteSurface('manual');

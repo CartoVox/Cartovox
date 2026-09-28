@@ -104,8 +104,11 @@
       syncLoreOverlay();
       const canPlace = Boolean(
         view && view.layout === 'world-map' && view.inspectable !== false);
-      const hotspots = (state.loreMapData?.features || []).some(row => row.category === 'hotspots');
+      const hotspots = (state.loreMapData?.features || []).some(row => row.category === 'hotspots')
+        || Boolean(state.hotspotAreaDraft && !state.hotspotAreaDraft.map);
       const visible = (state.loreOverlayEnabled || hotspots) && canPlace && state.loreMapData;
+      // While a hotspot is being placed, a click inside an area places, not opens.
+      elements.loreMapOverlay?.classList.toggle('is-placing', Boolean(context.hotspotPlacing?.()));
       elements.loreMapOverlay?.classList.toggle('hidden', !visible);
       elements.loreOverlayPanel?.classList.toggle(
         'hidden', !state.loreOverlayEnabled);
@@ -129,7 +132,8 @@
        larger province keeps its name and the other waits for a closer look.
        A hidden overlay measures nothing, so this runs again once shown. */
     function declutterProvinceNames() {
-      const labels = [...(elements.loreMapOverlay?.querySelectorAll('.lore-label.is-province') || [])];
+      const labels = [...(elements.loreMapOverlay?.querySelectorAll(
+        '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm') || [])];
       labels.forEach(label => label.classList.remove('is-crowded'));
       const kept = [];
       const crowded = [];
@@ -176,17 +180,18 @@
                fill-rule="evenodd" style="--tint:${escapeHtml(row.colour)}"><title>${escapeHtml(row.title)}</title></path>`).join('');
       const routeMarkup = visibleRoutes.flatMap(route =>
         (route.segments || []).map((_segment, index) =>
-          `<polyline class="lore-route is-${escapeHtml(route.category)}"
+          `<path class="lore-route is-${escapeHtml(route.category)}"
                data-lore-route="${escapeHtml(route.id)}"
                data-route-segment="${index}"
                style="--marker-colour:${escapeHtml(colour.get(route.category) || '#c0956d')}">
              <title>${escapeHtml(route.name)}</title>
-           </polyline>`)).join('');
+           </path>`)).join('');
       const markerMarkup = visible.map(feature => {
-        if (feature.category === 'author_labels' || feature.category === 'provinces') {
+        const named = ['province', 'division', 'realm'].includes(feature.label_kind);
+        if (feature.category === 'author_labels' || named) {
           // A hand-written label is its text, not a symbol with a tooltip;
-          // so is a province's name, set where its land is.
-          const centred = feature.category === 'provinces';
+          // so is a realm's or a province's name, set where its land is.
+          const centred = named;
           return `<g class="lore-marker lore-label is-${escapeHtml(feature.label_kind || 'place')}"
                      data-rank="${Number(feature.area_km2) || 0}"
                      tabindex="0" role="button"
@@ -209,7 +214,19 @@
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;
       }).join('');
-      svg.innerHTML = tintMarkup + routeMarkup + markerMarkup;
+      // A hotspot drawn as an area is its outline under its pin, and the
+      // outline being drawn is shown as it grows.
+      const areaMarkup = visible.filter(feature => Array.isArray(feature.area)).map(feature =>
+        `<polygon class="lore-hotspot-area" data-lore-feature="${escapeHtml(feature.id)}"
+                  data-area-points="${escapeHtml(JSON.stringify(feature.area))}"
+                  style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f2c14e')}">
+           <title>${escapeHtml(feature.name)}</title></polygon>`).join('');
+      const draft = state.hotspotAreaDraft && !state.hotspotAreaDraft.map ? state.hotspotAreaDraft.points : [];
+      const draftMarkup = draft.length ? `<g class="lore-hotspot-draft">
+          <${draft.length > 2 ? 'polygon' : 'polyline'} data-area-points="${escapeHtml(JSON.stringify(draft))}"></${draft.length > 2 ? 'polygon' : 'polyline'}>
+          ${draft.map(([lon, lat]) => `<circle class="lore-draft-point" r="4" data-lat="${Number(lat)}" data-lon="${Number(lon)}"></circle>`).join('')}
+        </g>` : '';
+      svg.innerHTML = tintMarkup + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
       syncLoreOverlay();
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = data.note || '';
@@ -288,13 +305,20 @@
         const route = routes.get(line.dataset.loreRoute);
         const segment = route?.segments?.[Number(line.dataset.routeSegment)];
         if (!segment) return;
-        line.setAttribute('points', segment.map(point => {
-          const fraction = mapGeometry.latLonToFraction?.(
-            Number(point[1]), Number(point[0]));
-          return fraction
-            ? `${(fraction.x * plate.width).toFixed(3)},${(fraction.y * plate.height).toFixed(3)}`
-            : '';
-        }).filter(Boolean).join(' '));
+        // Drawn through the sheet's projection and turn, and broken where
+        // the line leaves one edge for the other (the seam of a turned
+        // sheet, the gap between a butterfly's lobes) instead of crossing
+        // the whole map to get there.
+        let d = '';
+        let previous = null;
+        for (const point of segment) {
+          const fraction = mapGeometry.latLonToFraction?.(Number(point[1]), Number(point[0]));
+          if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) { previous = null; continue; }
+          const broken = !previous || Math.abs(fraction.x - previous.x) > 0.25 || Math.abs(fraction.y - previous.y) > 0.25;
+          d += `${broken ? 'M' : 'L'}${(fraction.x * plate.width).toFixed(2)},${(fraction.y * plate.height).toFixed(2)}`;
+          previous = fraction;
+        }
+        line.setAttribute('d', d);
       });
       svg.querySelectorAll('.lore-realm-tint').forEach(path => {
         const shape = state.realmShapes?.realms?.[Number(path.dataset.realmShape)];
@@ -305,7 +329,13 @@
           return points.length >= 3 ? `M${points.join('L')}Z` : '';
         }).join(''));
       });
-      svg.querySelectorAll('.lore-marker').forEach(marker => {
+      svg.querySelectorAll('[data-area-points]').forEach(shape => {
+        let area = [];
+        try { area = JSON.parse(shape.dataset.areaPoints || '[]'); } catch (_) { area = []; }
+        shape.setAttribute('points', area.map(([lon, lat]) => mapGeometry.latLonToFraction?.(Number(lat), Number(lon)))
+          .filter(Boolean).map(f => `${(f.x * plate.width).toFixed(2)},${(f.y * plate.height).toFixed(2)}`).join(' '));
+      });
+      svg.querySelectorAll('.lore-marker, .lore-draft-point').forEach(marker => {
         const fraction = mapGeometry.latLonToFraction?.(
           Number(marker.dataset.lat), Number(marker.dataset.lon));
         if (!fraction) return;
@@ -367,6 +397,7 @@
           ${context.canWriteAbout?.(feature) ? '<button type="button" class="btn btn-primary btn-sm" data-lore-action="write">Write about it</button>' : ''}
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
           <button type="button" class="btn btn-primary btn-sm" data-lore-action="region">Explore region</button>
+          ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a child map of ${escapeHtml(feature.name)}</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
         </div>`;
       claimWorldPanel('lore-feature-card');
@@ -643,6 +674,11 @@
         if (action === 'hotspot-open') { context.openHotspot?.(feature.target, feature.available !== false); return; }
         if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
         if (action === 'write') { context.writeAbout?.(feature); return; }
+        if (action === 'child-map') {
+          context.openRegionChildMap?.(feature.region_id, feature.name,
+            event.target.closest('[data-lore-action]'));
+          return;
+        }
         if (action === 'region') {
           loadRegionAt(feature.lat, feature.lon, 900, feature.name);
         }

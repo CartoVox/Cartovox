@@ -75,9 +75,10 @@
         ? 'What is this world for?'
         : 'How do you want to begin?',
       note: askingPurpose
-        ? 'This sets sensible defaults and surfaces the tools that suit it. '
+        ? 'This picks sensible defaults and puts the tools that suit it '
+          + 'within reach. '
           + (catalog.note || '')
-        : 'Four genuinely different ways in — not four presets.',
+        : 'Four ways in, and each builds your world differently.',
       backVisible: askingPurpose,
     };
   }
@@ -145,9 +146,9 @@
         label: 'Generate publication atlas',
         settingsLabel: 'Generate publication atlas with these',
         consequence: 'Saved world + selected illustrated plates',
-        note: 'Batch operation: build the saved world, then draw the selected '
-          + 'publication sheets. Plates commonly take 20–25+ minutes on '
-          + 'high-end Apple Silicon and 50–55 minutes on high-end Windows.',
+        note: 'Builds and saves the world, then draws the plates you picked. '
+          + 'The plates alone often take 20–25+ minutes on a fast Apple '
+          + 'Silicon Mac and 50–55 minutes on a fast Windows PC.',
       };
     }
     if (tier === 'sketch') {
@@ -155,12 +156,12 @@
         id: 'sketch-world',
         label: 'Create Sketch world',
         settingsLabel: 'Create Sketch world with these',
-        consequence: 'Saved quarter-resolution simulation; plates can be added later',
-        note: 'Commits a 360 × 180 simulation without illustrated plates. The '
-          + 'measured reference run finished in 30.5 seconds on a fast Apple '
-          + 'Silicon Mac, atlas included; this machine may differ. Every stage '
-          + 'runs, so it is a real world -- rebuild it as Quick or Full later '
-          + 'and it becomes its own project.',
+        consequence: 'Saved quarter-resolution world · add illustrated plates later',
+        note: 'Builds and saves a small 360 × 180 world with no illustrated '
+          + 'plates. Our test run took 30.5 seconds on a fast Apple Silicon '
+          + 'Mac; yours may differ. Every stage runs, so it is a real world: '
+          + 'rebuild it as Quick or Full later and that becomes a project of '
+          + 'its own.',
       };
     }
     if (tier === 'quick') {
@@ -168,22 +169,22 @@
         id: 'quick-world',
         label: 'Create Quick world',
         settingsLabel: 'Create Quick world with these',
-        consequence: 'Saved half-resolution simulation; plates can be added later',
-        note: 'Commits a 720 × 360-or-larger simulation without illustrated '
-          + 'plates. The measured reference run finished in about 1½ minutes on a '
-          + 'fast Apple Silicon Mac; this machine may differ. Publication '
-          + 'plates can be created later from the saved world.',
+        consequence: 'Saved half-resolution world · add illustrated plates later',
+        note: 'Builds and saves a 720 × 360 or larger world with no '
+          + 'illustrated plates. Our test run took about 1½ minutes on a fast '
+          + 'Apple Silicon Mac; yours may differ. You can draw the illustrated '
+          + 'plates later from the saved world.',
       };
     }
     return {
       id: 'full-world',
       label: 'Create full-resolution world',
       settingsLabel: 'Create full-resolution world with these',
-      consequence: 'Saved full-resolution simulation; plates can be added later',
-      note: 'Commits a 1440 × 720-or-larger simulation without illustrated '
-        + 'plates. The measured reference run finished in about 6½ minutes on '
-        + 'a fast Apple Silicon Mac; this machine may differ. It still leaves '
-        + 'the publication atlas as a later saved-world action.',
+      consequence: 'Saved full-resolution world · add illustrated plates later',
+      note: 'Builds and saves a 1440 × 720 or larger world with no '
+        + 'illustrated plates. Our test run took about 6½ minutes on a fast '
+        + 'Apple Silicon Mac; yours may differ. You can draw the illustrated '
+        + 'atlas later from the saved world.',
     };
   }
 

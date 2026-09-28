@@ -394,6 +394,8 @@ const campaignDomain = window.AtlasCampaign.create({
   switchTab,
   loadRegionAt,
   regionImageUrl,
+  // The player atlas is drawn as a background job, followed like the atlas.
+  startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
 });
 
 // The campaign table: clock, sessions, tokens, quests and operation arrows.
@@ -457,6 +459,8 @@ const regionalProjectsDomain = window.AtlasRegionalProjects.create({
   requestConfirmation,
   switchTab,
   openLoreFeature,
+  // Regional maps place and show hotspots through the World map's module.
+  hotspots: () => worldHotspotsDomain,
 });
 
 const loreEditorDomain = window.AtlasLoreEditor.create({
@@ -512,6 +516,8 @@ const provinceEditorDomain = window.AtlasProvinceEditor.create({
   state,
   escapeHtml,
   save: label => loreEditorDomain.save(label),
+  fetch: (...args) => window.fetch(...args),
+  openChildMap: (id, name, control) => regionalProjectsDomain.openRegion(id, name, control),
   changed: () => { state.loreMapData = null; renderLoreOverlay(); loadWorldExploration({ force: true }); },
 });
 provinceEditorDomain.mount();
@@ -750,6 +756,7 @@ const gazetteerDomain = window.AtlasGazetteer.create({
     switchTab('manuscript');
     return manuscriptDomain.openGazetteerEntry(id, { reveal: true });
   },
+  openChildMap: (id, name, control) => regionalProjectsDomain.openRegion(id, name, control),
 });
 
 function openGazetteerEntry(id) {
@@ -1636,7 +1643,7 @@ const mapInteractionsDomain = window.AtlasMapInteractions.create({
   addMapMeasurePoint,
   setRegionLensArmed,
   setClimateExplainArmed,
-  hotspotsArmed: () => worldHotspotsDomain.isArmed(),
+  hotspotsArmed: () => worldHotspotsDomain.isArmed() && worldHotspotsDomain.armedFor() === null,
   placeHotspot: (lat, lon) => worldHotspotsDomain.placeAt(lat, lon),
   loadRegionAt,
   inspectMapCell,
@@ -1778,12 +1785,15 @@ const worldPanelDomain = window.AtlasWorldPanelManager.create({
 });
 
 const worldExplorationDomain = window.AtlasWorldExploration.create({
+  // A realm's or division's own child map, from its name on the map.
+  openRegionChildMap: (id, name, control) => regionalProjectsDomain.openRegion(id, name, control),
   openImportedNote: (batch,page) => loreImportDomain.openMappedNote(batch,page),
   // A town or place of power written about in the drawer on the map.
   canWriteAbout: feature => Boolean(window.AtlasPlaceCanon.target(feature, state.activeWorldData?.lore)),
   writeAbout: feature => placeCanonDomain.show(feature),
   openHotspot: (target, available) => worldHotspotsDomain.open(target, available),
   editHotspot: id => worldHotspotsDomain.edit(id),
+  hotspotPlacing: () => worldHotspotsDomain.isArmed() && worldHotspotsDomain.armedFor() === null,
   document,
   state,
   elements,
@@ -1809,6 +1819,22 @@ const worldExplorationDomain = window.AtlasWorldExploration.create({
   logWarn: (...args) => console.warn(...args),
 });
 
+// Realm borders, division levels and settlements, offered in the View menu
+// as layers over whichever sheet is showing; they are landmarks-overlay
+// categories, so the Landmarks panel's boxes follow.
+const politicalLayersDomain = window.AtlasPoliticalLayers.create({
+  document,
+  state,
+  escapeHtml,
+  load: () => loadWorldExploration(),
+  setLayer: (id, on) => {
+    if (!state.loreOverlayCategories) state.loreOverlayCategories = new Set();
+    if (on) state.loreOverlayCategories.add(id); else state.loreOverlayCategories.delete(id);
+    if (on && !state.loreOverlayEnabled) setLoreOverlayEnabled(true);
+    else { renderLoreOverlay(); saveLoreOverlayChoices(); }
+  },
+});
+
 // Places on the World map that open a scene, an article or a chapter.
 const worldHotspotsDomain = window.AtlasWorldHotspots.create({
   document,
@@ -1817,6 +1843,13 @@ const worldHotspotsDomain = window.AtlasWorldHotspots.create({
     await worldExplorationDomain.load({ force: true });
     worldExplorationDomain.render();
     worldExplorationDomain.refreshVisibility();
+    regionalProjectsDomain.renderMap();
+  },
+  // An outline being drawn is shown on the map it is drawn on.
+  redraw: map => (map ? regionalProjectsDomain.renderMap() : worldExplorationDomain.render()),
+  placingChanged: () => {
+    worldExplorationDomain.refreshVisibility();
+    regionalProjectsDomain.renderMap();
   },
   showCard: () => {
     claimWorldPanel('lore-feature-card');
@@ -1947,6 +1980,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupChronicle();
   setupManuscript();
   setupWorldExploration();
+  politicalLayersDomain.init();
   setupMapMeasurement();
   setupCellInspector();
   setupTextInputModal();
@@ -2005,8 +2039,8 @@ document.addEventListener('DOMContentLoaded', async () => {
        one button, so this points at the real one the way the route bar does. */
     renderProductState(elements.seedGrid, {
       kind: 'empty',
-      title: 'No candidates yet',
-      detail: 'CartoVox measures real worlds against your brief rather than showing samples, so the first set has to be built.',
+      title: 'No worlds yet',
+      detail: 'CartoVox builds real worlds and checks each one against your brief, so the first set takes a moment to make.',
       recovery: 'Quick search takes about 20 seconds on a fast machine and Thorough about 45. Results stay here between visits.',
       action: {
         label: 'Find strong matches',

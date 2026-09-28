@@ -820,7 +820,7 @@ ${important.slice(0, 60).map(recordCard).join('')}
 const RELEASED_KINDS = {
   cities: 'settlement', realms: 'realm', cultures: 'culture', continents: 'continent',
   ranges: 'range', rivers: 'river', lakes: 'lake', waters: 'sea', oceans: 'ocean',
-  deserts: 'desert', powers: 'place of power',
+  deserts: 'desert', powers: 'place of power', regions: 'natural region', lands: 'natural region',
 };
 const releasedKind = bucket => RELEASED_KINDS[bucket] || 'place';
 
@@ -831,7 +831,8 @@ const releasedKind = bucket => RELEASED_KINDS[bucket] || 'place';
 // name choice.
 function releasedNamesSection(world, actionTargets) {
   const rows = Array.isArray(world?.released_names) ? world.released_names : [];
-  if (!rows.length) return '';
+  // Notes and links can be released without any name.
+  if (!rows.length) return releasedEntriesSection(world, actionTargets);
   const target = (row, place, detail) => trustedActionLink(actionTargets, {
     uiAction: 'restore-name', entityId: `${row.bucket || 'cities'}:${place}`, nameSuggestion: row.name,
   }, `<strong>${escapeHtml(detail.label)}</strong><span>${escapeHtml(detail.note)}</span>`);
@@ -844,6 +845,14 @@ function releasedNamesSection(world, actionTargets) {
 <span class="eyebrow">released · from ${escapeHtml(from)}</span>
 <h3>${escapeHtml(row.name)}</h3>
 <p>Given back: ${escapeHtml(row.held_by_name)} carries this name now.</p>
+</article>`;
+    }
+    if (row.bucket === 'regions') {
+      // A natural region's name is a rename in its dossier, not a name choice.
+      return `<article class="name-record released-name has-conflict">
+<span class="eyebrow">released ${escapeHtml(kind)} name · from ${escapeHtml(from)}</span>
+<h3>${escapeHtml(row.name)}</h3>
+<p>No ${escapeHtml(kind)} carries this name. The ${escapeHtml(kind)} it named was not found when this world was rebuilt; rename another ${escapeHtml(kind)} in its dossier to use it again.</p>
 </article>`;
     }
     const options = [];
@@ -898,9 +907,10 @@ function releasedEntriesSection(world, actionTargets) {
     if (!row.entry) {
       const what = row.section === 'campaign' ? `The campaign ${row.owner || ''} had revealed it; the reveal was removed.`
         : row.section === 'region' ? `The regional project ${row.owner || ''} listed it; the feature was removed from the project.`
+        : row.section === 'link' ? `${row.owner || 'Your writing'} links to it; the link is left as you wrote it, with nothing to open.`
         : `The scene ${row.owner || ''} was linked to it; the link now names the world only.`;
       return `<article class="name-record released-name">
-<span class="eyebrow">removed · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
+<span class="eyebrow">${row.section === 'link' ? 'link' : 'removed'} · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
 <h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
 <p>This ${escapeHtml(kind)} was not found when the world was rebuilt. ${escapeHtml(what)}</p>
 </article>`;

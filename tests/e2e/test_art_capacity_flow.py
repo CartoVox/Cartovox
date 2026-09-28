@@ -132,3 +132,33 @@ def test_batch_import_is_atomic_deduplicated_and_undoable(atlas_page, tmp_path):
     page.locator('#render-art-upload').set_input_files([valid, invalid])
     page.wait_for_function("!document.querySelector('#render-art-status').textContent.startsWith('Preparing') && document.querySelector('#render-art-upload').value === ''")
     assert page.locator('#render-art-list option').count() == 32
+
+
+def test_large_images_keep_their_original_beside_the_saved_map(atlas_page, tmp_path):
+    import numpy as np
+    page = open_scene(atlas_page)
+    scene_folder = next((atlas_page.server.data_root/'scenes').glob('scene_*'))
+    big = tmp_path/'Painted keep.png'
+    yy, xx = np.indices((900, 1500))
+    on = (((yy // 3 + xx // 3) % 2) * 255).astype(np.uint8)
+    Image.fromarray(np.stack([on, on // 2, 255 - on, np.full_like(on, 255)], axis=-1), 'RGBA').save(big)
+    page.locator('#render-art-upload').set_input_files(big)
+    page.locator('#render-art-status').get_by_text('Artwork imported: 1 asset', exact=False).wait_for()
+    originals = list((scene_folder/'map_documents').glob('original-*.png'))
+    assert len(originals) == 1
+    with Image.open(originals[0]) as kept:
+        assert kept.size == (1500, 1500)
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    snapshots = [json.loads(path.read_text()) for path in (scene_folder/'map_documents').glob('snapshot-*.json')]
+    references = [art.get('original') for snap in snapshots for art in snap['appearance']['assets']]
+    assert {'file': originals[0].name, 'side': 1500} in references
+    # Too large to be artwork: refused with the reason, nothing added.
+    huge = tmp_path/'huge.png'
+    Image.new('RGBA', (16385, 8), (10, 10, 10, 255)).save(huge)
+    page.locator('#render-art-upload').set_input_files(huge)
+    page.locator('#render-art-status').get_by_text('16,385 × 8 pixels', exact=False).wait_for()
+    assert page.locator('#render-art-list option').count() == 1
+    expected = 'Failed to load resource: the server responded with a status of 400 (Bad Request)'
+    assert atlas_page.failures.console_errors.count(expected) == 1
+    atlas_page.failures.console_errors.remove(expected)

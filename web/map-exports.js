@@ -56,6 +56,82 @@
       return plan;
     }
 
+    /* A printable globe, mirrored from world/print_globe.py. The file's
+       triangle count is estimated from the surface areas at the edge length
+       the server will choose, which lands within a few per cent: close
+       enough to say how big a download will be. */
+    const GLOBE_LIMITS = Object.freeze({
+      diameter_mm: [50, 300, 'Globe diameter', ' mm'],
+      exaggeration: [1, 100, 'Relief exaggeration', ' times'],
+      wall_mm: [1.2, 10, 'Wall thickness', ' mm'],
+    });
+    const GLOBE_MIN_EDGE_MM = 0.3;
+    const GLOBE_MIN_AROUND = 256;
+    const GLOBE_TRIANGLE_BUDGET = 2000000;
+    const EVEREST_M = 8849;
+
+    function globePlan(options = {}) {
+      const values = {};
+      for (const [key, [low, high, name, unit]] of Object.entries(GLOBE_LIMITS)) {
+        const number = Number(options[key]);
+        if (options[key] === '' || options[key] == null || !Number.isFinite(number)) {
+          return { error: `${name} must be a number` };
+        }
+        if (number < low || number > high) return { error: `${name} must be between ${low} and ${high}${unit}` };
+        values[key] = number;
+      }
+      const diameter = values.diameter_mm;
+      const radius = diameter / 2;
+      const [w, h] = (options.grid || []).map(Number);
+      const known = w >= 2 && h >= 2;
+      const share = PRINT_DETAIL[options.detail] ?? PRINT_DETAIL.half;
+      // An unknown grid (a world the library has not described) is planned
+      // at the fewest samples, and the file's size is not claimed.
+      const columns = known
+        ? Math.max(2, Math.min(w, share > 1 ? share : Math.max(2, Math.round(w * share))))
+        : GLOBE_MIN_AROUND;
+      const edge = Math.max(Math.PI * diameter / Math.max(columns, GLOBE_MIN_AROUND), GLOBE_MIN_EDGE_MM,
+        Math.sqrt(8 * Math.PI * radius * radius / GLOBE_TRIANGLE_BUDGET));
+      const mmPerM = radius / ((Number(options.radiusKm) || 6371) * 1000) * values.exaggeration;
+      const highest = Number(options.highest);
+      const deepest = Number(options.deepest);
+      const floor = options.sea === 'floor';
+      const hollow = options.body !== 'solid';
+      const halves = options.split === 'halves';
+      // Two triangles for every square edge of surface: the relief, then the
+      // smooth inner wall (coarser: it carries no relief), then the faces the
+      // cut and the joiner add.
+      let triangles = 8 * Math.PI * radius * radius / (edge * edge);
+      const sink = floor && Number.isFinite(deepest) ? Math.max(0, -deepest * mmPerM) : 0;
+      const inner = radius - sink - values.wall_mm;
+      if (hollow) {
+        const innerEdge = Math.max(edge, Math.sqrt(0.16 * inner));
+        triangles += 8 * Math.PI * inner * inner / (innerEdge * innerEdge);
+      }
+      // The cut faces reach out to where the sea floor meets the equator.
+      const cut = radius - sink;
+      if (halves && hollow) {
+        const lip = Math.min(4, 0.1 * inner);
+        const around = 2 * Math.round(Math.PI * inner / edge);
+        triangles += 4 * Math.PI * (cut * cut - inner * inner) / (edge * edge)
+          + 8 * Math.PI * radius / edge
+          + 2 * around * (2 * Math.ceil(2 / edge) + 2 * Math.ceil(2 * lip / edge));
+      } else if (halves) {
+        triangles += 4 * Math.PI * cut * cut / (edge * edge) + 8 * Math.PI * radius / edge;
+      }
+      triangles = Math.round(triangles);
+      return {
+        shape: 'globe', diameter_mm: diameter, exaggeration: values.exaggeration,
+        wall_mm: values.wall_mm, hollow, halves, edge_mm: Math.round(edge * 1000) / 1000,
+        triangles: known ? triangles : null, bytes: known ? 84 + 50 * triangles : null,
+        within_limit: triangles <= 2200000,
+        mm_per_m: mmPerM,
+        peak_m: Number.isFinite(highest) && highest > 0 ? highest : null,
+        peak_mm: (Number.isFinite(highest) && highest > 0 ? highest : EVEREST_M) * mmPerM,
+        floor_mm: floor && Number.isFinite(deepest) && deepest < 0 ? -deepest * mmPerM : null,
+      };
+    }
+
     /* A hexcrawl's size, mirrored from world/hexcrawl.py plan(). */
     const MAX_HEXES = 20000;
     function hexPlan(radiusKm, sizeKm, bounds) {
@@ -153,7 +229,10 @@
         listen(node('btn-hexcrawl-export'), 'click', startHexDownload);
         listen(node('btn-hexcrawl-close'), 'click', closeHexSetup);
         listen(node('btn-hexcrawl-cancel'), 'click', closeHexSetup);
-        for (const id of ['print-stl-width', 'print-stl-relief', 'print-stl-base', 'print-stl-sea', 'print-stl-detail']) {
+        for (const id of ['print-stl-width', 'print-stl-relief', 'print-stl-base', 'print-stl-sea',
+          'print-stl-detail', 'print-stl-shape', 'print-stl-format', 'print-stl-diameter',
+          'print-stl-exaggeration', 'print-stl-body', 'print-stl-wall', 'print-stl-stand',
+          'print-stl-drain', 'print-stl-split']) {
           listen(node(id), 'input', renderPrintPlan);
           listen(node(id), 'change', renderPrintPlan);
         }
@@ -479,15 +558,52 @@
           base_mm: node('print-stl-base')?.value ?? '',
           sea: node('print-stl-sea')?.value || 'flat',
           detail: node('print-stl-detail')?.value || 'half',
+          shape: node('print-stl-shape')?.value || 'flat',
+          format: node('print-stl-format')?.value || 'stl',
+          diameter_mm: node('print-stl-diameter')?.value ?? '',
+          exaggeration: node('print-stl-exaggeration')?.value ?? '',
+          body: node('print-stl-body')?.value || 'hollow',
+          wall_mm: node('print-stl-wall')?.value ?? '',
+          stand: node('print-stl-stand')?.value || 'flat',
+          drain: node('print-stl-drain')?.value || '0',
+          split: node('print-stl-split')?.value || 'whole',
         };
       }
 
+      /* What the globe will be, in the words a printer thinks in. */
+      function globeSummary(plan) {
+        const mm = value => (value < 10 ? value.toFixed(1) : String(Math.round(value)));
+        const body = plan.hollow ? `hollow with a ${plan.wall_mm} mm wall` : 'solid';
+        const pieces = plan.halves ? ', in two halves with a joiner' : '';
+        const peak = plan.peak_m
+          ? `the highest peak (${Math.round(plan.peak_m).toLocaleString('en-US')} m) rises ${mm(plan.peak_mm)} mm`
+          : `an Everest-high peak rises ${mm(plan.peak_mm)} mm`;
+        const sea = plan.floor_mm ? `; the deepest sea floor sinks ${mm(plan.floor_mm)} mm` : ' from a smooth sea';
+        const size = plan.triangles
+          ? ` · about ${(Math.round(plan.triangles / 1000) * 1000).toLocaleString('en-US')} triangles · `
+            + formatBytes(plan.bytes)
+          : '';
+        return `A ${plan.diameter_mm} mm globe, ${body}${pieces}${size}. `
+          + `At ${plan.exaggeration}× ${peak}${sea}.`;
+      }
+
       function renderPrintPlan() {
-        const plan = printPlan(printOptions());
+        const options = printOptions();
+        const globe = options.shape === 'globe';
+        node('print-stl-flat-fields')?.classList?.[globe ? 'add' : 'remove']('hidden');
+        node('print-stl-globe-fields')?.classList?.[globe ? 'remove' : 'add']('hidden');
+        // Only a hollow shell has a wall or anything to drain.
+        const solid = options.body === 'solid';
+        if (node('print-stl-wall')) node('print-stl-wall').disabled = solid;
+        if (node('print-stl-drain')) node('print-stl-drain').disabled = solid;
+        const plan = globe ? globePlan(options) : printPlan(options);
         const summary = node('print-stl-plan');
         const button = node('btn-print-stl-export');
         const ok = !plan.error && plan.within_limit;
-        if (summary) {
+        if (summary && globe) {
+          summary.textContent = plan.error || globeSummary(plan);
+          summary.classList?.toggle('is-error', !ok);
+        } else if (summary) {
           summary.textContent = plan.error
             ? plan.error
             : !plan.within_limit
@@ -499,7 +615,10 @@
                 + (plan.exaggeration ? ` Heights are exaggerated about ${plan.exaggeration.toLocaleString('en-US')}× so the relief can be felt.` : '');
           summary.classList?.toggle('is-error', !ok);
         }
-        if (button) button.disabled = !ok;
+        if (button) {
+          button.disabled = !ok;
+          button.textContent = `Download ${options.format === 'obj' ? 'OBJ' : 'STL'}`;
+        }
         return plan;
       }
 
@@ -527,13 +646,23 @@
         const plan = renderPrintPlan();
         if (!worldId || plan.error || !plan.within_limit) return false;
         const options = printOptions();
-        const query = ['width_mm', 'relief_mm', 'base_mm', 'sea', 'detail']
-          .map(key => `${key}=${encodeURIComponent(options[key])}`).join('&');
-        exportWork('the printable terrain',
-          () => openExternal(`/api/worlds/${worldId}/export/stl?print=solid&${query}`, '_blank'));
-        announce('completed', 'Printable terrain requested',
-          `A closed solid of about ${plan.size_mm.join(' × ')} mm`
-            + (plan.exaggeration ? `, heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '.'));
+        const globe = options.shape === 'globe';
+        const keys = globe
+          ? ['shape', 'diameter_mm', 'exaggeration', 'sea', 'body', 'wall_mm', 'stand', 'drain', 'split', 'detail']
+          : ['width_mm', 'relief_mm', 'base_mm', 'sea', 'detail'];
+        const query = keys.map(key => `${key}=${encodeURIComponent(options[key])}`).join('&');
+        const kind = options.format === 'obj' ? 'obj' : 'stl';
+        if (globe) {
+          exportWork('the printable globe',
+            () => openExternal(`/api/worlds/${worldId}/export/${kind}?print=solid&${query}`, '_blank'));
+          announce('completed', 'Printable globe requested', globeSummary(plan));
+        } else {
+          exportWork('the printable terrain',
+            () => openExternal(`/api/worlds/${worldId}/export/${kind}?print=solid&${query}`, '_blank'));
+          announce('completed', 'Printable terrain requested',
+            `A closed solid of about ${plan.size_mm.join(' × ')} mm`
+              + (plan.exaggeration ? `, heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '.'));
+        }
         closePrintSetup();
         return true;
       }
@@ -1003,5 +1132,5 @@
       return controller;
     }
 
-    return { create, printPlan, PRINT_LIMITS, hexPlan };
+    return { create, printPlan, PRINT_LIMITS, globePlan, GLOBE_LIMITS, hexPlan };
   }));

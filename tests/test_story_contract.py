@@ -137,7 +137,10 @@ def test_a_scarce_hard_match_precedes_better_scoring_alternatives():
 
     def preview(seed, archetype, width, height, overrides, include_image):
         if seed not in worlds:
-            fields = metrics(3 if not worlds else 5)
+            # One continent off, so the near misses still outscore the match
+            # on everything else: a miss is ranked by how far it misses, and
+            # five against three would sink them below it anyway.
+            fields = metrics(3 if not worlds else 4)
             if not worlds:
                 fields.update(largest_land_share=.9, island_count=0,
                               coast_complexity=0, inland_sea_area_mkm2=0)

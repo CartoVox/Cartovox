@@ -341,6 +341,10 @@ def post_map_document(_world_id: str, world_dir: str, body: Body,
                       _context: Context) -> JsonResponse:
     from world import map_documents
     try:
+        if body.get("action") == "original":
+            # An imported image's original, kept beside the saved maps; the
+            # reply is the asset's working copy and its reference.
+            return JsonResponse(map_documents.store_original(world_dir, body.get("data")))
         return JsonResponse({"document": map_documents.save_document(world_dir, dict(body))})
     except map_documents.DocumentConflict as exc:
         return JsonResponse({"error": str(exc)}, 409)

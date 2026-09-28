@@ -2519,11 +2519,23 @@
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
         if (files.length > artTools.LIMITS.assets) throw Error('Choose at most 96 images in one batch.');
-        const incoming = [], known = new Set(assets().map(asset => asset.data));
+        const incoming = [], known = new Set(assets().map(asset => asset.data)), notes = [];
         let total = artTools.bytes(assets());
+        // Images larger than a working copy keep their original with this
+        // world's maps; large stamps on big sheets are drawn from it.
+        const upload = async data => {
+          const response = await request(`/api/worlds/${encodeURIComponent(owner)}/map-documents`,
+            {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'original', data})});
+          const result = await response.json();
+          if (!response.ok) throw Error(result.error || 'The original artwork could not be kept.');
+          if (result.note) notes.push(`${current}: ${result.note}`);
+          return result;
+        };
+        let current = '';
         for (const [index, file] of files.entries()) {
+          current = file.name;
           node('render-art-status').textContent = `Preparing artwork ${index + 1} of ${files.length}…`;
-          const asset = await artTools.importImage(file, doc);
+          const asset = await artTools.importImage(file, doc, upload);
           if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
           if (known.has(asset.data)) continue;
           known.add(asset.data); incoming.push(asset); total += artTools.bytes([asset]);
@@ -2539,7 +2551,7 @@
           studio.appearance.assets = next;
           artId = next.at(-1).id;
         }, 'import artwork');
-        node('render-art-status').textContent = `Artwork imported: ${added} asset${added === 1 ? '' : 's'}. ${files.length - added} duplicate${files.length - added === 1 ? '' : 's'} reused. Undo removes this batch.`;
+        node('render-art-status').textContent = `Artwork imported: ${added} asset${added === 1 ? '' : 's'}. ${files.length - added} duplicate${files.length - added === 1 ? '' : 's'} reused. Undo removes this batch.${notes.length ? ' ' + notes.join(' ') : ''}`;
       } catch (error) {
         if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
       } finally {

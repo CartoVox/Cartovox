@@ -12,6 +12,11 @@ The page has no external requests, no framework and no build step. Place data
 is embedded as JSON and only ever written into the page with ``textContent``,
 so a name cannot become markup. It lists what the gazetteer lists; an author
 preparing a player copy should know that nothing is hidden from it.
+
+The author's hotspots come too, pins and drawn areas alike, the World map's
+and every regional map's. Clicking one opens what it names as far as a page
+can: a Codex article's own text, and a scene or a chapter as a reference to
+look up in CartoVox, since neither can travel inside one file.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ import io
 import json
 import math
 import os
+import re
 from typing import Any, Dict, List, Tuple
 
 from PIL import Image
@@ -43,12 +49,12 @@ KINDS = ("cities", "realms", "powers", "ranges", "rivers", "lakes", "deserts",
 SETTLEMENT_GROUPS = (("C", "capital", "Capitals"), ("s", "seat", "Seats"),
                      ("t", "town", "Towns"))
 GROUP_LABELS = {
-    "realms": "Realms", "powers": "Places of power", "ranges": "Mountain ranges",
+    "hotspots": "Hotspots", "realms": "Realms", "powers": "Places of power", "ranges": "Mountain ranges",
     "rivers": "Rivers", "lakes": "Lakes", "deserts": "Deserts",
     "waters": "Seas and bays", "oceans": "Oceans", "continents": "Continents",
 }
 #: Groups shown when the page opens; the rest are one tick away.
-OPEN_GROUPS = ("capital", "seat", "realms", "powers", "ranges", "oceans",
+OPEN_GROUPS = ("hotspots", "capital", "seat", "realms", "powers", "ranges", "oceans",
                "continents")
 #: The widest sheet embedded. Wider buys little on a laptop screen and makes
 #: a file too large to pass around.
@@ -108,10 +114,78 @@ def places(world_dir: str) -> Tuple[str, List[Dict[str, Any]]]:
     return str(index.get("world") or "World"), out
 
 
+#: The most of one article a page carries; a hotspot is a way in, not the Codex.
+MAX_ARTICLE_CHARS = 20_000
+TARGET_LABELS = {"article": "Codex article", "scene": "Scene", "chapter": "Manuscript chapter"}
+
+
+def _article_text(world_dir: str, path: str) -> List[str]:
+    """A Codex page as plain paragraphs: no front matter, links as their words."""
+    root = os.path.realpath(os.path.join(world_dir, "codex"))
+    full = os.path.realpath(os.path.join(world_dir, path))
+    if not full.startswith(root + os.sep) or not os.path.isfile(full):
+        return []
+    with open(full, encoding="utf-8", errors="replace") as handle:
+        text = handle.read(MAX_ARTICLE_CHARS + 1)
+    clipped = len(text) > MAX_ARTICLE_CHARS
+    text = text[:MAX_ARTICLE_CHARS]
+    if text.startswith("---\n"):
+        end = text.find("\n---", 4)
+        text = text[end + 4:] if end >= 0 else text
+    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
+    text = re.sub(r"\[\[([^\]]+)\]\]", r"\1", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    paragraphs = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [re.sub(r"^\s*(#{1,6}\s+|[-*+]\s+|>\s?)", "", line) for line in block.splitlines()]
+        words = " ".join(line.strip() for line in lines if line.strip())
+        words = re.sub(r"(\*\*|__|\*|_|`)", "", words).strip()
+        if words:
+            paragraphs.append(words)
+    if clipped:
+        paragraphs.append("… (the article continues in the Codex)")
+    return paragraphs
+
+
+def hotspots(world_dir: str) -> List[Dict[str, Any]]:
+    """The author's hotspots as places, each saying what it opens."""
+    from .world_hotspots import describe, read_file, regional_maps
+    try:
+        pins = describe(world_dir, read_file(world_dir), choices=False)["pins"]
+    except (OSError, ValueError, KeyError):
+        return []
+    maps = regional_maps(world_dir) if any(pin.get("map") for pin in pins) else {}
+    rows = []
+    for pin in pins:
+        target = pin["target"]
+        opens: Dict[str, Any] = {"kind": target["kind"], "label": TARGET_LABELS[target["kind"]],
+                                 "title": str(target.get("title") or target.get("name") or "")}
+        if not pin.get("available"):
+            opens["gone"] = True
+        elif target["kind"] == "article":
+            opens["text"] = _article_text(world_dir, target["path"])
+        else:
+            opens["reference"] = (f"Open the scene “{opens['title']}” in CartoVox's Scene Studio."
+                                  if target["kind"] == "scene" else
+                                  f"Read “{opens['title']}” in the Write workspace.")
+        where = maps.get(pin.get("map") or "")
+        row = {"id": f"hotspot:{pin['id']}", "name": pin["label"], "group": "hotspots",
+               "label": "Hotspot area" if pin.get("area") else "Hotspot",
+               "summary": pin.get("note") or (f"On the regional map {where}." if where else ""),
+               "lat": round(float(pin["lat"]), 4), "lon": round(float(pin["lon"]), 4),
+               "opens": opens}
+        if pin.get("area"):
+            row["area"] = pin["area"]
+        rows.append(row)
+    return rows
+
+
 def _groups(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     titles = {key: title for _p, key, title in SETTLEMENT_GROUPS}
     titles.update(GROUP_LABELS)
-    order = [key for _p, key, _t in SETTLEMENT_GROUPS] + list(GROUP_LABELS)
+    order = (["hotspots"] + [key for _p, key, _t in SETTLEMENT_GROUPS]
+             + [key for key in GROUP_LABELS if key != "hotspots"])
     counts: Dict[str, int] = {}
     for row in rows:
         counts[row["group"]] = counts.get(row["group"], 0) + 1
@@ -136,10 +210,12 @@ def build(world_dir: str, source: str = "relief") -> Dict[str, Any]:
     """The page, and what went into it."""
     sheet, relative = _sheet(world_dir, source)
     world, rows = places(world_dir)
+    spots = hotspots(world_dir)
+    rows = spots + rows
     data = {"world": world, "map": SOURCES[source][0], "places": rows,
             "groups": _groups(rows), "width": sheet.width, "height": sheet.height}
     page = render_page(f"{world} — interactive map", sheet, data)
-    return {"html": page, "places": len(rows), "source": relative,
+    return {"html": page, "places": len(rows), "hotspots": len(spots), "source": relative,
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8")),
             "world": world}
 
@@ -171,6 +247,14 @@ TEMPLATE = """<!doctype html>
   .pin:not([data-group="capital"]):not([data-group="seat"]):not([data-group="town"]) { background: #2b5f75; border-radius: 2px; }
   .pin { z-index: 1; } .pin[data-group="town"] { z-index: 0; }
   .pin[data-group="seat"] { z-index: 2; } .pin[data-group="capital"] { z-index: 3; }
+  #layer .pin[data-group="hotspots"] { background: #f2c14e; border-color: #3a2a05; border-radius: 2px; transform: scale(var(--pin, 1)) rotate(45deg); z-index: 3; }
+  #areas { position: absolute; left: 0; top: 0; overflow: visible; }
+  #areas polygon { fill: #f2c14e33; stroke: #f2c14e; stroke-width: calc(2px * var(--pin, 1)); cursor: pointer; pointer-events: visiblePainted; }
+  #areas polygon.chosen { fill: #f2c14e66; }
+  #areas polygon.hidden { display: none; }
+  .opens { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); max-height: 45vh; overflow: auto; }
+  .opens h3 { margin: 0 0 4px; font-size: .95rem; }
+  .opens p { opacity: 1; font-size: .85rem; }
   .pin.hidden { display: none; }
   .pin.match { outline: 3px solid #ffd166; }
   .pin:focus-visible, .pin.chosen { outline: 3px solid #ffd166; z-index: 4; }
@@ -194,7 +278,7 @@ TEMPLATE = """<!doctype html>
 </head>
 <body>
 <main id="stage" aria-label="Map. Drag to pan, scroll or use the buttons to zoom.">
-  <div id="layer"><img id="sheet" alt="" src="{{IMAGE}}">{{OVERLAY}}</div>
+  <div id="layer"><img id="sheet" alt="" src="{{IMAGE}}">{{OVERLAY}}<svg id="areas" aria-hidden="true"></svg></div>
   <div class="zoom"><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-fit" aria-label="Fit the map">⤢</button></div>
 </main>
 <aside>
@@ -240,7 +324,10 @@ TEMPLATE = """<!doctype html>
   }
   function show(p, pin) {
     if (chosen) chosen.classList.remove('chosen');
+    Array.prototype.forEach.call(areas.querySelectorAll('.chosen'), function (s) { s.classList.remove('chosen'); });
     chosen = pin; if (pin) pin.classList.add('chosen');
+    var row = pins.filter(function (r) { return r.place === p; })[0];
+    if (row && row.shape) row.shape.classList.add('chosen');
     detail.textContent = '';
     var h = document.createElement('h2'); h.textContent = p.name;
     var kind = document.createElement('p'); kind.textContent = p.label;
@@ -249,6 +336,19 @@ TEMPLATE = """<!doctype html>
     where.textContent = Math.abs(p.lat).toFixed(1) + '°' + (p.lat < 0 ? 'S' : 'N') + ' ' +
       Math.abs(p.lon).toFixed(1) + '°' + (p.lon < 0 ? 'W' : 'E');
     detail.append(h, kind); if (p.summary) detail.append(about); detail.append(where);
+    if (p.opens) detail.append(opened(p.opens));
+  }
+  // What a hotspot opens: an article's own words, or a scene or chapter by name.
+  function opened(o) {
+    var box = document.createElement('div'), head = document.createElement('h3');
+    box.className = 'opens'; head.textContent = o.label + ': ' + o.title; box.append(head);
+    var lines = o.gone ? ['This hotspot\u2019s destination is no longer in the world.']
+      : (o.text && o.text.length ? o.text : [o.reference || '']);
+    lines.forEach(function (line) {
+      if (!line) return;
+      var para = document.createElement('p'); para.textContent = line; box.append(para);
+    });
+    return box;
   }
   data.groups.forEach(function (g) {
     shown[g.id] = g.open;
@@ -258,8 +358,21 @@ TEMPLATE = """<!doctype html>
     label.append(box, document.createTextNode(g.title + ' (' + g.count + ')'));
     document.getElementById('groups').append(label);
   });
+  var areas = document.getElementById('areas'), SVG = 'http://www.w3.org/2000/svg';
+  areas.setAttribute('width', data.width); areas.setAttribute('height', data.height);
+  areas.setAttribute('viewBox', '0 0 ' + data.width + ' ' + data.height);
   data.places.forEach(function (p) {
-    var at = place(p), pin = document.createElement('button');
+    var at = place(p), pin = document.createElement('button'), shape = null;
+    if (p.area) {
+      shape = document.createElementNS(SVG, 'polygon');
+      shape.setAttribute('points', p.area.map(function (q) {
+        var xy = place({ lon: q[0], lat: q[1] }); return xy.x.toFixed(1) + ',' + xy.y.toFixed(1);
+      }).join(' '));
+      shape.dataset.group = p.group;
+      var tip = document.createElementNS(SVG, 'title'); tip.textContent = p.name; shape.append(tip);
+      shape.addEventListener('click', function (event) { event.stopPropagation(); show(p, pin); });
+      areas.append(shape);
+    }
     pin.type = 'button'; pin.className = 'pin'; pin.dataset.group = p.group;
     pin.style.left = at.x + 'px'; pin.style.top = at.y + 'px';
     pin.setAttribute('aria-label', p.name + ', ' + p.label); pin.title = p.name;
@@ -271,7 +384,7 @@ TEMPLATE = """<!doctype html>
     small.textContent = p.label; button.append(small);
     button.addEventListener('click', function () { centre(p); show(p, pin); });
     item.append(button); list.append(item);
-    pins.push({ place: p, pin: pin, item: item });
+    pins.push({ place: p, pin: pin, item: item, shape: shape });
   });
   function filter() {
     var q = search.value.trim().toLowerCase();
@@ -279,6 +392,7 @@ TEMPLATE = """<!doctype html>
       var hit = !q || row.place.name.toLowerCase().indexOf(q) >= 0;
       var visible = hit && (shown[row.place.group] || (q && hit));
       row.pin.classList.toggle('hidden', !visible);
+      if (row.shape) row.shape.classList.toggle('hidden', !visible);
       row.pin.classList.toggle('match', Boolean(q) && hit);
       row.item.hidden = !visible;
     });
@@ -286,7 +400,7 @@ TEMPLATE = """<!doctype html>
   search.addEventListener('input', filter);
   var drag = null;
   stage.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('.pin, .zoom')) return;
+    if (e.target.closest('.pin, .zoom, #areas polygon')) return;
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
     stage.setPointerCapture(e.pointerId); stage.classList.add('dragging');
   });

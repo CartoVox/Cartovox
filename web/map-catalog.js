@@ -38,6 +38,10 @@
       const setTimeoutFn = context.setTimeout || setTimeout;
       let initialized = false;
       let catalogVersion = 0;
+      // The world whose home view (the author's own imported picture, when
+      // they chose to keep it as the map) has already been opened once; after
+      // that the author's own choice of view stands.
+      let homeViewShownFor = null;
       let creationVersion = 0;
 
       function node(id) {
@@ -1183,8 +1187,11 @@
                   row => row.id === state.mapEvidenceFilter)) {
               state.mapEvidenceFilter = 'all';
             }
+            const homeView = homeViewShownFor !== worldId
+              ? catalog.presentation?.home_view : null;
+            homeViewShownFor = worldId;
             const resolved = workspace?.catalogueSelection?.(
-              catalog, state.activeLayer) || {
+              catalog, homeView || state.activeLayer) || {
               views: [], groups: [], selected: null,
             };
             state.mapCatalog = resolved.views;

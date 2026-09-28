@@ -473,9 +473,9 @@ def catalog() -> Dict[str, Any]:
         "runtime_map_view_routes": dict(RUNTIME_MAP_VIEW_ROUTES),
         "default_path": DEFAULT_PATH,
         "default_purpose": DEFAULT_PURPOSE,
-        "note": ("A routing layer, not a replacement for Advanced Settings. "
-                 "Every control it sets stays where it was and can still be "
-                 "changed."),
+        "note": ("Nothing is locked in: every setting it chooses stays in "
+                 "its usual place, here or in Advanced settings, and you can "
+                 "still change it."),
     }
 
 
@@ -493,21 +493,21 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
     steps: List[Dict[str, Any]] = [dict(path["first_action"])]
     if path["id"] == "import":
         steps.append(_action("Review the imported coastline", "studio",
-                             "Check what CartoVox read before committing"))
+                             "Check how CartoVox read your map before you build"))
         steps.append(_action(
             "Generate publication atlas" if purpose["atlas"]
             else "Create Quick world",
-            "explorer", "Commit the imported terrain and simulate the rest",
+            "explorer", "Keep your map's land and let CartoVox work out the rest",
             "btn-generate-full"))
     elif path["id"] == "draw":
         steps.append(_action("Review the drawn coastline", "settings",
                              "Check the coastline CartoVox read from your "
-                             "drawing before committing",
+                             "drawing before you build",
                              "import-workshop"))
         steps.append(_action(
             "Generate publication atlas" if purpose["atlas"]
             else "Create Quick world",
-            "explorer", "Commit the drawn terrain and simulate the rest",
+            "explorer", "Keep your drawn land and let CartoVox work out the rest",
             "btn-generate-full"))
     elif path["id"] == "deep_time":
         steps.append(_action("Promote an era", "history",
@@ -518,20 +518,20 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         # useful only after a world exists and belong in `after_create`.
         steps.extend((
             _action("Preview this seed", "explorer",
-                    "A disposable look before committing", "btn-quick-preview"),
+                    "A quick look first; nothing is saved", "btn-quick-preview"),
             _action("Find 6 strong matches", "explorer",
-                    "Search distinct seeds against the world brief",
+                    "Find different worlds that fit your brief",
                     "btn-roll-batch"),
             _action(
                 "Generate publication atlas" if purpose["atlas"]
                 else "Create Quick world",
-                "explorer", "Commit the selected seed as a saved world",
+                "explorer", "Build and save the world you picked",
                 "btn-generate-full"),
         ))
 
     next_action = (
         _action("Find 6 strong matches", "explorer",
-                "Search distinct seeds against the world brief",
+                "Find different worlds that fit your brief",
                 "btn-roll-batch")
         if path["id"] == "generate" else dict(path["first_action"])
     )

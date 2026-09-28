@@ -273,7 +273,7 @@ class ResolveTests(unittest.TestCase):
         json.dumps(wf.resolve("import", "atlas"))
 
     def test_it_says_it_is_not_a_replacement_for_advanced_settings(self):
-        self.assertIn("Advanced Settings", wf.catalog()["note"])
+        self.assertIn("advanced settings", wf.catalog()["note"].lower())
 
     def test_the_task_tour_covers_hidden_and_late_capabilities(self):
         self.assertEqual(
@@ -326,7 +326,7 @@ class ClientTests(unittest.TestCase):
         # game" — and to an atlas toggle flipped without them.
         self.assertIn("renderSkippedRoute", self.route_source)
         self.assertIn("workflow.SKIPPED", self.route_source)
-        self.assertIn("No defaults were applied", self.route_source)
+        self.assertIn("Nothing has been set for you", self.route_source)
 
     def test_a_route_step_waits_for_layout_without_needing_a_visible_window(self):
         # requestAnimationFrame does not run while the window is hidden, so a

@@ -413,6 +413,15 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
     # Campaign setups kept to start from, shared by every world.
     from .campaign_templates import list_templates
     result["templates"] = list_templates()
+    # The author's characters, which a campaign reveals to players by the id
+    # the gazetteer gives them (world/player_vault.py known_characters).
+    try:
+        from .manuscript.characters import list_characters
+        result["characters"] = [{"id": f"characters:{row['id']}", "name": row["name"],
+                                 "aliases": list(row.get("aliases") or [])}
+                                for row in list_characters(world_dir)]
+    except (OSError, ValueError, KeyError):
+        result["characters"] = []
     return result
 
 

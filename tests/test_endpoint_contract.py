@@ -214,8 +214,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # 196 before a name could be asked for by what it means, 197 before a
     # tongue's names could become character pages from the gazetteer, 198
     # before Deep Time's editor could show the plates a run would seed
-    # (POST, because the crust drawing decides where they are).
-    assert len(actions) == 199
+    # (POST, because the crust drawing decides where they are), 199 before a
+    # campaign's player atlas, 200 before its token sheet, 201 before the
+    # player atlas became a background job (POST player-atlas/render).
+    assert len(actions) == 202
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

@@ -122,14 +122,24 @@ def sheet_aspect(projection: str) -> float:
 # The file
 # ---------------------------------------------------------------------------
 
+#: Maps a world may open on instead of its relief: the author's own imported
+#: picture, when they chose to keep it as the map.
+HOME_VIEWS = ("imported_map",)
+
+
 def load_presentation(world_dir: str) -> Dict[str, Any]:
     data = read_json(os.path.join(world_dir, PRESENTATION_FILE), {}) or {}
     if not isinstance(data, Mapping):
         data = {}
     from .map_appearance import normalise_map_style, normalise_shallows
-    return {"projection": normalise_projection(data.get("projection")),
-            "map_style": normalise_map_style(data.get("map_style")),
-            "shallows": normalise_shallows(data.get("shallows"))}
+    out = {"projection": normalise_projection(data.get("projection")),
+           "map_style": normalise_map_style(data.get("map_style")),
+           "shallows": normalise_shallows(data.get("shallows"))}
+    # Present only when chosen, so a world that never chose one writes the
+    # file it always wrote.
+    if data.get("home_view") in HOME_VIEWS:
+        out["home_view"] = data["home_view"]
+    return out
 
 
 def appearance_revision(world_dir: str) -> str:
@@ -152,6 +162,10 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
     if "shallows" in updates:
         from .map_appearance import normalise_shallows
         current["shallows"] = normalise_shallows(updates["shallows"])
+    if "home_view" in updates:
+        current.pop("home_view", None)
+        if updates["home_view"] in HOME_VIEWS:
+            current["home_view"] = updates["home_view"]
     os.makedirs(world_dir, exist_ok=True)
     atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
                       {"schema_version": 2, **current})

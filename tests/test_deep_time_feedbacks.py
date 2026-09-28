@@ -53,10 +53,18 @@ def _digest(array) -> str:
 # `collision_weld_myr` first, and the crust the overlap's thickening does not
 # hold is squeezed out beside the collision instead of vanishing. Both change
 # where crust ends up, so every array below moves again.
+#
+# Re-recorded 2026-09-27 (A-10). The escaping share of an overlap was taken
+# off its thickness before the model looked for a coast to put it on, so an
+# overlap with no sea within reach lost it: this run has one such cell at 15
+# and 20 Myr. That share now stays in the overlap as thickening. The crust
+# map is the same; the thicker cell stands higher, and the climate reads the
+# height. This run never welds, so the torque-balanced weld in the same
+# change does not reach it.
 LEGACY_DIGESTS = {
-    "elevation": "8e8eb65285656ea4",
-    "temperature": "9830c1fd787a9bca",
-    "precip": "8fe865c622069337",
+    "elevation": "ab19208cb28c1f82",
+    "temperature": "52ad04d7f934fd76",
+    "precip": "90ec10185af26878",
     "crust": "193e84546b03d834",
 }
 

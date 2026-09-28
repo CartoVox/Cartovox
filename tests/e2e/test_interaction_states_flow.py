@@ -17,7 +17,7 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
         "button", name="Writing and world building").click()
     empty = page.locator('#seed-grid [data-interaction-state="empty"]')
     empty.wait_for(state="visible")
-    assert "No candidates yet" in empty.inner_text()
+    assert "No worlds yet" in empty.inner_text()
     assert "Results stay here" in empty.inner_text()
     empty.get_by_role("button", name="Find strong matches", exact=True).click()
     assert page.locator("#btn-roll-batch").evaluate(

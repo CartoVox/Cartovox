@@ -114,3 +114,30 @@ def test_the_route_and_the_campaign_button_are_wired():
     campaign = (root / "web" / "campaign.js").read_text(encoding="utf-8")
     assert "export/player-vault?campaign=" in campaign
     assert "listen(el.vault, 'click', downloadPlayerVault);" in campaign
+
+
+def test_characters_the_party_has_met_are_named_and_no_one_else(tmp_path, monkeypatch):
+    folder = tmp_path / "codex" / "characters"
+    folder.mkdir(parents=True)
+    (folder / "Mira Vell.md").write_text("---\nname: Mira Vell\n---\n# Mira Vell\n\nSecretly the heir.\n")
+    (folder / "Tamsin Reed.md").write_text("---\nname: Tamsin Reed\n---\n# Tamsin Reed\n\nA ferrywoman.\n")
+    (tmp_path / "campaigns.json").write_text(json.dumps({"active_id": "c1", "campaigns": [{
+        "id": "c1", "player_title": "The Known Coast", "visible_lore_categories": ["capitals"],
+        "revealed_feature_ids": ["characters:Tamsin Reed"], "tokens": []}]}))
+    entries = ENTRIES + [
+        {"id": "characters:Mira Vell", "kind": "characters", "kind_label": "Character", "name": "Mira Vell"},
+        {"id": "characters:Tamsin Reed", "kind": "characters", "kind_label": "Character", "name": "Tamsin Reed"}]
+    monkeypatch.setattr(player_vault, "build_lore_overlay", lambda _w: OVERLAY)
+    monkeypatch.setattr(player_vault, "build_gazetteer_index", lambda _w: {"entries": entries})
+
+    def dossier(_w, entry_id, world=None):
+        page = _dossier(entry_id)
+        page["sections"][0]["facts"].append({"label": "Ruled by", "value": "Mira Vell, in secret"})
+        return page
+    monkeypatch.setattr(player_vault, "build_gazetteer_entry", dossier)
+    built = player_vault.build(str(tmp_path), "c1")
+    archive = zipfile.ZipFile(io.BytesIO(built["zip"]))
+    files = {name.split("/", 1)[1]: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    assert "Characters/Tamsin Reed.md" in files and "ferrywoman" not in files["Characters/Tamsin Reed.md"]
+    # Mira is not in the vault, and no line naming her is either.
+    assert not any("Mira Vell" in text or "Mira Vell" in name for name, text in files.items())

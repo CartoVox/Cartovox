@@ -61,9 +61,15 @@ HISTORY_FRAME_RENDER_SCALE = 5
 HISTORY_FRAME_BANNER_HEIGHT = 64
 
 
-def cycle_phase(config: "CycleConfig", age_myr: float) -> str:
+def cycle_phase(config: "CycleConfig", age_myr: float,
+                last_rift_myr: Optional[float] = None) -> str:
+    """Where an era falls in the cycle. A supercontinent that rifted during
+    the run starts the cycle again, timed from its rift as the first one is
+    timed from the start."""
     if age_myr <= 1e-9:
         return "assembled supercontinent"
+    if last_rift_myr is not None and age_myr >= last_rift_myr:
+        age_myr = max(age_myr - last_rift_myr, 1e-6)
     if age_myr <= config.breakup_end_myr:
         return "breakup"
     if age_myr < config.convergence_start_myr:
@@ -154,7 +160,17 @@ class CycleConfig:
     # crust; the rest thickens in place. `reach` is how far, in degrees of
     # arc, the escaping crust may travel from the overlap to find a coast --
     # in degrees and not cells, because a reach that spans a strait on a
-    # fine grid bridges an ocean on a coarse one.
+    # fine grid bridges an ocean on a coarse one. Four degrees is short of
+    # Earth's (Indochina left a front some fifteen degrees from the sea it
+    # moved into), and longer reaches were measured (A-10, 2026-09-27): at
+    # twelve or twenty degrees every seed's escape found its coast, but the
+    # era a world is built from did not move in any of twelve seeds, and
+    # measured through the continent the extra crust filled the straits of
+    # continents that were closing anyway -- the end of a cycle put more
+    # than 85% of the land in one mass in seven seeds instead of four. The
+    # escaping crust is placed, not carried, so a longer reach is a longer
+    # jump. What finds no coast within the reach thickens the overlap
+    # instead (see the collision step), which is what the reach was losing.
     collision_escape_share: float = 0.5
     collision_escape_reach_deg: float = 4.0
     # How long two continents push into each other before they weld into one
@@ -165,8 +181,29 @@ class CycleConfig:
     # the shortening in between is what raised Tibet and pushed Indochina
     # aside. Until this clock runs out the plates keep their own motions --
     # which also lets a continent joined at one point swing about it -- and
-    # the overlap is what the escape share above turns into a bulge.
+    # the overlap is what the escape share above turns into a bulge. Once
+    # welded, the block keeps turning: its motion is the balance of its
+    # members' torques (``_synchronise_plate_groups``), not their average.
     collision_weld_myr: float = 12.0
+    # How much of a front has to be in contact before its clock runs. Any
+    # touch used to count, so two blocks of the assembled continent that
+    # grazed at one cell as the breakup began welded for good fifteen
+    # million years in, and the reassembly then gathered every block into
+    # one rigid plate that never moved apart again. A suture is a front:
+    # the Himalaya is 2,500 km long, the Alps a thousand. The first welds of
+    # a run had fronts of 50-90 km, one cell; half a thousand kilometres,
+    # held for the whole clock (a shorter front restarts it), is several
+    # cells at any resolution Studio runs and short of every real suture.
+    weld_min_contact_km: float = 500.0
+    # Supercontinents do not last. Pangaea stood for roughly a hundred
+    # million years before the Atlantic opened, and it opened largely along
+    # the sutures that had closed the ocean before it (Wilson's cycle). A
+    # welded group that holds at least this share of the continental crust
+    # for this long rifts along the last suture that joined it, and the two
+    # sides set off away from its middle as the first breakup did. Zero
+    # tenure turns it off.
+    supercontinent_share: float = 0.75
+    supercontinent_tenure_myr: float = 100.0
     # Ocean-floor volcanism. Without it the only land a history can ever show
     # is the continent it started with, cut into however many pieces the
     # mosaic allows: an archipelago has no way to exist, because nothing in the
@@ -274,6 +311,12 @@ class CycleConfig:
             raise ValueError("collision_escape_reach_deg cannot be negative")
         if self.collision_weld_myr < 0:
             raise ValueError("collision_weld_myr cannot be negative")
+        if self.weld_min_contact_km < 0:
+            raise ValueError("weld_min_contact_km cannot be negative")
+        if not 0.0 < self.supercontinent_share <= 1.0:
+            raise ValueError("supercontinent_share must be above 0 and at most 1")
+        if self.supercontinent_tenure_myr < 0:
+            raise ValueError("supercontinent_tenure_myr cannot be negative")
         if self.arc_maturity_km <= 7.0:
             raise ValueError("an arc must mature above ordinary ocean crust")
         if self.rift_opening_myr <= 0:
@@ -466,6 +509,9 @@ class GeologicSnapshot:
     plate_euler_xyz: np.ndarray
     plate_speed_deg_myr: np.ndarray
     plate_group_id: np.ndarray
+    # The age of the latest supercontinent rift at or before this era, if
+    # the run has had one: the cycle's phase is timed from it.
+    last_rift_myr: Optional[float] = None
 
 
 @dataclass
@@ -622,8 +668,16 @@ class GeologicCycle:
         self.plate_group_id = np.arange(config.n_plates, dtype=np.int16)
         self.aloof_plates = self._aloof_plates()
         self.plumes = self._plumes()
-        self._suture_pairs = set()
+        self._suture_contact_km: Dict[tuple, float] = {}
         self._collision_clock: Dict[tuple, float] = {}
+        # When the reassembly's steering starts, and how long each large
+        # welded group has held its share; a rifted supercontinent restarts
+        # the first and clears the second.
+        self._convergence_from = float(config.convergence_start_myr)
+        self._group_tenure: Dict[int, float] = {}
+        self._group_history: Dict[int, tuple] = {}
+        self._supercontinent_rifts = 0
+        self._last_rift_myr: Optional[float] = None
         self.state = self._initial_state()
 
     # -- initial state -------------------------------------------------
@@ -1190,7 +1244,7 @@ class GeologicCycle:
     # -- evolution -----------------------------------------------------
 
     def _steer_motions(self, time_myr: float) -> None:
-        if time_myr < self.cfg.convergence_start_myr:
+        if time_myr < self._convergence_from:
             return
         blend = float(np.clip(self.cfg.motion_reorientation, 0.0, 1.0))
         area = self.grid.cell_area_km2
@@ -1216,6 +1270,18 @@ class GeologicCycle:
             current = np.mean(
                 self.plate_euler_xyz[members]
                 * self.plate_speed_deg_myr[members, None], axis=0)
+            # The summons says where a block goes, not which way it faces. A
+            # welded block's turn about its own middle is what its members'
+            # torques left it (see ``_synchronise_plate_groups``), and blending
+            # the whole motion towards a pure slide deleted that turn within a
+            # few steps of the weld. Steer the slide and keep the turn. A
+            # single plate's turn about its crust is only the offset between
+            # its seed and its continent, which the breakup plan never set,
+            # and it is steered as it always was.
+            spin = np.zeros(3)
+            if len(members) > 1:
+                spin = centre * float(current.dot(centre))
+                current = current - spin
             cruise_speed = max(
                 float(np.mean(self.plate_speed_deg_myr[members])), 0.72)
             # Brake into the assembly zone instead of overshooting it and
@@ -1224,6 +1290,8 @@ class GeologicCycle:
             target = target_pole * target_speed
             local_blend = max(blend, 0.52 if distance_deg < 45.0 else blend)
             mixed = (1.0 - local_blend) * current + local_blend * target
+            if len(members) > 1:
+                mixed = mixed + spin
             speed = float(np.linalg.norm(mixed))
             if speed < 1e-5:
                 self.plate_speed_deg_myr[members] = 0.0
@@ -1231,15 +1299,72 @@ class GeologicCycle:
                 self.plate_euler_xyz[members] = mixed / speed
                 self.plate_speed_deg_myr[members] = speed
 
-    def _synchronise_plate_groups(self) -> None:
-        """Give sutured plates one shared angular velocity."""
-        for group_id in np.unique(self.plate_group_id):
+    def _plate_drag_tensors(self, plate_id: np.ndarray) -> np.ndarray:
+        """Each plate's basal drag tensor, ``sum(area * (I - r r^T))``, km².
+
+        A plate has no inertia: at every moment the torque driving it is
+        balanced by the drag of the mantle beneath it. With a uniform drag
+        coefficient that drag is ``-eta * D @ omega`` for the plate's angular
+        velocity ``omega``, and ``D`` is this tensor -- the plate's moment of
+        area about the planet's centre. It is what makes a plate hard to turn
+        about a pole far from it and easy to spin about its own middle.
+        """
+        g = self.grid
+        flat = plate_id.reshape(-1).astype(np.int64)
+        xyz = g.xyz.reshape(-1, 3)
+        area = g.cell_area_km2.reshape(-1)
+        count = self.cfg.n_plates
+        tensors = np.zeros((count, 3, 3), dtype=np.float64)
+        total = np.bincount(flat, weights=area, minlength=count)[:count]
+        for i in range(3):
+            for j in range(i, 3):
+                moment = np.bincount(flat, weights=area * xyz[:, i] * xyz[:, j],
+                                     minlength=count)[:count]
+                tensors[:, i, j] = -moment
+                tensors[:, j, i] = -moment
+        tensors[:, [0, 1, 2], [0, 1, 2]] += total[:, None]
+        return tensors
+
+    def _synchronise_plate_groups(self, plate_id: Optional[np.ndarray] = None,
+                                  groups=None) -> None:
+        """Give sutured plates one shared angular velocity.
+
+        The group moves as the sum of its members' torques says it must. A
+        welded block has no inertia either, so the torque that drove each
+        member -- which balanced that member's own basal drag, ``D_i @ w_i``
+        -- now drives the block against the drag of all of it:
+        ``w = (sum D_i)^-1 sum D_i w_i``. The members' average angular
+        velocity used to stand in for this, and it threw away the one thing a
+        weld should keep. Two blocks meeting off-centre carry a couple: the
+        parts of their motion that close the gap cancel, and what is left
+        turns the joined block about a pivot inside it, the way India turned
+        anticlockwise as it drove into Asia. The average cancelled the couple
+        too, so a joined continent could only ever slide. Weighting by drag
+        also lets a large plate carry a small one rather than being dragged
+        half way to the small one's course.
+        """
+        if plate_id is None:
+            plate_id = self.state.plate_id
+        tensors = None
+        for group_id in (np.unique(self.plate_group_id) if groups is None
+                         else sorted(groups)):
             members = np.flatnonzero(self.plate_group_id == group_id)
             if len(members) <= 1:
                 continue
             angular = (self.plate_euler_xyz[members]
                        * self.plate_speed_deg_myr[members, None])
-            shared = angular.mean(axis=0)
+            if tensors is None:
+                tensors = self._plate_drag_tensors(plate_id)
+            drag = tensors[members]
+            total = drag.sum(axis=0)
+            torque = np.einsum("pij,pj->i", drag, angular)
+            # A group whose plates have all been overrun has no area to
+            # weigh; so does one whose area is a single spot. Fall back on
+            # the plain average rather than invert a singular tensor.
+            if np.linalg.cond(total) < 1e8:
+                shared = np.linalg.solve(total, torque)
+            else:
+                shared = angular.mean(axis=0)
             speed = float(np.linalg.norm(shared))
             if speed < 1e-9:
                 continue
@@ -1247,14 +1372,20 @@ class GeologicCycle:
             self.plate_euler_xyz[members] = pole
             self.plate_speed_deg_myr[members] = speed
 
-    def _apply_sutures(self, dt_myr: float = 0.0) -> None:
+    def _apply_sutures(self, dt_myr: float = 0.0,
+                       plate_id: Optional[np.ndarray] = None) -> None:
         """Weld plates once a continental suture has held long enough.
 
         A pair in contact runs a clock; a pair that parts loses it. Only a
         pair whose clock has reached ``collision_weld_myr`` is welded, so the
-        shortening a real collision does happens before the two stop.
+        shortening a real collision does happens before the two stop. Only a
+        group that has just gained a member is given a new motion: the
+        members of every other group already share one.
         """
-        current = set(self._suture_pairs)
+        # A pair whose front is shorter than a suture has only touched: its
+        # clock stops and starts again, as a pair that parted does.
+        current = {pair for pair, km in self._suture_contact_km.items()
+                   if km + 1e-9 >= self.cfg.weld_min_contact_km}
         clock = self._collision_clock
         for pair in list(clock):
             if pair not in current:
@@ -1264,14 +1395,149 @@ class GeologicCycle:
             clock[pair] = clock.get(pair, 0.0) + float(dt_myr)
             if clock[pair] + 1e-9 >= self.cfg.collision_weld_myr:
                 welded.append(pair)
+        joined = set()
         for first, second in welded:
             group_a = int(self.plate_group_id[first])
             group_b = int(self.plate_group_id[second])
             if group_a == group_b:
                 continue
             keep, replace = sorted((group_a, group_b))
+            # A group's id is its lowest plate. Remember what the weld joined,
+            # and what each side had been joined from, so a rift can undo
+            # the welds in the reverse of the order they were made.
+            self._group_history[keep] = (
+                tuple(np.flatnonzero(self.plate_group_id == keep).tolist()),
+                tuple(np.flatnonzero(self.plate_group_id == replace).tolist()),
+                self._group_history.get(keep),
+                self._group_history.pop(replace, None))
             self.plate_group_id[self.plate_group_id == replace] = keep
-        self._synchronise_plate_groups()
+            joined.discard(replace)
+            joined.add(keep)
+        if joined:
+            self._synchronise_plate_groups(plate_id, joined)
+
+    def _rift_supercontinents(self, dt_myr: float, plate_id: np.ndarray,
+                              crust_kind: np.ndarray, time_myr: float) -> None:
+        """Break a long-lived supercontinent along its sutures.
+
+        Welding never came undone, so once the reassembly had gathered every
+        block into one group the continents stopped moving relative to each
+        other for the rest of the run -- and for every frame of a look-ahead
+        beyond it. A group that has held ``supercontinent_share`` of the
+        continental crust for ``supercontinent_tenure_myr`` splits in two
+        along the last suture that joined it: the two sides of that weld
+        become groups again, each keeping the welds it had, and a side that
+        still holds the share splits at its own last suture on the next step,
+        so the breakup runs on, youngest suture first, until no piece holds
+        it -- the way Pangaea came apart over tens of millions of years rather
+        than at once. The seam is an
+        old suture because a group's plate boundaries are its sutures. Each
+        side sets off away from the group's middle and from the other, which
+        is how the model's first breakup is laid out (``_plate_motions``);
+        the steering that summons a new assembly waits as long after this
+        breakup as it waited after the first, and aims at the far side of the
+        planet from the continent that broke.
+        """
+        tenure = self.cfg.supercontinent_tenure_myr
+        if tenure <= 0.0:
+            return
+        g = self.grid
+        area = g.cell_area_km2
+        crust = crust_kind == CONTINENTAL
+        total = float(area[crust].sum())
+        if total <= 0.0:
+            return
+        held = {}
+        for group_id in np.unique(self.plate_group_id):
+            members = np.flatnonzero(self.plate_group_id == group_id)
+            if len(members) < 2:
+                continue
+            share = float(area[crust & np.isin(plate_id, members)].sum()) / total
+            if share + 1e-9 >= self.cfg.supercontinent_share:
+                held[int(group_id)] = self._group_tenure.get(
+                    int(group_id), 0.0) + float(dt_myr)
+        self._group_tenure = held
+        for group_id, age in sorted(held.items()):
+            if age + 1e-9 < tenure:
+                continue
+            members = np.flatnonzero(self.plate_group_id == group_id)
+            history = self._group_history.pop(group_id, None)
+            self._group_tenure.pop(group_id, None)
+            # Undo the last weld, not every weld. A supercontinent does not
+            # shatter into the blocks it was made of: Pangaea split first
+            # into Laurasia and Gondwana, along one of the youngest of its
+            # sutures, and each half kept its own older ones. Dissolving the
+            # whole group instead was measured (A-10b): the era a world is
+            # built from moved to the shattered end of the run in five seeds
+            # of twelve and past 320 Myr in three more, with a median of 6.5
+            # landmasses.
+            if history is not None:
+                pieces = [np.asarray(history[0]), np.asarray(history[1])]
+                below = [history[2], history[3]]
+            else:
+                pieces = [np.asarray([index]) for index in members]
+                below = [None] * len(pieces)
+            carried = crust & np.isin(plate_id, members)
+            centre = _unit(np.sum(g.xyz[carried] * area[carried][:, None],
+                                  axis=0))
+            radius = max(float(np.max(np.arccos(np.clip(
+                g.xyz[carried] @ centre, -1.0, 1.0)))), 1e-6)
+            rng = np.random.default_rng(
+                [self.cfg.seed, 5807, self._supercontinent_rifts])
+            points = []
+            for piece in pieces:
+                own = crust & np.isin(plate_id, piece)
+                if not own.any():
+                    own = np.isin(plate_id, piece)
+                point = (np.sum(g.xyz[own] * area[own][:, None], axis=0)
+                         if own.any() else np.sum(self.plate_seed_xyz[piece], axis=0))
+                points.append(_unit(point))
+            for position, piece in enumerate(pieces):
+                point = points[position]
+                offset = float(np.arccos(np.clip(point.dot(centre), -1.0, 1.0)))
+                desired = point * float(point.dot(centre)) - centre
+                if np.linalg.norm(desired) > 1e-8:
+                    desired = _unit(desired)
+                spread = np.zeros(3)
+                for other_position, other in enumerate(points):
+                    if other_position == position:
+                        continue
+                    separation = float(np.arccos(
+                        np.clip(point.dot(other), -1.0, 1.0)))
+                    away = point * float(point.dot(other)) - other
+                    if separation < 1e-6 or np.linalg.norm(away) < 1e-8:
+                        continue
+                    spread = spread + _unit(away) * float(
+                        np.exp(-((separation / 0.85) ** 2)))
+                if np.linalg.norm(spread) > 1e-8:
+                    desired = 0.45 * desired + 0.55 * _unit(spread)
+                speed = rng.uniform(self.cfg.plate_speed_min_deg_myr,
+                                    self.cfg.plate_speed_max_deg_myr)
+                speed *= 0.22 + 0.78 * min(offset / radius, 1.0)
+                self.plate_group_id[piece] = int(piece.min())
+                if below[position] is not None:
+                    self._group_history[int(piece.min())] = below[position]
+                # A side that still holds the share is still a supercontinent
+                # past its tenure, and rifts again at its own last suture on
+                # the next step; the breakup goes on until no piece holds it.
+                piece_share = float(area[crust & np.isin(plate_id, piece)].sum()) / total
+                if len(piece) > 1 and piece_share + 1e-9 >= self.cfg.supercontinent_share:
+                    self._group_tenure[int(piece.min())] = age
+                if np.linalg.norm(desired) < 1e-8:
+                    # A piece at the very middle stays where it is.
+                    self.plate_speed_deg_myr[piece] = 0.0
+                    continue
+                self.plate_euler_xyz[piece] = _unit(
+                    np.cross(point, _unit(desired)))
+                self.plate_speed_deg_myr[piece] = speed
+            for pair in [pair for pair in self._collision_clock
+                         if pair[0] in members and pair[1] in members]:
+                del self._collision_clock[pair]
+            self._supercontinent_rifts += 1
+            self._last_rift_myr = float(time_myr)
+            self._convergence_from = float(
+                time_myr + self.cfg.convergence_start_myr)
+            self.assembly_target = -centre
 
     def _advance_plate_seeds(self, dt_myr: float) -> None:
         angles = np.deg2rad(self.plate_speed_deg_myr * dt_myr)
@@ -1618,18 +1884,24 @@ class GeologicCycle:
         multiple_arrivals = continental_arrivals >= 2
         thick[multiple_arrivals] = np.clip(
             continental_thickness[multiple_arrivals], 30.0, 96.0)
-        pairs = set()
-        for own, other in zip(
-                plate[motion["suture"]],
-                motion["other_plate"][motion["suture"]]):
-            if int(own) != int(other):
-                pairs.add(tuple(sorted((int(own), int(other)))))
-        for own, other in zip(
-                arrival_plate_min[multiple_arrivals],
-                arrival_plate_max[multiple_arrivals]):
-            if int(own) != int(other):
-                pairs.add(tuple(sorted((int(own), int(other)))))
-        self._suture_pairs = pairs
+        # How long each pair's front is, in km: a cell's width for every
+        # overlap cell, half of it for every suture cell on a plate boundary
+        # (the boundary is drawn on both sides of the line).
+        count = self.cfg.n_plates
+        width = np.sqrt(g.cell_area_km2)
+        contact = np.zeros(count * count, dtype=np.float64)
+        for own, other, share, cells in (
+                (plate, motion["other_plate"], 0.5, motion["suture"]),
+                (arrival_plate_min, arrival_plate_max, 1.0, multiple_arrivals)):
+            first = own[cells].astype(np.int64)
+            second = other[cells].astype(np.int64)
+            real = first != second
+            low = np.minimum(first, second)[real]
+            high = np.maximum(first, second)[real]
+            np.add.at(contact, low * count + high, share * width[cells][real])
+        self._suture_contact_km = {
+            (int(key) // count, int(key) % count): float(contact[key])
+            for key in np.flatnonzero(contact)}
 
         rift_progress = np.where(
             rifting,
@@ -1721,6 +1993,7 @@ class GeologicCycle:
             kept = np.clip(
                 mean_arrival + (1.0 - escape) * (stacked - mean_arrival),
                 30.0, 96.0).astype(np.float32)
+            unsqueezed = thick[multiple_arrivals].copy()
             thick[multiple_arrivals] = kept
             cell_area = g.cell_area_km2
             excess_volume = float(np.sum(
@@ -1759,6 +2032,26 @@ class GeologicCycle:
                             count += 1
                     if count > 0:
                         extruded.reshape(-1)[order[:count]] = True
+            # What found no coast stays where it is, as thickening. The overlap
+            # gave up the escaping share before anyone looked for somewhere to
+            # put it, so a collision far inside a continent -- more than the
+            # reach from any sea, which is where most of a supercontinent's
+            # collisions are -- lost that share outright: measured over twelve
+            # seeds, 18% (median, up to 39%) of the escaping crust vanished,
+            # in a model whose premise is that continental crust cannot. On
+            # Earth, most of the shortening far from any free face went into
+            # Tibet's crust, which is twice the usual thickness. The ceiling on
+            # shortened crust below still applies.
+            if excess_volume > 0.0:
+                placed = float(cell_area[extruded].sum()) * escape_thickness
+                stayed = 1.0 - min(1.0, placed / excess_volume)
+                if stayed > 0.0:
+                    # Only the share that was placed leaves the overlap.
+                    squeezed = mean_arrival + (1.0 - escape) * (
+                        stacked - mean_arrival)
+                    thick[multiple_arrivals] = np.clip(
+                        unsqueezed - (1.0 - stayed) * (stacked - squeezed),
+                        30.0, 96.0).astype(np.float32)
             if extruded.any():
                 # The new crust belongs to the continent it was squeezed out
                 # of: take plate, terrane and age from a continental neighbour.
@@ -1972,8 +2265,10 @@ class GeologicCycle:
         self._steer_motions(self.state.time_myr)
         self._advance_plate_seeds(dt)
         fields, events = self._transport(dt)
-        self._apply_sutures(dt)
+        self._apply_sutures(dt, fields["plate_id"])
         new_time = self.state.time_myr + dt
+        self._rift_supercontinents(dt, fields["plate_id"],
+                                   fields["crust_kind"], new_time)
         if not FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]:
             temperature, precipitation = self._climate(
                 new_time, fields["elevation_m"])
@@ -2131,7 +2426,8 @@ class GeologicCycle:
             plate_seed_xyz=self.plate_seed_xyz.copy(),
             plate_euler_xyz=self.plate_euler_xyz.copy(),
             plate_speed_deg_myr=self.plate_speed_deg_myr.copy(),
-            plate_group_id=self.plate_group_id.copy())
+            plate_group_id=self.plate_group_id.copy(),
+            last_rift_myr=self._last_rift_myr)
 
     def run(self) -> GeologicHistory:
         history = GeologicHistory(self.cfg)
@@ -2634,7 +2930,8 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         "grid": {"width": config.width, "height": config.height,
                  "radius_km": config.radius_km},
         "seed": config.seed,
-        "phase": cycle_phase(config, snapshot.age_myr),
+        "phase": cycle_phase(config, snapshot.age_myr,
+                             snapshot.last_rift_myr),
         "metrics": snapshot.metrics,
         "events_since_previous_snapshot": snapshot.events,
         "data_file": os.path.basename(data_path),
@@ -2721,7 +3018,8 @@ def save_history(history: GeologicHistory, output_dir: str,
         rows.append({
             "index": index,
             "age_myr": snapshot.age_myr,
-            "phase": cycle_phase(history.config, snapshot.age_myr),
+            "phase": cycle_phase(history.config, snapshot.age_myr,
+                                 snapshot.last_rift_myr),
             "metrics": snapshot.metrics,
             "events_since_previous_snapshot": snapshot.events,
             "frame": frame,

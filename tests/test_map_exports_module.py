@@ -38,7 +38,9 @@ def _run(script):
         'btn-atlas-pdf-export','btn-atlas-pdf-close','btn-atlas-pdf-cancel',
         'btn-dl-print-stl','print-stl-modal','print-stl-width','print-stl-relief','print-stl-base',
         'print-stl-sea','print-stl-detail','print-stl-plan','btn-print-stl-export','btn-print-stl-close',
-        'btn-print-stl-cancel',
+        'btn-print-stl-cancel','print-stl-shape','print-stl-format','print-stl-flat-fields',
+        'print-stl-globe-fields','print-stl-diameter','print-stl-exaggeration','print-stl-body',
+        'print-stl-wall','print-stl-stand','print-stl-drain','print-stl-split',
         'btn-dl-vector-zip','btn-dl-scientific-zip',
         'btn-dl-project-backup','btn-import-project','project-backup-file'];
       const nodes=new Map(ids.map(id=>[id,control(id)]));
@@ -74,8 +76,9 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
     """)
     assert result == {
         # 27, then KML (1) and the print setup (1 + 5 fields x 2 + 3 buttons),
-        # then the atlas's page edges (1), then GeoPackage (1) and glTF (1).
-        "before": 45, "after": 0, "calls": [["catalog"]],
+        # then the atlas's page edges (1), then GeoPackage (1) and glTF (1),
+        # then the globe's shape, file and seven settings (9 x 2).
+        "before": 63, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -390,6 +393,44 @@ def test_the_print_setup_asks_the_route_for_the_solid_it_describes():
     assert result["hidden"] is True
     assert result["opened"] == [["open", "/api/worlds/world-a/export/stl?print=solid&width_mm=150"
                                  "&relief_mm=10&base_mm=2&sea=floor&detail=quarter", "_blank"]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_print_setup_asks_for_a_globe_when_the_shape_is_a_globe():
+    """The tester, 2026-09-27: "we need a globe option for 3d printing"."""
+    result = _run("""
+      state.activeWorldData={resolution:{width:720,height:360},planet_radius_km:6371,
+        summary:{planet:{highest_point_m:8849,deepest_point_m:-11000}}};
+      const controller=exportsModule.create(base);controller.init();
+      const set=(id,value)=>{nodes.get(id).value=value;};
+      set('print-stl-width','200');set('print-stl-relief','12');set('print-stl-base','3');
+      set('print-stl-sea','flat');set('print-stl-detail','half');set('print-stl-format','stl');
+      set('print-stl-shape','globe');set('print-stl-diameter','150');set('print-stl-exaggeration','20');
+      set('print-stl-body','hollow');set('print-stl-wall','2.4');set('print-stl-stand','flat');
+      set('print-stl-drain','0');set('print-stl-split','whole');
+      const event={preventDefault(){}};
+      [...nodes.get('btn-dl-print-stl').listeners.get('click')][0](event);
+      const shown={flat:nodes.get('print-stl-flat-fields').classes.has('hidden'),
+        globe:nodes.get('print-stl-globe-fields').classes.has('hidden')};
+      const plan=nodes.get('print-stl-plan').textContent;
+      set('print-stl-diameter','400');
+      [...nodes.get('print-stl-diameter').listeners.get('input')][0]();
+      const refused=[nodes.get('print-stl-plan').textContent,nodes.get('btn-print-stl-export').disabled];
+      set('print-stl-diameter','150');set('print-stl-body','solid');set('print-stl-format','obj');
+      [...nodes.get('print-stl-body').listeners.get('change')][0]();
+      const solid={wall:nodes.get('print-stl-wall').disabled,label:nodes.get('btn-print-stl-export').textContent};
+      [...nodes.get('btn-print-stl-export').listeners.get('click')][0](event);
+      process.stdout.write(JSON.stringify({shown,plan,refused,solid,
+        opened:calls.filter(row=>row[0]==='open')}));
+    """)
+    assert result["shown"] == {"flat": True, "globe": False}
+    assert result["plan"] == ("A 150 mm globe, hollow with a 2.4 mm wall · about 94,000 triangles · 4.7 MB. "
+                              "At 20× the highest peak (8,849 m) rises 2.1 mm from a smooth sea.")
+    assert result["refused"] == ["Globe diameter must be between 50 and 300 mm", True]
+    assert result["solid"] == {"wall": True, "label": "Download OBJ"}
+    assert result["opened"] == [["open", "/api/worlds/world-a/export/obj?print=solid&shape=globe"
+                                 "&diameter_mm=150&exaggeration=20&sea=flat&body=solid&wall_mm=2.4"
+                                 "&stand=flat&drain=0&split=whole&detail=half", "_blank"]]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

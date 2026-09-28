@@ -57,7 +57,7 @@ def test_regional_lifecycle_is_idempotent_and_disposes_all_owned_listeners():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 20
+    assert len(result["added"]) == 21
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

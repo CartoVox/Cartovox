@@ -9537,6 +9537,34 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-label.is-province .lore-label-text {
   font-family: 'Cinzel', Georgia, serif; font-size: 0.625rem; letter-spacing: .06em; pointer-events: auto;
 }
+/* Realm borders and the divisions below the provinces (world/divisions.py):
+   each level finer and fainter than the one it divides, so the nesting reads
+   at a glance; realm names outrank every name inside them. */
+.lore-route.is-realm_borders { stroke-width: 2.4; opacity: .95; }
+.lore-route.is-divisions_2 { stroke-width: .95; stroke-dasharray: 3 3; opacity: .85; }
+.lore-route.is-divisions_3 { stroke-width: .8; stroke-dasharray: 1.5 3; opacity: .78; }
+.lore-route.is-divisions_4 { stroke-width: .65; stroke-dasharray: 1 2.5; opacity: .7; }
+.lore-label.is-realm .lore-label-anchor, .lore-label.is-division .lore-label-anchor { display: none; }
+.lore-label.is-realm.is-crowded, .lore-label.is-division.is-crowded { visibility: hidden; }
+.lore-label.is-realm .lore-label-text {
+  font-family: 'Cinzel', Georgia, serif; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; pointer-events: auto;
+}
+.lore-label.is-division .lore-label-text {
+  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 0.5625rem; pointer-events: auto;
+}
+/* The same layers, offered in the map's View menu. */
+.map-political-layers { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.map-political-title { font-size: 0.6875rem; color: var(--ink-2); letter-spacing: .04em; }
+.map-political-list { display: grid; gap: 2px; }
+.map-political-list label { display: grid; grid-template-columns: auto 12px minmax(0, 1fr); align-items: center; gap: 7px; min-height: 24px; font-size: 0.71875rem; color: var(--ink-2); }
+.map-political-list i { width: 9px; height: 9px; border-radius: 50%; background: var(--marker-colour); }
+.map-political-list i.is-route { height: 0; border-radius: 0; border-top: 2px solid var(--marker-colour); background: none; }
+/* A child map opened on a realm or division: its outline, and its parts. */
+.regional-region-border { fill: none; stroke: #f2d488; stroke-width: 2.4; stroke-linejoin: round; opacity: .95; pointer-events: none; }
+.regional-region-inner { fill: none; stroke: #f3e2b3; stroke-width: 1.1; stroke-dasharray: 3 3; opacity: .85; pointer-events: none; }
+/* The lore editor walks down from a realm to the parts of its parts. */
+.le-provinces-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 6px; font-size: 0.75rem; }
+.le-province-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .world-canvas-foot { align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .world-canvas-foot .side-note { margin: 0; flex: 1 1 240px; }
 .world-canvas-status { margin: 0; flex: 1 1 200px; font-size: 0.7rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -10097,6 +10125,27 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .hotspot-editor label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .hotspot-editor input, .hotspot-editor select, .hotspot-editor textarea { width: 100%; min-width: 0; box-sizing: border-box; }
 .hotspot-gone { color: var(--warning); }
+.campaign-character-reveal { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; }
+.campaign-character-reveal small { display: block; opacity: .75; }
+#campaign-atlas-download { margin-left: 6px; }
+.campaign-token-option { display: inline-flex; gap: 6px; align-items: center; font-size: .8rem; }
+.hotspot-area-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.hotspot-editor.is-outlining > :not(.hotspot-area-tools):not([role="status"]) { display: none; }
+#app #map-viewport .lore-feature-card:has(.hotspot-editor.is-outlining) { height: auto; min-height: 0; bottom: auto; }
+/* A hotspot drawn as an area: its outline, clickable like its pin; while a
+   hotspot is being placed, clicks go through it to the map. */
+.regional-hotspot-area { --marker-colour: #f2c14e; }
+.lore-hotspot-area, .regional-hotspot-area { fill: color-mix(in srgb, var(--marker-colour) 22%, transparent);
+  stroke: var(--marker-colour); stroke-width: 2; pointer-events: visiblePainted; cursor: pointer; }
+.lore-hotspot-area:hover, .regional-hotspot-area:hover { fill: color-mix(in srgb, var(--marker-colour) 38%, transparent); }
+.lore-map-overlay.is-placing .lore-hotspot-area, .lore-map-overlay.is-placing .lore-marker,
+.is-placing .regional-hotspot-area, .is-placing .regional-hotspot-pin { pointer-events: none; }
+.lore-hotspot-draft polygon, .lore-hotspot-draft polyline { fill: rgba(242, 193, 78, .18); stroke: #f2c14e;
+  stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.lore-hotspot-draft polyline { fill: none; }
+.lore-hotspot-draft circle { fill: #f2c14e; stroke: #1b1405; stroke-width: 1; pointer-events: none; }
+.regional-hotspot-pin { fill: #f2c14e; stroke: #1b1405; stroke-width: 1.5; cursor: pointer; }
+#region-hotspot-editor:empty { display: none; }
 .lore-import-columns { border: 1px solid var(--line); border-radius: 0; padding: 12px; margin: 10px 0; min-width: 0;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 6px 12px; }
 .lore-import-columns legend, .lore-import-columns p { grid-column: 1 / -1; }

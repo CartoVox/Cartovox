@@ -36,8 +36,11 @@ def fmg_document():
             state = (1 if col < 20 else 2) if land else 0
             heights.append(height)
             grid_cells.append({"i": index, "h": height, "t": 1, "f": 1})
+            # Ardenne keeps the Tide; Brask the Old Ways, save a western tenth.
+            religion = (0 if not state else 1 if state == 1 or col < 22 else 2)
             pack_cells.append({"i": index, "p": _centre(col, row), "g": index,
-                               "h": height, "state": state, "burg": 0})
+                               "h": height, "state": state, "burg": 0,
+                               "religion": religion, "province": 0})
     return {
         "info": {"version": "1.153.1", "mapName": "Ardenne", "width": WIDTH, "height": HEIGHT,
                  "description": "Azgaar's Fantasy Map Generator output"},
@@ -67,9 +70,21 @@ def fmg_document():
             "religions": [{"i": 0, "name": "No religion"},
                           {"i": 1, "name": "Church of the Tide", "type": "Organized",
                            "form": "Monotheism", "deity": "Maren", "culture": 1,
-                           "center": 5 * CELLS_X + 10}],
+                           "center": 5 * CELLS_X + 10},
+                          {"i": 2, "name": "Old Ways", "type": "Folk", "form": "Shamanism",
+                           "deity": None, "culture": 2, "center": 8 * CELLS_X + 30}],
             "provinces": [0, {"i": 1, "name": "Aurmark", "fullName": "Duchy of Aurmark",
-                              "state": 1, "burg": 1, "center": 9 * CELLS_X + 9}],
+                              "state": 1, "burg": 1, "center": 9 * CELLS_X + 9},
+                          {"i": 2, "name": "Brookhold", "fullName": "County of Brookhold",
+                           "formName": "County", "state": 1, "burg": 2,
+                           "center": 15 * CELLS_X + 14}],
+            # Markers have no placeholder. Today's FMG names them and keeps
+            # their note; an older export carries only the type and icon.
+            "markers": [{"i": 0, "type": "hot-springs", "icon": "♨️", "x": 120, "y": 140,
+                         "cell": 13 * CELLS_X + 12},
+                        {"i": 1, "type": "ruins", "icon": "🏺", "x": 320, "y": 130,
+                         "cell": 13 * CELLS_X + 32, "name": "Ruins of Kel",
+                         "note": "A drowned temple."}],
             "rivers": [{"i": 0}, {"i": 1, "name": "Long", "type": "River", "length": 180,
                                   "cells": [row * CELLS_X + 12 for row in range(4, 20)]}],
             "routes": [{"i": 0},
@@ -106,7 +121,8 @@ def test_towns_realms_rivers_and_roads_come_through():
     west = [lon for lon, _lat in realms["Ardenne"]["points"]]
     east = [lon for lon, _lat in realms["Brask"]["points"]]
     assert max(west) < min(east) + 20 and np.mean(west) < 0 < np.mean(east)
-    assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 1, "states": 0}
+    assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 1, "states": 0,
+                                   "provinces": 0}
 
 
 def test_a_file_that_is_not_an_fmg_export_carries_nothing():
@@ -192,3 +208,75 @@ def test_the_map_opens_in_the_look_nearest_its_fmg_style():
     plain = fmg_document()
     plain["settings"]["stylePreset"] = "somethingNew"
     assert ag.read(plain)["map_look"] is None
+
+
+def test_provinces_come_through_on_their_seat_towns():
+    provinces = ag.read(fmg_document())["provinces"]
+    assert [(row["name"], row["seat"], row["realm"]) for row in provinces] == [
+        ("Duchy of Aurmark", "Aurum", "Ardenne"), ("County of Brookhold", "Millbrook", "Ardenne")]
+    assert (provinces[0]["lon"], provinces[0]["lat"]) == (-90.0, 15.0)
+
+
+def test_a_province_whose_seat_did_not_come_through_is_counted_not_guessed():
+    document = fmg_document()
+    document["pack"]["burgs"][2]["removed"] = True       # Millbrook is gone
+    geometry = ag.read(document)
+    assert [row["name"] for row in geometry["provinces"]] == ["Duchy of Aurmark"]
+    assert geometry["skipped"]["provinces"] == 1
+
+
+def test_a_province_seat_is_kept_before_a_bigger_town():
+    from world import drawn_rivers
+    document = fmg_document()
+    burgs = document["pack"]["burgs"]
+    # More towns than a world pins, every one bigger than the seat Millbrook.
+    for number in range(drawn_rivers.MAX_CITIES + 5):
+        burgs.append({"i": len(burgs), "name": f"Big {number}", "x": 200, "y": 100,
+                      "state": 1, "capital": 0, "population": 50.0 + number})
+    names = {row["name"] for row in ag.read(document)["cities"]}
+    assert "Millbrook" in names
+
+
+def test_religions_carry_the_realms_that_follow_them():
+    religions = {row["name"]: row for row in ag.read(fmg_document())["religions"]}
+    tide, old = religions["Church of the Tide"], religions["Old Ways"]
+    assert tide["realms"] == ["Ardenne"] and old["realms"] == ["Brask"]
+    # The Tide also holds a tenth of Brask (two of its sixteen columns).
+    assert set(tide["held"]) == {"Ardenne", "Brask"} and tide["held"]["Ardenne"] == 1.0
+    assert tide["deity"] == "Maren" and tide["culture"] == "Angshire"
+    assert old["deity"] is None and old["type"] == "Folk"
+
+
+def test_markers_are_lore_places_with_what_fmg_recorded():
+    records = {row["title"]: row for row in ag.lore_records(fmg_document())}
+    springs, ruins = records["Hot springs"], records["Ruins of Kel"]
+    assert springs["kind"] == ruins["kind"] == "place"
+    assert springs["point"] == [-72.0, -15.0]
+    assert "Marker**: ♨️ hot springs" in springs["body"]
+    assert ruins["body"].startswith("A drowned temple.")
+    assert ag.read(fmg_document())["markers"] == 2
+
+
+def test_the_upload_carries_provinces_and_religions_and_reports_them(tmp_path):
+    upload = {"name": "Ardenne Full.json",
+              "data_url": "data:application/json;base64,"
+                          + base64.b64encode(json.dumps(fmg_document()).encode()).decode(),
+              "interpretation": {"confirmed": True}}
+    report = _terrain_upload(upload, str(tmp_path))["preparation"]["report"]
+    drawn = report["drawn_canvas"]
+    assert [row["seat"] for row in drawn["provinces"]] == ["Aurum", "Millbrook"]
+    assert [row["name"] for row in drawn["religions"]] == ["Church of the Tide", "Old Ways"]
+    lists = report["import_report"]
+    assert "Provinces and religions" in [row["what"] for row in lists["preserved"]]
+    assert "Markers" in [row["what"] for row in lists["not_carried"]]
+
+
+def test_fmgs_lowest_land_stays_land():
+    """h = 20 is FMG's lowest land; its curve puts it at the waterline, which
+    read as sea and cut every coastal plain out of the author's coastline."""
+    document = fmg_document()
+    for cell in document["grid"]["cells"]:
+        if cell["h"] == 45:
+            cell["h"] = 20
+    field, meta = ti.azgaar_field(json.dumps(document).encode())
+    assert np.mean(field > 0) == meta["land_share"] > 0.5

@@ -93,3 +93,51 @@ def test_hotspots_are_author_data_kept_with_the_world():
     from world.storage import AUTHORED_FILES
     from world.precommit_hold import NOT_RESTORED
     assert wh.FILE in AUTHORITATIVE_FILES and wh.FILE in AUTHORED_FILES and wh.FILE in NOT_RESTORED
+
+
+SQUARE = [[-22.0, 8.0], [-18.0, 8.0], [-18.0, 12.0], [-22.0, 12.0]]
+
+
+def _regional(world, title="The Salt Coast"):
+    from world.regional_projects import load_regional_projects, save_regional_projects
+    data = load_regional_projects(str(world), decorate=False)
+    data["projects"].append({"id": "regional_salt", "title": title, "center": {"lat": 10, "lon": -20},
+                             "radius_km": 800})
+    save_regional_projects(str(world), data)
+    return "regional_salt"
+
+
+def test_an_area_is_an_outline_its_label_sits_at_the_pin(world):
+    saved = wh.save(str(world), {"revision": 0, "pins": _pins({"target": _article(), "area": SQUARE})})
+    assert saved["pins"][0]["area"] == SQUARE
+    assert wh.contains(SQUARE, -20.0, 10.0) and not wh.contains(SQUARE, -25.0, 10.0)
+    feature = next(row for row in build_lore_overlay(str(world))["features"] if row["category"] == "hotspots")
+    assert feature["area"] == SQUARE
+
+
+@pytest.mark.parametrize("area", [
+    SQUARE[:2],                                   # not a shape
+    [[179.0, 0.0], [-179.0, 0.0], [-179.0, 5.0]],  # across the date line
+    [[0.0, 0.0], [1.0, 95.0], [2.0, 0.0]],          # off the planet
+    [[0.0, 0.0], [1.0, 1.0], ["x", 0.0]],
+    [[0.0, 0.0]] * 121,
+])
+def test_an_area_is_checked(world, area):
+    with pytest.raises(ValueError):
+        wh.save(str(world), {"revision": 0, "pins": _pins({"target": _article(), "area": area})})
+
+
+def test_a_regional_maps_hotspots_stay_on_that_map_and_go_with_it(world):
+    from world.regional_projects import update_regional_projects
+    with pytest.raises(ValueError):
+        wh.save(str(world), {"revision": 0, "pins": _pins({"target": _article(), "map": "regional_salt"})})
+    region = _regional(world)
+    saved = wh.save(str(world), {"revision": 0, "pins": _pins(
+        {"target": _article(), "map": region, "area": SQUARE}, {"target": _article(), "label": "World spot"})})
+    assert saved["pins"][0]["map"] == region
+    # Only the World map's own are on the World map.
+    names = [row["name"] for row in build_lore_overlay(str(world))["features"] if row["category"] == "hotspots"]
+    assert names == ["World spot"]
+    update_regional_projects(str(world), {"action": "delete", "project_id": region})
+    left = wh.read(str(world))
+    assert [pin["label"] for pin in left["pins"]] == ["World spot"] and left["revision"] == 2

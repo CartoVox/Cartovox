@@ -203,6 +203,12 @@ def _unpack(world_dir, filename):
     return clean_settings(world_dir, raw)
 
 
+def store_original(world_dir, data):
+    """Keep an imported artwork's original with this project's maps."""
+    from .map_art import store_original as store
+    return store(_folder(world_dir), data)
+
+
 @synchronized
 def list_documents(world_dir):
     rows, damaged = [], []
@@ -231,6 +237,7 @@ def read_document(world_dir, identifier, revision=None):
 
 def _prune(world_dir):
     """Collect only our unreferenced blobs; preserve all files if an index is damaged."""
+    from .map_art import originals_in, prune_originals
     keep = set()
     try:
         for path in _folder(world_dir).glob("map-*.json"):
@@ -238,6 +245,7 @@ def _prune(world_dir):
                 keep.add(row["file"])
                 settings = json.loads(_verified_bytes(world_dir, row["file"], "snapshot", "json", MAX_SNAPSHOT_BYTES))
                 keep.update(art["data"] for art in settings["appearance"]["assets"])
+                keep.update(originals_in(settings["appearance"]["assets"]))
                 keep.update(spec["name"] for spec in settings["textures"].values())
                 if settings["appearance"].get("reference"):
                     keep.add(settings["appearance"]["reference"]["data"])
@@ -245,6 +253,7 @@ def _prune(world_dir):
             if (re.fullmatch(r"(?:snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)", path.name)
                     and path.name not in keep and not path.is_symlink()):
                 path.unlink()
+        prune_originals(_folder(world_dir), keep)
     except (OSError, ValueError, KeyError, TypeError):
         pass  # A cleanup failure cannot turn an acknowledged save into a failure.
 

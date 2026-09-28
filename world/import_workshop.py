@@ -1548,6 +1548,10 @@ def inspect(data: bytes, filename: str = "",
         evidence=result["height_evidence"])
     result["geojson_geometry"] = _geojson_summary(data, filename)
     result["report"] = import_report(result)
+    # What the author may want from this file: rebuilt, kept as supplied,
+    # kept as the picture, or taken as a project with its own places.
+    from .import_outcomes import options as outcome_options
+    result["outcomes"] = outcome_options(result, filename=filename, drawn=bool(drawn))
     return result
 
 
@@ -1567,7 +1571,13 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
         return None
     if geometry is None:
         return None
-    return {"carried": carried(geometry), "skipped": geometry["skipped"], "source": source}
+    summary = {"carried": carried(geometry), "skipped": geometry["skipped"], "source": source}
+    if source == "azgaar":
+        # What an FMG world brings beyond its places, counted for the report.
+        summary["structure"] = {"provinces": len(geometry.get("provinces") or []),
+                                "religions": len(geometry.get("religions") or []),
+                                "markers": int(geometry.get("markers") or 0)}
+    return summary
 
 
 #: What an import reading is called in its report.
@@ -1689,17 +1699,35 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
               "stand, realms are seeded inside their borders, and names are lettered."))
     skipped = geo.get("skipped") or {}
     if geo.get("source") == "azgaar":
+        structure = geo.get("structure") or {}
+        provinces, religions = int(structure.get("provinces") or 0), int(structure.get("religions") or 0)
+        if provinces or religions:
+            preserved.append(row("Provinces and religions", " ".join(filter(None, [
+                (counted(provinces, "province divides", "provinces divide")
+                 + " its realm among the author's own seat towns, keeping its name."
+                 if provinces else ""),
+                (counted(religions, "religion becomes", "religions become")
+                 + " the world's faiths, with the realms that follow each."
+                 if religions else "")]))))
+        markers = int(structure.get("markers") or 0)
+        if markers:
+            dropped.append(row("Markers", (
+                f"{counted(markers, 'marker', 'markers')} (volcanoes, ruins, inns and the like) "
+                "are not map features here. Import the same file with Import lore to bring "
+                "each in as a pinned place with its note.")))
         # A generated FMG world holds more than a world pins; say what stayed.
         left = [(key, one, many) for key, one, many in (
             ("burgs", "town", "towns"), ("rivers", "river", "rivers"),
-            ("routes", "route", "routes"), ("states", "state", "states"))
+            ("routes", "route", "routes"), ("states", "state", "states"),
+            ("provinces", "province", "provinces"))
             if int(skipped.get(key) or 0)]
         if left:
             dropped.append(row("Left out of the Azgaar map", "; ".join(
                 counted(int(skipped[key]), one, many) for key, one, many in left)
-                + ". A world keeps its capitals and largest towns, longest rivers, "
-                  "roads before trails and the states holding the most ground; "
-                  "sea routes are left to the world's own shipping."))
+                + ". A world keeps its capitals, province seats and largest towns, "
+                  "longest rivers, roads before trails and the states holding the "
+                  "most ground; a province comes through only on a seat town that "
+                  "did; sea routes are left to the world's own shipping."))
     if skipped.get("lines") or skipped.get("points"):
         lines, points = int(skipped.get("lines") or 0), int(skipped.get("points") or 0)
         parts = ([counted(lines, "line that says", "lines that say") + " neither river nor road"]
@@ -1707,6 +1735,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                                       if points else [])
         dropped.append(row("Unlabelled features", " and ".join(parts)
                            + "; give them a kind or a name property to bring them in."))
+    from .import_outcomes import report_rows as outcome_rows
+    preserved.extend(outcome_rows(result.get("outcome")))
     # The coastline and the heights have their own rows above, measured.
     for intent in (result.get("intents") or {}).get("honoured") or []:
         if intent.get("intent") not in ("coastline", "elevation"):
@@ -2251,8 +2281,13 @@ def prepare_generation(data: bytes, filename: str = "",
                        crop_frame: bool = True,
                        guides: Optional[Mapping[str, Any]] = None,
                        follow_biomes: bool = True,
+                       outcome: str = "reconstruct",
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
+
+    ``outcome`` is what the author wants from the map
+    (:mod:`world.import_outcomes`); anything but "reconstruct" is recorded as
+    ``report["outcome"]``, which the job reads into settings.
 
     ``guides`` are extra maps of the same area (world/import_guides.py): a
     ``height`` guide sets the heights inside the confirmed coastline and a
@@ -2303,6 +2338,12 @@ def prepare_generation(data: bytes, filename: str = "",
                           guides, legend=legend, crop_frame=crop_frame,
                           max_source_bytes=max_source_bytes)
     output_kind, output_cleaned = guided["kind"], guided["cleaned"]
+    geojson_geometry = _geojson_summary(data, filename)
+    from .import_outcomes import resolve as resolve_outcome
+    outcome_record = resolve_outcome(
+        outcome, {"using_kind": output_kind, "guides": {"layers": guided["reports"]},
+                  "geojson_geometry": geojson_geometry},
+        filename=filename, drawn=bool(drawn))
 
     # The map's meaning at working resolution, kept as provenance and, for
     # colour maps, as the class raster generation will honour.
@@ -2397,7 +2438,7 @@ def prepare_generation(data: bytes, filename: str = "",
         canvas_classes[top:bottom, left:right] = placed
         class_index = canvas_classes
 
-    return {
+    prepared = {
         "data": output.getvalue(),
         "extension": extension,
         "terrain_image_mode": terrain_mode,
@@ -2468,12 +2509,16 @@ def prepare_generation(data: bytes, filename: str = "",
                 "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame")},
-                "geojson_geometry": _geojson_summary(data, filename),
+                "geojson_geometry": geojson_geometry,
+                "outcome": outcome_record,
                 "guides": {"layers": guided["reports"], "errors": {},
                            "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
             }),
         },
     }
+    if outcome_record is not None:
+        prepared["report"]["outcome"] = outcome_record
+    return prepared
 
 
 def json_safe(result: Mapping[str, Any]) -> Dict[str, Any]:

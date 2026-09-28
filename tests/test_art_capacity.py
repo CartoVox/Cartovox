@@ -66,7 +66,27 @@ def test_browser_and_server_limits_and_asset_change_tracking_agree(tmp_path):
     """, str(module), str(data)], text=True, capture_output=True, check=True)
     limits = json.loads(result.stdout)
     assert limits == dict(assets=map_art.MAX_ASSETS, assetBytes=map_art.MAX_ASSET_BYTES,
-                         totalBytes=map_art.MAX_TOTAL_BYTES, side=map_art.MAX_SIDE, fileBytes=16*1024*1024)
+                         totalBytes=map_art.MAX_TOTAL_BYTES, side=map_art.MAX_SIDE, fileBytes=16*1024*1024,
+                         originalSide=map_art.ORIGINAL_SIDE, originalFileBytes=map_art.ORIGINAL_FILE_BYTES)
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='Node required')
+def test_browser_accepts_the_same_original_references_as_the_server():
+    asset = art_assets(1)[0]
+    good = {**asset, 'original': {'file': 'original-' + 'a' * 64 + '.png', 'side': 2048}}
+    bad = [{**asset, 'original': {'file': 'original-' + 'a' * 64 + '.png', 'side': side}} for side in (512, 4097)]
+    bad.append({**asset, 'original': {'file': 'art-' + 'a' * 64 + '.png', 'side': 2048}})
+    assert map_art.clean_assets([good])[0]['original'] == good['original']
+    for row in bad:
+        with pytest.raises(ValueError):
+            map_art.clean_assets([row])
+    module = Path(__file__).resolve().parents[1]/'web/render-art.js'
+    result = subprocess.run([shutil.which('node'), '-e', """
+      const api=require(process.argv[1]), rows=JSON.parse(process.argv[2]);
+      const verdict=rows.map(row=>{try{api.validate([row]);return true;}catch(_){return false;}});
+      process.stdout.write(JSON.stringify(verdict));
+    """, str(module), json.dumps([good, *bad])], text=True, capture_output=True, check=True)
+    assert json.loads(result.stdout) == [True, False, False, False]
 
 
 def test_two_hundred_stamps_embed_one_png_and_keep_transforms(tmp_path):

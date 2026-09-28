@@ -959,6 +959,11 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     from .regiments import generated as generated_regiments, stations as regiment_stations
     division = province_geometry(world_dir, lore, ov.get("provinces"))
     lore["provinces"] = division.get("provinces") or []
+    # Each province divided further, as deep as the author asked (and not
+    # at all unless they did). The divisions are written beside the world,
+    # not into its lore: a world four levels deep has thousands of them.
+    from .divisions import geometry_for as deeper_geometry
+    deeper_geometry(world_dir, ov.get("provinces"), division)
     lore["regiments"] = generated_regiments(lore, summary, division.get("realms") or {},
                                             summary.get("names") or {})
     lore["realm_settlements"] = regiment_stations(division.get("realms") or {}, summary,

@@ -106,6 +106,41 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
 
 
 @dataclass(frozen=True)
+class PlayerAtlasSpec:
+    world_dir: str
+    campaign_id: str
+
+
+def run_player_atlas(handle: JobHandle, spec: PlayerAtlasSpec) -> None:
+    """Draw one campaign's player plates, then bind the book from them."""
+    from .player_atlas import export, render_plates
+
+    try:
+        drawn = render_plates(spec.world_dir, spec.campaign_id, progress=handle.progress,
+                              stop=handle.stop_requested, log=handle.log)
+        deferred = list(drawn.get("deferred") or [])
+        outputs = {"player_atlas": {"campaign": spec.campaign_id, "state": drawn["state"],
+                                    "plates": len(drawn.get("plates") or []),
+                                    "deferred": deferred, "reused": bool(drawn.get("reused"))}}
+        if drawn.get("stopped"):
+            handle.complete("Player atlas paused; the plates already drawn are kept for next time",
+                            outputs=outputs)
+            return
+        # Binding is quick, and proves the book can be made before the
+        # author is offered it.
+        export(spec.world_dir, spec.campaign_id, allow_partial=True)
+        handle.log("bound the player atlas")
+        handle.complete(
+            f"Player atlas ready without {len(deferred)} plate{'s' if len(deferred) != 1 else ''} "
+            "that did not fit in memory" if deferred else "Player atlas ready",
+            outputs=outputs)
+    except GenerationCancelled as exc:
+        handle.cancelled(exc, "Player atlas stopped; the plates already drawn are kept for next time")
+    except Exception as exc:
+        handle.fail(exc, f"Player atlas failed: {exc}")
+
+
+@dataclass(frozen=True)
 class UnlabelledPlateSpec:
     world_dir: str
 
@@ -171,6 +206,7 @@ class DeferredAtlasSpec:
     world_dir: str
     quality: str
     label_output: str
+    region_plates: str = ""
 
 
 def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
@@ -181,7 +217,8 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
         result = render_deferred_atlas(
             world_dir, progress_callback=handle.progress,
             stop_callback=handle.stop_requested, log_callback=handle.log,
-            quality=spec.quality, label_output=spec.label_output)
+            quality=spec.quality, label_output=spec.label_output,
+            region_plates=spec.region_plates)
         remaining = len(result.get("deferred") or [])
         completed_count = int(result.get("completed_plate_count") or 0)
         handle.log(
@@ -303,6 +340,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 terrain_preparation["report"]["world_completion"]["enabled"]),
             terrain_completion_fill=str(
                 terrain_preparation["report"]["world_completion"].get("fill", "generated")))
+        # The outcome the author chose at the import door, as the ordinary
+        # settings it stands for; a reconstructed import sets none.
+        from .import_outcomes import config_fields as outcome_config
+        cfg = dataclasses.replace(cfg, **outcome_config(terrain_preparation["report"]))
     # Reseeds already carry the effective grid and solver budgets. Applying
     # Quick again would shrink the saved grid a second time.
     quality_adjustments = {}
@@ -377,6 +418,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if imported_look:
         # An imported Azgaar map opens in the look its own style was nearest.
         presentation["map_style"] = imported_look
+    if terrain_preparation is not None:
+        # Kept as the map: the world opens on the author's own picture.
+        from .import_outcomes import presentation_fields
+        presentation.update(presentation_fields(terrain_preparation["report"]))
     save_presentation(out_dir, presentation)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,

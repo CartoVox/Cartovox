@@ -117,9 +117,11 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
         row["seat"] = seat
         row["generated_name"] = name_for(row.get("term"), seat)
         edit = edits.get(row["id"]) or {}
-        row["name"] = edit.get("name") or row["generated_name"]
+        # A province brought in with the author's own map keeps the name it
+        # had there until they rename it here.
+        row["name"] = edit.get("name") or row.get("imported_name") or row["generated_name"]
         row["description"] = edit.get("description") or ""
-        row["authored"] = bool(edit)
+        row["authored"] = bool(edit) or bool(row.get("imported_name"))
         row["realm_name"] = realm_names.get(str(row.get("realm_id")), "")
     lore["provinces"] = rows
     return rows
@@ -347,11 +349,18 @@ def _label_point(rr: np.ndarray, cc: np.ndarray, h: int, w: int) -> Dict[str, fl
 def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarray],
            summary: Mapping[str, Any], lore: Mapping[str, Any], *, radius_km: float, seed: int,
            size: str = "balanced", names: Optional[Mapping[str, Any]] = None,
-           specs: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Tuple[Dict[str, Any], np.ndarray]:
+           specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
+           imported: Optional[Sequence[Mapping[str, Any]]] = None) -> Tuple[Dict[str, Any], np.ndarray]:
     """Divide every realm that can be divided; returns (geometry, raster).
 
     ``geometry`` is what ``provinces.json`` holds; the raster says which
     province (an index into ``geometry["provinces"]``) each cell is in.
+
+    ``imported`` are provinces from the author's own map
+    (``world.imported_structure.provinces``): a name and the town that seats
+    it. A realm holding any of those towns is divided among exactly them (and
+    its capital), each part keeping the author's name; the size setting does
+    not add seats of its own there.
     """
     realm = np.asarray(realm)
     h, w = realm.shape
@@ -379,6 +388,11 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
         if 0 <= place["row"] < h and 0 <= place["col"] < w and realm[place["row"], place["col"]] >= 0:
             by_realm.setdefault(int(realm[place["row"], place["col"]]), []).append(place)
     lore_realms = _realm_rows(lore)
+    by_seat: Dict[str, Mapping[str, Any]] = {}
+    for record in imported or ():
+        seat_name = str(record.get("seat") or "").casefold()
+        if seat_name and record.get("name"):
+            by_seat.setdefault(seat_name, record)
     # Which settlements stand on each realm's ground, divided or not.
     held = {str(lore_realms[value]["id"]): [row["id"] for row in by_realm.get(value) or []]
             for value in sorted(lore_realms)}
@@ -388,13 +402,25 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
         mask = realm == value
         area = float((mask.sum(axis=1) * cell_km2).sum())
         want = min(-(-len(cands) // per_province), MAX_PER_REALM, int(round(area / target)))
+        named = [row for row in cands if row["name"].casefold() in by_seat] if by_seat else []
+        if named:
+            # The author's own division: their seats, the capital always
+            # among them, whatever this realm's size would have asked for.
+            capital = _capital(cands, lore_realm, radius_km)
+            want = min(len(named) + (0 if any(row is capital for row in named) else 1),
+                       MAX_PER_REALM)
         if want < 2:
             continue
         capital = _capital(cands, lore_realm, radius_km)
         cands = [capital] + sorted((row for row in cands if row is not capital),
                                    key=lambda row: (row["tier"], -row["score"], row["id"]))
-        seats = _choose_seats(cands, want, 0.55 * math.sqrt(area / want), radius_km,
-                              lambda row: ((row["row"]) // k, row["col"] // k))
+        if named:
+            order = {row["id"]: index for index, row in enumerate(cands)}
+            seats = sorted(([capital] + [row for row in named if row is not capital])[:want],
+                           key=lambda row: order[row["id"]])
+        else:
+            seats = _choose_seats(cands, want, 0.55 * math.sqrt(area / want), radius_km,
+                                  lambda row: ((row["row"]) // k, row["col"] // k))
         if len(seats) < 2:
             continue
         labels = _flood(mask, seats, elevation, drainage, k, radius_km)
@@ -410,14 +436,19 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
             inside = [row["id"] for row in by_realm[value] if labels[row["row"], row["col"]] == index]
             raster[cells] = len(rows)
             province_area = float(cell_km2[rr].sum())
-            rows.append({
+            row = {
                 "id": f"province_{seat['id']}", "realm_id": str(lore_realm["id"]), "realm_key": key,
                 "seat_id": seat["id"], "seat": seat["name"], "capital": seat is capital,
                 "term": term, "name": name_for(term, seat["name"]),
                 "area_km2": int(round(province_area)),
                 "share_pct": round(100.0 * province_area / max(area, 1e-9), 1),
                 "settlements": inside, "label": _label_point(rr, cc, h, w),
-            })
+            }
+            record = by_seat.get(seat["name"].casefold()) if named else None
+            if record is not None:
+                row["name"] = row["imported_name"] = str(record["name"])[:NAME_LIMIT]
+                row["source"] = str(record.get("source") or "import")
+            rows.append(row)
         if len(rows) - base < 2:          # a flood that left one province divided nothing
             raster[raster >= base] = -1
             del rows[base:]
@@ -577,10 +608,12 @@ def divide_saved_world(world_dir: str, lore: Mapping[str, Any], size: str = "bal
     summary = _read(os.path.join(world_dir, "world_summary.json"), {}) or {}
     config = _read(os.path.join(world_dir, "world_config.json"), {}) or {}
     from .tongues import specs_from_world_dir
+    from .imported_structure import provinces as imported_provinces
     return divide(realm, elevation, drainage, summary, lore,
                   radius_km=float(config.get("radius_km") or 6100.0),
                   seed=int(config.get("seed") or 0), size=size,
-                  names=summary.get("names") or {}, specs=specs_from_world_dir(world_dir))
+                  names=summary.get("names") or {}, specs=specs_from_world_dir(world_dir),
+                  imported=imported_provinces(world_dir))
 
 
 def geometry_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> Dict[str, Any]:

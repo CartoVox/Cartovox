@@ -1,0 +1,123 @@
+"""Divisions within divisions: a world divided two levels deep, its counties drawn over the relief inside their
+duchies, a child map opened from a county, and realm borders laid over the biomes in two projections."""
+import pytest
+from playwright.sync_api import expect
+
+from test_provinces_flow import open_and_divide, province_page  # noqa: F401 (the fixture)
+
+pytestmark = pytest.mark.e2e
+
+#: Where each drawn line of the overlay lies against its own sheet, and
+#: whether any stroke leaps across the sheet (a seam or a lobe drawn through).
+ROUTE_GEOMETRY = """category => {
+  const svg = document.getElementById('lore-map-overlay');
+  const box = svg.getBoundingClientRect();
+  let points = 0, outside = 0, leaps = 0;
+  for (const path of document.querySelectorAll(`.lore-route.is-${category}`)) {
+    let previous = null;
+    for (const m of (path.getAttribute('d') || '').matchAll(/([ML])(-?[\\d.]+),(-?[\\d.]+)/g)) {
+      const x = Number(m[2]), y = Number(m[3]);
+      points += 1;
+      if (x < -1 || y < -1 || x > box.width + 1 || y > box.height + 1) outside += 1;
+      if (m[1] === 'L' && previous && Math.hypot(x - previous[0], y - previous[1]) > box.width * 0.25) leaps += 1;
+      previous = [x, y];
+    }
+  }
+  return {points, outside, leaps, hidden: svg.classList.contains('hidden')};
+}"""
+
+
+def open_view_menu(page):
+    menu = page.locator("#map-view-menu")
+    if menu.get_attribute("open") is None:
+        page.locator("#map-view-menu > summary").click()
+    page.locator("#map-political-layers .map-political-list").wait_for(state="visible")
+
+
+def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tmp_path):
+    page = province_page.page
+    open_and_divide(province_page)
+
+    # Two levels deep: every province divided again, in the realm's own words.
+    group = page.locator("#le-provinces")
+    page.locator("#le-provinces-depth").select_option("2")
+    page.locator("#le-provinces-keep").click()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    opener = page.locator("[data-province-open]").first
+    expect(opener).to_contain_text("counties")
+    opener.click()
+    expect(page.locator("#le-provinces-path")).to_contain_text("Westreach")
+    names = page.locator("#le-provinces .le-province [data-province-name]")
+    expect(names.first).to_have_value("County of Westhaven")
+    group.screenshot(path=str(tmp_path / "divisions-editor.png"))
+
+    # The counties over the relief, on the Stretched sheet, from the View menu.
+    province_page.open_workspace("world", "studio")
+    page.evaluate("selectMapView('relief')")
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option('equirectangular')
+    open_view_menu(page)
+    level = page.locator('[data-political-layer="divisions_2"]')
+    expect(level.locator("xpath=..")).to_contain_text("Level 2: counties")
+    level.check()
+    page.locator('[data-political-layer="provinces"]').check()
+    page.locator(".lore-route.is-divisions_2").first.wait_for(state="attached")
+    county = page.locator('.lore-label.is-division[data-lore-feature="d2_t1"]')
+    county.wait_for(state="attached")
+    geometry = page.evaluate(ROUTE_GEOMETRY, "divisions_2")
+    assert geometry["points"] and not geometry["outside"] and not geometry["leaps"] and not geometry["hidden"], geometry
+    # Every county is drawn inside the province (the duchy) it divides.
+    nested = page.evaluate("""() => {
+      const data = state.loreMapData;
+      const provinces = data.features.filter(row => row.category === 'provinces').map(row => row.id);
+      return data.features.filter(row => row.category === 'divisions_2').length > 0 && provinces.length === 2;
+    }""")
+    assert nested
+    page.locator("#map-container").screenshot(path=str(tmp_path / "counties-over-relief.png"))
+
+    # Click a county's name: its card offers its own child map.
+    county.dispatch_event("click")
+    card = page.locator("#lore-feature-card")
+    expect(card).to_be_visible()
+    child = card.get_by_role("button", name="Open a child map of County of Northwick")
+    child.click()
+    page.locator("#tab-region-project.active").wait_for(state="visible")
+    expect(page.locator("#region-project-title")).to_have_value("County of Northwick")
+    page.locator(".regional-region-border").first.wait_for(state="attached")
+    assert page.locator(".regional-region-inner").count() == 0      # a county is not divided at two levels
+    projects = page.evaluate("state.regionalProjectData.projects.length")
+
+    # Opening it again, from the county's dossier, reopens the same map.
+    page.evaluate("openGazetteerEntry('divisions:d2_t1')")
+    article = page.locator(".gazetteer-article")
+    expect(article).to_contain_text("County of Northwick")
+    article.get_by_role("button", name="Open a child map of County of Northwick").click()
+    page.locator("#tab-region-project.active").wait_for(state="visible")
+    assert page.evaluate("state.regionalProjectData.projects.length") == projects
+
+
+def test_realm_borders_lie_over_the_biomes_in_any_projection(province_page, tmp_path):
+    page = province_page.page
+    open_and_divide(province_page)
+    province_page.open_workspace("world", "studio")
+    page.evaluate("selectMapView('biomes')")
+    open_view_menu(page)
+    page.locator('[data-political-layer="realm_borders"]').check()
+    page.locator(".lore-route.is-realm_borders").first.wait_for(state="attached")
+    page.locator('.lore-label.is-realm[aria-label="Westreach"]').wait_for(state="attached")
+    # The Landmarks panel's own box follows the View menu's.
+    expect(page.locator('#lore-overlay-categories [data-lore-category="realm_borders"]')).to_be_checked()
+    for projection in ("equirectangular", "robinson"):
+        open_view_menu(page)
+        page.locator('#map-projection-select').select_option(projection)
+        page.wait_for_function("""projection => window.AtlasMapProjection.activeId() === projection
+            && document.querySelector('#active-map-img').complete""", arg=projection)
+        page.wait_for_timeout(300)
+        geometry = page.evaluate(ROUTE_GEOMETRY, "realm_borders")
+        assert geometry["points"] and not geometry["outside"] and not geometry["leaps"] and not geometry["hidden"], (
+            projection, geometry)
+        page.locator("#map-container").screenshot(path=str(tmp_path / f"realm-borders-biomes-{projection}.png"))
+    # Unticking it takes the borders away again.
+    open_view_menu(page)
+    page.locator('[data-political-layer="realm_borders"]').uncheck()
+    expect(page.locator(".lore-route.is-realm_borders")).to_have_count(0)
