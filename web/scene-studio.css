@@ -53,6 +53,15 @@
 .scene-backup-help { margin-bottom:12px; }
 
 #scene-hotspots { margin:16px 0; padding:12px; border:1px solid var(--line); border-radius: 0; }
+/* Viewpoints sit with the hotspots that open them; a child's following
+   sits with its parent. */
+#scene-viewpoints { margin:16px 0; padding:12px; border:1px solid var(--line); border-radius: 0; }
+#scene-viewpoints .btn-row { flex-wrap:wrap; }
+#scene-viewpoints .scene-create { align-items:end; justify-content:flex-start; margin:12px 0; }
+#scene-viewpoints .scene-create label { min-width:0; flex:1; }
+.scene-inherit { margin:10px 0; padding:8px 12px; border:1px solid var(--line); display:flex; flex-wrap:wrap; gap:6px 18px; }
+.scene-inherit legend { padding:0 4px; }
+.scene-inherit p { flex-basis:100%; margin:0; }
 #scene-hotspots p, .hotspot-row { overflow-wrap:anywhere; }
 #scene-hotspots .btn-row { flex-wrap:wrap; }
 #scene-hotspots .scene-create { align-items:end; justify-content:flex-start; margin:12px 0; }

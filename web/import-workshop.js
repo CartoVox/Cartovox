@@ -314,15 +314,25 @@
         const read = upload.map_text;
         const labels = read?.labels || [];
         const accepted = acceptedNames(labels).length;
+        // The lettering the reader can be asked for (world/map_text.py
+        // LANGUAGES); kept on the upload, as a re-render passes only the reader.
+        if (Array.isArray(reading.languages)) upload.label_languages = reading.languages;
+        const languages = upload.label_languages || [];
+        const language = upload.names_language || 'en';
         const waiting = labels.filter(label => label.status !== 'accepted'
           && label.status !== 'rejected').length;
         return `<details class="import-names" data-import-names ${read ? 'open' : ''}>
           <summary><strong>Names on the map</strong><small>${read
             ? `${accepted} accepted of ${labels.length}` : 'optional'}</small></summary>
           <p class="side-note">CartoVox can read the place names written on your picture with ${
-            escapeHtml(reading.engine_label || 'the text reader on this computer')}. Nothing is sent anywhere, and no name is used until you accept it: settlements become towns at their dots, seas, ranges, rivers, regions and realms are lettered where they were written.</p>
+            escapeHtml(reading.engine_label || 'the text reader on this computer')}. Nothing is sent anywhere, and no name is used until you accept it: settlements become towns at their dots, a realm's name names the realm the world grows under it, and seas, ranges, rivers and regions are lettered where they were written.</p>
           ${read ? `<p class="side-note" data-import-names-status>${escapeHtml(read.note || '')}${
             waiting ? ` ${waiting} still to review.` : ''}</p>` : ''}
+          ${languages.length > 1 ? `<label class="import-names-language">Lettering
+            <select data-import-names-language title="The alphabet and language the names are written in">
+              ${languages.map(row => `<option value="${escapeHtml(row.id)}"${row.id === language ? ' selected' : ''}${
+                row.available ? '' : ' disabled'}>${escapeHtml(row.label)}${row.available ? '' : ' (not on this computer)'}</option>`).join('')}
+            </select></label>` : ''}
           <div class="import-generation-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-import-read-names>${
               read ? 'Read the names again…' : 'Read the names on this map…'}</button>
@@ -357,11 +367,13 @@
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(picture.traced
-                ? { data_url: picture.data_url, filename: picture.name, crop_frame: false }
+                ? { data_url: picture.data_url, filename: picture.name, crop_frame: false,
+                  language: upload.names_language || 'en' }
                 : { data_url: picture.data_url, filename: picture.name,
                   crop_frame: cleanup.crop_frame, operations: importOperations(),
                   kind: cleanup.kind === 'auto' ? '' : cleanup.kind,
-                  sea_level: chosenSeaLevel(), ocean_sensitivity: cleanup.ocean_sensitivity }),
+                  sea_level: chosenSeaLevel(), ocean_sensitivity: cleanup.ocean_sensitivity,
+                  language: upload.names_language || 'en' }),
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'the names could not be read');
@@ -1069,7 +1081,7 @@
       const CLASS_LABELS = {
         water: 'Water', ice: 'Ice and snow', mountains: 'Mountains', forest: 'Forest',
         grassland: 'Grassland and farmland', desert: 'Desert and steppe',
-        wetland: 'Wetland and marsh', tundra: 'Tundra and cold steppe',
+        wetland: 'Wetland: bog, marsh or swamp', tundra: 'Tundra and cold steppe',
         unknown: 'Plain land (no class)',
       };
 
@@ -1695,6 +1707,11 @@
             const input = box?.querySelector?.('[data-measure-value]');
             const unit = box?.querySelector?.('[data-measure-unit]');
             recordMeasurement(measureId, input?.value, unit ? unit.value : null, panel);
+            return;
+          }
+          if (event.target.dataset.importNamesLanguage !== undefined) {
+            // Read with the new lettering the next time the names are read.
+            if (state.terrainImportUpload) state.terrainImportUpload.names_language = event.target.value;
             return;
           }
           if (event.target.dataset.importGuideFile !== undefined) {

@@ -28,6 +28,7 @@
     ['charcoal', 'charcoal'],
     ['resin', 'resin and pitch pine'],
     ['reeds', 'reeds and thatch'],
+    ['peat', 'cut peat for fuel'],
     ['stone', 'building stone'],
     ['flax', 'flax and linen'],
     ['iron', 'iron and worked tools'],

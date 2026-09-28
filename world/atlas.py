@@ -84,7 +84,10 @@ _PARCHMENT_PAINT = {
     "Alpine zone":                (186, 178, 166),
     "Polar desert":               (222, 222, 218),
     "Ice cap":                    (242, 246, 250),
-    "Wetland / marsh":            (150, 166, 126),
+    "Marsh":                      (150, 166, 126),
+    "Swamp forest":               (118, 142, 112),
+    "Bog and fen":                (168, 154, 140),
+    "Salt marsh":                 (160, 178, 158),
     "Salt pan":                   (234, 228, 212),
     "Freshwater lake":            (122, 158, 172),
 }
@@ -105,9 +108,12 @@ _ATLAS_PAINT = {
     "Tundra":                     (178, 182, 160),
     # wooded ground: a descending value ramp, coolest at the top of it
     "Mediterranean woodland":     (164, 168,  96),   # 158, olive
-    "Wetland / marsh":            (132, 158, 122),   # 146
+    "Salt marsh":                 (158, 184, 164),   # 176, sea-grey
+    "Bog and fen":                (160, 146, 140),   # 150, peat mauve
+    "Marsh":                      (132, 158, 122),   # 146
     "Monsoon forest":             (124, 158,  78),   # 139
     "Temperate broadleaf forest": (108, 142,  80),   # 125
+    "Swamp forest":               ( 94, 126, 104),   # 118, teal-dark
     "Mangrove coast":             ( 96, 132,  96),   # 117
     "Boreal forest":              ( 92, 122, 106),   # 111, cool
     "Temperate rainforest":       ( 74, 116,  86),   # 100

@@ -562,7 +562,7 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
         ]
         # Scene and shared-library pages wrap authenticated transport: json's
         # optional second argument is a POST body; request retains fetch options.
-        if path.name in ('scene-studio.js', 'scene-hotspots.js', 'render-structure-library.js', 'render-structure-links.js', 'render-artwork-library.js', 'render-style-library.js'):
+        if path.name in ('scene-studio.js', 'scene-hotspots.js', 'scene-views.js', 'render-structure-library.js', 'render-structure-links.js', 'render-artwork-library.js', 'render-style-library.js'):
             for helper in ('json', 'request'):
                 helper_re = re.compile(
                     rf"\b{helper}\(\s*" + r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)

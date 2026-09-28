@@ -17,7 +17,7 @@
   'use strict';
 
   const LAYERS = Object.freeze(['realm_borders', 'provinces', 'divisions_2', 'divisions_3', 'divisions_4',
-    'capitals', 'settlements']);
+    'religions', 'cultures', 'capitals', 'settlements']);
 
   /* The layers this world has, in the order a map reader wants them. */
   function layersOf(data) {
@@ -38,7 +38,7 @@
         ${rows.length ? `<div class="map-political-list">${rows.map(row => `
           <label title="${escapeHtml(row.count ? `Draw ${row.label.toLowerCase()} over this map` : `No ${row.label.toLowerCase()} in this world`)}">
             <input type="checkbox" data-political-layer="${escapeHtml(row.id)}"${on(row.id) ? ' checked' : ''}${row.count ? '' : ' disabled'}>
-            <i class="${row.geometry === 'line' ? 'is-route' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
+            <i class="${row.geometry === 'line' ? 'is-route' : row.geometry === 'area' ? 'is-area' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
           : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}`;

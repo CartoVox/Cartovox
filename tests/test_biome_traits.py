@@ -47,10 +47,10 @@ class TerranTests(unittest.TestCase):
     def test_the_traits_reproduce_the_sets_they_replaced(self):
         # Each of these was a hardcoded membership test in a caller.
         cases = {
-            "waterlogged": {"wetland", "mangrove"},
-            "fevered": {"wetland"},
+            "waterlogged": {"marsh", "mangrove", "swamp", "bog", "salt_marsh"},
+            "fevered": {"marsh", "swamp"},
             "impassable_cold": {"alpine", "ice_cap"},
-            "forested": {"temperate_forest", "temperate_rain", "taiga"},
+            "forested": {"temperate_forest", "temperate_rain", "taiga", "swamp"},
             "parched": {"polar_desert", "cold_desert", "hot_desert",
                         "semi_arid", "salt_pan"},
             "aquatic": {"ocean", "shelf", "reef", "lake"},
@@ -67,7 +67,17 @@ class TerranTests(unittest.TestCase):
         traits = self.vocabulary.traits["mangrove"]
         self.assertEqual(traits["waterlogged"], 1.0)
         self.assertEqual(traits["fevered"], 0.0)
-        self.assertEqual(self.vocabulary.traits["wetland"]["fevered"], 1.0)
+        self.assertEqual(self.vocabulary.traits["swamp"]["fevered"], 1.0)
+        self.assertEqual(self.vocabulary.traits["salt_marsh"]["fevered"], 0.0)
+
+    def test_wetlands_rank_as_ground_a_traveller_or_a_farmer_would(self):
+        # Bog and swamp are the worst going; a marsh is softer than dry land
+        # but firmer; an acid, rain-fed bog breeds no fever, a warm swamp does.
+        traits = self.vocabulary.traits
+        self.assertEqual(traits["bog"]["waterlogged"], traits["swamp"]["waterlogged"])
+        self.assertLess(traits["marsh"]["waterlogged"], traits["bog"]["waterlogged"])
+        self.assertEqual(traits["bog"]["fevered"], 0.0)
+        self.assertLess(traits["marsh"]["fevered"], traits["swamp"]["fevered"])
 
     def test_trade_goods_are_keyed_by_name_because_they_are_prose(self):
         self.assertEqual(
@@ -183,7 +193,7 @@ class ValidationTests(unittest.TestCase):
 class ConsumerTests(unittest.TestCase):
     """No physical consumer may name a Terran biome any more."""
 
-    NAMED = ("wetland", "mangrove", "alpine", "ice_cap", "temperate_forest",
+    NAMED = ("marsh", "swamp", "bog", "salt_marsh", "mangrove", "alpine", "ice_cap", "temperate_forest",
              "temperate_rain", "taiga", "hot_desert", "semi_arid",
              "cold_desert", "polar_desert")
 

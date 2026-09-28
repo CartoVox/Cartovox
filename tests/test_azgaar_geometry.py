@@ -38,13 +38,19 @@ def fmg_document():
             grid_cells.append({"i": index, "h": height, "t": 1, "f": 1})
             # Ardenne keeps the Tide; Brask the Old Ways, save a western tenth.
             religion = (0 if not state else 1 if state == 1 or col < 22 else 2)
+            # Each realm is its own people, save Kotoshi settlers on Ardenne's
+            # western shore (two of its sixteen columns).
+            culture = (0 if not state else 2 if col < 6 else state)
             pack_cells.append({"i": index, "p": _centre(col, row), "g": index,
                                "h": height, "state": state, "burg": 0,
-                               "religion": religion, "province": 0})
+                               "religion": religion, "culture": culture, "province": 0})
     return {
         "info": {"version": "1.153.1", "mapName": "Ardenne", "width": WIDTH, "height": HEIGHT,
                  "description": "Azgaar's Fantasy Map Generator output"},
         "settings": {"mapName": "Ardenne", "heightExponent": 2, "stylePreset": "styleWatercolor"},
+        "notes": [{"id": "marker2", "name": "Mount Ember",
+                   "legend": "<p>Smokes every <i>spring</i>.</p><p>Nobody climbs it.</p>"},
+                  {"id": "state2", "name": "Brask", "legend": "Hill clans under one &amp; banner."}],
         "mapCoordinates": {"latT": 90, "latN": 45, "latS": -45, "lonT": 180, "lonW": -90, "lonE": 90},
         "grid": {"cells": grid_cells, "cellsX": CELLS_X, "cellsY": CELLS_Y, "spacing": SPACING},
         "nameBases": [{"name": "German"}, {"name": "English"}] + [{"name": "Other"}] * 10
@@ -65,10 +71,12 @@ def fmg_document():
                        {"i": 2, "name": "Brask", "color": "#2255aa", "capital": 3, "area": 200,
                         "culture": 2, "neighbors": [1], "diplomacy": ["x", "Rival", "x"]}],
             "cultures": [{"i": 0, "name": "Wildlands", "base": 1},
-                         {"i": 1, "name": "Angshire", "base": 1, "type": "Naval"},
-                         {"i": 2, "name": "Kotoshi", "base": 12, "type": "Generic"}],
+                         {"i": 1, "name": "Angshire", "base": 1, "type": "Naval",
+                          "color": "#c49a55", "center": 6 * CELLS_X + 8},
+                         {"i": 2, "name": "Kotoshi", "base": 12, "type": "Generic",
+                          "color": "#5aa37a", "center": 10 * CELLS_X + 30}],
             "religions": [{"i": 0, "name": "No religion"},
-                          {"i": 1, "name": "Church of the Tide", "type": "Organized",
+                          {"i": 1, "name": "Church of the Tide", "type": "Organized", "color": "#7a6ad8",
                            "form": "Monotheism", "deity": "Maren", "culture": 1,
                            "center": 5 * CELLS_X + 10},
                           {"i": 2, "name": "Old Ways", "type": "Folk", "form": "Shamanism",
@@ -84,7 +92,10 @@ def fmg_document():
                          "cell": 13 * CELLS_X + 12},
                         {"i": 1, "type": "ruins", "icon": "🏺", "x": 320, "y": 130,
                          "cell": 13 * CELLS_X + 32, "name": "Ruins of Kel",
-                         "note": "A drowned temple."}],
+                         "note": "A drowned temple."},
+                        # FMG keeps a marker's name and legend in `notes`.
+                        {"i": 2, "type": "volcanoes", "icon": "🌋", "x": 200, "y": 60,
+                         "cell": 6 * CELLS_X + 20}],
             "rivers": [{"i": 0}, {"i": 1, "name": "Long", "type": "River", "length": 180,
                                   "cells": [row * CELLS_X + 12 for row in range(4, 20)]}],
             "routes": [{"i": 0},
@@ -122,7 +133,7 @@ def test_towns_realms_rivers_and_roads_come_through():
     east = [lon for lon, _lat in realms["Brask"]["points"]]
     assert max(west) < min(east) + 20 and np.mean(west) < 0 < np.mean(east)
     assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 1, "states": 0,
-                                   "provinces": 0}
+                                   "provinces": 0, "markers": 0}
 
 
 def test_a_file_that_is_not_an_fmg_export_carries_nothing():
@@ -254,7 +265,12 @@ def test_markers_are_lore_places_with_what_fmg_recorded():
     assert springs["point"] == [-72.0, -15.0]
     assert "Marker**: ♨️ hot springs" in springs["body"]
     assert ruins["body"].startswith("A drowned temple.")
-    assert ag.read(fmg_document())["markers"] == 2
+    # A marker named in FMG's notes takes that name and its legend, as text.
+    assert records["Mount Ember"]["body"].startswith("Smokes every spring.\n\nNobody climbs it.")
+    assert "Hill clans under one & banner." in records["Brask"]["body"]
+    markers = ag.read(fmg_document())["markers"]
+    assert [row["name"] for row in markers] == ["Hot springs", "Ruins of Kel", "Mount Ember"]
+    assert markers[2]["note"].startswith("Smokes every spring.")
 
 
 def test_the_upload_carries_provinces_and_religions_and_reports_them(tmp_path):
@@ -267,8 +283,9 @@ def test_the_upload_carries_provinces_and_religions_and_reports_them(tmp_path):
     assert [row["seat"] for row in drawn["provinces"]] == ["Aurum", "Millbrook"]
     assert [row["name"] for row in drawn["religions"]] == ["Church of the Tide", "Old Ways"]
     lists = report["import_report"]
-    assert "Provinces and religions" in [row["what"] for row in lists["preserved"]]
-    assert "Markers" in [row["what"] for row in lists["not_carried"]]
+    preserved = [row["what"] for row in lists["preserved"]]
+    assert "Provinces, religions and cultures" in preserved
+    assert "Markers" in preserved and "World name" in preserved
 
 
 def test_fmgs_lowest_land_stays_land():

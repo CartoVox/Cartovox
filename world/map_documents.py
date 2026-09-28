@@ -156,6 +156,12 @@ def _blob(data, prefix, suffix, pending):
     return name
 
 
+def _references(appearance):
+    """Every reference image a saved sheet holds, bottom first."""
+    from .map_reference import every
+    return every(appearance)
+
+
 def _pack(world_dir, settings):
     from . import render_studio as rs
     from .map_objects import DEFAULT
@@ -168,8 +174,7 @@ def _pack(world_dir, settings):
                                        for item in packed["appearance"]["objects"]]
     for art in packed["appearance"]["assets"]:
         art["data"] = _blob(base64.b64decode(art["data"].split(",", 1)[1]), "art", "png", pending)
-    reference = packed["appearance"].get("reference")
-    if reference:
+    for reference in _references(packed["appearance"]):
         reference["data"] = _blob(base64.b64decode(reference["data"].split(",", 1)[1]), "document", "png", pending)
     for spec in packed["textures"].values():
         if spec["name"].startswith("document-"):
@@ -199,8 +204,7 @@ def _unpack(world_dir, filename):
     for art in raw["appearance"]["assets"]:
         data = _verified_bytes(world_dir, art["data"], "art", "png", 256 * 1024)
         art["data"] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
-    reference = raw["appearance"].get("reference")
-    if reference:
+    for reference in _references(raw["appearance"]):
         data = _verified_bytes(world_dir, reference["data"], "document", "png", 8 * 1024 * 1024)
         reference["data"] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
     # A backup acquires a fresh world ID; label identities still belong to it.
@@ -272,8 +276,7 @@ def _prune(world_dir):
                 keep.update(art["data"] for art in settings["appearance"]["assets"])
                 keep.update(originals_in(settings["appearance"]["assets"]))
                 keep.update(spec["name"] for spec in settings["textures"].values())
-                if settings["appearance"].get("reference"):
-                    keep.add(settings["appearance"]["reference"]["data"])
+                keep.update(reference["data"] for reference in _references(settings["appearance"]))
         for path in _folder(world_dir).iterdir():
             if (re.fullmatch(r"(?:snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)", path.name)
                     and path.name not in keep and not path.is_symlink()):

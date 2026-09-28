@@ -2,6 +2,7 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderReference=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const warp=typeof module!=='undefined'&&module.exports?require('./render-reference-warp.js'):globalThis.AtlasReferenceWarp;
   const PREFIX='data:image/png;base64,',MAX_BYTES=8*1048576,MAX_PIXELS=16000000,MAX_SIDE=8192;
   let lastData=null,lastSize=null;
   function inspect(data){
@@ -20,7 +21,10 @@
      Same rules as world/map_reference.py: known keys only, short printable
      text, and a positive print density per axis. */
   const METADATA_TEXT=['title','author','description','copyright','software','created'],METADATA_CHARS=300;
-  const REQUIRED='data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y'.split(','),OPTIONAL=['calibration','metadata'];
+  const REQUIRED='data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y'.split(','),OPTIONAL=['calibration','metadata','locked'];
+  /* References one sheet may hold: `reference` plus `extra_references`,
+     drawn above it in order (world/map_reference.py MAX_REFERENCES). */
+  const MAX_REFERENCES=6;
   function cleanMetadata(raw){
     if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Object.keys(raw).length||Object.keys(raw).some(k=>!METADATA_TEXT.includes(k)&&k!=='dpi'))throw Error('Invalid reference metadata.');
     for(const key of METADATA_TEXT)if(Object.hasOwn(raw,key)&&(typeof raw[key]!=='string'||!raw[key].trim()||raw[key]!==raw[key].trim()||raw[key].length>METADATA_CHARS||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(raw[key])))throw Error('Invalid reference '+key+'.');
@@ -98,20 +102,45 @@
     if(typeof raw!=='object'||Array.isArray(raw)||!REQUIRED.every(k=>Object.hasOwn(raw,k))||Object.keys(raw).some(k=>!REQUIRED.includes(k)&&!OPTIONAL.includes(k)))throw Error('Invalid reference-map options.');
     if(Object.hasOwn(raw,'metadata'))cleanMetadata(raw.metadata);
     if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>120||/[\x00-\x1f]/.test(raw.name))throw Error('Use a printable reference name up to 120 characters.');
-    if(!['png','jpeg'].includes(raw.source_format)||typeof raw.visible!=='boolean'||typeof raw.export!=='boolean')throw Error('Invalid reference format or flags.');
+    if(!['png','jpeg'].includes(raw.source_format)||typeof raw.visible!=='boolean'||typeof raw.export!=='boolean'||(Object.hasOwn(raw,'locked')&&typeof raw.locked!=='boolean'))throw Error('Invalid reference format or flags.');
     for(const [key,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400],['opacity',0,1],['rotation',-180,180]])if(typeof raw[key]!=='number'||!Number.isFinite(raw[key])||raw[key]<lo||raw[key]>hi)throw Error('Invalid reference '+key+'.');
     const size=inspect(raw.data);if(size.width!==raw.width||size.height!==raw.height)throw Error('Reference dimensions do not match its image.');
-    if(Object.hasOwn(raw,'calibration')){const placement=calibratedTransform(raw,raw.calibration);if(Object.keys(placement).some(k=>Math.abs(raw[k]-placement[k])>1e-6))throw Error('Reference calibration does not match its placement.');}
+    // Drawn from its control points; the placement stays the one it was calibrated from.
+    if(warped(raw))warp.model(raw,raw.calibration);
+    else if(Object.hasOwn(raw,'calibration')){const placement=calibratedTransform(raw,raw.calibration);if(Object.keys(placement).some(k=>Math.abs(raw[k]-placement[k])>1e-6))throw Error('Reference calibration does not match its placement.');}
     return {...raw,name:raw.name.trim()};
   }
+  /* The references after the first, drawn above it in order. */
+  function validateList(list,first){
+    if(!Array.isArray(list)||list.length>MAX_REFERENCES-1)throw Error(`A sheet holds at most ${MAX_REFERENCES} reference images.`);
+    if(list.length&&!first)throw Error('Further reference images need a first one.');
+    return list.map(item=>{if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Invalid reference-map options.');return validate(item);});
+  }
+  /* Drawn from its control points (a version 2 calibration), not placed by centre, width and turn. */
+  function warped(spec){return !!(spec?.calibration&&typeof spec.calibration==='object'&&spec.calibration.version===2);}
+  const models=new WeakMap();
+  function modelOf(spec){let m=models.get(spec);if(!m){m=warp.model(spec,spec.calibration);models.set(spec,m);}return m;}
   function uncalibrated(spec){const {calibration,...plain}=spec;return plain;}
   function fit(spec,height){spec=uncalibrated(spec);const a=(spec.rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),ratio=spec.height/spec.width;return {...spec,x:50,y:50,width_percent:Math.min(100/(c+ratio*s),height/10/(s+ratio*c))};}
   function transform(spec,height){return `rotate(${spec.rotation||0} ${spec.x*10} ${spec.y*height/100})`;}
-  function imagePoint(spec,height,p){const a=-(spec.rotation||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=p.x-spec.x*10,dy=p.y-spec.y*height/100,b=bounds(spec,height);return {x:(c*dx-s*dy)/b.width+.5,y:(s*dx+c*dy)/b.height+.5};}
+  /* Where a sheet point falls on the image (0-1 each way). On a whole-world
+     sheet a reference drawn from its control points answers through them,
+     and null means the point is nowhere on it. */
+  function imagePoint(spec,height,p,geographic=false){
+    if(geographic&&warped(spec)){const q=warp.toImage(modelOf(spec),p.x/1000*360-180,90-p.y/height*180);return q?{x:q[0],y:q[1]}:null;}
+    return affinePoint(spec,height,p);
+  }
+  /* The sheet point (1000 units wide) of a place on the image, or null. */
+  function sheetPoint(spec,height,uv,geographic=false){
+    if(geographic&&warped(spec)){const w=warp.toWorld(modelOf(spec),uv.x,uv.y);return w?{x:(w[0]+180)/360*1000,y:(90-w[1])/180*height}:null;}
+    const a=(spec.rotation||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),b=bounds(spec,height),dx=(uv.x-.5)*b.width,dy=(uv.y-.5)*b.height;
+    return {x:spec.x*10+c*dx-s*dy,y:spec.y*height/100+s*dx+c*dy};
+  }
+  function affinePoint(spec,height,p){const a=-(spec.rotation||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=p.x-spec.x*10,dy=p.y-spec.y*height/100,b=bounds(spec,height);return {x:(c*dx-s*dy)/b.width+.5,y:(s*dx+c*dy)/b.height+.5};}
   function align(spec,height,points){
     spec=uncalibrated(spec);
     if(!Array.isArray(points)||points.length!==4||points.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1000||p.y<0||p.y>height))throw Error('Choose four points inside the canvas.');
-    for(const p of points.slice(0,2)){const q=imagePoint(spec,height,p);if(q.x<0||q.x>1||q.y<0||q.y>1)throw Error('Choose the first two landmarks inside the reference image.');}
+    for(const p of points.slice(0,2)){const q=affinePoint(spec,height,p);if(q.x<0||q.x>1||q.y<0||q.y>1)throw Error('Choose the first two landmarks inside the reference image.');}
     const [a,b,u,v]=points,dx=b.x-a.x,dy=b.y-a.y,ex=v.x-u.x,ey=v.y-u.y;
     const before=Math.hypot(dx,dy),after=Math.hypot(ex,ey);
     if(before<2||after<2)throw Error('Choose distinct landmarks at least 2 canvas units apart.');
@@ -145,6 +174,7 @@
   }
   /* How far each control point lies from where the fitted image puts it, in km. */
   function residuals(spec,calibration,radiusKm=6371){
+    if(calibration?.version===2)return warp.residuals(spec,calibration,radiusKm);
     const points=controlPoints(calibration);
     if(points.length===2)return {points:[0,0],rms_km:0,max_km:0};
     const {scale,angle,sx,sy,tx,ty}=leastSquares(spec,points),c=Math.cos(angle),s=Math.sin(angle),rad=Math.PI/180;
@@ -173,8 +203,50 @@
     return result;
   }
   function calibrate(spec,points){const calibration={version:1,projection:'plate-carree',points:points.map(p=>({...p}))};return validate({...spec,...calibratedTransform(spec,calibration),calibration});}
+  /* The calibration an author's choices make: the plain one (Plate Carrée,
+     central meridian 0, a fit, points within half the world) exactly as it
+     always was, otherwise version 2 -- another projection, a meridian, a
+     date-line span or a warp. With no meridian given, Greenwich is read
+     unless the points' own middle meridian turns the image markedly less:
+     points at 170° and -170° a hand apart are a map across the date line,
+     not one turned upside down. */
+  const MERIDIAN_TURN=10;
+  function calibration(points,{projection='plate-carree',method='fit',central=null}={},spec={width:1,height:1}){
+    points=points.map(p=>({u:p.u,v:p.v,lat:p.lat,lon:p.lon}));
+    const lons=points.map(p=>p.lon),half=Math.max(...lons)-Math.min(...lons)<=180;
+    if(central==null){
+      const turn=meridian=>{try{const m=warp.model(spec,{version:2,method:'fit',projection,central_lon:meridian,points});return Math.abs(Math.atan2(m.sin,m.cos))*180/Math.PI;}catch(_){return Infinity;}};
+      const other=warp.centralMeridian(points);
+      central=other!==0&&turn(other)+MERIDIAN_TURN<turn(0)?other:0;
+      if(central===0&&half&&projection==='plate-carree'&&method==='fit')return {version:1,projection,points};
+    }
+    return {version:2,method,projection,central_lon:central,points};
+  }
+  /* The reference calibrated as `value` says; a version 2 calibration keeps
+     the placement the reference had, which it no longer draws by. */
+  function calibrateWith(spec,value){
+    if(value.version!==2)return calibrate(spec,value.points);
+    return validate({...uncalibrated(spec),calibration:value});
+  }
   function bounds(spec,height){const width=spec.width_percent*10,h=width*spec.height/spec.width;return {x:spec.x*10-width/2,y:spec.y*height/100-h/2,width,height:h};}
   async function verify(spec){if(!spec)return;let bitmap;try{bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(spec.data.slice(PREFIX.length)),c=>c.charCodeAt(0))],{type:'image/png'}));if(bitmap.width!==spec.width||bitmap.height!==spec.height)throw Error();}catch(_){throw Error('Reference image could not be decoded.');}finally{bitmap?.close();}}
+  /* A reference drawn from its control points onto a whole-world sheet, as
+     an object URL: a working copy of the image (at most WARP_SOURCE_SIDE a
+     side) painted through the calibration pixel by pixel, the same way the
+     server draws it (reference_warp.render). */
+  const WARP_SOURCE_SIDE=2048,WARP_PREVIEW_WIDTH=1200;
+  async function warpedPicture(spec,doc){
+    const picture=new Image();picture.src=spec.data;await picture.decode();
+    const scale=Math.min(1,WARP_SOURCE_SIDE/Math.max(spec.width,spec.height)),w=Math.max(1,Math.round(spec.width*scale)),h=Math.max(1,Math.round(spec.height*scale));
+    const source=doc.createElement('canvas');source.width=w;source.height=h;
+    const context=source.getContext('2d',{willReadFrequently:true});context.drawImage(picture,0,0,w,h);
+    const width=WARP_PREVIEW_WIDTH,height=WARP_PREVIEW_WIDTH/2,out=doc.createElement('canvas');out.width=width;out.height=height;
+    const target=out.getContext('2d'),image=target.createImageData(width,height);
+    image.data.set(warp.paint(modelOf(spec),context.getImageData(0,0,w,h).data,w,h,width,height));target.putImageData(image,0,0);
+    const blob=await new Promise(resolve=>out.toBlob(resolve,'image/png'));
+    if(!blob)throw Error('The calibrated reference could not be drawn.');
+    return URL.createObjectURL(blob);
+  }
   function jpegSize(bytes){
     if(bytes[0]!==255||bytes[1]!==216)throw Error('Choose a PNG or JPEG image.');
     let at=2;
@@ -203,5 +275,5 @@
       return validate(spec);
     }finally{bitmap?.close();}
   }
-  return {calibrate,calibratedTransform,residuals,MAX_CONTROL_POINTS,uncalibrated,validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,readMetadata,describeMetadata,cleanMetadata,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
+  return {calibrate,calibration,calibrateWith,calibratedTransform,residuals,MAX_CONTROL_POINTS,MAX_REFERENCES,uncalibrated,validate,validateList,warped,modelOf,warpedPicture,sheetPoint,affinePoint,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,readMetadata,describeMetadata,cleanMetadata,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
 }));

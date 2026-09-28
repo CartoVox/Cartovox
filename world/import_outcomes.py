@@ -78,7 +78,8 @@ def options(result: Mapping[str, Any], *, filename: str = "", drawn: bool = Fals
         {"id": "as_supplied", "label": LABELS["as_supplied"], "available": has_heights,
          "note": ("Your coastline and heights come through as they are. Climate, "
                   "rivers, biomes and settlements are simulated on them without "
-                  "reshaping them."),
+                  "reshaping them; rivers drawn on your map are not cut in, the "
+                  "water runs where your heights send it."),
          "reason": (None if has_heights else
                     "This map has no heights of its own to keep: read as a "
                     "coastline, its relief is CartoVox's either way. Add a "
@@ -168,8 +169,9 @@ def report_rows(record: Optional[Mapping[str, Any]]) -> List[Dict[str, str]]:
     if record.get("ground") == "as_supplied":
         rows.append({"what": "Ground as supplied", "detail": (
             "Your land and heights are kept as they came in: read straight from "
-            "the water line, with no planet height curve, generated valleys or "
-            "glacial and river wear inside your map.")})
+            "the water line, with no planet height curve, generated valleys, "
+            "glacial and river wear, or channels cut for your map's rivers inside "
+            "your map.")})
     if record.get("home_view"):
         rows.append({"what": "Your picture as the map", "detail": (
             "The world opens on your own picture, placed where the import put it.")})

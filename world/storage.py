@@ -79,7 +79,11 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # already keeps (the Obsidian vault is zipped from ``codex/`` when asked for).
 # ``.stage-cache`` holds the simulated world a story-only rebuild resumes from
 # (world/stage_checkpoint.py); without it the next rebuild simulates in full.
-CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache"})
+# ``.regional-refinements`` holds a refined child map's arrays and sheets
+# (world/regional_refinement.py); the child map keeps the seeded record and
+# they are simulated again, identically, when missing.
+CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
+                        ".regional-refinements"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.

@@ -14,18 +14,35 @@ import {extractFaces, eulerCheck} from './cartovox-settlement-faces.js';
 import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
+import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND} from './cartovox-settlement-terrain.js';
+
+/* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
+   along the contour, so the main street runs across the slope rather than up it. */
+const AXIAL=new Set(['linear','crossroads','organic','twin']);
+function contourAxis(axis,uphill){
+ const along=Math.atan2(uphill[1],uphill[0])+Math.PI/2;
+ // Of the two ways along the contour, the one nearer the seeded axis, so the plan's
+ // ends and its sides stay the seed's own.
+ const turn=a=>Math.abs(((a-axis)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
+ return turn(along)<=turn(along+Math.PI)?along:along+Math.PI;
+}
 
 /** One pass at a given radius. Deterministic in (seed, archetype, radius). */
 function attempt(archetype,radius,seed,context){
  const s=streams(seed);
  const block=context.blockSize??46;
- const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:context.axis,lots:context.lots});
+ // The ground this plan stands on (cartovox-settlement-terrain.js). On level ground
+ // or a gentle slope nothing below changes.
+ const ground=context.ground?context.ground(radius,archetype):null;
+ const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(context.axis)?contourAxis(context.axis,ground.uphill):context.axis;
+ const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:axisFor,lots:context.lots});
  const approaches=approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach'));
- let graph=buildStreetGraph([...lines,...approaches]);
+ let graph=buildStreetGraph(conformStreets([...lines,...approaches],ground));
  const core=pruneToCore(graph),pruned=dropEnclosed(core.graph,core.spurs);
  graph=pruned.graph;
  if(!graph.edgeCount)return {graph,blocks:[],lots:[],buildings:[],spurs:[],anchors,axis,diagnostics:['The street plan produced no streets.']};
  const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'));
+ markSteppedLanes(graph,ground);
  const {blocks}=buildBlocks(graph,faces);
  assignWards(blocks,{population:context.population,anchors,water:context.water||[],slumShare:context.slumShare,districts:context.districts});
  const wards=context.wards;
@@ -63,6 +80,9 @@ export function planTown(recipe,options={}){
   wards:tunedWards(plan),
   slumShare:plan.slumShare,
   districts:plan.districts||[],
+  // The regional tilt and, under a hilltop town, its hill; the valley sides (at most
+  // 3%) are drawn after the plan, beside water it does not yet know about.
+  ground:(radius,archetype)=>siteTerrain(recipe,{radius,archetype}),
  };
  // Redrawing a district must not move the rest of the town. Randomness is keyed on
  // position, so unaffected blocks rebuild identically; pinning the radius stops the
@@ -91,7 +111,7 @@ export function planTown(recipe,options={}){
  if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.plan=plan;
   const pinnedLots=best.buildings.length;
   best.band=pinnedLots<=1200?'full':pinnedLots<=2500?'courses':pinnedLots<=9000?'plain':'massed';
-  best.notes=[];
+  best.notes=[];best.hillRadius=Math.max(60,pinned*1.5);
   const fixedPts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring));
   best.extent=fixedPts.length?bbox(fixedPts):{x0:-pinned,y0:-pinned,x1:pinned,y1:pinned,w:pinned*2,h:pinned*2};
   best.builtRadius=fixedPts.length?Math.max(Math.abs(best.extent.x0),Math.abs(best.extent.x1),Math.abs(best.extent.y0),Math.abs(best.extent.y1)):pinned;
@@ -152,6 +172,7 @@ export function planTown(recipe,options={}){
  // how much artwork each building carries, and the thresholds match the renderer's.
  const lots=best.buildings.length;
  best.band=lots<=1200?'full':lots<=2500?'courses':lots<=9000?'plain':'massed';
+ best.hillRadius=Math.max(60,best.radius*1.5);
  if(best.band==='massed')notes.push(`This plan draws ${lots.toLocaleString()} buildings, so roofs are drawn as simple masses. Generation stays quick, but a sheet this dense is slow to display and to open in other software. Reduce the population or raise occupancy for a lighter map.`);
  best.notes=notes;
  best.archetype=archetype;

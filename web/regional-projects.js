@@ -75,7 +75,69 @@ function regionalProjectElements() {
     routeFinish: document.getElementById('region-route-finish'),
     hotspots: document.getElementById('region-project-hotspots'),
     hotspotEditor: document.getElementById('region-hotspot-editor'),
+    map: document.getElementById('region-project-map'),
+    refineFactor: document.getElementById('region-project-refine-factor'),
+    refine: document.getElementById('region-project-refine'),
+    refineClear: document.getElementById('region-project-refine-clear'),
+    refineNote: document.getElementById('region-project-refine-note'),
   };
+}
+
+// The child map views drawn from a refinement (world/regional_refinement.py
+// REFINED_VIEWS); realm territories stay the parent's.
+const REFINED_VIEWS = ['relief', 'biomes', 'precipitation'];
+
+function freshRefinement(project) {
+  const refinement = project?.refinement;
+  return refinement && !refinement.stale ? refinement : null;
+}
+
+/* What the refinement added, in a line an author can read. */
+function refinementSummary(refinement) {
+  const m = refinement.measurements || {};
+  const parts = [`${refinement.factor}× finer: cells of ${Number(refinement.fine_cell_km).toFixed(1)} km`];
+  if (m.drainage_density_gain) parts.push(`${m.drainage_density_gain}× the river length per area`);
+  if (m.rivers?.reproduced_share != null) parts.push(`${Math.round(m.rivers.reproduced_share * 100)}% of the world's rivers kept`);
+  if (m.coast?.parent_cells_agreeing_share != null) parts.push(`coast agrees in ${Math.round(m.coast.parent_cells_agreeing_share * 100)}% of cells`);
+  if (m.settlements?.count) parts.push(`${m.settlements.count} town${m.settlements.count === 1 ? '' : 's'} placed on the refined ground`);
+  return parts.join(' · ');
+}
+
+function renderRegionalRefinement(project) {
+  const el = regionalProjectElements();
+  if (!el.refine) return;
+  const refinement = project?.refinement;
+  el.refineClear?.classList.toggle('hidden', !refinement);
+  if (el.refineFactor && refinement?.requested_factor
+      && [...el.refineFactor.options].some(row => Number(row.value) === refinement.requested_factor)) {
+    el.refineFactor.value = String(refinement.requested_factor);
+  }
+  el.refine.textContent = refinement ? 'Refine again' : 'Refine this region';
+  if (!el.refineNote) return;
+  if (!refinement) {
+    el.refineNote.textContent = 'Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.';
+  } else if (refinement.stale) {
+    el.refineNote.textContent = 'The world has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it.';
+  } else {
+    const served = refinement.factor !== refinement.requested_factor
+      ? ` (${refinement.requested_factor}× would not fit, so ${refinement.factor}×)` : '';
+    el.refineNote.textContent = `${refinementSummary(refinement)}${served}. Realm territories are the world’s own.`;
+  }
+}
+
+async function refineRegionalProject() {
+  const project = activeRegionalProject();
+  if (!project) return;
+  const el = regionalProjectElements();
+  const factor = Number(el.refineFactor?.value || 4);
+  try {
+    await regionalProjectCommand({ action: 'refine', project_id: project.id, factor }, {
+      busy: { control: el.refine, working: 'Refining…', region: el.map,
+        notice: { title: 'Refining this region', detail: 'Eroding the finer ground, routing its rivers and downscaling its climate. The world itself is not changed.' } },
+    });
+    const refined = activeRegionalProject()?.refinement;
+    setRegionalProjectStatus(refined ? `Refined in ${refined.seconds ?? '?'} s: ${refinementSummary(refined)}.` : 'Refined.');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
 function activeRegionalProject() {
@@ -287,6 +349,13 @@ function regionalProjectImageUrl(project) {
     radius_km: project.radius_km,
     view: project.view || 'relief',
   });
+  const refinement = freshRefinement(project);
+  if (refinement && REFINED_VIEWS.includes(project.view || 'relief')) {
+    // The server draws this child map from its refinement; the stamp keeps
+    // a refinement made again from showing the one before it.
+    params.set('project_id', project.id);
+    params.set('refined', String(refinement.created_at || ''));
+  }
   return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
 }
 
@@ -501,6 +570,7 @@ function renderRegionalProjectStudio() {
   renderRegionalProjectMap(project);
   renderRegionalProjectLedger(project);
   renderRegionalHotspotList(project);
+  renderRegionalRefinement(project);
   updateRegionalRouteDraftControls();
   const missing = project.missing_feature_ids?.length || 0;
   const recovered = [
@@ -645,6 +715,16 @@ function setupRegionalProjects() {
     catch (error) { setRegionalProjectStatus(error.message, true); }
   });
   listen(el.save, 'click', saveRegionalProject);
+  listen(el.refine, 'click', refineRegionalProject);
+  listen(el.refineClear, 'click', async () => {
+    const project = activeRegionalProject();
+    if (!project) return;
+    try {
+      await regionalProjectCommand({ action: 'clear_refinement', project_id: project.id },
+        { busy: { control: el.refineClear, working: 'Clearing…' } });
+      setRegionalProjectStatus('This child map is drawn from the world’s own cells again.');
+    } catch (error) { setRegionalProjectStatus(error.message, true); }
+  });
   listen(el.view, 'change', () => {
     const project = activeRegionalProject();
     if (project) { project.view = el.view.value; renderRegionalProjectMap(project); }

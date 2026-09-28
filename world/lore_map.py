@@ -66,6 +66,15 @@ CATEGORIES = (
 )
 
 
+#: Filled areas: where each faith and each people of an imported map is held.
+AREA_CATEGORIES = (
+    {"id": "religions", "label": "Religions", "colour": "#b69ae0",
+     "default": False, "geometry": "area"},
+    {"id": "cultures", "label": "Cultures", "colour": "#e0a36a",
+     "default": False, "geometry": "area"},
+)
+
+
 def _json(path: str, default):
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -242,6 +251,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     geojson = _json(os.path.join(world_dir, "world_features.geojson"), {})
     features = []
     routes = []
+    areas: list[dict] = []
     seen: set[tuple[str, int, int]] = set()
 
     def add(row: dict) -> None:
@@ -448,6 +458,58 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                       "model was asked to seat it here."),
                       "codex_view": "realms",
                       "canon_status": "author_canon"}))
+        # An Azgaar map's markers (volcanoes, ruins, inns...) are the author's
+        # landmarks, standing where FMG put them, with the note written there.
+        for index, item in enumerate(drawn.get("markers") or [], 1):
+            point = _point(item) if isinstance(item, Mapping) else None
+            if not point:
+                continue
+            kind = str(item.get("type") or "").replace("-", " ")
+            row = _feature(
+                f"imported_marker_{index}", str(item.get("name") or kind or "Marker"),
+                "story_pins", *point, source=origin,
+                properties={"kind": f"{kind} marker" if kind else "marker"},
+                lore={"summary": (str(item.get("note") or "").strip()
+                                  or f"A {kind + ' ' if kind else ''}marker {where}."),
+                      "codex_view": "overview", "canon_status": "author_canon"})
+            features.append(row)
+        # Where each faith and each people of the imported map is held,
+        # filled on the map as FMG drew it (world/azgaar_geometry.py).
+        for key, category, word in (("religion_areas", "religions", "faith"),
+                                    ("culture_areas", "cultures", "people")):
+            rings: Dict[str, Dict[str, Any]] = {}
+            for item in drawn.get(key) or []:
+                if not isinstance(item, Mapping) or len(item.get("points") or []) < 3:
+                    continue
+                name = str(item.get("name") or "")
+                entry = rings.setdefault(name, {"colour": item.get("colour"), "rings": []})
+                entry["rings"].append([[float(lon), float(lat)] for lon, lat in item["points"]])
+            # The faith's or people's own row, for where its name goes and
+            # which dossier it opens (world/imported_structure.py numbers them
+            # in this order).
+            rows = [row for row in drawn.get(category) or []
+                    if isinstance(row, Mapping) and row.get("name")]
+            ids = {str(row["name"]): (number, row) for number, row in enumerate(rows, 1)}
+            prefix = "religion" if category == "religions" else "culture"
+            for number, (name, entry) in enumerate(rings.items(), 1):
+                areas.append({"id": f"{category}_area_{number}", "name": name,
+                              "category": category, "colour": entry["colour"],
+                              "rings": entry["rings"], "source": origin,
+                              "summary": f"Where this {word} is held {where}."})
+                order, row = ids.get(name, (None, {}))
+                centre = _point(row) if "lat" in row else None
+                if centre is None:
+                    ring = max(entry["rings"], key=len)
+                    centre = (sum(p[1] for p in ring) / len(ring), sum(p[0] for p in ring) / len(ring))
+                label = _feature(f"{category}_label_{number}", name, category, *centre,
+                                 source=origin, properties={"kind": word},
+                                 lore={"summary": f"Where this {word} is held {where}.",
+                                       "canon_status": "author_canon"})
+                label["label_kind"] = prefix
+                label["area_km2"] = 0
+                if order is not None:
+                    label["gazetteer_id"] = f"{category}:{prefix}_imported_{order}"
+                features.append(label)
         for index, item in enumerate(normalise_roads(drawn.get("roads")), 1):
             segments = _route_segments(
                 {"type": "LineString", "coordinates": item["points"]})
@@ -615,6 +677,12 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
+    # Filled areas are offered only by a world that has them: an imported
+    # map's religions and cultures.
+    for row in AREA_CATEGORIES:
+        count = len({area["name"] for area in areas if area["category"] == row["id"]})
+        if count:
+            categories.append({**row, "count": count})
     # A division level counts its divisions, named on the map or not.
     at = next(index for index, row in enumerate(categories) if row["id"] == "provinces") + 1
     categories[at:at] = [row for row in political["categories"] if row["id"] != "realm_borders"]
@@ -623,6 +691,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         "import_warnings": import_warnings,
         "features": features,
         "routes": routes,
+        **({"areas": areas} if areas else {}),
         "categories": categories,
         "count": len(features) + len(routes),
         "note": "Routes come from the solved network; distinct landmark symbols separate generated suggestions from author canon. Overlay choices do not change the simulation.",

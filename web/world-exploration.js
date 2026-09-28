@@ -133,7 +133,8 @@
        A hidden overlay measures nothing, so this runs again once shown. */
     function declutterProvinceNames() {
       const labels = [...(elements.loreMapOverlay?.querySelectorAll(
-        '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm') || [])];
+        '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm, '
+        + '.lore-label.is-religion, .lore-label.is-culture') || [])];
       labels.forEach(label => label.classList.remove('is-crowded'));
       const kept = [];
       const crowded = [];
@@ -186,8 +187,14 @@
                style="--marker-colour:${escapeHtml(colour.get(route.category) || '#c0956d')}">
              <title>${escapeHtml(route.name)}</title>
            </path>`)).join('');
+      // Where an imported map's faiths and peoples are held, filled under
+      // the routes; each area in its own colour when the file gave one.
+      const areaFills = state.loreOverlayEnabled ? (data.areas || []).filter(area =>
+        state.loreOverlayCategories.has(area.category)).map(area =>
+        `<path class="lore-area is-${escapeHtml(area.category)}" data-lore-area="${escapeHtml(area.id)}"
+               fill-rule="evenodd" style="--tint:${escapeHtml(area.colour || colour.get(area.category) || '#b69ae0')}"><title>${escapeHtml(area.name)}</title></path>`).join('') : '';
       const markerMarkup = visible.map(feature => {
-        const named = ['province', 'division', 'realm'].includes(feature.label_kind);
+        const named = ['province', 'division', 'realm', 'religion', 'culture'].includes(feature.label_kind);
         if (feature.category === 'author_labels' || named) {
           // A hand-written label is its text, not a symbol with a tooltip;
           // so is a realm's or a province's name, set where its land is.
@@ -226,7 +233,7 @@
           <${draft.length > 2 ? 'polygon' : 'polyline'} data-area-points="${escapeHtml(JSON.stringify(draft))}"></${draft.length > 2 ? 'polygon' : 'polyline'}>
           ${draft.map(([lon, lat]) => `<circle class="lore-draft-point" r="4" data-lat="${Number(lat)}" data-lon="${Number(lon)}"></circle>`).join('')}
         </g>` : '';
-      svg.innerHTML = tintMarkup + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
+      svg.innerHTML = tintMarkup + areaFills + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
       syncLoreOverlay();
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = data.note || '';
@@ -320,6 +327,16 @@
         }
         line.setAttribute('d', d);
       });
+      const areas = new Map((state.loreMapData?.areas || []).map(area => [area.id, area]));
+      svg.querySelectorAll('.lore-area').forEach(path => {
+        const area = areas.get(path.dataset.loreArea);
+        if (!area) return;
+        path.setAttribute('d', (area.rings || []).map(ring => {
+          const points = ring.map(point => mapGeometry.latLonToFraction?.(Number(point[1]), Number(point[0])))
+            .filter(Boolean).map(f => `${(f.x * plate.width).toFixed(2)},${(f.y * plate.height).toFixed(2)}`);
+          return points.length >= 3 ? `M${points.join('L')}Z` : '';
+        }).join(''));
+      });
       svg.querySelectorAll('.lore-realm-tint').forEach(path => {
         const shape = state.realmShapes?.realms?.[Number(path.dataset.realmShape)];
         if (!shape) return;
@@ -370,7 +387,7 @@
         `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`,
       ].filter(Boolean);
       if (feature.category === 'hotspots') {
-        const opens = { scene: 'Open scene', article: 'Open article', chapter: 'Open chapter' }[feature.target?.kind] || 'Open';
+        const opens = globalThis.AtlasWorldHotspots?.OPENS?.[feature.target?.kind] || 'Open';
         doc.getElementById('lore-feature-body').innerHTML = `
           <div class="lore-feature-meta"><span>${escapeHtml(meta[meta.length - 1])}</span></div>
           <p>${escapeHtml(feature.summary || '')}</p>

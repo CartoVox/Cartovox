@@ -97,7 +97,7 @@ function chainedCrossings(roads,riverPolygons,sections){
  return out;
 }
 
-export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation=40}={}){
+export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation=40,bars=[]}={}){
  if(!riverPolygons.length||limit<1)return [];
  const rank={royal:0,main:0,market:4,town:12,local:28,'farm-spine':42,'farm-access':48,trail:60,foot:60,footpath:60};
  const candidates=[],sections=[];
@@ -115,6 +115,9 @@ export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation
   const length=pathLength(chain.points),priority=Math.max(...chain.links.map(road=>rank[road.class]??36)),width=Math.min(...chain.links.map(road=>road.width));
   candidates.push({road:chain.road,points:chain.points,length,midpoint:pathMidpoint(chain.points),score:length+priority-width*1.5+4*(chain.links.length-1)});
  }
+ // In a braided river a crossing that can rest on bars has less open water to span,
+ // and each metre of it on a bar counts half.
+ if(bars.length)for(const candidate of candidates)candidate.score-=partitionPathByPolygons(candidate.points,bars).wet.reduce((sum,piece)=>sum+pathLength(piece),0)*.5;
  candidates.sort((a,b)=>a.score-b.score||a.road.id.localeCompare(b.road.id));
  const selected=[],roadsUsed=new Set();
  for(const candidate of candidates){

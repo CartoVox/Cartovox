@@ -35,13 +35,22 @@ BIOMES = [
     ("savanna",            "Tropical savanna",        (176, 172, 76)),
     ("monsoon_forest",     "Monsoon forest",          (96, 146, 62)),
     ("tropical_rain",      "Tropical rainforest",     (30, 104, 52)),
-    ("wetland",            "Wetland / marsh",         (96, 132, 112)),
+    ("marsh",              "Marsh",                   (96, 132, 112)),
     ("mangrove",           "Mangrove coast",          (68, 118, 92)),
+    # Appended, never inserted: saved worlds, palettes and every reader index
+    # this table by position. See `wetland_classes` for what decides each.
+    ("swamp",              "Swamp forest",            (58, 96, 78)),
+    ("bog",                "Bog and fen",             (116, 100, 104)),
+    ("salt_marsh",         "Salt marsh",              (122, 152, 140)),
 ]
 
 BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}
 BIOME_COLORS = np.array([b[2] for b in BIOMES], dtype=np.uint8)
 BIOME_NAMES = [b[1] for b in BIOMES]
+
+#: The waterlogged classes, for readers that ask "is this a wetland" rather
+#: than which kind.
+WETLAND_CLASSES = ("marsh", "swamp", "bog", "salt_marsh", "mangrove")
 
 
 def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1):
@@ -176,7 +185,7 @@ def painted_woodland(classes, class_ids):
 
 
 def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
-                   p_ann, p_dry, summer_dry, cfg):
+                   p_ann, p_dry, summer_dry, cfg, moisture=None):
     """Biomes where a biome guide painted them.
 
     The class says what grows; the simulated climate says which kind: painted
@@ -213,14 +222,327 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
             chosen = np.where(polar | boreal, idx["taiga"],
                               np.where(tropical, tropical_forest, temperate_forest))
         elif name == "wetland":
-            chosen = np.full(out.shape, idx["wetland"])
+            # The guide says waterlogged; the climate says which kind, by the
+            # same rule the simulation uses on its own wetlands.
+            chosen = wetland_kind(out, t_hot=t_hot, moisture=moisture)
         else:
             continue
         out = np.where(cells, chosen, out)
     return out
 
 
-def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None):
+# ---- wetlands ---------------------------------------------------------------
+#
+# A wetland is ground where water sits at or above the surface long enough to
+# decide what grows, and the four kinds are told apart by two questions
+# (Keddy, *Wetland Ecology*, 2010; the Canadian Wetland Classification System,
+# National Wetlands Working Group 1997): does the water come from rain alone or
+# from rivers, lakes and the sea, and does it grow trees or not?
+#
+#   bog         peat built by a climate that rains more than it can evaporate,
+#               cool enough that dead plants rot slower than they grow
+#   marsh       herbaceous: reeds and sedges on floodplains, lake shores, deltas
+#   swamp       forested: the same flooded ground where the climate grows trees
+#               and summers are hot
+#   salt marsh  the vegetated upper tidal flat where mangroves do not grow
+#
+# A fen is a peatland fed by groundwater rather than rain. Bog and fen lie side
+# by side in one mire complex -- a raised bog and the lagg fen round its edge --
+# a few hundred metres apart, and telling them apart takes the water's
+# chemistry, which no field here carries. On a grid whose cells are tens of
+# kilometres across that is one class, so fens are counted with bogs, and a
+# river-fed wetland outside peat country is a marsh.
+
+#: Holdridge's potential evapotranspiration: 58.93 mm a year per degree of
+#: biotemperature (Holdridge 1947, *Science* 105:367; *Life Zone Ecology*
+#: 1967). It asks only for temperature, which is what makes it usable here,
+#: and it is the ratio behind Holdridge's humidity provinces.
+HOLDRIDGE_PET_MM_PER_C = 58.93
+#: Peat builds where the year's rain outruns what warmth can evaporate by
+#: half again: Holdridge's humid province spans indices 1-2 and his per-humid
+#: 2-4. By this measure the raised bogs of the north German plain and the West
+#: Siberian lowland sit near 1.5 and the blanket bogs of western Ireland and
+#: Scotland above 2 (our estimates from their station normals), so 1.5 is the
+#: floor for a bog on flat ground.
+BOG_MOISTURE_INDEX = 1.5
+#: Blanket bog climbs slopes only in a hyper-oceanic climate (Lindsay et al.
+#: 1988, *The Flow Country*); above this index a bog may lie on twice the grade.
+BLANKET_BOG_MOISTURE_INDEX = 2.5
+#: Grades, in m/m across a cell, below which rain cannot drain faster than it
+#: arrives. Measured on a twelve-world cohort, bogs then cover a median
+#: quarter (13-34%) of the boreal, tundra and bog country, against about a
+#: sixth for peatland across Earth's northern lands (Hugelius et al. 2020,
+#: *PNAS* 117:20438; Xu et al. 2018, *Catena* 160:134); see
+#: docs/scientific-evidence/wetlands-2026-09-28.
+BOG_MAX_SLOPE = 0.0015
+BLANKET_BOG_MAX_SLOPE = 0.003
+#: A bog needs a growing season to make peat at all: below this warmest-month
+#: mean the ground is high-Arctic tundra or polar desert, where plants add too
+#: little each summer to build a peat layer.
+BOG_WARMEST_MIN_C = 5.0
+#: Hot summers (Köppen's "a" subtype) are where flooded ground grows swamp
+#: forest -- cypress and tupelo, the tropical swamp forests -- rather than
+#: peat; cooler-summer floodplains are marsh, or bog and fen where it rains
+#: enough to make peat.
+SWAMP_WARMEST_MIN_C = 22.0
+#: Tropical peat-swamp domes form only on the flattest coastal and interfluve
+#: plains (Page et al. 2011, *Global Change Biology* 17:798).
+PEAT_SWAMP_MAX_SLOPE = 0.0005
+#: A floodplain is a wetland where it covers a real share of the country and
+#: the river has almost no fall left: the Sudd, the Pantanal and the Amazon's
+#: várzea fall a few centimetres to a few tens of centimetres a kilometre
+#: (10^-5 to 10^-4). The floodplain width is the hydrology's own
+#: (`Hydrology._characterize_reaches`), which already grows with discharge and
+#: shrinks with confinement; see `floodplain_share` for the reach.
+FLOODPLAIN_WETLAND_SHARE = 0.12
+FLOODPLAIN_REACH_KM = 60.0
+FLOODPLAIN_WETLAND_SLOPE = 0.0006
+#: Through a desert a river keeps a marsh only on the flattest ground on
+#: Earth: the Mesopotamian marshes and the inner Niger delta fall a few
+#: centimetres a kilometre, while the Nile through Nubia, steeper and confined
+#: in its valley, has none.
+DESERT_FLOODPLAIN_SLOPE = 0.0002
+#: A lake's flat, low shore grows a fringe of reed and sedge.
+LAKE_FRINGE_MAX_SLOPE = 0.001
+#: A delta plain is wetland from its mouth inland across its fan, where it is
+#: still within a few tens of metres of the sea.
+DELTA_PLAIN_MAX_ELEVATION_M = 25.0
+DELTA_PLAIN_MAX_SLOPE = 0.002
+#: Salt marsh is widest on meso- and macro-tidal coasts, where the tide
+#: carries mud onto a broad flat (Allen 2000, *Quaternary Science Reviews*
+#: 19:1155), and in estuaries, where a river brings the mud itself. Global salt
+#: marsh is about 55,000 km^2 (Mcowen et al. 2017, *Biodiversity Data Journal*
+#: 5:e11764), so only those coasts dominate a map cell.
+SALT_MARSH_MIN_RANGE_M = 2.0
+ESTUARY_MIN_RANGE_M = 1.0
+
+#: What each wetland does to the canopy over it. A swamp is forest standing in
+#: water; a bog carries scattered, stunted trees at most; a marsh is reeds;
+#: a salt marsh is bare of trees.
+WETLAND_CANOPY = {"marsh": 0.3, "bog": 0.5, "salt_marsh": 0.1}
+
+#: Classes a bog may form in: cold and cool-temperate country with trees or
+#: tundra over it. Deserts, ice, bare rock above the tree line and the tropics
+#: are not bog country.
+_BOG_HOSTS = ("tundra", "taiga", "cold_steppe", "temperate_forest",
+              "temperate_rain", "temperate_grass")
+#: Classes whose climate grows closed forest: flooded, they are swamp.
+_FOREST_HOSTS = ("temperate_forest", "temperate_rain", "monsoon_forest",
+                 "tropical_rain")
+#: Classes no river-fed wetland replaces: ice, polar desert, bare rock above
+#: the tree line, and the wetlands already there.
+_NOT_WETLAND = ("ice_cap", "polar_desert", "alpine", "mangrove", "marsh",
+                "swamp", "bog", "salt_marsh")
+
+
+def biotemperature(climate):
+    """Holdridge's biotemperature, °C: the year's mean with cold seasons at 0.
+
+    From the solved seasons when the climate has them, weighted by their
+    length; otherwise from the coldest, mean and warmest months. Seasons above
+    30 °C are held at 30, where a longer growing day stops meaning more
+    evaporation.
+    """
+    seasons = getattr(climate, "seasons", None)
+    if seasons:
+        temps = np.stack([np.asarray(season["temperature"], dtype=float)
+                          for season in seasons.values()])
+        weights = getattr(climate, "season_weights", None)
+        weights = np.asarray(np.ones(len(temps)) if weights is None else weights,
+                             dtype=float)
+        weights = weights / max(float(weights.sum()), 1e-9)
+        return np.tensordot(weights, np.clip(temps, 0.0, 30.0), axes=1)
+    samples = (climate.temp_coldest, climate.temp_annual,
+               climate.temp_warmest, climate.temp_annual)
+    return np.mean([np.clip(np.asarray(t, dtype=float), 0.0, 30.0)
+                    for t in samples], axis=0)
+
+
+def moisture_index(climate):
+    """Rain over Holdridge's potential evapotranspiration, dimensionless.
+
+    Above 1 the year brings more water than warmth can lift back out; a bog
+    needs about 1.5. This is not the Köppen aridity ratio the classifier
+    uses for deserts, which measures dryness against a threshold and says
+    nothing about a surplus.
+    """
+    pet = HOLDRIDGE_PET_MM_PER_C * biotemperature(climate)
+    return np.asarray(climate.precip_annual, dtype=float) / np.maximum(pet, 30.0)
+
+
+def wetland_kind(host, *, t_hot, moisture=None):
+    """Which wetland flooded ground becomes, from the climate over it.
+
+    ``host`` is the class the ground would be dry. A cool, per-humid climate
+    makes peat (bog and fen); hot summers under forest make swamp; anything
+    else floods as marsh.
+    """
+    idx = BIOME_INDEX
+    host = np.asarray(host)
+    t_hot = np.asarray(t_hot, dtype=float)
+    humid = (np.ones(host.shape, dtype=bool) if moisture is None
+             else np.asarray(moisture) >= BOG_MOISTURE_INDEX)
+    peat = (humid & (t_hot < SWAMP_WARMEST_MIN_C) & (t_hot >= BOG_WARMEST_MIN_C)
+            & np.isin(host, [idx[k] for k in _BOG_HOSTS]))
+    swamp = (t_hot >= SWAMP_WARMEST_MIN_C) & np.isin(
+        host, [idx[k] for k in _FOREST_HOSTS])
+    return np.where(peat, idx["bog"],
+                    np.where(swamp, idx["swamp"], idx["marsh"])).astype(np.int16)
+
+
+def floodplain_share(grid, river, floodplain_km, cell_km, land):
+    """The share of the country around each cell that is river floodplain.
+
+    A river's floodplain is ``floodplain_km`` wide along the channel crossing
+    a cell ``cell_km`` across, so it covers that ratio of the cell; averaged
+    over the land within ``FLOODPLAIN_REACH_KM`` it is the share of the
+    country that floods. Averaging, rather than asking each channel cell,
+    is what makes a wetland a region: an inland delta, where channels crowd
+    a flat plain, rather than a one-cell ribbon traced along every river.
+    It also holds the same at any grid: the reach is kilometres, not cells.
+    """
+    share = np.where(river, np.asarray(floodplain_km, dtype=float) / cell_km, 0.0)
+    ground = np.asarray(land, dtype=float)
+    around = grid.smooth_km(share * ground, FLOODPLAIN_REACH_KM)
+    return np.where(land, around / np.maximum(
+        grid.smooth_km(ground, FLOODPLAIN_REACH_KM), 1e-6), 0.0)
+
+
+def _delta_plains(grid, land, elev, slope, deltas):
+    """Land within reach of a simulated delta's mouth, low and flat."""
+    out = np.zeros(land.shape, dtype=bool)
+    if not deltas:
+        return out
+    lat = np.radians(grid.lat2d_deg)
+    lon = np.radians(grid.lon2d_deg)
+    radius = float(getattr(grid, "radius_km", 6371.0))
+    near_sea_level = land & (elev < DELTA_PLAIN_MAX_ELEVATION_M) \
+        & (slope < DELTA_PLAIN_MAX_SLOPE)
+    for delta in deltas:
+        row, col = int(delta["row"]), int(delta["col"])
+        lat0, lon0 = lat[row, col], lon[row, col]
+        cos_angle = (np.sin(lat) * np.sin(lat0)
+                     + np.cos(lat) * np.cos(lat0) * np.cos(lon - lon0))
+        distance = radius * np.arccos(np.clip(cos_angle, -1.0, 1.0))
+        out |= near_sea_level & (distance <= float(delta.get("reach_km", 0.0)))
+    return out
+
+
+def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
+                    moisture=None, cover=1.0):
+    """Bogs, marshes, swamps and salt marshes over the dry-land classes.
+
+    ``cover`` is `wetland_cover`: how readily water stands. It scales every
+    grade a wetland tolerates and the floodplain share it needs, never the
+    climate that decides the kind, so at 1 nothing moves.
+
+    Returns the class map with wetlands written in, and each driver as a mask
+    (for the evidence packet and the tests): ``flood`` (a wide floodplain at
+    almost no gradient), ``lakeside``, ``delta``, ``paludified`` (a rain-fed
+    surplus on ground too flat to shed it) and ``tidal``.
+    """
+    idx = BIOME_INDEX
+    shape = np.shape(out)
+    L = np.asarray(land, dtype=bool)
+    lake = np.asarray(getattr(hydro, "lake", np.zeros(shape, bool)), dtype=bool)
+    salt = np.asarray(getattr(hydro, "salt_pan", np.zeros(shape, bool)), dtype=bool)
+    ground = L & ~lake & ~salt
+    elev = np.asarray(elev, dtype=float)
+    slope = np.asarray(hydro.max_slope, dtype=float)
+    t_hot = np.asarray(climate.temp_warmest, dtype=float)
+    if moisture is None:
+        moisture = moisture_index(climate)
+    area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), shape)
+    cell_km = np.sqrt(np.maximum(area, 1e-9))
+    open_to_wet = ground & ~np.isin(out, [idx[k] for k in _NOT_WETLAND])
+
+    # River-fed: the floodplain the hydrology already measured.
+    river = np.asarray(getattr(hydro, "is_river", np.zeros(shape, bool)), dtype=bool)
+    floodplain = np.asarray(getattr(hydro, "floodplain_width_km",
+                                    np.zeros(shape)), dtype=float)
+    cover = max(float(cover), 1e-6)
+    flood_grade = cover * np.where(aridity < 0.5, DESERT_FLOODPLAIN_SLOPE,
+                                   FLOODPLAIN_WETLAND_SLOPE)
+    flood = (floodplain_share(grid, river & L, floodplain, cell_km, L)
+             >= FLOODPLAIN_WETLAND_SHARE / cover) & (slope < flood_grade)
+    # A lake's shore, where the country is not a desert: a desert lake is
+    # ringed by salt and bare flats, not reeds.
+    lakeside = (np.any(grid.neighbors8(lake), axis=0) & ~lake
+                & (slope < cover * LAKE_FRINGE_MAX_SLOPE) & (aridity >= 0.5))
+    delta = _delta_plains(grid, ground, elev, slope / cover,
+                          getattr(hydro, "deltas", None))
+    fed = open_to_wet & (flood | lakeside | delta)
+
+    # Rain-fed: a surplus on ground too flat to shed it. Blanket bog climbs
+    # twice the grade in a hyper-oceanic climate; a tropical peat swamp needs
+    # the flattest plains there are.
+    warm = t_hot >= SWAMP_WARMEST_MIN_C
+    grade = np.where(moisture >= BLANKET_BOG_MOISTURE_INDEX,
+                     BLANKET_BOG_MAX_SLOPE, BOG_MAX_SLOPE)
+    grade = cover * np.where(warm, PEAT_SWAMP_MAX_SLOPE, grade)
+    paludified = open_to_wet & (moisture >= BOG_MOISTURE_INDEX) & (slope < grade)
+
+    kind = wetland_kind(out, t_hot=t_hot, moisture=moisture)
+    result = np.asarray(out, dtype=np.int16).copy()
+    # River- and lake-fed ground takes whichever kind its climate grows.
+    result = np.where(fed, kind, result)
+    # Rain alone makes a wetland only where it makes peat: bog in the cool
+    # country, peat-swamp forest in the hot. A rain-fed surplus on open
+    # tropical ground is a wet savanna, not a marsh.
+    rain_fed = paludified & (kind != idx["marsh"])
+    result = np.where(rain_fed, kind, result)
+
+    # The tide: salt marsh on the coasts mangrove does not reach -- temperate
+    # and cold ones, and tropical ones too dry for it, as behind the
+    # mangroves of north-west Australia (the mangrove rule runs after this
+    # and takes the warm, wet ones) -- where the country is not a desert: a
+    # desert's tidal flat is a salt crust.
+    tidal = np.zeros(shape, dtype=bool)
+    tides = getattr(hydro, "tides", None)
+    if tides is not None and getattr(tides, "enabled", False):
+        tide_range = np.asarray(tides.coastal_range_m, dtype=float)
+        mouth = river & (tide_range >= ESTUARY_MIN_RANGE_M)
+        tidal = (ground & np.asarray(tides.intertidal, dtype=bool)
+                 & ((tide_range >= SALT_MARSH_MIN_RANGE_M) | mouth)
+                 & (aridity >= 0.5) & (t_hot >= BOG_WARMEST_MIN_C)
+                 & ~np.isin(out, [idx["ice_cap"], idx["polar_desert"], idx["alpine"]]))
+        result = np.where(tidal, idx["salt_marsh"], result)
+    drivers = {"flood": flood & open_to_wet, "lakeside": lakeside & open_to_wet,
+               "delta": delta & open_to_wet, "paludified": rain_fed,
+               "tidal": tidal}
+    return result.astype(np.int16), drivers
+
+
+#: What a drawn region can ask the ground to be, coded 1.. in a raster (0 is
+#: nothing). "wetland" leaves the kind to the climate.
+WETLAND_WISHES = ("wetland", "marsh", "swamp", "bog", "salt_marsh", "mangrove")
+
+
+def follow_wetland_wish(out, mutable, wish, *, aridity, t_hot, moisture):
+    """Wetlands where an author's words asked for them.
+
+    The words name the kind ("a peat bog", "a cypress swamp"), or leave it to
+    the climate ("wetland", "mire"). They are the author's, so they hold on
+    any slope, but not over a desert or an ice sheet: a bog written over a
+    desert stays a desert, as a forest written over one does, and the region
+    reading says so.
+    """
+    wish = np.asarray(wish)
+    idx = BIOME_INDEX
+    allowed = (np.asarray(mutable, dtype=bool) & (wish > 0) & (aridity >= 0.5)
+               & ~np.isin(out, [idx["ice_cap"], idx["polar_desert"]]))
+    if not allowed.any():
+        return out
+    climate_kind = wetland_kind(out, t_hot=t_hot, moisture=moisture)
+    named = np.array([idx[key] if key in idx else -1 for key in WETLAND_WISHES],
+                     dtype=np.int16)
+    code = np.clip(wish.astype(np.int64) - 1, 0, len(WETLAND_WISHES) - 1)
+    chosen = np.where(named[code] >= 0, named[code], climate_kind)
+    return np.where(allowed, chosen, out).astype(np.int16)
+
+
+def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
+             wetland_wish=None):
     """Returns (biome_id_map, canopy_density, aridity_index).
 
     ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
@@ -231,6 +553,10 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None)
     ``{"classes": uint8 raster, "class_ids": [...]}``: its classes become the
     biomes (see follow_painted), after the simulation's own smoothing so a
     small painted desert is not folded away.
+
+    ``wetland_wish`` is where drawn regions asked for a wetland: a raster of
+    codes into ``WETLAND_WISHES`` (0 where nothing was asked), see
+    `follow_wetland_wish`.
     """
     t_ann = climate.temp_annual
     t_hot = climate.temp_warmest
@@ -330,12 +656,15 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None)
     out = np.where(alpine, BIOME_INDEX["alpine"], out)
     out = np.where(alpine & (t_hot < 0.0), BIOME_INDEX["ice_cap"], out)
 
-    # Wetlands: flat, wet, poorly drained ground near big rivers and deltas.
+    # Wetlands: bogs where a cool climate's rain has nowhere to go, marshes
+    # and swamps on floodplains, lake shores and deltas, salt marsh on the
+    # temperate tidal coast (see `wetland_classes`).
     slope = hydro.max_slope
-    wetland_catchment = np.maximum(4000.0, grid.cell_area_km2 * 4.0)
-    boggy = L & (slope < 0.0025) & (p_ann > 700.0) \
-        & (hydro.drainage_km2 > wetland_catchment)
-    out = np.where(boggy, BIOME_INDEX["wetland"], out)
+    moisture = moisture_index(climate)
+    out, _drivers = wetland_classes(grid, out, L, elev=elev, climate=climate,
+                                    hydro=hydro, aridity=aridity,
+                                    moisture=moisture,
+                                    cover=getattr(cfg, "wetland_cover", 1.0))
 
     # Mangrove: tropical, genuinely intertidal, and essentially at sea level.
     # Older worlds without a tide layer retain the elevation fallback.
@@ -366,7 +695,11 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None)
         out = follow_painted(
             out, mutable_land, painted["classes"], painted["class_ids"],
             t_ann=t_ann, t_hot=t_hot, t_cold=t_cold, p_ann=p_ann, p_dry=p_dry,
-            summer_dry=summer_dry, cfg=cfg)
+            summer_dry=summer_dry, cfg=cfg, moisture=moisture)
+    if wetland_wish is not None:
+        out = follow_wetland_wish(out, mutable_land, wetland_wish,
+                                  aridity=aridity, t_hot=t_hot,
+                                  moisture=moisture)
 
     # Standing water last, so it wins over whatever it sits in.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)
@@ -382,5 +715,56 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None)
     canopy = warmth * water * (0.55 + 0.45 * steep) * above_treeline
     canopy = np.where(L, np.clip(canopy, 0.0, 1.0), 0.0)
     canopy = grid.smooth(canopy, passes=2, weight=0.35) * L
+    # Open wetlands thin the forest the climate would grow over them. After
+    # the smoothing, so a reed bed does not bleed into the wood beside it.
+    for key, factor in WETLAND_CANOPY.items():
+        canopy = np.where(out == BIOME_INDEX[key], canopy * factor, canopy)
 
     return out.astype(np.int16), canopy, aridity
+
+
+def explain_wetland(key, *, warmest_c, coldest_c, annual_c, precip_mm,
+                    river=False, lake_shore=False, coast=False):
+    """One sentence on why a cell is the wetland it is, or None.
+
+    For the cell inspector, from what a saved world keeps: the moisture index
+    is estimated from the warmest, mean and coldest months rather than the
+    solved seasons, so it is quoted as "about".
+    """
+    if key not in WETLAND_CLASSES:
+        return None
+    climate = type("Saved", (), {})()
+    climate.temp_coldest, climate.temp_annual = coldest_c, annual_c
+    climate.temp_warmest, climate.precip_annual = warmest_c, precip_mm
+    try:
+        index = float(moisture_index(climate))
+        warmest = float(warmest_c)
+    except (TypeError, ValueError):
+        return None
+    if key == "bog":
+        if index < BOG_MOISTURE_INDEX:
+            return ("Bog and fen: peat laid down where an author asked for it; "
+                    f"the rain here is only about {index:.1f} times what warmth "
+                    "can evaporate, short of the 1.5 a bog builds on by itself.")
+        return (f"Bog and fen: the year's rain is about {index:.1f} times what "
+                f"warmth can evaporate, and under summers peaking near "
+                f"{warmest:.0f} °C dead moss rots slower than it grows, so the "
+                "ground, too flat to shed the water, has built up peat.")
+    source = ("the river's floodplain" if river else "the lake's shore"
+              if lake_shore else "the tidal shore" if coast else "flat ground")
+    if key == "swamp":
+        return (f"Swamp forest: trees standing in water on {source}, where "
+                f"summers reach {warmest:.0f} °C and the climate grows closed "
+                "forest.")
+    if key == "marsh":
+        why = ("summers too cool for swamp forest and too little rain for peat"
+               if warmest < SWAMP_WARMEST_MIN_C
+               else "a climate too dry or open for closed forest")
+        return f"Marsh: reeds and sedge on {source}, which floods; {why}."
+    if key == "salt_marsh":
+        why = ("too cool for mangroves" if float(coldest_c) <= 16.0
+               else "too dry for mangroves")
+        return ("Salt marsh: turf on the upper tidal flat, flooded by the "
+                f"highest tides and cut by creeks, on a coast {why}.")
+    return ("Mangrove coast: trees rooted in the tidal mud of a coast warm all "
+            "year.")

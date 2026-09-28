@@ -2,9 +2,12 @@
 
    Editing stays in the plan, which is what authors already know how to use.
    This panel only reads the open document (never writes it), redraws when
-   the plan changes, and exports the same picture at print sizes. The choices
-   here -- which corner, which finishes -- are how the picture is drawn, not
-   facts about the scene, so they are not saved with it. */
+   the plan changes, and exports the same picture at print sizes. Clicking a
+   piece in the picture selects it in the plan, for its properties. The
+   choices here -- which corner, which finishes, the lamps and captions --
+   are how the picture is drawn, not facts about the scene, so they are kept
+   beside the map (world/scene_views.py), never in it: an author who turned
+   the tavern to its best corner finds it there next time. */
 (function (root) {
   'use strict';
   const iso = root.AtlasSceneIso, kit = root.AtlasSceneIsoKit;
@@ -14,7 +17,14 @@
     [4961, 'A3 at 300 dpi · 4,961 px'], [8192, '8K · 8,192 px']];
   const PREVIEW_MAX = 2400;
 
-  function mount({document: doc, domain, title, track}) {
+  /* The saved settings' names, against the picture's own options. */
+  const SAVED = {view: 'view', cutaway: 'cutaway', walls: 'walls', floors: 'floors', ground: 'ground', frame: 'frame',
+    roofs: 'roofs', windows: 'windows', shadows: 'shadows', floors_below: 'floorsBelow', lamps: 'lamps', captions: 'captions'};
+  const CONTROLS = {cutaway: 'scene-iso-cutaway', walls: 'scene-iso-walls', floors: 'scene-iso-floors', ground: 'scene-iso-ground',
+    frame: 'scene-iso-frame', roofs: 'scene-iso-roofs', windows: 'scene-iso-windows', shadows: 'scene-iso-shadows',
+    floorsBelow: 'scene-iso-below', lamps: 'scene-iso-lamps', captions: 'scene-iso-captions'};
+
+  function mount({document: doc, domain, title, track, views = null, documentId = () => 'composition'}) {
     const node = id => doc.getElementById(id);
     const viewport = node('render-object-viewport');
     if (!iso || !kit || !viewport) return null;
@@ -60,7 +70,8 @@
         select('scene-iso-floors', 'Floors', Object.entries(kit.FLOOR_FINISHES).filter(([k]) => !['grass', 'earth'].includes(k)), 'planks'),
         select('scene-iso-ground', 'Ground', Object.entries(kit.FLOOR_FINISHES).filter(([k]) => !['planks', 'tiles'].includes(k)), 'earth'),
         check('scene-iso-roofs', 'Roofs', true), check('scene-iso-windows', 'Windows', true),
-        check('scene-iso-shadows', 'Shadows', true), check('scene-iso-below', 'Floors below', true)]),
+        check('scene-iso-shadows', 'Shadows', true), check('scene-iso-below', 'Floors below', true),
+        check('scene-iso-lamps', 'Lamps', true), check('scene-iso-captions', 'Captions', true)]),
       make('div', {class: 'scene-iso-stage'}, [canvas]),
       status,
       make('div', {class: 'scene-iso-export btn-row'}, [
@@ -72,7 +83,9 @@
         + 'stands up: an outline or a line becomes a wall, a filled shape a solid block. Doors open in the wall they sit on. '
         + 'The scene sun lights every face. Named shapes become the kit piece: bed, table, bench, stool, chair, chest, crate, '
         + 'barrel, bookcase, hearth, altar, pillar, statue, well, stairs, tent, tower, house, tree, bush and rock. '
-        + 'Stairs climb toward the top of their drawing. Each floor stands on the one below.'})]);
+        + 'Stairs climb toward the top of their drawing. Each floor stands on the one below. The scene’s lighting '
+        + 'darkens the picture round its lamps, and its captions are lettered on it. Click a piece to select it in the '
+        + 'plan. The corner and these choices are kept with this map.'})]);
     // The switch shares the action bar under the plan rather than taking a
     // row of its own: the canvas column is one screen high, and every row
     // added to it is taken from the drawing.
@@ -82,8 +95,10 @@
     const options = () => ({view: turn, cutaway: node('scene-iso-cutaway').value, walls: node('scene-iso-walls').value,
       floors: node('scene-iso-floors').value, ground: node('scene-iso-ground').value, roofs: node('scene-iso-roofs').checked,
       windows: node('scene-iso-windows').checked, shadows: node('scene-iso-shadows').checked,
-      floorsBelow: node('scene-iso-below').checked, frame: node('scene-iso-frame').value});
+      floorsBelow: node('scene-iso-below').checked, frame: node('scene-iso-frame').value,
+      lamps: node('scene-iso-lamps').checked, captions: node('scene-iso-captions').checked});
     let turn = 'auto', mode = 'plan', catalog = null, pending = 0, lastSignature = '', lastModel = null, busy = false;
+    let lastPixels = null, selected = new Set(), saving = 0;
     const images = new Map();
 
     function imagesFor(appearance) {
@@ -105,7 +120,8 @@
     }
     function signature(settings) {
       const a = settings.appearance;
-      return JSON.stringify([a.objects, a.object_layers, a.object_groups, a.scene, a.scene_sun, (a.assets || []).map(x => x.id), options()]);
+      return JSON.stringify([a.objects, a.object_layers, a.object_groups, a.scene, a.scene_sun, a.lighting, a.page_labels,
+        (a.assets || []).map(x => x.id), options(), [...selected]]);
     }
     function describe(model, result) {
       const s = model.stats;
@@ -139,9 +155,9 @@
         const pixels = {width: across, height: Math.round(Math.min(across * 1.1, across * shape.height / shape.width))};
         canvas.width = pixels.width; canvas.height = pixels.height;
         const result = iso.render(canvas.getContext('2d'), model, {...pixels, background: paper(model),
-          images: imagesFor(settings.appearance)});
+          images: imagesFor(settings.appearance), selected});
         result.ms = root.performance.now() - started;
-        lastModel = model;
+        lastModel = model; lastPixels = pixels;
         corner.textContent = `Seen from the ${model.corner}`;
         canvas.setAttribute('aria-label', `Isometric view of ${title() || 'the scene'}, seen from the ${model.corner}, `
           + `${model.stats.objects} objects.`);
@@ -164,6 +180,34 @@
       if (pending) return;
       pending = root.setTimeout(() => root.requestAnimationFrame(() => draw()), 120);
     }
+    /* What this map's picture is set to, in the saved file's names. */
+    function settings() {
+      const chosen = options(), saved = {mode, view: turn};
+      for (const [name, option] of Object.entries(SAVED)) if (option !== 'view') saved[name] = chosen[option];
+      return saved;
+    }
+    /* The author changed the picture: keep it with the map, once the
+       changes settle. */
+    function persist() {
+      if (!views) return;
+      root.clearTimeout(saving);
+      const map = documentId();
+      saving = root.setTimeout(() => views.save(map, settings()), 400);
+    }
+    /* Put a map's saved picture back, or the defaults for a map never set. */
+    function restore(saved) {
+      const value = saved || {};
+      for (const [name, option] of Object.entries(SAVED)) {
+        if (option === 'view') continue;
+        const control = node(CONTROLS[option]);
+        const chosen = name in value ? value[name] : iso.DEFAULTS[option];
+        if (control.type === 'checkbox') control.checked = chosen !== false;
+        else control.value = chosen;
+      }
+      turn = value.view ?? 'auto';
+      setMode(value.mode || 'plan');
+      schedule(true);
+    }
     function setMode(value) {
       mode = value;
       panel.hidden = mode === 'plan';
@@ -175,13 +219,30 @@
       for (const [v] of modes) node('scene-view-' + v).checked = v === mode;
       if (mode !== 'plan') schedule(true);
     }
-    switcher.addEventListener('change', event => { if (event.target.name === 'scene-view') setMode(event.target.value); });
-    panel.querySelector('.scene-iso-bar').addEventListener('change', () => schedule(true));
+    switcher.addEventListener('change', event => {
+      if (event.target.name === 'scene-view') { setMode(event.target.value); persist(); }
+    });
+    panel.querySelector('.scene-iso-bar').addEventListener('change', () => { schedule(true); persist(); });
     const rotate = step => {
       const now = lastModel ? lastModel.turn : 0;
       turn = ((now + step) % 4 + 4) % 4;
       schedule(true);
+      persist();
     };
+    // A click on a piece selects it in the plan, where its properties are.
+    canvas.addEventListener('click', event => {
+      if (!lastModel || !lastPixels) return;
+      const box = canvas.getBoundingClientRect();
+      const px = (event.clientX - box.left) * lastPixels.width / box.width;
+      const py = (event.clientY - box.top) * lastPixels.height / box.height;
+      const picked = iso.pick(lastModel, lastPixels, px, py);
+      selected = new Set(picked ? [picked] : []);
+      canvas.dataset.selected = picked || '';
+      const item = picked && (current()?.appearance?.objects || []).find(o => o.id === picked);
+      if (picked) domain()?.selectObject?.(picked);
+      status.textContent = item ? `Selected ${item.name} in the plan.` : 'Nothing there to select.';
+      draw(true);
+    });
     turnLeft.addEventListener('click', () => rotate(1));
     turnRight.addEventListener('click', () => rotate(-1));
 
@@ -230,9 +291,14 @@
     exportButton.addEventListener('click', exportPng);
 
     return {
-      refresh() { lastSignature = ''; turn = 'auto'; if (mode !== 'plan') schedule(true); },
+      refresh() { lastSignature = ''; turn = 'auto'; selected = new Set(); if (mode !== 'plan') schedule(true); },
       setMode,
-      dispose() { observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); },
+      restore,
+      /* Where the picture is looking, for a saved viewpoint. */
+      state: () => ({mode, view: turn}),
+      /* Look the way a viewpoint says, without changing what is saved. */
+      look({mode: value, view}) { turn = view ?? 'auto'; setMode(value); schedule(true); },
+      dispose() { observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); root.clearTimeout(saving); },
     };
   }
 

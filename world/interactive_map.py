@@ -218,7 +218,8 @@ def dossiers(world_dir: str, rows: List[Dict[str, Any]],
 
 #: The most of one article a page carries; a hotspot is a way in, not the Codex.
 MAX_ARTICLE_CHARS = 20_000
-TARGET_LABELS = {"article": "Codex article", "scene": "Scene", "chapter": "Manuscript chapter"}
+TARGET_LABELS = {"article": "Codex article", "scene": "Scene", "chapter": "Manuscript chapter",
+                 "attachment": "File", "view": "Scene viewpoint"}
 
 
 def _article_text(world_dir: str, path: str) -> List[str]:
@@ -270,6 +271,10 @@ def hotspots(world_dir: str) -> List[Dict[str, Any]]:
         else:
             opens["reference"] = (f"Open the scene “{opens['title']}” in CartoVox's Scene Studio."
                                   if target["kind"] == "scene" else
+                                  f"Open the view “{opens['title']}” of the scene “{target['scene']['name']}” "
+                                  "in CartoVox's Scene Studio." if target["kind"] == "view" else
+                                  f"Open the file “{opens['title']}” kept with the Codex."
+                                  if target["kind"] == "attachment" else
                                   f"Read “{opens['title']}” in the Write workspace.")
         where = maps.get(pin.get("map") or "")
         row = {"id": f"hotspot:{pin['id']}", "name": pin["label"], "group": "hotspots",

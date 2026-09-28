@@ -1,11 +1,11 @@
 """What a biome *is like*, so the rest of the world can stop naming names.
 
-CartoVox's biome vocabulary is twenty-three Koeppen classes, and everything
-downstream reads them by name. `travel.py` asks whether a cell is
-`BIOME_INDEX["wetland"]`; `settlement.py` asks the same question again;
-`fantasy.py` lists the three biomes it considers forest. That is fine for a
+CartoVox's biome vocabulary is two dozen Koeppen classes, and everything
+downstream used to read them by name. `travel.py` asked whether a cell was
+the one wetland class; `settlement.py` asked the same question again;
+`fantasy.py` listed the three biomes it considered forest. That is fine for a
 world with Earth's biomes and impossible for one without: an alien vocabulary
-with no "wetland" raises a KeyError in six files.
+with no "wetland" raised a KeyError in six files.
 
 The fix is not to add alien biomes beside the Terran ones. It is to notice
 that none of those callers actually cares about wetlands. `travel.py` cares
@@ -23,8 +23,10 @@ a rewrite:
   mangrove coast really is about mangroves;
 * and a world records which vocabulary it used.
 
-The Terran traits below are calibrated to reproduce the existing behaviour
-exactly. That is the whole test of whether this is a refactor or a change.
+The Terran traits below were calibrated to reproduce the behaviour before
+them exactly. Since the wetlands split into four kinds (biome model 3) they
+also carry weights between 0 and 1: a marsh is softer going than dry land
+but firmer than a bog, and less feverish than a swamp.
 """
 
 from __future__ import annotations
@@ -80,8 +82,17 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
     "savanna":          {},
     "monsoon_forest":   {},
     "tropical_rain":    {},
-    "wetland":          {"waterlogged": 1.0, "fevered": 1.0},
+    "marsh":            {"waterlogged": 0.8, "fevered": 0.6},
     "mangrove":         {"waterlogged": 1.0},
+    # Forest standing in warm fresh water: the worst ground there is to
+    # cross or to live beside.
+    "swamp":            {"waterlogged": 1.0, "fevered": 1.0, "forested": 1.0},
+    # A quaking peat surface is as slow as any swamp, but acid, cold and
+    # rain-fed: it breeds no fever, it simply grows nothing a farmer wants.
+    "bog":              {"waterlogged": 1.0},
+    # Flushed by every tide, like the mangrove, and firm enough on its
+    # upper turf to graze.
+    "salt_marsh":       {"waterlogged": 0.7},
 }
 
 #: What a road out of each biome carries to market. Prose rather than physics,
@@ -94,6 +105,10 @@ TERRAN_TRADE_GOODS: Dict[str, str] = {
     "savanna": "hides, livestock and hardy grains",
     "tropical_rain": "hardwoods, dyes and spices",
     "taiga": "furs, resin and softwood timber",
+    "marsh": "reeds for thatch, eels and wildfowl",
+    "swamp": "rot-proof timber, fish and hides",
+    "bog": "cut peat, bog iron and furs",
+    "salt_marsh": "salt, samphire and marsh-fattened sheep",
 }
 
 TERRAN_VOCABULARY = "terran"

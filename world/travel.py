@@ -875,7 +875,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     # without mangroves simply has no mangrove hazard rather than a KeyError.
     for key, label in (("alpine", "high mountain ground"),
                        ("ice_cap", "permanent ice"),
-                       ("wetland", "wetland crossings"),
+                       ("marsh", "marsh crossings"),
+                       ("swamp", "flooded swamp forest"),
+                       ("bog", "bog and fen underfoot"),
+                       ("salt_marsh", "tidal salt-marsh creeks"),
                        ("mangrove", "tidal mangrove")):
         if key not in BIOME_INDEX:
             continue

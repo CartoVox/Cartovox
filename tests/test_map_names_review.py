@@ -177,7 +177,78 @@ def test_the_workshop_offers_the_reader_and_hands_accepted_names_to_generation()
     """)
     assert result["offered"] is True
     assert result["plainNames"] == []
-    assert result["readBody"] == ["crop_frame", "data_url", "filename", "kind",
+    assert result["readBody"] == ["crop_frame", "data_url", "filename", "kind", "language",
                                   "ocean_sensitivity", "operations", "sea_level"]
     assert result["mode"] == "labels" and result["count"] == 2
     assert result["handed"] == [{"text": "Aldmere", "kind": "settlement", "x": 0.2, "y": 0.3}]
+
+
+TWO_TOWNS = """{id:'L7',text:'Aldmere Karthos',kind:'settlement',status:'pending',confidence:0.9,
+  kind_reason:'written beside a town mark',box:[0.40,0.50,0.60,0.53],
+  quads:[[[0.40,0.50],[0.48,0.50],[0.48,0.53],[0.40,0.53]],[[0.50,0.50],[0.60,0.50],[0.60,0.53],[0.50,0.53]]],
+  words:[{text:'Aldmere',confidence:0.9},{text:'Karthos',confidence:0.9}],x:0.61,y:0.515}"""
+
+
+def test_one_reading_splits_into_two_names_at_its_words_or_where_the_cursor_is():
+    result = _run(f"""
+      const label={TWO_TOWNS};
+      const words=viewerModule.splitLabel(label);
+      const one={{...label,text:'Seaofstorms',quads:[label.quads[0]],words:[{{text:'Seaofstorms'}}],
+        kind:'sea',box:[0.40,0.50,0.48,0.53]}};
+      const caret=viewerModule.splitLabel(one,5);
+      const none=[viewerModule.splitLabel({{...one,text:'Ys'}}),viewerModule.splitLabel(one,0)];
+      process.stdout.write(JSON.stringify({{words,caret,none}}));
+    """)
+    left, right = result["words"]
+    assert (left["text"], right["text"]) == ("Aldmere", "Karthos")
+    assert left["box"] == [0.40, 0.50, 0.48, 0.53] and right["box"] == [0.50, 0.50, 0.60, 0.53]
+    # A town keeps its dot on the part nearest it; the other sits on its lettering.
+    assert (right["x"], right["y"]) == (0.61, 0.515)
+    assert (left["x"], left["y"]) == (0.44, 0.515)
+    assert left["status"] == right["status"] == "pending"
+    assert left["split_from"] == "L7" and (left["id"], right["id"]) == ("L7a", "L7b")
+    # One word cut inside itself shares its box along the lettering.
+    first, second = result["caret"]
+    assert (first["text"], second["text"]) == ("Seaof", "storms")
+    assert abs(first["box"][2] - (0.40 + 0.08 * 5 / 11)) < 1e-9
+    assert result["none"] == [None, None]
+
+
+def test_the_review_adds_a_missed_name_where_the_author_clicks_and_splits_a_reading():
+    result = _run(HARNESS + f"""
+      const seen=[];
+      await viewer.open({{mode:'labels',sourceDataUrl:'data:image/png;base64,AAA',name:'map.png',
+        labels:[...{LABELS},{TWO_TOWNS}],onLabels:labels=>seen.push(labels)}});
+      const stage=node('import-viewer-stage');
+      const click=(x,y)=>{{const v=viewer.state.view;
+        stage.listeners.pointerdown({{clientX:x*v.zoom+v.x,clientY:y*v.zoom+v.y,button:0,preventDefault(){{}}}});
+        stage.listeners.pointerup({{}});}};
+      const key=k=>node('doc').listeners.keydown({{key:k,target:{{tagName:'CANVAS'}},preventDefault(){{}}}});
+      node('import-names-add').listeners.click();
+      const prompt=node('import-viewer-status').textContent;
+      click(800,100);
+      const added=viewer.state.labels[0];
+      const namesBefore=viewer.acceptedNames().length;
+      viewer.setLabel(added.id,{{text:'Isle of Ys',kind:'region'}});
+      const withAdded=viewer.acceptedNames();
+      key('n');
+      const adding=viewer.state.addingName;
+      key('Escape');
+      viewer.selectLabel('L7');
+      key('s');
+      const split=viewer.state.labels.filter(l=>l.split_from==='L7').map(l=>[l.id,l.text,l.status]);
+      const chosen=viewer.state.labelSelection;
+      process.stdout.write(JSON.stringify({{prompt,added,namesBefore,withAdded,adding,
+        cancelled:viewer.state.addingName,split,chosen,reported:seen.length}}));
+    """)
+    assert result["prompt"].startswith("Click the map where the missing name is written")
+    added = result["added"]
+    assert added["id"] == "A1" and added["status"] == "accepted" and added["kind_reason"] == "added by you"
+    assert (added["x"], added["y"]) == (0.8, 0.2)
+    # Accepted as soon as it is placed, but only a typed name reaches the world.
+    assert result["namesBefore"] == 0
+    assert result["withAdded"] == [{"text": "Isle of Ys", "kind": "region", "x": 0.8, "y": 0.2}]
+    assert result["adding"] is True and result["cancelled"] is False
+    assert result["split"] == [["L7a", "Aldmere", "pending"], ["L7b", "Karthos", "pending"]]
+    assert result["chosen"] == ["L7a", "L7b"]
+    assert result["reported"] >= 3

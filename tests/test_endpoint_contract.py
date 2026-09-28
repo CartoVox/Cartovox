@@ -219,8 +219,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # player atlas became a background job (POST player-atlas/render), 202
     # before an edited Obsidian vault could come back (POST codex/vault-sync),
     # 203 before the names on an imported picture could be read (POST
-    # import-workshop/labels).
-    assert len(actions) == 204
+    # import-workshop/labels), 204 before a scene kept its isometric settings
+    # and viewpoints (GET and POST views).
+    assert len(actions) == 206
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
@@ -241,7 +242,8 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
         'GET /api/scenes/{scene_id}/hotspots', 'POST /api/scenes/{scene_id}/hotspots',
         'GET /api/scenes/{scene_id}/settlement-source', 'POST /api/scenes/{scene_id}/interior',
         'GET /api/scenes/{scene_id}/fog', 'GET /api/scenes/{scene_id}/map-documents',
-        'POST /api/scenes/{scene_id}/render-studio/preview'}
+        'POST /api/scenes/{scene_id}/render-studio/preview',
+        'GET /api/scenes/{scene_id}/views', 'POST /api/scenes/{scene_id}/views'}
     assert {row['id'] for row in actions if '/lore-import' in row['id']} == {'POST /api/worlds/{world_id}/lore-import'}
     document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
     # The players' view reads a scene's saved map straight from the scene.

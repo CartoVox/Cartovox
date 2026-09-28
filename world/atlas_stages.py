@@ -925,7 +925,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
     forest_names = ("Boreal forest", "Temperate rainforest",
                     "Temperate broadleaf forest", "Monsoon forest",
                     "Tropical rainforest", "Mangrove coast",
-                    "Mediterranean woodland")
+                    "Swamp forest", "Mediterranean woodland")
     forest_ids = [name_of[k] for k in forest_names if k in name_of]
 
     # ---- forest as a mass, not a tree per cell ------------------------
@@ -1037,7 +1037,10 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             "Mangrove coast": ("palm", (90, 126, 88), 0.8),
             "Mediterranean woodland": ("broad", (138, 148, 82), 0.5),
             "Tropical savanna": ("broad", (148, 154, 76), 0.22),
-            "Wetland / marsh": ("marsh", (120, 144, 102), 0.8),
+            "Marsh": ("marsh", (120, 144, 102), 0.8),
+            "Swamp forest": ("broad", (84, 122, 92), 0.9),
+            "Bog and fen": ("marsh", (138, 126, 112), 0.5),
+            "Salt marsh": ("marsh", (132, 156, 136), 0.6),
             "Tundra": ("conifer", (138, 148, 128), 0.25),
         }
         for bname, (kind, col, mult) in kinds.items():

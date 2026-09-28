@@ -67,7 +67,11 @@
   /* What the author sees before choosing anything. The sun is the scene's
      own; these are only how surfaces are finished. */
   const DEFAULTS = Object.freeze({view: 'auto', ground: 'earth', floors: 'planks', walls: 'stone', roofs: true,
-    windows: true, shadows: true, floorsBelow: true, grid: true, cutaway: 'cut', frame: 'content'});
+    windows: true, shadows: true, floorsBelow: true, grid: true, cutaway: 'cut', frame: 'content',
+    // The scene's own lamps and dark, and its captions, as the plan has them.
+    lamps: true, captions: true});
+  /* Where a lamp hangs, and how big its flame is drawn, in metres. */
+  const LAMP_M = 1.7, FLAME_M = 0.12;
   /* Where the viewer stands, per quarter turn of the plan. */
   const CORNERS = ['south-east', 'north-east', 'north-west', 'south-west'];
   /* Walls between the viewer and a room are cut down to this, so the room
@@ -836,7 +840,7 @@
         ? [L0, add(L0, scale(swing, w)), add(add(L0, scale(swing, w)), scale(dir, t)), add(L0, scale(dir, t))]
         : [add(L0, scale(perp, t / 2)), add(L1, scale(perp, t / 2)), sub(L1, scale(perp, t / 2)), sub(L0, scale(perp, t / 2))];
       const fixed = oriented(leaf);
-      doorParts.push({kind: 'door', level, part: {type: 'prism', poly: fixed.poly, real: fixed.real, z0, z1: z0 + height * 0.98,
+      doorParts.push({kind: 'door', level, object: item.id, part: {type: 'prism', poly: fixed.poly, real: fixed.real, z0, z1: z0 + height * 0.98,
         side: leafColour, top: leafColour, ink, finish: state === 'locked' ? 'straps' : null, seed: item.id}});
       stats.doors += 1;
     }
@@ -868,7 +872,7 @@
     for (const door of doorParts) {
       door.part.side = door.part.side || kit.MATERIAL.stone;
       door.part.top = door.part.top || door.part.side;
-      newUnit(door.kind, [door.part], {architecture: door.architecture, level: door.level});
+      newUnit(door.kind, [door.part], {architecture: door.architecture, level: door.level, object: door.object});
     }
 
     // ---- floors above the lowest: a slab each, with that floor's paint on it.
@@ -937,8 +941,28 @@
     }
     const ground = oriented(toViewPoly([[plate.x0, plate.y0], [plate.x1, plate.y0], [plate.x1, plate.y1], [plate.x0, plate.y1]])).poly;
     const extent = Math.max(plate.x1 - plate.x0, plate.y1 - plate.y0) * m;
+    // View metres back to sheet units: the turn undone, then the scale.
+    const fromView = (x, y) => {
+      const dx = x - centre[0], dy = y - centre[1];
+      return [(centre[0] + cos * dx + sin * dy) / m, (centre[1] - sin * dx + cos * dy) / m];
+    };
+    // The scene's lamps, where they stand on the floor shown, and its dark.
+    const rig = appearance.lighting;
+    const lighting = o.lamps && rig?.enabled ? {darkness: Math.max(0, Math.min(0.95, Number(rig.darkness ?? 0.45))),
+      shade: kit.rgb(rig.shade) ? rig.shade : '#172033',
+      lights: (rig.lights || []).map(light => ({c: toView(Number(light.x) * 10, Number(light.y) * H / 100),
+        r: Math.max(0.5, Number(light.radius ?? 14)) * 10 * m, intensity: Math.max(0, Math.min(1, Number(light.intensity ?? 0.8))),
+        softness: Math.max(0, Math.min(1, Number(light.softness ?? 0.7))), color: kit.rgb(light.color) ? light.color : '#ffd58a',
+        name: light.name || 'Light'}))} : null;
+    // Captions that name a place stand on the ground where they are; titles
+    // and plain captions stay on the page, where the author put them.
+    const captions = o.captions ? (appearance.page_labels || []).filter(c => c && String(c.text || '').trim()).map(c => ({
+      text: String(c.text).trim(), role: c.role || 'caption', size: Math.max(0.25, Math.min(4, Number(c.size) || 1)),
+      font: c.font || 'layer', page: [Number(c.x) || 0, Number(c.y) || 0],
+      at: (c.role || 'caption') === 'caption' ? null : toView(Number(c.x) * 10, Number(c.y) * H / 100)})) : [];
     return {
-      version: 1, options: o, scene, sheet: {width: 1000, height: H, m}, turn, corner: CORNERS[turn], toView, vec, centre,
+      version: 1, options: o, scene, sheet: {width: 1000, height: H, m}, turn, corner: CORNERS[turn], toView, fromView, vec, centre,
+      lighting, captions,
       sun: {...sun, S, alt, shade: kit.rgb(sun.shade) ? sun.shade : SUN_DEFAULT.shade, strength: Number(sun.strength) || 0.7},
       ground: {poly: ground, sheet: plate, z: 0, thickness: Math.max(0.25, Math.min(3, extent * 0.012)), level: base,
         decals: groundDecals.get(base) || []},
@@ -1402,7 +1426,7 @@
 
   /* Draw a model onto a 2D canvas context of `width` by `height` pixels.
      `background` is a colour, or null for a transparent sheet. */
-  function render(ctx, scene, {width, height, background = null, images = null, margin = 0.04, now = null} = {}) {
+  function render(ctx, scene, {width, height, background = null, images = null, margin = 0.04, now = null, selected = null} = {}) {
     const clock = now || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
     const started = clock();
     if (!scene.ordered) scene.ordered = order(scene.units);
@@ -1424,10 +1448,166 @@
         ctx.restore();
       }
     }
+    if (scene.lighting) drawLighting(ctx, scene, p, width, height);
+    if (scene.captions.length) drawCaptions(ctx, scene, p, width, height);
+    if (selected?.size) drawSelection(ctx, scene, p, selected);
     ctx.restore();
     return {ms: clock() - started, units: scene.units.length, cycles: scene.ordered.cycles, scale: p.s};
   }
 
+  /* A canvas the size of the picture, for a layer composited onto it. */
+  function sheetLike(ctx, width, height) {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+    const made = ctx.canvas.ownerDocument.createElement('canvas');
+    made.width = width; made.height = height;
+    return made;
+  }
+  /* The plan's lighting, stood up: the dark over the whole picture, lifted
+     where each lamp's pool lies on the floor shown (the same smooth falloff
+     as world/map_lighting.py), a warm glow in the pool, and the lamp itself. */
+  function drawLighting(ctx, scene, p, width, height) {
+    const L = scene.lighting, z = scene.elevation.get(scene.shown) ?? 0;
+    // The dark is smooth, so it is worked out at most 2,048 pixels across and
+    // stretched: an 8K export does not need a second 8K canvas for it.
+    const k = Math.min(1, 2048 / Math.max(width, height));
+    const layer = sheetLike(ctx, Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k)));
+    const dark = layer.getContext('2d');
+    dark.fillStyle = kit.rgba(L.shade, L.darkness);
+    dark.fillRect(0, 0, layer.width, layer.height);
+    // A circle on the floor is an ellipse in the picture: draw it in the
+    // floor's own plane, radius r across and r / 2 down after projection.
+    const pool = (target, light, stops, scale = 1) => {
+      const [cx, cy] = p.P(light.c[0], light.c[1], z);
+      const rx = light.r * p.s * Math.SQRT2, ry = rx / 2;
+      target.save();
+      target.setTransform(scale, 0, 0, scale * ry / rx, 0, scale * (cy - cy * ry / rx));
+      const gradient = target.createRadialGradient(cx, cy, 0, cx, cy, rx);
+      for (const [at, colour] of stops) gradient.addColorStop(at, colour);
+      target.fillStyle = gradient;
+      target.beginPath(); target.arc(cx, cy, rx, 0, Math.PI * 2); target.fill();
+      target.restore();
+    };
+    const falloff = (light, step) => {
+      const inner = 1 - light.softness;
+      if (step <= inner) return 1;
+      if (!light.softness) return 0;
+      const t = (step - inner) / light.softness;
+      return 1 - t * t * (3 - 2 * t);
+    };
+    dark.globalCompositeOperation = 'destination-out';
+    for (const light of L.lights) {
+      pool(dark, light, [0, .2, .4, .6, .8, .9, 1].map(step => [step, `rgba(0,0,0,${falloff(light, step) * light.intensity})`]), k);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Only over what is drawn: a transparent export stays transparent.
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.drawImage(layer, 0, 0, width, height);
+    ctx.globalCompositeOperation = 'source-over';
+    for (const light of L.lights) {
+      pool(ctx, light, [0, .5, 1].map(step => [step, kit.rgba(light.color, Math.min(.32, .24 * falloff(light, step) * light.intensity))]));
+      // The lamp: a small flame where it hangs, and its halo.
+      const [lx, ly] = p.P(light.c[0], light.c[1], z + LAMP_M);
+      const flame = Math.max(2, FLAME_M * p.s * KZ * 2);
+      const halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, flame * 4);
+      halo.addColorStop(0, kit.rgba(light.color, .85 * light.intensity + .15));
+      halo.addColorStop(1, kit.rgba(light.color, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(lx, ly, flame * 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = kit.mix(light.color, '#ffffff', .6);
+      ctx.strokeStyle = kit.mix(light.color, kit.MATERIAL.ink, .5);
+      ctx.lineWidth = Math.max(0.6, p.ink * .6);
+      ctx.beginPath(); ctx.arc(lx, ly, flame, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const CAPTION_FONTS = {serif: 'Georgia, "Times New Roman", serif', italic: 'italic Georgia, serif',
+    display: '"Archivo", "Helvetica Neue", Arial, sans-serif', layer: 'Georgia, "Times New Roman", serif'};
+  /* Captions on the picture: a place's name upright over the ground it
+     names, a title where the author put it on the page. */
+  function drawCaptions(ctx, scene, p, width, height) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const caption of scene.captions) {
+      const px = Math.max(8, Math.min(width, height) * 0.028 * caption.size);
+      const face = CAPTION_FONTS[caption.font] || CAPTION_FONTS.layer;
+      ctx.font = face.startsWith('italic') ? `italic ${Math.round(px)}px ${face.slice(7)}` : `${Math.round(px)}px ${face}`;
+      const [x, y] = caption.at ? p.P(caption.at[0], caption.at[1], 0.4)
+        : [caption.page[0] / 100 * width, caption.page[1] / 100 * height];
+      ctx.lineWidth = Math.max(2, px * 0.22);
+      ctx.strokeStyle = 'rgba(247,241,226,0.85)';
+      ctx.strokeText(caption.text, x, y);
+      ctx.fillStyle = {region: '#3d3328', terrain: '#44513a', river: '#355f78', road: '#5b4635'}[caption.role] || kit.MATERIAL.ink;
+      ctx.fillText(caption.text, x, y);
+    }
+    ctx.restore();
+  }
+  /* The picked objects, outlined where they stand. */
+  function drawSelection(ctx, scene, p, selected) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = '#2879cd';
+    ctx.lineWidth = Math.max(1.5, p.ink * 1.4);
+    ctx.setLineDash([6, 4]);
+    for (const u of scene.units) {
+      if (!u.object || !selected.has(u.object)) continue;
+      const pts = [];
+      for (const [x, y] of u.poly) { pts.push(p.P(x, y, u.z0)); pts.push(p.P(x, y, u.z1)); }
+      path(ctx, hull(pts));
+      ctx.stroke();
+    }
+    for (const [level, decals] of scene.groundDecals) {
+      const z = scene.elevation.get(level) ?? 0;
+      for (const item of decals) {
+        if (!selected.has(item.id)) continue;
+        for (const q of scene.geometry.get(item) || []) {
+          const pts = q.points.map(([u, v]) => { const w = scene.toView(u, v); return p.P(w[0], w[1], z); });
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          if (q.closed) ctx.closePath();
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /* The object a reader sees at a pixel of a picture drawn at `width` by
+     `height`: the piece met highest along the line of sight through it --
+     `hitHeight`, the same exact test the depth order is proved against --
+     or, where that is a floor, the drawing lying on that floor under the
+     point, the topmost first. Null when the pixel shows neither. */
+  function pick(scene, {width, height, margin = 0.04}, px, py) {
+    const p = pen(scene, width, height, margin);
+    const sx = (px - p.ox) / p.s, sy = (py - p.oy) / p.s;
+    const hit = nearest(scene.units, sx, sy);
+    if (hit?.object) return hit.object;
+    const slab = hit?.kind === 'slab' ? hit.parts[0].slab : null;
+    const level = slab ? slab.level : scene.base;
+    const z = hit ? hit.z1 : 0;
+    if (hit && !slab) return null;
+    // The point on that floor, in sheet units.
+    const [u, v] = scene.fromView(sy + z * KZ + sx / 2, sy + z * KZ - sx / 2);
+    const decals = level === scene.base ? scene.ground.decals : scene.groundDecals.get(level) || [];
+    const reach = 4 / (p.s * scene.sheet.m);
+    for (let i = decals.length - 1; i >= 0; i -= 1) {
+      const item = decals[i];
+      for (const q of scene.geometry.get(item) || []) {
+        if (q.closed && inside([u, v], q.points)) return item.id;
+        const tolerance = Math.max(reach, Number(item.width || 1) / 2);
+        for (let j = 0; j + 1 < q.points.length + (q.closed ? 1 : 0); j += 1) {
+          const a = q.points[j], b = q.points[(j + 1) % q.points.length];
+          const d = sub(b, a), t = Math.max(0, Math.min(1, dot(sub([u, v], a), d) / (dot(d, d) || 1)));
+          if (Math.hypot(u - a[0] - d[0] * t, v - a[1] - d[1] * t) <= tolerance) return item.id;
+        }
+      }
+    }
+    return null;
+  }
+
   return {KZ, VIEW, DEPTH_Z, UNIT_METRES, DEFAULTS, project, hull, overlaps, separation, subtract, convexPieces,
-    wallQuads, compare, order, hitHeight, nearest, model, size, extent, render, signedArea, oriented, bestTurn, CORNERS};
+    wallQuads, compare, order, hitHeight, nearest, pick, model, size, extent, render, signedArea, oriented, bestTurn, CORNERS};
 }));

@@ -48,6 +48,7 @@
       if (Array.isArray(assets)) assets.forEach((asset, index) => { if (asset && typeof asset === 'object') assets[index] = fn(asset); });
       const appearance=entry?.settings?.appearance;
       if(appearance?.reference)appearance.reference=fn(appearance.reference);
+      if(Array.isArray(appearance?.extra_references))appearance.extra_references.forEach((spec,index)=>{if(spec&&typeof spec==='object')appearance.extra_references[index]=fn(spec);});
     }
   }
   function packStore(store, art = {}) {
@@ -156,6 +157,7 @@
     appearance.lighting = lightingTools.validate(appearance.lighting);
     appearance.label_layout = placeLabels.validateLayout(appearance.label_layout);
     appearance.reference = referenceTools.validate(appearance.reference);
+    appearance.extra_references = referenceTools.validateList(appearance.extra_references ?? [], appearance.reference);
     appearance.assets = artTools.validate(appearance.assets);
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets, keep);
     appearance.object_layers = objectTools.validateLayers(appearance.object_layers, appearance.objects);
@@ -771,7 +773,7 @@
           const raw = JSON.parse(await file.text());
           const safe = checked(raw);
           await artTools.verifyImages(safe.settings.appearance.assets);
-          await referenceTools.verify(safe.settings.appearance.reference);
+          for (const spec of [safe.settings.appearance.reference, ...(safe.settings.appearance.extra_references || [])]) await referenceTools.verify(spec);
           if (!alive) return;
           if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
           // Originals the recipe carries are kept with this project's maps.
@@ -797,6 +799,7 @@
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
       objectCopies: () => objectEditor.objectCopies?.(),
+      selectObject: id => objectEditor.selectObject?.(id),
       setLabelCatalog: placeEditor.setCatalog,
       setShowcaseRenders: showcaseEditor.setRenders,
       dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};

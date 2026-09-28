@@ -529,8 +529,14 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 # FMG's provinces (seated at kept towns) and religions (with
                 # the realms that follow them) become the world's own; see
                 # world.provinces and world.imported_structure.
+                # Its cultures become the world's peoples, and where each
+                # faith and people is held is kept as rings the map fills;
+                # its markers are the author's landmarks (world/lore_map.py).
                 **{key: _place_drawn_geometry({key: geometry[key]}, preparation)[key]
-                   for key in ("provinces", "religions") if geometry.get(key)},
+                   for key in ("provinces", "religions", "cultures", "religion_areas",
+                               "culture_areas", "markers") if geometry.get(key)},
+                # FMG's own name for the map names the world.
+                **({"world_name": geometry["world_name"]} if geometry.get("world_name") else {}),
                 "canvas_width": 0, "canvas_height": 0, "strokes": 0, "tools_used": [],
                 "starter_seed": None, "land_share": 0.0,
             }
@@ -686,6 +692,9 @@ def post_generate(body: Body, context: Context,
         except (ValueError, TypeError, binascii.Error, OSError,
                 Image.DecompressionBombError) as exc:
             return JsonResponse({"error": str(exc)}, 400)
+        # An Azgaar map's own name is the world's until the author types one.
+        world_name = world_name or str(
+            (terrain["preparation"]["report"].get("drawn_canvas") or {}).get("world_name") or "")
 
     # A nation brief may arrive inline, which is what makes it a
     # *pre*-generation brief: it is written into the new world before the run

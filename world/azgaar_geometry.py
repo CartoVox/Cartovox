@@ -27,7 +27,9 @@ most ground. What was left out is counted, never guessed at.
 
 from __future__ import annotations
 
+import html
 import json
+import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -159,54 +161,111 @@ def _pack_cells(document: Mapping[str, Any]) -> List[Mapping[str, Any]]:
     return [cell for cell in (cells if isinstance(cells, list) else []) if isinstance(cell, Mapping)]
 
 
-def _state_rings(document: Mapping[str, Any], states: Sequence[Mapping[str, Any]],
-                 width: float, height: float) -> Dict[int, List[List[float]]]:
-    """Each state's largest territory as one ring, traced on FMG's own grid.
+def _owner_grid(document: Mapping[str, Any], field: str) -> Optional[np.ndarray]:
+    """Which state, religion or culture holds each of FMG's grid cells.
 
-    FMG's states are unions of Voronoi cells. Every pack cell knows the grid
-    cell it refines (``g``), so a state is painted onto the regular grid the
-    heights come from and traced there with the same marching squares the
-    coastline export uses: a border that follows the author's, one grid cell
-    fine.
+    FMG's states, religions and cultures are unions of Voronoi cells. Every
+    pack cell knows the grid cell it refines (``g``) and what holds it, so
+    the holder is painted onto the regular grid the heights come from, where
+    it can be traced with the same marching squares the coastline export
+    uses: a border that follows the author's, one grid cell fine.
     """
     grid = document.get("grid") if isinstance(document.get("grid"), Mapping) else {}
     try:
         cells_x, cells_y = int(grid.get("cellsX") or 0), int(grid.get("cellsY") or 0)
     except (TypeError, ValueError):
-        return {}
+        return None
     if cells_x < 2 or cells_y < 2:
-        return {}
+        return None
     owner = np.zeros((cells_y, cells_x), dtype=np.int32)
     for cell in _pack_cells(document):
         try:
-            g, state = int(cell.get("g", -1)), int(cell.get("state") or 0)
+            g, value = int(cell.get("g", -1)), int(cell.get(field) or 0)
         except (TypeError, ValueError):
             continue
-        if state > 0 and 0 <= g < cells_x * cells_y:
-            owner.flat[g] = state
-    if not owner.any():
-        return {}
+        if value > 0 and 0 <= g < cells_x * cells_y:
+            owner.flat[g] = value
+    return owner if owner.any() else None
+
+
+def _ring_area(ring: np.ndarray) -> float:
+    return abs(float(np.sum(ring[:-1, 0] * ring[1:, 1] - ring[1:, 0] * ring[:-1, 1]))) / 2.0
+
+
+def _traced(owner: np.ndarray, number: int, width: float, height: float,
+            *, most: int, points: int, min_cells: float = 0.0) -> List[List[List[float]]]:
+    """The rings round one holder's cells, largest first, in degrees."""
     from .coastline import _segments
-    rings: Dict[int, List[List[float]]] = {}
-    for state in states:
-        number = int(state["i"])
-        mask = np.pad(owner == number, 1).astype(float)
-        if not mask.any():
-            continue
-        segments = [segment for segment in _segments(mask, 0.5) if len(segment) >= 4]
-        if not segments:
-            continue
-        # The largest ring is the realm; islands and exclaves of it are left
-        # to the realm flood, which reaches them from the seat it seeds.
-        ring = max(segments, key=lambda s: abs(float(np.sum(
-            s[:-1, 0] * s[1:, 1] - s[1:, 0] * s[:-1, 1]))))
-        step = max(1, int(np.ceil(len(ring) / (MAX_REALM_POINTS - 1))))
+    cells_y, cells_x = owner.shape
+    mask = np.pad(owner == number, 1).astype(float)
+    if not mask.any():
+        return []
+    segments = [segment for segment in _segments(mask, 0.5)
+                if len(segment) >= 4 and _ring_area(segment) >= min_cells]
+    segments.sort(key=lambda segment: -_ring_area(segment))
+    rings = []
+    for ring in segments[:most]:
+        step = max(1, int(np.ceil(len(ring) / (points - 1))))
         ring = ring[::step]
         # Back from the padded grid to FMG pixels (cell centres), then degrees.
-        points = [_lonlat((col - 1 + 0.5) / cells_x * width, (row - 1 + 0.5) / cells_y * height,
+        traced = [_lonlat((col - 1 + 0.5) / cells_x * width, (row - 1 + 0.5) / cells_y * height,
                           width, height) for col, row in ring]
-        rings[number] = [point for point in points if point]
+        traced = [point for point in traced if point]
+        if len(traced) >= 3:
+            rings.append(traced)
     return rings
+
+
+def _state_rings(document: Mapping[str, Any], states: Sequence[Mapping[str, Any]],
+                 width: float, height: float) -> Dict[int, List[List[float]]]:
+    """Each state's largest territory as one ring, traced on FMG's own grid."""
+    owner = _owner_grid(document, "state")
+    if owner is None:
+        return {}
+    rings: Dict[int, List[List[float]]] = {}
+    for state in states:
+        # The largest ring is the realm; islands and exclaves of it are left
+        # to the realm flood, which reaches them from the seat it seeds.
+        traced = _traced(owner, int(state["i"]), width, height,
+                         most=1, points=MAX_REALM_POINTS)
+        if traced:
+            rings[int(state["i"])] = traced[0]
+    return rings
+
+
+#: A religion's or a culture's ground is drawn as its rings on FMG's grid:
+#: at most this many (its largest), none smaller than this many grid cells,
+#: each simplified to this many points, and no more points than the last
+#: number across one kind, so a busy FMG world stays a small recipe.
+MAX_AREA_RINGS = 12
+MIN_AREA_CELLS = 2.0
+MAX_AREA_RING_POINTS = 240
+MAX_AREA_POINTS = 12000
+
+
+def _areas(document: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], field: str,
+           width: float, height: float) -> List[Dict[str, Any]]:
+    """Where each religion (or culture) is held, as ``{"name", "colour",
+    "points"}`` rings -- one row per ring, the shape every placed drawing
+    row has, so the import moves them with the sheet like a border."""
+    owner = _owner_grid(document, field)
+    if owner is None:
+        return []
+    out: List[Dict[str, Any]] = []
+    spent = 0
+    for row in rows:
+        name = str(row.get("name") or "").strip()
+        if not name:
+            continue
+        colour = row.get("colour")
+        for ring in _traced(owner, int(row["number"]), width, height, most=MAX_AREA_RINGS,
+                            points=MAX_AREA_RING_POINTS, min_cells=MIN_AREA_CELLS):
+            if spent + len(ring) > MAX_AREA_POINTS:
+                return out
+            spent += len(ring)
+            out.append({"name": name[:120], "colour": colour,
+                        "points": [[round(lon, 4), round(lat, 4)] for lon, lat in ring]})
+    return out
 
 
 def read(document: Mapping[str, Any]) -> Dict[str, Any]:
@@ -216,7 +275,8 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
     skipped = {"burgs": 0, "rivers": 0, "routes": 0, "states": 0}
     if width <= 0 or height <= 0:
         return {"rivers": [], "roads": [], "cities": [], "labels": [], "realms": [],
-                "skipped": skipped}
+                "skipped": skipped, "world_name": world_name(document),
+                "check": check(document)}
 
     states = _live(pack.get("states"))
     state_names = {int(state["i"]): str(state.get("name") or "").strip() for state in states}
@@ -307,7 +367,16 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
     skipped["provinces"] = max(0, sum(1 for row in _live(pack.get("provinces"))
                                       if str(row.get("name") or "").strip())
                                - len(geometry["provinces"]))
-    geometry["markers"] = len(_markers(pack, width, height))
+    geometry["cultures"] = _cultures(document, pack, states, state_names, kept_realms,
+                                     width, height)
+    # Where each faith and each people is held, as rings a map can fill.
+    geometry["religion_areas"] = _areas(document, geometry["religions"], "religion", width, height)
+    geometry["culture_areas"] = _areas(document, geometry["cultures"], "culture", width, height)
+    markers = _markers(document, pack, width, height)
+    geometry["markers"] = markers[:MAX_MARKERS]
+    skipped["markers"] = max(0, len(markers) - MAX_MARKERS)
+    geometry["world_name"] = world_name(document)
+    geometry["check"] = check(document)
     return geometry
 
 
@@ -349,26 +418,24 @@ def _provinces(pack: Mapping[str, Any], state_names: Mapping[int, str],
     return rows
 
 
-def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
-               state_names: Mapping[int, str], kept_realms: Sequence[str],
-               width: float, height: float) -> List[Dict[str, Any]]:
-    """FMG's religions with the realms that follow them.
+def _tallies(document: Mapping[str, Any], field: str, state_names: Mapping[int, str],
+             kept_realms: Sequence[str]) -> Tuple[Dict[int, List[str]], Dict[int, Dict[str, float]]]:
+    """Which realms follow each religion (or culture), counted from FMG's cells.
 
-    Every pack cell names its state and its religion, so which faith holds a
-    realm is counted, not guessed: a realm's faith is the one most of its
-    cells follow, and a religion is also listed wherever it holds a tenth.
+    Every pack cell names its state and its religion and culture, so which
+    one holds a realm is counted, not guessed: a realm's own is the one most
+    of its cells have, and one is also listed wherever it holds a tenth.
     """
-    cultures = {int(row["i"]): row for row in _live(pack.get("cultures"))}
     kept = {name.casefold(): name for name in kept_realms}
     counts: Dict[int, Dict[int, int]] = {}
     for cell in _pack_cells(document):
         try:
-            state, religion = int(cell.get("state") or 0), int(cell.get("religion") or 0)
+            state, value = int(cell.get("state") or 0), int(cell.get(field) or 0)
         except (TypeError, ValueError):
             continue
         if state > 0:
             by_state = counts.setdefault(state, {})
-            by_state[religion] = by_state.get(religion, 0) + 1
+            by_state[value] = by_state.get(value, 0) + 1
     followers: Dict[int, List[str]] = {}
     held: Dict[int, Dict[str, float]] = {}
     for state, tally in counts.items():
@@ -376,29 +443,52 @@ def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
         total = sum(tally.values())
         if not realm or not total:
             continue
-        faiths = {religion: count for religion, count in tally.items() if religion > 0}
-        if faiths:
-            main = max(sorted(faiths), key=lambda religion: faiths[religion])
+        present = {value: count for value, count in tally.items() if value > 0}
+        if present:
+            main = max(sorted(present), key=lambda value: present[value])
             followers.setdefault(main, []).append(realm)
-        for religion, count in faiths.items():
+        for value, count in present.items():
             if count / total >= RELIGION_HELD_SHARE:
-                held.setdefault(religion, {})[realm] = round(count / total, 3)
+                held.setdefault(value, {})[realm] = round(count / total, 3)
+    return followers, held
+
+
+def _centre_point(document: Mapping[str, Any], row: Mapping[str, Any], width: float,
+                  height: float) -> Optional[List[float]]:
     points = _cell_points(document)
+    centre = row.get("center")
+    return (_lonlat(*points[int(centre)][:2], width, height)
+            if isinstance(centre, (int, float)) and int(centre) in points else None)
+
+
+def _colour(value: Any) -> Optional[str]:
+    text = str(value or "").strip()
+    return text[:32] if text.startswith("#") or text.startswith("rgb") else None
+
+
+def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
+               state_names: Mapping[int, str], kept_realms: Sequence[str],
+               width: float, height: float) -> List[Dict[str, Any]]:
+    """FMG's religions with the realms that follow them (see `_tallies`)."""
+    cultures = {int(row["i"]): row for row in _live(pack.get("cultures"))}
+    followers, held = _tallies(document, "religion", state_names, kept_realms)
+    notes = _notes(document)
     rows: List[Dict[str, Any]] = []
     for religion in _live(pack.get("religions")):
         name = str(religion.get("name") or "").strip()
         if not name:
             continue
         number = int(religion["i"])
-        centre = religion.get("center")
-        point = (_lonlat(*points[int(centre)][:2], width, height)
-                 if isinstance(centre, (int, float)) and int(centre) in points else None)
+        point = _centre_point(document, religion, width, height)
         culture = cultures.get(int(religion.get("culture") or 0))
         rows.append({
             "name": name[:120], "type": str(religion.get("type") or "")[:40],
             "form": str(religion.get("form") or "")[:60],
             "deity": str(religion.get("deity") or "")[:120] or None,
             "culture": str((culture or {}).get("name") or "")[:80] or None,
+            "colour": _colour(religion.get("color")),
+            "note": _note_for(notes, "religion", religion) or None,
+            "number": number,
             "realms": sorted(followers.get(number, [])),
             "held": dict(sorted((held.get(number) or {}).items())),
             **({"lon": point[0], "lat": point[1]} if point else {}),
@@ -409,12 +499,96 @@ def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
     return rows[:MAX_RELIGIONS]
 
 
-def _markers(pack: Mapping[str, Any], width: float, height: float) -> List[Dict[str, Any]]:
-    """FMG's map markers: a type, an icon, a point, and (in today's FMG) a
-    name and a note. Older exports kept the notes elsewhere and carry only
-    the type, which then names the marker ("hot-springs" -> "Hot springs",
-    as FMG itself does)."""
+MAX_CULTURES = 24
+
+
+def _cultures(document: Mapping[str, Any], pack: Mapping[str, Any],
+              states: Sequence[Mapping[str, Any]], state_names: Mapping[int, str],
+              kept_realms: Sequence[str], width: float, height: float) -> List[Dict[str, Any]]:
+    """FMG's cultures as peoples, with the realms whose people they are.
+
+    A state names its own culture (``state.culture``), which is FMG's answer
+    and the one kept; a state that does not falls back to the culture most of
+    its cells have. Where else a culture lives is counted like a faith.
+    """
+    followers, held = _tallies(document, "culture", state_names, kept_realms)
+    kept = {name.casefold() for name in kept_realms}
+    own: Dict[int, List[str]] = {}
+    for state in states:
+        name = state_names.get(int(state["i"]), "")
+        culture = int(state.get("culture") or 0) if isinstance(state.get("culture"), (int, float)) else 0
+        if name and name.casefold() in kept and culture > 0:
+            own.setdefault(culture, []).append(name)
+    stated = {name for names in own.values() for name in names}
+    for number, names in followers.items():
+        own.setdefault(number, []).extend(name for name in names if name not in stated)
+    bases = document.get("nameBases") if isinstance(document.get("nameBases"), list) else []
+    notes = _notes(document)
+    rows: List[Dict[str, Any]] = []
+    for culture in _live(pack.get("cultures")):
+        name = str(culture.get("name") or "").strip()
+        if not name:
+            continue
+        number = int(culture["i"])
+        base = culture.get("base")
+        language = (str(bases[base].get("name") or "") if isinstance(base, int)
+                    and 0 <= base < len(bases) and isinstance(bases[base], Mapping) else "")
+        point = _centre_point(document, culture, width, height)
+        rows.append({
+            "name": name[:120], "type": str(culture.get("type") or "")[:40],
+            "language": language[:60] or None,
+            "family": _family(language) if language else None,
+            "colour": _colour(culture.get("color")),
+            "note": _note_for(notes, "culture", culture) or None,
+            "number": number,
+            "realms": sorted(set(own.get(number, []))),
+            "held": dict(sorted((held.get(number) or {}).items())),
+            **({"lon": point[0], "lat": point[1]} if point else {}),
+        })
+    rows.sort(key=lambda row: (-len(row["realms"]), -len(row["held"]), row["name"]))
+    return rows[:MAX_CULTURES]
+
+
+#: How many markers a world keeps from one export; a generated FMG world has
+#: a few dozen, a hand-annotated one can have hundreds.
+MAX_MARKERS = 160
+
+
+def _notes(document: Mapping[str, Any]) -> Dict[str, Dict[str, str]]:
+    """FMG's notes, by the id of what they are about ("marker3", "burg12").
+
+    FMG keeps what the author wrote about a marker, a town or a state in one
+    top-level ``notes`` list, ``{id, name, legend}``, the legend in HTML.
+    """
+    rows = document.get("notes") if isinstance(document.get("notes"), list) else []
+    out: Dict[str, Dict[str, str]] = {}
+    for row in rows:
+        if not isinstance(row, Mapping) or not row.get("id"):
+            continue
+        legend = re.sub(r"</p>", "\n\n", str(row.get("legend") or ""), flags=re.I)
+        legend = re.sub(r"<br\s*/?>", "\n", legend, flags=re.I)
+        legend = html.unescape(re.sub(r"<[^>]+>", "", legend))
+        legend = "\n".join(line.strip() for line in legend.splitlines()).strip()
+        out[str(row["id"])] = {"name": str(row.get("name") or "").strip()[:120],
+                               "text": re.sub(r"\n{3,}", "\n\n", legend)[:4000]}
+    return out
+
+
+def _note_for(notes: Mapping[str, Mapping[str, str]], prefix: str, row: Mapping[str, Any]) -> str:
+    """What the author wrote about one FMG entity: on it, or in ``notes``."""
+    own = str(row.get("note") or "").strip()
+    if own:
+        return own
+    return str((notes.get(f"{prefix}{row.get('i')}") or {}).get("text") or "")
+
+
+def _markers(document: Mapping[str, Any], pack: Mapping[str, Any], width: float,
+             height: float) -> List[Dict[str, Any]]:
+    """FMG's map markers: a type, an icon, a point, and the author's name and
+    note for it (``notes``, under ``marker<i>``). A marker with no name is
+    named by its type ("hot-springs" -> "Hot springs"), as FMG itself does."""
     rows = []
+    notes = _notes(document)
     # Markers have no placeholder at index 0, unlike burgs and states.
     markers = pack.get("markers") if isinstance(pack.get("markers"), list) else []
     for marker in (row for row in markers if isinstance(row, Mapping) and not row.get("removed")):
@@ -422,11 +596,97 @@ def _markers(pack: Mapping[str, Any], width: float, height: float) -> List[Dict[
         if point is None:
             continue
         kind = str(marker.get("type") or "").strip()
-        name = (str(marker.get("name") or "").strip()
+        noted = notes.get(f"marker{marker.get('i')}") or {}
+        name = (str(marker.get("name") or "").strip() or noted.get("name")
                 or (kind.replace("-", " ").capitalize() if kind else "Marker"))
         rows.append({"name": name[:120], "type": kind[:40], "icon": str(marker.get("icon") or "")[:8],
-                     "note": str(marker.get("note") or "").strip(), "lon": point[0], "lat": point[1]})
+                     "note": _note_for(notes, "marker", marker), "lon": point[0], "lat": point[1]})
     return rows
+
+
+def world_name(document: Mapping[str, Any]) -> Optional[str]:
+    """The name the author gave the map in FMG, which names the world."""
+    for block in ("info", "settings"):
+        value = document.get(block) if isinstance(document.get(block), Mapping) else {}
+        name = " ".join(str(value.get("mapName") or "").split())
+        if name:
+            return name[:80]
+    return None
+
+
+#: What FMG's full export writes (``getFullDataJson``), so a file from a
+#: newer FMG shows what this reader does not know instead of hiding it.
+KNOWN_FIELDS = ("info", "settings", "mapCoordinates", "coords", "pack", "grid",
+                "biomesData", "notes", "nameBases")
+KNOWN_PACK = ("cells", "vertices", "features", "cultures", "burgs", "states", "provinces",
+              "religions", "rivers", "markers", "routes", "zones", "labels", "ice")
+#: A pack list, what it brings, and what is lost without it.
+PACK_LISTS = (("burgs", "towns"), ("states", "realms and their borders"),
+              ("rivers", "rivers"), ("routes", "roads"), ("cultures", "cultures"),
+              ("religions", "religions"), ("provinces", "provinces"),
+              ("markers", "markers"))
+#: A pack cell field, and what cannot be drawn without it.
+CELL_FIELDS = (("g", "no realm, religion or culture area can be traced"),
+               ("p", "rivers saved without their own points cannot be followed"),
+               ("state", "realm borders cannot be drawn"),
+               ("religion", "religions come through without their areas or followers"),
+               ("culture", "cultures come through without their areas or peoples"))
+
+
+def check(document: Any) -> Dict[str, Any]:
+    """What this file lacks that a full FMG export has, and what it has that
+    this reader does not know, in plain words.
+
+    No real FMG export ships with CartoVox, so the reader's shape comes from
+    FMG's source. A file from another FMG version, or a hand-edited one, is
+    checked here field by field, and every gap is said with what it costs,
+    so a problem surfaces in the import report instead of as a quietly
+    thinner world.
+    """
+    missing: List[str] = []
+    unknown: List[str] = []
+    if not isinstance(document, Mapping):
+        return {"version": None, "missing": ["The file is not an FMG export."], "unknown": []}
+    info = document.get("info") if isinstance(document.get("info"), Mapping) else {}
+    width, height = _canvas(document)
+    if width <= 0 or height <= 0:
+        missing.append("info.width and info.height (the FMG canvas size): nothing can be "
+                       "placed on the sheet.")
+    if not world_name(document):
+        missing.append("info.mapName: the world is named by CartoVox.")
+    pack = document.get("pack") if isinstance(document.get("pack"), Mapping) else None
+    if pack is None:
+        missing.append("pack: only the heights can be read; towns, realms, rivers, roads, "
+                       "cultures, religions and markers are all left out (FMG's Minimal "
+                       "export has no cells either).")
+    else:
+        cells = _pack_cells(document)
+        if not cells:
+            missing.append("pack.cells: realm borders and religion and culture areas cannot "
+                           "be traced.")
+        else:
+            sample = cells[: min(len(cells), 200)]
+            for field, cost in CELL_FIELDS:
+                if not any(field in cell for cell in sample):
+                    missing.append(f"pack.cells[].{field}: {cost}.")
+        for key, what in PACK_LISTS:
+            if not isinstance(pack.get(key), list):
+                missing.append(f"pack.{key}: no {what} come through.")
+        unknown += [f"pack.{key}" for key in sorted(pack) if key not in KNOWN_PACK]
+    grid = document.get("grid") if isinstance(document.get("grid"), Mapping) else {}
+    if not (grid.get("cellsX") and grid.get("cellsY")):
+        missing.append("grid.cellsX and grid.cellsY: borders and areas cannot be traced on "
+                       "FMG's grid.")
+    markers = (pack or {}).get("markers") if isinstance((pack or {}).get("markers"), list) else []
+    if markers and not isinstance(document.get("notes"), list) \
+            and not any(isinstance(row, Mapping) and row.get("note") for row in markers):
+        missing.append("notes: markers come through with their type and icon but without "
+                       "the notes written for them.")
+    if (pack or {}).get("cultures") and not isinstance(document.get("nameBases"), list):
+        missing.append("nameBases: cultures come through without their naming language.")
+    unknown = [key for key in sorted(document) if key not in KNOWN_FIELDS] + unknown
+    return {"version": str(info.get("version") or "")[:24] or None,
+            "missing": missing, "unknown": unknown[:24]}
 
 
 def _realm_details(document: Mapping[str, Any], pack: Mapping[str, Any], kept: Sequence[str],
@@ -518,6 +778,7 @@ def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
     cultures = {int(row["i"]): row for row in _live(pack.get("cultures"))}
     states = {int(row["i"]): row for row in _live(pack.get("states"))}
     burgs = {int(row["i"]): row for row in _live(pack.get("burgs"))}
+    notes = _notes(document)
 
     def at(cell: Any) -> Optional[List[float]]:
         if not isinstance(cell, (int, float)) or int(cell) not in points or width <= 0:
@@ -560,7 +821,7 @@ def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
                             line("Towns", state.get("burgs")),
                             *[line(relation, ", ".join(sorted(names)))
                               for relation, names in sorted(rows.items())],
-                        ], state.get("note"))})
+                        ], _note_for(notes, "state", state))})
     for culture in cultures.values():
         name = str(culture.get("name") or "").strip()
         if not name:
@@ -571,7 +832,8 @@ def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
         records.append({"title": f"{name} culture" if "culture" not in name.lower() else name,
                         "kind": "note", "point": None,
                         "body": body([line("Way of life", culture.get("type")),
-                                      line("Naming language", language)], culture.get("note"))})
+                                      line("Naming language", language)],
+                                     _note_for(notes, "culture", culture))})
     for religion in _live(pack.get("religions")):
         name = str(religion.get("name") or "").strip()
         if not name:
@@ -581,7 +843,7 @@ def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
                                       line("Form", religion.get("form")),
                                       line("Deity", religion.get("deity")),
                                       line("Culture", name_of(cultures, religion.get("culture")))],
-                                     religion.get("note"))})
+                                     _note_for(notes, "religion", religion))})
     for province in _live(pack.get("provinces")):
         name = str(province.get("fullName") or province.get("name") or "").strip()
         if not name:
@@ -593,8 +855,8 @@ def lore_records(document: Mapping[str, Any]) -> List[Dict[str, Any]]:
                         "body": body([line("State", name_of(states, province.get("state"))),
                                       line("Form", province.get("formName")),
                                       line("Seat", str(burg.get("name") or "") if burg else "")],
-                                     province.get("note"))})
-    for marker in _markers(pack, width, height) if width > 0 else []:
+                                     _note_for(notes, "province", province))})
+    for marker in _markers(document, pack, width, height) if width > 0 else []:
         records.append({"title": marker["name"], "kind": "place", "point": [marker["lon"], marker["lat"]],
                         "body": body([line("Marker", " ".join(
                                           part for part in (marker["icon"], marker["type"].replace("-", " "))

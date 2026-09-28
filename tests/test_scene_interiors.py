@@ -58,8 +58,10 @@ def test_a_building_becomes_an_interior_with_walls_a_door_and_a_way_back(library
     across, down = map(int, scene['canvas'].split(':'))
     # The sheet is the building and its margin, at five-foot squares.
     assert abs(scene['columns'] * 5 * 0.3048 - 26) < 5 * 0.3048
-    kinds = {item['name']: item for item in appearance['objects']}
-    assert set(kinds) == {'Floor', 'Walls', 'Door', 'Inner wall', 'Inner door'}
+    # The ground floor's building; the rest is furniture, each piece a group.
+    ground = [item for item in appearance['objects'] if item.get('layer', 'base') == 'base']
+    kinds = {item['name']: item for item in ground if not item.get('group')}
+    assert set(kinds) == {'Floor', 'Walls', 'Door', 'Inner wall', 'Inner door', 'Stairs'}
     assert kinds['Walls']['height'] == 10 and kinds['Floor']['height'] == 0
     height = 1000 * down / across
     walls = transform_points(kinds['Walls'], kinds['Walls']['points'], 1000, height)
@@ -80,15 +82,23 @@ def test_a_building_becomes_an_interior_with_walls_a_door_and_a_way_back(library
     pins = hotspots.read_folder(scenes.resolve(parent['id']))['pins']
     assert [pin['target']['id'] for pin in pins] == [made['scene']['id']]
     assert pins[0]['label'] == 'Step inside: Cottage'
+    # And the interior has one just outside its door that leads back out.
+    back = hotspots.read_folder(child)['pins']
+    assert [pin['target']['id'] for pin in back] == [parent['id']]
+    assert back[0]['label'] == 'Step outside: Ashford'
+    door = transform_points(kinds['Door'], [[0, 0]], 1000, height)[0]
+    assert back[0]['y'] > door[1] / height * 100 > 50          # south of the door, the road side
 
 
-def test_only_a_building_in_a_settlement_scene_can_be_stepped_into(library):
+def test_only_a_building_can_be_stepped_into(library):
     parent = town()
     with pytest.raises(ValueError, match='Click inside a building'):
         interiors.create(parent['id'], 10, 10)
     plain = scenes.create('Paper')
-    with pytest.raises(ValueError, match='made from a settlement'):
+    with pytest.raises(ValueError, match='Click inside a building'):
         interiors.create(plain['id'], 50, 50)
+    with pytest.raises(ValueError, match='floors'):
+        interiors.create(parent['id'], 50, 50, storeys=7)
 
 
 def test_the_route_steps_inside(library):
@@ -107,7 +117,7 @@ def reachable_share(built):
     height = 1000 * down / across
     picture = Image.new('L', (1000, math.ceil(height)), 0)
     pen = ImageDraw.Draw(picture)
-    objects = [{**DEFAULT, **item} for item in built['objects']]
+    objects = [{**DEFAULT, **item} for item in built['objects'] if item.get('layer', 'base') == 'base']
     floor = next(item for item in objects if item['name'] == 'Floor')
     pen.polygon([tuple(p) for p in transform_points(floor, floor['points'], 1000, height)], fill=1)
     for item in objects:
@@ -132,7 +142,7 @@ APPEARANCE = {'scene': {'canvas': '1:1'}, 'reference': {'data': 'x', 'x': 50, 'y
 
 
 def test_a_long_house_is_parted_into_rooms_a_walk_from_the_door_reaches():
-    built = interiors.plan(APPEARANCE, settlement(), 50, 50)
+    built = interiors.plan(APPEARANCE, settlement(), 50, 50, 1)
     names = [item['name'] for item in built['objects']]
     # 20 m long, 10 m deep: three rooms in a row, a door into each side room.
     assert names.count('Inner door') == 2 and built['building']['inner_doors'] == 2
@@ -161,7 +171,12 @@ def test_every_room_of_any_footprint_can_be_reached(ring, turn):
 def test_open_buildings_stay_one_room_and_overlaps_mean_the_smaller():
     temple = settlement()
     temple['geojson']['features'][0]['properties'] = {'kind': 'temple'}
-    assert [item['name'] for item in interiors.plan(APPEARANCE, temple, 50, 50)['objects']] == ['Floor', 'Walls', 'Door']
+    built = interiors.plan(APPEARANCE, temple, 50, 50)
+    assert [item['name'] for item in built['objects'] if not item.get('group')][:3] == ['Floor', 'Walls', 'Door']
+    assert not any(item['name'] in ('Inner wall', 'Inner door') for item in built['objects'])
+    # Furnished as a temple: an altar facing the door, and benches.
+    names = [item['name'] for item in built['objects']]
+    assert names.count('Altar') == 1 and names.count('Bench') >= 4
     # A cottage drawn over a bigger footprint: a click on it means the cottage.
     both = settlement()
     both['geojson']['features'].insert(0, {'type': 'Feature', 'properties': {'kind': 'temple'},

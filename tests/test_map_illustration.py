@@ -157,7 +157,7 @@ def test_volcanoes_dead_trees_and_reeds_follow_saved_ground(world, tmp_path):
     fields["boundary_type"] = boundary
     fields["igneous_province_intensity"] = np.zeros(land.shape, dtype=np.float32)
     biome = fields["biome_id"].copy()
-    biome[rows // 4: rows // 4 + 4] = BIOME_INDEX["wetland"]
+    biome[rows // 4: rows // 4 + 4] = BIOME_INDEX["marsh"]
     biome[rows // 2: rows // 2 + 4] = BIOME_INDEX["hot_desert"]
     fields["biome_id"] = np.where(land, biome, 0).astype(np.int16)
     canopy = fields["canopy"].copy()

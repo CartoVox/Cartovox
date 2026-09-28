@@ -323,6 +323,100 @@
       };
     }
 
+    /* One reading made two names: "Aldmere Karthos" read as one line when
+       two towns sit side by side, or a sea and a realm run together. `at` is
+       where in the text to cut (a character offset); without one the cut
+       falls between the words nearest the middle. Each part keeps the word
+       boxes it covers, or, for one word cut inside itself, its share of the
+       box along the lettering. Both parts wait for review. */
+    function splitLabel(label, at) {
+      const text = String(label?.text || '');
+      const spaces = [...text.matchAll(/ +/g)].map(match => match.index);
+      let cut = Number.isFinite(at) ? Math.round(at) : null;
+      if (cut === null) {
+        if (!spaces.length) return null;
+        cut = spaces.reduce((best, index) => (Math.abs(index - text.length / 2)
+          < Math.abs(best - text.length / 2) ? index : best), spaces[0]);
+      }
+      const left = text.slice(0, cut).trim();
+      const right = text.slice(cut).trim();
+      if (!left || !right) return null;
+      const quads = Array.isArray(label.quads) ? label.quads : [];
+      const words = Array.isArray(label.words) ? label.words : [];
+      let leftQuads = [];
+      let rightQuads = [];
+      if (quads.length > 1 && words.length === quads.length) {
+        // Words go to the side their middle falls on.
+        let start = 0;
+        words.forEach((word, index) => {
+          const found = text.indexOf(String(word.text || ''), start);
+          const begin = found >= 0 ? found : start;
+          const middle = begin + String(word.text || '').length / 2;
+          start = begin + String(word.text || '').length;
+          (middle < cut ? leftQuads : rightQuads).push(quads[index]);
+        });
+      }
+      if (!leftQuads.length || !rightQuads.length) {
+        // One word, or words that all fell on one side: cut the lettering's
+        // outline where the text is cut, along its top and bottom edges.
+        const outline = quads.length ? quads : [[[label.box[0], label.box[1]], [label.box[2], label.box[1]],
+          [label.box[2], label.box[3]], [label.box[0], label.box[3]]]];
+        const share = cut / Math.max(text.length, 1);
+        const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const first = outline[0];
+        const last = outline[outline.length - 1];
+        const top = along(first[0], last[1], share);
+        const bottom = along(first[3], last[2], share);
+        leftQuads = [[first[0], top, bottom, first[3]]];
+        rightQuads = [[top, last[1], last[2], bottom]];
+      }
+      const boxOf = rings => {
+        const points = rings.flat();
+        return [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])),
+          Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1]))];
+      };
+      const part = (suffix, partText, partQuads, keepAnchor) => {
+        const box = boxOf(partQuads);
+        return {
+          ...label,
+          id: `${label.id}${suffix}`,
+          text: partText,
+          box,
+          quads: partQuads,
+          words: partText.split(/ +/).map(word => ({ text: word, confidence: label.confidence })),
+          // A town keeps its dot on the part nearest it; the other part
+          // sits on its own lettering.
+          x: keepAnchor ? label.x : (box[0] + box[2]) / 2,
+          y: keepAnchor ? label.y : (box[1] + box[3]) / 2,
+          kind_reason: 'split from one reading by you',
+          status: 'pending',
+          split_from: label.id,
+        };
+      };
+      const dot = [Number(label.x), Number(label.y)];
+      const distance = rings => {
+        const box = boxOf(rings);
+        return Math.hypot(Math.max(box[0] - dot[0], 0, dot[0] - box[2]), Math.max(box[1] - dot[1], 0, dot[1] - box[3]));
+      };
+      const town = label.kind === 'settlement';
+      const leftNearer = distance(leftQuads) <= distance(rightQuads);
+      return [part('a', left, leftQuads, town && leftNearer), part('b', right, rightQuads, town && !leftNearer)];
+    }
+
+    /* A name the reader missed, where the author clicked: waiting for its
+       text and kind, and accepted once it has a text, because adding it was
+       the decision. `height` is the picture's usual lettering height. */
+    function addedLabel(id, x, y, height = 0.02) {
+      const h = Math.max(0.004, Number(height) || 0.02);
+      const w = h * 4;
+      const box = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+      return {
+        id, text: '', kind: 'other', kind_reason: 'added by you', confidence: 1,
+        box, quads: [[[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]]],
+        words: [], x, y, status: 'accepted', added: true,
+      };
+    }
+
     /* What generation receives: every accepted name with its text, kind and
        position on the picture. */
     function acceptedNames(labels) {
@@ -474,6 +568,10 @@
         // The names review: every reading, its status, and which are chosen.
         labels: [],
         labelSelection: [],
+        // Adding a name the reader missed: the next click on the map places it.
+        addingName: false,
+        // Where the cursor last stood in a name's text, for Split.
+        nameCaret: null,
         onLabels: null,
       };
       const removeListeners = [];
@@ -581,7 +679,9 @@
           // A message about what just happened stays until the next action.
           status.textContent = state.statusOverride;
         } else if (status) {
-          if (reviewing) {
+          if (reviewing && state.addingName) {
+            status.textContent = 'Click the map where the missing name is written (on its dot, for a town), then type it and pick its kind · Esc cancels';
+          } else if (reviewing) {
             const counts = nameCounts(state.labels);
             status.textContent = `${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review · click a name to choose it, Shift-click to add to the choice · drag to pan`;
           } else if (!tracing) {
@@ -828,6 +928,17 @@
         }
         const merge = node('import-names-merge');
         if (merge) merge.disabled = state.labelSelection.length < 2;
+        const split = node('import-names-split');
+        if (split) {
+          const chosen = state.labels.find(label => label.id === state.labelSelection[0]);
+          split.disabled = state.labelSelection.length !== 1 || !chosen
+            || !(splitLabel(chosen, caretIn(chosen)) || splitLabel(chosen));
+        }
+        const add = node('import-names-add');
+        if (add) {
+          add.setAttribute?.('aria-pressed', String(state.addingName));
+          add.classList?.toggle?.('active', state.addingName);
+        }
         const sure = node('import-names-accept-sure');
         if (sure) {
           sure.disabled = !state.labels.some(label => label.status === 'pending'
@@ -890,6 +1001,51 @@
         state.labels = state.labels.map(label => (label.status === 'pending'
           && Number(label.confidence) >= SURE_NAME ? { ...label, status: 'accepted' } : label));
         namesChanged();
+      }
+
+      function caretIn(label) {
+        return state.nameCaret && label && state.nameCaret.id === label.id ? state.nameCaret.at : undefined;
+      }
+
+      /* The chosen reading made two names, cut where the cursor stood in
+         its text, or between its middle words. */
+      function splitSelected() {
+        if (state.labelSelection.length !== 1) return false;
+        const at = state.labels.findIndex(label => label.id === state.labelSelection[0]);
+        if (at < 0) return false;
+        const parts = splitLabel(state.labels[at], caretIn(state.labels[at])) || splitLabel(state.labels[at]);
+        if (!parts) return false;
+        state.labels = [...state.labels.slice(0, at), ...parts, ...state.labels.slice(at + 1)];
+        state.labelSelection = parts.map(part => part.id);
+        state.nameCaret = null;
+        renderNames();
+        namesChanged();
+        return true;
+      }
+
+      function setAddingName(on) {
+        state.addingName = Boolean(on);
+        state.statusOverride = '';
+        syncControls();
+        return state.addingName;
+      }
+
+      /* A missed name placed at a picture point (fractions): listed at the
+         top of the review, chosen, with its text box ready to type in. */
+      function addName(x, y) {
+        const heights = state.labels.map(label => Number(label.height) || (label.box[3] - label.box[1]))
+          .filter(value => value > 0).sort((a, b) => a - b);
+        let number = 1;
+        while (state.labels.some(label => label.id === `A${number}`)) number += 1;
+        const label = addedLabel(`A${number}`, x, y, heights[Math.floor(heights.length / 2)]);
+        state.labels = [label, ...state.labels];
+        state.labelSelection = [label.id];
+        state.addingName = false;
+        renderNames();
+        namesChanged();
+        syncControls();
+        node('import-names-list')?.querySelector?.(`[data-name-id="${label.id}"] [data-name-text]`)?.focus?.();
+        return label;
       }
 
       function mergeSelected() {
@@ -1357,7 +1513,13 @@
         state.drag = null;
         if (drag?.kind === 'pan' && drag.select && !drag.moved && state.mode === 'labels') {
           const [ix, iy] = screenToImage(state.view, drag.startX, drag.startY);
-          selectLabel(labelAt(state.labels, ix / state.sourceWidth, iy / state.sourceHeight), drag.additive);
+          const fx = ix / state.sourceWidth;
+          const fy = iy / state.sourceHeight;
+          if (state.addingName) {
+            if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) addName(fx, fy);
+            return;
+          }
+          selectLabel(labelAt(state.labels, fx, fy), drag.additive);
           return;
         }
         if (drag?.kind === 'pan' && drag.select && !drag.moved) {
@@ -1408,7 +1570,9 @@
         if (library?.classList.contains('modal') && !library.classList.contains('hidden')) return;
         const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName || '');
         if (event.key === 'Escape') {
-          if (state.active) cancelActive();
+          // Esc first stops placing a missed name, before it closes anything.
+          if (state.addingName) setAddingName(false);
+          else if (state.active) cancelActive();
           else if (state.polygons[state.selected]) selectPolygon(-1);
           else close();
           event.preventDefault?.();
@@ -1423,12 +1587,18 @@
         } else if ((event.key === 'y' || event.key === 'Y') && (event.metaKey || event.ctrlKey)) {
           redo();
           event.preventDefault?.();
+        } else if (state.mode === 'labels' && !event.metaKey && !event.ctrlKey && !event.altKey
+            && event.key.toLowerCase?.() === 'n') {
+          // N places a name the reader missed with the next click.
+          setAddingName(!state.addingName);
+          event.preventDefault?.();
         } else if (state.mode === 'labels' && state.labelSelection.length
             && !event.metaKey && !event.ctrlKey && !event.altKey
-            && ['a', 'r', 'm'].includes(event.key.toLowerCase?.())) {
-          // A accepts the chosen names, R rejects them, M joins them.
+            && ['a', 'r', 'm', 's'].includes(event.key.toLowerCase?.())) {
+          // A accepts the chosen names, R rejects them, M joins them, S splits one.
           const key = event.key.toLowerCase();
           if (key === 'm') mergeSelected();
+          else if (key === 's') splitSelected();
           else setLabelStatus(state.labelSelection, key === 'a' ? 'accepted' : 'rejected');
           event.preventDefault?.();
         } else if ((event.key === 'Delete' || event.key === 'Backspace') && !state.active
@@ -1481,6 +1651,8 @@
         state.labels = state.mode === 'labels' && Array.isArray(options.labels)
           ? options.labels.map(label => ({ ...label, status: label.status || 'pending' })) : [];
         state.labelSelection = [];
+        state.addingName = false;
+        state.nameCaret = null;
         state.onLabels = state.mode === 'labels' ? (options.onLabels || null) : null;
         state.onTrace = options.onTrace || null;
         state.landMask = typeof options.landMaskDataUrl === 'string' ? options.landMaskDataUrl : '';
@@ -1584,6 +1756,7 @@
         state.onTrace = null;
         state.onLabels = null;
         state.labelSelection = [];
+        state.addingName = false;
         const namesPanel = node('import-names-panel');
         if (namesPanel) namesPanel.hidden = true;
         /* Two things have to be true at once here, and holding only one of
@@ -1731,6 +1904,17 @@
           }
         });
         listen(node('import-names-merge'), 'click', mergeSelected);
+        listen(node('import-names-split'), 'click', splitSelected);
+        listen(node('import-names-add'), 'click', () => setAddingName(!state.addingName));
+        // Where the cursor stands in a name's text is where Split cuts it.
+        const noteCaret = (event) => {
+          const row = event.target?.closest?.('[data-name-id]');
+          if (!row || !event.target.matches?.('[data-name-text]')) return;
+          const at = Number(event.target.selectionStart);
+          state.nameCaret = Number.isFinite(at) ? { id: row.dataset.nameId, at } : null;
+          syncNames();
+        };
+        ['keyup', 'click', 'select'].forEach(type => listen(names, type, noteCaret));
         listen(node('import-names-accept-sure'), 'click', acceptSure);
         listen(win, 'resize', () => { if (state.open) requestDraw(); });
         return true;
@@ -1766,6 +1950,9 @@
         setLabelStatus,
         acceptSure,
         mergeSelected,
+        splitSelected,
+        addName,
+        setAddingName,
         acceptedNames: () => acceptedNames(state.labels),
         get state() { return state; },
       });
@@ -1784,7 +1971,7 @@
       signedArea,
       maskSummary,
       polygonCounts,
-      labelAt, mergeLabels, acceptedNames, nameCounts, NAME_KINDS,
+      labelAt, mergeLabels, splitLabel, addedLabel, acceptedNames, nameCounts, NAME_KINDS,
       MAX_MASK_EDGE,
     };
   }));

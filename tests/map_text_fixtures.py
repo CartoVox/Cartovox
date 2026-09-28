@@ -55,6 +55,41 @@ def system_fonts() -> Dict[str, str]:
     return found
 
 
+#: The same map lettered in other scripts: accented Latin, Cyrillic and
+#: Chinese, for readers asked to read beyond English. Towns first, then the
+#: eight other names in the order the layout sets them (two realms, a range,
+#: a wood, a river, a gulf, an isle, the curved sea).
+NAME_SETS = {
+    "accented": (("Aldmère", "Kärthos", "Brønnvik", "Véllstone", "Duskhøllow", "Ormünd"),
+                 ("Royaume de Vaël", "Émpire de Saréth", "Les Cîmes Cendrées", "Forêt Murmurante",
+                  "Rivière Idrís", "Golfe de Térn", "Île des Brumes", "La Mer Sans Soleil")),
+    "cyrillic": (("Альдмер", "Картос", "Бриндлмур", "Веллстоун", "Даскхолл", "Ормунд"),
+                 ("Королевство Ваэль", "Империя Сарет", "Пепельные Пики", "Шепчущий Лес",
+                  "Река Идрис", "Залив Терн", "Остров Туманов", "Бессолнечное Море")),
+    "cjk": (("奥德米尔", "卡索斯", "布林德", "维尔斯通", "暮谷镇", "奥蒙德"),
+            ("瓦尔王国", "萨雷斯帝国", "灰烬山脉", "低语森林", "伊德里斯河", "特恩湾",
+             "迷雾岛", "无日之海")),
+}
+#: The reader language each set asks for (world/map_text.py LANGUAGES).
+SET_LANGUAGES = {"accented": "latin", "cyrillic": "cyrillic", "cjk": "zh-hans"}
+#: Faces with the glyphs a set needs: the bundled ones carry accented Latin;
+#: Cyrillic and Chinese need the Mac's own.
+SCRIPT_FONTS = {
+    "cyrillic": "/System/Library/Fonts/Supplemental/Baskerville.ttc",
+    "cjk": "/System/Library/Fonts/Hiragino Sans GB.ttc",
+}
+
+
+def script_fonts(names: str) -> Optional[Dict[str, str]]:
+    """The faces a name set is drawn in, or None when this machine lacks them."""
+    if names in ("english", "accented"):
+        return {}
+    path = SCRIPT_FONTS.get(names)
+    if not path or not Path(path).is_file():
+        return None
+    return {"cinzel": path, "serif": path, "italic": path}
+
+
 def _font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(path, size)
 
@@ -124,16 +159,23 @@ def _blob_land(width: int, height: int, rng: np.random.Generator) -> np.ndarray:
 
 
 def synthetic_map(seed: int = 7, fonts: Optional[Dict[str, str]] = None,
-                  width: int = 2400, height: int = 1200, plain: bool = False
+                  width: int = 2400, height: int = 1200, plain: bool = False,
+                  names: str = "english"
                   ) -> Tuple[Image.Image, List[Dict[str, Any]], np.ndarray]:
     """One map picture, the names written on it, and its true land mask.
 
     The layout is fixed (so a name always has room and a known kind); the
     seed moves the ground texture and the fonts decide the lettering.
     ``plain`` swaps the non-town names for ones with no telling word in
-    them ("Vaelmark", not "Kingdom of Vael").
+    them ("Vaelmark", not "Kingdom of Vael"); ``names`` letters the same
+    places in another script (`NAME_SETS`), in faces that carry it.
     """
     faces = dict(bundled_fonts())
+    if names != "english":
+        found = script_fonts(names)
+        if found is None:
+            raise FileNotFoundError(f"no face on this machine carries the {names} set")
+        faces.update(found)
     faces.update(fonts or {})
     rng = np.random.default_rng(seed)
     # Land: a western continent, an eastern one, and an island, drawn as
@@ -218,13 +260,26 @@ def synthetic_map(seed: int = 7, fonts: Optional[Dict[str, str]] = None,
         mid = points[len(points) // 2]
         labels.append({"text": name, "kind": kind, "centre": mid, "anchor": mid})
 
-    town("Aldmere", 0.18, 0.40)
-    town("Karthos", 0.30, 0.62)
-    town("Brindlemoor", 0.12, 0.58, size=28)
-    town("Vellstone", 0.66, 0.55)
-    town("Duskhollow", 0.80, 0.60, face="italic")
-    town("Ormund", 0.70, 0.70, size=28)
-    if plain:
+    towns, others = NAME_SETS.get(names, (("Aldmere", "Karthos", "Brindlemoor", "Vellstone",
+                                           "Duskhollow", "Ormund"), ()))
+    town(towns[0], 0.18, 0.40)
+    town(towns[1], 0.30, 0.62)
+    town(towns[2], 0.12, 0.58, size=28)
+    town(towns[3], 0.66, 0.55)
+    town(towns[4], 0.80, 0.60, face="italic")
+    town(towns[5], 0.70, 0.70, size=28)
+    if others:
+        realm, empire, range_, wood, river_, gulf, isle, sea = others
+        straight(realm, "realm", 0.21, 0.30, "cinzel", 46, tracking=10, spaced=True)
+        straight(empire, "realm", 0.76, 0.45, "cinzel", 44, angle=-8, tracking=9, spaced=True)
+        straight(range_, "mountain", 0.72, 0.21, "italic", 38, angle=-14)
+        straight(wood, "region", 0.16, 0.72, "italic", 34)
+        straight(river_, "river", 0.355, 0.38, "italic", 26, angle=72, fill=WATER_INK)
+        straight(gulf, "sea", 0.50, 0.42, "italic", 34, angle=90, fill=WATER_INK)
+        straight(isle, "region", 0.50, 0.11, "serif", 26)
+        curved(sea, "sea", 0.50, 1.45, 0.62 * height, 247, "italic", 42,
+               tracking=6, fill=WATER_INK, spaced=True)
+    elif plain:
         # The same places with no word in the name that says what it is,
         # so only where each is written can tell a reader its kind.
         straight("Vaelmark", "realm", 0.21, 0.30, "cinzel", 50, tracking=12, spaced=True)

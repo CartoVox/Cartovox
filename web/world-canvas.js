@@ -116,7 +116,7 @@
       desert: Object.freeze({ label: 'Desert', key: 'd', cover: 'desert',
         hint: 'Paint desert and steppe. Rainfall is steered drier here, never below the bounds the model keeps.' }),
       wetland: Object.freeze({ label: 'Wetland', key: 'w', cover: 'wetland',
-        hint: 'Paint marsh and wetland on low ground.' }),
+        hint: 'Paint wetland. The climate picks the kind: bog where it is cool and wet, swamp forest where summers are hot, marsh elsewhere.' }),
       tundra: Object.freeze({ label: 'Tundra', key: 't', cover: 'tundra',
         hint: 'Paint tundra and cold steppe: the temperature is steered colder here.' }),
       ice: Object.freeze({ label: 'Ice', key: 'n', cover: 'ice',

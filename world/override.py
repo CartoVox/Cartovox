@@ -947,10 +947,13 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         # solved on it, as the first build cut them. A rebuild used to skip
         # this, so the first sculpt or story pin let the author's rivers go.
         # Preserved ground keeps the channel it was saved with rather than
-        # being cut again on every rebuild.
+        # being cut again on every rebuild. Ground the author asked for as
+        # supplied is not cut at all: a channel is a reshaping, and the
+        # promise was their heights as they are.
         from .author_rivers import (author_rivers_from_recipe, force_channels,
                                     forced_rivers)
-        author_rivers = forced_rivers(author_rivers_from_recipe(out_dir))
+        author_rivers = forced_rivers(author_rivers_from_recipe(
+            out_dir, ground_kept=kept_ground is not None))
         if author_rivers:
             within = getattr(terrain_import, "coverage", None)
             if terrain_protection is not None:
@@ -960,10 +963,6 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
                 elev, land, author_rivers, sea_level_m=float(cfg.sea_level_m),
                 within=within)
             terrain_import.report["forced_rivers"] = forced
-            if kept_ground is not None:
-                # The author's rivers are theirs too: the channels just cut
-                # are part of the ground that is kept.
-                kept_ground.values = np.asarray(elev[kept_ground.mask], dtype=np.float64).copy()
             if forced["forced"]:
                 step(f"  author rivers forced: {forced['count']} lines cut "
                      f"into {forced['cells']} channel cells, "
@@ -990,7 +989,8 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         # How much of each drawn river the solved channels follow, so the
         # author is told rather than left to assume the line is canon.
         from .drawn_rivers import evaluate_from_recipe
-        drawn_rivers = evaluate_from_recipe(out_dir, hyd)
+        drawn_rivers = evaluate_from_recipe(out_dir, hyd,
+                                            ground_kept=kept_ground is not None)
         if drawn_rivers is not None:
             terrain_import.report["drawn_rivers"] = drawn_rivers
             atomic_write_json(os.path.join(out_dir, "terrain_import.json"),
@@ -1031,8 +1031,12 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
                    "class_ids": guide_intent["class_ids"]}
         guide_wood = painted_woodland(painted["classes"], painted["class_ids"])
         woodland = guide_wood if woodland is None else woodland * guide_wood
+    # A bog, marsh or swamp an author wrote into a drawn region.
+    from .region_briefs import wetland_field as _region_wetland
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
-                                         woodland=woodland, painted=painted)
+                                         woodland=woodland, painted=painted,
+                                         wetland_wish=_region_wetland(
+                                             grid, region_briefs))
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     emit_preview("biomes", biome_id=biome_id, land=land)
@@ -1409,6 +1413,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     feature_order = (_continuity.keep_features(names_before, _pre, grid, float(cfg.radius_km))
                      if continuing else None)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    # An imported map that was saved with a name names its world; the
+    # author's own rename, a lore override, still comes after it.
+    from .imported_structure import world_name as _imported_world_name
+    if _imported_world_name(out_dir):
+        named["world"] = _imported_world_name(out_dir)
     if feature_order and feature_order["order"]:
         named["feature_order"] = feature_order["order"]
     name_sites = _continuity.current_sites(grid, _pre, civ, named, fant, settle)
@@ -1470,6 +1479,18 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                     precommit_hold.wrote("name_choices.json")
         except Exception as exc:  # a lock must never fail a rebuild
             print(f"Warning: brief names were not locked: {exc}")
+    # A realm name read off the author's map and accepted names the realm
+    # the world grew under it (world/map_text.py).
+    from .map_text import lock_realm_names
+    realm_names_read = lock_realm_names(out_dir, getattr(settle, "realm", None))
+    if realm_names_read["named"] or realm_names_read["unplaced"] or realm_names_read["taken"]:
+        if precommit_hold is not None:
+            precommit_hold.wrote("name_choices.json")
+        step(f"  realm names read off the map: {len(realm_names_read['named'])} named their realm"
+             + (f"; not over any realm: {', '.join(realm_names_read['unplaced'])}"
+                if realm_names_read["unplaced"] else "")
+             + (f"; a realm already named: {', '.join(realm_names_read['taken'])}"
+                if realm_names_read["taken"] else ""))
     _continuity.write_sites(out_dir, name_sites, story_seed)
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
@@ -1590,6 +1611,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     imported_faiths = imported_structure.apply_religions(lore_data, out_dir)
     if imported_faiths:
         step(f"  {imported_faiths} religion{'' if imported_faiths == 1 else 's'} "
+             "from the imported map")
+    imported_peoples = imported_structure.apply_cultures(lore_data, out_dir)
+    if imported_peoples:
+        step(f"  {imported_peoples} culture{'' if imported_peoples == 1 else 's'} "
              "from the imported map")
     # The author's lore edits survive re-simulation too.
     from .lore_override import (get_lore_overrides, apply_lore_overrides,

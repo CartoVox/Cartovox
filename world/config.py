@@ -480,10 +480,12 @@ class PlanetConfig:
     # ================================================================
     # BIOMES
     # ================================================================
-    # 2 applies Köppen's real warm-half/cold-half rainfall test to the dry
-    # threshold. It records which classifier built a world; before 1.0 it is
-    # the only one, and a world saved under version 1 loads as 2.
-    biome_model_version: int = 2
+    # 2 applied Köppen's real warm-half/cold-half rainfall test to the dry
+    # threshold; 3 splits the one wetland class into bog and fen, marsh,
+    # swamp forest and salt marsh, each from its own water source. It records
+    # which classifier built a world; before 1.0 there is only the current
+    # one, and a world saved under an older version loads as 3.
+    biome_model_version: int = 3
     biome_smoothing_passes: int = 1            # 0 raw; 1-3 remove isolated map-cell speckle
     desert_min_area_km2: float = 40000.0       # smaller deserts fold into the steppe around them
     treeline_base_m: float = 4300.0            # tree line at the equator
@@ -496,6 +498,12 @@ class PlanetConfig:
     # savanna on drier ground and canopies close, below it the land stays
     # open. True deserts stay deserts either way.
     forest_cover: float = 1.0
+    # How readily water stands on flat ground: impermeable clays, blocked
+    # outlets, beaver country. 1 is Earth's balance; above it bogs, marshes
+    # and swamps spread onto steeper ground and narrower floodplains, below
+    # it the land drains. Where they form, and which kind, is still the
+    # climate's and the rivers' to decide.
+    wetland_cover: float = 1.0
     koppen_offset_summer_mm: float = 280.0     # aridity threshold, summer-wet
     koppen_offset_even_mm: float = 140.0
     koppen_offset_winter_mm: float = 0.0
@@ -810,6 +818,7 @@ def rotation_sign(direction) -> float:
 # Anything absent from this table is unbounded on purpose.
 LIMITS = {
     "forest_cover": (0.25, 3.0),
+    "wetland_cover": (0.25, 3.0),
     "data_map_detail_scale": (1, 4),
     "data_map_coast_detail": (0.0, 1.0),
     # identity and grid -- resolution costs time and memory as w*h
@@ -915,7 +924,7 @@ LIMITS = {
     "erosion_passes": (0, 10),
     "fluvial_erosion_scale": (0.0, 4.0),
     "hillslope_diffusion_scale": (0.0, 4.0),
-    "biome_model_version": (2, 2),
+    "biome_model_version": (3, 3),
     "biome_smoothing_passes": (0, 3),
     "desert_min_area_km2": (0.0, 2.0e6),
     "river_convergence_min": (0.0, 50.0),
@@ -1249,7 +1258,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    "as_supplied" keeps the imported land and heights as they came in).
 #: 22 also adds continent_target and the three continent_zones fields
 #:    (0 keeps the craton assemblies every world was built from).
-CONFIG_SCHEMA_VERSION = 22
+#: 23 adds wetland_cover (1 keeps the wetlands biome model 3 draws).
+CONFIG_SCHEMA_VERSION = 23
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

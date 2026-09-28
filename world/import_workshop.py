@@ -1583,7 +1583,14 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
         # What an FMG world brings beyond its places, counted for the report.
         summary["structure"] = {"provinces": len(geometry.get("provinces") or []),
                                 "religions": len(geometry.get("religions") or []),
-                                "markers": int(geometry.get("markers") or 0)}
+                                "cultures": len(geometry.get("cultures") or []),
+                                "areas": len(geometry.get("religion_areas") or [])
+                                + len(geometry.get("culture_areas") or []),
+                                "markers": len(geometry.get("markers") or [])}
+        summary["world_name"] = geometry.get("world_name")
+        # What the file lacks, or holds that this reader does not know
+        # (world/azgaar_geometry.check), for the report to say.
+        summary["check"] = geometry.get("check") or {}
     return summary
 
 
@@ -1683,11 +1690,18 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             "The file has no surface to read, so mountains, valleys and sea "
             "depths are generated inside your coastline.")))
     rivers = result.get("map_rivers") or {}
+    # Ground kept as supplied is not cut for a river either (world/override.py):
+    # a channel would reshape the heights the author asked to keep.
+    ground_kept = (result.get("outcome") or {}).get("ground") == "as_supplied"
     if rivers.get("enabled") and int(rivers.get("count") or 0):
         count = int(rivers["count"])
         preserved.append(row("Rivers drawn on the map", (
             f"{count} river{'' if count == 1 else 's'} traced from the sheet "
-            + (("becomes a channel" if count == 1 else "become channels")
+            + (("is" if count == 1 else "are")
+               + " kept as a record and not cut into your ground, which is kept as "
+                 "it is; the world says how near its rivers came."
+               if ground_kept and rivers.get("mode") != "generated" else
+               ("becomes a channel" if count == 1 else "become channels")
                + " the simulated rivers follow."
                if rivers.get("mode") != "generated" else
                ("is" if count == 1 else "are")
@@ -1716,31 +1730,50 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if carried_rows:
         preserved.append(row("Features in the file", "; ".join(
             counted(geo["carried"][key], one, many) for key, one, many in carried_rows)
-            + ". Rivers are cut into the ground, settlements are seated where they "
+            + (". Rivers are kept as a record over your heights, which are not cut"
+               if ground_kept else ". Rivers are cut into the ground")
+            + ", settlements are seated where they "
               "stand, realms are seeded inside their borders, and names are lettered."))
     skipped = geo.get("skipped") or {}
     if geo.get("source") == "azgaar":
         structure = geo.get("structure") or {}
         provinces, religions = int(structure.get("provinces") or 0), int(structure.get("religions") or 0)
-        if provinces or religions:
-            preserved.append(row("Provinces and religions", " ".join(filter(None, [
+        cultures = int(structure.get("cultures") or 0)
+        if provinces or religions or cultures:
+            preserved.append(row("Provinces, religions and cultures", " ".join(filter(None, [
                 (counted(provinces, "province divides", "provinces divide")
                  + " its realm among the author's own seat towns, keeping its name."
                  if provinces else ""),
                 (counted(religions, "religion becomes", "religions become")
                  + " the world's faiths, with the realms that follow each."
-                 if religions else "")]))))
+                 if religions else ""),
+                (counted(cultures, "culture becomes", "cultures become")
+                 + " the world's peoples, each realm's people the culture FMG gave it."
+                 if cultures else ""),
+                ("Where each faith and people is held is drawn on the map as it was in FMG."
+                 if int(structure.get("areas") or 0) else "")]))))
         markers = int(structure.get("markers") or 0)
         if markers:
-            dropped.append(row("Markers", (
+            preserved.append(row("Markers", (
                 f"{counted(markers, 'marker', 'markers')} (volcanoes, ruins, inns and the like) "
-                "are not map features here. Import the same file with Import lore to bring "
-                "each in as a pinned place with its note.")))
+                "become landmarks on the map where they stood, each with its note.")))
+        if geo.get("world_name"):
+            preserved.append(row("World name", (
+                f"The world is called {geo['world_name']}, the name the Azgaar map was "
+                "saved with, unless you name it yourself.")))
+        check = geo.get("check") or {}
+        version = f" (FMG {check['version']})" if check.get("version") else ""
+        for problem in check.get("missing") or []:
+            uncertain.append(row(f"Missing from the Azgaar file{version}", problem))
+        if check.get("unknown"):
+            dropped.append(row(f"Parts of the Azgaar file not read{version}", (
+                ", ".join(check["unknown"]) + ": this reader does not know them, so they "
+                "were left out. A newer FMG may have added them; tell us on Discord.")))
         # A generated FMG world holds more than a world pins; say what stayed.
         left = [(key, one, many) for key, one, many in (
             ("burgs", "town", "towns"), ("rivers", "river", "rivers"),
             ("routes", "route", "routes"), ("states", "state", "states"),
-            ("provinces", "province", "provinces"))
+            ("provinces", "province", "provinces"), ("markers", "marker", "markers"))
             if int(skipped.get(key) or 0)]
         if left:
             dropped.append(row("Left out of the Azgaar map", "; ".join(
@@ -2567,7 +2600,7 @@ def _placed_map_labels(accepted: Sequence[Mapping[str, Any]], source: Mapping[st
     `world.lore_map`).
     """
     from .drawn_rivers import place_geometry
-    from .map_text import sheet_geometry
+    from .map_text import normalise_accepted, sheet_geometry
     geometry = sheet_geometry(
         accepted, frame=source.get("frame"), shape=source["shape"],
         working_shape=source.get("working_shape") or list(np.shape(source["field"])),
@@ -2579,6 +2612,9 @@ def _placed_map_labels(accepted: Sequence[Mapping[str, Any]], source: Mapping[st
     return {
         **({"source_geometry": source_geometry} if (completion or {}).get("enabled") else {}),
         "source": "map_text",
+        # The review itself, on the picture, so a finished world saved as a
+        # recipe carries the names the author accepted (world/world_recipe.py).
+        "accepted": normalise_accepted(accepted),
         "labels": placed["labels"],
         "cities": placed["cities"],
         "label_count": len(placed["labels"]),

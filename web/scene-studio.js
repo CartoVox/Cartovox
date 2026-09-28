@@ -12,7 +12,7 @@ let renderStudioDomain;
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
-  let hotspots, fog;
+  let hotspots, fog, sceneViews;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
   let linkSaving = null;
   const linkStatus = text => { node('scene-link-status').textContent = text; };
@@ -119,8 +119,33 @@ let renderStudioDomain;
       try{await trackWork(()=>openScene(scene),{control:button,working:'Opening…'});}catch(error){parentStatus(error.message);}
     });host.append(button);
   }
+  /* What a child takes from its parent (world/scene_inherit.py). */
+  function showFollowing(data) {
+    node('scene-inherit').hidden=!data.can_inherit;
+    for(const part of ['place','sun','lighting'])node('scene-inherit-'+part).checked=(data.inherit||[]).includes(part);
+  }
+  async function saveFollowing(control) {
+    if(hierarchyBusy||navigationBusy||!hierarchyReady)return;
+    hierarchyBusy=true;hierarchyControls(true);node('scene-inherit').disabled=true;
+    const identifier=state.activeWorldId,epoch=hierarchyEpoch;
+    const inherit=['place','sun','lighting'].filter(part=>node('scene-inherit-'+part).checked);
+    try {
+      await trackWork(async()=>{
+        // Unsaved edits first, then the parent's values over them.
+        if(!await renderStudioDomain.flush())throw Error('Save the current map before following the parent scene.');
+        const data=await json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,inherit});
+        if(epoch!==hierarchyEpoch)return;
+        showHierarchy(data);
+        await renderStudioDomain.open();isometric?.refresh();
+        await loadLink();
+        node('scene-inherit-status').textContent=inherit.length?'Following the parent scene’s '+inherit.map(part=>({place:'world and place',sun:'time of day',lighting:'lighting'})[part]).join(', ')+'.':'This scene keeps its own world, time and lighting.';
+      // A spinner beside the tickbox, which stays where it is.
+      },{control,working:''});
+    } catch(error){if(epoch===hierarchyEpoch){node('scene-inherit-status').textContent=error.message;await loadHierarchy();}}
+    finally{hierarchyBusy=false;node('scene-inherit').disabled=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
+  }
   function showHierarchy(data) {
-    hierarchyRevision=data.revision;hierarchyReady=true;
+    hierarchyRevision=data.revision;hierarchyReady=true;showFollowing(data);
     choices('scene-parent',data.choices,data.parent?.id,data.parent?.name);
     parentStatus(data.message);
     const source=node('scene-parent-source');source.hidden=!data.source_parent;
@@ -146,8 +171,15 @@ let renderStudioDomain;
     hierarchyBusy=true;hierarchyControls(true);
     const identifier=state.activeWorldId,epoch=hierarchyEpoch;
     try {
-      const data=await trackWork(()=>json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,parent_id:node('scene-parent').value}),
-        {control:node('scene-parent-save'),working:'Saving…'});
+      const data=await trackWork(async()=>{
+        // A scene that follows its parent takes its new parent's world, time
+        // and dark: keep unsaved edits first, and show what it took after.
+        const follows=['place','sun','lighting'].some(part=>node('scene-inherit-'+part).checked);
+        if(follows&&!await renderStudioDomain.flush())throw Error('Save the current map before moving the scene.');
+        const saved=await json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,parent_id:node('scene-parent').value});
+        if(follows&&epoch===hierarchyEpoch){await renderStudioDomain.open();isometric?.refresh();await loadLink();}
+        return saved;
+      },{control:node('scene-parent-save'),working:'Saving…'});
       if(epoch===hierarchyEpoch)showHierarchy(data);
     } catch(error){if(epoch===hierarchyEpoch)parentStatus(error.message);}
     finally{hierarchyBusy=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
@@ -228,7 +260,7 @@ let renderStudioDomain;
       node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
       await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
-      await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load()]);
+      await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load(),sceneViews.load()]);
       status('Maps, artwork and recent versions are stored with this scene.');
     } finally {navigationBusy=false;}
   }
@@ -291,12 +323,17 @@ let renderStudioDomain;
         node('scene-output').hidden = false;
       }});
     renderStudioDomain.init();
-    hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview()});
+    hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview(),
+      openView: identifier => sceneViews.open(identifier),
+      leave: async href => { if (await renderStudioDomain.flush()) location.href = href; }});
     fog = AtlasSceneFog.create({json, sceneId: () => state.activeWorldId});
     workspace = AtlasSceneWorkspace.init();
     // A picture of the same document, never a copy of it (scene-iso-view.js).
     isometric = globalThis.AtlasSceneIsoView?.mount({document, domain: () => renderStudioDomain,
-      title: () => node('scene-title').textContent, track: trackWork});
+      title: () => node('scene-title').textContent, track: trackWork,
+      views: {save: (map, settings) => sceneViews?.saveSettings(map, settings)},
+      documentId: () => node('map-document-select')?.value || 'composition'});
+    sceneViews = AtlasSceneViews.create({json, sceneId: () => state.activeWorldId, isometric, track: trackWork});
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
     node('scene-map-open').addEventListener('click', async () => {
@@ -308,6 +345,7 @@ let renderStudioDomain;
     });
     node('scene-parent').addEventListener('change',()=>parentStatus('Parent choice is not applied. Choose Save parent to move this scene.'));
     node('scene-parent-save').addEventListener('click',saveParent);
+    node('scene-inherit').addEventListener('change',event=>saveFollowing(event.target.closest('label')));
     node('scene-parent-refresh').addEventListener('click',loadHierarchy);
     node('scene-child-create').addEventListener('submit',async event=>{
       event.preventDefault();if(hierarchyBusy||navigationBusy||transferBusy)return;
@@ -504,6 +542,8 @@ let renderStudioDomain;
     // regional context from the URL.
     await refresh();
     node('scene-create-submit').disabled = false;
-    if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);}
+    if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);
+      // A World map hotspot may open one of its viewpoints.
+      if(scope.get('view'))await sceneViews.open(scope.get('view'));}
   } catch (error) { status(error.message + '. Reload to retry.'); }
 }());

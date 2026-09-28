@@ -149,10 +149,12 @@ class Civilization:
         jungle_cost = 1.0 - 0.30 * smoothstep(0.75, 0.98, self.canopy) * smoothstep(
             18.0, 25.0, t_ann)
         from .biome_traits import get_vocabulary
-        swamp = get_vocabulary(
-            getattr(cfg, "biome_vocabulary", "terran")
-        ).mask(self.biome, "fevered")
-        disease = 1.0 - 0.22 * swamp.astype(float)
+        terrain = get_vocabulary(getattr(cfg, "biome_vocabulary", "terran"))
+        # Fever is the old wetland penalty; soft ground is its own: nobody
+        # builds on a quaking bog or a tidal flat, feverish or not. Weights,
+        # not memberships, so a marsh's edge is poor ground rather than none.
+        disease = 1.0 - 0.22 * terrain.weight(self.biome, "fevered")
+        disease *= 1.0 - 0.2 * terrain.weight(self.biome, "waterlogged")
 
         # -- combine -------------------------------------------------------
         # Irrigation and rainfall are weighted to be roughly peers. Pushing the

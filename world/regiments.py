@@ -42,7 +42,8 @@ MAX_EDITS = 2000
 _MARTIAL = ("warlord", "horde", "khan", "military", "junta", "martial", "legion", "stratocra", "war ")
 _MERCANTILE = ("merchant", "republic", "league", "guild", "estates", "council", "trade")
 _OPEN = ("grassland", "savanna", "steppe", "desert", "shrubland", "tundra")
-_CLOSED = ("forest", "taiga", "alpine", "rainforest", "wetland", "marsh", "jungle")
+_CLOSED = ("forest", "taiga", "alpine", "rainforest", "wetland", "marsh", "swamp",
+           "bog", "jungle")
 _CULTURE_WORDS = (
     (("horse", "cavalry", "rider", "mounted", "camel", "chariot"), "cavalry", 1.6),
     (("bow", "archer", "arrow", "sling", "javelin"), "archers", 1.6),

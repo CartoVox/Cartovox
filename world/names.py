@@ -204,6 +204,9 @@ PRIMARY_DOMAINS = {
     "forest":    ["plant"],
     "desert":    ["sand", "dry", "sun"],
     "lake":      ["water"],
+    "bog":       ["water", "plant"],
+    "marsh":     ["water", "plant"],
+    "swamp":     ["water", "plant"],
     "realm":     ["power"],
     "city":      ["land", "craft", "trade"],
     "person":    ["blood", "power", "sacred"],
@@ -221,6 +224,9 @@ BROAD_DOMAINS = {
     "forest":    ["plant", "dark", "sacred", "land"],
     "desert":    ["sand", "sun", "dry", "land", "fire"],
     "lake":      ["water", "sacred", "ice"],
+    "bog":       ["water", "plant", "dark", "land", "time"],
+    "marsh":     ["water", "plant", "land", "air"],
+    "swamp":     ["water", "plant", "dark", "land"],
     "realm":     ["power", "land", "war", "blood"],
     "city":      ["land", "craft", "trade", "water"],
     "person":    ["blood", "power", "sacred", "war"],
@@ -238,11 +244,26 @@ KIND_NOUNS = {
     "lake":      ("lake", "mere", "pool", "spring", "water"),
     "forest":    ("forest", "wood", "woods", "grove", "timber", "greenwood"),
     "desert":    ("desert", "sand", "sands", "waste", "wastes", "dune", "dunes"),
+    "bog":       ("bog", "mire", "moss", "moor", "fen", "peat", "flow"),
+    "marsh":     ("marsh", "marshes", "fen", "fens", "reed", "reeds", "levels"),
+    "swamp":     ("swamp", "bayou", "mire", "drowned wood"),
     "range":     ("mountain", "mount", "peak", "height", "ridge", "summit"),
     "city":      ("city", "town", "village", "home", "house", "hall",
                   "settlement", "stead", "market"),
     "realm":     ("realm", "kingdom", "empire", "rule", "reign", "dominion"),
     "continent": ("land", "country", "continent", "world"),
+}
+
+#: What a wetland region is called when a language family has no word of its
+#: own for it. English wetland vocabulary is regional and specific, and each
+#: word here names the kind it is listed under: a "moss" and a "flow" are
+#: northern English and Scottish raised and blanket bog (Chat Moss, the Flow
+#: Country), "levels" and "fens" are drained marsh (the Somerset Levels, the
+#: Fens), a bayou is a slow swamp channel.
+WETLAND_GENERICS = {
+    "bog": ["Moss", "Mire", "Flow", "Bog", "Moor"],
+    "marsh": ["Marshes", "Fens", "Levels", "Reeds"],
+    "swamp": ["Swamp", "Bayou", "Sunken Wood", "Drownwood"],
 }
 
 # Some translated roots name a generic by describing its physical meaning
@@ -1721,7 +1742,7 @@ class Language:
             return stem
 
         stem = self._article(rng, stem)
-        gens = self.generic.get(kind)
+        gens = self.generic.get(kind) or WETLAND_GENERICS.get(kind)
         if not gens:
             return stem
         # The stem already says "running water"; it does not also need "River".
@@ -1737,7 +1758,8 @@ class Language:
         heads = self.POSSESSIVE_HEADS.get(kind)
         if heads and roll > 0.93 and len(_letters(stem)) <= 9:
             return f"{self._possessive(stem)} {_pick(rng, heads)}"
-        if kind in ("range", "sea", "gulf", "bay", "strait", "desert", "forest", "lake"):
+        if kind in ("range", "sea", "gulf", "bay", "strait", "desert", "forest", "lake",
+                    "bog", "marsh", "swamp"):
             if roll < 0.38:
                 return f"The {gen} of {stem}"
             if roll < 0.74:

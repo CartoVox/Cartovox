@@ -263,6 +263,18 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
     from world.regions import render_regional_image
 
     try:
+        # A child map with a refinement is drawn from its own refined data
+        # (world/regional_refinement.py); anything else is the saved lens.
+        project_id = str(query_value(query, "project_id", "") or "")
+        if project_id:
+            from world.regional_projects import load_regional_projects
+            from world.regional_refinement import refined_sheet
+            projects = load_regional_projects(world_dir, decorate=False)["projects"]
+            project = next((row for row in projects if row["id"] == project_id), None)
+            body = refined_sheet(world_dir, project, str(query_value(query, "view", "relief"))) \
+                if project is not None else None
+            if body is not None:
+                return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
         body = render_regional_image(
             world_dir,
             float(query_value(query, "lat", "0")),

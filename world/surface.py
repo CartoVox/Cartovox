@@ -299,10 +299,17 @@ class SurfaceGeology:
         ))
         forest = np.isin(self.biome_id, (
             BIOME_INDEX["temperate_forest"], BIOME_INDEX["temperate_rain"],
-            BIOME_INDEX["taiga"],
+            BIOME_INDEX["taiga"], BIOME_INDEX["swamp"],
         ))
+        # Waterlogged ground is where dead plants stop rotting: wetland soils
+        # hold more organic carbon than any other, and a bog's is nearly all
+        # of it (peat is a Histosol, over a fifth organic matter by weight).
+        wetland = np.isin(self.biome_id, [BIOME_INDEX[key] for key in (
+            "marsh", "swamp", "bog", "salt_marsh", "mangrove")])
+        bog = self.biome_id == BIOME_INDEX["bog"]
         organic = np.clip(
             0.08 + 0.54 * grass + 0.24 * forest + 0.48 * wet_flat
+            + 0.40 * wetland + 0.40 * bog
             - 0.34 * smoothstep(27.0, 36.0, temperature)
             - 0.44 * smoothstep(1.0, 0.35, self.aridity),
             0.0, 1.0)
@@ -336,6 +343,11 @@ class SurfaceGeology:
             + 0.08 * weathering - 0.38 * leaching - 0.32 * rockiness
             - 0.20 * smoothstep(0.72, 0.25, free_drainage),
             0.0, 1.0)
+        # A bog is peat fed by rain alone: acid, waterlogged and starved of the
+        # nutrients a river or groundwater would bring, which is what makes
+        # it a bog and not a fen. Nothing grows on it that a farmer wants
+        # until it is drained.
+        fertility = np.where(bog, fertility * 0.45, fertility)
         fertility = np.where(L, fertility, 0.0)
 
         soil = np.full(L.shape, SOIL_INDEX["water"], dtype=np.int16)
@@ -362,6 +374,8 @@ class SurfaceGeology:
         soil[L & (wet_flat > 0.48) & (organic > 0.46)] = SOIL_INDEX["peat"]
         soil[L & (volcanic > 0.58)] = SOIL_INDEX["volcanic"]
         soil[L & floodplain] = SOIL_INDEX["alluvial"]
+        # Whatever the ground under it, a bog's surface is its own peat.
+        soil[L & bog] = SOIL_INDEX["peat"]
         soil[np.asarray(getattr(self.hydrology, "water", np.zeros(L.shape)),
                         dtype=bool)] = SOIL_INDEX["water"]
 

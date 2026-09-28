@@ -416,7 +416,9 @@ def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
             sea_level=(None if body.get("sea_level") is None else float(body["sea_level"])),
             ocean_sensitivity=float(body.get("ocean_sensitivity", 0.22)),
             crop_frame=body.get("crop_frame") is not False,
-            max_source_bytes=int(import_limit(worlds_root)["source_bytes"]))
+            max_source_bytes=int(import_limit(worlds_root)["source_bytes"]),
+            # The lettering to read: English unless the author picked another.
+            language=str(body.get("language") or ""))
     except (TypeError, ValueError, OSError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except subprocess.TimeoutExpired:

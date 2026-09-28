@@ -205,6 +205,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "render_studio": "render_studio",
     "downscale": "zoom",
     "upsample": "zoom",
+    # A child map re-simulated at a finer scale: the HD region's zoom, kept.
+    "regional_refinement": "zoom",
     "regions": "zoom",
     "nation_brief": "nation_brief",
     "projection": "projection",
@@ -1178,6 +1180,12 @@ DEFINITIONS: Dict[str, str] = {
                     "them: above 1, woodland takes steppe and savanna on "
                     "drier ground and canopies close; below 1, the land "
                     "stays open. True deserts stay deserts either way.",
+    "wetland_cover": "How readily water stands on flat ground: above 1, "
+                     "bogs, marshes and swamps spread onto steeper ground "
+                     "and narrower floodplains; below 1, the land drains. "
+                     "Which kind forms is still the climate's choice: bog "
+                     "and fen where it is cool and wet, swamp forest where "
+                     "summers are hot, marsh on the rivers elsewhere.",
     "savanna_max_precip_mm": "Above this much annual rain, seasonally dry "
                              "tropics stop being savanna and become forest.",
     "koppen_offset_even_mm": "The aridity threshold used where rain falls "
@@ -1545,6 +1553,7 @@ LABEL_OVERRIDES = {
     "civilisation": "Peoples",
     "generated_lore": "Generated lore",
     "forest_cover": "Forest cover",
+    "wetland_cover": "Wetland cover",
     "realm_reach_km": "How far a capital rules",
     "terrain_sea_level_auto": "Read the water line from the map",
     "global_mean_precip_mm": "Global mean precipitation",
@@ -1615,6 +1624,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "civilisation": 18,
     "generated_lore": 21,
     "forest_cover": 21,
+    "wetland_cover": 23,
     "land_relief": 19,
     "terrain_land_heights": 19,
     "terrain_sea_floor": 19,

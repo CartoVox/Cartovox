@@ -6173,6 +6173,9 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 }
 .regional-project-controls textarea { resize: vertical; line-height: 1.5; }
 .regional-project-buttons { display: grid; gap: 8px; margin: 8px 0 16px; }
+/* Regional refinement: the factor, the action and what it measured. */
+.regional-refine { display: grid; gap: 6px; margin: 0 0 16px; padding-top: 10px; border-top: 1px solid var(--line); }
+.regional-refine .side-note { margin: 0; }
 .regional-project-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .regional-project-tools .active { border-color: var(--accent); background: var(--accent-dim); color: var(--accent-hi); }
 .regional-route-actions {
@@ -7415,6 +7418,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .import-names { margin: 12px 0; }
 .import-names summary { cursor: pointer; }
 .import-names summary small { margin-left: 6px; color: var(--ink-3); }
+.import-names-language { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 0.75rem; color: var(--ink-2); }
+.import-names-language select { width: auto; max-width: 100%; min-height: 0; }
 .import-visuals .import-reading-figure { max-width: 480px; }
 .import-visuals .import-reading-block { margin-top: 20px; }
 #tab-settings > .import-workshop {
@@ -9570,6 +9575,19 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-label.is-division .lore-label-text {
   font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 0.5625rem; pointer-events: auto;
 }
+/* Where an imported map's faiths and peoples are held (world/lore_map.py):
+   filled in each one's own colour, faintly, so the ground stays readable. */
+.lore-area {
+  fill: var(--tint); fill-opacity: .24; stroke: var(--tint); stroke-opacity: .7; stroke-width: 1;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+}
+.lore-area.is-cultures { fill-opacity: .18; stroke-dasharray: 4 2; }
+.lore-label.is-religion .lore-label-anchor, .lore-label.is-culture .lore-label-anchor { display: none; }
+.lore-label.is-religion.is-crowded, .lore-label.is-culture.is-crowded { visibility: hidden; }
+.lore-label.is-religion .lore-label-text, .lore-label.is-culture .lore-label-text {
+  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 0.6875rem; letter-spacing: .04em; pointer-events: auto;
+}
+.map-political-list i.is-area { border-radius: 2px; opacity: .8; }
 /* The same layers, offered in the map's View menu. */
 .map-political-layers { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .map-political-title { font-size: 0.6875rem; color: var(--ink-2); letter-spacing: .04em; }
@@ -10449,3 +10467,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .history-plate-swatch { width: 24px; height: 24px; border-radius: 5px; border: 2px solid transparent; background: var(--plate-colour); color: #0b0f14; font: 700 0.625rem var(--sans); cursor: pointer; padding: 0; }
 .history-plate-swatch.is-none { background: transparent; border: 1px dashed rgba(255,255,255,.55); color: var(--ink); }
 .history-plate-swatch[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--accent-hi); }
+
+/* Render Studio reference images: one row per image, top first. */
+.render-reference-list { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .25rem; }
+.render-reference-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.render-reference-list li.is-selected > button { font-weight: 600; text-decoration: underline; }

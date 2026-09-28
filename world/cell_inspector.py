@@ -100,6 +100,40 @@ def _round(value: Any, digits: int = 2) -> Any:
     return round(float(value), digits) if value is not None else None
 
 
+def _near(data: Any, name: str, row: int, col: int,
+          shape: tuple[int, int]) -> bool:
+    """Whether a saved boolean field is set in this cell or one beside it."""
+    if name not in data.files or data[name].shape != shape:
+        return False
+    # Cell by cell: the saved-field reader serves single cells from its tiles.
+    field = data[name]
+    return any(bool(field[y, (col + dx) % shape[1]])
+               for y in range(max(0, row - 1), min(shape[0], row + 2))
+               for dx in (-1, 0, 1))
+
+
+def _wetland_reading(data: Any, row: int, col: int, shape: tuple[int, int],
+                     biome_id: int, land_field: Optional[np.ndarray]
+                     ) -> Optional[dict[str, Any]]:
+    """Which wetland this is and why, from the saved fields; None elsewhere."""
+    from .biomes import BIOMES, explain_wetland
+    if not 0 <= biome_id < len(BIOMES):
+        return None
+    key = BIOMES[biome_id][0]
+    why = explain_wetland(
+        key,
+        warmest_c=_cell(data, "temp_warmest", row, col, shape),
+        coldest_c=_cell(data, "temp_coldest", row, col, shape),
+        annual_c=_cell(data, "temp_annual", row, col, shape),
+        precip_mm=_cell(data, "precip_annual", row, col, shape),
+        river=_near(data, "is_river", row, col, shape),
+        lake_shore=_near(data, "lake", row, col, shape),
+        coast=(land_field is not None and _coastal_land(land_field, row, col)))
+    if why is None:
+        return None
+    return {"kind": key, "why": why}
+
+
 def _coastal_land(land: np.ndarray, row: int, col: int) -> bool:
     """Match the tides model's eight-neighbour shoreline at one cell.
 
@@ -967,6 +1001,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "biome": biome_name,
                 "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
                 "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
+                "wetland": _wetland_reading(data, row, col, shape, biome_id,
+                                            land_field),
             },
             "civilization": {
                 "settlement_suitability": _round(_cell(

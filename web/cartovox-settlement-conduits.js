@@ -75,13 +75,15 @@ function polygonsMeet(a,b){if(a.some(p=>inside(p,b))||b.some(p=>inside(p,a)))ret
  * reserve(ring), ring(cx, cy, w, h, angle)} from the generator, so features get
  * the plan's own ids, appended after everything else.
  */
-export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,archetype,fits,inTown,emit}){
+export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,archetype,terrain:given=null,fits,inTown,emit}){
  const want=waterNetworkPlan(recipe,{village});
  const result={planned:want.outlets,fountains:0,wells:0,conduits:0,warnings:[]};
  if(!want.outlets)return result;
  const waterFeatures=objects.filter(f=>f.properties.kind==='water'&&f.geometry.type==='Polygon');
  const waters=waterFeatures.map(f=>({points:ringOf(f),water_kind:f.properties.water_kind,id:f.id}));
- const terrain=siteTerrain(recipe,{radius,archetype,waters});
+ // The sheet's own ground when the generator has it (the hill the street plan was laid
+ // on, the lake's basin), else the same model rebuilt from the plan.
+ const terrain=given||siteTerrain(recipe,{radius,archetype,waters});
  const h=terrain.height;
  const waterAt=index(waters,w=>boxOf(w.points));
  const wetSegment=(a,b)=>{const [x0,y0,x1,y1]=boxOf([a,b]);for(const w of waterAt(x0,y0,x1,y1)){const pts=w.points;if(inside([(a[0]+b[0])/2,(a[1]+b[1])/2],pts))return true;for(let i=0;i<pts.length;i++)if(segmentIntersect(a,b,pts[i],pts[(i+1)%pts.length]).kind!=='none')return true;}return false;};

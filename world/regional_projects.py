@@ -109,6 +109,12 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
     changes = _rebuild_changes(value.get("rebuild_changes"))
     if changes:
         project["rebuild_changes"] = changes
+    # A refinement (world/regional_refinement.py) belongs to the child map;
+    # its arrays are a cache beside the world, simulated again on request.
+    from .regional_refinement import normalise_record
+    refinement = normalise_record(value.get("refinement"))
+    if refinement:
+        project["refinement"] = refinement
     return project
 
 
@@ -135,11 +141,23 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return result
     overlay = build_lore_overlay(world_dir)
     by_id = {row["id"]: row for row in overlay.get("features") or []}
+    from .regional_refinement import is_fresh
     for project in result["projects"]:
         project["inherited_features"] = [
             by_id[feature_id] for feature_id in project["inherited_feature_ids"]
             if feature_id in by_id
         ]
+        refinement = project.get("refinement")
+        if refinement:
+            refinement["stale"] = not is_fresh(world_dir, project)
+            sites = refinement.get("settlements") or {}
+            if not refinement["stale"] and sites:
+                # On a refined map a town stands where the refined ground
+                # put it, inside its own parent cell.
+                project["inherited_features"] = [
+                    {**row, "lat": sites[row["id"]]["lat"], "lon": sites[row["id"]]["lon"],
+                     "refined_site": True} if row["id"] in sites else row
+                    for row in project["inherited_features"]]
         if project.get("region_id"):
             from .divisions import region_outline
             outline = region_outline(world_dir, project["region_id"])
@@ -249,6 +267,8 @@ def update_regional_projects(world_dir: str,
         # Its hotspots were drawn on this map and nowhere else.
         from .world_hotspots import drop_map
         drop_map(world_dir, project_id)
+        from .regional_refinement import discard
+        discard(world_dir, project_id)
         if data["active_id"] == project_id:
             data["active_id"] = data["projects"][0]["id"] if data["projects"] else None
     else:
@@ -272,6 +292,18 @@ def update_regional_projects(world_dir: str,
             project["routes"] = [row for row in project["routes"] if row["id"] != route_id]
         elif action == "dismiss_rebuild_changes":
             project.pop("rebuild_changes", None)
+        elif action == "refine":
+            # A finer simulation of this child map, nested in the world.
+            from .regional_refinement import DEFAULT_FACTOR, FACTORS, refine_project
+            try:
+                factor = int(command.get("factor") or DEFAULT_FACTOR)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Refinement must be one of {FACTORS}") from exc
+            project["refinement"] = refine_project(world_dir, project, factor)
+        elif action == "clear_refinement":
+            from .regional_refinement import discard
+            project.pop("refinement", None)
+            discard(world_dir, project["id"])
         elif action == "refresh_inherited_features":
             brief = regional_brief(world_dir, project["center"]["lat"],
                                     project["center"]["lon"], project["radius_km"])

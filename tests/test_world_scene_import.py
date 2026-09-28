@@ -19,6 +19,13 @@ def setup(folder):
     return parent,child
 
 
+def unlinked(scene):
+    # A child starts in its parent's place (scene_inherit); these stay unlinked.
+    from world import scene_links as links
+    links.save(scene['id'],{'revision':links.read(scene['id'])['revision'],'world_id':''})
+    return scene
+
+
 def imported(result,name):
     return next(scenes.metadata(scenes.resolve(key)) for key in result['scene_ids'] if scenes.metadata(scenes.resolve(key))['name']==name+' (Imported)')
 
@@ -198,8 +205,8 @@ def test_invalid_recovery_records_cannot_touch_other_paths(linked_world,field,va
 
 def test_an_unlinked_scene_nested_in_a_linked_one_travels_with_the_world(linked_world):
     village=scenes.create('Village');connect(village,linked_world)
-    tavern=scenes.create('Tavern',parent_id=village['id'])
-    cellar=scenes.create('Cellar',parent_id=tavern['id'])
+    tavern=unlinked(scenes.create('Tavern',parent_id=village['id']))
+    cellar=unlinked(scenes.create('Cellar',parent_id=tavern['id']))
     loose=scenes.create('Loose sketch')
     exported=backup.export_project_backup(str(linked_world))
     with zipfile.ZipFile(exported) as archive:
@@ -221,7 +228,7 @@ def test_an_unlinked_scene_nested_in_a_linked_one_travels_with_the_world(linked_
 ])
 def test_a_backup_cannot_smuggle_an_unlinked_scene(linked_world,tmp_path,tamper,message):
     village=scenes.create('Village');connect(village,linked_world)
-    tavern=scenes.create('Tavern',parent_id=village['id'])
+    tavern=unlinked(scenes.create('Tavern',parent_id=village['id']))
     top,child=village['id']+'.atlas-scene',tavern['id']+'.atlas-scene'
     def change(files):
         meta=json.loads(files['atlas-project.json']);tamper(meta,top,child)

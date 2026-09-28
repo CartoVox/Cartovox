@@ -138,6 +138,13 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
         item = dict(format=FORMAT, version=1, id=identifier, name=name.strip(), created_at=time.time())
         from .scene_hierarchy import attach_new
         attach_new(item, parent_id)
+        inherited = {}
+        if item.get('parent') and not source:
+            # A child scene starts in its parent's world, time and dark.
+            from . import scene_inherit
+            parent_folder = resolve(item['parent']['id'])
+            scene_inherit.start(item, parent_folder)
+            inherited = scene_inherit.appearance_from(parent_folder)
         if source:
             item.update(settlement_source=True, settlement_fingerprint=digest)
             context = source['geojson']['metadata'].get('cartovox_generator', {}).get('recipe', {}).get('worldContext', {}).get('source', {})
@@ -154,7 +161,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             atomic_write_json(str(staged / 'settlement-source.json'), source)
         atomic_write_json(str(staged / 'scene.json'), item)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
-            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene, **({'reference': reference} if source else {})}}))
+            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene, **inherited, **({'reference': reference} if source else {})}}))
         staged.rename(root() / identifier)
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)
@@ -195,6 +202,10 @@ def export_folder(folder):
     paths = [folder / 'scene.json', *sorted((folder / 'map_documents').iterdir())]
     if (folder / 'hotspots.json').exists():
         paths.append(folder / 'hotspots.json')
+    from . import scene_views
+    if (folder / scene_views.FILENAME).exists():
+        scene_views.read_folder(folder)
+        paths.append(folder / scene_views.FILENAME)
     from .settlement_source import read as read_settlement
     settlement = read_settlement(folder)
     if bool(metadata(folder).get('settlement_source')) != (settlement is not None):
@@ -237,7 +248,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json', 'settlement-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'settlement-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -261,6 +272,8 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         for pin in scene_hotspots.read_folder(staged)['pins']:
             documents.read_document(staged, pin['document'])
         scene_hotspots.detach(staged)
+        from . import scene_views
+        scene_views.read_folder(staged)
         item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
         if item.get('link'):
             if world_rebind:

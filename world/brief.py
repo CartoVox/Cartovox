@@ -224,8 +224,8 @@ THESIS_CUES = (
      r"(?:a )?treeless (?:world|planet|land))\b",
      "climate.forests", "open", "open country with few forests"),
     # --- climate ----------------------------------------------------------
-    (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|"
-     r"frost-?bound|iron winters?|snowbound|polar world|"
+    (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|boreal|"
+     r"sub-?arctic|frost-?bound|iron winters?|snowbound|polar world|"
      r"cold(?!\s+(?:iron|steel|comfort|blood|shoulder))|chill|bitter winters?)\b",
      "climate.temperature", "cold", "a cold world"),
     (r"\b(warm|hot|sultry|sun-?scorched|balmy|tropic heat|sweltering|"
@@ -546,9 +546,11 @@ THESIS_SETTING_CUES = (
     (r"\b(deltas?|river mouths?|distributar\w*|the fan of the river)\b",
      {"delta_min_drainage_km2": 260000.0, "delta_reach_km": 240.0},
      "more, longer deltas"),
-    (r"\b(marsh(es|land)?|swamps?|wetlands?|fens?|bogs?|mires?|"
-     r"reed ?beds?|drowned lowlands?)\b",
-     {"floodplain_development": 1.45, "runoff_infiltration_scale": 0.6},
+    (r"\b(marsh(es|land)?|marshy|swamps?|swampy|swamplands?|bayous?|"
+     r"wetlands?|fens?|fenlands?|bogs?|boggy|peat ?lands?|peat ?bogs?|"
+     r"mires?|muskeg|moors?|moorlands?|reed ?beds?|drowned lowlands?)\b",
+     {"floodplain_development": 1.45, "runoff_infiltration_scale": 0.6,
+      "wetland_cover": 1.8},
      "broad wetlands and standing water"),
     (r"\b(great lakes?|many lakes?|lake ?districts?|lake country|"
      r"a thousand lakes?|inland waters)\b",

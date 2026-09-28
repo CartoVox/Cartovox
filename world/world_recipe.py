@@ -140,6 +140,14 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
         # What the author wanted from the map (world/import_outcomes.py);
         # absent for a rebuild, which is what a recipe without it means.
         interpretation["outcome"] = str(outcome["choice"])
+    # The names the author accepted off the picture travel with the picture
+    # they were read from, as the review left them (world/map_text.py).
+    read_names = report.get("map_labels")
+    if isinstance(read_names, Mapping) and read_names.get("accepted"):
+        from .map_text import normalise_accepted
+        accepted = normalise_accepted(read_names["accepted"])
+        if accepted:
+            interpretation["map_labels"] = accepted
     interview = report.get("interview")
     if isinstance(interview, Mapping) and isinstance(interview.get("answers"), Mapping):
         interpretation["answers"] = {
@@ -167,6 +175,10 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
         interpretation["operations"] = []
         notes.append("Only the prepared foundation survived, so it is "
                      "carried as-is rather than as the original picture.")
+        if interpretation.pop("map_labels", None):
+            # They were placed on the original picture, which is gone.
+            notes.append("The names read off the original picture are not "
+                         "carried, because the picture they were read from is gone.")
     terrain: Dict[str, Any] = {
         "name": os.path.basename(source),
         "source_name": str(report.get("source_filename") or ""),

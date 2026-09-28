@@ -1,18 +1,28 @@
-"""Step inside a building: an interior scene made from a settlement's footprint.
+"""Step inside a building: an interior scene made from its footprint.
 
 A scene imported from a settlement (``settlement-source.json``) knows every
-building as a polygon in metres. Clicking one makes a child scene of the
-settlement scene, drawn at tabletop scale: the building's floor, its walls
+building as a polygon in metres; any scene knows the buildings its author
+drew -- a closed shape standing at least head high, one named like a house,
+tavern or tower, or a building placed from a kit. Clicking one makes a child
+scene of the scene, drawn at tabletop scale: the building's floor, its walls
 standing ten feet tall with a gap where the door is, and a Door in the gap on
-the side facing the nearest road. The settlement scene gets a hotspot on the
-building that opens it, so the two are one click apart both ways (the child
-remembers its parent through the scene hierarchy).
+the side facing the nearest road (or, with no road drawn, the reader). The
+scene gets a hotspot on the building that opens it and the interior one just
+outside its door that leads back out, so the two are one click apart both
+ways.
 
 Inside, a dwelling long or deep enough is parted into rooms by inner walls,
 with a door wherever a walk from the entrance first needs one; temples,
-halls, markets, mills and towers stay one open space. Furniture is the
-author's. Everything is ordinary scene objects, so it can all be edited,
-and the walls and doors reach a tabletop export like any others.
+halls, markets, mills and towers stay one open space. A building of more
+than one storey (as the author asks, or as its height or kind says) gets a
+floor for each on its own drawing layer, a stair up from each to the next and
+a stairwell where it arrives. Then every room is furnished from the Rooms and
+furnishings kit (``interior_kit``) by what the building is: a tavern's hall
+its hearth and round tables, a bedroom its bed and chest, a temple its altar
+and benches -- each piece with its back to a wall or in the room's middle,
+clear of the doors, and left out where it does not fit. Everything is
+ordinary scene objects, so it can all be edited, and the walls and doors
+reach a tabletop export like any others.
 """
 from __future__ import annotations
 
@@ -171,8 +181,15 @@ def _reach(start: Sequence[float], direction: Sequence[float], ring: List[List[f
     return best
 
 
-def _rooms(outline: List[List[float]], per_m: float, entrance: Tuple[float, float]
-           ) -> List[Dict[str, Any]]:
+def _crosses(a: Sequence[float], b: Sequence[float], ring: List[List[float]]) -> bool:
+    """Whether the segment from ``a`` to ``b`` passes through the ring."""
+    steps = max(2, int(math.dist(a, b) / 2) + 2)
+    return any(_inside([a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps], ring)
+               for i in range(steps + 1))
+
+
+def _rooms(outline: List[List[float]], per_m: float, entrance: Tuple[float, float],
+           avoid: List[List[float]] = ()) -> List[Dict[str, Any]]:
     """Inner walls that part a building into rooms.
 
     Walls run square to the building's longest wall, one room every
@@ -236,6 +253,8 @@ def _rooms(outline: List[List[float]], per_m: float, entrance: Tuple[float, floa
             for start, stop in zip(hits[0::2], hits[1::2]):
                 breaks = [c for c in cuts[other] if start < c < stop]
                 for first, last in zip([start] + breaks, breaks + [stop]):
+                    if avoid and _crosses(point(first), point(last), avoid):
+                        continue                  # it would wall up the stairwell
                     middle = point((first + last) / 2)
                     step = (axis[0] * door / 4, axis[1] * door / 4)
                     if not (_inside([middle[0] - step[0], middle[1] - step[1]], outline)
@@ -333,29 +352,299 @@ def _rooms(outline: List[List[float]], per_m: float, entrance: Tuple[float, floa
     return result
 
 
-def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float) -> Dict[str, Any]:
-    """The interior for the building at (x, y) %, before anything is written."""
-    point = _source_point(appearance, source, x, y)
-    features = source["geojson"]["features"]
-    # Where footprints overlap, the click means the smallest one it is in.
-    under = [feature for feature in features
-             if str((feature.get("properties") or {}).get("kind")) in BUILDINGS
-             and (feature.get("geometry") or {}).get("type") == "Polygon"
-             and _inside(point, _ring(feature))]
-    building = min(under, key=lambda feature: _area(_ring(feature)), default=None)
-    if building is None:
-        raise ValueError("Click inside a building on the settlement picture to step into it")
-    ring = _ring(building)
-    if len(ring) < 3:
-        raise ValueError("That building has no outline to step into")
-    roads = [[list(map(float, p[:2])) for p in (f.get("geometry") or {}).get("coordinates") or []]
-             for f in features if (f.get("properties") or {}).get("kind") in ("road", "street", "lane")
-             and (f.get("geometry") or {}).get("type") == "LineString"]
-    properties = building.get("properties") or {}
-    kind = str(properties.get("kind"))
-    label = str(properties.get("name") or properties.get("asset") or kind).replace("_", " ").strip()
-    label = label[:1].upper() + label[1:]
 
+
+# ---------------------------------------------------------------- storeys
+#: How many floors a building has when the author does not say: strongholds
+#: and towers three, inns, halls and gatehouses two, a big house two.
+TALL = {"tower": 3, "keep": 3, "castle": 3, "citadel": 3, "gatehouse": 2, "inn": 2, "tavern": 2, "hall": 2}
+BIG_HOUSE_M2 = 120.0
+MAX_STOREYS = 4
+FLOOR_NAMES = ("Ground floor", "First floor", "Second floor", "Third floor")
+#: One storey, floor to floor, in metres: the interior's wall height.
+STOREY_M = WALL_FT * FEET
+
+
+def storeys_of(kind: str, ring: List[List[float]], asked: Any = "auto", height_m: float = 0.0) -> int:
+    """The floors an interior gets: what the author asked for, else a guess
+    from the building's height, else from what kind of building it is."""
+    if asked != "auto":
+        if isinstance(asked, bool) or not isinstance(asked, int) or not 1 <= asked <= MAX_STOREYS:
+            raise ValueError(f"Choose 1 to {MAX_STOREYS} floors, or as built")
+        return asked
+    if height_m > 0:
+        return max(1, min(MAX_STOREYS, int(height_m / (STOREY_M * .95))))
+    if kind in TALL:
+        return TALL[kind]
+    return 2 if kind in ("house", "building") and _area(ring) >= BIG_HOUSE_M2 else 1
+
+
+# ---------------------------------------------------------------- furniture
+#: A flight of stairs in metres, across and along its climb, and the landing
+#: kept clear at each end of it.
+STAIR_W, STAIR_L, LANDING_M = 1.0, 3.4, 0.9
+#: Clear floor kept round a placed piece, and round a doorway so its door
+#: swings and the way through stays open.
+CLEAR_M, DOORWAY_M = 0.35, 1.1
+#: Raster cells a metre, when finding room for furniture.
+PX = 10
+#: Pieces the kit has no drawing for: one named shape each, which the
+#: isometric view stands up by its name. Name, width and depth in metres,
+#: colour, height in feet. A stair is given no height: the isometric view
+#: climbs it to the floor above, and a flight is not a wall a tabletop or
+#: a line of sight should stop at.
+SIMPLE = {"altar": ("Altar", 1.8, 0.9, "#d5cbb5", 3.5), "bench": ("Bench", 2.0, 0.45, "#ad8555", 1.5),
+          "anvil": ("Anvil", 0.8, 0.45, "#5b5148", 2.5), "stairs": ("Stairs", STAIR_W, STAIR_L, "#b9b09c", 0)}
+#: Pieces that stand with their back to a wall; the rest stand in the room.
+AGAINST_WALL = frozenset({"bed", "hearth", "bookcase", "barrels", "chest", "altar", "stairs"})
+
+
+def _furnishings(kind: str, storey: int, storeys: int, first: bool, rooms: int) -> List[str]:
+    """What furnishes a room, in the order it is tried. ``first`` is the room
+    a visitor walks into (or, upstairs, the one the stairs arrive in). A
+    piece that does not fit is left out; nothing is crowded past a wall."""
+    if kind in ("temple", "chapel", "shrine"):
+        return ["altar"] + ["bench"] * 8 if storey == 0 else ["chest", "bookcase"]
+    if kind == "market":
+        return ["round-table", "barrels", "chest", "barrels", "chest"]
+    if kind in ("barn", "granary", "mill", "windmill", "watermill"):
+        return ["barrels", "barrels", "chest", "barrels", "chest"] if storey == 0 else ["barrels", "chest"]
+    if kind == "forge":
+        return ["hearth", "anvil", "barrels", "chest"] if storey == 0 else ["bed", "chest"]
+    if kind == "hall":
+        return ["hearth", "dining", "dining", "round-table"] if storey == 0 else ["bed", "chest", "bookcase"]
+    if kind in ("tavern", "inn"):
+        if storey == 0:
+            return ["hearth", "round-table", "round-table", "round-table", "barrels"] if first \
+                else ["barrels", "barrels", "chest"]
+        return ["bed", "chest"]
+    if kind in ("tower", "keep", "castle", "citadel", "gatehouse"):
+        if storey == 0:
+            return ["barrels", "chest", "dining"] if first else ["barrels", "chest"]
+        return ["bed", "bookcase", "chest", "rug"]
+    # A house, a shanty, anything else lived in.
+    if storey > 0:
+        return ["bed", "chest", "rug"]
+    if storeys == 1 and rooms == 1:
+        return ["hearth", "bed", "dining", "chest"]
+    if first:
+        return ["hearth", "dining", "barrels"]
+    return ["bed", "chest", "rug"] if storeys == 1 else ["bookcase", "barrels", "chest"]
+
+
+def _footprint(piece: str) -> Tuple[float, float]:
+    from .interior_kit import reach
+    if piece in SIMPLE:
+        return SIMPLE[piece][1], SIMPLE[piece][2]
+    w, d = reach(piece)
+    return w / 100.0, d / 100.0
+
+
+class _Floorplan:
+    """One floor of the interior as a raster in the building's own frame.
+
+    The frame runs along the building's longest wall, so furniture lines up
+    with the walls. Walls and doorways are drawn in; the spaces they leave
+    apart are the rooms; what is placed is kept clear of what comes next.
+    """
+
+    def __init__(self, outline, per_m, barriers, doorways, blocked=()):
+        import cv2
+        import numpy as np
+        from PIL import Image, ImageDraw
+        count = len(outline)
+        longest = max(range(count), key=lambda i: math.dist(outline[i], outline[(i + 1) % count]))
+        a, b = outline[longest], outline[(longest + 1) % count]
+        length = math.dist(a, b)
+        self.a, self.per_m = a, per_m
+        self.along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        self.across = (-self.along[1], self.along[0])
+        self.angle = math.degrees(math.atan2(self.along[1], self.along[0]))
+        frame = [self.frame(p) for p in outline]
+        self.u0 = min(p[0] for p in frame) - .5
+        self.v0 = min(p[1] for p in frame) - .5
+        width = math.ceil((max(p[0] for p in frame) - self.u0 + .5) * PX) + 1
+        height = math.ceil((max(p[1] for p in frame) - self.v0 + .5) * PX) + 1
+        floor = Image.new("L", (width, height), 0)
+        ImageDraw.Draw(floor).polygon([self.px(p) for p in outline], fill=1)
+        walls = Image.new("L", (width, height), 0)
+        pen = ImageDraw.Draw(walls)
+        thick = max(2, round(.3 * PX))
+        for line in barriers:
+            pen.line([self.px(p) for p in line], fill=1, width=thick)
+            for p in line:
+                x, y = self.px(p)
+                pen.ellipse([x - thick / 2, y - thick / 2, x + thick / 2, y + thick / 2], fill=1)
+        self.room = (np.asarray(floor) == 1) & (np.asarray(walls) == 0)
+        _, self.labels = cv2.connectedComponents(self.room.astype(np.uint8), connectivity=4)
+        # Doorways and anything already standing are kept clear.
+        keep = Image.new("L", (width, height), 0)
+        pen = ImageDraw.Draw(keep)
+        reach = DOORWAY_M * PX
+        self.doors = [self.px(p) for p in doorways]
+        for x, y in self.doors:
+            pen.ellipse([x - reach, y - reach, x + reach, y + reach], fill=1)
+        for ring in blocked:
+            pen.polygon([self.px(p) for p in ring], fill=1)
+        self.taken = np.asarray(keep) == 1
+
+    def frame(self, p):
+        """A canvas point in metres along and across the building."""
+        dx, dy = p[0] - self.a[0], p[1] - self.a[1]
+        return ((dx * self.along[0] + dy * self.along[1]) / self.per_m,
+                (dx * self.across[0] + dy * self.across[1]) / self.per_m)
+
+    def canvas(self, u, v):
+        return [self.a[0] + (u * self.along[0] + v * self.across[0]) * self.per_m,
+                self.a[1] + (u * self.along[1] + v * self.across[1]) * self.per_m]
+
+    def px(self, p):
+        u, v = self.frame(p)
+        return ((u - self.u0) * PX, (v - self.v0) * PX)
+
+    def rooms(self, start):
+        """Room masks, the one holding ``start`` (a canvas point) first, then
+        the others largest first; slivers under two square metres are left."""
+        import numpy as np
+        x, y = (int(round(c)) for c in self.px(start))
+        near = self.labels[max(0, y - 6):y + 7, max(0, x - 6):x + 7]
+        first = int(np.bincount(near[near > 0]).argmax()) if (near > 0).any() else 0
+        sizes = np.bincount(self.labels.ravel())
+        order = sorted((label for label in range(1, len(sizes)) if sizes[label] >= 2 * PX * PX),
+                       key=lambda label: (label != first, -sizes[label], label))
+        return [self.labels == label for label in order]
+
+    def place(self, piece, room):
+        """Where ``piece`` fits in ``room``: (centre u, v in metres, quarter
+        turns from the frame) or None. Pieces for a wall stand with their
+        back to one, as far from the doors as the room allows; the others as
+        near the middle of the room as they fit."""
+        import numpy as np
+        w, d = _footprint(piece)
+        stairs = piece == "stairs"
+        if stairs:
+            d += 2 * LANDING_M
+        free = room & ~self.taken
+        rows, cols = free.shape
+        total = np.pad(free.astype(np.int32), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+        inside = np.pad(room.astype(np.int32), ((3, 3), (3, 3)))
+        inside = np.pad(inside, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+
+        def box(table, y0, x0, h, w_):
+            return table[y0 + h, x0 + w_] - table[y0, x0 + w_] - table[y0 + h, x0] + table[y0, x0]
+
+        ys_room, xs_room = np.nonzero(room)
+        if not len(xs_room):
+            return None
+        middle = (xs_room.mean(), ys_room.mean())
+        long_across = (xs_room.max() - xs_room.min()) >= (ys_room.max() - ys_room.min())
+        best = None
+        for turn in range(4):
+            wide, deep = (w, d) if turn % 2 == 0 else (d, w)
+            wp, dp = math.ceil(wide * PX), math.ceil(deep * PX)
+            if wp >= cols or dp >= rows:
+                continue
+            y0, x0 = np.mgrid[0:rows - dp + 1, 0:cols - wp + 1]
+            fits = box(total, y0, x0, dp, wp) == wp * dp
+            if not fits.any():
+                continue
+            y0, x0 = y0[fits], x0[fits]
+            cx, cy = x0 + wp / 2, y0 + dp / 2
+            if piece in AGAINST_WALL:
+                # The side it stands against: the top of its drawing, or for
+                # a stair its left side, so it climbs along the wall.
+                side = (["left", "top", "right", "bottom"] if stairs else ["top", "right", "bottom", "left"])[turn]
+                sy, sx = y0 + 3, x0 + 3                      # into the padded table
+                if side == "top":
+                    strip, size = box(inside, sy - 2, sx, 2, wp), 2 * wp
+                elif side == "bottom":
+                    strip, size = box(inside, sy + dp, sx, 2, wp), 2 * wp
+                elif side == "left":
+                    strip, size = box(inside, sy, sx - 2, dp, 2), 2 * dp
+                else:
+                    strip, size = box(inside, sy, sx + wp, dp, 2), 2 * dp
+                ok = strip <= size * .1
+                if not ok.any():
+                    continue
+                cx, cy = cx[ok], cy[ok]
+                # Away from the doors, and past a few metres from them, as
+                # square to the room as it can be: an altar faces the door.
+                score = .25 * np.hypot(cx - middle[0], cy - middle[1])
+                if self.doors:
+                    doors = np.asarray(self.doors)
+                    score = score - np.minimum(4 * PX, np.min(np.hypot(
+                        cx[:, None] - doors[None, :, 0], cy[:, None] - doors[None, :, 1]), axis=1))
+            else:
+                score = np.hypot(cx - middle[0], cy - middle[1])
+                # A long piece lies along the room's length.
+                if (wide >= deep) != long_across:
+                    score = score + PX * .5
+            index = int(np.argmin(score))
+            if best is None or score[index] < best[0] - 1e-9:
+                best = (float(score[index]), float(cx[index]), float(cy[index]), turn, wp, dp)
+        if best is None:
+            return None
+        _, cx, cy, turn, wp, dp = best
+        clear = round(CLEAR_M * PX)
+        x0, y0 = int(round(cx - wp / 2)), int(round(cy - dp / 2))
+        self.taken[max(0, y0 - clear):y0 + dp + clear, max(0, x0 - clear):x0 + wp + clear] = True
+        return cx / PX + self.u0, cy / PX + self.v0, turn
+
+
+def _furniture(plan, piece, spot, layer, height_units, identity):
+    """Scene objects for ``piece`` standing at ``spot`` on ``plan``."""
+    from .interior_kit import INK, centre, objects
+    u, v, quarter = spot
+    turn = plan.angle + 90.0 * quarter
+    middle = plan.canvas(u, v)
+    group = "furniture-" + identity()[:12]
+    if piece in SIMPLE:
+        name, w, d, fill, feet = SIMPLE[piece]
+        size, aspect = d * plan.per_m / 10.0, w / d
+        item = {"id": identity(), "kind": "rectangle", "name": name, "x": round(middle[0] / 10.0, 4),
+                "y": round(middle[1] / height_units * 100.0, 4), "size": round(size, 4), "aspect": round(aspect, 6),
+                "angle": round(((turn + 180.0) % 360.0) - 180.0, 4), "fill": fill, "stroke": INK, "width": 2,
+                "height": feet, "layer": layer}
+        if not .25 <= aspect <= 4:
+            # A bench is longer than a shape's stretch allows: draw its outline.
+            extent = max(w, d)
+            item.update(kind="polygon", size=round(extent * plan.per_m / 10.0, 4), aspect=1,
+                        points=[[-w / extent, -d / extent], [w / extent, -d / extent],
+                                [w / extent, d / extent], [-w / extent, d / extent]])
+        return [item]
+    scale = plan.per_m / 100.0
+    cx, cy = centre(piece)
+    cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    origin = (middle[0] - (cx * cos - cy * sin) * scale, middle[1] - (cx * sin + cy * cos) * scale)
+    return objects(piece, lambda x, y: (origin[0] + x * scale, origin[1] + y * scale), scale, turn,
+                   group, layer, height_units, identity)
+
+
+def _stair_ring(plan, spot):
+    """The corners of a placed stair, in canvas units, without its landings."""
+    u, v, quarter = spot
+    half_w, half_l = STAIR_W / 2, STAIR_L / 2
+    if quarter % 2:
+        half_w, half_l = half_l, half_w
+    return [plan.canvas(u + du, v + dv) for du, dv in
+            ((-half_w, -half_l), (half_w, -half_l), (half_w, half_l), (-half_w, half_l))]
+
+
+def _landing(plan, spot):
+    """Where the stair arrives on the floor above: past its top edge."""
+    u, v, quarter = spot
+    reach = STAIR_L / 2 + LANDING_M / 2
+    du, dv = [(0, -reach), (reach, 0), (0, reach), (-reach, 0)][quarter]
+    return plan.canvas(u + du, v + dv)
+
+
+# ---------------------------------------------------------------- the plan
+def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str, label: str,
+              hotspot: Tuple[float, float], storeys: int, named: bool = False) -> Dict[str, Any]:
+    """The interior of a footprint in metres (y down), before anything is written.
+
+    ``named``: the label is a name the author gave (The Crooked Oar), kept
+    as written, rather than what the building is (cottage)."""
     # The sheet: the building's box and some paper round it, at tabletop scale.
     xs, ys = [p[0] for p in ring], [p[1] for p in ring]
     width_m, height_m = max(xs) - min(xs), max(ys) - min(ys)
@@ -390,6 +679,9 @@ def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float)
         return {"id": uuid4().hex, "x": 50.0, "y": 50.0, "size": round(span / 5.0, 6), "aspect": 1,
                 "points": local, **values}
 
+    def identity():
+        return uuid4().hex
+
     edge = _door_edge(ring, roads)
     a, b = outline[edge], outline[(edge + 1) % len(outline)]
     length = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -398,39 +690,222 @@ def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float)
     middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
     gap_a = [middle[0] - ux * half, middle[1] - uy * half]
     gap_b = [middle[0] + ux * half, middle[1] + uy * half]
-    # The walls run from the door's far jamb all the way round to its near one.
-    walls = [gap_b] + outline[edge + 1:] + outline[:edge + 1] + [gap_a]
-    objects = [
-        shape(outline, kind="polygon", name="Floor", fill="#c9b99a", stroke="#c9b99a", width=1),
-        shape(walls, kind="path", name="Walls", fill="none", stroke="#4a3f33", width=8,
-              height=WALL_FT, join="miter", cap="square"),
-        _door("Door", gap_a, gap_b, lambda p: _inside(p, outline), height_units),
-    ]
-    cuts = [] if kind in OPEN_PLAN else _rooms(outline, per_m, middle)
-    for cut in cuts:
-        pieces = [cut["points"]] if "gap" not in cut else [[cut["points"][0], cut["gap"][0]],
-                                                           [cut["gap"][1], cut["points"][1]]]
-        for piece in pieces:
-            objects.append(shape(piece, kind="path", name="Inner wall", fill="none", stroke="#4a3f33",
-                                 width=6, height=WALL_FT, cap="square"))
-        if "gap" in cut:
-            objects.append(_door("Inner door", *cut["gap"], cut["beyond"], height_units))
-    return {
-        "name": f"Inside the {label.lower()}"[:80] if label else "Interior",
+    # Just outside the door: where the way back out stands on the interior.
+    outward = (uy, -ux) if not _inside([middle[0] + uy * half, middle[1] - ux * half], outline) else (-uy, ux)
+    outside = [middle[0] + outward[0] * 1.5 * DOOR_M * per_m, middle[1] + outward[1] * 1.5 * DOOR_M * per_m]
+    objects: List[Dict[str, Any]] = []
+    layers = []
+    inner_doors = 0
+    furnished = 0
+    below = None                                      # the stair up from the floor below
+    for storey in range(storeys):
+        layer = "base" if storey == 0 else f"floor-{storey}"
+        layers.append({"id": layer, "name": FLOOR_NAMES[storey], "visible": True, "locked": False, "level": storey})
+        on = {"layer": layer} if storey else {}
+        objects.append(shape(outline, kind="polygon", name="Floor", fill="#c9b99a", stroke="#c9b99a", width=1, **on))
+        if storey == 0:
+            # The walls run from the door's far jamb all the way round to its near one.
+            walls = [gap_b] + outline[edge + 1:] + outline[:edge + 1] + [gap_a]
+            objects.append(shape(walls, kind="path", name="Walls", fill="none", stroke="#4a3f33", width=8,
+                                 height=WALL_FT, join="miter", cap="square"))
+            objects.append(_door("Door", gap_a, gap_b, lambda p: _inside(p, outline), height_units))
+            start, avoid = middle, ()
+        else:
+            objects.append(shape(outline + outline[:1], kind="path", name="Walls", fill="none", stroke="#4a3f33",
+                                 width=8, height=WALL_FT, join="miter", cap="square", **on))
+            well = _stair_ring(*below)
+            objects.append(shape(well, kind="polygon", name="Stairwell", fill="#5b5148", stroke="#4a3f33",
+                                 width=2, **on))
+            start, avoid = _landing(*below), well
+        cuts = [] if kind in OPEN_PLAN else _rooms(outline, per_m, start, avoid)
+        barriers = [outline + outline[:1]]
+        doorways = [middle] if storey == 0 else [start]
+        for cut in cuts:
+            pieces = [cut["points"]] if "gap" not in cut else [[cut["points"][0], cut["gap"][0]],
+                                                               [cut["gap"][1], cut["points"][1]]]
+            for piece in pieces:
+                objects.append(shape(piece, kind="path", name="Inner wall", fill="none", stroke="#4a3f33",
+                                     width=6, height=WALL_FT, cap="square", **on))
+            barriers.append(cut["points"])
+            if "gap" in cut:
+                objects.append({**_door("Inner door", *cut["gap"], cut["beyond"], height_units), **on})
+                doorways.append([(cut["gap"][0][0] + cut["gap"][1][0]) / 2, (cut["gap"][0][1] + cut["gap"][1][1]) / 2])
+                inner_doors += 1
+        plan = _Floorplan(outline, per_m, barriers, doorways, [avoid] if avoid else ())
+        rooms = plan.rooms(start)
+        if storey + 1 < storeys:
+            # The stair up goes in first: every other piece makes room for it.
+            spot = next((found for room in rooms for found in [plan.place("stairs", room)] if found), None)
+            if spot is None:
+                break                                 # no room for a stair: the floors above are left
+            objects += _furniture(plan, "stairs", spot, layer, height_units, identity)
+            below = (plan, spot)
+        for index, room in enumerate(rooms):
+            for piece in _furnishings(kind, storey, storeys, index == 0, len(rooms)):
+                spot = plan.place(piece, room)
+                if spot is not None:
+                    objects += _furniture(plan, piece, spot, layer, height_units, identity)
+                    furnished += 1
+    storeys = len(layers)
+    result = {
+        "name": (f"Inside {label}" if named else f"Inside the {label.lower()}")[:80] if label else "Interior",
         "label": f"Step inside: {label}"[:80],
         "canvas": canvas,
         "scene": {"canvas": canvas, "space": "local", "grid": "square", "columns": columns,
                   "cell_size": cell_ft, "unit": "ft"},
         "objects": objects,
-        "hotspot": {"x": round(max(0.0, min(100.0, x)), 3), "y": round(max(0.0, min(100.0, y)), 3)},
+        "hotspot": {"x": round(max(0.0, min(100.0, hotspot[0])), 3), "y": round(max(0.0, min(100.0, hotspot[1])), 3)},
+        "way_out": {"x": round(max(0.0, min(100.0, outside[0] / 10.0)), 3),
+                    "y": round(max(0.0, min(100.0, outside[1] / height_units * 100.0)), 3)},
         "building": {"kind": kind, "width_m": round(width_m, 2), "depth_m": round(height_m, 2),
-                     "door_edge": edge, "inner_doors": sum("gap" in cut for cut in cuts),
+                     "door_edge": edge, "inner_doors": inner_doors, "storeys": storeys, "furniture": furnished,
                      "sheet_m": [round(sheet_w_m, 2), round(sheet_h_m, 2)]},
     }
+    if storeys > 1:
+        result["object_layers"] = layers
+    return result
 
 
-def create(parent_id: str, x: Any, y: Any, document: str = "composition") -> Dict[str, Any]:
-    """Make the interior scene, and a hotspot to it on the settlement scene."""
+def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float,
+         storeys: Any = "auto") -> Dict[str, Any]:
+    """The interior for the settlement building at (x, y) %, before anything is written."""
+    point = _source_point(appearance, source, x, y)
+    features = source["geojson"]["features"]
+    # Where footprints overlap, the click means the smallest one it is in.
+    under = [feature for feature in features
+             if str((feature.get("properties") or {}).get("kind")) in BUILDINGS
+             and (feature.get("geometry") or {}).get("type") == "Polygon"
+             and _inside(point, _ring(feature))]
+    building = min(under, key=lambda feature: _area(_ring(feature)), default=None)
+    if building is None:
+        raise ValueError("Click inside a building on the settlement picture to step into it")
+    ring = _ring(building)
+    if len(ring) < 3:
+        raise ValueError("That building has no outline to step into")
+    roads = [[list(map(float, p[:2])) for p in (f.get("geometry") or {}).get("coordinates") or []]
+             for f in features if (f.get("properties") or {}).get("kind") in ("road", "street", "lane")
+             and (f.get("geometry") or {}).get("type") == "LineString"]
+    properties = building.get("properties") or {}
+    kind = str(properties.get("kind"))
+    label = str(properties.get("name") or properties.get("asset") or kind).replace("_", " ").strip()
+    label = label[:1].upper() + label[1:]
+    return _interior(ring, roads, kind, label, (x, y), storeys_of(kind, ring, storeys),
+                     bool(properties.get("name")))
+
+
+# ------------------------------------------------------- a drawn building
+#: Words in a shape's name that say what building it is.
+BUILDING_WORDS = {"house": "house", "cottage": "house", "home": "house", "hut": "shanty", "shack": "shanty",
+                  "shanty": "shanty", "longhouse": "hall", "hall": "hall", "tavern": "tavern", "inn": "inn",
+                  "temple": "temple", "chapel": "chapel", "church": "chapel", "shrine": "shrine", "barn": "barn",
+                  "granary": "granary", "mill": "mill", "windmill": "windmill", "watermill": "watermill",
+                  "forge": "forge", "smithy": "forge", "market": "market", "tower": "tower", "keep": "keep",
+                  "castle": "castle", "citadel": "citadel", "gatehouse": "gatehouse", "building": "building",
+                  "shop": "building", "workshop": "building", "store": "building"}
+#: Stock stamps that are buildings, and the drawn shapes that can outline one.
+STAMP_BUILDINGS = {"house": "house", "castle": "castle"}
+CLOSED_KINDS = frozenset({"rectangle", "polygon", "ellipse", "house", "castle"})
+#: A shape at least this tall stands as a building, whatever it is called.
+STANDING_M = 1.5
+ROAD_WORDS = frozenset({"road", "street", "lane", "track", "path", "way"})
+
+
+def _words(text: str) -> List[str]:
+    import re
+    return re.findall(r"[a-z]+", str(text or "").lower())
+
+
+def _unit_m(scene: Dict[str, Any]) -> float:
+    from .scene_height import UNIT_METRES
+    return UNIT_METRES.get(scene.get("unit", "ft"), FEET)
+
+
+def _metres(appearance: Dict[str, Any]) -> Tuple[float, float]:
+    """Metres a canvas unit, and the canvas's height in units (1000 across)."""
+    from .map_scene import DEFAULT as SCENE, ratio
+    scene = {**SCENE, **(appearance.get("scene") or {})}
+    across, down = ratio(scene["canvas"])
+    return float(scene["columns"]) * float(scene["cell_size"]) * _unit_m(scene) / 1000.0, 1000.0 * down / across
+
+
+def _building_kind(item: Dict[str, Any]) -> str:
+    for word in _words(" ".join([item.get("name", ""), *(item.get("group_names") or [])])):
+        if word in BUILDING_WORDS:
+            return BUILDING_WORDS[word]
+    return STAMP_BUILDINGS.get(item.get("kind"), "")
+
+
+def buildings(appearance: Dict[str, Any]) -> List[Tuple[Dict[str, Any], List[List[float]]]]:
+    """Shapes on the shown floor that stand as buildings, with their outlines
+    in canvas units: closed, and tall enough, named like one, or a building
+    stamp. A furnished room's rug or floor is not a building."""
+    from .map_objects import DEFAULT, effective, geometry
+    metres, height = _metres(appearance)
+    unit = _unit_m(appearance.get("scene") or {})
+    found = []
+    for raw in appearance.get("objects") or []:
+        item = effective({**DEFAULT, **raw}, appearance)
+        if not item["visible"] or item["kind"] not in CLOSED_KINDS:
+            continue
+        if not (float(item["height"]) * unit >= STANDING_M or _building_kind(item)):
+            continue
+        closed = [points for points, spec in geometry(item, 1000.0, height) if spec.get("closed")]
+        if closed:
+            ring = max(closed, key=lambda points: _area([list(p) for p in points]))
+            found.append((item, [[float(p[0]), float(p[1])] for p in ring]))
+    return found
+
+
+def plan_shape(appearance: Dict[str, Any], x: float, y: float, storeys: Any = "auto") -> Dict[str, Any]:
+    """The interior of a building drawn on a scene: the shape under (x, y) %.
+
+    A building placed from a kit is several shapes in one group; the click
+    means the whole group, so its outline is the group's largest shape.
+    """
+    from .map_objects import group_chain
+    metres, height = _metres(appearance)
+    point = [x * 10.0, y * height / 100.0]
+    standing = buildings(appearance)
+    under = [(item, ring) for item, ring in standing if _inside(point, ring)]
+    if not under:
+        raise ValueError("Click inside a building on the preview: a closed shape with a height, "
+                         "or one named like a house, tavern or tower")
+    item, ring = min(under, key=lambda row: _area(row[1]))
+    chain = group_chain(item)
+    if chain:
+        family = [row for row in standing if group_chain(row[0])[:1] == chain[:1]]
+        item, ring = max(family, key=lambda row: _area(row[1]))
+    kind = next((_building_kind(row) for row, _ in [(item, ring)] + under if _building_kind(row)), "") or "building"
+    footprint = [[p[0] * metres, p[1] * metres] for p in ring]
+    # Simplify a round tower's many sides to what a room plan can use.
+    if len(footprint) > 24:
+        step = len(footprint) / 24
+        footprint = [footprint[int(i * step)] for i in range(24)]
+    roads = []
+    from .map_objects import DEFAULT, geometry
+    for raw in appearance.get("objects") or []:
+        road = {**DEFAULT, **raw}
+        if road["kind"] in ("path", "line") and not float(road["height"]) and ROAD_WORDS & set(_words(road["name"])):
+            roads += [[[p[0] * metres, p[1] * metres] for p in points] for points, _ in geometry(road, 1000.0, height)]
+    if not roads:
+        # Nothing says where the street is: the door faces the reader, south.
+        low = max(p[1] for p in footprint)
+        roads = [[[min(p[0] for p in footprint) - 50, low + 50], [max(p[0] for p in footprint) + 50, low + 50]]]
+    # A kit building's parts are named for their part ("Cottage stone
+    # footing"): it is called what it is. A shape of its own keeps its name.
+    named = not chain or bool(item.get("group_names"))
+    if named:
+        label = ((item.get("group_names") or [item["name"]])[0] or item["name"]).strip()
+    else:
+        label = next((word for row, _ in [(item, ring)] + under for word in _words(row["name"])
+                      if word in BUILDING_WORDS), kind).capitalize()
+    tall = float(item["height"]) * _unit_m(appearance.get("scene") or {})
+    return _interior(footprint, roads, kind, label or "Building", (x, y),
+                     storeys_of(kind, footprint, storeys, tall), named)
+
+
+def create(parent_id: str, x: Any, y: Any, document: str = "composition", storeys: Any = "auto") -> Dict[str, Any]:
+    """Make the interior scene, a hotspot to it on the building, and one back out."""
     from . import map_documents as documents
     from . import scene_hierarchy as hierarchy
     from . import scene_hotspots as hotspots
@@ -438,22 +913,33 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition") -> Dic
     from .settlement_source import read
     for value in (x, y):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
-            raise ValueError("Choose a spot on the settlement picture")
+            raise ValueError("Choose a spot on the preview")
+    if storeys != "auto":
+        storeys_of("", [], storeys)
     folder = scenes.resolve(parent_id)
-    scenes.metadata(folder)
+    parent = scenes.metadata(folder)
     source = read(folder)
-    if source is None:
-        raise ValueError("Only a scene made from a settlement has buildings to step into")
-    parent_document = documents.read_document(folder, document)
-    built = plan(parent_document["settings"]["appearance"], source, float(x), float(y))
+    appearance = documents.read_document(folder, document)["settings"]["appearance"]
+    built = None
+    if source is not None:
+        try:
+            built = plan(appearance, source, float(x), float(y), storeys)
+        except ValueError as error:
+            # Not on a settlement building: perhaps on one the author drew.
+            if not str(error).startswith("Click inside"):
+                raise
+    if built is None:
+        built = plan_shape(appearance, float(x), float(y), storeys)
     child = scenes.create(built["name"], built["canvas"], parent_id)
     child_folder = scenes.resolve(child["id"])
     current = documents.read_document(child_folder, "composition")
     settings = dict(current["settings"])
-    appearance = dict(settings.get("appearance") or {})
-    appearance["scene"] = {**appearance.get("scene", {}), **built["scene"]}
-    appearance["objects"] = built["objects"]
-    settings["appearance"] = appearance
+    made = dict(settings.get("appearance") or {})
+    made["scene"] = {**made.get("scene", {}), **built["scene"]}
+    made["objects"] = built["objects"]
+    if "object_layers" in built:
+        made["object_layers"] = built["object_layers"]
+    settings["appearance"] = made
     documents.save_document(child_folder, {"id": "composition", "revision": current["revision"],
                                            "name": current["name"], "settings": settings})
     pins = hotspots.read_folder(folder)
@@ -461,5 +947,10 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition") -> Dic
            "x": built["hotspot"]["x"], "y": built["hotspot"]["y"],
            "target": hierarchy.reference(scenes.metadata(child_folder)), "source_target": None}
     hotspots.save(parent_id, {"revision": pins["revision"], "pins": pins["pins"] + [pin]})
-    return {"scene": scenes.metadata(child_folder) | {"id": child["id"]}, "hotspot": pin,
+    # And the way back out, just outside the door.
+    back = {"id": "outside-" + uuid4().hex[:12], "document": "composition",
+            "label": f"Step outside: {parent['name']}"[:80], "x": built["way_out"]["x"], "y": built["way_out"]["y"],
+            "target": hierarchy.reference({**parent, "id": parent_id}), "source_target": None}
+    hotspots.save(child["id"], {"revision": 0, "pins": [back]})
+    return {"scene": scenes.metadata(child_folder) | {"id": child["id"]}, "hotspot": pin, "way_out": back,
             "building": built["building"]}

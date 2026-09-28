@@ -101,8 +101,9 @@ def describe(item, rows):
 @synchronized
 def read(identifier):
     from . import scene_projects as scenes
+    from .scene_inherit import describe as following
     item = {**scenes.metadata(scenes.resolve(identifier)), 'id': identifier}
-    return describe(item, active_rows())
+    return {**describe(item, active_rows()), **following(item)}
 
 
 @synchronized
@@ -118,4 +119,9 @@ def save(identifier, command):
     item.pop('source_parent', None)
     validate_forest({**rows, identifier: item})
     atomic_write_json(str(folder / 'scene.json'), item)
-    return describe(item, {**rows, identifier: item})
+    # A scene that follows its parent follows its new one.
+    from .scene_inherit import describe as following, follow, propagate
+    if follow(folder):
+        propagate(folder)
+    item = {**scenes.metadata(folder), 'id': identifier}
+    return {**describe(item, active_rows()), **following(item)}

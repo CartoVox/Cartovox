@@ -53,6 +53,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     # baronies and so on (world/provinces.py, world/divisions.py).
     ("divisions", "Division", "lands"),
     ("cultures", "Culture", "peoples"),
+    # A faith the author's world holds: an imported map's religions, not the
+    # faith questions a generated world asks (world/imported_structure.py).
+    ("religions", "Faith", "peoples"),
     ("tongues", "Tongue", "peoples"),
     ("continents", "Continent", "lands"),
     ("lands", "Natural region", "lands"),
@@ -70,7 +73,7 @@ KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
-    "powers": 2, "divisions": 3, "cultures": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
+    "powers": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
@@ -131,7 +134,10 @@ BIOME_SENSES: Dict[str, Dict[str, str]] = {
     "Tropical savanna": {"sight": "tall grass, scattered flat-topped trees, grass fires in the dry season", "sound": "insects, distant thunder before the rains", "smell": "dust, then rain on hot ground", "touch": "heat, red dust, sudden downpours"},
     "Monsoon forest": {"sight": "trees that drop leaves in the dry months, flooded fields in the wet", "sound": "monsoon rain on roofs, frogs", "smell": "wet earth, rot, blossom", "touch": "humid heat, warm rain"},
     "Tropical rainforest": {"sight": "green walls, canopy shutting out the sky, orchids and vines", "sound": "insects, frogs, rain, birds never seen", "smell": "rot and blossom, wet leaves", "touch": "heat and damp that never lifts"},
-    "Wetland / marsh": {"sight": "reed beds, channels, standing water, birds in clouds", "sound": "frogs, bitterns, insects", "smell": "mud, stagnant water, reed smoke", "touch": "soft ground, biting insects, damp"},
+    "Marsh": {"sight": "reed beds, channels, standing water, birds in clouds", "sound": "frogs, bitterns, insects", "smell": "mud, stagnant water, reed smoke", "touch": "soft ground, biting insects, damp"},
+    "Swamp forest": {"sight": "trees standing in dark water, buttressed trunks, hanging moss", "sound": "frogs, dripping, something moving in the water", "smell": "rot, tannin-brown water, blossom", "touch": "knee-deep water, roots underfoot, heavy damp heat"},
+    "Bog and fen": {"sight": "open moss in red and green, cotton-grass, dark pools, a few stunted pines", "sound": "curlews, wind, the suck of each step", "smell": "peat and wet moss, peat smoke from the steadings", "touch": "ground that quakes and gives underfoot, cold water in every footprint"},
+    "Salt marsh": {"sight": "grey-green sward cut by winding creeks, mud at low water", "sound": "the tide filling the creeks, redshanks, geese", "smell": "salt mud, sea lavender", "touch": "wet turf, sucking mud where the creeks run"},
     "Mangrove coast": {"sight": "roots in brown water, mudflats at low tide, crabs", "sound": "tidal water in roots, birds", "smell": "salt mud, rot", "touch": "sticky mud, humid air"},
 }
 
@@ -148,7 +154,10 @@ BIOME_LIVING: Dict[str, str] = {
     "Tropical savanna": "great herds and the cats that follow them; cattle where people keep them",
     "Monsoon forest": "rice on the floodplain, water buffalo, elephants in the forest",
     "Tropical rainforest": "everything lives in the canopy; monkeys, hornbills, snakes",
-    "Wetland / marsh": "waterfowl, eels, reeds for thatch and boats",
+    "Marsh": "waterfowl, eels, reeds for thatch and boats",
+    "Swamp forest": "crocodiles or their like, wading birds, fish in the flooded forest; timber that does not rot",
+    "Bog and fen": "cranes and waders, bog berries, peat cut for fuel and bog iron dug from the margins",
+    "Salt marsh": "geese and waders in their thousands, salt-marsh sheep, samphire, salt boiled from the brine",
     "Mangrove coast": "crabs, mudskippers, oysters on the roots; fish nurseries",
 }
 
@@ -762,12 +771,21 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
 
     for culture in world.lore_cultures:
         hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
+        where = hearth or culture.get("centre") or {}
         entries.append(_entry(
             "cultures", str(culture.get("id")), str(culture.get("name") or culture.get("id")),
-            str(culture.get("archetype") or culture.get("environment") or "culture"),
-            hearth["lat"] if hearth else None, hearth["lon"] if hearth else None,
+            str(culture.get("archetype") or culture.get("way_of_life")
+                or culture.get("environment") or "culture"),
+            where.get("lat"), where.get("lon"),
             world.page_for("cultures", str(culture.get("name") or "")),
             aliases=[str(culture.get("demonym") or "")]))
+
+    for faith in _faiths(world):
+        centre = faith.get("centre") or {}
+        entries.append(_entry(
+            "religions", str(faith["id"]), str(faith["name"]),
+            " · ".join(str(faith[key]) for key in ("kind", "form") if faith.get(key)) or "faith",
+            centre.get("lat"), centre.get("lon"), aliases=[str(faith.get("deity") or "")]))
 
     for key, tongue in (names.get("tongues") or {}).items():
         if not isinstance(tongue, Mapping):
@@ -2316,8 +2334,9 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
         raise KeyError(f"No culture {fid!r} in this world")
     name = str(culture.get("name") or fid)
     hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
-    dossier = _base("cultures", fid, name, str(culture.get("archetype") or ""),
-                    hearth["lat"] if hearth else None, hearth["lon"] if hearth else None)
+    where = hearth or culture.get("centre") or {}
+    dossier = _base("cultures", fid, name, str(culture.get("archetype") or culture.get("way_of_life") or ""),
+                    where.get("lat"), where.get("lon"))
     status = culture.get("field_status") or {}
 
     def st(key: str) -> str:
@@ -2325,7 +2344,9 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
         return AUTHORED if value == "author_canon" else MEASURED if value == "measured" else SUGGESTION
 
     facts = []
-    for key, label in (("demonym", "One of them"), ("environment", "Environment"), ("archetype", "Archetype"),
+    for key, label in (("demonym", "One of them"), ("way_of_life", "Way of life"),
+                       ("naming_language", "Naming language"),
+                       ("environment", "Environment"), ("archetype", "Archetype"),
                        ("philosophy", "Outlook"), ("architecture", "Architecture"), ("attire", "Attire"),
                        ("diet", "Diet"), ("taboos", "Taboos"), ("military", "Arms"), ("burial", "Burial")):
         if culture.get(key):
@@ -2355,6 +2376,58 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
     page = world.page_for("cultures", name)
     if page:
         dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def _faiths(world: _World) -> List[dict]:
+    """The faiths the author's world holds, not the questions it asks."""
+    return [row for row in world.lore.get("religions") or []
+            if isinstance(row, Mapping) and row.get("id") and row.get("name")
+            and row.get("canon_status") == "author_canon"]
+
+
+def _held_share(value: Any) -> str:
+    return f"{float(value):.0%}" if isinstance(value, (int, float)) else ""
+
+
+def _religion_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    faith = next((row for row in _faiths(world) if str(row["id"]) == fid), None)
+    if not faith:
+        raise KeyError(f"No faith {fid!r} in this world")
+    name = str(faith["name"])
+    centre = faith.get("centre") or {}
+    subtitle = " · ".join(str(faith[key]) for key in ("kind", "form") if faith.get(key))
+    dossier = _base("religions", fid, name, subtitle, centre.get("lat"), centre.get("lon"))
+    facts = [_fact(label, faith[key], AUTHORED) for key, label in (
+        ("kind", "Kind"), ("form", "Form"), ("deity", "Deity"), ("culture", "Culture"),
+        ("domain", "Domain"), ("holy_symbol", "Holy symbol"), ("clergy_title", "Clergy"),
+        ("primary_doctrine", "Doctrine"), ("sacred_site", "Sacred site")) if faith.get(key)]
+    held = faith.get("held") or {}
+    if held:
+        facts.append(_fact("Held in", ", ".join(
+            f"{realm} ({_held_share(share)})" for realm, share in
+            sorted(held.items(), key=lambda item: -float(item[1] or 0))), MEASURED,
+            note="The share of each realm's ground whose people follow it, "
+                 "counted from the imported map's own cells."))
+    unset = [label.lower() for key, label in (("domain", "Domain"), ("holy_symbol", "Holy symbol"),
+                                              ("clergy_title", "Clergy"), ("primary_doctrine", "Doctrine"))
+             if not faith.get(key)]
+    if unset:
+        facts.append(_fact("Unwritten", ", ".join(unset) + " — yours to decide", PROMPT))
+    dossier["sections"].append(_section("faith", "The faith", facts))
+    realm_ids = {str(lore.get("id")): realm_fid for realm_fid, lore in world.lore_realm_by_fid.items()}
+    realm_names = world.names.get("realms") or {}
+    for realm_id in faith.get("follower_realm_ids") or []:
+        realm_fid = realm_ids.get(str(realm_id))
+        if realm_fid and realm_names.get(realm_fid):
+            dossier["related"].append({"id": f"realms:{realm_fid}", "name": realm_names[realm_fid],
+                                       "kind": "realms", "relation": "realm of this faith"})
+    culture = next((row for row in world.lore_cultures
+                    if faith.get("culture") and row.get("name") == faith.get("culture")), None)
+    if culture:
+        dossier["related"].append({"id": f"cultures:{culture.get('id')}", "name": culture.get("name"),
+                                   "kind": "cultures", "relation": "culture"})
+    dossier["sections"].append(_story_material(world, name))
     return _finish(world, dossier)
 
 
@@ -3082,6 +3155,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _division_dossier(world, fid)
     if kind == "cultures":
         return _culture_dossier(world, fid)
+    if kind == "religions":
+        return _religion_dossier(world, fid)
     if kind == "tongues":
         return _tongue_dossier(world, fid)
     if kind == "continents":

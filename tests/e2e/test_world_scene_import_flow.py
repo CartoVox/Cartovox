@@ -20,7 +20,8 @@ def test_world_backup_upload_reconnects_parent_and_hotspot_navigation(atlas_page
     monkeypatch.setattr(scenes,'data_root',lambda:root)
     parent=scenes.create('Linked village');child=scenes.create('Linked tavern',parent_id=parent['id'])
     outside=scenes.create('Outside destination')
-    for row in [parent,child]:links.save(row['id'],dict(revision=0,world_id=atlas_page.server.world_dir.name))
+    # The child may already have followed its parent's link (scene_inherit).
+    for row in [parent,child]:links.save(row['id'],dict(revision=links.read(row['id'])['revision'],world_id=atlas_page.server.world_dir.name))
     pins.save(parent['id'],dict(revision=0,pins=[{**pin(child),'label':'Tavern door'}]))
     pins.save(child['id'],dict(revision=0,pins=[{**pin(outside),'label':'Outside route'}]))
     packed=backup.export_project_backup(str(atlas_page.server.world_dir))

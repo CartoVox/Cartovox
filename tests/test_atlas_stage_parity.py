@@ -72,7 +72,7 @@ def _rich_plate_inputs():
     biome[land & (yy >= 24) & (xx >= 48)] = BIOME_INDEX["tropical_rain"]
     biome[land & (yy < 8)] = BIOME_INDEX["tundra"]
     biome[land & (yy < 7) & (xx > 50)] = BIOME_INDEX["ice_cap"]
-    biome[land & (yy >= 26) & (yy < 28) & (xx >= 32) & (xx < 38)] = BIOME_INDEX["wetland"]
+    biome[land & (yy >= 26) & (yy < 28) & (xx >= 32) & (xx < 38)] = BIOME_INDEX["marsh"]
     canopy = np.where(np.isin(biome, [BIOME_INDEX["taiga"],
                                       BIOME_INDEX["temperate_forest"],
                                       BIOME_INDEX["tropical_rain"]]),

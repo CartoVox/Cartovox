@@ -36,18 +36,24 @@
   }
   /* The working size of an image of `width` x `height`. */
   function workingSize(width,height){const scale=Math.min(1,WORKING_SIDE/Math.max(width,height));return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};}
-  /* A sheet point (1000 units wide) from a place on the image (0-1 each way). */
-  function sheetPoint(spec,height,uv){
-    const a=(spec.rotation||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),b=reference().bounds(spec,height);
-    const dx=(uv.x-.5)*b.width,dy=(uv.y-.5)*b.height;
-    return {x:spec.x*10+c*dx-s*dy,y:spec.y*height/100+s*dx+c*dy};
+  /* A sheet point (1000 units wide) from a place on the image (0-1 each
+     way); on a whole-world sheet (`geographic`) a reference calibrated to
+     another projection or warped answers through its control points. */
+  function sheetPoint(spec,height,uv,geographic=false){return reference().sheetPoint(spec,height,uv,geographic);}
+  /* Sheet units per line-field pixel around `uv`: fixed for a placed
+     reference, local for one drawn from its control points. */
+  function pixelSize(field,spec,height,uv,geographic){
+    if(!(geographic&&reference().warped(spec)))return reference().bounds(spec,height).width/field.width;
+    const a=sheetPoint(spec,height,uv,true),b=sheetPoint(spec,height,{x:uv.x+1/field.width,y:uv.y},true),c=sheetPoint(spec,height,{x:uv.x,y:uv.y+1/field.height},true);
+    return a&&b&&c?Math.max(Math.hypot(b.x-a.x,b.y-a.y),Math.hypot(c.x-a.x,c.y-a.y)):0;
   }
   /* The nearest line pixel within `tolerance` sheet units of `point`, as a
      sheet point, or null when there is none. */
-  function snap(field,spec,height,point,tolerance){
+  function snap(field,spec,height,point,tolerance,geographic=false){
     if(!field||!spec||!(tolerance>0))return null;
-    const uv=reference().imagePoint(spec,height,point),b=reference().bounds(spec,height);
-    const px=uv.x*field.width,py=uv.y*field.height,unit=b.width/field.width,reach=tolerance/unit;
+    const uv=reference().imagePoint(spec,height,point,geographic);if(!uv)return null;
+    const unit=pixelSize(field,spec,height,uv,geographic);if(!(unit>0))return null;
+    const px=uv.x*field.width,py=uv.y*field.height,reach=tolerance/unit;
     if(px< -reach||py< -reach||px>field.width+reach||py>field.height+reach)return null;
     let best=null;
     const x0=Math.max(0,Math.floor(px-reach)),x1=Math.min(field.width-1,Math.ceil(px+reach));
@@ -58,7 +64,8 @@
       if(distance<=reach&&(!best||distance<best.distance-1e-9||(Math.abs(distance-best.distance)<=1e-9&&strength>best.strength)))best={x,y,distance,strength};
     }
     if(!best)return null;
-    const at=sheetPoint(spec,height,{x:(best.x+.5)/field.width,y:(best.y+.5)/field.height});
+    const at=sheetPoint(spec,height,{x:(best.x+.5)/field.width,y:(best.y+.5)/field.height},geographic);
+    if(!at)return null;
     return {point:at,guides:[{kind:'point',x:at.x,y:at.y}],reference:true};
   }
   /* Decode a reference's picture into its line field, in the browser. */

@@ -683,7 +683,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
 
     forest_ids = [BIOME_INDEX[k] for k in
                   ("taiga", "temperate_forest", "temperate_rain", "monsoon_forest",
-                   "tropical_rain", "mangrove")]
+                   "tropical_rain", "mangrove", "swamp")]
     fmask = np.isin(biome_id, forest_ids) & L
     # A world can have no forest at all (open country, or a planet with no
     # ocean to rain on it); say so rather than print a mean of nothing.

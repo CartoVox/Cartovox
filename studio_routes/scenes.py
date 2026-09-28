@@ -20,7 +20,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'fog']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'fog', 'views']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(
@@ -59,11 +59,20 @@ def dispatch_scene_route(
             from world import scene_fog
             if method == 'GET': return JsonResponse(scene_fog.read(identifier, (query.get('document') or ['composition'])[0]))
             if method == 'POST': return JsonResponse(scene_fog.save(identifier, body))
+        if suffix == 'views':
+            # The isometric picture's settings and the saved viewpoints.
+            from world import scene_views
+            if method == 'GET': return JsonResponse(scene_views.read(identifier))
+            if method == 'POST': return JsonResponse(scene_views.save(identifier, body))
         if suffix == 'hotspots':
             if method == 'GET': return JsonResponse(scene_hotspots.read(identifier))
             if method == 'POST': return JsonResponse(scene_hotspots.save(identifier, body))
         if suffix == 'hierarchy':
             if method == 'GET': return JsonResponse(scene_hierarchy.read(identifier))
+            if method == 'POST' and 'inherit' in body:
+                # What a child scene takes from its parent (scene_inherit).
+                from world import scene_inherit
+                return JsonResponse(scene_inherit.save(identifier, body))
             if method == 'POST': return JsonResponse(scene_hierarchy.save(identifier, body))
         if suffix == 'link':
             if 'rebuild_world_id' in query or 'rebuild_world_id' in body:
@@ -90,7 +99,17 @@ def dispatch_scene_route(
             # An artwork original carries no settings; the map saved with it is checked then.
             if not (suffix == 'map-documents' and body.get('action') in ('original', 'read-originals', 'keep-originals')):
                 scenes.require_local(body.get('settings') if suffix == 'map-documents' else body)
-            return POST[suffix](identifier, folder, body, context)
+            response = POST[suffix](identifier, folder, body, context)
+            if suffix == 'map-documents' and response.status == 200 and 'settings' in body:
+                # A saved map may set this scene's own sun or dark, and the
+                # children that follow it follow the change (scene_inherit).
+                from world import scene_inherit
+                try:
+                    scene_inherit.settle(scenes.resolve(identifier), body.get('id'))
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    # The map is saved; only passing it on went wrong, and says so.
+                    response = JsonResponse({**response.body, 'following_error': str(error)}, response.status)
+            return response
         return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
     except DocumentConflict as error:
         return JsonResponse({'error': str(error)}, 409)

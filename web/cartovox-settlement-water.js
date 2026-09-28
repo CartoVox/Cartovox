@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: MIT. Atlas local water-system planning, September 2026. */
-import {riverBanks,coastShore,FORM_SINUOSITY} from './cartovox-settlement-banks.js';
+import {riverChannel,coastShore,lakeShore,FORM_SINUOSITY} from './cartovox-settlement-banks.js';
 const copy=value=>structuredClone(value);
 const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const integer=(value,min,max,label)=>{finite(value,min,max,label);if(!Number.isInteger(value))throw Error(`${label} must be a whole number.`);return value;};
 const round=value=>Math.round(value*1000)/1000;
 const random=seed=>{let a=(seed^0xa71a5e3)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};};
-const rotate=(point,angle)=>[round(point[0]*Math.cos(angle)-point[1]*Math.sin(angle)),round(point[0]*Math.sin(angle)+point[1]*Math.cos(angle))];
 const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const a=i/count*Math.PI*2,f=1+.11*Math.sin(a*3+phase)+.06*Math.cos(a*7-phase);return [round(cx+Math.cos(a)*rx*f),round(cy+Math.sin(a)*ry*f)];});
 
 export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',riverForm:'unknown',floodplainWidthM:null,lakeRegime:'unknown',pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
@@ -36,7 +35,7 @@ export function validateWaterSystem(input){
 }
 
 export function waterGeometry(input,{half,radius,seed,relief=null}){
- const plan=validateWaterSystem(input),rng=random(seed),waters=[],utilities=[],zones=[];
+ const plan=validateWaterSystem(input),rng=random(seed),waters=[],utilities=[],zones=[],bars=[];
  const addWater=(points,waterKind,name,properties={})=>waters.push({points,properties:{water_kind:waterKind,name,source_basis:plan.basis,...properties}});
  if(plan.showAquifer){
   const phase=rng()*Math.PI*2;
@@ -47,11 +46,22 @@ export function waterGeometry(input,{half,radius,seed,relief=null}){
  // keep their places.
  if(plan.surface==='river'){
   for(let i=0;i<=28;i++)rng();
-  addWater(riverBanks({half,width:plan.riverWidthM,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed}),'river',`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:true,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
+  const channel=riverChannel({half,width:plan.riverWidthM,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed});
+  // A braided river's bars stand in its channel: gravel, or grown over as islands.
+  for(const bar of channel.bars)bars.push({points:bar.points,properties:bar.island
+   ?{bar_kind:'island',name:'River island',source_basis:plan.basis,notes:'A bar old enough to be grown over, in a braided channel.'}
+   :{bar_kind:'gravel',name:'Gravel bar',source_basis:plan.basis,notes:'Bare gravel between the threads of a braided channel; it shifts with every flood.'}});
+  addWater(channel.ring,'river',`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:true,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
  }
+ let basin=null;
  if(plan.surface==='lake'){
-  const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,centre=rotate([radius*.82,0],angle);
-  addWater(blob(centre[0],centre[1],radius*.78,radius*.5,rng()*6,52),'lake',`${plan.lakeRegime==='none'?'':plan.lakeRegime+' '}lake`.trim(),{regime:plan.lakeRegime,showLabel:true,notes:'Indicative local lakeshore inferred or authored from the water-system plan.'});
+  // The shore is traced from the lake's basin (cartovox-settlement-banks.js). The old
+  // outline's draw is still taken, so ponds, springs and wells keep their places.
+  rng();
+  const lake=lakeShore({radius,bearingDeg:plan.bearingDeg,relief,seed});
+  basin=lake.basin;
+  addWater(lake.ring,'lake',`${plan.lakeRegime==='none'?'':plan.lakeRegime+' '}lake`.trim(),{regime:plan.lakeRegime,showLabel:true,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'});
+  for(const points of lake.islands)bars.push({points,properties:{bar_kind:'island',name:'Lake island',source_basis:plan.basis,notes:'High ground in the lake basin standing out of the water.'}});
  }
  if(plan.surface==='coast'){
   // The shore keeps its distance from the town; its line is traced with bays and headlands.
@@ -72,7 +82,7 @@ export function waterGeometry(input,{half,radius,seed,relief=null}){
  utility('spring',plan.springCount,radius*.9,'Spring',{depth_m:plan.groundwaterDepthM,notes:'A likely groundwater outcrop placed from relief and water-table evidence; verify in a local survey.'});
  utility('well',plan.wellCount,radius*.42,'Public well',{depth_m:plan.groundwaterDepthM,aquifer_id:plan.aquiferId,renewable:plan.renewable,estimated_yield_m3_day:plan.groundwaterYieldM3Day,notes:'Public groundwater access. Depth and yield come from saved regional evidence when available.'});
  utility('cistern',plan.cisternCount,radius*.6,'Cistern',{notes:'Rainwater or hauled-water storage. Capacity and roof catchment are not simulated.'});
- return {plan,waters,zones,utilities};
+ return {plan,waters,zones,utilities,bars,basin};
 }
 
 export function waterReport(recipe,features){

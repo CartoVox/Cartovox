@@ -3234,6 +3234,12 @@
                   <details id="render-reference-controls"><summary>Reference map image</summary>
                     <p>Trace or annotate a full-detail raster image. This reference is saved with the map, separate from smaller stamp artwork.</p>
                     <label>Import reference map <input id="render-reference-import" type="file" accept="image/png,image/jpeg"></label>
+                    <label>Add another reference map <input id="render-reference-add" type="file" accept="image/png,image/jpeg" disabled></label>
+                    <ol id="render-reference-list" class="render-reference-list" aria-label="Reference images, top first" hidden></ol>
+                    <div class="render-row">
+                      <button id="btn-reference-up" type="button" class="btn btn-ghost btn-sm" disabled title="Draw the chosen reference above the one over it">Move reference up</button>
+                      <button id="btn-reference-down" type="button" class="btn btn-ghost btn-sm" disabled title="Draw the chosen reference beneath the one under it">Move reference down</button>
+                    </div>
                     <p id="render-reference-info" role="status"></p>
                     <div class="render-row">
                       <button id="btn-reference-place" type="button" class="btn btn-ghost btn-sm">Place reference center</button>
@@ -3248,7 +3254,7 @@
                       <button id="btn-reference-align" type="button" class="btn btn-ghost btn-sm">Align reference landmarks</button>
                     </div>
                     <p id="render-reference-geographic-info" role="status"></p>
-                    <p>Geographic calibration uses the whole-world longitude/latitude sheet (Plate Carrée, 0° central meridian). Choose two image landmarks, then their world locations. It changes image position, rotation and uniform scale; it does not warp other projections or change terrain. Two matches do not measure accuracy elsewhere. Date-line wrapping and regional/local sheets are not supported.</p>
+                    <p>Geographic calibration matches image landmarks to world locations on the whole-world longitude/latitude sheet. Say which projection the image itself is drawn in (Plate Carrée, Mercator, Robinson, Mollweide, Sinusoidal or Equal Earth) and it is drawn onto the sheet through that projection; a map that crosses the date line keeps its two halves together. Warp bends a hand-drawn map through every control point (at least four) and checks each point against the others. Calibration never changes terrain. Regional and local sheets use canvas alignment instead.</p>
                     <p>Align two image landmarks with two canvas destinations to set position, rotation and scale together. The preview stays temporary until you apply it.</p>
                     <label><input id="render-reference-visible" type="checkbox"> Show reference in editor</label>
                     <label><input id="render-reference-export" type="checkbox"> Include reference beneath exported artwork</label>
@@ -3261,7 +3267,7 @@
                     </div></details>
                     <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm">Apply reference settings</button>
                     <p id="render-reference-status" role="status" aria-live="polite"></p>
-                    <p>One image, up to 8 MiB before and after PNG conversion, 8192 pixels per side and 16 million pixels. Aspect ratio and transparency are preserved. The file's own title, author, description, copyright, software, date and print density are kept with it and travel into backups and SVG exports; editable source layers are not imported. Export inclusion uses the Stamps and shapes layer; its filters and opacity apply. Editor visibility and export inclusion are independent. Recipes, backups and render manifests always retain the reference; the export checkbox controls rendered PNG/SVG artwork.</p>
+                    <p>Up to six images, each up to 8 MiB before and after PNG conversion, 8192 pixels per side and 16 million pixels. Aspect ratio and transparency are preserved. The file's own title, author, description, copyright, software, date and print density are kept with it and travel into backups and SVG exports; editable source layers are not imported. Export inclusion uses the Stamps and shapes layer; its filters and opacity apply. Editor visibility and export inclusion are independent. Recipes, backups and render manifests always retain the reference; the export checkbox controls rendered PNG/SVG artwork.</p>
                   </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
                   <div id="render-reference-alignment" hidden>
@@ -3274,7 +3280,22 @@
                       <button id="btn-reference-geographic-point" type="button" class="btn btn-ghost btn-sm">Use world coordinates</button>
                     </div>
                     <p id="render-reference-alignment-status" role="status" aria-live="polite"></p>
-                    <p>Blue markers are image landmarks; orange markers are destinations. Click to choose. Arrow keys move the crosshair by 1% of the sheet (Shift: 5%); Enter chooses it. Backspace goes back; Escape cancels. When calibrating to the world, add up to twelve control points: with three or more the image is fitted to all of them and each one's miss is shown.</p>
+                    <div id="render-reference-calibration-options" class="render-row" hidden>
+                      <label>Image projection <select id="render-reference-projection">
+                        <option value="plate-carree">Plate Carrée (longitude/latitude grid)</option>
+                        <option value="mercator">Mercator</option>
+                        <option value="robinson">Robinson</option>
+                        <option value="mollweide">Mollweide</option>
+                        <option value="sinusoidal">Sinusoidal</option>
+                        <option value="equal-earth">Equal Earth</option>
+                      </select></label>
+                      <label>Calibration <select id="render-reference-method">
+                        <option value="fit">Fit: keep the map's shape</option>
+                        <option value="warp">Warp: bend it through every point</option>
+                      </select></label>
+                      <label>Image central meridian (°) <input id="render-reference-meridian" type="number" min="-180" max="180" step="any" placeholder="From the points"></label>
+                    </div>
+                    <p>Blue markers are image landmarks; orange markers are destinations; purple dashes run from a destination to where the calibration puts its landmark. Click to choose. Arrow keys move the crosshair by 1% of the sheet (Shift: 5%); Enter chooses it. Backspace goes back; Escape cancels. When calibrating to the world, add up to twelve control points to a fit, or forty to a warp: a fit reports each point's miss from three points on, and a warp checks each point against the warp the others make.</p>
                     <button id="btn-reference-align-back" type="button" class="btn btn-ghost btn-sm">Back one alignment point</button>
                     <button id="btn-reference-align-add" type="button" class="btn btn-ghost btn-sm" hidden>Add another control point</button>
                     <button id="btn-reference-align-apply" type="button" class="btn btn-primary btn-sm">Apply reference alignment</button>
@@ -4234,6 +4255,19 @@
                 <button type="button" id="region-project-save" class="btn btn-primary btn-block">Save child map</button>
                 <button type="button" id="region-project-refresh" class="btn btn-ghost btn-sm">Refresh parent links</button>
                 <button type="button" id="region-project-delete" class="btn btn-ghost btn-sm">Delete child map</button>
+              </div>
+              <div class="regional-refine" role="group" aria-label="Regional refinement">
+                <label class="travel-field"><span>Refinement</span>
+                  <select id="region-project-refine-factor">
+                    <option value="4">4× finer</option>
+                    <option value="8">8× finer</option>
+                    <option value="2">2× finer</option>
+                  </select>
+                </label>
+                <button type="button" id="region-project-refine" class="btn btn-ghost btn-sm"
+                        title="Simulate this child map again on a finer grid, nested in the world: its terrain eroded at the finer size, its rivers routed on that ground, its rainfall, temperature and biomes downscaled, its towns placed on the refined ground. The world itself is not changed.">Refine this region</button>
+                <button type="button" id="region-project-refine-clear" class="btn btn-ghost btn-sm hidden">Use the world's cells</button>
+                <p id="region-project-refine-note" class="side-note"></p>
               </div>
               <div class="regional-project-tools" role="group" aria-label="Regional map editing tool">
                 <button type="button" class="btn btn-ghost btn-sm active" data-region-project-tool="inspect">Inspect</button>
@@ -6081,9 +6115,11 @@
             <div class="coast-detect-actions">
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-accept-sure" title="Accept every name still waiting that was read at least 90% surely">Accept the sure ones</button>
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-merge" disabled title="Join the chosen readings into one name (M)">Merge chosen</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-split" disabled title="Split the chosen reading into two names, where the cursor is in its text or between its words (S)">Split chosen</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Click the map where a name the reader missed is written, then type it and pick its kind (N)">Add a missed name…</button>
             </div>
             <ol id="import-names-list" class="import-names-list" aria-label="Names read on the map"></ol>
-            <p class="side-note">Shift-click adds a name to the choice. A accepts the chosen names, R rejects them. Names are read on this computer; nothing is sent anywhere.</p>
+            <p class="side-note">Shift-click adds a name to the choice. A accepts the chosen names, R rejects them, S splits one in two, N adds a name the reader missed. Names are read on this computer; nothing is sent anywhere.</p>
           </section>
         </div>
         <div class="modal-foot import-viewer-foot">
@@ -6912,6 +6948,7 @@
   <script src="render-paint.js" defer></script>
   <script src="render-curves.js" defer></script>
   <script src="render-sight.js" defer></script>
+  <script src="render-reference-warp.js" defer></script>
   <script src="render-reference.js" defer></script>
   <script src="render-groups.js" defer></script>
   <script src="render-transforms.js" defer></script>

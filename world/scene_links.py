@@ -143,4 +143,8 @@ def save(identifier, command):
     item.update(link=choose(command), link_revision=revision + 1)
     item.pop('source_link', None)
     atomic_write_json(str(folder / 'scene.json'), item)
+    # Linked by hand, a child keeps its own place; its children follow it.
+    from .scene_inherit import own_place, propagate
+    own_place(folder)
+    propagate(folder)
     return describe(item)

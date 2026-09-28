@@ -16,7 +16,7 @@ def interior():
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from test_scene_interiors import picture, settlement
     town=scenes.create('Ashford',settlement_source=settlement(),image=picture(),request_id=uuid4().hex)
-    return interiors.create(town['id'],50,50)['scene']['id']
+    return interiors.create(town['id'],50,50,storeys=1)['scene']['id']
 
 
 def fog_at(page,points):

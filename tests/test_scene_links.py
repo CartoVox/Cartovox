@@ -29,7 +29,8 @@ def linked_world(tmp_path, monkeypatch):
 
 def connect(scene, folder, **extra):
     data = links.targets(folder.name)
-    command = {'revision': 0, 'world_id': folder.name, 'region_id': 'region_keep',
+    # A child scene may already have followed its parent's link (scene_inherit).
+    command = {'revision': links.read(scene['id'])['revision'], 'world_id': folder.name, 'region_id': 'region_keep',
                'feature_id': data['features'][0]['id'], **extra}
     return links.save(scene['id'], command)
 
@@ -39,7 +40,7 @@ def test_links_survive_renames_and_report_missing_or_changed_targets(linked_worl
     result = connect(scene, linked_world)
     assert result['status'] == 'linked' and 'Keep district' in result['message']
     with pytest.raises(DocumentConflict):
-        connect(scene, linked_world)
+        connect(scene, linked_world, revision=0)
     manifest = json.loads((linked_world/'world.json').read_text())
     manifest['name'] = 'Renamed'
     atomic_write_json(str(linked_world/'world.json'), manifest)

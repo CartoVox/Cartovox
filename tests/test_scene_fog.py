@@ -17,7 +17,7 @@ def house():
     """A 20 m by 10 m house as a scene: three rooms in a row, closed doors between."""
     from uuid import uuid4
     town = scenes.create('Ashford', settlement_source=settlement(), image=picture(), request_id=uuid4().hex)
-    return interiors.create(town['id'], 50, 50)['scene']['id']
+    return interiors.create(town['id'], 50, 50, storeys=1)['scene']['id']
 
 
 def edit(identifier, change):

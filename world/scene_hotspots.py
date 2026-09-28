@@ -9,6 +9,40 @@ MAX_BYTES = 65536
 MAX_PINS = 100
 
 
+#: What a pin opens besides a scene: a saved viewpoint (of this scene, or of
+#: the scene in ``target``), a Codex page or a file kept with the Codex (a
+#: PDF of the old campaign notes) of the world the scene is linked to.
+DESTINATIONS = ('view', 'article', 'attachment')
+_WORLD = re.compile(r'[A-Za-z0-9_-]{1,120}')
+#: Where the Codex keeps files that came with imported notes.
+_ATTACHMENT = re.compile(r'codex/Imported lore/[A-Za-z0-9_-]{1,80}/attachments/[^/\\\x00-\x1f]{1,180}')
+
+
+def _printable(value, limit):
+    return isinstance(value, str) and value.strip() and len(value) <= limit and not any(ord(c) < 32 for c in value)
+
+
+def clean_destination(value):
+    """A pin's ``destination``, when it opens something other than a scene."""
+    if not isinstance(value, dict) or value.get('kind') not in DESTINATIONS:
+        raise ValueError('A hotspot opens a scene, a viewpoint, a Codex page or a file')
+    kind = value['kind']
+    if kind == 'view':
+        if (set(value) != {'kind', 'view', 'name'} or not isinstance(value['view'], str)
+                or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', value['view']) or not _printable(value['name'], 80)):
+            raise ValueError('A viewpoint destination needs its viewpoint and name')
+        return value
+    if set(value) != {'kind', 'world_id', 'path', 'name'} or not isinstance(value['world_id'], str) \
+            or not _WORLD.fullmatch(value['world_id']) or not _printable(value['name'], 200) \
+            or not isinstance(value['path'], str) or len(value['path']) > 400 or '..' in value['path'].split('/'):
+        raise ValueError('A Codex destination needs its world, page and name')
+    if kind == 'attachment' and not _ATTACHMENT.fullmatch(value['path']):
+        raise ValueError('A file destination is one kept with the Codex')
+    if kind == 'article' and (not value['path'].endswith('.md') or value['path'].startswith('/')):
+        raise ValueError('A Codex destination is a page in the Codex')
+    return value
+
+
 def clean(value):
     if (not isinstance(value, dict) or set(value) != {'version', 'revision', 'pins'}
             or type(value['version']) is not int or value['version'] != 1
@@ -17,7 +51,8 @@ def clean(value):
         raise ValueError('Invalid scene hotspots; up to 100 pins are supported')
     seen = set()
     for pin in value['pins']:
-        if (not isinstance(pin, dict) or set(pin) != {'id', 'document', 'label', 'x', 'y', 'target', 'source_target'}
+        keys = {'id', 'document', 'label', 'x', 'y', 'target', 'source_target'}
+        if (not isinstance(pin, dict) or set(pin) not in (keys, keys | {'destination'})
                 or not isinstance(pin['id'], str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', pin['id'])
                 or pin['id'] in seen or not isinstance(pin['document'], str)
                 or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', pin['document'])
@@ -28,7 +63,11 @@ def clean(value):
         seen.add(pin['id'])
         for key in ('target', 'source_target'):
             hierarchy.clean(pin[key])
-        if not pin['target'] and not pin['source_target']:
+        if 'destination' in pin:
+            clean_destination(pin['destination'])
+            if pin['destination']['kind'] != 'view' and (pin['target'] or pin['source_target']):
+                raise ValueError('A hotspot opens a page or a file, or a scene, not both')
+        elif not pin['target'] and not pin['source_target']:
             raise ValueError('A hotspot needs a destination or original destination')
     return value
 
@@ -53,6 +92,75 @@ def write_folder(folder, value):
     atomic_write_json(str(folder / 'hotspots.json'), value)
 
 
+def _codex(world_id, folder=None):
+    """The Codex pages and kept files of a saved world, by path."""
+    from pathlib import Path
+    from .scene_links import world
+    if folder is None:
+        try:
+            folder, _ = world(world_id)
+        except (OSError, ValueError):
+            return None, [], []
+    folder = Path(folder)
+    from .world_hotspots import _articles
+    articles = [{'kind': 'article', 'world_id': world_id, 'path': row['path'], 'name': row['title']}
+                for row in _articles(str(folder))]
+    files = []
+    try:
+        from . import lore_import
+        active = lore_import.safe_folder(folder, lore_import.ACTIVE)
+        for path in sorted(active.iterdir()) if active.is_dir() else []:
+            if not re.fullmatch(r'lore-[a-f0-9]{32}', path.name):
+                continue
+            batch_folder = lore_import.batch_folder(folder, path.name)
+            report = lore_import.report_at(batch_folder)
+            for row in lore_import.attachment_list(batch_folder, report):
+                if row.get('exists'):
+                    files.append({'kind': 'attachment', 'world_id': world_id, 'path': row['path'],
+                                  'name': row['name']})
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    files.sort(key=lambda row: (row['name'].casefold(), row['path']))
+    return folder, articles, files
+
+
+def _viewpoints(rows, identifier):
+    """Every saved viewpoint: this scene's first, then each other scene's."""
+    from . import scene_projects as scenes
+    from .scene_views import read_folder
+    found = []
+    for row in sorted(rows.values(), key=lambda row: (row['id'] != identifier, row['name'].casefold(), row['id'])):
+        try:
+            views = read_folder(scenes.resolve(row['id']))['viewpoints']
+        except (OSError, ValueError):
+            continue
+        for view in views:
+            found.append({'kind': 'view', 'view': view['id'], 'name': view['name'],
+                          'scene': None if row['id'] == identifier else hierarchy.reference(row)})
+    return found
+
+
+def _reachable(pin, identifier, rows, codex):
+    """Whether a pin's destination is still there to open."""
+    destination = pin.get('destination')
+    target = pin['target']
+    if target:
+        live = rows.get(target['id'])
+        if not (live and live['created_at'] == target['created_at'] and live['id'] != identifier):
+            return False
+    if not destination:
+        return bool(target)
+    if destination['kind'] == 'view':
+        from . import scene_projects as scenes
+        from .scene_views import viewpoint
+        try:
+            return viewpoint(scenes.resolve(target['id'] if target else identifier), destination['view']) is not None
+        except (OSError, ValueError):
+            return False
+    rows_of = codex(destination['world_id'])
+    return any(row['path'] == destination['path'] for row in rows_of[1 if destination['kind'] == 'article' else 2])
+
+
 def describe(identifier, value):
     rows = hierarchy.active_rows()
     choices = [hierarchy.reference(row) for row in rows.values() if row['id'] != identifier]
@@ -67,17 +175,35 @@ def describe(identifier, value):
             label = ' → '.join([*reversed(ancestors), label])
         used[label] = used.get(label, 0) + 1
         labels[choice['id']] = label + (f' ({used[label]})' if used[label] > 1 else '')
-    pins = []
-    for pin in value['pins']:
-        target = pin['target']; live = rows.get(target['id']) if target else None
-        available = bool(live and live['created_at'] == target['created_at'] and live['id'] != identifier)
-        pins.append({**pin, 'available': available})
-    return {**value, 'pins': pins, 'choices': choices, 'choice_labels': labels}
+    cache = {}
+
+    def codex(world_id):
+        if world_id not in cache:
+            cache[world_id] = _codex(world_id)
+        return cache[world_id]
+    pins = [{**pin, 'available': _reachable(pin, identifier, rows, codex)} for pin in value['pins']]
+    # Pages and files come from the world this scene is set in.
+    from . import scene_projects as scenes
+    link = scenes.metadata(scenes.resolve(identifier)).get('link') or {}
+    _, articles, files = codex(link['world_id']) if link.get('world_id') else (None, [], [])
+    return {**value, 'pins': pins, 'choices': choices, 'choice_labels': labels,
+            'destinations': {'view': _viewpoints(rows, identifier), 'article': articles, 'attachment': files}}
 
 
 def buildings(folder):
-    # A scene made from a settlement has buildings to step inside.
-    return {'buildings': (folder / 'settlement-source.json').is_file()}
+    # A scene made from a settlement has buildings to step inside, and so has
+    # any map with a building drawn on it (scene_interiors.buildings).
+    if (folder / 'settlement-source.json').is_file():
+        return {'buildings': True}
+    from .map_documents import list_documents
+    from .scene_interiors import buildings as drawn
+    for row in list_documents(folder)['documents']:
+        try:
+            if drawn(read_document(folder, row['id'])['settings'].get('appearance') or {}):
+                return {'buildings': True}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {'buildings': False}
 
 
 @synchronized
@@ -98,6 +224,12 @@ def save(identifier, command):
     if type(command.get('undo', False)) is not bool:
         raise ValueError('Invalid hotspot undo operation')
     rows = hierarchy.active_rows(); old = {pin['id']: pin for pin in before['pins']}
+    cache = {}
+
+    def codex(world_id):
+        if world_id not in cache:
+            cache[world_id] = _codex(world_id)
+        return cache[world_id]
     for pin in value['pins']:
         read_document(folder, pin['document'])
         target = pin['target']; live = rows.get(target['id']) if target else None
@@ -106,6 +238,11 @@ def save(identifier, command):
             # Identity checks still keep these pins non-navigable.
             if target['id'] == identifier or (not command.get('undo') and old.get(pin['id'], {}).get('target') != target):
                 raise ValueError('That hotspot destination is unavailable. Reload hotspots and choose a scene.')
+        # A new viewpoint, page or file must be there; one that has gone may stay.
+        if pin.get('destination') and not command.get('undo') \
+                and (old.get(pin['id'], {}).get('destination'), old.get(pin['id'], {}).get('target')) \
+                != (pin['destination'], target) and not _reachable(pin, identifier, rows, codex):
+            raise ValueError('That hotspot destination is unavailable. Reload hotspots and choose again.')
     write_folder(folder, value)
     return describe(identifier, value) | buildings(folder)
 

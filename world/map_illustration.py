@@ -86,7 +86,8 @@ _PAINT = {
     "temperate_grass": (148, 182, 82), "mediterranean": (140, 162, 74),
     "hot_desert": (218, 198, 134), "semi_arid": (186, 180, 102), "savanna": (172, 178, 86),
     "monsoon_forest": (112, 162, 72), "tropical_rain": (62, 134, 60),
-    "wetland": (106, 148, 106), "mangrove": (90, 136, 98),
+    "marsh": (106, 148, 106), "mangrove": (90, 136, 98),
+    "swamp": (76, 124, 88), "bog": (146, 134, 118), "salt_marsh": (132, 164, 142),
 }
 PAINT_COLORS = np.array([_PAINT[key] for key, _, _ in BIOMES], dtype=np.float64)
 
@@ -97,24 +98,26 @@ _SNOWLINE = {
     "taiga": 1500.0, "cold_steppe": 1900.0, "cold_desert": 2200.0,
     "temperate_forest": 2400.0, "temperate_rain": 2200.0, "temperate_grass": 2500.0,
     "mediterranean": 2800.0, "hot_desert": 3600.0, "semi_arid": 3300.0, "savanna": 3800.0,
-    "monsoon_forest": 3800.0, "tropical_rain": 4000.0, "wetland": 2600.0, "mangrove": 4000.0,
+    "monsoon_forest": 3800.0, "tropical_rain": 4000.0, "marsh": 2600.0, "mangrove": 4000.0,
+    "swamp": 3400.0, "bog": 1500.0, "salt_marsh": 2400.0,
 }
 SNOWLINE_M = np.array([_SNOWLINE.get(key, 2600.0) for key, _, _ in BIOMES], dtype=np.float64)
 
 _TREE_KIND = {
     "taiga": 0, "alpine": 0, "tundra": 0, "polar_desert": 0, "cold_desert": 0, "cold_steppe": 0,
-    "temperate_forest": 1, "temperate_grass": 1, "mediterranean": 1, "wetland": 1, "semi_arid": 1,
+    "temperate_forest": 1, "temperate_grass": 1, "mediterranean": 1, "marsh": 1, "semi_arid": 1,
+    "swamp": 1, "bog": 0, "salt_marsh": 1,
     "temperate_rain": 1, "lake": 1, "salt_pan": 1,
     "tropical_rain": 2, "monsoon_forest": 2, "mangrove": 2, "savanna": 2, "hot_desert": 2,
 }
 TREE_KIND_BY_BIOME = np.array([_TREE_KIND.get(key, 1) for key, _, _ in BIOMES], dtype=np.int64)
 #: Biomes whose forests mix conifers into the broadleaf canopy.
 _MIXED = np.zeros(len(BIOMES), dtype=bool)
-for _key in ("temperate_forest", "temperate_rain", "wetland", "mediterranean"):
+for _key in ("temperate_forest", "temperate_rain", "marsh", "swamp", "mediterranean"):
     _MIXED[BIOME_INDEX[_key]] = True
 #: Biomes that never carry trees regardless of a stray canopy value.
 _TREELESS = np.zeros(len(BIOMES), dtype=bool)
-for _key in ("ocean", "shelf", "reef", "ice_cap"):
+for _key in ("ocean", "shelf", "reef", "ice_cap", "salt_marsh"):
     _TREELESS[BIOME_INDEX[_key]] = True
 
 
@@ -131,7 +134,7 @@ _DRY = _biome_set("hot_desert", "cold_desert", "semi_arid", "cold_steppe", "tund
 _DUNES = _biome_set("hot_desert", "cold_desert")
 _SCRUB = _biome_set("semi_arid")
 _GRASS = _biome_set("temperate_grass", "savanna", "cold_steppe", "tundra", "semi_arid")
-_MARSH = _biome_set("wetland", "mangrove")
+_MARSH = _biome_set("marsh", "mangrove", "swamp", "bog", "salt_marsh")
 _REEF = BIOME_INDEX["reef"]
 _SALT = BIOME_INDEX["salt_pan"]
 

@@ -7,6 +7,7 @@ byte-identical before and after the isometric view is used.
 """
 import hashlib
 import io
+import json
 
 import pytest
 from PIL import Image
@@ -41,6 +42,20 @@ def saved_scene(atlas_page):
 def save(page):
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+
+
+def settled_views(atlas_page, ready, patience=10.0, scene='scene_*'):
+    """A scene's saved picture settings, once they say what ``ready`` wants
+    (they are written a moment after the author stops changing them)."""
+    import time
+    deadline = time.monotonic() + patience
+    while True:
+        found = sorted((atlas_page.server.data_root / 'scenes').glob(f'{scene}/views.json'))
+        value = json.loads(found[0].read_text()) if found else None
+        if value and ready(value):
+            return value
+        assert time.monotonic() < deadline, value
+        time.sleep(.1)
 
 
 def drawn(page, action=None):
@@ -108,10 +123,16 @@ def test_room_with_door_and_furniture_in_isometric_follows_edits_and_exports(atl
     assert picture.getextrema()[0][0] < picture.getextrema()[0][1] - 100, 'the export is not blank'
     assert page.locator('#scene-iso-export-status').inner_text().startswith('Exported 4,096')
 
-    # Using the view changed nothing: the same recipe, the same saved files.
+    # Using the view changed nothing in the scene: the same recipe, the same
+    # saved maps. How the picture is set up is kept beside them.
     save(page)
     assert read_recipe(page, tmp_path, 'after.json') == before_recipe
-    assert saved_scene(atlas_page) == before_doc
+    views = settled_views(atlas_page, lambda value: value['settings'].get('composition', {}).get('cutaway') == 'full')
+    after = saved_scene(atlas_page)
+    kept = [name for name in after if name.endswith('/views.json')]
+    assert {name: digest for name, digest in after.items() if name not in kept} == before_doc
+    assert views['viewpoints'] == [] and views['settings']['composition']['cutaway'] == 'full'
+    assert views['settings']['composition']['mode'] == 'iso' and views['settings']['composition']['view'] in (0, 1, 2, 3)
 
     # And it follows the plan: a new piece of furniture appears without asking.
     pieces = drawn(page, lambda: page.locator('#scene-view-both').check())
@@ -122,3 +143,104 @@ def test_room_with_door_and_furniture_in_isometric_follows_edits_and_exports(atl
                            arg=pieces + 1, timeout=20000)
     page.locator('#scene-view-plan').check()
     assert page.locator('#scene-iso').is_hidden()
+
+
+def lit_tavern():
+    """A room with a table and a rug, its lamp lit, a title and a room name."""
+    from world import map_documents as docs, map_objects, scene_projects as scenes
+    import shutil
+    shutil.rmtree(scenes.root(), ignore_errors=True)
+    made = scenes.create('The Crooked Oar', 'square')
+    folder = scenes.resolve(made['id'])
+    current = docs.read_document(folder, 'composition')
+    settings = dict(current['settings'])
+    appearance = dict(settings['appearance'])
+    base = map_objects.DEFAULT
+    appearance['objects'] = [
+        {**base, 'id': 'walls', 'kind': 'rectangle', 'name': 'Walls', 'x': 50, 'y': 50, 'size': 40, 'aspect': 1.2,
+         'width': 8, 'height': 10, 'fill': 'none'},
+        {**base, 'id': 'table', 'kind': 'rectangle', 'name': 'Table', 'x': 42, 'y': 46, 'size': 7, 'aspect': 1.6,
+         'height': 3},
+        {**base, 'id': 'rug', 'kind': 'rectangle', 'name': 'Rug', 'x': 60, 'y': 58, 'size': 8, 'fill': '#aa3322'}]
+    appearance['lighting'] = {'enabled': True, 'darkness': .7, 'shade': '#101830', 'lights': [
+        {'id': 'lamp', 'name': 'Hearth', 'x': 58, 'y': 40, 'radius': 12, 'intensity': .9, 'softness': .5,
+         'color': '#ffaa55'}]}
+    appearance['page_labels'] = [{'text': 'The Crooked Oar', 'role': 'caption', 'x': 50, 'y': 6, 'size': 1.5},
+                                 {'text': 'Taproom', 'role': 'region', 'x': 60, 'y': 58}]
+    settings['appearance'] = appearance
+    docs.save_document(folder, {'id': 'composition', 'revision': current['revision'], 'name': current['name'],
+                                'settings': settings})
+    return made['id']
+
+
+PICTURE = """() => {const c = document.querySelector('#scene-iso-canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let sum = 0, h = 0; for (let i = 0; i < d.length; i += 4) { sum += d[i] + d[i + 1] + d[i + 2]; h = (h * 31 + d[i] + d[i + 1] * 7 + d[i + 2] * 13) >>> 0; }
+  return {mean: sum / (d.length / 4) / 3, hash: h};}"""
+
+
+def test_lamps_captions_a_click_and_the_corner_all_come_through_in_isometric(atlas_page, tmp_path):
+    from test_standalone_scene_flow import navigating, open_scene_sections
+    identifier = lit_tavern()
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/scene-studio.html?scene={identifier}')
+    page.locator('#scene-title').get_by_text('The Crooked Oar', exact=True).wait_for()
+    open_scene_sections(page)
+    drawn(page, lambda: page.locator('#scene-view-iso').check())
+    lit = page.evaluate(PICTURE)
+    page.locator('#scene-iso').screenshot(path=str(tmp_path / 'lamps-and-captions.png'))
+    # The lamps and the dark: without them the picture is lighter.
+    drawn(page, lambda: page.locator('#scene-iso-lamps').uncheck())
+    unlit = page.evaluate(PICTURE)
+    assert unlit['mean'] > lit['mean'] + 10, (lit, unlit)
+    # The captions are lettered on it: without them it is another picture.
+    drawn(page, lambda: page.locator('#scene-iso-captions').uncheck())
+    assert page.evaluate(PICTURE)['hash'] != unlit['hash']
+    drawn(page, lambda: page.locator('#scene-iso-captions').check())
+    assert page.evaluate(PICTURE)['hash'] == unlit['hash']
+
+    # The dark comes through an export at the largest size too.
+    drawn(page, lambda: page.locator('#scene-iso-lamps').check())
+    page.locator('#scene-iso-size').select_option('8192')
+    with page.expect_download(timeout=120000) as download:
+        page.locator('#scene-iso-export').click()
+    path = tmp_path / 'lit-8k.png'; download.value.save_as(path)
+    big = Image.open(path).convert('RGB')
+    assert max(big.size) == 8192
+    assert page.locator('#scene-iso-export-status').inner_text().startswith('Exported 8,192')
+    drawn(page, lambda: page.locator('#scene-iso-lamps').uncheck())
+    # A click on the table in the picture selects it in the plan.
+    point = page.evaluate("""async () => {
+      const iso = window.AtlasSceneIso, canvas = document.querySelector('#scene-iso-canvas');
+      const catalog = await renderStudioDomain.load();
+      const model = iso.model(renderStudioDomain.payload(), catalog, {view: 'auto', lamps: false});
+      const u = model.units.find(v => v.object === 'table');
+      const c = u.poly.reduce((a, p) => [a[0] + p[0] / u.poly.length, a[1] + p[1] / u.poly.length], [0, 0]);
+      const [x0, y0, x1, y1] = iso.extent(model), w = canvas.width, h = canvas.height;
+      const pad = Math.round(Math.min(w, h) * 0.04);
+      const s = Math.min((w - pad * 2) / (x1 - x0), (h - pad * 2) / (y1 - y0));
+      const ox = (w - (x1 - x0) * s) / 2 - x0 * s, oy = (h - (y1 - y0) * s) / 2 - y0 * s;
+      const [sx, sy] = iso.project(c[0], c[1], u.z1);
+      const box = canvas.getBoundingClientRect();
+      return {x: (sx * s + ox) * box.width / w, y: (sy * s + oy) * box.height / h};
+    }""")
+    drawn(page, lambda: page.locator('#scene-iso-canvas').click(position=point))
+    assert page.locator('#scene-iso-canvas').get_attribute('data-selected') == 'table'
+    assert page.locator('#scene-iso-status').inner_text().startswith('Drawn')
+    page.get_by_role('tab', name='Look', exact=True).click()
+    assert page.locator('#render-object-name').input_value() == 'Table'
+    page.locator('#scene-iso').screenshot(path=str(tmp_path / 'selected-table.png'))
+
+    # The corner and the choices are kept with the map, and come back.
+    page.locator('#scene-iso-turn-right').click()
+    page.wait_for_function("document.querySelector('#scene-iso-canvas').dataset.corner && true")
+    settled_views(atlas_page, lambda value: value['settings'].get('composition', {}).get('view') in (0, 1, 2, 3)
+                  and value['settings']['composition'].get('lamps') is False, scene=identifier)
+    corner = page.locator('#scene-iso-corner').inner_text()
+    with navigating(atlas_page):
+        page.reload()
+    page.locator('#scene-title').get_by_text('The Crooked Oar', exact=True).wait_for()
+    page.wait_for_function("c => document.querySelector('#scene-iso-corner').textContent === c", arg=corner,
+                           timeout=20000)
+    assert page.locator('#scene-view-iso').is_checked()
+    assert not page.locator('#scene-iso-lamps').is_checked()

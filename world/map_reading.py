@@ -46,7 +46,7 @@ CLASSES: Dict[str, Dict[str, Any]] = {
     "desert": {"label": "Desert and steppe", "colour": (222, 186, 110),
                "water": False, "moisture": 0.1, "temperature": 0.72,
                "relief": None},
-    "wetland": {"label": "Wetland and marsh", "colour": (72, 150, 140),
+    "wetland": {"label": "Wetland: bog, marsh or swamp", "colour": (72, 150, 140),
                 "water": False, "moisture": 0.95, "temperature": 0.6,
                 "relief": "low"},
     "tundra": {"label": "Tundra and cold steppe", "colour": (172, 186, 176),

@@ -29,6 +29,7 @@
   const clipTools = isNode ? require('./render-clips.js') : globalThis.AtlasRenderClips;
   const treeTools = isNode ? require('./render-layer-tree.js') : globalThis.AtlasLayerTree;
   const referenceSnap = isNode ? require('./render-reference-snap.js') : globalThis.AtlasReferenceSnap;
+  const warpTools = isNode ? require('./render-reference-warp.js') : globalThis.AtlasReferenceWarp;
   const spatialTools = isNode ? require('./render-spatial.js') : globalThis.AtlasRenderSpatial;
   const retainedTools = isNode ? require('./render-retained.js') : globalThis.AtlasRenderRetained;
   const linkTools = isNode ? require('./render-structure-links.js') : globalThis.AtlasStructureLinks;
@@ -253,7 +254,7 @@
     let chosenMemo = null;
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null, copiedStyle = null, stylePreview = null;
-    let referenceLoad = 0, placingReference = false, referenceAlignment = null;
+    let referenceLoad = 0, placingReference = false, referenceAlignment = null, activeReference = 0;
     let groupScope = [], groupOwner = null, groupPage = 0, groupFocus = '';
     const collapsedGroups = new Set();
     let groupMoveDrag=null, groupParentSource='';
@@ -332,7 +333,7 @@
     };
     const snapshot = () => ownObjects({
       document: documentNow(),
-      objects: null, reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
+      objects: null, reference: studio.appearance.reference ? {...studio.appearance.reference} : null, extraReferences: (studio.appearance.extra_references || []).map(spec => ({...spec})), activeReference, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
       objectLayers: clone(drawingLayers()), objectGroups: clone(groupFlags()), clipMasks: clone(clipMasks()), structureLinks: clone(studio.appearance.structure_links || []), activeLayer, activeLight, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
     /* The objects a snapshot restores are the document's own copies, which
@@ -413,7 +414,7 @@
     const editorContext = value => ({activeLayer: value.activeLayer, activeLight: value.activeLight, selected: value.selected,
       selection: [...value.selection], groupScope: [...value.groupScope]});
     const fingerprint = () => objectKeys() + '\n' + JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]);
-    function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null]:null;}
+    function referenceFingerprint(){const list=referenceList();return list.length?list.map(ref=>[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null,!!ref.locked]):null;}
 
     function listen(id, type, fn) {
       const el = node(id);
@@ -455,6 +456,8 @@
       studio.layers = value.layers;
       studio.layerOrder = value.order;
       studio.appearance.reference = value.reference;
+      studio.appearance.extra_references = value.extraReferences || [];
+      activeReference = value.activeReference || 0;
       studio.appearance.objects = value.objects.map(clone);
       studio.appearance.assets = value.assets;
       groupScope = value.groupScope || [];
@@ -471,6 +474,7 @@
         fn();
         studio.appearance.objects = validate(objects(), studio.catalog, assets(), unchangedSince(before, prior, touches));
         referenceTools.validate(studio.appearance.reference);
+        studio.appearance.extra_references = referenceTools.validateList(studio.appearance.extra_references || [], studio.appearance.reference);
         studio.appearance.lighting = lightingTools.validate(lighting());
         studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
         studio.appearance.object_groups = validateGroups(groupFlags(), objects(), drawingLayers().map(layer => layer.id));
@@ -748,15 +752,18 @@
       const rect = (layout?.rect.width ? layout : measure(stage)).rect;
       const pixelScale = (rect.width || 1000) / 1000;
       const {defs, composition} = sheet.begin(stage);
-      const ref=referenceAlignment?.preview||studio.appearance.reference;
-      const refAttrs=ref?.visible?{...referenceTools.bounds(ref,height),transform:referenceTools.transform(ref,height),opacity:ref.opacity}:null;
+      // Every shown reference, bottom first; the one being aligned shows its
+      // preview, and canvas alignment works on its plain placement.
+      const aligning=index=>referenceAlignment?.index===index;
+      const refs=referenceList().map((spec,index)=>({index,ref:aligning(index)&&(referenceAlignment.preview||(!referenceAlignment.geographic&&referenceTools.uncalibrated(spec)))||spec})).filter(({ref})=>ref.visible)
+        .map(({index,ref})=>({index,...referenceDrawing(ref,height)})).filter(item=>item.href);
       const sceneBack = studio.layers.includes('scene');
       sheet.section('head', JSON.stringify([height, sceneBack && studio.appearance.scene, !sceneBack && background,
-        refAttrs, refAttrs && artTools.fingerprint(ref).at(-1)]), head => {
+        refs.map(({href,key,...attrs})=>[attrs,key])]), head => {
         svg('rect', {width: 1000, height, fill: '#e8e3d6'}, head);
         if (sceneBack) drawScene(head, true);
         else if (background) svg('image', {href: background, width: 1000, height, preserveAspectRatio: 'none'}, head);
-        if(refAttrs)svg('image',{href:ref.data,...refAttrs,'data-reference-map':'','pointer-events':'none'},head);
+        for(const {index,key,...attrs} of refs)svg('image',{...attrs,'data-reference-map':'','data-reference-index':index,'pointer-events':'none'},head);
       });
       const spec = studio.appearance.layer_styles.objects || {};
       // visible() and locked(), answered from tables made once per redraw:
@@ -1940,7 +1947,7 @@
         if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
         node('render-art-snap-status').textContent='';node('render-object-art-snap').checked=false;
-        if(node('render-object-reference-snap'))node('render-object-reference-snap').checked=false;referenceLines=null;referenceLinesFor=null;
+        if(node('render-object-reference-snap'))node('render-object-reference-snap').checked=false;referenceLines.clear();activeReference=0;
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
         draft = []; drag = null; maskDrag = null; layerMaskDrag = null; lightDrag = null; boxSelect = null; listPage = 0;
@@ -2172,26 +2179,75 @@
       if(change(()=>{studio.appearance.objects=objects().map(item=>preview.items.get(item.id)||item);},'apply artwork style')){styleStatus('Style applied to '+preview.count+' objects. Undo restores their previous appearance.');}
     }
     function referenceStatus(text){node('render-reference-status').textContent=text;}
+    /* The sheet's reference images, bottom first: `reference`, then
+       `extra_references` drawn above it in order. The panel edits one of
+       them at a time, the one chosen in the list. */
+    function referenceList(){const a=studio.appearance;return a.reference?[a.reference,...(a.extra_references||[])]:[];}
+    function currentReference(){const list=referenceList();if(activeReference>=list.length)activeReference=Math.max(0,list.length-1);return list[activeReference]||null;}
+    function setReferences(list){studio.appearance.reference=list[0]||null;studio.appearance.extra_references=list.slice(1);}
+    function setReferenceAt(index,spec){const list=referenceList();list[index]=spec;setReferences(list);}
+    /* Replace the chosen reference (or add the first); null removes it. */
+    function setCurrentReference(spec){
+      const list=referenceList();
+      if(!list.length){if(spec)setReferences([spec]);activeReference=0;return;}
+      if(spec)list[activeReference]=spec;else{list.splice(activeReference,1);activeReference=Math.max(0,Math.min(activeReference,list.length-1));}
+      setReferences(list);
+    }
+    /* A calibrated reference in another projection, across the date line or
+       warped is drawn onto the whole-world sheet from its control points: a
+       picture made once per image and calibration, off the drawing path. */
+    const warpedPictures=new Map();
+    function warpedHref(ref){
+      const key=`${artTools.fingerprint(ref).at(-1)}|${ref.width}x${ref.height}|${JSON.stringify(ref.calibration)}`;
+      let entry=warpedPictures.get(key);
+      if(!entry){
+        entry={url:null};warpedPictures.set(key,entry);
+        if(warpedPictures.size>2*referenceTools.MAX_REFERENCES){const [oldest,old]=warpedPictures.entries().next().value;if(old.url)view.URL?.revokeObjectURL?.(old.url);warpedPictures.delete(oldest);}
+        referenceTools.warpedPicture(ref,doc).then(url=>{entry.url=url;if(alive)draw();}).catch(()=>{entry.url='';referenceStatus('The calibrated reference could not be drawn.');});
+      }
+      return entry.url?{href:entry.url,key}:null;
+    }
+    function referenceDrawing(ref,height){
+      if(geographicSheet()&&referenceTools.warped(ref)){const picture=warpedHref(ref);return picture?{href:picture.href,x:0,y:0,width:1000,height,opacity:ref.opacity,preserveAspectRatio:'none',key:picture.key}:{};}
+      return {href:ref.data,...referenceTools.bounds(ref,height),transform:referenceTools.transform(ref,height),opacity:ref.opacity,key:artTools.fingerprint(ref).at(-1)};
+    }
     function cancelReferenceAlignment(announce=true){
       if(!referenceAlignment)return;
       referenceAlignment=null;syncReference();draw();
       if(announce)referenceStatus('Reference alignment cancelled. The saved transform is unchanged.');
     }
     const geographicSheet=()=>studio.appearance.scene.space!=='local'&&!studio.layers.some(id=>['scene','scene_grid'].includes(id));
+    /* The projection, method and central meridian chosen for a calibration. */
+    function calibrationOptions(){
+      const projection=node('render-reference-projection')?.value||'plate-carree',method=node('render-reference-method')?.value||'fit',text=(node('render-reference-meridian')?.value||'').trim();
+      const central=text===''?null:Number(text);
+      if(central!==null&&!(Number.isFinite(central)&&central>=-180&&central<=180))throw Error('Enter a central meridian from −180 to 180, or leave it blank to take it from the points.');
+      return {projection,method,central};
+    }
+    const maxControlPoints=()=>node('render-reference-method')?.value==='warp'?warpTools.MAX_WARP_POINTS:referenceTools.MAX_CONTROL_POINTS;
     function startReferenceAlignment(geographic=false){
       cancelStylePreview();
-      const ref=studio.appearance.reference;if(!ref)return;
+      const ref=currentReference();if(!ref)return;
+      if(ref.locked){referenceStatus('Unlock this reference to move or calibrate it.');return;}
       if(geographic&&!geographicSheet()){referenceStatus('Open a whole-world geographic sheet to calibrate this reference.');return;}
       if(!ref.visible||ref.opacity===0){referenceStatus('Show the reference in the editor with opacity above zero before aligning it.');return;}
       finishTransform(true);cancelDrawing();placingReference=false;pickingPivot=false;
-      referenceAlignment={geographic,original:ref,points:[],preview:null,cursor:{x:500,y:canvasHeight()/2}};
+      if(geographic){
+        // Start from what the reference was calibrated as, if it says.
+        const saved=ref.calibration?.version===2?ref.calibration:null;
+        if(node('render-reference-projection'))node('render-reference-projection').value=saved?.projection||'plate-carree';
+        if(node('render-reference-method'))node('render-reference-method').value=saved?.method||'fit';
+        if(node('render-reference-meridian'))node('render-reference-meridian').value=saved?String(saved.central_lon):'';
+      }
+      referenceAlignment={geographic,original:ref,index:activeReference,points:[],preview:null,cursor:{x:500,y:canvasHeight()/2}};
       if(geographic&&backgroundSettings!==JSON.stringify(backdropOptions()))loadBackground();
       syncReference();referenceAlignmentStatus();draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
     }
     /* A session picks landmarks 1 and 2 on the image, then their destinations.
        A geographic session may then add further landmark/destination pairs,
-       up to twelve; with three or more the image is fitted by least squares
-       and each point's miss is reported. */
+       up to twelve for a fit and forty for a warp; with three or more a fit
+       reports each point's miss, and a warp checks each point against the
+       warp the others make. */
     const isSourcePick=index=>index<2||(index>=4&&index%2===0);
     function alignmentStep(session){
       const n=session.points.length,destination=session.geographic?'world destination (click the map or enter coordinates)':'canvas destination';
@@ -2206,45 +2262,67 @@
       return pairs;
     }
     function previewAlignment(session){
-      session.preview=null;
+      session.preview=null;session.short=0;
       if(session.points.length<4||session.points.length%2)return '';
-      try{session.preview=session.geographic?referenceTools.calibrate(session.original,controlPairs(session).map(([source,dest])=>{const q=referenceTools.imagePoint(session.original,500,source);return {u:q.x,v:q.y,lat:90-dest.y/500*180,lon:dest.x/1000*360-180};})):referenceTools.align(session.original,canvasHeight(),session.points);return '';}
-      catch(e){return e.message;}
+      try{
+        if(!session.geographic){session.preview=referenceTools.align(session.original,canvasHeight(),session.points);return '';}
+        const points=controlPairs(session).map(([source,dest])=>({u:source.uv.x,v:source.uv.y,lat:90-dest.y/500*180,lon:dest.x/1000*360-180}));
+        const options=calibrationOptions();
+        // A warp needs four points; until then the preview is the fit of those chosen.
+        session.short=options.method==='warp'?Math.max(0,warpTools.MIN_WARP_POINTS-points.length):0;
+        session.preview=referenceTools.calibrateWith(session.original,referenceTools.calibration(points,session.short?{...options,method:'fit'}:options,session.original));
+        return '';
+      }catch(e){return e.message;}
     }
     function planetRadiusKm(){
       const world=globalThis.state?.activeWorldData||{};
       return [world.planet_radius_km,world.manifest?.resolved_config?.radius_km,world.summary?.planet?.radius_km].map(Number).find(v=>Number.isFinite(v)&&v>0)||6371;
     }
-    const kmText=km=>km<10?`${km.toFixed(1)} km`:`${Math.round(km).toLocaleString()} km`;
+    const kmText=km=>km==null?'not checked':km<10?`${km.toFixed(1)} km`:`${Math.round(km).toLocaleString()} km`;
+    function calibrationFrame(c){
+      if(c.version!==2)return 'Plate Carrée';
+      const meridian=`central meridian ${Math.abs(c.central_lon)===180?'180°':`${c.central_lon}°`}`;
+      return `${warpTools.NAMES[c.projection]}${c.method==='warp'?' warp':''} (${meridian})`;
+    }
     function calibrationText(spec){
-      const points=spec.calibration.points,coords=points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}° latitude, ${p.lon.toFixed(4)}° longitude`).join('; ');
-      if(points.length===2)return `Plate Carrée controls: ${coords}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.`;
-      const fit=referenceTools.residuals(spec,spec.calibration,planetRadiusKm());
-      return `Plate Carrée controls: ${coords}. Fitted to ${points.length} points by least squares (uniform scale); they miss the fit by ${fit.points.map((d,i)=>`${i+1}: ${kmText(d)}`).join(', ')} — ${kmText(fit.rms_km)} RMS.`;
+      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}° latitude, ${p.lon.toFixed(4)}° longitude`).join('; ');
+      if(points.length===2)return `${calibrationFrame(c)} controls: ${coords}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.`;
+      const fit=referenceTools.residuals(spec,c,planetRadiusKm()),misses=fit.points.map((d,i)=>`${i+1}: ${kmText(d)}`).join(', '),worst=fit.points.indexOf(fit.max_km)+1;
+      if(c.method==='warp')return `${calibrationFrame(c)} controls: ${coords}. Warped through all ${points.length} points; each is checked against the warp the others make: ${misses}. Largest miss ${kmText(fit.max_km)} (point ${worst}); ${kmText(fit.rms_km)} RMS.`;
+      return `${calibrationFrame(c)} controls: ${coords}. Fitted to ${points.length} points by least squares (uniform scale); they miss the fit by ${misses} — ${kmText(fit.rms_km)} RMS. Largest miss ${kmText(fit.max_km)} (point ${worst}).`;
     }
     function referenceAlignmentStatus(error=''){
       if(!referenceAlignment)return;
       const session=referenceAlignment,{points,preview,cursor}=session,step=alignmentStep(session),pairs=controlPairs(session).length;
       node('render-reference-geographic-inputs').hidden=!session.geographic||isSourcePick(points.length)||(points.length>=4&&!(points.length%2));
-      node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`Preview: ${preview.rotation.toFixed(2)}° clockwise, width ${preview.width_percent.toFixed(2)}% of sheet. Apply to keep this alignment.${preview.calibration?' '+calibrationText(preview):''}`:step||'Go back and choose different destination points.');
+      if(node('render-reference-calibration-options'))node('render-reference-calibration-options').hidden=!session.geographic;
+      const drawn=preview&&referenceTools.warped(preview)?'Preview drawn from the control points.':preview?`Preview: ${preview.rotation.toFixed(2)}° clockwise, width ${preview.width_percent.toFixed(2)}% of sheet.`:'';
+      const short=session.short?` A warp bends the map through every point: add ${session.short} more control point${session.short===1?'':'s'} to warp it.`:' Apply to keep this alignment.';
+      let described='';if(preview?.calibration){try{described=' '+calibrationText(preview);}catch(e){described=' '+e.message;}}
+      node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`${drawn}${short}${described}`:step||'Go back and choose different destination points.');
       node('btn-reference-align-back').disabled=!points.length;
-      node('btn-reference-align-apply').disabled=!preview||session.adding;
+      node('btn-reference-align-apply').disabled=!preview||session.adding||!!session.short;
       const add=node('btn-reference-align-add');
-      if(add){add.hidden=!session.geographic;add.disabled=!preview||session.adding||pairs>=referenceTools.MAX_CONTROL_POINTS;}
+      if(add){add.hidden=!session.geographic;add.disabled=!preview||session.adding||pairs>=maxControlPoints();}
       canvas().setAttribute('aria-description',`Reference alignment. ${step||'Preview ready.'} Crosshair ${ (cursor.x/10).toFixed(1)}% from left, ${(cursor.y/yScale()).toFixed(1)}% from top.`);
     }
     function addReferencePoint(){
-      const session=referenceAlignment;if(!session?.geographic||!session.preview||controlPairs(session).length>=referenceTools.MAX_CONTROL_POINTS)return;
+      const session=referenceAlignment;if(!session?.geographic||!session.preview||controlPairs(session).length>=maxControlPoints())return;
       session.adding=true;draw();referenceAlignmentStatus();canvas().focus({preventScroll:true});
     }
     function chooseReferencePoint(point){
       const session=referenceAlignment;if(!session)return;
       const n=session.points.length;
-      if(!(n<4||(session.geographic&&session.adding&&n<2*referenceTools.MAX_CONTROL_POINTS)))return;
+      if(!(n<4||(session.geographic&&session.adding&&n<2*maxControlPoints())))return;
       if(point.x<0||point.x>1000||point.y<0||point.y>canvasHeight()){referenceAlignmentStatus('Choose a point inside the canvas.');return;}
-      if(isSourcePick(n)){const local=referenceTools.imagePoint(session.original,canvasHeight(),point);if(local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus('Choose a landmark inside the reference image.');return;}}
+      if(isSourcePick(n)){
+        // A landmark is read off the image as it is shown: the preview, once there is one.
+        const shown=session.geographic&&session.preview||session.original,local=referenceTools.imagePoint(shown,canvasHeight(),point,session.geographic&&geographicSheet());
+        if(!local||local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus('Choose a landmark inside the reference image.');return;}
+        point={...point,uv:local};
+      }
       if(n===1&&Math.hypot(point.x-session.points[0].x,point.y-session.points[0].y)<2){referenceAlignmentStatus('Choose a different second landmark, at least 2 canvas units away.');return;}
-      session.points.push({...point});session.cursor={...point};
+      session.points.push({...point});session.cursor={x:point.x,y:point.y};
       if(session.points.length>4&&!(session.points.length%2))session.adding=false;
       const error=previewAlignment(session);
       draw();referenceAlignmentStatus(error);
@@ -2263,12 +2341,17 @@
       else{session.points.pop();session.adding=session.points.length>4&&session.points.length%2===1;}
       const error=previewAlignment(session);draw();referenceAlignmentStatus(error);canvas().focus({preventScroll:true});
     }
+    /* A changed projection, method or meridian re-fits the points already chosen. */
+    function recalibrate(){
+      const session=referenceAlignment;if(!session?.geographic)return;
+      const error=previewAlignment(session);draw();referenceAlignmentStatus(error);
+    }
     function applyReferenceAlignment(){
-      const session=referenceAlignment;if(!session?.preview)return;
-      if(session.original!==studio.appearance.reference){cancelReferenceAlignment();referenceStatus('Reference changed. Start alignment again.');return;}
+      const session=referenceAlignment;if(!session?.preview||session.short)return;
+      if(session.original!==currentReference()||session.index!==activeReference){cancelReferenceAlignment();referenceStatus('Reference changed. Start alignment again.');return;}
       const preview=session.preview;referenceAlignment=null;
-      if(JSON.stringify(preview)===JSON.stringify(studio.appearance.reference)){syncReference();draw();referenceStatus('Reference alignment unchanged.');return;}
-      if(change(()=>{studio.appearance.reference=preview;},'align reference map'))referenceStatus(preview.calibration?'Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.':'Reference aligned. Undo restores its previous position, rotation and scale.');
+      if(JSON.stringify(preview)===JSON.stringify(currentReference())){syncReference();draw();referenceStatus('Reference alignment unchanged.');return;}
+      if(change(()=>{setCurrentReference(preview);},'align reference map'))referenceStatus(preview.calibration?'Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.':'Reference aligned. Undo restores its previous position, rotation and scale.');
     }
     /* The box a drag across empty paper draws, and what it selects: every
        visible, unlocked object on the shown floor whose pick target it
@@ -2318,64 +2401,147 @@
       if(!referenceAlignment){canvas().removeAttribute('aria-description');return;}
       const group=svg('g',{'data-reference-alignment-guide':'','pointer-events':'none'},stage);
       referenceAlignment.points.forEach((p,i)=>{const source=isSourcePick(i),colour=source?'#2680bc':'#c44722';svg('circle',{cx:p.x,cy:p.y,r:5/pixelScale,fill:'#fff',stroke:colour,'stroke-width':2/pixelScale},group);const label=svg('text',{x:p.x,y:clamp(p.y+(source?-12:20)/pixelScale,14/pixelScale,canvasHeight()-4/pixelScale),fill:colour,'text-anchor':'middle','font-size':12/pixelScale,'font-weight':'bold','paint-order':'stroke',stroke:'#fff','stroke-width':2/pixelScale},group);label.textContent=String(i<4?i%2+1:Math.floor((i-4)/2)+3);});
+      drawResiduals(group,pixelScale);
       const p=referenceAlignment.cursor;svg('path',{d:`M ${p.x-8/pixelScale} ${p.y} H ${p.x+8/pixelScale} M ${p.x} ${p.y-8/pixelScale} V ${p.y+8/pixelScale}`,stroke:'#a32323','stroke-width':1.5/pixelScale},group);
       referenceAlignmentStatus();
     }
-    function rotateReference(amount){const ref=studio.appearance.reference;if(!ref)return;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180};},'rotate reference map');referenceStatus('Reference rotated. Undo restores its previous angle.');}
+    /* Each control point's miss, drawn: a line from the destination the
+       author chose to where the fit (or, for a warp, the other points) put
+       that landmark, with a ring at the far end. */
+    function drawResiduals(group,pixelScale){
+      const session=referenceAlignment,preview=session.preview;
+      if(!session.geographic||!preview?.calibration||session.adding||preview.calibration.points.length<3)return;
+      let fit;try{fit=referenceTools.residuals(preview,preview.calibration,planetRadiusKm());}catch(_){return;}
+      const height=canvasHeight(),pairs=controlPairs(session);
+      fit.predicted?.forEach((guess,i)=>{
+        const dest=pairs[i]?.[1];if(!guess||!dest||!(fit.points[i]>0))return;
+        // The nearer copy of the predicted place, across the date line if need be.
+        let x=(guess[1]+180)/360*1000;const y=(90-guess[0])/180*height;if(x-dest.x>500)x-=1000;else if(dest.x-x>500)x+=1000;
+        svg('path',{d:`M ${dest.x} ${dest.y} L ${x} ${y}`,stroke:'#8a2be2','stroke-width':1.5/pixelScale,'stroke-dasharray':`${4/pixelScale} ${3/pixelScale}`,'data-reference-residual':i+1},group);
+        svg('circle',{cx:x,cy:y,r:3.5/pixelScale,fill:'none',stroke:'#8a2be2','stroke-width':1.5/pixelScale},group);
+      });
+    }
+    function lockedReference(){const ref=currentReference();if(ref?.locked){referenceStatus('This reference is locked. Unlock it in the list to move, replace or remove it.');return true;}return false;}
+    function rotateReference(amount){const ref=currentReference();if(!ref||lockedReference())return;change(()=>{setCurrentReference({...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180});},'rotate reference map');referenceStatus('Reference rotated. Undo restores its previous angle.');}
 
-    /* The reference map's lines, found once per image when snapping to them
-       is switched on (render-reference-snap.js). */
-    let referenceLines = null, referenceLinesFor = null;
+    /* The reference maps' lines, found once per image when snapping to them
+       is switched on (render-reference-snap.js); every shown reference is a
+       candidate, the nearest line wins. */
+    const referenceLines = new Map();
     function syncReferenceLines(){
-      const ref=studio.appearance.reference,box=node('render-object-reference-snap');
-      if(box)box.disabled=!ref;
-      if(!ref||!box?.checked||!view?.Image||referenceLinesFor===ref.data)return;
-      referenceLinesFor=ref.data;referenceLines=null;
+      const list=referenceList(),box=node('render-object-reference-snap');
+      if(box)box.disabled=!list.length;
+      if(!list.length||!box?.checked||!view?.Image)return;
+      const wanted=list.filter(ref=>ref.visible&&!referenceLines.has(ref.data));if(!wanted.length)return;
       const status=node('render-art-snap-status');if(status)status.textContent='Finding the lines of the reference map…';
-      referenceSnap.load(ref,doc).then(field=>{if(referenceLinesFor!==ref.data)return;referenceLines=field;if(status)status.textContent='Reference lines ready. Drawing points, vertices and moved objects settle on them; hold Alt to place freely.';})
-        .catch(()=>{if(referenceLinesFor===ref.data){referenceLinesFor=null;if(status)status.textContent='The reference image could not be read for snapping.';}});
+      for(const ref of wanted){
+        referenceLines.set(ref.data,null);
+        referenceSnap.load(ref,doc).then(field=>{if(!referenceLines.has(ref.data))return;referenceLines.set(ref.data,field);if(status&&![...referenceLines.values()].includes(null))status.textContent='Reference lines ready. Drawing points, vertices and moved objects settle on them; hold Alt to place freely.';})
+          .catch(()=>{if(referenceLines.get(ref.data)===null){referenceLines.delete(ref.data);if(status)status.textContent='The reference image could not be read for snapping.';}});
+      }
     }
     /* A sheet point settled on the nearest reference line in reach, or null. */
     function referenceHit(at,event){
-      const ref=studio.appearance.reference;
-      if(event?.altKey||!ref?.visible||!node('render-object-reference-snap')?.checked||!referenceLines||referenceLinesFor!==ref.data)return null;
-      return referenceSnap.snap(referenceLines,ref,canvasHeight(),at,6000/canvas().getBoundingClientRect().width);
+      if(event?.altKey||!node('render-object-reference-snap')?.checked)return null;
+      const height=canvasHeight(),geographic=geographicSheet(),tolerance=6000/canvas().getBoundingClientRect().width;let best=null;
+      for(const ref of referenceList()){
+        const field=ref.visible&&referenceLines.get(ref.data);if(!field)continue;
+        const hit=referenceSnap.snap(field,ref,height,at,tolerance,geographic);
+        const distance=hit&&Math.hypot(hit.point.x-at.x,hit.point.y-at.y);
+        if(hit&&(!best||distance<best.distance))best={hit,distance};
+      }
+      return best?.hit||null;
+    }
+    /* One line per reference, top first as they are drawn: choose one to
+       edit it below, show or hide it, lock it in place. */
+    function referenceSummary(ref){
+      const c=ref.calibration,parts=[`${Math.round(ref.opacity*100)}% opacity`];
+      if(c)parts.push(c.version===2?`${warpTools.NAMES[c.projection]} ${c.method==='warp'?'warp':'fit'}, ${c.points.length} points`:`Plate Carrée, ${c.points.length} points`);
+      if(!ref.visible)parts.push('hidden');
+      if(ref.export)parts.push('exported');
+      return parts.join(' · ');
+    }
+    function renderReferenceList(){
+      const host=node('render-reference-list');if(!host)return;
+      const list=referenceList(),busy=!!referenceAlignment;host.replaceChildren();host.hidden=!list.length;
+      for(let index=list.length-1;index>=0;index--){
+        const ref=list[index],row=doc.createElement('li');row.dataset.referenceRow=String(index);if(index===activeReference)row.className='is-selected';
+        const choose=doc.createElement('button');choose.type='button';choose.className='btn btn-ghost btn-sm';choose.dataset.referenceChoose=String(index);choose.textContent=ref.name;choose.setAttribute('aria-pressed',String(index===activeReference));choose.disabled=busy;choose.title='Edit this reference below';
+        const summary=doc.createElement('span');summary.className='side-note';summary.textContent=referenceSummary(ref);
+        const flag=(key,text,label)=>{const wrap=doc.createElement('label'),box=doc.createElement('input');box.type='checkbox';box.dataset.referenceFlag=key;box.dataset.referenceIndex=String(index);box.checked=!!ref[key];box.disabled=busy;box.setAttribute('aria-label',`${label} ${ref.name}`);wrap.append(box,' '+text);return wrap;};
+        row.append(choose,' ',summary,' ',flag('visible','Show','Show'),' ',flag('locked','Lock','Lock'));
+        host.append(row);
+      }
+    }
+    function chooseReference(index){
+      if(referenceAlignment||index===activeReference||!referenceList()[index])return;
+      activeReference=index;placingReference=false;syncReference();draw();
+      referenceStatus(`Editing reference ${index+1} of ${referenceList().length}: ${currentReference().name}.`);
+    }
+    function flagReference(index,key,on){
+      const ref=referenceList()[index];if(!ref||referenceAlignment)return;
+      const next={...ref};if(key==='locked'){if(on)next.locked=true;else delete next.locked;}else next[key]=on;
+      if(change(()=>{setReferenceAt(index,next);},key==='locked'?(on?'lock reference map':'unlock reference map'):(on?'show reference map':'hide reference map')))
+        referenceStatus(key==='locked'?(on?`${ref.name} is locked in place.`:`${ref.name} can be moved again.`):(on?`${ref.name} is shown.`:`${ref.name} is hidden in the editor.`));
+    }
+    /* Up draws the chosen reference above the next one; down, beneath. */
+    function moveReference(step){
+      const list=referenceList(),to=activeReference+step;if(referenceAlignment||to<0||to>=list.length)return;
+      [list[activeReference],list[to]]=[list[to],list[activeReference]];
+      const name=list[to].name;
+      if(change(()=>{setReferences(list);activeReference=to;},'reorder reference maps'))referenceStatus(`${name} is now ${to===list.length-1?'the top reference':to===0?'the bottom reference':`reference ${to+1} of ${list.length}`}.`);
     }
     function syncReference(){
       syncReferenceLines();
-      const ref=studio.appearance.reference;
-      for(const id of ['btn-reference-geographic','btn-reference-clear-geographic','render-reference-import','render-reference-rotation','btn-reference-left','btn-reference-right','btn-reference-align','render-reference-x','render-reference-y','render-reference-width','render-reference-opacity','render-reference-visible','render-reference-export','btn-reference-apply','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=!!referenceAlignment||(!ref&&id!=='render-reference-import');
+      renderReferenceList();
+      const list=referenceList(),ref=currentReference(),locked=!!ref?.locked,busy=!!referenceAlignment;
+      for(const id of ['btn-reference-geographic','btn-reference-clear-geographic','render-reference-import','render-reference-rotation','btn-reference-left','btn-reference-right','btn-reference-align','render-reference-x','render-reference-y','render-reference-width','render-reference-opacity','render-reference-visible','render-reference-export','btn-reference-apply','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=busy||(!ref&&id!=='render-reference-import');
+      // A locked reference keeps its place, image and calibration; how it shows can still change.
+      if(locked)for(const id of ['btn-reference-clear-geographic','render-reference-import','render-reference-rotation','btn-reference-left','btn-reference-right','btn-reference-align','render-reference-x','render-reference-y','render-reference-width','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=true;
+      if(node('render-reference-add'))node('render-reference-add').disabled=busy||!list.length||list.length>=referenceTools.MAX_REFERENCES;
+      if(node('btn-reference-up'))node('btn-reference-up').disabled=busy||activeReference>=list.length-1;
+      if(node('btn-reference-down'))node('btn-reference-down').disabled=busy||activeReference<=0;
       node('render-reference-alignment').hidden=!referenceAlignment;
-      node('btn-reference-geographic').disabled=!!referenceAlignment||!ref||!geographicSheet();
-      node('btn-reference-clear-geographic').disabled=!!referenceAlignment||!ref?.calibration;
-      node('render-reference-geographic-info').textContent=ref?.calibration?`Saved Plate Carrée calibration: ${ref.calibration.points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}°, ${p.lon.toFixed(4)}°`).join('; ')}.${ref.calibration.points.length>2?(()=>{try{const fit=referenceTools.residuals(ref,ref.calibration,planetRadiusKm());return ` Fitted to ${ref.calibration.points.length} points; ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`;}catch(_){return '';}})():''}${geographicSheet()?'':' Geographic calibration is inactive on this local sheet.'}`:geographicSheet()?'No geographic control points saved.':'Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.';
-      node('render-reference-info').textContent=ref?`${ref.name} · ${ref.width} × ${ref.height} pixels retained. Normalized to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.${ref.metadata?' '+referenceTools.describeMetadata(ref.metadata):''}`:'No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.';
+      node('btn-reference-geographic').disabled=busy||!ref||locked||!geographicSheet();
+      node('btn-reference-clear-geographic').disabled=busy||locked||!ref?.calibration;
+      node('render-reference-geographic-info').textContent=ref?.calibration?savedCalibrationText(ref):geographicSheet()?'No geographic control points saved.':'Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.';
+      node('render-reference-info').textContent=ref?`${list.length>1?`Reference ${activeReference+1} of ${list.length}: `:''}${ref.name} · ${ref.width} × ${ref.height} pixels retained. Normalized to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.${ref.metadata?' '+referenceTools.describeMetadata(ref.metadata):''}`:'No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.';
       if(!ref){placingReference=false;referenceAlignment=null;return;}
       for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']])node('render-reference-'+id).value=ref[key]??0;
       node('render-reference-visible').checked=ref.visible;node('render-reference-export').checked=ref.export;
     }
-    async function importReference(event){
+    function savedCalibrationText(ref){
+      const c=ref.calibration,n=c.points.length;
+      let text=`Saved ${calibrationFrame(c)} calibration: ${c.points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}°, ${p.lon.toFixed(4)}°`).join('; ')}.`;
+      if(n>2){try{const fit=referenceTools.residuals(ref,c,planetRadiusKm());text+=c.method==='warp'?` Warped through ${n} points; checked against each other, ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`:` Fitted to ${n} points; ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`;}catch(_){}}
+      return text+(geographicSheet()?'':' Geographic calibration is inactive on this local sheet.');
+    }
+    /* Import a reference image: `add` puts it above the others, otherwise it
+       replaces the chosen one (or becomes the first). */
+    async function importReference(event,add=false){
       const file=event.target.files?.[0];if(!file)return;
-      const ticket=++referenceLoad,owner=studio.appearance,height=canvasHeight(),before=studio.appearance.reference;
+      const ticket=++referenceLoad,owner=studio.appearance,height=canvasHeight(),before=add?referenceList().length:currentReference();
       referenceStatus('Reading reference image…');
       try{
         const spec=await referenceTools.importImage(file,doc,height);
         if(!alive||ticket!==referenceLoad||owner!==studio.appearance)return;
-        if(before!==studio.appearance.reference||height!==canvasHeight()){referenceStatus('Reference or canvas changed while reading. Import the image again to replace it.');return;}
-        if(change(()=>{studio.appearance.reference=spec;},'import reference map'))referenceStatus('Reference imported at full pixel dimensions. Undo restores the previous reference.');
+        if((add?referenceList().length:currentReference())!==before||height!==canvasHeight()){referenceStatus('Reference or canvas changed while reading. Import the image again to replace it.');return;}
+        if(add){if(before>=referenceTools.MAX_REFERENCES){referenceStatus(`A sheet holds at most ${referenceTools.MAX_REFERENCES} reference images.`);return;}
+          if(change(()=>{setReferences([...referenceList(),spec]);activeReference=referenceList().length-1;},'add reference map'))referenceStatus(`Reference added above the others at full pixel dimensions (${referenceList().length} of ${referenceTools.MAX_REFERENCES}). Undo removes it.`);}
+        else if(change(()=>{setCurrentReference(spec);},'import reference map'))referenceStatus('Reference imported at full pixel dimensions. Undo restores the previous reference.');
       }catch(error){if(alive&&ticket===referenceLoad&&owner===studio.appearance)referenceStatus(error.message);}
       finally{event.target.value='';}
     }
     function applyReference(){
-      if(!studio.appearance.reference)return;
+      const ref=currentReference();if(!ref)return;
       try{
-        const spec={...studio.appearance.reference};
+        const spec={...ref};
         for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']]){const value=node('render-reference-'+id).value;if(!value.trim())throw Error('Complete the reference position, width, rotation and opacity.');spec[key]=Number(value);}
         spec.visible=node('render-reference-visible').checked;spec.export=node('render-reference-export').checked;
-        if(['x','y','width_percent','rotation'].some(k=>spec[k]!==studio.appearance.reference[k]))delete spec.calibration;
+        if(['x','y','width_percent','rotation'].some(k=>spec[k]!==ref[k])){if(ref.locked)throw Error('This reference is locked. Unlock it in the list to move it.');delete spec.calibration;}
         referenceTools.validate(spec);
-        if(JSON.stringify(spec)===JSON.stringify(studio.appearance.reference)){referenceStatus('Reference unchanged.');return;}
-        if(change(()=>{studio.appearance.reference=spec;},'edit reference map'))referenceStatus('Reference updated. Undo restores its previous settings.');
+        if(JSON.stringify(spec)===JSON.stringify(ref)){referenceStatus('Reference unchanged.');return;}
+        if(change(()=>{setCurrentReference(spec);},'edit reference map'))referenceStatus('Reference updated. Undo restores its previous settings.');
       }catch(error){referenceStatus(error.message);}
     }
 
@@ -2744,7 +2910,7 @@
       if(stylePreview){cancelStylePreview();return;}
       if (transformDrag || drag || maskDrag || layerMaskDrag || lightDrag) return;
       if(referenceAlignment){chooseReferencePoint(transformPoint(event));return;}
-      if(placingReference){const at=transformPoint(event);placingReference=false;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(studio.appearance.reference),x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)};});return;}
+      if(placingReference){const at=transformPoint(event);placingReference=false;const ref=currentReference();if(ref&&!ref.locked)change(()=>{setCurrentReference({...referenceTools.uncalibrated(ref),x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});});return;}
       if(pickingPivot){const at=transformPoint(event);setPivot({x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});return;}
       if(event.target.closest('[data-transform-pivot]')){pickPivot();return;}
       const grip = event.target.closest('[data-transform-handle]');
@@ -3608,17 +3774,23 @@
       listen('btn-reference-align','click',()=>startReferenceAlignment());
       listen('btn-reference-geographic','click',()=>startReferenceAlignment(true));
       listen('btn-reference-geographic-point','click',geographicPoint);
-      listen('btn-reference-clear-geographic','click',()=>{if(studio.appearance.reference?.calibration&&change(()=>{studio.appearance.reference=referenceTools.uncalibrated(studio.appearance.reference);}))referenceStatus('Geographic control points cleared. Image placement unchanged; Undo restores calibration.');});
+      listen('btn-reference-clear-geographic','click',()=>{const ref=currentReference();if(ref?.calibration&&!lockedReference()&&change(()=>{setCurrentReference(referenceTools.uncalibrated(ref));}))referenceStatus('Geographic control points cleared. Image placement unchanged; Undo restores calibration.');});
       listen('btn-reference-align-back','click',backReferencePoint);
       listen('btn-reference-align-add','click',addReferencePoint);
       listen('btn-reference-align-apply','click',applyReferenceAlignment);
       listen('btn-reference-align-cancel','click',()=>cancelReferenceAlignment());
       listen('render-reference-alignment','keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelReferenceAlignment();canvas().focus({preventScroll:true});}});
-      listen('render-reference-import','change',importReference);
+      listen('render-reference-import','change',event=>importReference(event));
+      listen('render-reference-add','change',event=>importReference(event,true));
+      listen('btn-reference-up','click',()=>moveReference(1));
+      listen('btn-reference-down','click',()=>moveReference(-1));
+      listen('render-reference-list','click',event=>{const button=event.target.closest?.('[data-reference-choose]');if(button)chooseReference(Number(button.dataset.referenceChoose));});
+      listen('render-reference-list','change',event=>{const box=event.target;if(box?.dataset?.referenceFlag)flagReference(Number(box.dataset.referenceIndex),box.dataset.referenceFlag,box.checked);});
+      for(const id of ['render-reference-projection','render-reference-method','render-reference-meridian'])listen(id,'change',recalibrate);
       listen('btn-reference-apply','click',applyReference);
-      listen('btn-reference-fit','click',()=>{if(studio.appearance.reference)change(()=>{studio.appearance.reference=referenceTools.fit(studio.appearance.reference,canvasHeight());});});
-      listen('btn-reference-remove','click',()=>{referenceLoad++;placingReference=false;if(studio.appearance.reference)change(()=>{studio.appearance.reference=null;});referenceStatus('Reference removed. Undo restores it.');});
-      listen('btn-reference-place','click',()=>{if(!studio.appearance.reference)return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus('Click the canvas to position the reference center. Escape cancels.');});
+      listen('btn-reference-fit','click',()=>{const ref=currentReference();if(ref&&!lockedReference())change(()=>{setCurrentReference(referenceTools.fit(ref,canvasHeight()));});});
+      listen('btn-reference-remove','click',()=>{if(lockedReference())return;referenceLoad++;placingReference=false;if(currentReference())change(()=>{setCurrentReference(null);},'remove reference map');referenceStatus('Reference removed. Undo restores it.');});
+      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus('Click the canvas to position the reference center. Escape cancels.');});
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-render-editable-terrain', 'click', generateEditableTerrain);
       listen('btn-render-editable-terrain-refresh', 'click', refreshEditableTerrain);
@@ -3695,6 +3867,8 @@
     }
 
     return {init, objectCopies, keeper, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
+      // Another view of the sheet (the isometric picture) picks an object.
+      selectObject(id) { if (!objects().some(o => o.id === id)) return false; select(id); fields(); draw(); return true; },
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 

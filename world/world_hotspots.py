@@ -10,6 +10,10 @@ same name is not the one linked), a chapter by book and chapter file, an
 article by its title. A destination that has gone is shown as unavailable,
 never silently retargeted.
 
+Besides a scene, an article or a chapter, a hotspot can open a saved
+viewpoint of a scene (``scene_views``: a map, a floor, the plan or the
+isometric picture) or a file kept with the Codex's imported notes.
+
 A hotspot is a pin, or an area: ``area`` is a drawn outline of longitude,
 latitude points and the pin's own position is where its label sits. It
 belongs to the World map, or with ``map`` to one regional child map
@@ -32,7 +36,7 @@ MAX_BYTES = 512 * 1024
 #: An outline needs a triangle and is kept to what a hand draws.
 MIN_AREA_POINTS = 3
 MAX_AREA_POINTS = 120
-TARGET_KINDS = ("scene", "article", "chapter")
+TARGET_KINDS = ("scene", "article", "chapter", "attachment", "view")
 _ID = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 
 
@@ -52,8 +56,23 @@ def _text(value: Any, limit: int, what: str, *, required: bool = True) -> str:
 
 def clean_target(target: Any) -> Dict[str, Any]:
     if not isinstance(target, dict) or target.get("kind") not in TARGET_KINDS:
-        raise ValueError("A hotspot opens a scene, an article or a chapter")
+        raise ValueError("A hotspot opens a scene, a viewpoint, an article, a file or a chapter")
     kind = target["kind"]
+    if kind == "attachment":
+        # A file kept with the Codex: a PDF of old campaign notes, a letter.
+        from .scene_hotspots import _ATTACHMENT
+        if set(target) != {"kind", "name", "path"} or not isinstance(target["path"], str) \
+                or not _ATTACHMENT.fullmatch(target["path"]):
+            raise ValueError("A file destination is one kept with the Codex")
+        return {"kind": "attachment", "name": _text(target["name"], 200, "A file name"), "path": target["path"]}
+    if kind == "view":
+        # A saved viewpoint of a scene (world/scene_views.py).
+        from .scene_hierarchy import clean
+        if set(target) != {"kind", "scene", "view", "name"} or not isinstance(target["view"], str) \
+                or not _ID.fullmatch(target["view"]):
+            raise ValueError("A viewpoint destination needs its scene, viewpoint and name")
+        return {"kind": "view", "scene": clean(target["scene"]), "view": target["view"],
+                "name": _text(target["name"], 80, "A viewpoint name")}
     if kind == "scene":
         from .scene_hierarchy import clean
         if set(target) != {"kind", "id", "name", "created_at"}:
@@ -213,29 +232,77 @@ def drop_map(world_dir: str, map_id: str) -> int:
     return len(before["pins"]) - len(kept)
 
 
-def available(target: Mapping[str, Any], scenes, articles, chapters) -> bool:
+def _files(world_dir: str) -> List[Dict[str, str]]:
+    """Files kept with the Codex's imported notes, by path."""
+    from .scene_hotspots import _codex
+    world_id = os.path.basename(os.path.abspath(world_dir))
+    try:
+        _, _, files = _codex(world_id, world_dir)
+    except (OSError, ValueError, KeyError):
+        return []
+    return [{"kind": "attachment", "name": row["name"], "path": row["path"]} for row in files]
+
+
+def _views(scenes) -> List[Dict[str, Any]]:
+    """Every scene's saved viewpoints."""
+    from .scene_hierarchy import reference
+    from .scene_projects import resolve
+    from .scene_views import read_folder
+    rows = []
+    for row in scenes.values():
+        try:
+            views = read_folder(resolve(row["id"]))["viewpoints"]
+        except (OSError, ValueError, KeyError):
+            continue
+        rows += [{"kind": "view", "scene": reference(row), "view": view["id"],
+                  "name": view["name"]} for view in views]
+    return rows
+
+
+def available(target: Mapping[str, Any], scenes, articles, chapters, files=(), views=()) -> bool:
     if target["kind"] == "scene":
         live = scenes.get(target["id"])
         return bool(live and live.get("created_at") == target["created_at"])
     if target["kind"] == "article":
         return any(row["path"] == target["path"] for row in articles)
+    if target["kind"] == "attachment":
+        return any(row["path"] == target["path"] for row in files)
+    if target["kind"] == "view":
+        live = scenes.get(target["scene"]["id"])
+        return bool(live and live.get("created_at") == target["scene"]["created_at"]
+                    and any(row["scene"]["id"] == target["scene"]["id"] and row["view"] == target["view"]
+                            for row in views))
     return any(row["book"] == target["book"] and row["chapter"] == target["chapter"] for row in chapters)
+
+
+def _sources(world_dir: str, value: Mapping[str, Any], choices: bool):
+    """What the destinations are checked against; files and viewpoints only
+    when a pin opens one or the author is choosing."""
+    scenes, articles, chapters = _scenes(), _articles(world_dir), _chapters(world_dir)
+    kinds = {pin["target"]["kind"] for pin in value["pins"]}
+    files = _files(world_dir) if choices or "attachment" in kinds else []
+    views = _views(scenes) if choices or "view" in kinds else []
+    return scenes, articles, chapters, files, views
 
 
 def describe(world_dir: str, value: Mapping[str, Any], *, choices: bool = True) -> Dict[str, Any]:
     """The hotspots, each saying whether its destination is still there."""
-    scenes, articles, chapters = _scenes(), _articles(world_dir), _chapters(world_dir)
-    pins = [{**pin, "available": available(pin["target"], scenes, articles, chapters)}
+    scenes, articles, chapters, files, views = _sources(world_dir, value, choices)
+    pins = [{**pin, "available": available(pin["target"], scenes, articles, chapters, files, views)}
             for pin in value["pins"]]
     out: Dict[str, Any] = {**value, "pins": pins}
     if choices:
         from .scene_hierarchy import reference
         world_id = os.path.basename(os.path.abspath(world_dir))
-        rows = sorted(scenes.values(), key=lambda row: (
-            (row.get("link") or {}).get("world_id") != world_id, str(row.get("name", "")).casefold()))
+        first = lambda row: ((row.get("link") or {}).get("world_id") != world_id,  # noqa: E731
+                             str(row.get("name", "")).casefold())
+        rows = sorted(scenes.values(), key=first)
+        order = {row["id"]: index for index, row in enumerate(rows)}
         out["choices"] = {
             "scene": [{"kind": "scene", **reference(row)} for row in rows],
+            "view": sorted(views, key=lambda row: (order.get(row["scene"]["id"], 0), row["name"].casefold())),
             "article": articles,
+            "attachment": files,
             "chapter": chapters,
         }
     return out
@@ -251,14 +318,14 @@ def save(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
         raise HotspotConflict("Hotspots changed in another window. Reload them before editing.")
     value = clean({"version": 1, "revision": before["revision"] + 1, "pins": command.get("pins")})
     old = {pin["id"]: pin for pin in before["pins"]}
-    scenes, articles, chapters = _scenes(), _articles(world_dir), _chapters(world_dir)
+    scenes, articles, chapters, files, views = _sources(world_dir, value, False)
     maps = regional_maps(world_dir)
     for pin in value["pins"]:
         if pin.get("map") and old.get(pin["id"], {}).get("map") != pin["map"] and pin["map"] not in maps:
             raise ValueError("That regional map is not in this world. Reload hotspots and try again.")
         # A destination that has gone may stay where it was; a new one must exist.
         if old.get(pin["id"], {}).get("target") != pin["target"] \
-                and not available(pin["target"], scenes, articles, chapters):
+                and not available(pin["target"], scenes, articles, chapters, files, views):
             raise ValueError("That destination is not available. Reload hotspots and choose again.")
     if len((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")) > MAX_BYTES:
         raise ValueError("Hotspots exceed 128 KiB")

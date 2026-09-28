@@ -54,7 +54,8 @@ import {siteTerrain,MAX_ROAD_GRADE} from './web/cartovox-settlement-terrain.js';
 const hill=structuredClone(recipe);hill.settlement.population=4000;hill.seed=9;hill.layout='hilltop';
 hill.worldContext={version:1,design:{forest_fraction:.2,farm_fraction:.5,orientation_rad:0},evidence:{regional_relief_m:400,uphill_angle_rad:.7,grid_cell_km:{north_south:27.8,east_west:22}}};
 const out=await generate(hill),meta=out.source.geojson.metadata,features=out.semantic.features;
-const ground=siteTerrain(hill,{radius:meta.town.built_radius_m,archetype:meta.town.archetype,waters:features.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
+// The sheet's own ground: the hill the street plan was laid on, sized from the plan's radius.
+const ground=siteTerrain(hill,{radius:meta.town.built_radius_m,archetype:meta.town.archetype,hillRadius:Math.max(60,meta.town.plan_radius_m*1.5),waters:features.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
 const approaches=features.filter(f=>f.properties.kind==='road'&&f.properties.bearing_deg!==undefined);
 // Beyond the built edge only: inside it the town's own streets climb the hill.
 const steepest=f=>{const all=f.geometry.coordinates,from=all.findIndex(q=>Math.hypot(q[0],q[1])>meta.town.built_radius_m*1.05),c=from<0?[]:all.slice(from);let g=0;for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));for(let s=1;s<=n;s++){const u=[a[0]+(b[0]-a[0])*(s-1)/n,a[1]+(b[1]-a[1])*(s-1)/n],v=[a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n];g=Math.max(g,Math.abs(ground.height(v)-ground.height(u))/Math.hypot(v[0]-u[0],v[1]-u[1]));}}return g;};

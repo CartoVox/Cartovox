@@ -729,11 +729,16 @@ def render_objects(window, cache):
         if layer["opacity"] < 1:
             layer_image.putalpha(layer_image.getchannel("A").point(lambda a: round(a * layer["opacity"])))
         map_paint.composite(image, layer_image, (0, 0), layer["blend"])
-    spec = window.plan["appearance"].get("reference")
-    if not spec or not spec["export"]:
-        return np.asarray(image)
     from . import map_reference
-    reference = map_reference.render(spec,width,height,window.size,window.origin,cache)
+    specs = [spec for spec in map_reference.every(window.plan["appearance"]) if spec["export"]]
+    if not specs:
+        return np.asarray(image)
+    # A reference calibrated to the world is drawn from its control points
+    # only where the sheet is the world's own longitude/latitude grid.
+    geographic = (window.plan.get("coordinates") or {}).get("space", "geographic") == "geographic"
+    reference = map_reference.render(specs[0],width,height,window.size,window.origin,cache,geographic)
+    for spec in specs[1:]:
+        reference.alpha_composite(map_reference.render(spec,width,height,window.size,window.origin,cache,geographic))
     reference.alpha_composite(image)
     return np.asarray(reference)
 
@@ -836,9 +841,12 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
         ET.SubElement(tint, "feComposite", {"in": "ink", "in2": "SourceGraphic", "operator": "in"})
         parent.set("filter", "url(#layer-tint)")
     from . import map_reference
-    reference = appearance.get("reference")
-    if reference and reference["export"]:
-        map_reference.svg(parent,reference,width,height)
+    references = [spec for spec in map_reference.every(appearance) if spec["export"]]
+    geographic = ((appearance.get("scene") or {}).get("space") != "local"
+                  and not {"scene", "scene_grid"} & set(layer_ids))
+    for index, reference in enumerate(references):
+        map_reference.svg(parent,reference,width,height,index,geographic)
+    if references:
         parent = ET.SubElement(parent,"g",{"style":"isolation:isolate"})
     layers = appearance.get("object_layers", DEFAULT_LAYERS)
     floor = shown_floor(appearance)

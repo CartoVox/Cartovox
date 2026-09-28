@@ -17,8 +17,6 @@
    Heights are relative (the lowest water near zero), not above sea level. */
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-function inside([x,y],ring){let r=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])r=!r;}return r;}
-function edgeDistance(p,ring){let best=Infinity;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);best=Math.min(best,Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy));}return best;}
 
 /* Valley sides: 3% up from a river bank, 2% from a lake shore or the sea, for
    the first 250 m. Beyond that the regional tilt carries on alone. */
@@ -34,7 +32,7 @@ export const MAX_TILT=.08;
  * generator drew them; `archetype` is the town's plan; `radius` its built radius.
  * Returns {height(p), tilt, uphill, hill_m, rivers, basis}.
  */
-export function siteTerrain(recipe,{radius=200,archetype=null,waters=[]}={}){
+export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadius=null,basin=null}={}){
  const evidence=recipe?.worldContext?.evidence||{},basis=[];
  const relief=Number(evidence.regional_relief_m),angle=Number(evidence.uphill_angle_rad);
  const cell=evidence.grid_cell_km||{},cellKm=[Number(cell.north_south),Number(cell.east_west)].filter(v=>Number.isFinite(v)&&v>0);
@@ -46,22 +44,49 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[]}={}){
   basis.push(`regional slope ${(tilt*100).toFixed(2)}% from the saved relief and uphill direction`);
  }
  const hill_m=archetype==='hilltop'?clamp(Number.isFinite(relief)&&relief>0?relief*.25:20,12,60):0;
- const hillRadius=Math.max(60,radius*1.5);
+ // The street plan and the sheet share one hill: the plan passes its own radius's.
+ hillRadius=hillRadius??Math.max(60,radius*1.5);
  if(hill_m)basis.push(`a hill about ${Math.round(hill_m)} m high under the town`);
  const rivers=waters.filter(w=>w.water_kind==='river').map(w=>w.points);
- const shores=waters.filter(w=>['lake','coast'].includes(w.water_kind)).map(w=>w.points);
+ // A lake traced from its basin (cartovox-settlement-banks.js) brings that basin: its
+ // ground is the basin's own, so the shore and the ground above it agree.
+ const shores=waters.filter(w=>w.water_kind==='coast'||w.water_kind==='lake'&&!basin).map(w=>w.points);
  // The flow direction of the plan's own river (a compass bearing, as the water
  // system records it); an authored river says nothing about which way it runs.
  const flowBearing=recipe?.waterSystem?.surface==='river'?Number(recipe.waterSystem.bearingDeg):NaN;
  const flow=rivers.length&&Number.isFinite(flowBearing)?[Math.sin(flowBearing*Math.PI/180),-Math.cos(flowBearing*Math.PI/180)]:null;
  if(rivers.length)basis.push('valley sides rising from the river');
  if(shores.length)basis.push('ground rising from the shore');
- const boxes=list=>list.map(ring=>{const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);return {ring,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};});
+ if(basin)basis.push('the lake basin the shore was traced from');
+ // Each ring's sides binned on a coarse grid, so a height looks only at the sides
+ // within the valley's reach of it rather than along the whole bank of the river.
+ // Each ring's sides binned on a coarse grid (and by row, for the inside test), so a
+ // height looks only at the sides within the valley's reach of it rather than along
+ // the whole bank of the river. The answers are exactly the unbinned ones.
+ const BIN=50,R=Math.ceil(VALLEY_REACH_M/BIN),key=(x,y)=>(x+5e4)*1e5+y+5e4;
+ const boxes=list=>list.map(ring=>{const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),bins=new Map(),rows=new Map();
+  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],y0=Math.floor(Math.min(a[1],b[1])/BIN),y1=Math.floor(Math.max(a[1],b[1])/BIN);
+   for(let y=y0;y<=y1;y++){if(!rows.has(y))rows.set(y,[]);rows.get(y).push(i);}
+   for(let x=Math.floor(Math.min(a[0],b[0])/BIN);x<=Math.floor(Math.max(a[0],b[0])/BIN);x++)for(let y=y0;y<=y1;y++){const k=key(x,y);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(i);}}
+  // The bins with any side within the reach of them.
+  const reached=new Set();for(const k of bins.keys()){const x=Math.floor(k/1e5)-5e4,y=k%1e5-5e4;for(let dx=-R-1;dx<=R+1;dx++)for(let dy=-R-1;dy<=R+1;dy++)reached.add(key(x+dx,y+dy));}
+  return {ring,bins,rows,reached,stamp:new Int32Array(ring.length),calls:0,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};});
  const riverBoxes=boxes(rivers),shoreBoxes=boxes(shores);
+ const within=(p,b)=>{const ring=b.ring;let r=false;for(const i of b.rows.get(Math.floor(p[1]/BIN))||[]){const a=ring[(i+1)%ring.length],c=ring[i];if((a[1]>p[1])!==(c[1]>p[1])&&p[0]<(c[0]-a[0])*(p[1]-a[1])/(c[1]-a[1])+a[0])r=!r;}return r;};
+ // The distance to the nearest side within the reach (the reach itself when none is),
+ // searched outward ring by ring of bins until no nearer side can remain.
+ const sideDistance=(p,b)=>{const cx=Math.floor(p[0]/BIN),cy=Math.floor(p[1]/BIN);if(!b.reached.has(key(cx,cy)))return VALLEY_REACH_M;
+  let best=VALLEY_REACH_M;const ring=b.ring,stamp=b.stamp,call=++b.calls;
+  for(let k=0;k<=R;k++){if((k-1)*BIN>=best)break;
+   for(let x=cx-k;x<=cx+k;x++)for(let y=cy-k;y<=cy+k;y++){if(Math.max(Math.abs(x-cx),Math.abs(y-cy))!==k)continue;
+    const list=b.bins.get(key(x,y));if(!list)continue;
+    for(const i of list){if(stamp[i]===call)continue;stamp[i]=call;
+     const a=ring[i],c=ring[(i+1)%ring.length],dx=c[0]-a[0],dy=c[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);best=Math.min(best,Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy));}}}
+  return best;};
  const near=(p,list)=>{let best=Infinity;for(const b of list){
   // Past the valley's reach the exact distance no longer matters.
   const gap=Math.hypot(Math.max(b.x0-p[0],0,p[0]-b.x1),Math.max(b.y0-p[1],0,p[1]-b.y1));if(gap>=Math.min(best,VALLEY_REACH_M))continue;
-  best=Math.min(best,inside(p,b.ring)?0:edgeDistance(p,b.ring));}return Math.min(best,VALLEY_REACH_M);};
+  best=Math.min(best,within(p,b)?0:sideDistance(p,b));}return Math.min(best,VALLEY_REACH_M);};
  const height=p=>{
   let h=0;
   if(uphill)h+=tilt*(p[0]*uphill[0]+p[1]*uphill[1]);
@@ -69,11 +94,15 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[]}={}){
   if(hill_m){const r=Math.min(1,Math.hypot(p[0],p[1])/hillRadius);h+=hill_m*(1+Math.cos(Math.PI*r))/2;}
   if(riverBoxes.length)h+=VALLEY_SIDE.river*near(p,riverBoxes);
   if(shoreBoxes.length)h+=VALLEY_SIDE.shore*near(p,shoreBoxes);
+  if(basin)h+=clamp(basin(p),0,VALLEY_SIDE.shore*VALLEY_REACH_M);
   if(flow)h-=RIVER_FALL*(p[0]*flow[0]+p[1]*flow[1]);
   return h;
  };
  if(!basis.length)basis.push('level ground: the world records no slope here');
- return {height,tilt,uphill,hill_m,flow,rivers:rivers.length,basis};
+ // The steepest the ground can be anywhere on the sheet, from its parts: a bound, not a
+ // survey, used only to leave level and gently sloping plans exactly as they were.
+ const maxSlope=tilt+(hill_m?hill_m*Math.PI/(2*hillRadius):0)+(rivers.length?VALLEY_SIDE.river+(flow?RIVER_FALL:0):0)+(shores.length?VALLEY_SIDE.shore:0)+(basin?basin.maxSlope??VALLEY_SIDE.shore*2:0);
+ return {height,tilt,uphill,hill_m,hillRadius,flow,rivers:rivers.length,basis,maxSlope};
 }
 
 /* A cart road: about 1 in 12 is as steep as a laden cart was driven up. */
@@ -119,6 +148,289 @@ export function gradedWay(height,from,to,{maxGrade=MAX_ROAD_GRADE,step=10,maxSte
   return out;
  }
 }
+/* Streets inside a town on sloping ground (F-4d).
+
+   Below 1 in 20 a plan is left exactly as it was drawn. On a regional slope the
+   plan's main axis is laid along the contour (cartovox-settlement-town.js), so
+   its main street and the lanes parallel to it run across the slope and the
+   short cross lanes take the fall line; the tilt itself is never steeper than a
+   cart road (MAX_TILT), so nothing there needs re-laying. What can be steeper is
+   the hill under a hilltop town, and there the plan's rings already follow its
+   contours. So on a hill:
+
+   - the rings are the main streets, level along the hill;
+   - a spoke too steep for a cart becomes a cross lane taking the fall line,
+     drawn stepped where it is steeper than 1 in 6; a stretch of it longer than
+     70 m between two rings keeps to 1 in 6 instead, in a ramp;
+   - an approach climbs to a cart's 1 in 12 in switchbacks: from each ring to the
+     next it ramps round the hill, turning back the other way just past the ring
+     street, and it ends on the innermost ring, which takes it round to the top;
+   - where the hill is too steep for that, a ramp at 1 in 12 would run almost
+     along the ring streets and cut slivers between them, so it climbs instead at
+     the steepest grade that still crosses the contours at 25 degrees or more and
+     each ring's straight sides at 22 or more: on Hillburg's 22% flanks, 12.7%.
+
+   A re-laid street is kept only if the street graph can still be built cleanly
+   from it (see cutsCleanly); otherwise it is tried the other way round, turned a
+   little further, and failing all of those it keeps its line. This runs on the
+   plan's own lines, before the street graph is built, so the blocks, plots and
+   houses are cut from the streets as they finally run. */
+export const STEEP_GROUND=.05;
+export const LANE_GRADE=1/6;
+export const SHORT_LANE_M=70;
+export const MIN_CROSSING_DEG=25;
+
+/** The slope's steepness at a point, from a metre either side. */
+export function slopeAt(height,p){
+ return Math.hypot(height([p[0]+1,p[1]])-height([p[0]-1,p[1]]),height([p[0],p[1]+1])-height([p[0],p[1]-1]))/2;
+}
+/** The steepest grade along a straight stretch, judged over legs of about `step` metres. */
+export function stretchGrade(height,a,b,step=5){
+ const length=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(length/step));let worst=0,prior=height(a);
+ for(let i=1;i<=n;i++){const q=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n],h=height(q);worst=Math.max(worst,Math.abs(h-prior)/(length/n||1));prior=h;}
+ return worst;
+}
+/* Where a ray from the hill's top at angle `theta` meets a closed ring polyline,
+   with the direction of the ring's side there. */
+function rayMeets(ring,theta){
+ const d=[Math.cos(theta),Math.sin(theta)];let best=null;
+ for(let i=1;i<ring.length;i++){
+  const a=ring[i-1],b=ring[i],sx=b[0]-a[0],sy=b[1]-a[1],den=d[0]*sy-d[1]*sx;if(Math.abs(den)<1e-12)continue;
+  const t=(a[0]*sy-a[1]*sx)/den,u=(a[0]*d[1]-a[1]*d[0])/den;
+  if(t>0&&u>=0&&u<=1&&(!best||t<best.t))best={t,p:[a[0]+sx*u,a[1]+sy*u],side:[sx,sy],at:i-1+u};
+ }
+ if(!best)return null;
+ // A corner within 7 m of one of the ring's own corners is put on it. The street graph
+ // drops any piece of street shorter than three times its snapping distance (6 m), so
+ // a crossing that close would cut a piece out of the ring; and since the ring turns at
+ // its corner, the ramp must keep its angle to the ring's sides on both hands.
+ const n=ring.length-1,j0=Math.floor(best.at),side=j=>{const a=ring[(j+n)%n],b=ring[(j+1+n)%n];return [b[0]-a[0],b[1]-a[1]];};
+ for(const j of [j0,j0+1]){const v=ring[j%n];if(Math.hypot(v[0]-best.p[0],v[1]-best.p[1])<7){const p=[v[0],v[1]];p.sides=[side(j-1),side(j)];return p;}}
+ const p=best.p;p.sides=[best.side];return p;
+}
+/* A turn is made just past the ring, so the ramp crosses the ring cleanly and the
+   graph joins the two where they cross. A turn exactly on the ring's side can miss it
+   by a rounding error, and the graph never joins a street that ends on another's side:
+   the ramp would be left hanging beside the ring and pruned as a dead end. The graph
+   merges points within 2 m, and a ramp meets a ring at 22 degrees or more, so 0.6 m
+   past it leaves the crossing at most 1.6 m from the turn. */
+const PAST_RING_M=.6;
+function past(q,inward){const r=Math.hypot(...q)||1,k=(inward?-PAST_RING_M:PAST_RING_M)/r,p=[q[0]+q[0]*k,q[1]+q[1]*k];p.sides=q.sides;return p;}
+/* The angle in degrees (0 to 90) between a leg and the ring side it meets. A ring
+   is drawn with straight sides, so this can be well short of the angle to the
+   contour itself, and the street graph merges any two streets meeting at under 18. */
+function sideAngle(leg,side){
+ const l=Math.hypot(...leg)*Math.hypot(...side);if(!l)return 90;
+ return Math.asin(Math.min(1,Math.abs(leg[0]*side[1]-leg[1]*side[0])/l))*180/Math.PI;
+}
+const SIDE_MIN_DEG=22;
+/* The angle at which a polyline first reaches radius `r` from the hill's top. */
+function angleAt(pts,r){
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],b=pts[i],ra=Math.hypot(...a),rb=Math.hypot(...b);
+  if((ra-r)*(rb-r)<=0&&ra!==rb){const t=(r-ra)/(rb-ra),q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];return Math.atan2(q[1],q[0]);}
+ }
+ const far=pts.reduce((best,q)=>Math.abs(Math.hypot(...q)-r)<Math.abs(Math.hypot(...best)-r)?q:best,pts[0]);
+ return Math.atan2(far[1],far[0]);
+}
+/* A ramp from `a` to `b` round the hill: a stretch of logarithmic spiral about its
+   top, which crosses every circle about the top at one angle, so the ramp meets
+   each contour as squarely as the next, where a straight chord across a wide band
+   would cut in toward the top and be steep at one end. */
+function polarRamp(a,b){
+ const ra=Math.max(1e-3,Math.hypot(...a)),rb=Math.max(1e-3,Math.hypot(...b)),ta=Math.atan2(a[1],a[0]);let dt=Math.atan2(b[1],b[0])-ta;
+ dt=((dt%(2*Math.PI))+3*Math.PI)%(2*Math.PI)-Math.PI;
+ const n=Math.max(1,Math.ceil(Math.hypot(rb-ra,Math.max(ra,rb)*dt)/24)),out=[];
+ for(let i=1;i<n;i++){const t=i/n,r=ra*Math.pow(rb/ra,t),th=ta+dt*t;out.push([r*Math.cos(th),r*Math.sin(th)]);}
+ out.push(b);
+ return out;
+}
+/* The steepest leg of a path; and how squarely its least square leg crosses the circles
+   about the hill's top, in degrees. */
+function pathGrade(height,from,pts){let worst=0,prev=from;for(const q of pts){worst=Math.max(worst,stretchGrade(height,prev,q));prev=q;}return worst;}
+function pathCrossing(from,pts){let least=90,prev=from;for(const q of pts){const m=[(prev[0]+q[0])/2,(prev[1]+q[1])/2],r=Math.hypot(...m),dx=q[0]-prev[0],dy=q[1]-prev[1],l=Math.hypot(dx,dy);if(r>1e-6&&l>1e-9)least=Math.min(least,90-Math.acos(Math.min(1,Math.abs((dx*m[0]+dy*m[1])/(l*r))))*180/Math.PI);prev=q;}return least;}
+
+/**
+ * One street re-laid as ramps between the hill's contours. `contours` are
+ * {r, ring} (ring null past the last street ring). A stretch between two contours
+ * that climbs more steeply than `bound` (and, when `longOnly`, is longer than a
+ * short lane) is turned round the hill just far enough, alternately one way and
+ * the other. Returns the new points, or null when nothing needed turning.
+ */
+function rampLine(pts,contours,height,bound,sign,longOnly,extra=0,stopAtTop=false){
+ const a=pts[0],z=pts.at(-1),ra=Math.hypot(...a),rz=Math.hypot(...z),lo=Math.min(ra,rz),hi=Math.max(ra,rz);
+ const list=contours.filter(c=>c.r>lo+2&&c.r<hi-2).sort((p,q)=>ra<rz?p.r-q.r:q.r-p.r);
+ const inward=rz<ra,at=(c,theta)=>{if(!c.ring)return [c.r*Math.cos(theta),c.r*Math.sin(theta)];const q=rayMeets(c.ring,theta);return q&&past(q,inward);};
+ const out=[a];let prev=a,offset=0,turned=false;
+ for(const c of list){
+  const theta=angleAt(pts,c.r);
+  const straight=at(c,theta+offset);if(!straight)return null;
+  let leg=[straight];
+  if(stretchGrade(height,prev,straight)>bound*1.05&&(!longOnly||Math.hypot(straight[0]-prev[0],straight[1]-prev[1])>SHORT_LANE_M)){
+   // Turn only as far as the grade needs (and `extra` further when asked: another way
+   // to lay the same ramp when the first crosses another street awkwardly), never so
+   // far that the ramp crosses a contour at less than the least angle, and never where
+   // it would meet the ring too obliquely or where another street crosses the ring.
+   // Failing every turn clear of the other streets' crossings the band turns anyway:
+   // whether the plan still builds a clean graph is checked for the whole street after.
+   let chosen=null;
+   for(const clear of [true,false]){
+    let least=Infinity,met=null;
+    for(let d=.02;d<2;d+=.02){
+     const q=at(c,theta+offset+sign*d);if(!q)break;
+     const ramp=polarRamp(prev,q);if(pathCrossing(prev,ramp)<MIN_CROSSING_DEG)break;
+     if(clear&&c.avoid?.some(p=>Math.hypot(p[0]-q[0],p[1]-q[1])<8))continue;
+     const first=ramp[0],last=ramp.at(-2)||prev;
+     if(prev.sides?.some(side=>sideAngle([first[0]-prev[0],first[1]-prev[1]],side)<SIDE_MIN_DEG))continue;
+     if(q.sides?.some(side=>sideAngle([q[0]-last[0],q[1]-last[1]],side)<SIDE_MIN_DEG))continue;
+     const grade=pathGrade(height,prev,ramp);
+     if(grade<least){least=grade;chosen=ramp;}
+     if(grade<=bound*1.05){met??=d;if(d>=met+extra-1e-9){chosen=ramp;break;}}
+    }
+    if(chosen)break;
+   }
+   if(chosen)leg=chosen;
+   const end=leg.at(-1);end.turn=true;offset=Math.atan2(end[1],end[0])-theta;sign=-sign;turned=true;
+  }
+  out.push(...leg);prev=leg.at(-1);
+ }
+ if(!turned)return null;
+ // An approach that climbed in ramps ends on the innermost ring street, which takes it
+ // round to the top: the last stretch straight up to the summit would be the steepest.
+ if(!(stopAtTop&&rz<lo+1&&list.length&&list.at(-1).ring))out.push(z);
+ return out;
+}
+
+/* A ring street laid on its contour: each corner moved in or out from the hill's
+   top to where the ground stands at the ring's own mean height. */
+function contourRing(pts,height,reach){
+ const target=pts.reduce((sum,q)=>sum+height(q),0)/pts.length;
+ return pts.map(q=>{
+  const theta=Math.atan2(q[1],q[0]),d=[Math.cos(theta),Math.sin(theta)],h=r=>height([d[0]*r,d[1]*r]);
+  let lo=0,hi=reach;if((h(lo)-target)*(h(hi)-target)>0)return q;
+  for(let i=0;i<40;i++){const mid=(lo+hi)/2;if((h(mid)-target)*(h(lo)-target)>0)lo=mid;else hi=mid;}
+  const r=(lo+hi)/2;return [d[0]*r,d[1]*r];
+ });
+}
+
+/* The points where one polyline crosses another. */
+function crossPoints(pts,other){
+ const out=[];
+ for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];for(let j=1;j<other.length;j++){const c=other[j-1],d=other[j],rx=b[0]-a[0],ry=b[1]-a[1],sx=d[0]-c[0],sy=d[1]-c[1],den=rx*sy-ry*sx;if(Math.abs(den)<1e-12)continue;
+  const t=((c[0]-a[0])*sy-(c[1]-a[1])*sx)/den,u=((c[0]-a[0])*ry-(c[1]-a[1])*rx)/den;if(t>=0&&t<=1&&u>=0&&u<=1)out.push([a[0]+rx*t,a[1]+ry*t]);}}
+ return out;
+}
+/* Where a street is cut when the graph is built, as distances along it: its own
+   corners and every crossing with the others. */
+function cutsAlong(pts,others){
+ const cuts=[0];let walked=0;
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],b=pts[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),y0=Math.min(a[1],b[1]),y1=Math.max(a[1],b[1]);
+  for(const q of others)for(let j=1;j<q.length;j++){
+   const c=q[j-1],d=q[j];
+   if(Math.max(c[0],d[0])<x0||Math.min(c[0],d[0])>x1||Math.max(c[1],d[1])<y0||Math.min(c[1],d[1])>y1)continue;
+   const rx=b[0]-a[0],ry=b[1]-a[1],sx=d[0]-c[0],sy=d[1]-c[1],den=rx*sy-ry*sx;if(Math.abs(den)<1e-12)continue;
+   const t=((c[0]-a[0])*sy-(c[1]-a[1])*sx)/den,u=((c[0]-a[0])*ry-(c[1]-a[1])*rx)/den;
+   if(t>0&&t<1&&u>=0&&u<=1)cuts.push({at:walked+t*length});
+  }
+  walked+=length;cuts.push({at:walked,corner:i});
+ }
+ return cuts.map(c=>typeof c==='number'?{at:c,corner:0}:c).sort((p,q)=>p.at-q.at);
+}
+/* The graph merges points within 2 m and drops any piece of street shorter than 6 m,
+   so a piece between two cuts 2.5 to 6.5 m apart would leave a gap in the street. */
+const awkwardPairs=cuts=>cuts.filter((c,i)=>i&&c.at-cuts[i-1].at>2.5&&c.at-cuts[i-1].at<6.5).map(c=>[cuts[cuts.indexOf(c)-1],c]);
+const awkward=(set,i)=>awkwardPairs(cutsAlong(set[i],set.filter((_,k)=>k!==i))).length;
+/* A ramp relieved of the corners that fall awkwardly close to a crossing: its legs
+   are gentle arcs, so dropping a corner between two of them barely moves it. Turns
+   stay. */
+function relieve(pts,others){
+ let out=pts;
+ for(let round=0;round<24;round++){
+  const pairs=awkwardPairs(cutsAlong(out,others));
+  const corner=pairs.flatMap(pair=>pair.map(c=>c.corner)).find(i=>i>0&&i<out.length-1&&!out[i].turn);
+  if(corner===undefined)break;
+  out=out.filter((_,i)=>i!==corner);
+ }
+ return out;
+}
+/* Whether putting `trial` in place of lines[index] leaves every street it crosses,
+   and itself, with no more awkward cuts than the plan already had. */
+function cutsCleanly(lines,index,trial){
+ const pts=lines.map((l,i)=>i===index?trial.pts:l.pts),old=lines.map(l=>l.pts);
+ if(awkward(pts,index)>awkward(old,index))return false;
+ for(let i=0;i<pts.length;i++){
+  if(i===index||cutsAlong(pts[i],[trial.pts]).every(c=>c.corner||c.at===0))continue;
+  if(awkward(pts,i)>awkward(old,i))return false;
+ }
+ return true;
+}
+
+/**
+ * The plan's streets laid to the ground: `lines` are the plan's polylines
+ * ({pts, cls, width, role}); returns them with the steep ones re-laid, or the very
+ * same array when nothing on this ground is steeper than a cart road.
+ */
+export function conformStreets(lines,ground){
+ if(!ground?.hill_m||!(ground.maxSlope>MAX_ROAD_GRADE*1.05))return lines;
+ const height=ground.height,reach=ground.hillRadius*1.5;
+ let changed=false;
+ const steep=pts=>pts.some((q,i)=>i&&stretchGrade(height,pts[i-1],q)>MAX_ROAD_GRADE*1.05);
+ // The rings first: where they run decides where everything else meets them.
+ const laid=lines.map(line=>{
+  if(line.role!=='ring'||!steep(line.pts))return line;
+  changed=true;return {...line,pts:contourRing(line.pts,height,reach),follows_contour:true};
+ });
+ const rings=laid.filter(l=>l.role==='ring').map(l=>({ring:l.pts,r:l.pts.reduce((sum,q)=>sum+Math.hypot(...q),0)/l.pts.length})).sort((p,q)=>p.r-q.r);
+ if(!rings.length)return changed?laid:lines;
+ // Past the last ring, circles about the top stand in for the contours, so an
+ // approach ramps all the way from the sheet's edge. Inside the first ring the top is
+ // nearly level and the spokes gather, so the last stretch runs straight in.
+ const spacing=rings.at(-1).r/rings.length,contours=[...rings];
+ for(let r=rings.at(-1).r+spacing;r<ground.hillRadius*1.2;r+=spacing)contours.push({r,ring:null});
+ // Each street is re-laid in turn and kept only if the plan still makes a clean
+ // graph: the graph drops any piece of street shorter than 6 m, so two crossings 2.5 to
+ // 6.5 m apart on one street would cut it. Failing one way round, the ramp is tried
+ // the other way; failing both, the street keeps its line.
+ const out=laid.slice();
+ const order=[...out.keys()].filter(i=>out[i].role==='approach').concat([...out.keys()].filter(i=>out[i].role==='spoke'));
+ for(const index of order){
+  const line=out[index],approach=line.role==='approach';
+  let next=line;
+  // A spoke too steep for a cart is a cross lane, however the plan classed it.
+  if(!approach&&line.cls>=4&&steep(line.pts)){next={...line,cls:3,width:Math.min(line.width,5),steep_spoke:true};changed=true;}
+  // Where the other streets cross each ring, for the ramps to keep their turns clear of.
+  for(const c of contours)if(c.ring)c.avoid=[];
+  for(let k=0;k<out.length;k++){if(k===index||out[k].role==='ring')continue;for(const c of contours)if(c.ring)c.avoid.push(...crossPoints(out[k].pts,c.ring));}
+  const tries=[];for(const extra of [0,.06,.12,.2])for(const sign of index%2?[1,-1]:[-1,1])tries.push([sign,extra]);
+  for(const [sign,extra] of tries){
+   const pts=rampLine(next.pts,contours,height,approach?MAX_ROAD_GRADE:LANE_GRADE,sign,!approach,extra,approach);
+   if(!pts)break;
+   const trial={...next,pts:relieve(pts,out.filter((_,k)=>k!==index).map(l=>l.pts)),follows_contour:true};
+   if(!cutsCleanly(out,index,trial))continue;
+   next=trial;changed=true;break;
+  }
+  out[index]=next;
+ }
+ return changed?out:lines;
+}
+
+/**
+ * Lanes steeper than 1 in 6 are drawn stepped. Marks the graph's edges in place
+ * (a fresh meta for each, since one line's meta is shared by all its edges).
+ */
+export function markSteppedLanes(graph,ground){
+ if(!ground||!(ground.maxSlope>LANE_GRADE))return 0;
+ let marked=0;
+ for(let e=0;e<graph.edgeCount;e++){
+  if(graph.eclass[e]>=4)continue;
+  if(stretchGrade(ground.height,graph.point(graph.ea[e]),graph.point(graph.eb[e]))<=LANE_GRADE*1.05)continue;
+  graph.emeta[e]={...graph.emeta[e],stepped:true};marked++;
+ }
+ return marked;
+}
+
 function simplifyPath(points,eps){
  if(points.length<3)return points;
  const a=points[0],b=points.at(-1),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;let best=-1,index=0;

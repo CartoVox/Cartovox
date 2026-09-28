@@ -961,6 +961,7 @@
         open,
         flush: () => documents?.flush() || Promise.resolve(true),
         history: commandHistory,
+        selectObject: id => recipes?.selectObject?.(id) || false,
         isInitialized: () => initialized,
       });
       return controller;

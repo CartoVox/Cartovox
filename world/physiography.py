@@ -112,6 +112,18 @@ NAMING_KINDS = {
 DEFAULT_NAMING_KIND = "continent"
 RIVER_NAMING_KIND = "river"
 
+#: A region mostly wetland is named and described as one: "the Grey Moss",
+#: a boggy plain, rather than a humid plain that happens to be bog. Measured
+#: on seeds 991 and 31337, a fifth to a quarter of natural regions qualify,
+#: nearly all of them the small, low regions the wetlands themselves outline,
+#: together 2% of the land.
+WETLAND_REGION_SHARE = 0.5
+#: Which naming vocabulary each wetland biome takes, and the word for it in
+#: the region's label. Salt marsh is named as marsh, mangrove as swamp.
+WETLAND_NAMING = {"bog": "bog", "marsh": "marsh", "salt_marsh": "marsh",
+                  "swamp": "swamp", "mangrove": "swamp"}
+WETLAND_LABELS = {"bog": "boggy", "marsh": "marshy", "swamp": "swampy"}
+
 #: Adjectives used to build the readable label.
 LANDFORM_LABELS = {
     "coastal_plain": "coast",
@@ -374,6 +386,26 @@ def _dominant(values: np.ndarray) -> Optional[int]:
     return int(unique[int(np.argmax(counts))])
 
 
+def _wetland_character(biomes: np.ndarray, cell_area: np.ndarray):
+    """How much of a region is wetland, and of which kind, or None."""
+    from .biomes import BIOME_INDEX
+    shares = {}
+    total = float(cell_area.sum())
+    if total <= 0.0:
+        return None
+    for key, naming in WETLAND_NAMING.items():
+        if key not in BIOME_INDEX:
+            continue
+        share = float(cell_area[biomes == BIOME_INDEX[key]].sum()) / total
+        if share > 0.0:
+            shares[naming] = shares.get(naming, 0.0) + share
+    if not shares:
+        return None
+    naming = max(shares, key=shares.get)
+    return {"naming_kind": naming, "share": round(sum(shares.values()), 3),
+            "shares": {key: round(value, 3) for key, value in shares.items()}}
+
+
 def _label_for(landform: str, character: str) -> str:
     form = LANDFORM_LABELS.get(landform, landform)
     tone = CHARACTER_LABELS.get(character, character)
@@ -510,6 +542,13 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                 float(np.median(np.asarray(temperature)[mask])), 2)
         if biome_id is not None:
             entry["dominant_biome_id"] = _dominant(np.asarray(biome_id)[mask])
+            wetland = _wetland_character(np.asarray(biome_id)[mask], cell_area)
+            if wetland is not None and not is_corridor:
+                entry["wetland"] = wetland
+                if wetland["share"] >= WETLAND_REGION_SHARE:
+                    entry["naming_kind"] = wetland["naming_kind"]
+                    entry["label"] = _label_for(
+                        form, WETLAND_LABELS[wetland["naming_kind"]])
         if bedrock_id is not None:
             entry["dominant_bedrock_id"] = _dominant(
                 np.asarray(bedrock_id)[mask])

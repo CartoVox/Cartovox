@@ -269,6 +269,9 @@ DEFAULTS = {
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
     "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
     "reference": None, "showcase_review": None,
+    # Further reference images, drawn above `reference` in order; empty
+    # until an author adds a second one (`world/map_reference.py`).
+    "extra_references": [],
     "lighting": {"enabled": False, "darkness": .45, "shade": "#172033", "lights": []},
     # The sun a local scene's own heights stand in, as opposed to the lamps in
     # `lighting`. Off by default, and with no shape given a height it would
@@ -466,8 +469,9 @@ def clean_appearance(value, layer_ids):
                                         [asset["id"] for asset in result["assets"]])
     from .structure_links import clean as clean_structure_links
     result["structure_links"] = clean_structure_links(result["structure_links"], result["objects"])
-    from .map_reference import clean as clean_reference
+    from .map_reference import clean as clean_reference, clean_list as clean_references
     result["reference"] = clean_reference(result["reference"])
+    result["extra_references"] = clean_references(result["extra_references"], result["reference"])
     from .map_lighting import clean as clean_lighting
     result["lighting"] = clean_lighting(result["lighting"])
     from .scene_height import clean as clean_scene_sun

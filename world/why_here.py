@@ -261,6 +261,14 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     inspector_section="cell-section-climate",
                     inspector_label="Climate & ecology", source_field="precip_annual",
                     note="Saved moisture conditions constrain the biome class."),
+                *([_evidence(
+                    "Standing water", "waterlogged",
+                    "decisive", source_map="biomes",
+                    source_map_label="Biomes",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="biome_id",
+                    note=str(ecology["wetland"].get("why") or ""))]
+                  if isinstance(ecology.get("wetland"), dict) else []),
                 _evidence(
                     "Canopy cover", _percent(ecology.get("canopy_fraction")),
                     "supporting", source_map="biomes",

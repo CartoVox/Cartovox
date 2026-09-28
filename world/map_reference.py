@@ -1,11 +1,14 @@
 """A bounded raster reference, separate from reduced stamp artwork."""
 import base64
 import io
+import json
 import math
 import re
 from functools import lru_cache
 import xml.etree.ElementTree as ET
 from PIL import Image
+import numpy as np
+from . import reference_warp
 
 PREFIX = 'data:image/png;base64,'
 MAX_BYTES = 8 * 1024 * 1024
@@ -13,8 +16,13 @@ MAX_PIXELS = 16_000_000
 MAX_SIDE = 8192
 DEFAULT = dict(name='', data='', width=0, height=0, source_format='png', x=50, y=50,
                width_percent=100, rotation=0, opacity=.5, visible=True, export=False)
-#: Keys a reference may carry beyond DEFAULT.
-OPTIONAL = frozenset({'calibration', 'metadata'})
+#: Keys a reference may carry beyond DEFAULT. ``locked`` is only written
+#: when true, so a reference nobody locked is saved exactly as before.
+OPTIONAL = frozenset({'calibration', 'metadata', 'locked'})
+#: References one sheet may hold: ``reference`` plus the others in
+#: ``extra_references``, drawn above it in order. Each can be 16 million
+#: pixels, so a handful is the budget, not a hundred.
+MAX_REFERENCES = 6
 #: What a source file said about itself (PNG text chunks and pHYs, JPEG EXIF
 #: and JFIF), read in the browser on import and kept beside the pixels.
 METADATA_TEXT = ('title', 'author', 'description', 'copyright', 'software', 'created')
@@ -39,7 +47,7 @@ def clean_metadata(value):
             raise ValueError('Invalid reference dpi')
     return value
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=MAX_REFERENCES)
 def dimensions(data):
     if not isinstance(data,str) or not data.startswith(PREFIX) or len(data)>len(PREFIX)+4*math.ceil(MAX_BYTES/3):
         raise ValueError('Reference must be a PNG of at most 8 MiB')
@@ -65,18 +73,50 @@ def clean(value):
     if not isinstance(value['name'],str) or not value['name'].strip() or len(value['name'])>120 or any(ord(c)<32 for c in value['name']):raise ValueError('Reference needs a printable name up to 120 characters')
     result['name']=value['name'].strip()
     if value['source_format'] not in ('png','jpeg'):raise ValueError('Unsupported reference source format')
-    for key in ('visible','export'):
-        if not isinstance(value[key],bool):raise ValueError('Reference flags must be true or false')
+    for key in ('visible','export','locked'):
+        if key in value and not isinstance(value[key],bool):raise ValueError('Reference flags must be true or false')
     for key,low,high in [('x',0,100),('y',0,100),('width_percent',.001,400),('opacity',0,1),('rotation',-180,180)]:
         v=value[key]
         if type(v) not in (int,float) or not math.isfinite(v) or not low<=v<=high:raise ValueError(f'Invalid reference {key}')
     if not isinstance(value['data'],str):raise ValueError('Reference data must be an embedded PNG')
     size=dimensions(value['data'])
     if any(type(value[k]) is not int for k in ('width','height')) or size!=(value['width'],value['height']):raise ValueError('Reference dimensions do not match its image')
-    if 'calibration' in value:
+    if warped(value):
+        # Drawn from its control points; its placement stays the one it was
+        # calibrated from, so choosing landmarks again starts from there.
+        reference_warp.model(value, value['calibration'])
+    elif 'calibration' in value:
         placement = calibrated_transform(value, value['calibration'])
         if any(abs(result[k]-placement[k])>1e-6 for k in placement): raise ValueError('Reference calibration does not match its placement')
     return result
+
+
+def clean_list(value, first):
+    """The references after the first, drawn above it in order."""
+    if not isinstance(value, list) or len(value) > MAX_REFERENCES - 1:
+        raise ValueError(f'A sheet holds at most {MAX_REFERENCES} reference images')
+    if value and first is None:
+        raise ValueError('Further reference images need a first one')
+    if any(not isinstance(item, dict) for item in value):
+        raise ValueError('Invalid reference-map options')
+    return [clean(item) for item in value]
+
+
+def every(appearance):
+    """A sheet's references, bottom first."""
+    first = appearance.get('reference')
+    return ([first] if first else []) + list(appearance.get('extra_references') or [])
+
+
+def exported(appearance):
+    return any(spec['export'] for spec in every(appearance))
+
+
+def warped(spec):
+    """Whether a reference is drawn from its control points (a ``version: 2``
+    calibration) rather than placed by centre, width and turn."""
+    calibration = spec.get('calibration') if spec else None
+    return isinstance(calibration, dict) and calibration.get('version') == 2
 
 
 #: Control points one calibration may hold. Two place the image exactly; each
@@ -119,6 +159,8 @@ def _least_squares(spec, points):
 
 def residuals(spec, calibration, radius_km=6371.0):
     """How far each control point lies from where the fitted image puts it, in km."""
+    if isinstance(calibration, dict) and calibration.get('version') == 2:
+        return reference_warp.residuals(spec, calibration, radius_km)
     points=_control_points(calibration)
     if len(points)==2: return dict(points=[0.0,0.0],rms_km=0.0,max_km=0.0)
     scale,angle,(sx,sy),(tx,ty)=_least_squares(spec,points);c,s=math.cos(angle),math.sin(angle)
@@ -164,12 +206,30 @@ def bounds(spec,width,height):
     w=width*spec['width_percent']/100;h=w*spec['height']/spec['width']
     return spec['x']*width/100-w/2,spec['y']*height/100-h/2,w,h
 
-def render(spec,width,height,size,origin,cache):
+def _source(spec,cache):
+    images=cache.setdefault('reference_images',{})
+    if spec['data'] not in images:
+        if len(images)>=MAX_REFERENCES:images.clear()
+        images[spec['data']]=Image.open(io.BytesIO(base64.b64decode(spec['data'][len(PREFIX):]))).convert('RGBA')
+    return images[spec['data']]
+
+def render(spec,width,height,size,origin,cache,geographic=True):
+    """One reference over a window of the sheet. ``geographic``: the sheet is
+    the whole world in longitude/latitude, where a ``version: 2``
+    calibration draws the image from its control points; elsewhere it keeps
+    the placement it was calibrated from."""
     if not spec or not spec['export']:return Image.new('RGBA',size)
-    if cache.get('reference_data')!=spec['data']:
-        cache['reference_image']=Image.open(io.BytesIO(base64.b64decode(spec['data'][len(PREFIX):]))).convert('RGBA')
-        cache['reference_data']=spec['data']
-    source=cache['reference_image'];x,y,w,h=bounds(spec,width,height)
+    source=_source(spec,cache)
+    if geographic and warped(spec):
+        models=cache.setdefault('reference_models',{})
+        key=(spec['width'],spec['height'],json.dumps(spec['calibration'],sort_keys=True))
+        if key not in models:models[key]=reference_warp.model(spec,spec['calibration'])
+        arrays=cache.setdefault('reference_arrays',{})
+        if spec['data'] not in arrays:
+            if len(arrays)>=MAX_REFERENCES:arrays.clear()
+            arrays[spec['data']]=np.asarray(source)
+        return Image.fromarray(reference_warp.render(spec,arrays[spec['data']],width,height,size,origin,models[key]),'RGBA')
+    x,y,w,h=bounds(spec,width,height)
     sx,sy=source.width/w,source.height/h
     angle=math.radians(spec.get('rotation',0));c=round(math.cos(angle),15);s=round(math.sin(angle),15)
     dx,dy=origin[0]-(x+w/2),origin[1]-(y+h/2)
@@ -181,16 +241,30 @@ def render(spec,width,height,size,origin,cache):
     if spec['opacity']<1:image.putalpha(image.getchannel('A').point(lambda a:round(a*spec['opacity'])))
     return image
 
-def svg(parent,spec,width,height):
+#: A calibrated reference goes into SVG already drawn onto the sheet, at
+#: most this many pixels across.
+SVG_WARP_SIDE = 4096
+
+def svg(parent,spec,width,height,index=0,geographic=True):
+    """``index`` counts the sheet's references from the bottom; the first
+    keeps the plain ids, the others number theirs."""
     if not spec or not spec['export']:return
-    x,y,w,h=bounds(spec,width,height)
-    image=ET.SubElement(parent,'image',dict(id='reference-map',href=spec['data'],x=str(x),y=str(y),width=str(w),height=str(h),opacity=str(spec['opacity']),preserveAspectRatio='none'))
-    image.set('transform',f"rotate({spec.get('rotation',0)} {x+w/2} {y+h/2})")
+    suffix='' if not index else f'-{index+1}'
+    if geographic and warped(spec):
+        # Drawn from its control points: no single rectangle and turn places
+        # it, so the file carries the image already drawn onto the sheet.
+        scale=min(1,SVG_WARP_SIDE/max(width,height));size=(max(1,round(width*scale)),max(1,round(height*scale)))
+        drawn=render({**spec,'opacity':1},size[0],size[1],size,(0,0),{})
+        out=io.BytesIO();drawn.save(out,format='PNG')
+        image=ET.SubElement(parent,'image',{'id':'reference-map'+suffix,'href':PREFIX+base64.b64encode(out.getvalue()).decode('ascii'),'x':'0','y':'0','width':str(width),'height':str(height),'opacity':str(spec['opacity']),'preserveAspectRatio':'none'})
+    else:
+        x,y,w,h=bounds(spec,width,height)
+        image=ET.SubElement(parent,'image',{'id':'reference-map'+suffix,'href':spec['data'],'x':str(x),'y':str(y),'width':str(w),'height':str(h),'opacity':str(spec['opacity']),'preserveAspectRatio':'none'})
+        image.set('transform',f"rotate({spec.get('rotation',0)} {x+w/2} {y+h/2})")
     ET.SubElement(image,'title').text=spec['name']
-    import json
     if spec.get('calibration'):
-        ET.SubElement(image,'metadata',dict(id='reference-geographic-calibration')).text=json.dumps(spec['calibration'],sort_keys=True)
+        ET.SubElement(image,'metadata',{'id':'reference-geographic-calibration'+suffix}).text=json.dumps(spec['calibration'],sort_keys=True)
     if spec.get('metadata'):
         # The source file's own title, author, copyright and density travel
         # with its pixels into the exported artwork.
-        ET.SubElement(image,'metadata',dict(id='reference-source-metadata')).text=json.dumps(spec['metadata'],sort_keys=True)
+        ET.SubElement(image,'metadata',{'id':'reference-source-metadata'+suffix}).text=json.dumps(spec['metadata'],sort_keys=True)

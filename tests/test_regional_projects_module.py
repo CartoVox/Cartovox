@@ -57,7 +57,8 @@ def test_regional_lifecycle_is_idempotent_and_disposes_all_owned_listeners():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 21
+    # 21, and two more since a child map can be refined and the refinement cleared.
+    assert len(result["added"]) == 23
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

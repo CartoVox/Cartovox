@@ -110,4 +110,7 @@ def save(identifier, command):
     if len((json.dumps(item, indent=2, ensure_ascii=False)+'\n').encode()) > 4096:
         raise ValueError('The scene metadata has no room for its saved source context')
     atomic_write_json(str(folder/'scene.json'), item)
+    # Child scenes that follow this one's place follow it to the rebuilt world.
+    from .scene_inherit import propagate
+    propagate(folder)
     return links.describe(item)

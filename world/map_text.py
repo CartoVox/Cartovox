@@ -37,6 +37,7 @@ or by its size against the map's other lettering.
 
 from __future__ import annotations
 
+import copy
 import io
 import math
 import os
@@ -144,11 +145,40 @@ class Word:
                 float(q[:, 0].max()), float(q[:, 1].max()))
 
 
+#: The lettering a reader can be asked for, beyond English, and the codes
+#: each engine knows it by. English is every engine's own default and is
+#: read exactly as it always was (no language is named to the engine).
+#: Tesseract needs the matching language data installed; Vision reads the
+#: ones macOS supports; Windows the ones installed for the account.
+DEFAULT_LANGUAGE = "en"
+LANGUAGES: Dict[str, Dict[str, Any]] = {
+    "en": {"label": "English", "vision": (), "tesseract": ("eng",), "windows": ()},
+    "latin": {"label": "Latin letters with accents (French, German, Spanish, Italian, "
+                       "Portuguese, Nordic)",
+              "vision": ("fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR"),
+              "tesseract": ("fra", "deu", "spa", "ita", "por", "dan", "nor", "swe", "isl"),
+              "windows": ("fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR", "da-DK", "nb-NO", "sv-SE")},
+    "cyrillic": {"label": "Cyrillic (Russian, Ukrainian)",
+                 "vision": ("ru-RU", "uk-UA"), "tesseract": ("rus", "ukr"),
+                 "windows": ("ru-RU", "uk-UA")},
+    "zh-hans": {"label": "Chinese (simplified)", "vision": ("zh-Hans",),
+                "tesseract": ("chi_sim",), "windows": ("zh-Hans-CN", "zh-CN")},
+    "zh-hant": {"label": "Chinese (traditional)", "vision": ("zh-Hant",),
+                "tesseract": ("chi_tra",), "windows": ("zh-Hant-TW", "zh-TW")},
+    "ja": {"label": "Japanese", "vision": ("ja-JP",), "tesseract": ("jpn",),
+           "windows": ("ja-JP", "ja")},
+    "ko": {"label": "Korean", "vision": ("ko-KR",), "tesseract": ("kor",),
+           "windows": ("ko-KR", "ko")},
+}
+
+
 class Engine:
     """A local text reader. Subclasses read one picture into words."""
 
     id = "none"
     label = "No text reader"
+    #: The lettering asked for (a `LANGUAGES` key); English unless chosen.
+    language = DEFAULT_LANGUAGE
     #: Whether the reader is given the lettering layer (`lettering_layer`)
     #: instead of the picture. Tesseract's page analysis takes an enclosing
     #: coastline for a picture and ignores every word inside it; with the
@@ -162,6 +192,33 @@ class Engine:
 
     def read(self, image: Image.Image) -> List[Word]:
         raise NotImplementedError
+
+    def supported_codes(self) -> Tuple[str, ...]:
+        """The language codes this reader has on this computer."""
+        return ()
+
+    def codes(self, language: Optional[str] = None) -> Tuple[str, ...]:
+        """The codes to ask this reader for, for ``language``; () is the
+        reader's own default, which is how English is read."""
+        key = language or self.language
+        if key == DEFAULT_LANGUAGE:
+            return ()
+        have = set(self.supported_codes())
+        return tuple(code for code in (LANGUAGES.get(key) or {}).get(self.id, ()) if code in have)
+
+    def languages(self) -> List[str]:
+        """Every `LANGUAGES` key this reader can read here."""
+        return [key for key in LANGUAGES if key == DEFAULT_LANGUAGE or self.codes(key)]
+
+    def reading(self, language: str) -> "Engine":
+        """This reader, set to read ``language``, or a plain ValueError."""
+        if language not in LANGUAGES:
+            raise ValueError(f"Unknown lettering {language!r}")
+        if language not in self.languages():
+            raise ValueError(_missing_language(self, language))
+        engine = copy.copy(self)
+        engine.language = language
+        return engine
 
 
 def _quad_from_box(left: float, top: float, width: float, height: float):
@@ -208,6 +265,20 @@ class VisionEngine(Engine):
             return False, f"the Vision bridge could not load ({type(exc).__name__})"
         return True, "ready"
 
+    _codes: Optional[Tuple[str, ...]] = None
+
+    def supported_codes(self) -> Tuple[str, ...]:
+        if VisionEngine._codes is None:
+            try:
+                request = self._load()["request"].alloc().init()
+                request.setRecognitionLevel_(0)
+                found = request.supportedRecognitionLanguagesAndReturnError_(None)
+                found = found[0] if isinstance(found, tuple) else found
+                VisionEngine._codes = tuple(str(code) for code in found or ())
+            except Exception:  # an older macOS, or no bridge
+                VisionEngine._codes = ()
+        return VisionEngine._codes
+
     def read(self, image: Image.Image) -> List[Word]:
         parts = self._load()
         stream = io.BytesIO()
@@ -217,6 +288,8 @@ class VisionEngine(Engine):
         request.setRecognitionLevel_(0)          # accurate
         # Invented names are not in any dictionary; correction "fixes" them.
         request.setUsesLanguageCorrection_(False)
+        if self.codes():
+            request.setRecognitionLanguages_(list(self.codes()))
         handler = parts["handler"].alloc().initWithData_options_(
             data, parts["NSDictionary"].dictionary())
         handler.performRequests_error_([request], None)
@@ -285,6 +358,14 @@ class WindowsEngine(Engine):
             return False, f"the winrt OCR packages are not installed ({type(exc).__name__})"
         return True, "ready"
 
+    def supported_codes(self) -> Tuple[str, ...]:
+        try:
+            _decoder, ocr, _writer, _stream = self._modules()
+            return tuple(str(language.language_tag)
+                         for language in ocr.available_recognizer_languages)
+        except Exception:
+            return ()
+
     def read(self, image: Image.Image) -> List[Word]:
         import asyncio
         decoder_class, ocr_class, writer_class, stream_class = self._modules()
@@ -299,7 +380,11 @@ class WindowsEngine(Engine):
             stream.seek(0)
             decoder = await decoder_class.create_async(stream)
             bitmap = await decoder.get_software_bitmap_async()
-            engine = ocr_class.try_create_from_user_profile_languages()
+            if self.codes():
+                from winrt.windows.globalization import Language  # type: ignore
+                engine = ocr_class.try_create_from_language(Language(self.codes()[0]))
+            else:
+                engine = ocr_class.try_create_from_user_profile_languages()
             return await engine.recognize_async(bitmap)
 
         # A fresh loop on this thread: the studio's handlers are threads
@@ -356,6 +441,25 @@ class TesseractEngine(Engine):
             return False, "no tesseract program was found"
         return True, program
 
+    _installed: Dict[str, Tuple[str, ...]] = {}
+
+    def supported_codes(self) -> Tuple[str, ...]:
+        """The language data installed beside this tesseract."""
+        program = self.program()
+        if not program:
+            return ()
+        if program not in TesseractEngine._installed:
+            try:
+                listed = subprocess.run(
+                    [program, "--list-langs"], capture_output=True, timeout=20,
+                    **({"creationflags": 0x08000000} if sys.platform.startswith("win") else {}))
+                text = (listed.stdout or b"").decode("utf-8", "replace")
+                TesseractEngine._installed[program] = tuple(
+                    line.strip() for line in text.splitlines()[1:] if line.strip())
+            except (OSError, subprocess.SubprocessError):
+                TesseractEngine._installed[program] = ()
+        return TesseractEngine._installed[program]
+
     def read(self, image: Image.Image) -> List[Word]:
         program = self.program()
         if not program:
@@ -365,7 +469,7 @@ class TesseractEngine(Engine):
         completed = subprocess.run(
             # Invented names are in no dictionary: with the word lists on,
             # "VAEL" comes back as "VALE" at zero confidence.
-            [program, "stdin", "stdout", "--psm", "11", "-l", "eng",
+            [program, "stdin", "stdout", "--psm", "11", "-l", "+".join(self.codes() or ("eng",)),
              "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0", "tsv"],
             input=stream.getvalue(), capture_output=True, timeout=self.TIMEOUT,
             **({"creationflags": 0x08000000} if sys.platform.startswith("win") else {}))
@@ -400,6 +504,19 @@ def parse_tesseract_tsv(text: str) -> List[Word]:
             continue
         words.append(Word(token, confidence / 100.0, _quad_from_box(*box)))
     return words
+
+
+def _missing_language(engine: Engine, language: str) -> str:
+    """Why ``engine`` cannot read ``language`` here, and what would fix it."""
+    label = LANGUAGES[language]["label"]
+    if engine.id == "tesseract":
+        return (f"Tesseract on this computer has no data for {label}. Install its "
+                "language data (on a Mac: brew install tesseract-lang; on Linux the "
+                "tesseract-ocr language package) and read the names again.")
+    if engine.id == "vision":
+        return f"Apple's text reader on this Mac does not read {label}."
+    return (f"Windows has no OCR language installed for {label}; add it under Settings, "
+            "Time & language, Language.")
 
 
 def engines() -> List[Engine]:
@@ -451,7 +568,8 @@ def status(refresh: bool = False) -> Dict[str, Any]:
     for engine in engines():
         ok, why = engine.available()
         rows.append({"id": engine.id, "label": engine.label, "available": ok,
-                     "detail": why if not ok else ""})
+                     "detail": why if not ok else "",
+                     "languages": engine.languages() if ok else []})
     chosen = next((row for row in rows if row["available"]), None)
     _STATUS = {
         "schema_version": SCHEMA_VERSION,
@@ -459,6 +577,10 @@ def status(refresh: bool = False) -> Dict[str, Any]:
         "engine": chosen["id"] if chosen else None,
         "engine_label": chosen["label"] if chosen else None,
         "engines": rows,
+        # What the chosen reader can be asked to read, English first.
+        "languages": [{"id": key, "label": row["label"],
+                       "available": bool(chosen) and key in chosen["languages"]}
+                      for key, row in LANGUAGES.items()],
         "note": ("Names are read on this computer; nothing is sent anywhere."
                  if chosen else
                  "No text reader is available on this computer, so names cannot "
@@ -499,6 +621,20 @@ def _trim_quad(quad, raw: str, token: str):
     bottom = (q[2] - q[3], q[3])
     return [tuple(top[1] + top[0] * head), tuple(top[1] + top[0] * (1 - tail)),
             tuple(bottom[1] + bottom[0] * (1 - tail)), tuple(bottom[1] + bottom[0] * head)]
+
+
+#: Han characters, kana and hangul: one of them carries a syllable or a
+#: word where a Latin letter carries a sound, so a two-character name ("東海")
+#: says as much as a five-letter one. Letter counts that judge whether a
+#: reading is a name count each of these as `SYLLABIC_WEIGHT` letters.
+_SYLLABIC = re.compile("[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+SYLLABIC_WEIGHT = 2.5
+
+
+def letter_weight(text: str) -> float:
+    """How many letters' worth of lettering ``text`` holds."""
+    syllabic = len(_SYLLABIC.findall(text))
+    return len(_LETTER.findall(text)) - syllabic + SYLLABIC_WEIGHT * syllabic
 
 
 def plausible(text: str) -> bool:
@@ -968,11 +1104,11 @@ REVIEW_FLOOR = ((5, 0.45), (3, 0.8))
 
 def worth_reviewing(label: "Label") -> bool:
     text = label.text()
-    letters = len(_LETTER.findall(text))
+    letters = letter_weight(text)
     # A run of short fragments is hatching, not a name: every name with more
     # than one word has one of four letters or more ("Isle of Ys").
     tokens = [t for t in text.split(" ") if t]
-    if len(tokens) > 1 and max(len(_LETTER.findall(t)) for t in tokens) < 4:
+    if len(tokens) > 1 and max(letter_weight(t) for t in tokens) < 4:
         return False
     for least, floor in REVIEW_FLOOR:
         if letters >= least:
@@ -989,7 +1125,7 @@ def _trim(label: Label) -> Label:
     lettering that is not.
     """
     def stray(word: Word) -> bool:
-        if len(word.text) > 2:
+        if letter_weight(word.text) > 2:
             return False
         rest = [w.text for w in label.words if w is not word]
         shouting = word.text.isupper() and any(ch.islower() for t in rest for ch in t)
@@ -1136,7 +1272,8 @@ KEYWORDS = {
     "region": ("forest", "wood", "woods", "desert", "marsh", "marshes", "plains",
                "vale", "valley", "wastes", "waste", "isle", "isles", "island",
                "islands", "moor", "moors", "downs", "wilds", "fen", "fens",
-               "steppe", "jungle", "swamp", "tundra", "coast", "heath", "weald"),
+               "steppe", "jungle", "swamp", "tundra", "coast", "heath", "weald",
+               "bog", "bogs", "mire", "mires", "swamps", "bayou", "taiga"),
 }
 
 
@@ -1398,11 +1535,13 @@ def read_labels(data: bytes, filename: str = "", *,
                 ocean_sensitivity: float = 0.22, crop_frame: bool = True,
                 max_source_bytes: int = 24 * 1024 * 1024,
                 engine: Optional[Engine] = None,
-                turns: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+                turns: Optional[Sequence[float]] = None,
+                language: str = "") -> Dict[str, Any]:
     """Read, group and classify every name on an uploaded map picture.
 
     Returns the review queue: every label pending, with its position as
-    fractions of the picture. Nothing here touches a world.
+    fractions of the picture. Nothing here touches a world. ``language`` is
+    the lettering to read (a `LANGUAGES` key); English when not given.
     """
     engine = engine or pick_engine()
     if engine is None:
@@ -1410,6 +1549,8 @@ def read_labels(data: bytes, filename: str = "", *,
         return {"schema_version": SCHEMA_VERSION, "available": False,
                 "labels": [], "note": found["note"],
                 "how_to_enable": found["how_to_enable"], "engines": found["engines"]}
+    if language and language != engine.language:
+        engine = engine.reading(language)
     picture = open_picture(data)
     width, height = picture.size
     words, reading = read_words(picture, engine, turns)
@@ -1434,6 +1575,7 @@ def read_labels(data: bytes, filename: str = "", *,
         "available": True,
         "engine": engine.id,
         "engine_label": engine.label,
+        "language": engine.language,
         "picture": {"width": width, "height": height},
         "labels": rows,
         "kinds": counts,
@@ -1533,3 +1675,75 @@ def recipe_names(recipe: Mapping[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
         if source.get("map_kind") in KINDS:
             out["map_kind"] = source["map_kind"]
     return {"labels": labels, "cities": normalise_cities(block.get("cities"))}
+
+
+# ---------------------------------------------------------------------------
+# A realm's name read off the map names the realm grown under it
+# ---------------------------------------------------------------------------
+
+#: How far round a realm name's anchor to look for the realm it names, in
+#: cells, when the anchor itself fell on a lake or unclaimed ground.
+REALM_NAME_REACH = 3
+
+
+def realm_under(realm_grid: np.ndarray, lat: float, lon: float) -> Optional[int]:
+    """The realm (a `settle.realm` value) under a point, or the realm most of
+    the ground round it belongs to, or None."""
+    grid = np.asarray(realm_grid)
+    height, width = grid.shape
+    row = min(height - 1, max(0, int((90.0 - float(lat)) / 180.0 * height)))
+    col = int((float(lon) + 180.0) / 360.0 * width) % width
+    if int(grid[row, col]) >= 0:
+        return int(grid[row, col])
+    rows = np.clip(np.arange(row - REALM_NAME_REACH, row + REALM_NAME_REACH + 1), 0, height - 1)
+    cols = np.arange(col - REALM_NAME_REACH, col + REALM_NAME_REACH + 1) % width
+    around = grid[np.ix_(rows, cols)].ravel()
+    around = around[around >= 0]
+    if not around.size:
+        return None
+    values, counts = np.unique(around, return_counts=True)
+    return int(values[int(np.argmax(counts))])
+
+
+def lock_realm_names(world_dir: str, realm_grid: Any) -> Dict[str, Any]:
+    """Name each realm the world grew under an accepted realm name.
+
+    The review's realm names are lettered where they were written; the realm
+    the world grows beneath one takes its name, through the same locked
+    name choices the brief's names use (``name_choices.json``, keyed
+    ``realms:C<n>`` as every map and page reads them). A name the author
+    chose themselves for that realm wins; so does the first realm name read
+    over it. Locks this made on an earlier build and no longer earns are
+    taken back, so a rebuild that moved the realms moves the names.
+    """
+    from .manifest import read_json
+    recipe = read_json(os.path.join(world_dir, "terrain_import_recipe.json"), None)
+    labels = [row for row in recipe_names(recipe)["labels"] if row.get("map_kind") == "realm"] \
+        if isinstance(recipe, Mapping) else []
+    from .naming import load_name_choices, save_name_choices
+    choices = load_name_choices(world_dir)
+    entities = choices["entities"]
+    stale = [key for key, entry in entities.items()
+             if isinstance(entry, Mapping) and entry.get("source") == "map_text"]
+    if not labels and not stale:
+        return {"named": [], "unplaced": [], "taken": []}
+    for key in stale:
+        del entities[key]
+    named, unplaced, taken = [], [], []
+    if realm_grid is not None:
+        for label in labels:
+            owner = realm_under(realm_grid, label["lat"], label["lon"])
+            if owner is None:
+                unplaced.append(label["text"])
+                continue
+            key = f"realms:C{owner + 1}"
+            if key in entities:
+                taken.append(label["text"])
+                continue
+            entities[key] = {"selected": label["text"], "name": label["text"], "kind": "realm",
+                             "source": "map_text", "locked": True}
+            named.append({"key": key, "name": label["text"]})
+    else:
+        unplaced = [label["text"] for label in labels]
+    save_name_choices(world_dir, choices)
+    return {"named": named, "unplaced": unplaced, "taken": taken}

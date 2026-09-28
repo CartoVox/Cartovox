@@ -38,6 +38,7 @@ GOODS: Dict[str, tuple] = {
     "charcoal": ("charcoal", "materials", 1.4),
     "resin": ("resin and pitch pine", "materials", 2.0),
     "reeds": ("reeds and thatch", "materials", 0.8),
+    "peat": ("cut peat for fuel", "materials", 0.9),
     "stone": ("building stone", "materials", 1.6),
     "flax": ("flax and linen", "crafts", 2.6),
     "iron": ("iron and worked tools", "metals", 3.5),
@@ -74,8 +75,13 @@ _BIOME = {
     "Tundra": ("furs",),
     "Polar desert": ("furs",),
     "Alpine zone": ("stone", "wool", "herbs"),
-    "Wetland / marsh": ("reeds", "fish", "rice"),
+    "Marsh": ("reeds", "fish", "rice"),
     "Mangrove coast": ("fish", "dyes", "timber"),
+    # Bog iron is the limonite that settles out of bog water, the iron
+    # Scandinavia and Russia smelted for a thousand years.
+    "Bog and fen": ("peat", "iron", "furs"),
+    "Swamp forest": ("timber", "fish", "hides"),
+    "Salt marsh": ("salt", "livestock", "fish"),
 }
 _WAY_OF_LIFE = {
     "river-valley irrigation": ("grain", "flax"),

@@ -54,10 +54,12 @@ MAX_POLYGON_POINTS = 64
 
 def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
           terrain: str = "", climate: str = "", hydrology: str = "",
-          vegetation: str = "", says: str = "", surface: str = "") -> Dict[str, Any]:
+          vegetation: str = "", says: str = "", surface: str = "",
+          wetland: str = "") -> Dict[str, Any]:
     return {"words": tuple(words), "kind": kind, "fantasy": fantasy,
             "terrain": terrain, "climate": climate, "hydrology": hydrology,
-            "vegetation": vegetation, "says": says, "surface": surface}
+            "vegetation": vegetation, "says": says, "surface": surface,
+            "wetland": wetland}
 
 
 #: How much more readily trees close in inside a region whose words ask for
@@ -79,7 +81,10 @@ WOODLAND_MULTIPLIER = {"forest": 2.0, "open": 0.35}
 #: under it in culverts, and no lake fills from its rain, which is what an
 #: author meant by "it keeps trying to put rivers in my manmade city".
 #: `vegetation` "forest" lets trees close in wherever the climate allows
-#: them, and "open" keeps the ground clear of them.
+#: them, and "open" keeps the ground clear of them. `wetland` names the
+#: wetland the ground becomes (`world.biomes.WETLAND_WISHES`): a bog, a
+#: marsh, a swamp, a salt marsh or a mangrove coast, or "wetland" to let the
+#: climate choose, on any ground but desert and ice.
 #:
 #: Phrases are matched before single words, so "cave system" is read as caves
 #: rather than as the word "system".
@@ -120,7 +125,7 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
           kind="Rainforest", climate="wet",
           says="wet, green country"),
     _term(("forest", "forests", "forested", "woodland", "woodlands", "wooded",
-           "woods", "taiga", "boreal forest", "old-growth", "old growth",
+           "woods", "taiga", "boreal forest", "boreal", "old-growth", "old growth",
            "greenwood", "wildwood", "timberland"),
           kind="Forest", vegetation="forest",
           says="forest, wherever the climate lets trees grow"),
@@ -128,7 +133,8 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "grassland", "grasslands", "meadow", "meadows", "prairie"),
           kind="Open country", vegetation="open",
           says="open country, clear of trees"),
-    _term(("tundra", "permafrost", "snowbound", "snowfields"),
+    _term(("tundra", "permafrost", "snowbound", "snowfields", "arctic",
+           "subarctic"),
           kind="Tundra", climate="cold",
           says="cold country"),
     _term(("tropical", "sweltering", "scorching", "sun-baked"),
@@ -159,9 +165,39 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "highlands"),
           kind="Highland", terrain="raise",
           says="high ground"),
-    _term(("marsh", "marshes", "swamp", "swamps", "fen", "bog", "wetland"),
-          kind="Marshland", terrain="lower",
-          says="low, wet ground"),
+    # Wetlands are what the ground is, not how high it stands: a moor is a
+    # blanket bog on high ground, and lowering it would drown it.
+    _term(("bog", "bogs", "peat bog", "peat bogs", "raised bog", "blanket bog",
+           "peatland", "peatlands", "peat", "muskeg", "quagmire", "quaking bog"),
+          kind="Bog", wetland="bog",
+          says="bog: waterlogged peat, wherever the ground is not desert or ice"),
+    _term(("moor", "moors", "moorland", "moorlands"),
+          kind="Moorland", wetland="bog",
+          says="moorland, read as blanket bog over the ground"),
+    _term(("boggy",), wetland="bog", says="boggy ground"),
+    _term(("fen", "fens", "fenland", "fenlands"),
+          kind="Fenland", wetland="wetland",
+          says="fen: peat where it is cool and wet enough, marsh elsewhere"),
+    _term(("mire", "mires", "morass", "wetland", "wetlands"),
+          kind="Wetland", wetland="wetland",
+          says="wetland, of the kind the climate grows there"),
+    _term(("marsh", "marshes", "marshland", "marshlands", "reed bed",
+           "reed beds", "reedbed", "reedbeds"),
+          kind="Marsh", wetland="marsh",
+          says="marsh: reeds and standing water"),
+    _term(("marshy",), wetland="marsh", says="marshy ground"),
+    _term(("swamp", "swamps", "swampland", "swamplands", "bayou", "bayous",
+           "cypress swamp", "swamp forest", "flooded forest", "carr"),
+          kind="Swamp", wetland="swamp",
+          says="swamp: forest standing in water"),
+    _term(("swampy",), wetland="swamp", says="swampy ground"),
+    _term(("salt marsh", "salt marshes", "saltmarsh", "saltmarshes",
+           "tidal marsh", "tidal marshes", "saltings"),
+          kind="Salt marsh", wetland="salt_marsh",
+          says="salt marsh: tidal turf cut by creeks"),
+    _term(("mangrove", "mangroves", "mangrove swamp", "mangrove coast"),
+          kind="Mangrove coast", wetland="mangrove",
+          says="mangroves"),
     _term(("canyon", "gorge", "ravine", "chasm", "rift"),
           kind="Canyon", terrain="lower",
           says="a cut in the ground"),
@@ -241,6 +277,10 @@ SAND_WORDS: Tuple[Tuple[str, str, Tuple[str, ...], Tuple[str, ...]], ...] = (
       "gravel desert")),
 )
 DESERT_KIND = {key: kind for key, kind, _ground, _desert in SAND_WORDS}
+#: What a region is called when its only named thing is a wetland adjective.
+WETLAND_KIND = {"bog": "Bog", "marsh": "Marsh", "swamp": "Swamp",
+                "salt_marsh": "Salt marsh", "mangrove": "Mangrove coast",
+                "wetland": "Wetland"}
 
 
 def _sand_terms() -> Tuple[Dict[str, Any], ...]:
@@ -406,6 +446,11 @@ def read_brief(text: Any) -> Dict[str, Any]:
     kind = first["kind"] if first else ""
     if first is not None and first["surface"] and surface and climate == "desert":
         kind = DESERT_KIND[surface]
+    # One wetland per region, the first named: "a boggy moor" is a bog.
+    wetland = next((row["term"]["wetland"] for row in matched
+                    if row["term"]["wetland"]), "")
+    if not kind and wetland:
+        kind = WETLAND_KIND[wetland]
     return {
         "text": str(text or "").strip(),
         "understood": [_understood(row, surface) for row in matched],
@@ -426,6 +471,8 @@ def read_brief(text: Any) -> Dict[str, Any]:
                             if row["term"]["vegetation"]), ""),
         # What the ground is made of (a `desert_ground` material), or "".
         "surface": surface,
+        # The wetland the ground becomes (`world.biomes.WETLAND_WISHES`), or "".
+        "wetland": wetland,
     }
 
 
@@ -435,6 +482,10 @@ def _understood(row: Mapping[str, Any], surface: str) -> Dict[str, Any]:
            "fantasy": term["fantasy"], "terrain": term["terrain"],
            "climate": term["climate"], "hydrology": term["hydrology"],
            "vegetation": term["vegetation"], "says": term["says"]}
+    if term["wetland"]:
+        # Only a wetland word carries the key, so every other region reads
+        # (and is saved) exactly as it did.
+        out["wetland"] = term["wetland"]
     if term["surface"]:
         # Only a ground word carries the key, so a region described without
         # one reads (and is saved) exactly as it always was.
@@ -851,6 +902,25 @@ def woodland_field(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.nda
         if field is None:
             field = np.ones(grid.lat2d.shape, dtype=float)
         field[region_mask(grid, brief)] = factor
+    return field
+
+
+def wetland_field(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+    """Where drawn regions ask for a wetland; None if nowhere.
+
+    Codes into `world.biomes.WETLAND_WISHES` (0 outside every such region),
+    read by `world.biomes.classify`. Where regions overlap, the later one
+    wins, as a later brush stroke would.
+    """
+    from .biomes import WETLAND_WISHES
+    field = None
+    for brief, reading in _enabled(briefs):
+        wish = reading.get("wetland") or ""
+        if wish not in WETLAND_WISHES:
+            continue
+        if field is None:
+            field = np.zeros(grid.lat2d.shape, dtype=np.int8)
+        field[region_mask(grid, brief)] = WETLAND_WISHES.index(wish) + 1
     return field
 
 

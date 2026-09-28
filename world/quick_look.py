@@ -61,7 +61,8 @@ def _downsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
                       dtype=np.float64)
 
 
-def _cascade(grid, cfg, elevation: np.ndarray, woodland=None) -> Dict[str, Any]:
+def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
+             wetland_wish=None) -> Dict[str, Any]:
     from .biomes import classify
     from .climate import Climate
     from .hydrology import Hydrology
@@ -72,7 +73,8 @@ def _cascade(grid, cfg, elevation: np.ndarray, woodland=None) -> Dict[str, Any]:
                           climate.temp_annual, climate=climate)
     hydrology.run(erosion_passes=0)
     biome_id, _canopy, aridity = classify(
-        grid, cfg, hydrology.elev, land, climate, hydrology, woodland=woodland)
+        grid, cfg, hydrology.elev, land, climate, hydrology, woodland=woodland,
+        wetland_wish=wetland_wish)
     return {"land": land, "elevation": np.asarray(hydrology.elev),
             "precip": np.asarray(climate.precip_annual, dtype=np.float64),
             "temp": np.asarray(climate.temp_annual, dtype=np.float64),
@@ -187,13 +189,14 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
     # and Clearing strokes: they move no ground, so this is where the look
     # shows them.
     from .sculpt_stroke import combine_woodland, woodland_from_strokes
-    region_woodland = None
+    region_woodland = region_wetland = None
     if region_briefs:
-        from .region_briefs import woodland_field
+        from .region_briefs import wetland_field, woodland_field
         region_woodland = woodland_field(grid, region_briefs)
+        region_wetland = wetland_field(grid, region_briefs)
     woodland = combine_woodland(region_woodland, woodland_from_strokes(grid, edits))
     after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
-                     woodland=woodland)
+                     woodland=woodland, wetland_wish=region_wetland)
     return {
         "schema_version": 1,
         "world_id": str(world_id),

@@ -14,12 +14,16 @@
   if (root) root.AtlasWorldHotspots = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
-  const KINDS = [['scene', 'Scene'], ['article', 'Codex article'], ['chapter', 'Manuscript chapter']];
+  const KINDS = [['scene', 'Scene'], ['view', 'Scene viewpoint'], ['article', 'Codex article'],
+    ['attachment', 'File kept with the Codex'], ['chapter', 'Manuscript chapter']];
+  const OPENS = { scene: 'Open scene', view: 'Open viewpoint', article: 'Open article', attachment: 'Download file',
+    chapter: 'Open chapter' };
   const SHAPES = [['pin', 'A pin'], ['area', 'An area']];
   const MAX_AREA_POINTS = 120;
 
   function describeTarget(target) {
     if (!target) return '';
+    if (target.kind === 'view') return `${target.scene?.name || 'a scene'}: ${target.name}`;
     return target.kind === 'article' ? target.title : target.name;
   }
 
@@ -309,7 +313,7 @@
       field('p', { text: pin.note || `Opens ${describeTarget(pin.target)}.` }, card);
       if (!pin.available) field('p', { class: 'hotspot-gone', text: 'Its destination has gone. Edit the hotspot to choose another.' }, card);
       const actions = field('div', { class: 'lore-feature-actions' }, card);
-      const opens = { scene: 'Open scene', article: 'Open article', chapter: 'Open chapter' }[pin.target.kind] || 'Open';
+      const opens = OPENS[pin.target.kind] || 'Open';
       const open_ = field('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-hotspot-open': pin.id, text: opens }, actions);
       open_.disabled = !pin.available;
       open_.addEventListener('click', () => open(pin.target, pin.available));
@@ -382,6 +386,15 @@
       }
       if (target.kind === 'scene') {
         context.navigate?.(`/scene-studio.html?scene=${encodeURIComponent(target.id)}`);
+      } else if (target.kind === 'view') {
+        // Scene Studio opens the scene and then looks the way the viewpoint says.
+        context.navigate?.(`/scene-studio.html?${new URLSearchParams({ scene: target.scene.id, view: target.view })}`);
+      } else if (target.kind === 'attachment') {
+        // A kept file is downloaded, never shown inside the app.
+        const link = doc.createElement('a');
+        link.href = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${target.path.split('/').map(encodeURIComponent).join('/')}`;
+        link.download = target.name;
+        doc.body.append(link); link.click(); link.remove();
       } else if (target.kind === 'article') {
         context.openArticle?.(target);
       } else if (target.kind === 'chapter') {
@@ -416,5 +429,5 @@
       editing: () => Boolean(draft), url };
   }
 
-  return { create, describeTarget, anchor, contains, crossesDateLine };
+  return { create, describeTarget, anchor, contains, crossesDateLine, OPENS };
 }));

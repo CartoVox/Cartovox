@@ -56,7 +56,7 @@ from PIL import Image, ImageDraw
 
 from .paths import data_root
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
-from . import map_painting, oblique, scene_height
+from . import map_painting, map_reference, oblique, scene_height
 
 
 # ---------------------------------------------------------------------------
@@ -785,7 +785,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
         shown = [map_objects.effective(item, appearance) for item in appearance['objects']]
-        have['objects']['available'] = any(item['visible'] for item in shown) or bool(appearance.get('reference') and appearance['reference']['export']) or map_painting.has_paint(appearance)
+        have['objects']['available'] = any(item['visible'] for item in shown) or map_reference.exported(appearance) or map_painting.has_paint(appearance)
         standing = scene_height.raised(shown)
         sun = appearance['scene_sun']
         have['scene_relief']['available'] = bool(sun['enabled'] and standing)
@@ -825,7 +825,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                    source=f"{len(records)} saved features")
         have["captions"].update(available=bool(appearance["page_labels"]),
             reason="add a title or caption to this composition", source="composition recipe")
-        have["objects"].update(available=any(map_objects.effective(item, appearance)["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]) or map_painting.has_paint(appearance),
+        have["objects"].update(available=any(map_objects.effective(item, appearance)["visible"] for item in appearance["objects"]) or map_reference.exported(appearance) or map_painting.has_paint(appearance),
             reason="add a stamp or shape in the decoration editor", source="author composition artwork")
         have["lighting"].update(available=appearance["lighting"]["enabled"],
             reason="" if appearance["lighting"]["enabled"] else "lighting is off",

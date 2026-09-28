@@ -64,6 +64,14 @@ def test_names_are_read_reviewed_and_handed_to_generation(atlas_page, tmp_path):
     button.click()
     page.wait_for_selector('#import-names-panel:not([hidden])', timeout=30000)
     assert requests[0]['filename'] == 'aldmere.png' and requests[0]['crop_frame'] is True
+    # English unless another lettering is chosen; the choice lists what this
+    # computer's reader has, and the rest as not on this computer.
+    assert requests[0]['language'] == 'en'
+    choice = page.locator('[data-import-names-language]')
+    assert choice.input_value() == 'en'
+    for row in offered.get('languages') or []:
+        option = choice.locator(f'option[value="{row["id"]}"]')
+        assert (option.get_attribute('disabled') is not None) is (not row['available'])
     assert page.locator('#import-viewer-title').inner_text().startswith('Review the names')
     assert page.locator('#import-names-list [data-name-id]').count() == len(truth)
     page.locator('#import-names-accept-sure').click()
@@ -72,12 +80,50 @@ def test_names_are_read_reviewed_and_handed_to_generation(atlas_page, tmp_path):
     # keeps it accepted. The second was not, and is accepted by hand.
     rows.nth(0).locator('[data-name-text]').fill('Aldmere Keep')
     rows.nth(1).locator('[data-name-status="accepted"]').click()
+
+    # A name the reader missed: placed with a click on the picture, then
+    # typed and given its kind in the row that opens for it.
+    page.locator('#import-names-add').click()
+    assert page.locator('#import-names-add').get_attribute('aria-pressed') == 'true'
+    assert page.locator('#import-viewer-status').inner_text().startswith('Click the map where the missing name')
+    stage = page.locator('#import-viewer-stage')
+    view = page.evaluate("importViewerDomain.state.view")
+    box = stage.bounding_box()
+    width, height = image.size
+    stage.click(position={"x": view["x"] + 0.9 * width * view["zoom"],
+                          "y": view["y"] + 0.9 * height * view["zoom"]})
+    added = page.locator('#import-names-list [data-name-id="A1"]')
+    added.wait_for()
+    assert box and page.evaluate("document.activeElement?.dataset?.nameText !== undefined")
+    added.locator('[data-name-text]').fill('Isle of Ys')
+    added.locator('[data-name-kind]').select_option('region')
+
+    # One reading that is two names, split at the cursor in its text.
+    third = rows.nth(3)
+    third_id = third.get_attribute('data-name-id')
+    text, was = page.evaluate("""id => {
+      const label = importViewerDomain.state.labels.find(l => l.id === id);
+      return [label.text, label.status];
+    }""", third_id)
+    field = third.locator('[data-name-text]')
+    field.click()
+    # The cursor put after the third letter, then a key let go, as typing would.
+    field.evaluate("el => el.setSelectionRange(3, 3)")
+    field.press('Shift')
+    page.locator('#import-names-split').click()
+    parts = page.evaluate("id => importViewerDomain.state.labels.filter(l => l.split_from === id).map(l => l.text)",
+                          third_id)
+    assert parts == [text[:3].strip(), text[3:].strip()]
     page.screenshot(path=str(tmp_path / 'names-review.png'))
     page.locator('#import-viewer-close').click()
     assert page.locator('#import-names-panel').is_hidden()
     handed = page.evaluate("state.terrainImportUpload.interpretation.map_labels")
     sure = sum(1 for row in reading['labels'] if row['confidence'] >= 0.9)
-    assert len(handed) == sure + 1
-    assert handed[0] == {"text": "Aldmere Keep", "kind": "settlement",
+    # The added name is accepted; the split reading's two parts wait for review.
+    assert len(handed) == sure + 1 + 1 - int(was == 'accepted')
+    added_row = handed[0]
+    assert (added_row["text"], added_row["kind"]) == ("Isle of Ys", "region")
+    assert abs(added_row["x"] - 0.9) < 1e-3 and abs(added_row["y"] - 0.9) < 1e-3
+    assert handed[1] == {"text": "Aldmere Keep", "kind": "settlement",
                          "x": truth[0]["anchor"][0], "y": truth[0]["anchor"][1]}
-    assert f"{len(handed)} accepted of {len(truth)}" in section.inner_text()
+    assert f"{len(handed)} accepted of {len(truth) + 2}" in section.inner_text()

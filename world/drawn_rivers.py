@@ -210,7 +210,8 @@ def evaluate(rivers: Sequence[Mapping[str, Any]],
                            if total_cells else 0.0),
         "threshold": FOLLOWED_SHARE,
         "rivers": rows,
-        "note": _follow_note(any_forced, any_simulated),
+        "note": (_KEPT_NOTE if rivers and all(river.get("ground_kept") for river in rivers)
+                 else _follow_note(any_forced, any_simulated)),
     }
 
 
@@ -232,6 +233,11 @@ _SIMULATED_NOTE = (
     "the continent is whole, and kept only as a record: these shares say how "
     "near the simulated rivers came to the ones on the author's map, which "
     "is a measurement rather than a promise.")
+_KEPT_NOTE = (
+    "The author asked for their land and heights as they are, so nothing was "
+    "cut to carry these lines: cutting a channel would have reshaped the "
+    "ground they kept. Water runs where their heights send it, and these "
+    "shares say how near it came to the rivers on their map.")
 _MIXED_NOTE = (
     "This world carries author rivers of both kinds. The ones marked forced "
     "were cut into the surface as descending channels; the rest were left to "
@@ -245,10 +251,11 @@ def _follow_note(any_forced: bool, any_simulated: bool) -> str:
     return _FORCED_NOTE if any_forced else _SIMULATED_NOTE
 
 
-def evaluate_from_recipe(world_dir: str, hydrology: Any) -> Dict[str, Any] | None:
+def evaluate_from_recipe(world_dir: str, hydrology: Any, *,
+                         ground_kept: bool = False) -> Dict[str, Any] | None:
     """Evaluate every author river this world was given, drawn or read."""
     from .author_rivers import author_rivers_from_recipe
-    rivers = author_rivers_from_recipe(world_dir)
+    rivers = author_rivers_from_recipe(world_dir, ground_kept=ground_kept)
     if not rivers:
         return None
     is_river = getattr(hydrology, "is_river", None)
