@@ -15,6 +15,8 @@ import math
 import os
 from dataclasses import dataclass, fields, replace
 
+from .build_stamp import STAMP_FIELD as BUILD_STAMP_FIELD
+
 
 @dataclass
 class PlanetConfig:
@@ -1263,8 +1265,10 @@ CONFIG_SCHEMA_VERSION = 23
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 
-#: Keys `world_config.json` carries that are not simulation fields.
-_NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD}
+#: Keys `world_config.json` carries that are not simulation fields. The build
+#: stamp (world/build_stamp.py) is provenance, not a setting, so a saved
+#: config never reports it as a field it dropped.
+_NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD, BUILD_STAMP_FIELD}
 
 
 def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> dict:
@@ -1276,12 +1280,19 @@ def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> d
     fields alone, and a sculpted world then reported no version at all, as if
     it predated the stamp. ``replacements`` are the values the saved copy must
     hold instead of the running ones, such as paths made local to the world.
+
+    The file also records the build that wrote it (``made_with``: app
+    version, release name and generator epoch), so a later build can say,
+    before it rebuilds the world, that its generator is not the one that
+    made it (world/build_stamp.py).
     """
+    from .build_stamp import current_stamp
     from .manifest import atomic_write_json
 
     record = {item.name: getattr(cfg, item.name) for item in fields(cfg)}
     record.update(replacements)
     record[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
+    record[BUILD_STAMP_FIELD] = current_stamp()
     atomic_write_json(os.path.join(world_dir, "world_config.json"), record)
     return record
 

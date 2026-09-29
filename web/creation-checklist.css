@@ -393,6 +393,16 @@
 /* The gap between what an edit needs and what it costs is the finding, so it
    is the one line here that is not grey. */
 .edit-plan-waste { color: var(--ink-2); }
+/* A world another generator made rebuilds on different ground: said in ink,
+   with a warning rule, because it outweighs every other line here. */
+.edit-plan-generator {
+  margin: 7px 0 0;
+  padding-left: 7px;
+  border-left: 2px solid var(--warning);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
 .edit-plan-safe { color: var(--ok); }
 
 /* The guide closes from its own corner, and the Setup button that toggles it

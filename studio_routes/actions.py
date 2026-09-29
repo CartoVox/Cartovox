@@ -170,11 +170,13 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     # they were starts at the names (world/stage_checkpoint.py).
     resumes, resume_reason = False, "no world was named"
     at_peoples = False
+    priced_world = None
     if body.get("world_id") and not fields:
         from studio_routes.request import resolve_world_directory
         world_dir, problem = resolve_world_directory(
             str(_context(context, "worlds_root")()), str(body.get("world_id")))
         if problem is None:
+            priced_world = world_dir
             from world.override import _merge_overrides, get_world_overrides
             from world.stage_checkpoint import would_resume, would_resume_terrain
             try:
@@ -195,6 +197,12 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
         return JsonResponse({"error": str(exc)}, 400)
     result["resume"] = {"available": bool(resumes), "reason": resume_reason,
                         "at_peoples": bool(at_peoples)}
+    # A full re-simulation of a world another generator made comes out on
+    # different ground; say so while the edits are still pending.
+    if priced_world is not None:
+        from world.build_stamp import world_generator_notice
+        result["generator"] = (None if resumes or at_peoples
+                               else world_generator_notice(priced_world))
     return JsonResponse(result)
 
 

@@ -4822,8 +4822,17 @@ class MapEditor {
     panel.classList.toggle('hidden', !this.isTerrainTool() && !previewCount
       && this.previewStatus !== 'protection-draft');
     panel.classList.toggle('is-applying', this.previewApplying);
-    statement.textContent = 'Terrain only: rivers, climate, biomes and places '
-      + 'follow when you apply.';
+    // The live terrain is painted on the saved map, but applying does not
+    // start from it: the rebuild re-simulates from the seed and replays the
+    // edits. With the generator that made the world that is the same ground;
+    // with another one it is not (world/build_stamp.py).
+    const generator = editorAppBridge().state?.activeWorldData?.generator;
+    statement.textContent = generator?.title
+      ? `Drawn on the saved map, terrain only. ${generator.title}, so applying `
+        + 're-simulates different ground from its seed and replays your edits onto it.'
+      : 'Drawn on the saved map, terrain only. Applying re-simulates the world '
+        + 'from its seed and replays your edits; rivers, climate, biomes and '
+        + 'places follow.';
     if (this.previewApplying) {
       summary.textContent = `Applying ${previewCount} reviewed change${previewCount === 1 ? '' : 's'}… the live terrain stays until it finishes.`;
       return;
@@ -5585,6 +5594,7 @@ class MapEditor {
         <ul class="edit-plan-list">${rows}</ul>
         ${plan.waste ? `<p class="edit-plan-waste">${esc(plan.waste.text)}</p>` : ''}
         ${untouched ? `<p class="edit-plan-safe">${untouched} earlier stage${untouched === 1 ? '' : 's'} come out identical.</p>` : ''}
+        ${plan.generator?.title ? `<p class="edit-plan-generator"><strong>${esc(plan.generator.title)}.</strong> ${esc(plan.generator.detail)}</p>` : ''}
         <p class="edit-plan-checkpoint">${esc(plan.checkpoint?.text || '')}</p>
         <p class="edit-plan-browse">${esc(plan.browsing || '')}</p>
       </div>`;
@@ -5651,6 +5661,11 @@ class MapEditor {
     const lines = [
       `Saved world · ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed edits.`,
     ];
+    // Made by another generator, the same seed gives different ground, and
+    // that outweighs everything measured below (world/build_stamp.py).
+    if (review.generator?.title) {
+      lines.unshift(`${review.generator.title}. ${review.generator.detail}`);
+    }
     if (review.terrain.measured) {
       const value = review.terrain.summary;
       lines.push(`Measured sculpt change: ${area(value.affected_area_km2)} (${value.affected_cells} cells), ${change(value.minimum_change_m)} to ${change(value.maximum_change_m)}. ${value.sea_to_land_cells + value.land_to_sea_cells} provisional coast crossings.`);
@@ -5670,6 +5685,29 @@ class MapEditor {
     }
     lines.push(review.scope, review.plan.estimate.text, review.recovery);
     return lines.join('\n\n');
+  }
+
+  /* The way to see a world another generator made come out on the new
+     ground without replacing it: a comparison draft rebuilds a copy
+     (web/rebuild-drafts.js). There is no plain "duplicate world"; the draft
+     is the copy, and it can be saved as a new world or discarded. */
+  renderComparisonDraftOffer() {
+    const row = document.createElement('p');
+    row.className = 'sculpt-generator-offer';
+    const draft = document.getElementById('btn-build-draft');
+    if (!draft) return row;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-ghost btn-sm';
+    button.textContent = 'Build a comparison draft first';
+    button.addEventListener('click', () => {
+      const panel = document.getElementById('rebuild-drafts-panel');
+      if (panel) panel.open = true;
+      draft.scrollIntoView?.({ block: 'nearest' });
+      draft.click();
+    });
+    row.appendChild(button);
+    return row;
   }
 
   renderLocalRegenerationReview(local) {
@@ -5829,9 +5867,15 @@ class MapEditor {
           host.appendChild(this.renderLocalRegenerationReview(
             review.local_regeneration));
         }
+        if (review.generator?.title) {
+          host.appendChild(this.renderComparisonDraftOffer());
+        }
       }
       if (!await app.requestConfirmation?.({
-        eyebrow: 'Rebuild review', title: 'Review and re-simulate this world?',
+        eyebrow: 'Rebuild review',
+        title: review.generator?.title
+          ? 'Re-simulate this world with the current generator?'
+          : 'Review and re-simulate this world?',
         description, confirmLabel: 'Apply and re-simulate',
       })) return;
       if (!stillCurrent()) throw new Error('The world or edits changed after review. Review again.');

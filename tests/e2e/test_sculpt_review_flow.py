@@ -316,3 +316,46 @@ def test_a_slow_review_shows_it_is_working_and_clears_after(atlas_page):
     assert button.inner_text()==resting
     page.locator('#text-input-modal .modal-foot').get_by_role('button',name='Cancel',exact=True).click()
     page.wait_for_function('!window.mapEditor._reviewInFlight')
+
+
+def test_a_world_another_generator_made_is_said_before_the_rebuild(atlas_page):
+    # The fixture world carries no build stamp, like every world saved before
+    # worlds were stamped: a full rebuild re-simulates it on different ground.
+    from world.build_stamp import STAMP_FIELD, current_stamp
+    page = open_sculpt(atlas_page)
+    statement = page.locator('#sculpt-preview-statement').inner_text()
+    assert statement.startswith('Drawn on the saved map')
+    assert 'Made with an earlier Delta build' in statement
+    page.locator('[data-tool="mountain"]').click(); place(page)
+    notice = page.locator('#editor-edit-plan .edit-plan-generator')
+    notice.wait_for()
+    assert 'Made with an earlier Delta build.' in notice.inner_text()
+
+    page.locator('#btn-apply-resimulate').click()
+    text = wait_review(page)
+    assert text.startswith('Made with an earlier Delta build. Rebuilding with ')
+    assert 'continents and coasts will come out differently' in text
+    assert page.locator('#text-input-title').inner_text() == (
+        'Re-simulate this world with the current generator?')
+    page.locator('#text-input-modal .modal-foot').get_by_role(
+        'button', name='Cancel', exact=True).click()
+    offer = page.locator('#editor-edit-plan').get_by_role(
+        'button', name='Build a comparison draft first', exact=True)
+    assert offer.is_visible()
+
+    # Stamped by this build, the same batch says nothing about builds.
+    config = atlas_page.server.world_dir / 'world_config.json'
+    original = config.read_bytes()
+    try:
+        saved = json.loads(original)
+        config.write_text(json.dumps({**saved, STAMP_FIELD: current_stamp()}),
+                          encoding='utf-8')
+        page.locator('#btn-apply-resimulate').click()
+        text = wait_review(page)
+        assert 'Made with' not in text
+        assert page.locator('#text-input-title').inner_text() == (
+            'Review and re-simulate this world?')
+        page.locator('#text-input-modal .modal-foot').get_by_role(
+            'button', name='Cancel', exact=True).click()
+    finally:
+        config.write_bytes(original)

@@ -136,6 +136,28 @@ def test_build_record_and_world_detail_use_saved_project_facts(tmp_path):
     assert world.is_dir()
 
 
+def test_world_detail_says_which_build_made_the_world(tmp_path):
+    import json
+    from world.build_stamp import STAMP_FIELD, current_stamp
+    world = build_professionalization_world(tmp_path)
+
+    def detail():
+        with patch("world.manager.get_world", return_value={"id": WORLD_ID}):
+            return _dispatch(tmp_path, "GET", f"/api/worlds/{WORLD_ID}",
+                             context={"reconcile": lambda _world_id: None}).body
+
+    # The fixture predates the stamp, like every world saved before it.
+    assert detail()["generator"]["status"] == "missing"
+    config_path = world / "world_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config_path.write_text(json.dumps({**config, STAMP_FIELD: current_stamp()}),
+                           encoding="utf-8")
+    body = detail()
+    assert body["generator"] is None
+    # The stamp is not a setting the saved config dropped.
+    assert "made_with" not in body["config_migration"].get("unknown_fields", [])
+
+
 def test_recoverable_delete_preserves_active_job_conflict(tmp_path):
     response = _dispatch(
         tmp_path, "DELETE", f"/api/worlds/{WORLD_ID}", context={

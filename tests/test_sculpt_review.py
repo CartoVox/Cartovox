@@ -161,3 +161,18 @@ def test_different_captured_heights_are_not_reported_as_zero_change(tmp_path):
     result=review(world,[])
     assert not result['terrain']['measured']
     assert result['terrain']['summary'] is None
+
+
+def test_review_says_when_another_generator_made_the_world(tmp_path):
+    # A full rebuild re-simulates from the seed; made by another generator,
+    # the ground itself comes out differently (world/build_stamp.py).
+    import json
+    from world.build_stamp import STAMP_FIELD, current_stamp
+    world=_world(tmp_path)
+    result=review(world,[brush()])
+    assert result['generator']['status']=='missing'
+    assert 'replayed onto the new ground' in result['generator']['detail']
+    config=world/'world_config.json'
+    saved=json.loads(config.read_text(encoding='utf-8'))
+    config.write_text(json.dumps({**saved,STAMP_FIELD:current_stamp()}),encoding='utf-8')
+    assert review(world,[brush()])['generator'] is None

@@ -1,0 +1,129 @@
+"""Which CartoVox build made a world, and whether this one rebuilds it alike.
+
+A rebuild -- every Sculptor apply, every Edit map change, every settings
+rebuild -- does not start from the saved ground. It re-simulates the planet
+from the world's seed and settings and replays the author's saved edits onto
+what comes out (world/override.py). Rebuilt by the generator that made it, a
+world gets its own ground back. Rebuilt by one that places land differently,
+the same seed makes different continents and the edits land on those: Delta
+V3's high-latitude change (tectonics ``ease_latitude``) sank about a quarter
+of a Delta V2 world's land that way, with nothing on screen saying why.
+
+So every world records the build that last finished it -- ``made_with`` in
+``world_config.json``, written by :func:`world.config.write_world_config`
+on every new world and every rebuild -- and the app says so, before an edit
+is applied, when the running generator differs.
+
+The stamp is provenance, not configuration: ``load_saved_config`` skips it,
+and the stage checkpoints key on the configuration's fields (and on the app
+version in their own code fingerprint), so writing it invalidates nothing.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, Mapping, Optional
+
+#: The generation of the terrain and climate generator. Bump it whenever the
+#: same seed and settings stop producing the same ground or climate -- a
+#: change to plates, erosion, ice, climate or water that moves land, coast,
+#: height, rain or temperature for an unchanged world. Changes that only
+#: touch names, lore, settlements, drawing or exports do not bump it.
+#:
+#: Worlds saved before builds stamped themselves carry no epoch at all, which
+#: reads as "made by an earlier generator" -- so no value here can ever match
+#: one of them.
+#:
+#: 1 -- Delta V4 (0.9.5), the first build to stamp its worlds.
+GENERATOR_EPOCH = 1
+
+#: The key in ``world_config.json`` that holds the stamp.
+STAMP_FIELD = "made_with"
+
+
+def _identity() -> tuple[str, str]:
+    try:
+        from desktop.version import APP_VERSION, RELEASE_NAME
+    except ImportError:  # a world package used on its own
+        return "source checkout", "this build"
+    return str(APP_VERSION), str(RELEASE_NAME)
+
+
+def current_stamp() -> Dict[str, Any]:
+    """The stamp this build writes into every world it finishes."""
+    version, release = _identity()
+    return {"app_version": version, "release": release,
+            "generator_epoch": GENERATOR_EPOCH}
+
+
+def read_stamp(saved_config: Any) -> Optional[Dict[str, Any]]:
+    """The stamp a saved config carries, or None when it has none."""
+    if not isinstance(saved_config, Mapping):
+        return None
+    stamp = saved_config.get(STAMP_FIELD)
+    if not isinstance(stamp, Mapping):
+        return None
+    try:
+        epoch = int(stamp.get("generator_epoch"))
+    except (TypeError, ValueError):
+        return None
+    return {"app_version": str(stamp.get("app_version") or ""),
+            "release": str(stamp.get("release") or ""),
+            "generator_epoch": epoch}
+
+
+def generator_notice(saved_config: Any) -> Optional[Dict[str, Any]]:
+    """What to tell an author before this build rebuilds the world.
+
+    None when the world was last finished by this generator. Otherwise a
+    ``title`` and ``detail`` ready to show, with ``status`` saying why:
+    ``missing`` (saved before worlds were stamped), ``older`` or ``newer``.
+    """
+    stamp = read_stamp(saved_config)
+    _version, running = _identity()
+    if stamp is not None and stamp["generator_epoch"] == GENERATOR_EPOCH:
+        return None
+    if stamp is None:
+        status, title = "missing", "Made with an earlier Delta build"
+    else:
+        status = "older" if stamp["generator_epoch"] < GENERATOR_EPOCH else "newer"
+        made = stamp["release"] or stamp["app_version"]
+        if not made:
+            title = "Made with an earlier Delta build" if status == "older" \
+                else "Made with a later Delta build"
+        elif made == running:
+            title = (f"Made with an earlier {made} build" if status == "older"
+                     else f"Made with a later {made} build")
+        else:
+            title = f"Made with {made}"
+    generator = ("an older generator than the one that made it"
+                 if status == "newer" else "the newer generator")
+    detail = (
+        f"Rebuilding with {running} re-simulates the planet with {generator}, "
+        "so continents and coasts will come out differently, and your edits "
+        "will be replayed onto the new ground. Mark areas with Preserve to "
+        "keep them as they are, or build a comparison draft first: it "
+        "rebuilds a copy and leaves this world as it is.")
+    return {
+        "status": status,
+        "made_with": stamp,
+        "running": current_stamp(),
+        "title": title,
+        "detail": detail,
+    }
+
+
+def world_generator_notice(world_dir: str) -> Optional[Dict[str, Any]]:
+    """:func:`generator_notice` for a saved world's folder."""
+    from .manifest import read_json
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return generator_notice(saved)
+
+
+def log_line(notice: Optional[Mapping[str, Any]]) -> str:
+    """One build-log line for a rebuild across generators, or ""."""
+    if not notice:
+        return ""
+    _version, running = _identity()
+    return (f"{notice['title']}: {running} re-simulates it with a different "
+            "generator, so continents and coasts come out differently and the "
+            "saved edits are replayed onto the new ground")

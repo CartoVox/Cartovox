@@ -12,6 +12,7 @@ from .build_history import load as load_build_history
 from .generation_quality import tier_for_grid
 from .local_regeneration import review_boundary
 from .region_briefs import terrain_operations
+from .build_stamp import world_generator_notice
 
 
 def _revision(world_dir):
@@ -149,4 +150,9 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             "scope": ("Apply starts at the names: terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, and names, lore and maps are drawn again."
                       if estimate_plan["applied_via"] == "resume" else
                       "Apply runs the full world rebuild. Rivers, lakes, climate, biomes, settlements, routes, names, lore and maps can change outside and inside preservation boundaries."),
+            # Only a full re-simulation reaches the ground: made by another
+            # generator, the same seed gives different continents
+            # (world/build_stamp.py). The editor puts this first.
+            "generator": (None if resumes or at_peoples
+                          else world_generator_notice(world_dir)),
             "recovery": "The current revision keeps its recorded inputs. A new revision is saved after a successful rebuild; restoring an earlier revision also rebuilds the world."}

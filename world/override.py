@@ -669,6 +669,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         out_dir, overrides_data, merge_existing=merge_existing)
     migration: Dict[str, Any] = {}
     cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
+    # Read before this rebuild restamps the world: which build made the
+    # ground the edits were drawn on (world/build_stamp.py).
+    from .build_stamp import log_line as _generator_line, world_generator_notice
+    generator_line = _generator_line(world_generator_notice(out_dir))
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     # A drawn region that says "keep this coastline" preserves the saved
     # ground under it exactly as a Preserve brush does, so it joins the same
@@ -729,6 +733,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     note = describe_config_migration(migration)
     if note:
         step(note)
+    if generator_line and resumed is None and terrain is None:
+        step(generator_line)
 
     if resumed is not None:
         step("  nothing the simulation reads has changed since the last rebuild, "

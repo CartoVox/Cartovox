@@ -6,9 +6,14 @@
    it, and the stroke being painted right now, and it draws the result into a
    canvas registered over the map plate:
 
-   * "Terrain" — the relief the rebuild will start from: hypsometric colour,
-     hillshade and coastline, the same palette the server's terrain preview
-     used, so nothing about the look changes except that it is live.
+   * "Terrain" — the saved relief with the pending edits painted on it:
+     hypsometric colour, hillshade and coastline, the same palette the
+     server's terrain preview used, so nothing about the look changes except
+     that it is live. It is a preview on the saved map, not the ground the
+     rebuild starts from: applying re-simulates the planet from its seed and
+     replays the edits. Built by the generator that made the world, that is
+     the same ground; built by another, the continents themselves can move
+     (world/build_stamp.py), and the Sculptor says so.
    * "Change" — warm where ground rises, cool where it falls, over the map
      the author was already reading.
 

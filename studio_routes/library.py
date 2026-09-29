@@ -261,6 +261,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     if not world:
         return JsonResponse({"error": "World not found"}, 404)
     world["config_migration"] = _config_migration_note(world_dir)
+    # Which build made it, when that is not this generator: a rebuild
+    # re-simulates from the seed, so the ground would come out differently.
+    from world.build_stamp import world_generator_notice
+    world["generator"] = world_generator_notice(world_dir)
     # Names and notes let go when a rebuilt copy was adopted or a rebuild did
     # not find their place; the naming studio offers them to another place
     # (empty for a world nothing was ever released from).

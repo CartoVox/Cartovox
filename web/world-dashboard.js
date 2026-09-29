@@ -195,11 +195,24 @@
               : null,
           });
         }
-        if (world.config_migration && !world.config_migration.is_current
-            && world.config_migration.summary) {
+        /* One notice for a world another build made. A rebuild re-simulates
+           from the seed, so a different generator moves the ground under the
+           author's edits (world/build_stamp.py); settings the saved config
+           lacked are part of the same story, so they are said inside it
+           rather than as a second warning. */
+        const migrationSummary = world.config_migration
+          && !world.config_migration.is_current
+          ? String(world.config_migration.summary || '') : '';
+        if (world.generator?.title) {
+          warnings.push({
+            title: world.generator.title,
+            detail: [world.generator.detail, migrationSummary]
+              .filter(Boolean).join(' '),
+          });
+        } else if (migrationSummary) {
           warnings.push({
             title: 'Saved with an older settings schema',
-            detail: `${world.config_migration.summary} Re-simulating would use them.`,
+            detail: `${migrationSummary} Re-simulating would use them.`,
           });
         }
         const briefReport = state.nationBriefReport;

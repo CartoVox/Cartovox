@@ -200,3 +200,46 @@ def test_map_header_badge_only_reports_exceptional_world_state():
     assert "'Saved world'" not in block
     assert "active_revision" not in block
     assert "revision_count" not in block
+
+
+def _findings_for(world_json):
+    return _run(f"""
+      const controller=worldDashboard.create({{document,state:{{activeWorldId:'world_1'}},
+        escapeHtml,value:value=>String(value??'—')}});
+      controller.init();
+      controller.render(Object.assign({{name:'A world',brief:{{}},summary:{{}},
+        preview:{{}},stats:{{}},manifest:{{}}}}, {world_json}));
+      process.stdout.write(JSON.stringify({{html:dashboard.innerHTML}}));
+    """)["html"]
+
+
+GENERATOR = {
+    "status": "older", "title": "Made with Delta V2",
+    "detail": ("Rebuilding with Delta V4 re-simulates the planet with the newer "
+               "generator, so continents and coasts will come out differently."),
+}
+MIGRATION = {"is_current": False,
+             "summary": "Saved with config schema v12: 5 new settings filled from current defaults."}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_another_generator_made_gets_one_notice_with_the_settings_in_it():
+    html = _findings_for(json.dumps({"generator": GENERATOR,
+                                     "config_migration": MIGRATION}))
+    assert "Made with Delta V2" in html
+    assert "continents and coasts will come out differently" in html
+    assert "5 new settings filled from current defaults" in html
+    # One notice, not the generator's and the schema's side by side.
+    assert "older settings schema" not in html
+    assert html.count("Saved with config schema v12") == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_this_generator_made_says_nothing_of_builds():
+    html = _findings_for(json.dumps({"generator": None,
+                                     "config_migration": {"is_current": True}}))
+    assert "Made with" not in html and "older settings schema" not in html
+    # A schema change alone keeps its own, narrower warning.
+    html = _findings_for(json.dumps({"generator": None, "config_migration": MIGRATION}))
+    assert "Made with" not in html
+    assert "Saved with an older settings schema" in html

@@ -104,7 +104,8 @@ def test_edit_plan_validates_shapes_and_import_inspect_uses_limits(tmp_path):
         response = _action("/api/edit-plan", {"tier": "quick", "atlas": True})
     # Without a world to price against, nothing can resume.
     assert response.body == {"plan": True,
-                             "resume": {"available": False, "reason": "no world was named"}}
+                             "resume": {"available": False, "reason": "no world was named",
+                                        "at_peoples": False}}
     assert plan.call_args.kwargs["resumes"] is False
     assert plan.call_args.kwargs["tier"] == "quick"
     assert plan.call_args.kwargs["width"] == 720
@@ -128,6 +129,35 @@ def test_edit_plan_validates_shapes_and_import_inspect_uses_limits(tmp_path):
             worlds_root=lambda: str(tmp_path))
     assert response.body == {"kind": "heightfield"}
     assert inspect.call_args.kwargs["max_source_bytes"] == 1234
+
+
+def test_edit_plan_says_when_another_generator_made_the_world(tmp_path):
+    from world.build_stamp import STAMP_FIELD, current_stamp
+    world = _world(tmp_path)
+    config = world / "world_config.json"
+    edits = {"elevation_nudges": [{"id": "edit_raise_000001", "mode": "raise",
+                                   "lat": 10.0, "lon": 20.0, "radius_km": 300.0,
+                                   "delta_m": 400.0}]}
+
+    def priced():
+        with patch("world.edit_plan.plan", return_value={"plan": True}), \
+                patch("world.build_history.load", return_value=[]):
+            return _action("/api/edit-plan", {"world_id": WORLD_ID, "edits": edits},
+                           worlds_root=lambda: str(tmp_path)).body
+
+    # Saved before worlds were stamped: a full rebuild comes out elsewhere.
+    config.write_text(json.dumps({"seed": 5}), encoding="utf-8")
+    body = priced()
+    assert body["resume"]["available"] is False
+    assert body["generator"]["title"] == "Made with an earlier Delta build"
+    # Stamped by this generator: nothing to say.
+    config.write_text(json.dumps({"seed": 5, STAMP_FIELD: current_stamp()}),
+                      encoding="utf-8")
+    assert priced()["generator"] is None
+    # A batch that starts at the names keeps the ground, whoever made it.
+    config.write_text(json.dumps({"seed": 5}), encoding="utf-8")
+    with patch("world.stage_checkpoint.would_resume", return_value=(True, "")):
+        assert priced()["generator"] is None
 
 
 def test_trash_and_cancel_actions_keep_their_status_semantics(tmp_path):
