@@ -196,9 +196,13 @@ def plural(word: str) -> str:
 class _Manors:
     """Names for seats that are not settlements, in the realm's own tongue."""
 
-    def __init__(self, seed: int, specs: Mapping[str, Mapping[str, Any]], taken: Sequence[str]):
+    def __init__(self, seed: int, specs: Mapping[str, Mapping[str, Any]], taken: Sequence[str],
+                 spoken: Sequence[str] = ()):
         self.seed = int(seed)
         self.specs = dict(specs or {})
+        # A seat whose realm has no recorded tongue is named in one the world
+        # speaks, never in a family its brief left out.
+        self.spoken = [str(key) for key in spoken if key]
         self.languages: Dict[str, Any] = {}
         self.taken = {str(name).casefold() for name in taken}
 
@@ -206,7 +210,9 @@ class _Manors:
         from .names import FAMILIES, Language, installed_tongues
         rng = np.random.default_rng(zlib.crc32(f"{self.seed}:manor:{key}".encode()))
         with installed_tongues(self.specs):
-            chosen = str(family) if family in FAMILIES or family in self.specs else next(iter(FAMILIES))
+            fallback = next((key for key in self.spoken if key in FAMILIES or key in self.specs),
+                            next(iter(FAMILIES)))
+            chosen = str(family) if family in FAMILIES or family in self.specs else fallback
             language = self.languages.get(chosen)
             if language is None:
                 language = self.languages[chosen] = Language(
@@ -403,7 +409,8 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
     lat_rows = 90.0 - (np.arange(h) + 0.5) * 180.0 / h
     cell_km2 = (2.0 * math.pi * radius_km / w) * (math.pi * radius_km / h) * np.cos(np.radians(lat_rows))
     places = {row["id"]: row for row in provinces.settlements(summary, names)}
-    manors = _Manors(seed, specs, [row["name"] for row in places.values()])
+    manors = _Manors(seed, specs, [row["name"] for row in places.values()],
+                     spoken=list(dict.fromkeys(languages.values())))
     capitals = {str(row.get("realm_id")): row.get("seat_id") for row in province_rows if row.get("capital")}
     realm_keys = {str(row.get("realm_id")): str(row.get("realm_key") or "") for row in province_rows}
     terms = {}

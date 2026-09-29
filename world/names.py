@@ -1454,6 +1454,11 @@ FAMILY_ORDER = list(FAMILIES)
 # that world's work -- a build, a re-simulation, a rename -- and never leak
 # into the module tables another world reads at the same time.
 _INSTALLED_TONGUES = contextvars.ContextVar("atlas_installed_tongues", default=None)
+# The author's lexicon for the same world (world/lexicon.py): each family it
+# touches, with its roots respelled, re-glossed, locked or added. Installed
+# with the tongues, so every reader of ``family_specs()`` -- a build, a name
+# asked for by meaning, a registry's alternatives -- speaks the author's words.
+_LEXICON_SPECS = contextvars.ContextVar("atlas_lexicon_specs", default=None)
 
 
 def installed_specs():
@@ -1464,6 +1469,7 @@ def family_specs():
     """Every family the current work may name in: the six, plus any tongues."""
     merged = dict(FAMILIES)
     merged.update(installed_specs())
+    merged.update(_LEXICON_SPECS.get() or {})
     return merged
 
 
@@ -1472,12 +1478,26 @@ def family_order():
 
 
 def install_tongues(specs):
-    """Install compiled tongue specs; returns a token for ``uninstall_tongues``."""
-    return _INSTALLED_TONGUES.set(dict(specs or {}))
+    """Install compiled tongue specs; returns a token for ``uninstall_tongues``.
+
+    Specs read from a world folder (world/tongues.specs_from_world_dir) carry
+    that world's lexicon as ``specs.lexicon``, and it is installed with them.
+    """
+    tongues = _INSTALLED_TONGUES.set(dict(specs or {}))
+    lexicon = getattr(specs, "lexicon", None)
+    overlaid = None
+    if lexicon:
+        from .lexicon import overlay_specs
+        base = dict(FAMILIES)
+        base.update(specs or {})
+        overlaid = overlay_specs(base, lexicon)
+    return tongues, _LEXICON_SPECS.set(overlaid)
 
 
 def uninstall_tongues(token):
-    _INSTALLED_TONGUES.reset(token)
+    tongues, lexicon = token
+    _LEXICON_SPECS.reset(lexicon)
+    _INSTALLED_TONGUES.reset(tongues)
 
 
 @contextlib.contextmanager
@@ -1532,10 +1552,17 @@ class Language:
         rng = np.random.default_rng(seed)
 
         def take(pool, keep):
-            n = max(6, int(round(len(pool) * keep)))
-            n = min(n, len(pool))
-            idx = rng.choice(len(pool), size=n, replace=False)
-            return [pool[i] for i in sorted(idx)]
+            # The author's added roots are not in the draw, so adding one
+            # leaves every other word of a dialect where it was; they and the
+            # roots the author locked are in every dialect of the tongue.
+            drawn = [m for m in pool if not m.get("added")]
+            n = max(6, int(round(len(drawn) * keep)))
+            n = min(n, len(drawn))
+            idx = rng.choice(len(drawn), size=n, replace=False)
+            chosen = {int(i) for i in idx}
+            chosen |= {i for i, m in enumerate(drawn) if m.get("locked")}
+            return ([drawn[i] for i in sorted(chosen)]
+                    + [m for m in pool if m.get("added")])
 
         self.prefixes = take(spec["prefixes"], 0.78)
         self.stems = take(spec["stems"], 0.78)
@@ -1549,7 +1576,7 @@ class Language:
             for bank, key_ in ((self.prefixes, "prefixes"),
                                (self.stems, "stems"),
                                (self.suffixes, "suffixes")):
-                pool = other[key_]
+                pool = [m for m in other[key_] if not m.get("added")]
                 n = max(1, len(pool) // 6)
                 idx = rng.choice(len(pool), size=min(n, len(pool)), replace=False)
                 bank.extend(pool[i] for i in sorted(idx))

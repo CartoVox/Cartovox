@@ -176,6 +176,8 @@ def test_service_ownership_is_specific_for_high_risk_families():
         "POST /api/worlds/{world_id}/erosion-lab/accept": "world.erosion_lab",
         "POST /api/worlds/{world_id}/generated-lore": "world.lore",
         "POST /api/worlds/{world_id}/civilisation": "world.civilization",
+        "POST /api/worlds/{world_id}/naming-families": "world.names",
+        "PATCH /api/worlds/{world_id}/lexicon": "world.lexicon",
         "GET /api/worlds/{world_id}/maps": "world.map_catalog",
         "GET /api/worlds/{world_id}/voxels": "world.voxels",
         "GET /api/worlds/{world_id}/physiography/{path}": "world.physiography",
@@ -237,8 +239,11 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # a saved world could choose its realms and settlements (POST
     # civilisation, a rebuild from the peoples onward) and the Sculptor's
     # Realm tool saved the realms it traced (POST nation-brief, which the
-    # server had long offered and the app never called).
-    assert len(actions) == 211
+    # server had long offered and the app never called). 215 with a world's
+    # Lexicon (its GET, the PATCH that changes a root, the CSV/Markdown
+    # export) and a saved world's language families (POST naming-families,
+    # a rebuild from the names onward).
+    assert len(actions) == 215
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

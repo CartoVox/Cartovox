@@ -99,40 +99,98 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
             "error": "Batch selections must be a list of at most 120 names",
         }, 400)
     try:
-        from world.lore_override import (
-            get_lore_overrides, reapply_to_world, save_lore_overrides,
-        )
-        from world.manager import invalidate_search_index
-        from world.naming import choose_names
-
-        try:
-            overrides = get_lore_overrides(world_dir)
-        except UnreadableProjectFile as exc:
-            return unreadable_project_file(exc)
-        result = choose_names(world_dir, selections, locked=True)
-        renames = overrides.setdefault("renames", {})
-        for selection in result["applied"]:
-            bucket, feature_id = selection["entity_id"].split(":", 1)
-            renames.setdefault(bucket, {})[feature_id] = selection["selected"]
-        save_lore_overrides(world_dir, overrides)
-        lore = reapply_to_world(world_dir)
-        registry = read_json(
-            os.path.join(world_dir, "name_registry.json"), {}) or {}
-        manifest = load_manifest(world_dir) or {}
-        record_revision(
-            world_dir, kind="name_choice",
-            label=f"Locked {len(result['applied'])} name alternatives",
-            resolved_config=read_json(
-                os.path.join(world_dir, "world_config.json"), {}),
-            brief=manifest.get("brief"),
-            extra={"name_count": len(result["applied"])},
-        )
-        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-        return JsonResponse({
-            "applied": result["applied"], "registry": registry,
-            "lore": lore,
-        })
+        result = lock_names(world_dir, selections)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
     except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse(result)
+
+
+def lock_names(world_dir: str, selections: list, *, label: str | None = None,
+               regions: Mapping[str, str] | None = None) -> dict:
+    """Lock several names at once, the way Rename everything does.
+
+    Each is the ordinary locked name choice (with its meaning) and a lore
+    rename, so the codex, gazetteer, labels and exports follow and the
+    books' old-name review sees it; ``regions`` renames natural regions
+    (id -> name) the same way. Used by the batch route and the Lexicon's
+    respelling.
+    """
+    from world.lore_override import (
+        REGION_RENAME_BUCKET, get_lore_overrides, reapply_to_world,
+        save_lore_overrides,
+    )
+    from world.manager import invalidate_search_index
+    from world.naming import choose_names
+
+    overrides = get_lore_overrides(world_dir)
+    applied = choose_names(world_dir, selections, locked=True)["applied"] if selections else []
+    renames = overrides.setdefault("renames", {})
+    for selection in applied:
+        bucket, feature_id = selection["entity_id"].split(":", 1)
+        renames.setdefault(bucket, {})[feature_id] = selection["selected"]
+    for region_id, name in (regions or {}).items():
+        renames.setdefault(REGION_RENAME_BUCKET, {})[str(region_id)] = str(name)
+    save_lore_overrides(world_dir, overrides)
+    lore = reapply_to_world(world_dir)
+    registry = read_json(
+        os.path.join(world_dir, "name_registry.json"), {}) or {}
+    manifest = load_manifest(world_dir) or {}
+    count = len(applied) + len(regions or {})
+    record_revision(
+        world_dir, kind="name_choice",
+        label=label or f"Locked {count} name alternatives",
+        resolved_config=read_json(
+            os.path.join(world_dir, "world_config.json"), {}),
+        brief=manifest.get("brief"),
+        extra={"name_count": count},
+    )
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+    return {"applied": applied, "registry": registry, "lore": lore}
+
+
+def patch_lexicon(_world_id: str, world_dir: str, body: Body,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """One change to a tongue's dictionary (world/lexicon.py).
+
+    ``action`` meaning / restore / lock / unlock / add / remove changes the
+    lexicon only. ``respell`` with ``preview: true`` says which names would
+    change and writes nothing; without it the root is respelled and the
+    names built on it are locked under their new spelling (``skip`` lists
+    names to leave as they are), through :func:`lock_names`.
+    """
+    from world import lexicon
+    body = body or {}
+    action = str(body.get("action") or "").strip().lower()
+    family = str(body.get("family") or "")
+    try:
+        if action == "respell":
+            if body.get("preview"):
+                return JsonResponse({"plan": lexicon.respell_plan(
+                    world_dir, family, body.get("root"), body.get("form"))})
+            skip = body.get("skip") or []
+            if not isinstance(skip, list):
+                return JsonResponse({"error": "skip must be a list of names"}, 400)
+            plan = lexicon.respell(world_dir, family, body.get("root"), body.get("form"), skip)
+            renamed = None
+            if plan["selections"] or plan["regions"]:
+                renamed = lock_names(
+                    world_dir, plan["selections"], regions=plan["regions"],
+                    label=(f"Respelled {plan['from'].title()} as {plan['to'].title()}: "
+                           f"{len(plan['selections']) + len(plan['regions'])} names"))
+            return JsonResponse({"plan": {key: plan[key] for key in (
+                "family", "root", "from", "to", "renames", "counts")},
+                "renamed": len(plan["selections"]) + len(plan["regions"]),
+                "registry": (renamed or {}).get("registry"),
+                "lexicon": lexicon.lexicon_view(world_dir)})
+        change = lexicon.edit(world_dir, body)
+        return JsonResponse({"change": change, "lexicon": lexicon.lexicon_view(world_dir)})
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
 
@@ -301,6 +359,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/names/batch", "names/batch",
                  patch_names_batch),
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),
+    _world_route("/api/worlds/{world_id}/lexicon", "lexicon", patch_lexicon),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",

@@ -287,7 +287,8 @@ def keep_regions(world_dir: str, physiography: Dict[str, Any]) -> Dict[str, Any]
 
 
 def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[str, Any]],
-                       pairs: Mapping[str, str], forge: Any = None) -> int:
+                       pairs: Mapping[str, str], forge: Any = None,
+                       retongued: bool = False) -> int:
     """Give each natural region that is the same ground its previous generated name.
 
     Runs after the forge has named the regions (world/physiography.name_regions)
@@ -295,11 +296,18 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
     reserved in the forge so nothing drawn after them repeats one.
     """
     old = (((before or {}).get("names") or {}).get("etymology") or {}).get("physiography") or {}
+    speaks = spoken_by(forge) if forge is not None else None
     carried, held = [], set()
     for region in regions:
         record = old.get(pairs.get(str(region.get("id")), ""))
         if not isinstance(record, Mapping) or not isinstance(record.get("name"), str) or not record["name"]:
             continue
+        if speaks is not None and record.get("lang") and record["lang"] not in speaks:
+            continue  # a tongue the world no longer speaks (see carry)
+        if retongued and forge is not None:
+            fresh = (forge.etymology.get("physiography") or {}).get(str(region.get("id"))) or {}
+            if fresh.get("lang") and record.get("lang") and fresh["lang"] != record["lang"]:
+                continue  # the ground speaks another tongue now
         held.add(record["name"].casefold())
         if record["name"] == region.get("name"):
             continue
@@ -888,8 +896,21 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
           settlement_pairs: Optional[Mapping[str, str]] = None,
           feature_pairs: Optional[Mapping[str, Mapping[str, str]]] = None,
           redraw: Optional[Callable[[str, str], Optional[Tuple[str, Mapping[str, Any]]]]] = None,
-          reserve: Optional[Callable[[Iterable[str]], None]] = None) -> Dict[str, Any]:
+          reserve: Optional[Callable[[Iterable[str]], None]] = None,
+          spoken: Optional[Iterable[str]] = None,
+          retongued: bool = False) -> Dict[str, Any]:
     """Carry the previous generated names onto ``named`` in place; say what moved.
+
+    ``spoken`` is the tongues the rebuilt world names in. A name in a tongue
+    it no longer speaks is not carried: an author who forbade Motu, or
+    allowed only their own tongue, asked for those names to go, and carrying
+    them kept every one (620 of 620 on a Sketch world, all still Motu).
+    ``retongued`` says the families the world may name in changed since the
+    last build (:func:`families_changed`): then a place whose own tongue
+    changed is named again in its new one too, so a realm that now speaks the
+    newly allowed family is called something in it. An ordinary rebuild
+    leaves ``retongued`` off and every name held, whichever hearth a sculpt
+    happened to tip into a neighbour's speech.
 
     ``settlement_pairs`` (new id -> previous id) is :func:`keep_places`'s
     pairing; without it settlements are paired here, within
@@ -910,12 +931,32 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     etymology = named.setdefault("etymology", {})
     old_etymology = old_names.get("etymology") or {}
     carried: Dict[str, Dict[str, str]] = {}
+    speaks = set(spoken) if spoken is not None else None
+
+    def unspoken(bucket: str, old_id: str) -> bool:
+        if speaks is None:
+            return False
+        record = (old_etymology.get(bucket) or {}).get(old_id)
+        if not isinstance(record, Mapping) and bucket in HEARTH_BUCKETS:
+            # A people is named from its capital, in its capital's tongue.
+            record = (old_etymology.get("cities") or {}).get(old_id)
+        lang = record.get("lang") if isinstance(record, Mapping) else None
+        return bool(lang) and lang not in speaks
+
+    def retongue(bucket: str, new_id: str, old_id: str) -> bool:
+        if not retongued:
+            return False
+        source = "cities" if bucket in HEARTH_BUCKETS else bucket
+        before_lang = ((old_etymology.get(source) or {}).get(old_id) or {}).get("lang")
+        after_lang = ((etymology.get(source) or {}).get(new_id) or {}).get("lang")
+        return bool(before_lang and after_lang) and before_lang != after_lang
 
     def take(bucket: str, new_id: str, old_id: str) -> None:
         old = (old_names.get(bucket) or {}).get(old_id)
         if not isinstance(old, str) or not old or not isinstance(named.get(bucket), dict) \
                 or new_id not in named[bucket] or new_id in carried.get(bucket, {}) \
-                or old_id in carried.get(bucket, {}).values():
+                or old_id in carried.get(bucket, {}).values() or unspoken(bucket, old_id) \
+                or retongue(bucket, new_id, old_id):
             return
         named[bucket][new_id] = old
         record = (old_etymology.get(bucket) or {}).get(old_id)
@@ -923,7 +964,8 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
             etymology[bucket][new_id] = copy.deepcopy(dict(record))
         carried.setdefault(bucket, {})[new_id] = old_id
 
-    if isinstance(old_names.get("world"), str) and old_names["world"]:
+    if isinstance(old_names.get("world"), str) and old_names["world"] \
+            and not unspoken("world", "world") and not retongue("world", "world", "world"):
         named["world"] = old_names["world"]
         if isinstance(old_etymology.get("world"), (Mapping, dict)):
             etymology["world"] = copy.deepcopy(old_etymology["world"])
@@ -959,6 +1001,7 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
         for new_id, old_id in matched.items():
             take(bucket, new_id, old_id)
             if bucket == "rivers" and old_id in (old_names.get("rivers_far") or {}) \
+                    and (carried.get("rivers") or {}).get(new_id) == old_id \
                     and isinstance(named.get("rivers_far"), dict):
                 named["rivers_far"][new_id] = old_names["rivers_far"][old_id]
 
@@ -1028,6 +1071,27 @@ def _in_step(named: Dict[str, Any]) -> None:
 KIND_BY_BUCKET = {"cities": "city", "realms": "realm", "continents": "continent", "ranges": "range",
                   "rivers": "river", "lakes": "lake", "waters": "bay", "oceans": "sea",
                   "deserts": "desert", "powers": "desert"}
+
+
+def families_changed(before: Optional[Mapping[str, Any]], forge: Any) -> bool:
+    """Whether the families the world may name in changed since its names
+    were drawn (a family allowed, forbidden or given back)."""
+    previous = (((before or {}).get("names") or {}).get("language_intent") or {}).get(
+        "available_families")
+    current = (getattr(forge, "language_intent", None) or {}).get("available_families")
+    if previous is None or current is None:
+        return False
+    return set(previous) != set(current)
+
+
+def spoken_by(forge: Any) -> set:
+    """The tongues a NameForge names in: its hearths' and its old tongue."""
+    tongues = {getattr(lang, "key", None) for lang in getattr(forge, "hearth_lang", None) or []}
+    ancient = getattr(forge, "ancient", None)
+    if ancient is not None:
+        tongues.add(getattr(ancient, "key", None))
+    tongues.discard(None)
+    return tongues
 
 
 def forge_hands(forge: Any) -> Tuple[Callable[[Iterable[str]], None],

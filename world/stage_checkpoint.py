@@ -376,6 +376,31 @@ def _referenced_files(cfg: Any) -> Dict[str, Optional[str]]:
 #: Author files the simulation reads, beside the settings and the edits.
 AUTHOR_FILES = ("world_brief.json", "nation_brief.json", "terrain_import_recipe.json")
 
+#: The part of the World Brief only the names read: its tongues and which
+#: families the world may name in (world/names.NameForge, in the publishing
+#: half). Changing them keeps the simulated world.
+BRIEF_NAMES_ONLY = ("naming",)
+
+
+def _brief_digest(out_dir: str) -> Optional[str]:
+    """The World Brief as the simulation reads it: everything but its naming."""
+    path = os.path.join(out_dir, "world_brief.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            brief = json.load(handle)
+    except (OSError, ValueError):
+        return _file_digest(path)
+    if not isinstance(brief, dict):
+        return _file_digest(path)
+    kept = {key: value for key, value in brief.items() if key not in BRIEF_NAMES_ONLY}
+    return _digest_bytes(_canonical(kept).encode())
+
+
+def _author_digest(out_dir: str, name: str) -> Optional[str]:
+    if name == "world_brief.json":
+        return _brief_digest(out_dir)
+    return _file_digest(os.path.join(out_dir, name))
+
 
 def _protection_digest(protection: Any) -> Optional[str]:
     if protection is None:
@@ -408,7 +433,13 @@ def _frame_input(previous_summary: Mapping[str, Any]) -> Any:
 #: Settings only the publishing half of a build reads. A change to one of
 #: them leaves the simulation as it was, so it is not part of the key: turning
 #: generated lore off on a saved world rebuilds the story, not the planet.
-PUBLISH_ONLY_FIELDS = frozenset({"generated_lore"})
+PUBLISH_ONLY_FIELDS = frozenset({
+    "generated_lore",
+    # Read only by world/names.NameForge, which runs in the publishing half.
+    "name_max_syllables", "name_apostrophe_policy", "name_family_min",
+    "name_family_max", "name_family_relation", "name_allowed_families",
+    "name_forbidden_families",
+})
 
 
 def _simulated_config(cfg: Any) -> Dict[str, Any]:
@@ -436,7 +467,7 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
         "config": _digest_bytes(_canonical(_simulated_config(cfg)).encode()),
         "edits": _digest_bytes(_canonical(edits).encode()),
         "protection": _protection_digest(protection),
-        "files": {name: _file_digest(os.path.join(ctx.out_dir, name)) for name in AUTHOR_FILES},
+        "files": {name: _author_digest(ctx.out_dir, name) for name in AUTHOR_FILES},
         "referenced": _referenced_files(cfg),
         "continuity": _digest_bytes(_canonical(_continuity_inputs(
             names_before, ctx.story_seed, name_continuity)).encode()),
@@ -798,6 +829,25 @@ def _fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> T
     return after, decided, ""
 
 
+#: What a natural region is called is the names' (the author's region
+#: renames and a lexicon respelling rewrite it in place); everything else in
+#: the report is the simulation's.
+REGION_NAME_KEYS = ("name", "generated_name")
+
+
+def _physiography_digest(path: str) -> Optional[List[Any]]:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            report = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if isinstance(report, dict) and isinstance(report.get("regions"), list):
+        report = dict(report, regions=[
+            {key: value for key, value in row.items() if key not in REGION_NAME_KEYS}
+            if isinstance(row, dict) else row for row in report["regions"]])
+    return [_digest_bytes(_canonical(report).encode())]
+
+
 def _output_stats(out_dir: str) -> Dict[str, Optional[List[int]]]:
     names = list(SIMULATION_OUTPUTS)
     try:
@@ -807,6 +857,9 @@ def _output_stats(out_dir: str) -> Dict[str, Optional[List[int]]]:
         pass
     out: Dict[str, Optional[List[int]]] = {}
     for name in names:
+        if name == "physiography.json":
+            out[name] = _physiography_digest(os.path.join(out_dir, name))
+            continue
         try:
             stat = os.stat(os.path.join(out_dir, name))
             out[name] = [int(stat.st_size), int(stat.st_mtime_ns)]
@@ -1128,6 +1181,40 @@ def peoples_price(world_dir: str, settings: Optional[Mapping[str, Any]] = None,
             "seconds": None if seconds is None else int(round(seconds))}
 
 
+def names_price(world_dir: str, settings: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """What a rebuild that changes only naming settings would cost this world.
+
+    ``starts_at`` is ``"names"`` when the saved simulation answers it (a
+    language-family change always should: PUBLISH_ONLY_FIELDS) and
+    ``"tectonics"`` otherwise, with the reason.
+    """
+    from .manager import saved_world_seed
+    from .manifest import read_json
+    from .override import get_world_overrides
+    resumes, reason = False, "there is no saved simulation"
+    if saved_world_seed(world_dir) is None:
+        reason = "the world does not record its seed"
+    elif os.path.isfile(os.path.join(cache_dir(world_dir), DATA_NAME)):
+        try:
+            ctx = _planning_ctx(world_dir, get_world_overrides(world_dir), settings)
+            resumes, reason = ready(ctx) if ctx is not None else (False, "no seed")
+        except Exception as exc:  # noqa: BLE001 - a price is never worth an error page
+            resumes, reason = False, f"the world could not be read ({type(exc).__name__})"
+    timings = (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}).get(
+        "build_timings") or {}
+    try:
+        total: Optional[float] = float(timings.get("total_seconds"))
+    except (TypeError, ValueError):
+        total = None
+    seconds = None
+    if total is not None:
+        skipped = sum(float(row.get("seconds") or 0.0) for row in timings.get("phases") or []
+                      if isinstance(row, Mapping) and row.get("key") in SKIPPED_PHASES)
+        seconds = max(1.0, total - skipped) if resumes else total
+    return {"starts_at": "names" if resumes else "tectonics", "reason": reason,
+            "seconds": None if seconds is None else int(round(seconds))}
+
+
 def resume(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
     """The saved simulated world, when nothing it depends on has changed.
 
@@ -1284,7 +1371,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
         "config": _digest_bytes(_canonical(_terrain_config(cfg)).encode()),
         "edits": _digest_bytes(_canonical(terrain_edits(overrides)).encode()),
         "protection": _protection_digest(protection),
-        "files": {"world_brief.json": _file_digest(os.path.join(ctx.out_dir, "world_brief.json")),
+        "files": {"world_brief.json": _brief_digest(ctx.out_dir),
                   "terrain_import_recipe.json": _recipe_digest(ctx.out_dir)},
         "referenced": _referenced_files(cfg),
         "frame": _frame_input(previous_summary),

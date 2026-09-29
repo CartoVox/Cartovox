@@ -265,6 +265,8 @@
           option.textContent = `${row.label} (your tongue)`;
         });
       });
+      // The rows that show these lists (web/family-rules.js) follow them.
+      context.onFamilyOptions?.();
     }
 
     function schedulePreview(tongue, immediate) {

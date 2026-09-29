@@ -1,0 +1,136 @@
+"""The family rows and the Lexicon panel's pure parts, run in node.
+
+The Allowed / Forbidden boxes were multiple-selects a tester could not make
+work; web/family-rules.js replaces them with a row per family that says its
+state, and keeps writing the brief's two fields. web/lexicon.js filters a
+tongue's roots and says what the author did to each.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(
+    not NODE, reason="node is required to exercise browser modules")
+
+
+def _node(script: str):
+    completed = subprocess.run(
+        [NODE, "-e", textwrap.dedent(script)], cwd=str(ROOT),
+        capture_output=True, text=True, timeout=30, check=True)
+    return json.loads(completed.stdout)
+
+
+FAMILIES = [{"id": key, "label": key.title()} for key in
+            ("vahlen", "aeloria", "qadir", "shen", "motu", "khorash")] + [
+    {"id": "tongue:valric", "label": "Valric", "custom": True}]
+
+
+def test_each_family_says_its_state_and_the_sentence_says_what_the_world_does():
+    out = _node(f"""
+      const R = require('./web/family-rules.js');
+      const families = {json.dumps(FAMILIES)};
+      const html = R.markup(families, ['motu'], ['qadir']);
+      console.log(JSON.stringify({{
+        pressed: [...html.matchAll(/aria-label="([^"]+)"\\s*>/g)].length,
+        motu: /data-family-rule="motu" data-rule="allowed"\\s+aria-pressed="true"/.test(html),
+        qadir: /data-family-rule="qadir" data-rule="forbidden"\\s+aria-pressed="true"/.test(html),
+        tongue: html.includes('your tongue'),
+        any: R.summary(families, [], []).text,
+        only: R.summary(families, ['motu', 'tongue:valric'], []).text,
+        never: R.summary(families, [], ['qadir', 'shen']).text,
+        none: R.summary(families, [], families.map(row => row.id)),
+        set: R.setState(families, ['shen'], ['qadir'], 'qadir', 'allowed'),
+        cleared: R.setState(families, ['shen'], [], 'shen', 'any'),
+      }}));
+    """)
+    assert out["motu"] and out["qadir"] and out["tongue"]
+    assert out["any"].startswith("Any family.")
+    assert out["only"].startswith("Names only in Motu and Valric.")
+    assert out["never"] == "Any family except Qadir and Shen."
+    assert out["none"]["ok"] is False and out["none"]["pool"] == []
+    # Catalogue order, and one family in one list only.
+    assert out["set"] == {"allowed": ["qadir", "shen"], "forbidden": []}
+    assert out["cleared"] == {"allowed": [], "forbidden": []}
+
+
+def test_the_rows_read_and_write_the_briefs_two_select_fields():
+    out = _node("""
+      const R = require('./web/family-rules.js');
+      function select(values) {
+        const options = values.map(value => ({ value, selected: value === '', textContent: value || 'Any',
+                                                dataset: value.startsWith('tongue:') ? { tongue: '1' } : {} }));
+        return { options, get selectedOptions() { return options.filter(o => o.selected); },
+                 events: 0, dispatchEvent() { this.events += 1; } };
+      }
+      const nodes = { a: select(['', 'motu', 'shen', 'tongue:valric']), f: select(['', 'motu', 'shen', 'tongue:valric']) };
+      nodes.a.options[3].textContent = 'Valric (your tongue)';
+      const doc = { getElementById: id => nodes[id], defaultView: { Event: function (type) { this.type = type; } } };
+      const fields = R.selectFields(doc, 'a', 'f');
+      const first = fields.read();
+      fields.write({ allowed: ['tongue:valric'], forbidden: ['shen'] });
+      const second = fields.read();
+      fields.write({ allowed: [], forbidden: [] });
+      console.log(JSON.stringify({ first, second, third: fields.read(),
+        emptyChosen: nodes.a.options[0].selected, events: nodes.a.events + nodes.f.events }));
+    """)
+    assert out["first"]["allowed"] == [] and out["first"]["forbidden"] == []
+    assert out["first"]["families"][2] == {"id": "tongue:valric", "label": "Valric", "custom": True}
+    assert out["second"]["allowed"] == ["tongue:valric"] and out["second"]["forbidden"] == ["shen"]
+    assert out["third"]["allowed"] == [] and out["emptyChosen"] is True
+    # Each write tells World Brief, which saves on change.
+    assert out["events"] == 4
+
+
+def test_the_lexicon_filters_roots_and_says_what_was_changed():
+    out = _node("""
+      const L = require('./web/lexicon.js');
+      const roots = [
+        { key: 'manu', form: 'mana', meaning: 'bird', uses: [{ name: 'Manupara' }, { name: 'Matamanu' }],
+          respelled: true, generated_form: 'manu', reglossed: false, locked: true, added: false },
+        { key: 'para', form: 'para', meaning: 'dry flat', uses: [], added: false },
+        { key: 'vara', form: 'vara', meaning: 'river crossing', uses: [], added: true },
+      ];
+      console.log(JSON.stringify({
+        used: L.filterRoots(roots, { usedOnly: true }).map(r => r.key),
+        byName: L.filterRoots(roots, { query: 'matamanu' }).map(r => r.key),
+        byMeaning: L.filterRoots(roots, { query: 'DRY' }).map(r => r.key),
+        flags: L.flags(roots[0]).map(f => f[1]),
+        uses: L.usesLine(roots[0].uses, 1), none: L.usesLine([]),
+        names: L.priceText({ starts_at: 'names', seconds: 9 }),
+        whole: L.priceText({ starts_at: 'tectonics', reason: 'a setting changed' }),
+      }));
+    """)
+    assert out["used"] == ["manu", "vara"]
+    assert out["byName"] == ["manu"] and out["byMeaning"] == ["para"]
+    assert out["flags"] == ["was manu", "locked"]
+    assert out["uses"] == "2 names: Manupara and 1 more" and out["none"] == "not used yet"
+    assert out["names"].startswith("The rebuild starts at the names") and "9 s" in out["names"]
+    assert "a setting changed" in out["whole"]
+
+
+def test_the_lexicon_is_a_compendium_view_with_its_modules_loaded():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'data-view="lexicon">Lexicon</a>' in index
+    assert index.index('src="family-rules.js"') < index.index('src="tongues.js"')
+    assert 'src="lexicon.js"' in index
+    browser = (WEB / "codex-browser.js").read_text(encoding="utf-8")
+    assert "view === 'lexicon'" in browser and "renderLexicon" in browser
+    # The brief's two fields stay, hidden, filled by the rows.
+    for field in ("brief-family-allowed", "brief-family-forbidden"):
+        tag = index[index.index(f'id="{field}"') - 60:index.index(f'id="{field}"') + 200]
+        assert " hidden" in tag and "size=" not in tag
+    assert 'id="brief-family-rules"' in index
+    lexicon = (WEB / "lexicon.js").read_text(encoding="utf-8")
+    # New words for the author say Compendium, never Codex.
+    import re
+    assert not re.search(r"Codex[ .,<’']", lexicon.split("*/", 1)[1])

@@ -1,0 +1,564 @@
+/* The Lexicon: a world's tongues, root by root (world/lexicon.py).
+
+   Each root with what it means, whether it begins or ends names, and every
+   name in the world built on it (each one opens its gazetteer dossier).
+   A meaning is changed in place; a respelling is previewed name by name and
+   applied as locked name choices, the way Rename everything applies its
+   sheet; a root can be added to a tongue or locked so every rebuild keeps
+   it. The families the world may name in are chosen here too, for a saved
+   world, and applied by rebuilding its names (POST naming-families).
+
+   It renders itself, like Rename everything, because the Compendium's
+   markdown pipeline sanitises inputs and buttons away. */
+(function attachAtlasLexicon(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasLexicon = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function lexiconModule() {
+  'use strict';
+
+  const VISIBLE_LIMIT = 300;
+  const ROLE_SHORT = Object.freeze({ prefix: 'begins', stem: 'either', suffix: 'ends' });
+  const STATUS_WORDS = Object.freeze({
+    ok: '', same: 'reads the same', yours: 'yours, left as it is', worn: 'root worn down, left',
+    clash: 'would repeat a name, left', world: 'the world’s name, left',
+  });
+
+  /* Pure helpers, testable without a page. */
+
+  /** The roots a search and the in-use switch leave, in the order given. */
+  function filterRoots(roots, { query = '', usedOnly = false } = {}) {
+    const needle = String(query || '').trim().toLowerCase();
+    return (roots || []).filter(row => {
+      if (usedOnly && !(row.uses || []).length && !row.added) return false;
+      if (!needle) return true;
+      const names = (row.uses || []).map(use => use.name).join(' ');
+      return `${row.form} ${row.meaning} ${names}`.toLowerCase().includes(needle);
+    });
+  }
+
+  /** The small words beside a root that say what the author did to it. */
+  function flags(row) {
+    const out = [];
+    if (row.added) out.push(['added', 'added']);
+    if (row.respelled) out.push(['respelled', `was ${row.generated_form}`]);
+    if (row.reglossed) out.push(['reglossed', 'meaning changed']);
+    if (row.locked) out.push(['locked', 'locked']);
+    return out;
+  }
+
+  function title(value) {
+    const text = String(value || '');
+    return text ? text[0].toUpperCase() + text.slice(1) : text;
+  }
+
+  /** "12 names: Manupara, Matamanu, … and 9 more". */
+  function usesLine(uses, shown = 3) {
+    const rows = uses || [];
+    if (!rows.length) return 'not used yet';
+    const names = rows.slice(0, shown).map(use => use.name).join(', ');
+    const more = rows.length > shown ? ` and ${rows.length - shown} more` : '';
+    return `${rows.length} name${rows.length === 1 ? '' : 's'}: ${names}${more}`;
+  }
+
+  function priceText(price) {
+    if (!price) return '';
+    const time = price.seconds ? ` About ${price.seconds} s.` : '';
+    return price.starts_at === 'names'
+      ? `The rebuild starts at the names; the terrain and peoples stay as they are.${time}`
+      : `This rebuild simulates the whole world (${price.reason || 'no saved simulation'}).${time}`;
+  }
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const request = context.fetch;
+    const openExternal = context.openExternal;
+    const announce = context.announceInteraction || (() => {});
+    const FamilyRules = context.FamilyRules || globalThis.AtlasFamilyRules;
+    const listeners = [];
+    const ui = {
+      world: null, source: null, data: null, loading: false, error: '',
+      family: null, query: '', usedOnly: true, selected: null, adding: false,
+      plan: null, status: '', statusError: false, busy: false,
+      rules: null, rulesOpen: false, rulesPrice: null,
+    };
+    let initialized = false;
+    let rulesControl = null;
+
+    function host() {
+      return context.host?.() || doc.getElementById?.('dossier-content') || null;
+    }
+
+    function worldId() { return state.activeWorldId || null; }
+
+    function family() {
+      const rows = ui.data?.families || [];
+      return rows.find(row => row.id === ui.family) || rows[0] || null;
+    }
+
+    function selectedRoot() {
+      return (family()?.roots || []).find(row => row.key === ui.selected) || null;
+    }
+
+    function setStatus(text, error = false) {
+      ui.status = text || '';
+      ui.statusError = Boolean(error);
+    }
+
+    async function load(force = false) {
+      const id = worldId();
+      if (!id) { ui.data = null; return null; }
+      // A rebuild or a rename hands the app a new world record; read again.
+      if (!force && ui.world === id && ui.source === state.activeWorldData && ui.data) return ui.data;
+      ui.loading = true;
+      ui.error = '';
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/lexicon`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'the lexicon could not be read');
+        if (worldId() !== id) return null;
+        adopt(data, id);
+      } catch (error) {
+        ui.error = String(error?.message || error);
+      } finally {
+        ui.loading = false;
+      }
+      return ui.data;
+    }
+
+    function adopt(data, id = worldId()) {
+      if (ui.world !== id) {
+        ui.family = null; ui.selected = null; ui.plan = null; ui.adding = false;
+        ui.rules = null; setStatus('');
+      }
+      ui.world = id;
+      ui.source = state.activeWorldData;
+      ui.data = data;
+      if (!ui.family || !(data.families || []).some(row => row.id === ui.family)) {
+        ui.family = data.families?.[0]?.id || null;
+      }
+      if (!ui.rules) {
+        ui.rules = { allowed: [...(data.rules?.allowed || [])], forbidden: [...(data.rules?.forbidden || [])] };
+      }
+    }
+
+    /* ---- markup ---- */
+
+    function rootRow(row) {
+      const marks = flags(row).map(([kind, text]) =>
+        `<span class="lexicon-flag is-${kind}">${escapeHtml(text)}</span>`).join('');
+      return `<tr class="lexicon-row${row.key === ui.selected ? ' is-selected' : ''}" data-lexicon-row="${escapeHtml(row.key)}">
+          <td class="lexicon-form"><button type="button" data-lexicon-select="${escapeHtml(row.key)}"
+              aria-label="${escapeHtml(title(row.form))}, ${escapeHtml(row.meaning)}">${escapeHtml(title(row.form))}</button>${marks}</td>
+          <td class="lexicon-meaning">${escapeHtml(row.meaning)}</td>
+          <td class="lexicon-role">${escapeHtml(row.roles.map(role => ROLE_SHORT[role] || role).join(' · '))}</td>
+          <td class="lexicon-uses">${escapeHtml(usesLine(row.uses))}</td>
+        </tr>`;
+    }
+
+    function detail() {
+      const current = family();
+      if (!current) return '';
+      if (ui.adding) {
+        return `<aside class="lexicon-detail" aria-label="Add a root to ${escapeHtml(current.label)}">
+            <h3>A new root for ${escapeHtml(current.label)}</h3>
+            <p class="side-note">Every later name in ${escapeHtml(current.label)} may use it; the names the world has keep theirs.</p>
+            <label>Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 24}" spellcheck="false" placeholder="e.g. vara"></label>
+            <label>Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 80}" placeholder="e.g. river crossing"></label>
+            <label>Where it goes <select data-lexicon-new="role">
+              <option value="stem">Begins or ends a name</option>
+              <option value="prefix">Begins a name</option>
+              <option value="suffix">Ends a name</option></select></label>
+            <div class="brief-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="add"${ui.busy ? ' disabled' : ''}>Add root</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-add">Cancel</button>
+            </div>
+            ${statusLine()}
+          </aside>`;
+      }
+      const row = selectedRoot();
+      if (!row) {
+        return `<aside class="lexicon-detail">
+            <p class="side-note">Choose a root to see every name built on it, change what it means,
+              respell it, or lock it. Add one of your own with Add a root.</p>
+            ${statusLine()}
+          </aside>`;
+      }
+      const locked = row.locked;
+      const plan = ui.plan && ui.plan.root === row.key ? ui.plan : null;
+      const applying = plan ? plan.renames.filter(item => item.status === 'ok').length : 0;
+      const names = (row.uses || []).slice(0, 60).map(use =>
+        `<li><button type="button" data-lexicon-open="${escapeHtml(use.id)}" title="Open ${escapeHtml(use.name)}">${escapeHtml(use.name)}</button></li>`).join('');
+      return `<aside class="lexicon-detail" aria-label="${escapeHtml(title(row.form))}">
+          <h3>${escapeHtml(title(row.form))}</h3>
+          <p class="side-note">${escapeHtml(current.label)} · ${escapeHtml(row.roles.map(role => ui.data?.roles?.[role] || role).join('; '))}${row.tags?.length ? ` · about ${escapeHtml(row.tags.join(', '))}` : ''}</p>
+          <div class="lexicon-inline">
+            <label>Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
+              maxlength="${ui.data?.limits?.meaning || 80}"${locked ? ' disabled' : ''}></label>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="meaning"${locked || ui.busy ? ' disabled' : ''}>Save</button>
+          </div>
+          ${row.reglossed && !row.added ? `<button type="button" class="text-btn" data-lexicon-action="restore"${locked ? ' disabled' : ''}>Restore “${escapeHtml(row.generated_meaning)}”</button>` : ''}
+          <div class="lexicon-inline">
+            <label>Respell as <input type="text" data-lexicon-field="form" value="${escapeHtml(plan ? plan.to : row.form)}"
+              maxlength="${ui.data?.limits?.form || 24}" spellcheck="false"${locked ? ' disabled' : ''}></label>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="preview"${locked || ui.busy ? ' disabled' : ''}>Preview renames</button>
+          </div>
+          ${plan ? `<ul class="lexicon-preview" aria-label="Names that would change">${plan.renames.map(item => item.status === 'ok'
+            ? `<li><span>${escapeHtml(item.name)}</span><span aria-hidden="true">→</span><span class="lexicon-to">${escapeHtml(item.to)}</span></li>`
+            : `<li class="is-held"><span>${escapeHtml(item.name)}</span><span>— ${escapeHtml(STATUS_WORDS[item.status] || item.note)}</span></li>`).join('')
+            || '<li class="is-held">No name uses it yet; only the dictionary changes.</li>'}</ul>
+            <div class="brief-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="respell"${ui.busy ? ' disabled' : ''}>${applying
+                ? `Respell and rename ${applying} name${applying === 1 ? '' : 's'}` : 'Respell the root'}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-preview">Cancel</button>
+            </div>` : ''}
+          <div class="brief-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="${locked ? 'unlock' : 'lock'}"${ui.busy ? ' disabled' : ''}
+              title="${locked ? 'Let it be changed again' : 'Keep it in every dialect of the tongue on every rebuild, and stop it being changed here'}">${locked ? 'Unlock' : 'Lock'}</button>
+            ${row.added ? `<button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="remove"${locked || ui.busy ? ' disabled' : ''}>Remove root</button>` : ''}
+          </div>
+          <div><strong>${escapeHtml(usesLine(row.uses, 0).replace(/:.*$/, '') || 'Not used yet')}</strong>
+            ${names ? `<ul class="lexicon-names">${names}</ul>` : '<p class="side-note">No name in this world uses it yet.</p>'}
+            ${(row.uses || []).length > 60 ? `<p class="side-note">and ${row.uses.length - 60} more; search for them above.</p>` : ''}
+          </div>
+          ${statusLine()}
+        </aside>`;
+    }
+
+    function statusLine() {
+      return `<p class="lexicon-status${ui.statusError ? ' is-error' : ''}" role="status" aria-live="polite">${escapeHtml(ui.status)}</p>`;
+    }
+
+    function rulesMarkup() {
+      const rules = ui.data?.rules;
+      if (!rules?.available) return '';
+      const changed = JSON.stringify(ui.rules) !== JSON.stringify({ allowed: rules.allowed, forbidden: rules.forbidden });
+      return `<details class="lexicon-rules" data-lexicon-rules${ui.rulesOpen ? ' open' : ''}>
+          <summary>Families this world names in</summary>
+          <p class="side-note">A family on Never, or left out while others are Allowed, takes its names
+            with it: every generated name in a tongue the world no longer speaks is named again, and a place
+            whose realm now speaks another tongue is named in it. Names you chose stay yours.</p>
+          <div data-lexicon-family-rules></div>
+          <div class="brief-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rules-apply"${changed && !ui.busy ? '' : ' disabled'}>Rename the world</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="rules-reset"${changed ? '' : ' disabled'}>Undo</button>
+          </div>
+          <p class="side-note" data-lexicon-price>${escapeHtml(changed ? priceText(ui.rulesPrice) : '')}</p>
+        </details>`;
+    }
+
+    function render() {
+      const target = host();
+      if (!target) return;
+      if (!worldId()) {
+        target.innerHTML = '<div class="empty-state"><p>Open a world to read its tongues.</p></div>';
+        return;
+      }
+      if (!ui.data || ui.world !== worldId() || ui.source !== state.activeWorldData) {
+        if (!ui.loading) {
+          target.innerHTML = '<div class="lexicon"><h1>Lexicon</h1><p class="side-note">Reading the tongues…</p></div>';
+          load().then(() => { if (state.activeCodexView === 'lexicon') render(); });
+        }
+        if (!ui.data) return;
+      }
+      if (ui.error && !ui.data) {
+        target.innerHTML = `<div class="empty-state"><p>${escapeHtml(ui.error)}</p></div>`;
+        return;
+      }
+      const families = ui.data.families || [];
+      if (!families.length) {
+        target.innerHTML = `<div class="lexicon"><h1>Lexicon</h1>${rulesMarkup()}
+          <p class="side-note">This world has no named places yet, so no tongue to read.</p></div>`;
+        mountRules();
+        return;
+      }
+      const current = family();
+      const rows = filterRoots(current.roots, { query: ui.query, usedOnly: ui.usedOnly });
+      target.innerHTML = `
+        <div class="lexicon" data-lexicon>
+          <h1>Lexicon</h1>
+          <p class="lexicon-intro">Every name in this world is two or three roots of one tongue.
+            Here is each tongue’s dictionary: what a root means, where it goes in a name, and every
+            name built on it. Change a meaning and the tongue says it from now on; respell a root and
+            the names built on it are renamed, after you have seen each one.</p>
+          ${rulesMarkup()}
+          <div class="lexicon-bar">
+            <label><span>Tongue</span><select data-lexicon-family aria-label="Tongue">${families.map(row =>
+              `<option value="${escapeHtml(row.id)}"${row.id === current.id ? ' selected' : ''}>${escapeHtml(row.label)} (${row.counts.used} of ${row.counts.roots} roots in use)</option>`).join('')}</select></label>
+            <label><span>Find</span><input type="search" data-lexicon-search value="${escapeHtml(ui.query)}"
+              placeholder="a root, a meaning or a name" spellcheck="false" aria-label="Find a root, meaning or name"></label>
+            <label><input type="checkbox" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span>Only roots in use</span></label>
+            <span class="lexicon-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new">Add a root</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv">Export CSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md">Export Markdown</button>
+            </span>
+          </div>
+          <div class="lexicon-tongue-head">
+            <h2>${escapeHtml(current.label)}</h2>
+            <span class="side-note">${escapeHtml(current.blurb)}</span>
+            ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}">The tongue’s page</button>` : ''}
+            <span class="side-note">${current.counts.names} names · ${current.counts.used} roots in use${current.counts.changed ? ` · ${current.counts.changed} changed by you` : ''}</span>
+          </div>
+          <div class="lexicon-layout">
+            <div>
+              <table class="lexicon-table">
+                <thead><tr><th>Root</th><th>Meaning</th><th>Goes</th><th>Names built on it</th></tr></thead>
+                <tbody>${rows.slice(0, VISIBLE_LIMIT).map(rootRow).join('')}</tbody>
+              </table>
+              ${rows.length ? '' : '<p class="side-note">Nothing matches that.</p>'}
+              ${rows.length > VISIBLE_LIMIT ? `<p class="side-note">Showing ${VISIBLE_LIMIT} of ${rows.length}; search to reach the rest.</p>` : ''}
+            </div>
+            ${detail()}
+          </div>
+        </div>`;
+      mountRules();
+    }
+
+    function mountRules() {
+      const slot = host()?.querySelector?.('[data-lexicon-family-rules]');
+      if (!slot || !FamilyRules || !ui.data?.rules) return;
+      rulesControl = FamilyRules.create({
+        host: slot, name: 'lexicon',
+        read: () => ({ families: ui.data.rules.catalog.map(row => ({ id: row.id, label: row.label, custom: row.custom })),
+                       allowed: ui.rules.allowed, forbidden: ui.rules.forbidden }),
+        write: (next) => { ui.rules = next; ui.rulesOpen = true; refreshRulesPrice(); render(); },
+      });
+      rulesControl.init();
+      rulesControl.render();
+    }
+
+    /* ---- requests ---- */
+
+    async function patch(body) {
+      const response = await request(`/api/worlds/${encodeURIComponent(worldId())}/lexicon`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ family: family()?.id, ...body }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'the lexicon was not changed');
+      return data;
+    }
+
+    async function change(body, done) {
+      if (ui.busy) return null;
+      ui.busy = true;
+      render();
+      try {
+        const data = await patch(body);
+        if (data.lexicon) { ui.data = data.lexicon; }
+        setStatus(done(data));
+        return data;
+      } catch (error) {
+        setStatus(String(error?.message || error), true);
+        return null;
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    function field(name) {
+      return host()?.querySelector?.(`[data-lexicon-field="${name}"]`)?.value ?? '';
+    }
+
+    function newField(name) {
+      return host()?.querySelector?.(`[data-lexicon-new="${name}"]`)?.value ?? '';
+    }
+
+    async function preview() {
+      const row = selectedRoot();
+      if (!row || ui.busy) return;
+      // Read what was typed before the busy repaint replaces the box.
+      const form = field('form');
+      ui.busy = true;
+      render();
+      try {
+        const data = await patch({ action: 'respell', preview: true, root: row.key, form });
+        ui.plan = data.plan;
+        const counts = data.plan.counts || {};
+        setStatus(`${counts.ok || 0} name${counts.ok === 1 ? '' : 's'} would be renamed`
+          + (data.plan.renames.length > (counts.ok || 0) ? `; ${data.plan.renames.length - (counts.ok || 0)} left as they are.` : '.'));
+      } catch (error) {
+        ui.plan = null;
+        setStatus(String(error?.message || error), true);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    async function respell() {
+      const plan = ui.plan;
+      if (!plan) return;
+      const data = await change({ action: 'respell', root: plan.root, form: plan.to }, result =>
+        `${title(plan.from)} is spelled ${title(plan.to)} now; ${result.renamed} name${result.renamed === 1 ? '' : 's'} renamed.`);
+      if (!data) return;
+      ui.plan = null;
+      ui.selected = plan.root;
+      announce('completed', `${title(plan.from)} respelled ${title(plan.to)}`,
+        `${data.renamed} name${data.renamed === 1 ? '' : 's'} renamed and locked; the maps say so when their labels are redrawn.`);
+      await context.refreshWorldData?.();
+    }
+
+    async function refreshRulesPrice() {
+      const id = worldId();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/naming-families`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ preview: true, ...ui.rules }),
+        });
+        const data = await response.json();
+        ui.rulesPrice = response.ok ? data.price : null;
+      } catch (_error) {
+        ui.rulesPrice = null;
+      }
+      const note = host()?.querySelector?.('[data-lexicon-price]');
+      if (note) note.textContent = priceText(ui.rulesPrice);
+    }
+
+    async function applyRules() {
+      const id = worldId();
+      if (!id || ui.busy) return;
+      ui.busy = true;
+      setStatus('Starting the rebuild of the names…');
+      render();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/naming-families`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(ui.rules),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+        ui.data.rules = { ...ui.data.rules, allowed: [...data.allowed], forbidden: [...data.forbidden] };
+        setStatus(`${data.label}. ${priceText(data.price)}`);
+        announce('loading', data.label, priceText(data.price));
+        context.followJob?.();
+      } catch (error) {
+        setStatus(String(error?.message || error), true);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    /* ---- events ---- */
+
+    function onClick(event) {
+      if (!event.target?.closest?.('[data-lexicon]') && !event.target?.closest?.('[data-lexicon-rules]')) return;
+      const open = event.target.closest('[data-lexicon-open]');
+      if (open) { context.openGazetteer?.(open.dataset.lexiconOpen); return; }
+      const exported = event.target.closest('[data-lexicon-export]');
+      if (exported) {
+        const format = exported.dataset.lexiconExport === 'md' ? 'md' : 'csv';
+        openExternal(`/api/worlds/${encodeURIComponent(worldId())}/export/lexicon?format=${format}`, '_blank');
+        return;
+      }
+      const pick = event.target.closest('[data-lexicon-select]')
+        || (event.target.closest('[data-lexicon-row]') && !event.target.closest('button, a, input'))
+          && event.target.closest('[data-lexicon-row]');
+      if (pick) {
+        const key = pick.dataset.lexiconSelect || pick.dataset.lexiconRow;
+        ui.selected = key; ui.adding = false; ui.plan = null; setStatus('');
+        render();
+        host()?.querySelector?.(`[data-lexicon-select="${key}"]`)?.focus?.();
+        return;
+      }
+      const button = event.target.closest('[data-lexicon-action]');
+      if (!button) return;
+      const action = button.dataset.lexiconAction;
+      const row = selectedRoot();
+      if (action === 'new') { ui.adding = true; ui.selected = null; ui.plan = null; setStatus(''); render(); return; }
+      if (action === 'cancel-add') { ui.adding = false; render(); return; }
+      if (action === 'cancel-preview') { ui.plan = null; setStatus(''); render(); return; }
+      if (action === 'preview') { preview(); return; }
+      if (action === 'respell') { respell(); return; }
+      if (action === 'rules-apply') { applyRules(); return; }
+      if (action === 'rules-reset') {
+        ui.rules = { allowed: [...ui.data.rules.allowed], forbidden: [...ui.data.rules.forbidden] };
+        render();
+        return;
+      }
+      if (action === 'add') {
+        const form = newField('form');
+        change({ action: 'add', form, meaning: newField('meaning'), role: newField('role') }, result => {
+          ui.adding = false;
+          ui.selected = result.change?.root || null;
+          ui.usedOnly = false;
+          return `${title(result.change?.root)} added to ${family()?.label}; later names may use it.`;
+        });
+        return;
+      }
+      if (!row) return;
+      if (action === 'meaning') {
+        change({ action: 'meaning', root: row.key, meaning: field('meaning') },
+          () => `${title(row.form)} means “${field('meaning') || row.meaning}” now.`);
+      } else if (action === 'restore') {
+        change({ action: 'restore', root: row.key }, () => `${title(row.form)} means what the tongue first said again.`);
+      } else if (action === 'lock' || action === 'unlock') {
+        change({ action, root: row.key }, () => (action === 'lock'
+          ? `${title(row.form)} is locked: every rebuild keeps it in every dialect of the tongue.`
+          : `${title(row.form)} can be changed again.`));
+      } else if (action === 'remove') {
+        change({ action: 'remove', root: row.key }, () => { ui.selected = null; return `${title(row.form)} removed from the tongue.`; });
+      }
+    }
+
+    function onInput(event) {
+      const search = event.target?.closest?.('[data-lexicon-search]');
+      if (!search) return;
+      ui.query = String(search.value || '');
+      render();
+      const again = host()?.querySelector?.('[data-lexicon-search]');
+      if (again) { again.focus(); again.setSelectionRange?.(again.value.length, again.value.length); }
+    }
+
+    function onChange(event) {
+      const select = event.target?.closest?.('[data-lexicon-family]');
+      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.adding = false; setStatus(''); render(); return; }
+      const used = event.target?.closest?.('[data-lexicon-used]');
+      if (used) { ui.usedOnly = Boolean(used.checked); render(); }
+    }
+
+    function onToggle(event) {
+      if (event.target?.matches?.('[data-lexicon-rules]')) ui.rulesOpen = event.target.open;
+    }
+
+    function listen(target, type, handler, options) {
+      if (!target?.addEventListener) return;
+      target.addEventListener(type, handler, options);
+      listeners.push({ target, type, handler, options });
+    }
+
+    function init() {
+      if (initialized) return controller;
+      const target = host();
+      if (!target) return controller;
+      initialized = true;
+      listen(target, 'click', onClick);
+      listen(target, 'input', onInput);
+      listen(target, 'change', onChange);
+      listen(target, 'toggle', onToggle, true);
+      return controller;
+    }
+
+    function dispose() {
+      for (const entry of listeners.splice(0)) {
+        entry.target.removeEventListener?.(entry.type, entry.handler, entry.options);
+      }
+      initialized = false;
+    }
+
+    const controller = Object.freeze({
+      init, dispose, render, load, adopt,
+      select: (key) => { ui.selected = key; render(); },
+      state: () => ({ ...ui }),
+    });
+    return controller;
+  }
+
+  return { create, filterRoots, flags, usesLine, priceText, title, VISIBLE_LIMIT };
+}));

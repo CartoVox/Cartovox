@@ -681,6 +681,22 @@ const codexBulkRenameDomain = window.AtlasCodexBulkRename.create({
   refreshWorldData: () => refreshWorldData(),
 });
 
+/* The Lexicon: each tongue's roots, their meanings and the names built on
+   them; respelling a root renames those names the way Rename everything
+   does, and a saved world chooses its language families here. */
+const lexiconDomain = window.AtlasLexicon.create({
+  document,
+  state,
+  escapeHtml,
+  fetch: (...args) => window.fetch(...args),
+  host: () => elements.dossierContent,
+  announceInteraction,
+  refreshWorldData: () => refreshWorldData(),
+  openGazetteer: id => gazetteerDomain.show(id),
+  followJob: () => restoreGenerationState(),
+  openExternal: openAppFile,
+});
+
 /* The other half of "rename/redescribe": the prose of every realm, culture,
    faith and place of power, including the fields the generator left blank on
    purpose. Writes the per-entity override buckets the canon engine merges. */
@@ -782,6 +798,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   },
   renderLoreImport: () => loreImportDomain.render(),
   renderBulkRename: () => { codexBulkRenameDomain.init(); codexBulkRenameDomain.render(); },
+  renderLexicon: () => { lexiconDomain.init(); lexiconDomain.render(); },
   renderBulkDescribe: () => { codexBulkDescribeDomain.init(); codexBulkDescribeDomain.render(); },
   renderLands: renderLandsView,
   renderGazetteer: () => gazetteerDomain.render(),
@@ -1241,6 +1258,20 @@ const nationBriefDomain = window.AtlasNationBrief.create({
   requestConfirmation,
 });
 
+/* The brief's language families as one row each (Allowed / Any / Never),
+   written into its two select fields (web/family-rules.js). */
+const briefFamilyRulesDomain = window.AtlasFamilyRules.create({
+  host: () => document.getElementById('brief-family-rules'),
+  name: 'brief',
+  ...window.AtlasFamilyRules.selectFields(
+    document, 'brief-family-allowed', 'brief-family-forbidden'),
+});
+
+function renderBriefFamilyRules() {
+  briefFamilyRulesDomain.init();
+  briefFamilyRulesDomain.render();
+}
+
 const tonguesDomain = window.AtlasTongues.create({
   document,
   state,
@@ -1248,6 +1279,7 @@ const tonguesDomain = window.AtlasTongues.create({
   escapeHtml,
   logError: (...args) => console.error(...args),
   requestConfirmation,
+  onFamilyOptions: () => renderBriefFamilyRules(),
   // A tongue changed: the brief is saved with it, and the realm rows offer it.
   onChange: () => {
     if (typeof saveBrief === 'function') saveBrief();
@@ -1263,6 +1295,7 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
   prepareOptions: () => tonguesDomain.render(),
   onFilled: () => {
     if (nationBriefDomain.isInitialized()) nationBriefDomain.render();
+    renderBriefFamilyRules();
   },
   renderContract: renderCreateContractInputs,
   reconcileDomestication: reconcileDomesticationIntent,

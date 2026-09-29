@@ -733,6 +733,18 @@ def get_names(_world_id: str, world_dir: str, _query: Query,
     })
 
 
+def get_lexicon(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """Each tongue this world speaks: its roots, their meanings, the names
+    built on them, and which families the world may name in."""
+    from world.lexicon import lexicon_view
+
+    try:
+        return JsonResponse(lexicon_view(world_dir))
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     """Names for one place that mean what the author asks, in its tongue."""
@@ -1655,6 +1667,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  get_lore_overrides),
     _world_route("/api/worlds/{world_id}/names", "names", get_names),
+    _world_route("/api/worlds/{world_id}/lexicon", "lexicon", get_lexicon),
     _world_route("/api/worlds/{world_id}/names/by-meaning", "names/by-meaning",
                  get_names_by_meaning),
     _world_route("/api/worlds/{world_id}/travel/places", "travel/places",

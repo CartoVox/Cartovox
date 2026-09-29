@@ -60,8 +60,10 @@ def test_job_registry_is_unique_governed_and_matches_examples():
     # generation from a fixed recipe; 13 before a saved world could take its
     # generated lore out (`/generated-lore`, a story rebuild); 15 with a
     # campaign's player atlas; 16 since a saved world chooses its realms and
-    # settlements (`/civilisation`, a rebuild from the peoples onward).
-    assert len(keys) == len(set(keys)) == 16
+    # settlements (`/civilisation`, a rebuild from the peoples onward); 17
+    # since it chooses the language families it names in
+    # (`/naming-families`, a rebuild from the names onward).
+    assert len(keys) == len(set(keys)) == 17
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory

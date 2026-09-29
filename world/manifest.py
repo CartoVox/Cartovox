@@ -46,6 +46,7 @@ AUTHORITATIVE_FILES = (
     "overrides.json",
     "world_brief.json",
     "name_choices.json",
+    "lexicon.json",
     "name_registry.json",
     "entity_identities.json",
     "identity_review.json",

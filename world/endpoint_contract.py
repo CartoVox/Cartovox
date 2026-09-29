@@ -200,6 +200,8 @@ SERVICE_OWNER_RULES = (
     ("/erosion-lab", "world.erosion_lab"),
     ("/generated-lore", "world.lore"),
     ("/civilisation", "world.civilization"),
+    ("/naming-families", "world.names"),
+    ("/lexicon", "world.lexicon"),
     ("/tectonic-director", "world.tectonic_director"),
     ("/tectonic-intent", "world.tectonic_intent"),
     ("/geologic-histor", "world.geologic_history"),
@@ -376,7 +378,7 @@ READ_COMPUTE_SUFFIXES = (
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
-    "/atlas/render-variants", "/erosion-lab/accept", "/generated-lore", "/civilisation",
+    "/atlas/render-variants", "/erosion-lab/accept", "/generated-lore", "/civilisation", "/naming-families",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
 )
 

@@ -955,11 +955,20 @@ def specs_from_brief(brief: Optional[Mapping[str, Any]]) -> Dict[str, Dict[str, 
     return family_specs_for(tongues or [])
 
 
+class WorldTongues(dict):
+    """A world's tongues, with the author's lexicon for its families beside
+    them (world/lexicon.py); ``names.install_tongues`` installs both."""
+    lexicon: Optional[Dict[str, Any]] = None
+
+
 def specs_from_world_dir(world_dir: str) -> Dict[str, Dict[str, Any]]:
     import os
     from .manifest import read_json
+    from .lexicon import families as lexicon_families
     brief = read_json(os.path.join(world_dir, "world_brief.json"), None)
-    return specs_from_brief(brief if isinstance(brief, Mapping) else None)
+    specs = WorldTongues(specs_from_brief(brief if isinstance(brief, Mapping) else None))
+    specs.lexicon = lexicon_families(world_dir) or None
+    return specs
 
 
 # ---------------------------------------------------------------------------

@@ -399,9 +399,12 @@ class LoreForge:
                     "name": f"The people of {cap}", "military": None}
             # Ruler given-name from the same language family as the city.
             from .names import Language, family_specs
-            fam = (self.names.get("languages") or {}).get(cid, "vahlen")
+            spoken = [key for key in (self.names.get("languages") or {}).values()
+                      if key in family_specs()]
+            fallback = spoken[0] if spoken else "vahlen"
+            fam = (self.names.get("languages") or {}).get(cid, fallback)
             if fam not in family_specs():
-                fam = "vahlen"
+                fam = fallback
             lang = Language(fam, self.seed + 7000 + i)
             # A given name, not a place name: the roots a people uses for its
             # own children are rank, blood and the sacred, not geography.

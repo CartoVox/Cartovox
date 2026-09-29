@@ -1511,7 +1511,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     name_regions(forge, physiography["regions"], grid)
     if region_order and region_order["pairs"]:
         _continuity.carry_region_names(names_before, physiography["regions"],
-                                       region_order["pairs"], forge)
+                                       region_order["pairs"], forge,
+                                       retongued=_continuity.families_changed(names_before, forge))
     from .lore_override import get_lore_overrides, rename_regions
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     # A feature that is still the same one keeps its number, as a settlement
@@ -1538,7 +1539,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             names_before, named, name_sites, radius_km=float(cfg.radius_km),
             settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km)),
             settlement_pairs=settlement_order["pairs"], feature_pairs=feature_order["pairs"],
-            redraw=redraw, reserve=reserve)
+            redraw=redraw, reserve=reserve, spoken=_continuity.spoken_by(forge),
+            retongued=_continuity.families_changed(names_before, forge))
         if region_order["of"]:
             kept["pairs"]["regions"] = dict(region_order["pairs"])
         held, total = sum(kept["carried"].values()), sum(kept["of"].values())

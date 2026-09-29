@@ -1226,6 +1226,93 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
                           "counts": counts}))
 
 
+def post_naming_families(world_id: str, world_dir: str, body: Body,
+                         context: Context) -> JsonResponse:
+    """Choose which language families a saved world names in, and rename it.
+
+    ``allowed`` (empty: any family the world has) and ``forbidden`` are
+    family ids, the six and the world's own tongues (``tongue:<id>``), as
+    Create's brief holds them. Both are saved in the world's settings and its
+    brief, so every later rebuild keeps to them. Only the names read them
+    (world/stage_checkpoint.PUBLISH_ONLY_FIELDS), so the rebuild starts at
+    the names, and every generated name in a tongue the world no longer
+    speaks is drawn again (world/name_continuity.carry); names the author
+    chose are theirs and stay. ``preview`` prices it without running.
+    """
+    from world.lexicon import naming_rules
+    from world.stage_checkpoint import names_price
+
+    body = body or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            {"error": "This world has no saved configuration to rebuild from"}, 400)
+    rules = naming_rules(world_dir)
+    known = [row["id"] for row in rules["catalog"]]
+
+    def families(name: str):
+        value = body.get(name, rules[name])
+        if not isinstance(value, list):
+            raise ValueError(f"{name} must be a list of language families")
+        unknown = [str(item) for item in value if str(item) not in known]
+        if unknown:
+            raise ValueError("Not a language family of this world: " + ", ".join(unknown))
+        return [key for key in known if key in {str(item) for item in value}]
+
+    try:
+        allowed, forbidden = families("allowed"), families("forbidden")
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if set(allowed) & set(forbidden):
+        return JsonResponse({"error": "A family cannot be both allowed and forbidden"}, 400)
+    if not [key for key in (allowed or known) if key not in forbidden]:
+        return JsonResponse({"error": "At least one language family must remain available"}, 400)
+    settings = {"name_allowed_families": tuple(allowed),
+                "name_forbidden_families": tuple(forbidden)}
+    current = {"allowed": rules["allowed"], "forbidden": rules["forbidden"]}
+    wanted = {"allowed": allowed, "forbidden": forbidden}
+    if body.get("preview"):
+        return JsonResponse({"current": current, "wanted": wanted,
+                             "price": names_price(world_dir, settings=settings),
+                             "catalog": rules["catalog"]})
+    if wanted == current:
+        return JsonResponse({"error": "This world already names in those families",
+                             "current": current, "reason": "unchanged"}, 409)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so its names cannot be rebuilt without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
+    price = names_price(world_dir, settings=settings)
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or "balanced"
+    labels = {row["id"]: row["label"] for row in rules["catalog"]}
+    said = []
+    if allowed:
+        said.append("only " + ", ".join(labels[key] for key in allowed))
+    if forbidden:
+        said.append("never " + ", ".join(labels[key] for key in forbidden))
+    label = "Language families: " + ("; ".join(said) if said else "any family")
+    updated = dict(saved)
+    updated.update(name_allowed_families=allowed, name_forbidden_families=forbidden)
+    spec = job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, wanted, updated,
+        revision_kind="naming", subject="naming",
+        brief_updates={"naming": {"allowed_families": allowed,
+                                  "forbidden_families": forbidden}})
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] renaming {world_id} — {label}",
+        first_step=label,
+        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        kind="naming", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"label": label, **wanted, "price": price}))
+
+
 def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
                             context: Context) -> JsonResponse:
     from world.resolution_upgrade import resolution_upgrade_plan
@@ -1439,6 +1526,8 @@ WORLD_JOB_ROUTES = (
                  "generated-lore", post_generated_lore),
     _world_route("/api/worlds/{world_id}/civilisation",
                  "civilisation", post_civilisation),
+    _world_route("/api/worlds/{world_id}/naming-families",
+                 "naming-families", post_naming_families),
     _world_route("/api/worlds/{world_id}/upgrade-resolution",
                  "upgrade-resolution", post_upgrade_resolution),
     _world_route("/api/worlds/{world_id}/resimulate", "resimulate",

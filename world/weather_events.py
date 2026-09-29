@@ -255,7 +255,12 @@ class StormNamer:
             from .tongues import specs_from_world_dir
             specs = specs_from_world_dir(world_dir)
             self._token = install_tongues(specs)
-            keys = list(specs) or list(family_order())
+            # The tongues the world names in, never one its brief forbade:
+            # every family in the catalogue used to name its storms.
+            from .lexicon import _names, spoken_families
+            known = set(family_order())
+            keys = ([key for key in spoken_families(_names(world_dir)) if key in known]
+                    or list(specs) or list(family_order()))
             self._languages = [Language(key, self.seed + index * 101)
                                for index, key in enumerate(keys[:6])]
         except Exception:  # noqa: BLE001 - names are flavour, never a failure

@@ -454,6 +454,30 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
                         content_type="application/vnd.google-earth.kml+xml")
 
 
+def get_lexicon_export(world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """The world's lexicon as CSV (a spreadsheet) or Markdown (a page)."""
+    import tempfile
+    from world.lexicon import export
+    try:
+        text, extension = export(world_dir, _query_value(query, "format", "csv"))
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"lexicon.{extension}")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+                stream.write(text)
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not export the lexicon: {exc}"}, 400)
+    return FileResponse(target, download_name=f"{world_id}_lexicon.{extension}",
+                        content_type="text/csv" if extension == "csv" else "text/markdown")
+
+
 def get_interactive(world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
     """The world map as one offline HTML page whose places can be clicked."""
@@ -785,6 +809,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),
+    _world_route("/api/worlds/{world_id}/export/lexicon", "export/lexicon", get_lexicon_export),
     _world_route("/api/worlds/{world_id}/export/gpkg", "export/gpkg", get_geopackage),
     _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
     _world_route("/api/worlds/{world_id}/export/interactive", "export/interactive",

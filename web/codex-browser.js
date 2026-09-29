@@ -389,6 +389,11 @@
         context.renderBulkRename?.();
         return;
       }
+      // A world's tongues root by root: renders itself for the same reason.
+      if (view === 'lexicon') {
+        context.renderLexicon?.();
+        return;
+      }
       if (view === 'descriptions') {
         context.renderBulkDescribe?.();
         return;

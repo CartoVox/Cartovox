@@ -1649,19 +1649,28 @@
                 <label class="brief-field"><span>Name length</span>
                   <select id="brief-name-length"><option value="3">Short</option><option value="4" selected>Novel-friendly</option><option value="5">Ceremonial</option></select>
                 </label>
-                <label class="brief-field"><span>Allowed (optional)</span>
-                  <select id="brief-family-allowed" class="brief-family-select" multiple size="3" title="Leave empty to allow any installed family">
-                    <option value="" selected>Any installed family</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
-                  </select>
-                </label>
-                <label class="brief-field"><span>Forbidden (optional)</span>
-                  <select id="brief-family-forbidden" class="brief-family-select" multiple size="3">
-                    <option value="" selected>No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
-                  </select>
-                </label>
                 <label class="brief-field"><span>Apostrophes</span>
                   <select id="brief-apostrophes"><option value="forbid">None</option><option value="rare" selected>Rare</option></select>
                 </label>
+                <!-- One row per family, each saying Allowed, Any or Never.
+                     These were two three-row multiple-selects that needed
+                     Cmd-click and hid what they held; the selects stay as
+                     the brief's fields, filled by the rows (family-rules.js). -->
+                <div class="brief-field family-rules-field">
+                  <span id="brief-family-rules-label">Families it may name in</span>
+                  <div id="brief-family-rules" class="family-rules-host"
+                       aria-labelledby="brief-family-rules-label"></div>
+                  <p class="side-note">For a world you have already built, choose these in
+                    Write › Compendium › Lexicon: only its names are rebuilt.</p>
+                  <select id="brief-family-allowed" class="brief-family-select" multiple hidden
+                          aria-label="Allowed language families">
+                    <option value="" selected>Any installed family</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
+                  </select>
+                  <select id="brief-family-forbidden" class="brief-family-select" multiple hidden
+                          aria-label="Forbidden language families">
+                    <option value="" selected>No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
+                  </select>
+                </div>
               </div>
               <!-- Tongues are languages, so they live under Languages rather
                    than in a heading of their own. Blend the sounds of real
@@ -5207,6 +5216,7 @@
                 <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="names">Naming studio</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="renames">Rename everything</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="lexicon">Lexicon</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="impact">Old names in your books</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="descriptions">Describe everything</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="raw_dossier">Physical dossier</a></li>
@@ -7497,6 +7507,7 @@
   <script src="tester-reports.js" defer></script>
   <script src="tectonic-director.js" defer></script>
   <script src="nation-brief.js" defer></script>
+  <script src="family-rules.js" defer></script>
   <script src="tongues.js" defer></script>
   <script src="world-brief.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
@@ -7562,6 +7573,7 @@
   <script src="lore-catalog.js" defer></script>
   <script src="lore-import.js" defer></script>
   <script src="codex-bulk-rename.js" defer></script>
+  <script src="lexicon.js" defer></script>
   <script src="codex-bulk-describe.js" defer></script>
   <script src="vault-sync.js" defer></script>
   <script src="codex-browser.js" defer></script>

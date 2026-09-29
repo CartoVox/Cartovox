@@ -616,6 +616,27 @@ class ErosionAcceptSpec:
     #: What the restore point is called, and the settings' key beside it.
     revision_kind: str = "erosion"
     subject: str = "erosion"
+    #: World Brief sections the setting also lives in, written once the
+    #: rebuild has finished (the naming families are both a setting and a
+    #: line of the brief). Nothing the rebuild reads.
+    brief_updates: Mapping[str, Any] | None = None
+
+
+def _update_brief(world_dir: str, updates: Mapping[str, Any]) -> None:
+    """Merge ``{section: {key: value}}`` into the world's saved brief and the
+    copy its manifest keeps."""
+    from .manifest import update_manifest
+    path = os.path.join(world_dir, "world_brief.json")
+    brief = read_json(path, None)
+    if isinstance(brief, dict):
+        for section, values in updates.items():
+            brief[section] = {**(brief.get(section) or {}), **dict(values)}
+        atomic_write_json(path, brief)
+    manifest_brief = (load_manifest(world_dir) or {}).get("brief")
+    if isinstance(manifest_brief, dict):
+        for section, values in updates.items():
+            manifest_brief[section] = {**(manifest_brief.get(section) or {}), **dict(values)}
+        update_manifest(world_dir, {"brief": manifest_brief})
 
 
 def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
@@ -666,6 +687,8 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
             name_continuity=True)
+        if spec.brief_updates:
+            _update_brief(world_dir, spec.brief_updates)
         record_revision(
             world_dir, kind=spec.revision_kind, label=spec.label,
             resolved_config=_saved_config(world_dir),
