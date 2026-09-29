@@ -323,7 +323,7 @@ def get_reader_packet(world_id: str, world_dir: str, query: Query,
 
 def get_player_vault(world_id: str, world_dir: str, query: Query,
                      _params: Mapping[str, str]) -> RouteResponse:
-    """One campaign's Codex for its players: a vault of only what they know."""
+    """One campaign's Compendium for its players: a vault of only what they know."""
     from world.player_vault import build
     campaign = _query_value(query, "campaign", "")
     try:
@@ -756,7 +756,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> RouteResponse:
     """The Obsidian vault, zipped from ``codex/`` as it is at this moment."""
     if not os.path.isdir(os.path.join(world_dir, "codex")):
-        return JsonResponse({"error": "This world has no codex vault yet."}, 404)
+        return JsonResponse({"error": "This world has no Compendium vault yet."}, 404)
     try:
         from world.codex import pack_codex_vault
         path = pack_codex_vault(world_dir)

@@ -13,7 +13,7 @@ its generated lore: ``provinces.json`` (every province, and the borders
 between provinces of one realm as lines) and ``provinces.npz`` (which province
 each cell is in). The lore carries the rows with the author's edits applied --
 ``lore_overrides.provinces`` holds a size and, by province id, a name and a
-description -- so the Codex, the dossiers and the map all say the same thing.
+description -- so the Compendium, the dossiers and the map all say the same thing.
 A province's id is its seat's (``province_t23``), so a name an author gave it
 holds for as long as that town is still a seat.
 """

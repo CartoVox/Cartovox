@@ -33,7 +33,7 @@
     Object.freeze({
       id: 'writer',
       label: 'Writer',
-      description: 'Prioritizes briefs, Codex, and Chronicle by quieting cartographic tool bars and play-analysis results.',
+      description: 'Prioritizes briefs, Compendium, and Chronicle by quieting cartographic tool bars and play-analysis results.',
       hidden: Object.freeze([
         'home.trash',
         'world.map-legend',

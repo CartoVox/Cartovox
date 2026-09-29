@@ -1,7 +1,7 @@
 /* Manuscript world panel: the world's own dossier beside the prose.
 
    A wiki link in the chapter, a search in the panel, or a hand-over from
-   the Codex opens a gazetteer dossier and the vault page behind it. The
+   the Compendium opens a gazetteer dossier and the vault page behind it. The
    brief can be copied or pinned to the chapter notes; a located entry can
    be shown on the map. The search and dossier renderers live in
    gazetteer.js; this module only drives them for the manuscript. */
@@ -41,7 +41,7 @@
     let sideSequence = 0;
 
     /* Bring the opened entry's title into sight in the panel (gazetteer.js
-       does the same for the Codex view). The title takes the keyboard focus
+       does the same for the Compendium view). The title takes the keyboard focus
        when the author opened the entry from the panel itself; a hand-over
        from the chapter (`reveal`) scrolls but leaves the caret in the prose. */
     function showTitle(focus) {
@@ -301,7 +301,7 @@
       if (!body) return;
       if (page.missing) {
         body.textContent = dossier ? ''
-          : 'Nothing in the codex answers to this name. The link still saves as written; a page with this name in the vault will resolve it.';
+          : 'Nothing in the Compendium answers to this name. The link still saves as written; a page with this name in the vault will resolve it.';
         return;
       }
       if (page.loading || page.failed) {
@@ -355,7 +355,7 @@
           trackWork(() => hub.createCharacter(name, tongue ? { tongue } : {}), {
             control: character, working: 'Making the page…',
             notice: { title: `Still making a page for ${name}`,
-                      detail: 'The character page is being written into the world\'s codex.' },
+                      detail: 'The character page is being written into the world\'s Compendium.' },
           }).then(made => { if (made) openGazetteerEntry(`characters:${made.id}`); });
         }
       });

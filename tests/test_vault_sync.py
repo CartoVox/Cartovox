@@ -32,7 +32,7 @@ def _world(tmp_path):
 def _unzip(archive_path, into):
     with zipfile.ZipFile(archive_path) as bundle:
         bundle.extractall(into)
-    return Path(into) / "codex"
+    return Path(into) / "Compendium"
 
 
 def _zip(folder) -> str:
@@ -65,7 +65,7 @@ def test_an_untouched_world_exports_the_same_vault_with_its_record(tmp_path):
         dirs.sort()
         for name in sorted(files):
             full = Path(root) / name
-            expected["codex/" + full.relative_to(codex).as_posix()] = full.read_bytes()
+            expected["Compendium/" + full.relative_to(codex).as_posix()] = full.read_bytes()
     first = pack_codex_vault(str(world), str(tmp_path / "one.zip"))
     with zipfile.ZipFile(first) as bundle:
         names = bundle.namelist()
@@ -76,7 +76,7 @@ def test_an_untouched_world_exports_the_same_vault_with_its_record(tmp_path):
     assert {name: contents[name] for name in names[:-1]} == expected
     manifest = json.loads(contents[vault_sync.MANIFEST_IN_ZIP])
     assert manifest["format"] == "cartovox-vault-export"
-    assert set(manifest["pages"]) == {name[len("codex/"):] for name in expected}
+    assert set(manifest["pages"]) == {name[len("Compendium/"):] for name in expected}
     # The world keeps its copy, outside the vault, and a second pack is the same record.
     records = list((codex / ".cartovox" / "exports").glob("*.json.gz"))
     assert [path.name for path in records] == [manifest["id"] + ".json.gz"]
@@ -200,7 +200,7 @@ def test_the_round_trip(tmp_path):
     # And a new export carries them, with nothing left to bring back from it.
     again = pack_codex_vault(str(world), str(tmp_path / "again.zip"))
     with zipfile.ZipFile(again) as bundle:
-        page = bundle.read("codex/_generated/realms/Westreach.md").decode()
+        page = bundle.read("Compendium/_generated/realms/Westreach.md").decode()
         assert "Court Intrigue" in page and "salt road" in page
     review = vault_sync.prepare(str(world), {"archive": base64.b64encode(Path(again).read_bytes()).decode()})
     assert [item for item in review["items"] if item["status"] != "missing"] == []
@@ -447,7 +447,7 @@ def test_deleted_pages_are_offered_never_removed_unasked(tmp_path):
     reapply_to_world(str(world))
     assert not (codex / "_generated" / "realms" / "Dawnmark.md").exists()
     with zipfile.ZipFile(pack_codex_vault(str(world), str(tmp_path / "again.zip"))) as bundle:
-        assert "codex/_generated/realms/Dawnmark.md" not in bundle.namelist()
+        assert "Compendium/_generated/realms/Dawnmark.md" not in bundle.namelist()
         assert not any(".cartovox/trash" in name or "hidden-pages" in name for name in bundle.namelist())
     status = vault_sync.status(str(world))
     assert [(row["page"], row["name"]) for row in status["hidden"]] == [("realms/Eastmark.md", "Eastmark")]

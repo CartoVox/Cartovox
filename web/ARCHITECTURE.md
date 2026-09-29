@@ -161,7 +161,7 @@ can put a chapter back at its former position without overwriting a live file.
 planning card, returning one excerpt per matching chapter.
 The existing `POST /writing/import` accepts an optional manuscript book and
 chapter title. It decodes the source once, preserves the original upload,
-and adds an ordered editable chapter batch. Only Codex imports create a
+and adds an ordered editable chapter batch. Only Compendium imports create a
 separate author-page conversion; manuscript imports do not duplicate it. PDF imports use `pypdf`, reject encrypted or scan-only
 files with specific copy, remove repeated page furniture and detect common
 chapter, prologue, epilogue and multi-H1 boundaries before the manuscript
@@ -179,7 +179,7 @@ textarea surface when the kit is absent, so every save path is shared. The
 completion menu is a ProseMirror plugin registered before the keymaps so it
 owns Enter, Tab and the arrows; targets come from `GET /manuscript/links`.
 The world panel fetches a page through the world file route and renders it
-with the codex browser's sanitiser, never with `innerHTML` of raw Markdown.
+with the Compendium browser's sanitiser, never with `innerHTML` of raw Markdown.
 
 Book style lives in `manuscript.json` and is applied as CSS variables
 (`--ms-font`, `--ms-heading-font`, `--ms-size`, `--ms-line`, `--ms-measure`)
@@ -223,17 +223,17 @@ folder around every read.
 and loads before `manuscript.js` and `codex-browser.js`. Its pure part
 (`searchWorld`, `gazetteerIdFor`, `renderers`, `figureUrl`) takes every
 dependency as an argument; the manuscript panel calls it with its own escaper
-and figure policy. Its `create` owns the Codex tab's Gazetteer view under the
-domain lifecycle contract: it renders into the codex content area only while
+and figure policy. Its `create` owns the Compendium tab's Gazetteer view under the
+domain lifecycle contract: it renders into the Compendium content area only while
 `state.activeCodexView === 'gazetteer'`, delegates one click and one input
-listener, honours the Codex search box, and hands a dossier to the manuscript
+listener, honours the Compendium search box, and hands a dossier to the manuscript
 panel ("Write with it"). `codex-browser.js` asks it to prime the index when a
 world renders and routes a `[[link]]` to the gazetteer when no realm, culture
 or place-of-power page owns that name; capitals therefore open their own
 dossier rather than the realm page. `cell-inspector.js` lists a "Read the
 dossier" button per name at the cell (settlement, realm, natural region,
 biome) when a host supplies `openGazetteer`; app.js routes all of these
-through `gazetteerDomain.show(id)`, which opens the Codex tab on that entry.
+through `gazetteerDomain.show(id)`, which opens the Compendium tab on that entry.
 The manuscript panel can also show the world reference with no chapter open,
 the same way it shows the trash.
 

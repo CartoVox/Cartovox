@@ -1105,7 +1105,7 @@ body {
 #app #tab-studio > .studio-layout #render-studio > summary { padding-left: 30px; }
 
 /* ============================================================ side panels == */
-/* CartoVox, Travel, Campaign, Chronicle, Codex, Regional projects share one rail. */
+/* CartoVox, Travel, Campaign, Chronicle, Compendium, Regional projects share one rail. */
 #app .side-panel .side-head { margin-bottom: 12px; }
 #app .side-panel .side-head .eyebrow { display: none; }
 #app .side-panel .side-head h2 { display: inline-flex; align-items: center; gap: 6px; font-size: 1.0625rem; }
@@ -3067,7 +3067,7 @@ body {
   #app #tab-travel.active::after { content: 'SHEET 7 · TRAVEL'; }
   #app #tab-campaign.active::after { content: 'SHEET 8 · CAMPAIGN'; }
   #app #tab-chronicle.active::after { content: 'SHEET 9 · CHRONICLE'; }
-  #app #tab-dossier.active::after { content: 'SHEET 10 · CODEX'; }
+  #app #tab-dossier.active::after { content: 'SHEET 10 · COMPENDIUM'; }
   #app #tab-manuscript.active::after { content: 'SHEET 11 · MANUSCRIPT'; }
   #app #tab-settings.active::after { content: 'SHEET 12 · SETTINGS'; }
   #app #tab-gallery.active::after { content: 'SHEET 13 · GALLERY'; }

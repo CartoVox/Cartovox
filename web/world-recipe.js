@@ -146,7 +146,7 @@
       async function exportWorld(worldId, options = {}) {
         if (!worldId) return null;
         try {
-          // The Codex owns the button (passed as options.control); the recipe
+          // The Compendium owns the button (passed as options.control); the recipe
           // packs the foundation map, so a held notice covers a long read.
           const recipe = await trackWork(() => fetchWorldRecipe(worldId), {
             control: options.control, working: options.control ? 'Exporting…' : '',

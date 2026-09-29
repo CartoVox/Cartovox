@@ -29,10 +29,10 @@ def test_vault_bundles_referenced_images_with_valid_manifest_and_keeps_author_fi
     assert author.read_text() == 'My words remain my words.'
     with zipfile.ZipFile(archive) as vault:
         files = set(vault.namelist())
-        manifest = json.loads(vault.read('codex/_generated/media-manifest.json'))
+        manifest = json.loads(vault.read('Compendium/_generated/media-manifest.json'))
         assert len(manifest['media']) >= 1
         for record in manifest['media']:
-            payload = vault.read('codex/_generated/' + record['path'])
+            payload = vault.read('Compendium/_generated/' + record['path'])
             assert len(payload) == record['bytes']
             assert hashlib.sha256(payload).hexdigest() == record['sha256']
         images = 0
@@ -49,7 +49,7 @@ def test_vault_bundles_referenced_images_with_valid_manifest_and_keeps_author_fi
     build_codex_vault(str(world), lore, stats)
     archive = pack_codex_vault(str(world))
     with zipfile.ZipFile(archive) as vault:
-        manifest = json.loads(vault.read('codex/_generated/media-manifest.json'))
+        manifest = json.loads(vault.read('Compendium/_generated/media-manifest.json'))
         assert 'city_plans/C1-city (north).png' in manifest['not_included']
         assert not any('C1-city' in name for name in vault.namelist())
 

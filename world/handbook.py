@@ -199,7 +199,7 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
 
     # --- natural regions ---------------------------------------------
     # This is the political/physical overlap boundary. Compute it here, where
-    # the realm mask is already authoritative, instead of asking the Codex
+    # the realm mask is already authoritative, instead of asking the Compendium
     # renderer to reproduce settlement's territory rules.
     overlaps = measure_natural_region_overlaps(
         realm, physiographic_region, physiographic_regions, n,
@@ -215,7 +215,7 @@ def measure_natural_region_links(
         cradles, secondary_centres) -> Dict[str, Any]:
     """Invert measured overlap and locate generated settlement pages.
 
-    The result is deliberately compact and identifier-based. Codex rendering
+    The result is deliberately compact and identifier-based. Compendium rendering
     resolves names from the author-overlaid lore and name registry, so a text
     edit can rebuild links without re-running the simulation.
     """
@@ -272,7 +272,7 @@ def load_saved_natural_region_links(
     """Recover Lands links for a pre-Phase-1.4 saved world.
 
     Fresh builds persist the compact link table in ``world_summary.json``.
-    This adapter lets a lore-only Codex rebuild use the already-saved realm
+    This adapter lets a lore-only Compendium rebuild use the already-saved realm
     and physiographic arrays instead of requiring a full re-simulation.
     """
     data_path = os.path.join(world_dir, "world_data.npz")
@@ -371,7 +371,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             f"# Realm Handbook — {name}",
             "",
             f"*Part of the **{world_name}** canon. Generated from the simulation; "
-            "linked pages live in the Obsidian vault (codex/).*",
+            "linked pages live in the Compendium, its Obsidian vault (codex/).*",
             "",
             "## The realm",
         ]

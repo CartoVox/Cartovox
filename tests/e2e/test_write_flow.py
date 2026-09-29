@@ -192,11 +192,11 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     download.value.save_as(archive)
     with zipfile.ZipFile(archive) as vault:
         files = set(vault.namelist())
-        assert draft in vault.read('codex/_generated/Author_Notes.md').decode()
-        manifest = json.loads(vault.read('codex/_generated/media-manifest.json'))
+        assert draft in vault.read('Compendium/_generated/Author_Notes.md').decode()
+        manifest = json.loads(vault.read('Compendium/_generated/media-manifest.json'))
         assert len(manifest['media']) >= 2  # The fixture supplies both core maps.
         for media in manifest['media']:
-            payload = vault.read('codex/_generated/' + media['path'])
+            payload = vault.read('Compendium/_generated/' + media['path'])
             assert hashlib.sha256(payload).hexdigest() == media['sha256']
         references = []
         for name in sorted(files):

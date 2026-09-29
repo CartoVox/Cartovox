@@ -30,8 +30,13 @@
   const TAB_LABELS = Object.freeze({
     explorer: 'Brief', history: 'Deep Time', compare: 'Compare', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
-    dossier: 'Codex', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
+    dossier: 'Compendium', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
     'region-project': 'Regional project',
+  });
+  /* Words a section still answers to that its label no longer says: the
+     Compendium was called the Codex, so "codex" still finds it. */
+  const TAB_KEYWORDS = Object.freeze({
+    dossier: 'codex lore encyclopedia',
   });
   const TAB_OF_SECTION = Object.freeze({
     'tab-explorer': 'explorer', 'tab-history': 'history', 'tab-compare': 'compare',
@@ -169,6 +174,7 @@
         out.push({
           id: `go:${tab}`, group: 'Go to', label: `${workspace} · ${label}`,
           hint: button.getAttribute('data-tip') || '',
+          keywords: TAB_KEYWORDS[tab] || '',
           run: () => go(tab),
         });
       });
@@ -431,7 +437,7 @@
       const hasWorld = !!activeWorld();
       const coordinate = coordinateCommand(query);
       const scored = all.map(cmd => {
-        let value = Math.max(score(query, cmd.label), score(query, cmd.group) * 0.5, score(query, cmd.hint || '') * 0.6);
+        let value = Math.max(score(query, cmd.label), score(query, cmd.group) * 0.5, score(query, cmd.hint || '') * 0.6, score(query, cmd.keywords || '') * 0.7);
         if (!query) {
           const idx = recent.indexOf(cmd.id);
           value = idx >= 0 ? 200 - idx : (cmd.group === 'Go to' ? 5 : cmd.group === 'Action' ? 4 : cmd.group === 'Open world' ? 3 : 1);

@@ -19,7 +19,7 @@ def clean(value):
         item = value.get(key, '')
         if not isinstance(item, str) or len(item) > limit or any(ord(c) < 32 for c in item):
             raise ValueError('Invalid scene link ' + key)
-        # A codex article is newer than every other part of a link; a link
+        # A Compendium article is newer than every other part of a link; a link
         # without one keeps the shape it was saved with.
         if key.startswith('article_') and not item:
             continue
@@ -62,7 +62,7 @@ def targets(identifier=None):
     from .lore_map import build_lore_overlay
     from .gazetteer import build_gazetteer_index
     folder, manifest = world(identifier)
-    # Codex articles are every dossier the gazetteer knows -- realms, peoples,
+    # Compendium articles are every dossier the gazetteer knows -- realms, peoples,
     # tongues and the rest, mapped or not -- named with their kind, since a
     # realm and its capital often share a name.
     articles = [{'id': row['id'], 'name': f"{row['name']} · {row.get('kind_label') or row['kind']}"}

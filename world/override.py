@@ -1448,7 +1448,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 "custom_lore": cpoi.get("description", "")
             })
 
-    # A drawn region becomes a place on the map, a page in the codex and an
+    # A drawn region becomes a place on the map, a page in the Compendium and an
     # entry in the gazetteer, carrying the author's own words as its lore.
     # It borrows the shape a story pin already has, so none of those three
     # had to learn what a region brief is.
@@ -1870,12 +1870,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
         names=named, settlement=settle, fantasy=fant)
 
-    # The codex embeds the relief and biome maps and the city plans, so it is
-    # written once they are drawn. Written before them, a new world's codex
+    # The Compendium embeds the relief and biome maps and the city plans, so it is
+    # written once they are drawn. Written before them, a new world's Compendium
     # had no maps and a rebuild's showed the maps of the world it replaced.
-    step("writing the codex vault and novel handbooks", phase="handbooks")
+    step("writing the Compendium vault and novel handbooks", phase="handbooks")
     # Every realm's arms, drawn from the finished lore (an author's own
-    # design included) before the Codex that shows them.
+    # design included) before the Compendium that shows them.
     provinces.write(out_dir, province_geometry, province_raster)
     from . import heraldry
     stats["arms"] = heraldry.summary_rows(
@@ -1956,7 +1956,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # ranges from its archive, the worked deposits from its archive, summary,
     # roads and features. Only now are all of them written, so the markets
     # are reckoned again here -- the same reading every later lore save makes
-    # -- and the Codex and the summary follow when the goods changed.
+    # -- and the Compendium and the summary follow when the goods changed.
     if cfg.save_json:
         step("reckoning the markets' goods from the finished world")
         if _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
@@ -2414,7 +2414,7 @@ def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
                         pairs: Mapping[str, Mapping[str, str]], named: Mapping[str, Any]) -> None:
     """Prose links follow a renamed or renumbered place; links to a vanished one are listed.
 
-    After the rebuilt world's summary, lore and Codex are written, since a
+    After the rebuilt world's summary, lore and Compendium are written, since a
     link resolves against them. The world is committed by now, so a failure
     here is said and stepped over.
     """

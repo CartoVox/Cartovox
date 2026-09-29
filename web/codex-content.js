@@ -1,7 +1,7 @@
 /*
- * CartoVox Codex content.
+ * CartoVox Compendium content.
  *
- * This module turns saved Lore and provenance into authored Codex pages, owns
+ * This module turns saved Lore and provenance into authored Compendium pages, owns
  * measured author-question handoffs, and persists stable naming decisions.
  */
 (function attachAtlasCodexContent(root, factory) {
@@ -47,7 +47,7 @@
 
 // Markdown Generator Helpers for Views
 // --------------------------------------------------------------------------
-// Codex documents
+// Compendium documents
 //
 // These emit markdown that `marked` renders. Two rules, both broken by the
 // version this replaces: no emoji in headings -- a heading is ranked by its
@@ -59,7 +59,7 @@
 // grid instead of a run-on line separated by pipes.
 // --------------------------------------------------------------------------
 
-// A signpost to another section of the codex. These used to be [[wikilinks]]
+// A signpost to another section of the Compendium. These used to be [[wikilinks]]
 // pointing at names no article had -- "Trade_and_Economy" -- so clicking one
 // ran a search for a literal underscore string and blanked the page.
 function viewLink(view, label) {
@@ -282,7 +282,7 @@ async function showAuthorQuestionOnMap(questionId) {
    the prompt, the answer and its saved state together; the full Lore
    editor stays one link away for everything else. Both await the same
    durable note operation before reporting a saved answer.
-   The card's actions are links the Codex browser delegates back here,
+   The card's actions are links the Compendium browser delegates back here,
    so this module wires no listeners of its own. */
 function inlineAnswerHost(question) {
   const link = doc.querySelector?.(
@@ -429,7 +429,7 @@ ${lore.cultures.map(c => kv([
 ${interpretations.length ? `## Interpretations, not destiny
 ${interpretations.map(item => `- **${item.subject}:** suggested ${item.current_suggestion}; alternatives include ${(item.alternatives || []).map(option => option.type || option).join(', ')}.`).join('\n')}` : ''}
 
-## Elsewhere in the codex
+## Elsewhere in the Compendium
 ${kv([
   [viewLink('timeline', 'History'), `${(lore.timeline || []).length} eras, from deep time to the present day.`],
   [viewLink('religions', 'Faith questions'),
@@ -448,7 +448,7 @@ function generateNotesMarkdown(lore) {
   const back = focus?.worldId === state.activeWorldId
     ? `<a href="#atlas-canon-place">Back to ${escapeHtml(focus.subject || 'the selected place')} on the map</a>\n\n` : '';
   if (!notes.length) return '# Your canon\n\n' + back
-    + 'Your decisions will appear here. Select a place in World and choose **Add to Codex**, '
+    + 'Your decisions will appear here. Select a place in World and choose **Add to Compendium**, '
     + 'or answer a question below.\n\n' + viewLink('questions', 'Choose a question to answer');
   const questions = new Map((lore.author_questions || []).map(question => [
     question.override_target?.note_slug, question,
@@ -480,7 +480,7 @@ function generateNotesMarkdown(lore) {
 }
 
 /* The drawn plan of a realm's capital, when the world has one. Images only
-   ever point at this world's own files, which is what the Codex allows. */
+   ever point at this world's own files, which is what the Compendium allows. */
 function cityPlanFigure(world, capital, figures) {
   const plans = world?.summary?.city_plans || world?.city_plans || [];
   const worldId = world?.id || world?.world_id;
@@ -562,7 +562,7 @@ ${r.disputes && r.disputes.length ? '**Border disputes**\n' + r.disputes.map(d =
 
 ${presentation.compact.length ? `## Other polities
 
-> These secondary political regions remain on political maps and in structured world data. Promote one in the Lore editor to give it a full Codex section and handbook.
+> These secondary political regions remain on political maps and in structured world data. Promote one in the Lore editor to give it a full Compendium section and handbook.
 
 ${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
 ${authoredLoreMarkdown(['faction'], 'Your factions')}
@@ -1098,7 +1098,7 @@ async function restoreReleasedEntry(index) {
       await refreshWorldData();
     }, { region: namingRegion(),
          notice: { title: `Still giving your notes to ${world?.summary?.names?.[row.bucket]?.[place] || place}`,
-                   detail: 'The notes are recorded against the place and the codex is redrawn.' } });
+                   detail: 'The notes are recorded against the place and the Compendium is redrawn.' } });
     state.activeCodexView = 'names';
     return key;
   } catch (error) {
@@ -1129,7 +1129,7 @@ async function applySuggestedNameBatch() {
       control: doc.querySelector?.('[data-action="apply-name-batch"]'),
       working: 'Applying…', region: namingRegion(),
       notice: { title: `Still applying ${selections.length} names`,
-                detail: 'Each name is recorded against its feature and the codex is redrawn.' },
+                detail: 'Each name is recorded against its feature and the Compendium is redrawn.' },
     });
     state.activeCodexView = 'names';
     renderActiveCodexView();
@@ -1170,7 +1170,7 @@ async function lockName(entityId, suggested, options = {}) {
       await refreshWorldData();
     }, { region: namingRegion(),
          notice: { title: `Still locking ${selected}`,
-                   detail: 'The name is recorded against its feature and the codex is redrawn.' } });
+                   detail: 'The name is recorded against its feature and the Compendium is redrawn.' } });
     state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
@@ -1193,7 +1193,7 @@ async function editNameMeaning(entityId) {
   if (!record) return null;
   const meaning = await requestTextInput({
     title: `What does ${record.canonical} mean?`,
-    description: 'Its meaning in codex pages, the gazetteer, handbooks and exports. Leave it empty to say it is not recorded.',
+    description: 'Its meaning in Compendium pages, the gazetteer, handbooks and exports. Leave it empty to say it is not recorded.',
     initial: record.gloss || '',
     confirmLabel: 'Save meaning',
   });
@@ -1209,7 +1209,7 @@ async function editNameMeaning(entityId) {
       await refreshWorldData();
     }, { region: namingRegion(),
          notice: { title: `Still saving what ${record.canonical} means`,
-                   detail: 'The meaning is recorded with the name and the codex is redrawn.' } });
+                   detail: 'The meaning is recorded with the name and the Compendium is redrawn.' } });
     state.activeCodexView = 'names';
     renderActiveCodexView();
     return String(meaning).trim();

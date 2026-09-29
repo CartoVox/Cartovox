@@ -153,7 +153,7 @@ const state = {
   desktopWelcomePending: false,
   worldPanelCollapsed: false,
   
-  // Codex State
+  // Compendium State
   activeCodexView: 'overview',
   codexSearchQuery: '',
   landGazetteer: null,
@@ -555,7 +555,7 @@ const nameByMeaningDomain = window.AtlasNameByMeaning.create({
   choose: (entityId, name, meaning) => codexContentDomain.lockName(entityId, name, { meaning }),
 });
 
-// The web of relations, drawn in the Codex (web/relations-graph.js).
+// The web of relations, drawn in the Compendium (web/relations-graph.js).
 const relationsGraphDomain = window.AtlasRelationsGraph.create({
   document,
   state,
@@ -565,7 +565,7 @@ const relationsGraphDomain = window.AtlasRelationsGraph.create({
   openEntry: id => openGazetteerEntry(id),
 });
 
-// A reader's companion, chosen in the Codex (web/reader-packet.js).
+// A reader's companion, chosen in the Compendium (web/reader-packet.js).
 const readerPacketDomain = window.AtlasReaderPacket.create({
   document,
   state,
@@ -628,7 +628,7 @@ const codexContentDomain = window.AtlasCodexContent.create({
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),
 });
 
-// Rename where you read: every Codex heading that names a realm, city,
+// Rename where you read: every Compendium heading that names a realm, city,
 // culture, faith, feature or region gets the lore editor's rename path.
 const codexRenameDomain = window.AtlasCodexRename.create({
   document,
@@ -639,7 +639,7 @@ const codexRenameDomain = window.AtlasCodexRename.create({
 codexRenameDomain.init(elements.dossierContent);
 
 // An edited Obsidian vault brought back, reviewed before anything is written
-// (web/vault-sync.js). Its lore edits reach the editor and the Codex at once.
+// (web/vault-sync.js). Its lore edits reach the editor and the Compendium at once.
 const vaultSyncDomain = window.AtlasVaultSync.create({
   document, state, escapeHtml, fetch: (...args) => window.fetch(...args),
   changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
@@ -669,7 +669,7 @@ const loreImportDomain = window.AtlasLoreImport.create({
 });
 
 /* Every name at once, beside the Naming studio's review queue. It renders
-   itself rather than through the codex markdown, which sanitises away the
+   itself rather than through the Compendium markdown, which sanitises away the
    inputs a form is made of. */
 const codexBulkRenameDomain = window.AtlasCodexBulkRename.create({
   document,
@@ -716,7 +716,7 @@ const loreCatalogDomain = window.AtlasLoreCatalog.create({
 });
 
 /* Change generated lore where you read it: an Edit button beside every
-   realm, culture, faith question, place of power and era the Codex heads,
+   realm, culture, faith question, place of power and era the Compendium heads,
    and each page's own actions (web/codex-edit.js). */
 const codexEditDomain = window.AtlasCodexEdit.create({
   document,
@@ -2034,7 +2034,7 @@ const worldHotspotsDomain = window.AtlasWorldHotspots.create({
     if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = text || defaultMapMouseHint();
   },
   navigate: url => window.location.assign(url),
-  // A Codex page opens where pages are read: the Write workspace's world panel.
+  // A Compendium page opens where pages are read: the Write workspace's world panel.
   openArticle: target => {
     switchTab('manuscript');
     return manuscriptDomain.openLinkTarget(target.path || target.title, { reveal: true });
@@ -2239,7 +2239,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     switchTab('studio');
     const feature = sceneNavigation.get('scene_feature');
     const article = sceneNavigation.get('scene_article');
-    // A scene's hotspot can open a Codex page, read in the Write workspace.
+    // A scene's hotspot can open a Compendium page, read in the Write workspace.
     const page = sceneNavigation.get('scene_page');
     if (feature) openLoreFeature(feature);
     else if (article) openGazetteerEntry(article);
@@ -3522,7 +3522,7 @@ function setupWorldExploration() {
 }
 
 // ==========================================================================
-// Codex browser — compatibility shims
+// Compendium browser — compatibility shims
 // ==========================================================================
 function setupCodexBrowser() {
   return codexBrowserDomain.init();
@@ -3572,7 +3572,7 @@ function renderLandsView() {
 }
 
 // ==========================================================================
-// Codex content — compatibility shims
+// Compendium content — compatibility shims
 // ==========================================================================
 function setupCodexContent() {
   return codexContentDomain.init();

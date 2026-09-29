@@ -470,5 +470,5 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         },
         "persistence": (
             "Accepting or exporting evidence writes only to the regeneration-safe "
-            "Lore/Codex override layer; simulation fields are unchanged."),
+            "Lore/Compendium override layer; simulation fields are unchanged."),
     }

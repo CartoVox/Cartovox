@@ -16,7 +16,7 @@
    here.
 
    Like the rename sheet it renders itself rather than going through the
-   codex's markdown, because that pipeline sanitises inputs and buttons away
+   Compendium's markdown, because that pipeline sanitises inputs and buttons away
    -- which is right for untrusted lore and fatal for a form. */
 (function attachAtlasCodexBulkDescribe(root, factory) {
   'use strict';
@@ -107,7 +107,7 @@
     });
 
     /* Kind order and wording. Realms first because that is where an author
-       with their own codex starts; settlements last because there are
+       with their own Compendium starts; settlements last because there are
        hundreds of them and they would otherwise push everything else off
        the first screen. */
     const KINDS = Object.freeze(['realms', 'cultures', 'religions',
@@ -252,7 +252,7 @@
 
     /** The cards a filter, a search and the blanks toggle leave, in lore
         order, each carrying the fields it is allowed to offer. `only` keeps
-        one entry, for an Edit button beside that entry in the Codex. */
+        one entry, for an Edit button beside that entry in the Compendium. */
     function entities(lore, { kind = 'all', query = '', blanksOnly = false,
                               settlements = [], only = '' } = {}) {
       const needle = String(query || '').trim().toLowerCase();
@@ -402,7 +402,7 @@
       let filterKind = 'all';
       let query = '';
       let blanksOnly = false;
-      /* One entry, opened from its Edit button in the Codex or a dossier,
+      /* One entry, opened from its Edit button in the Compendium or a dossier,
          and where the author came from so they can go straight back. */
       let only = '';
       let back = null;
@@ -725,7 +725,7 @@
       }
 
       /* Open the sheet on one entry: the Edit button beside a realm in the
-         Codex, or on its dossier, lands here with that realm's boxes and
+         Compendium, or on its dossier, lands here with that realm's boxes and
          nothing else, the first box (or the one asked for) ready to type in. */
       function focus({ bucket = 'all', id = '', field = '', from = null } = {}) {
         filterKind = KINDS.includes(bucket) ? bucket : 'all';

@@ -46,7 +46,7 @@
     if(entries.length===1&&counts.realms){return `${impact.canon_transfer_count} realm canon transfers are included. Ruler and motto fields move to your chosen realms; lore and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}Realm identity and boundaries are not transferred. `;}
     const names={realms:['realm','realms'],cultures:['culture','cultures'],religions:['faith','faiths'],places_of_power:['place of power','places of power']};
     const detail=entries.map(([bucket,total])=>`${total} ${names[bucket]?.[total===1?0:1]||bucket}`).join(', ');
-    return `${impact.canon_transfer_count} reviewed canon transfers are included: ${detail}. Only the listed authored fields move; generated and measured anchors stay with their entities. Lore, Codex pages and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}`;
+    return `${impact.canon_transfer_count} reviewed canon transfers are included: ${detail}. Only the listed authored fields move; generated and measured anchors stay with their entities. Lore, Compendium pages and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}`;
   }
   async function act(world, row, action, control = null) {
     if (busy || owner() !== world) return;

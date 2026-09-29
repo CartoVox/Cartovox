@@ -103,7 +103,7 @@ def test_hotspots_open_what_they_name(tmp_path, monkeypatch):
                                                              "count": 2, "open": True}
     stacks, marsh = spots
     assert stacks["summary"] == "Mind the tide"
-    assert stacks["opens"] == {"kind": "article", "label": "Codex article", "title": "The Stacks",
+    assert stacks["opens"] == {"kind": "article", "label": "Compendium article", "title": "The Stacks",
                                "text": ["The Stacks", "Shelves of salt under the harbour.",
                                         "Kept by the </script> guild"]}
     assert marsh["label"] == "Hotspot area" and marsh["area"][0] == [4.0, 4.0]

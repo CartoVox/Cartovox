@@ -168,7 +168,7 @@ def test_scrivener_transfer_has_rtf_outline_pages_and_portable_links(tmp_path):
             archive.read(name).decode("utf-8")
             for name in names if name.startswith("pages/"))
 
-    assert {"CartoVox Codex.rtf", "CartoVox Binder.opml", "README.txt"} <= names
+    assert {"CartoVox Compendium.rtf", "CartoVox Binder.opml", "README.txt"} <= names
     assert manifest["target"] == "scrivener"
     assert manifest["page_count"] == 3
     assert "the North" in pages
@@ -181,7 +181,7 @@ def test_ellipsus_transfer_has_valid_docx_and_individual_markdown(tmp_path):
     bundle = export_writing_bundle(str(world), "ellipsus")
 
     with zipfile.ZipFile(bundle) as archive:
-        docx = archive.read("CartoVox Codex.docx")
+        docx = archive.read("CartoVox Compendium.docx")
         assert "README.txt" in archive.namelist()
         assert sum(name.startswith("pages/") for name in archive.namelist()) == 3
     with zipfile.ZipFile(io.BytesIO(docx)) as document:

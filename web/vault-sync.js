@@ -1,6 +1,6 @@
 /* An edited Obsidian vault, brought back (world/vault_sync.py).
 
-   The author exported the Codex as a vault, wrote in it in Obsidian, and
+   The author exported the Compendium as a vault, wrote in it in Obsidian, and
    picks the folder (or a zip of it) here. Nothing is written until they have
    read the review: each page they changed, what it will become -- their own
    page replaced, a CartoVox page's words turned into lore edits and kept
@@ -253,7 +253,7 @@
         const result = await track(() => api({
           action: 'apply', ...upload, token: review.token, decisions: decisions(review, chosen),
         }, world), { control: el('vault-sync-apply'), working: 'Bringing it back…', region: el('vault-sync-items'),
-              notice: { title: 'Bringing the vault back', detail: 'Lore edits redraw the Codex; a large world takes a while.' } });
+              notice: { title: 'Bringing the vault back', detail: 'Lore edits redraw the Compendium; a large world takes a while.' } });
         el('vault-sync-dialog').close?.();
         const count = result.applied.length;
         setStatus(count ? `Brought back ${count} page${count === 1 ? '' : 's'} from ${upload.label}.`

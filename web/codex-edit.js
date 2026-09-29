@@ -1,4 +1,4 @@
-/* CartoVox Codex editing: change generated lore where you read it.
+/* CartoVox Compendium editing: change generated lore where you read it.
 
    Every realm, culture, faith question, place of power and era the forge
    wrote has had a durable edit path for a while -- the per-entry override
@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function codexEditModule() {
   'use strict';
 
-  /* The Codex page, and the describe sheet's kind for the entries it heads. */
+  /* The Compendium page, and the describe sheet's kind for the entries it heads. */
   const VIEW_BUCKETS = Object.freeze({
     realms: 'realms', cultures: 'cultures', religions: 'religions',
     places_of_power: 'places_of_power', timeline: 'eras',
@@ -77,7 +77,7 @@
     return other ? 'generated' : 'blank';
   }
 
-  /** The entries a Codex page's headings may name, by lowercase name. */
+  /** The entries a Compendium page's headings may name, by lowercase name. */
   function entriesFor(view, lore, rowsFor) {
     const bucket = VIEW_BUCKETS[view];
     const index = new Map();
@@ -134,7 +134,7 @@
       return node;
     }
 
-    /** Decorate a rendered Codex page, after the rename chips: Edit goes in
+    /** Decorate a rendered Compendium page, after the rename chips: Edit goes in
         front of Rename and the marker after both. Returns the entries found. */
     function decorate(host, view = state.activeCodexView) {
       if (!host || !state.activeWorldId) return 0;

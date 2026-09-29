@@ -648,7 +648,7 @@ def is_renamed(choice: Optional[Dict[str, Any]], etymology: Optional[Dict[str, A
 def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Make every etymology record say what its name means now, in place.
 
-    The codex, gazetteer, handbooks and exports all read a name's meaning
+    The Compendium, gazetteer, handbooks and exports all read a name's meaning
     from ``names["etymology"]``, which is written once from the generated
     name. A rename left it there. The generated gloss is kept beside it as
     ``generated_gloss`` so this can be applied again, and undone, safely."""

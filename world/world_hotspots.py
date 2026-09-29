@@ -2,7 +2,7 @@
 
 A scene can link to another scene and back out to the world; the World map
 could not link anywhere. A hotspot is a labelled point on the World map that
-opens a scene, a Codex article or a manuscript chapter. It is author data,
+opens a scene, a Compendium article or a manuscript chapter. It is author data,
 kept beside the world in ``world_hotspots.json`` with a revision so two
 windows cannot overwrite each other, and it names its destination durably:
 a scene by id and creation time (a scene deleted and recreated under the
@@ -12,7 +12,7 @@ never silently retargeted.
 
 Besides a scene, an article or a chapter, a hotspot can open a saved
 viewpoint of a scene (``scene_views``: a map, a floor, the plan or the
-isometric picture) or a file kept with the Codex's imported notes.
+isometric picture) or a file kept with the Compendium's imported notes.
 
 A hotspot is a pin, or an area: ``area`` is a drawn outline of longitude,
 latitude points and the pin's own position is where its label sits. It
@@ -59,11 +59,11 @@ def clean_target(target: Any) -> Dict[str, Any]:
         raise ValueError("A hotspot opens a scene, a viewpoint, an article, a file or a chapter")
     kind = target["kind"]
     if kind == "attachment":
-        # A file kept with the Codex: a PDF of old campaign notes, a letter.
+        # A file kept with the Compendium: a PDF of old campaign notes, a letter.
         from .scene_hotspots import _ATTACHMENT
         if set(target) != {"kind", "name", "path"} or not isinstance(target["path"], str) \
                 or not _ATTACHMENT.fullmatch(target["path"]):
-            raise ValueError("A file destination is one kept with the Codex")
+            raise ValueError("A file destination is one kept with the Compendium")
         return {"kind": "attachment", "name": _text(target["name"], 200, "A file name"), "path": target["path"]}
     if kind == "view":
         # A saved viewpoint of a scene (world/scene_views.py).
@@ -84,7 +84,7 @@ def clean_target(target: Any) -> Dict[str, Any]:
         path = target["path"]
         if (not isinstance(path, str) or not path.startswith("codex/") or not path.endswith(".md")
                 or ".." in path.split("/") or len(path) > 400 or any(ord(c) < 32 for c in path)):
-            raise ValueError("An article destination is a page in the Codex")
+            raise ValueError("An article destination is a page in the Compendium")
         return {"kind": "article", "title": _text(target["title"], 200, "An article title"), "path": path}
     if set(target) != {"kind", "book", "chapter", "name"}:
         raise ValueError("A chapter destination needs its book, chapter and name")
@@ -184,7 +184,7 @@ def _scenes() -> Dict[str, Mapping[str, Any]]:
 
 
 def _articles(world_dir: str) -> List[Dict[str, str]]:
-    """Codex pages by title and path; chapters are offered as chapters."""
+    """Compendium pages by title and path; chapters are offered as chapters."""
     try:
         from .manuscript import list_link_targets
         rows = [row for row in list_link_targets(world_dir)["targets"] if row.get("kind") != "novels"]
@@ -233,7 +233,7 @@ def drop_map(world_dir: str, map_id: str) -> int:
 
 
 def _files(world_dir: str) -> List[Dict[str, str]]:
-    """Files kept with the Codex's imported notes, by path."""
+    """Files kept with the Compendium's imported notes, by path."""
     from .scene_hotspots import _codex
     world_id = os.path.basename(os.path.abspath(world_dir))
     try:

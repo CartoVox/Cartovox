@@ -370,7 +370,7 @@ def test_chapters_export_with_the_vault_but_history_and_trash_do_not(tmp_path):
     with zipfile.ZipFile(bundle) as archive:
         names = archive.namelist()
     pages = [name for name in names if name.startswith("pages/")]
-    assert any(name.endswith("codex-novels-Book-One.md") for name in pages)
+    assert any(name.endswith("Compendium-novels-Book-One.md") for name in pages)
     assert not any(".history" in name or ".trash" in name for name in pages)
     assert classify_path("codex/novels/Book/One.md") == "authored"
     assert classify_path("codex/novels/Book/.history/One/x.md") == "authored"

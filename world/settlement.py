@@ -880,7 +880,7 @@ class Settlements:
         #
         # Nothing above guarantees that: a seat out-competed by a stronger
         # neighbour, or standing past the wilderness cut, could finish with no
-        # territory at all — while the naming, the lore and the codex all went
+        # territory at all — while the naming, the lore and the Compendium all went
         # on describing it, because they are keyed to the seat list rather
         # than to the map. That is a country in the index of the book and
         # nowhere on the plate. A seat the author's own drawn border folded

@@ -183,11 +183,11 @@ def test_the_vault_export_carries_a_page_for_every_county(province_page):
     assert response.ok
     vault = zipfile.ZipFile(io.BytesIO(response.body()))
     names = vault.namelist()
-    pages = [name for name in names if name.startswith("codex/_generated/divisions/")]
-    assert "codex/_generated/Divisions.md" in names
-    assert "codex/_generated/divisions/County of Westhaven.md" in pages
+    pages = [name for name in names if name.startswith("Compendium/_generated/divisions/")]
+    assert "Compendium/_generated/Divisions.md" in names
+    assert "Compendium/_generated/divisions/County of Westhaven.md" in pages
     assert len(pages) >= 4
     # The capital's own page says which county it sits in, and the Overview
     # reaches the index.
-    assert "**County**: [[County of Westhaven]] (its seat)" in vault.read("codex/_generated/cities/Westhaven.md").decode()
-    assert "[[Divisions]]" in vault.read("codex/_generated/Overview.md").decode()
+    assert "**County**: [[County of Westhaven]] (its seat)" in vault.read("Compendium/_generated/cities/Westhaven.md").decode()
+    assert "[[Divisions]]" in vault.read("Compendium/_generated/Overview.md").decode()

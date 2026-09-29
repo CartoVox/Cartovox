@@ -4,13 +4,13 @@
    that clash with each other or with something famous, forty at a time, and
    each decision is a modal. That is the right shape for "which of these is a
    problem" and the wrong shape for "I already have my own names for all of
-   this" -- an author with a codex of their own had to find each entry and
+   this" -- an author with a Compendium of their own had to find each entry and
    rename it one by one, which is what one of them asked us not to make them
    do.
 
    So this is the other shape: the whole registry as a table, filtered and
    searched, with the changed rows counted and sent in one act. It renders
-   itself rather than going through the codex's markdown, because that
+   itself rather than going through the Compendium's markdown, because that
    pipeline sanitises inputs and buttons away -- imported lore is untrusted
    text and must stay inert. */
 (function attachAtlasCodexBulkRename(root, factory) {

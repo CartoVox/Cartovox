@@ -64,7 +64,7 @@ def apply_religions(lore: Dict[str, Any], world_dir: str) -> int:
     Followers are named by realm; a realm the world named differently from
     the file (it should not: imported realms keep their names) is left out
     rather than guessed. Every field the author's file set is marked as the
-    author's, so the Codex and the dossiers present it as canon, not as a
+    author's, so the Compendium and the dossiers present it as canon, not as a
     suggestion. Returns how many were applied.
     """
     rows = religions(world_dir)

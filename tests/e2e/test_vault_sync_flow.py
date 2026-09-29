@@ -61,9 +61,9 @@ def _exported_vault(atlas_page, into):
     with urllib.request.urlopen(f"{atlas_page.server.url}/api/worlds/{WORLD_ID}/codex/zip") as response:
         data = response.read()
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
-        assert bundle.namelist()[-1] == "codex/.cartovox/vault-export.json"
+        assert bundle.namelist()[-1] == "Compendium/.cartovox/vault-export.json"
         bundle.extractall(into)
-    return into / "codex"
+    return into / "Compendium"
 
 
 def _edit(path, old, new):

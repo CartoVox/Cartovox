@@ -416,8 +416,8 @@
         <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations">
           <svg class="icon"><use href="#i-chronicle"/></svg><span>Chronicle</span>
         </button>
-        <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Codex" aria-controls="tab-dossier" title="Lore and writing">
-          <svg class="icon"><use href="#i-lore"/></svg><span>Codex</span>
+        <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Compendium" aria-controls="tab-dossier" title="Lore and writing">
+          <svg class="icon"><use href="#i-lore"/></svg><span>Compendium</span>
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="manuscript" aria-label="Manuscript" aria-controls="tab-manuscript" title="Write the book inside the world's vault">
           <svg class="icon"><use href="#i-chronicle"/></svg><span>Manuscript</span>
@@ -754,7 +754,7 @@
             <fieldset class="settings-field">
               <legend>How much to show at once</legend>
               <p class="settings-hint">CartoVox offers 45 maps, 19 instruments
-                and 17 codex sections. Essentials keeps the ones a world is
+                and 17 Compendium sections. Essentials keeps the ones a world is
                 read from and hides the specialist ones &mdash; the climate
                 laboratories, the planetary panels, the analytical maps.
                 It changes nothing about how a world is simulated or saved:
@@ -4441,7 +4441,7 @@
                           title="Choose a map cell and explain its measured climate causes">Explain climate</button>
                   <button id="btn-add-hotspot" class="hud-action" type="button"
                           aria-pressed="false"
-                          title="Put a hotspot on the map that opens a scene, a Codex article or a manuscript chapter">Hotspot</button>
+                          title="Put a hotspot on the map that opens a scene, a Compendium article or a manuscript chapter">Hotspot</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
                           title="A temporary close view centred where you choose. For the regions the simulation found, open the Lands gazetteer; for a map you annotate, open it as a child map."
                           aria-pressed="false" aria-controls="region-explorer">Regional lens</button>
@@ -4529,7 +4529,7 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="pin">Add pin</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="route">Draw route</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="hotspot"
-                        title="Put a hotspot on this map that opens a scene, a Codex article or a manuscript chapter">Add hotspot</button>
+                        title="Put a hotspot on this map that opens a scene, a Compendium article or a manuscript chapter">Add hotspot</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="sculpt" disabled
                         title="Refine this region first: sculpting shapes its refined ground.">Sculpt</button>
               </div>
@@ -4859,7 +4859,7 @@
                 <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
                         title="A single page players can open anywhere, offline: the player map with only the places, journeys and regions this campaign shows them">Download player handout</button>
                 <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
-                        title="The Codex for players, as an Obsidian vault: the world's geography and realms, and only the towns and places of power this campaign shows them, without story material">Download player vault</button>
+                        title="The Compendium for players, as an Obsidian vault: the world's geography and realms, and only the towns and places of power this campaign shows them, without story material">Download player vault</button>
                 <button type="button" id="campaign-atlas" class="btn btn-ghost" disabled
                         title="The bound atlas for players, as a PDF: every plate drawn again with only the places this campaign shows them, under its fog">Download player atlas</button>
                 <button type="button" id="campaign-token-sheet" class="btn btn-ghost" disabled
@@ -5177,13 +5177,13 @@
       <!-- ---------------------------------------------------- Lore ---- -->
       <section id="tab-dossier" class="tab-view">
         <div class="dossier-layout">
-          <aside class="side-panel" data-collapsible data-collapse-label="Codex navigation">
+          <aside class="side-panel" data-collapsible data-collapse-label="Compendium navigation">
             <div class="side-head">
-              <h2>Codex</h2>
+              <h2>Compendium</h2>
             </div>
             <div class="search-field">
               <svg class="icon"><use href="#i-search"/></svg>
-              <input type="text" id="codex-search" placeholder="Search codex and lands">
+              <input type="text" id="codex-search" placeholder="Search the Compendium and lands">
             </div>
 
             <nav class="codex-nav">
@@ -5250,7 +5250,7 @@
                 <input id="writing-import-file" type="file" hidden
                        accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
                 <p id="writing-import-status" class="side-note" role="status">
-                  Originals are kept; imported text becomes an author-owned Codex page.
+                  Originals are kept; imported text becomes an author-owned Compendium page.
                 </p>
               </div>
             </div>
@@ -5322,7 +5322,7 @@
                   <select id="le-realm-select"></select>
                   <select id="le-realm-presentation">
                     <option value="">Keep current presentation</option>
-                    <option value="promoted">Full Codex page &amp; handbook</option>
+                    <option value="promoted">Full Compendium page &amp; handbook</option>
                     <option value="secondary">Compact index only</option>
                   </select>
                   <input id="le-realm-motto" type="text" placeholder="Motto">
@@ -5374,7 +5374,7 @@
 
           <div class="dossier-content" id="dossier-content">
             <div class="empty-state">
-              <p>Generate a world, or open one from the library, to read its codex.</p>
+              <p>Generate a world, or open one from the library, to read its Compendium.</p>
             </div>
           </div>
         </div>
@@ -5650,7 +5650,7 @@
                         <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Append this brief to the chapter's private notes">Pin to notes</button>
                         <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="Copy the brief as Markdown">Copy brief</button>
                         <button type="button" id="manuscript-side-map" class="btn btn-ghost btn-sm" title="Show this place on the world map">Show on map</button>
-                        <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Codex</button>
+                        <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Compendium</button>
                       </div>
                     </header>
                     <div class="manuscript-dossier" id="manuscript-side-dossier"></div>
@@ -7109,7 +7109,7 @@
                    aria-label="Workspace tour">
             <article><strong>Create</strong><span>Brief, Deep Time, shortlist, compare, and generate.</span></article>
             <article><strong>World</strong><span>Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
-            <article><strong>Write</strong><span>Chronicle, Codex and Manuscript: history, lore, and the book itself.</span></article>
+            <article><strong>Write</strong><span>Chronicle, Compendium and Manuscript: history, lore, and the book itself.</span></article>
             <article><strong>Library</strong><span>Resume worlds, open Scenes and the Map gallery, import projects, or recover trash.</span></article>
           </section>
 
@@ -7210,7 +7210,7 @@
                  <strong>Campaign</strong> keeps multiple author profiles with spoiler-safe player
                  layers, visible lore, secret reveals, regional maps and routes. Use presentation
                  mode to show the player map without author controls.
-                 <strong>Lore</strong> contains the editable codex. <strong>Library</strong>
+                 <strong>Lore</strong> contains the editable Compendium. <strong>Library</strong>
                  reopens committed worlds.</p>
             </section>
             <section class="manual-section">
@@ -7265,7 +7265,7 @@
                  sentence shape, dialogue, tags, adverbs, filter words and repeated families.
                  Import PDF, Word or Markdown drafts—chapter structure and italics survive—and export
                  to Word with real footnotes, HTML, EPUB, Markdown or Scrivener.</p>
-              <p><strong>Codex</strong> holds the editable lore vault and can import CSV rows and
+              <p><strong>Compendium</strong> holds the editable lore vault and can import CSV rows and
                  Markdown files as author-owned pages, typed as places, characters, factions or
                  events, with pins on the world map and reviewed relationships between records.</p>
               <p>Exports include map images, SVG/GeoJSON vector bundles, GeoTIFF scientific rasters

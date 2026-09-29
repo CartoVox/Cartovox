@@ -53,7 +53,7 @@
     { key: 'world.atlas-zoom', selector: '#tab-atlas .panel-head .btn-row', label: 'Atlas viewing tools', note: 'Plate zoom, fit, and viewing controls' },
     { key: 'create.settings-return', selector: '#tab-settings .settings-return-bar', label: 'Return-to-Create bar', note: 'Preset context and generation return action' },
     { key: 'create.settings-groups', selector: '#settings-body', label: 'All advanced setting groups', note: 'Expert simulation and rendering controls', kind: 'expert' },
-    { key: 'write.codex-content', selector: '#dossier-content', label: 'Codex writing content', note: 'Generated and authored world reference material' },
+    { key: 'write.codex-content', selector: '#dossier-content', label: 'Compendium writing content', note: 'Generated and authored world reference material' },
     { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline', note: 'Era sequence and timeline navigation' },
     { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle detail editors', note: 'Events, relationships, and era metadata' },
     { key: 'play.travel-results', selector: '#travel-results', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },

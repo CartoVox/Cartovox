@@ -23,6 +23,16 @@ def test_results_are_grouped_once_each_in_order_of_best_match():
     assert "rank || b.value - a.value" in body
 
 
+def test_the_compendium_still_answers_to_its_old_name():
+    """The Write workspace's Compendium was the Codex; "codex" still finds it."""
+    assert "dossier: 'Compendium'" in PALETTE
+    keywords = re.search(r"const TAB_KEYWORDS = Object\.freeze\(\{([^}]*)\}", PALETTE).group(1)
+    assert re.search(r"dossier: '[^']*\bcodex\b", keywords)
+    assert "keywords: TAB_KEYWORDS[tab]" in PALETTE
+    body = PALETTE[PALETTE.index("function render()"):PALETTE.index("function paintCursor()")]
+    assert "score(query, cmd.keywords || '')" in body
+
+
 def test_the_name_keeps_its_share_of_the_row_and_the_hint_is_the_one_shortened():
     row = re.search(r"\.cmdk-row \{([^}]*)\}", SURVEY).group(1)
     assert "grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr)" in row

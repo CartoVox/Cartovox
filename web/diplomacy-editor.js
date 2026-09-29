@@ -2,7 +2,7 @@
    (world/diplomacy.py): its stance toward every other realm, and its
    overlord. The world's own relations come from its borders and peoples; any
    stance set here is a lore edit (diplomacy.pairs / diplomacy.vassals), so it
-   survives rebuilds and undo, and the Codex, the dossiers and each realm's
+   survives rebuilds and undo, and the Compendium, the dossiers and each realm's
    allies and rivals follow it. */
 (function attachAtlasDiplomacyEditor(root, factory) {
   'use strict';

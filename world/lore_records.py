@@ -3,7 +3,7 @@
 An import's report is kept exactly as the review wrote it. What the author
 changes about a record afterwards -- its type, its aliases, its custom fields
 -- is kept beside it in ``.import/records.json`` and laid over the report
-whenever the batch is read (:func:`overlay`), so every reader (the Codex, the
+whenever the batch is read (:func:`overlay`), so every reader (the Compendium, the
 alias registry, relationships, the web of relations, exports) sees the record
 as the author has it now, and the original stays recoverable.
 

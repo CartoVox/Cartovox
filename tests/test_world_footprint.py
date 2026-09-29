@@ -44,7 +44,7 @@ def test_a_pack_redraws_generated_pages_the_cleaner_removed(tmp_path):
     shutil.rmtree(tmp_path / "codex" / "_generated")
     with zipfile.ZipFile(pack_codex_vault(str(tmp_path))) as archive:
         names = set(archive.namelist())
-    assert set(generated) <= names
+    assert {"Compendium/" + name[len("codex/"):] for name in generated} <= names
 
 
 def test_two_packs_of_one_folder_list_the_same_pages_in_the_same_order(tmp_path):
@@ -56,7 +56,7 @@ def test_two_packs_of_one_folder_list_the_same_pages_in_the_same_order(tmp_path)
     with zipfile.ZipFile(first) as one, zipfile.ZipFile(second) as two:
         assert one.namelist() == two.namelist()
         names = one.namelist()
-        assert names.index("codex/a.md") < names.index("codex/b.md")
+        assert names.index("Compendium/a.md") < names.index("Compendium/b.md")
 
 
 def test_projection_cache_is_rebuildable_and_stays_out_of_backups(tmp_path):

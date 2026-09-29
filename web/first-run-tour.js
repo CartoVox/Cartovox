@@ -111,7 +111,7 @@
         id: 'example',
         title: 'Here is one already finished',
         text: 'Eldrebrenn is a complete world — its maps, its illustrated '
-          + 'plates, its dossier, its codex and its gazetteer. It goes into '
+          + 'plates, its dossier, its Compendium and its gazetteer. It goes into '
           + 'your library like any other project, so you can open it, change '
           + 'it, or throw it away.',
         art: plate('example',

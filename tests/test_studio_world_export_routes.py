@@ -104,12 +104,12 @@ def test_obsidian_vault_is_packed_from_the_codex_folder_as_it_is_now(tmp_path):
         # The pages, then the export record the vault sync reads back to
         # tell the author's edits from CartoVox's (world/vault_sync.py).
         assert archive.namelist() == [
-            "codex/_generated/Realm.md", "codex/.cartovox/vault-export.json"]
+            "Compendium/_generated/Realm.md", "Compendium/.cartovox/vault-export.json"]
     # A note written after the build is in the next download.
     (world / "codex" / "My notes.md").write_text("mine", encoding="utf-8")
     second = _dispatch(tmp_path, "codex/zip")
     with zipfile.ZipFile(second.path) as archive:
-        assert archive.read("codex/My notes.md") == b"mine"
+        assert archive.read("Compendium/My notes.md") == b"mine"
 
 
 def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path):

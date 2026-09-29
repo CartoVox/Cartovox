@@ -84,7 +84,7 @@ def test_a_pin_opens_a_page_a_file_or_a_viewpoint_of_its_own_scene_or_another(li
 @pytest.mark.parametrize('destination,message', [
     ({'kind': 'view', 'view': 'nowhere', 'name': 'Gone'}, 'unavailable'),
     ({'kind': 'article', 'world_id': 'w1', 'path': 'codex/Nowhere.md', 'name': 'Nowhere'}, 'unavailable'),
-    ({'kind': 'attachment', 'world_id': 'w1', 'path': 'codex/notes.pdf', 'name': 'x'}, 'kept with the Codex'),
+    ({'kind': 'attachment', 'world_id': 'w1', 'path': 'codex/notes.pdf', 'name': 'x'}, 'kept with the Compendium'),
     ({'kind': 'article', 'world_id': '../w1', 'path': 'codex/A.md', 'name': 'x'}, 'world, page and name'),
     ({'kind': 'map'}, 'opens a scene'),
 ])

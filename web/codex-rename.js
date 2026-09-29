@@ -1,13 +1,13 @@
-/* CartoVox Codex renaming: rename a thing where you read about it.
+/* CartoVox Compendium renaming: rename a thing where you read about it.
 
-   The Codex pages are generated from the lore and the name registry, and
+   The Compendium pages are generated from the lore and the name registry, and
    every realm, capital, culture, faith, place of power, range, river, lake,
    sea, desert, continent, ocean and natural region has one durable rename
    path: the lore editor's override file. This module puts that path beside
    each heading, so an author reading about the Province of Shirokoku can
    rename it there rather than hunting for the right dropdown. It builds an
    index of every renameable name from the open world, decorates a rendered
-   Codex page with a chip per matching heading, and turns the chip into the
+   Compendium page with a chip per matching heading, and turns the chip into the
    same in-place form the Lands pages use. */
 (function attachAtlasCodexRename(root, factory) {
   'use strict';

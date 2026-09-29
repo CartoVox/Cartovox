@@ -509,7 +509,7 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
         try:
             if has_text:
                 publish(target, {**state, "status": "accepted"})
-                progress(.35, 'Applying reviewed canon and refreshing lore, Codex pages and exports…' if has_canon else 'Transferring names and rebuilding lore, city plans and exports…')
+                progress(.35, 'Applying reviewed canon and refreshing lore, Compendium pages and exports…' if has_canon else 'Transferring names and rebuilding lore, city plans and exports…')
                 if has_canon: canon.apply(target, state)
                 if has_names: names.apply(target, state)
                 elif has_canon: canon.refresh(target)

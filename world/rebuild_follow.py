@@ -17,7 +17,7 @@ author work were still left where the place used to be:
   move its towns without the project saying so. Each project whose ground
   or places changed gets a short note, ``rebuild_changes``, that its panel
   shows until the author dismisses it (:func:`regional_changes`).
-* **Prose.** A ``[[wiki link]]`` in a chapter, an author page in the Codex
+* **Prose.** A ``[[wiki link]]`` in a chapter, an author page in the Compendium
   or a note resolves by the place's page title -- its name, and for a
   natural region its number. A place the rebuild renamed or renumbered has
   its links rewritten to the page it has now; a link to a place the rebuild
@@ -468,7 +468,7 @@ def _slug(name: str) -> str:
 
 
 def _prose_pages(world_dir: str) -> List[Tuple[str, str]]:
-    """``(path, owner)`` for every Markdown page the author wrote in the Codex.
+    """``(path, owner)`` for every Markdown page the author wrote in the Compendium.
 
     Chapters are listed separately (:func:`_chapters`), since a chapter keeps
     its own history; generated pages, hidden folders and the novel template
@@ -543,7 +543,7 @@ def has_links(world_dir: str) -> bool:
 def place_index(world_dir: str) -> Dict[str, List[Tuple[str, str, str]]]:
     """Every title a link can name a paired place by: folded title -> places.
 
-    A place answers to its name and to its Codex page's file name (the name
+    A place answers to its name and to its Compendium page's file name (the name
     without the characters a file name drops); a natural region's page also
     carries its number, ``Name (phys_0042)``.
     """
@@ -642,7 +642,7 @@ class Links:
 
 
 def _vault_titles(world_dir: str) -> List[str]:
-    """Titles of every page in the Codex, generated or written."""
+    """Titles of every page in the Compendium, generated or written."""
     root = os.path.join(world_dir, "codex")
     return [name[:-3] for _folder, _dirs, files in os.walk(root)
             for name in files if name.endswith(".md")]
@@ -655,7 +655,7 @@ def follow_links(world_dir: str, before: Mapping[str, List[Tuple[str, str, str]]
     ``before`` is :func:`place_index` of the world as it stood, read before
     the rebuild wrote anything; ``pairs`` the rebuild's pairing (new id ->
     previous id by bucket). Run after the rebuilt world's summary, lore and
-    Codex are written. Chapters keep the text they had in their history,
+    Compendium are written. Chapters keep the text they had in their history,
     as any save does. Returns what was followed and what points at a place
     the rebuild did not find (``gone``), for the log and the released review.
     """
@@ -686,7 +686,7 @@ def follow_links(world_dir: str, before: Mapping[str, List[Tuple[str, str, str]]
                 touched = True
         if touched:
             _save_manifest(folder, manifest)
-    # Pages the author wrote in the Codex.
+    # Pages the author wrote in the Compendium.
     for path, owner in _prose_pages(world_dir):
         text = _text(path)
         if not text or "[[" not in text:

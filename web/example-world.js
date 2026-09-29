@@ -72,7 +72,7 @@
         ready: {
           label: 'Open the example world',
           note: 'A finished world with its maps, illustrated plates, dossier '
-            + 'and codex. It is an ordinary project: change it, or throw it '
+            + 'and Compendium. It is an ordinary project: change it, or throw it '
             + 'away.',
           disabled: false,
         },

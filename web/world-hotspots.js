@@ -17,8 +17,8 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
-  const KINDS = [['scene', 'Scene'], ['view', 'Scene viewpoint'], ['article', 'Codex article'],
-    ['attachment', 'File kept with the Codex'], ['chapter', 'Manuscript chapter']];
+  const KINDS = [['scene', 'Scene'], ['view', 'Scene viewpoint'], ['article', 'Compendium article'],
+    ['attachment', 'File kept with the Compendium'], ['chapter', 'Manuscript chapter']];
   const OPENS = { scene: 'Open scene', view: 'Open viewpoint', article: 'Open article', attachment: 'Download file',
     chapter: 'Open chapter' };
   const SHAPES = [['pin', 'A pin'], ['area', 'An area']];

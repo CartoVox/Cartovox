@@ -8,7 +8,7 @@ nowhere to say so. A tongue is that request made concrete: a blend of
 with its own morphemes, joins and stress, plus any words the author wants
 the language to contain. The blend compiles into exactly the family spec
 the naming engine already reads, so a tongue names rivers, cities and
-realms with the same care as the built-in six, appears in the codex's
+realms with the same care as the built-in six, appears in the Compendium's
 Tongues page, and can be locked to a realm in the Nation Brief.
 
 The flavours are inspirations, not dictionaries of real places: their

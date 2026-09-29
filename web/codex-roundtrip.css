@@ -1,4 +1,4 @@
-/* The Codex round trip: an edited Obsidian vault brought back
+/* The Compendium round trip: an edited Obsidian vault brought back
    (web/vault-sync.js) -- the review of every page it changed and the lines
    kept on CartoVox's pages -- and an imported record's type, aliases and
    fields edited after import (web/lore-import.js). */
@@ -62,7 +62,7 @@
 .wikilink.is-alias { text-decoration-style: dotted; }
 
 /* Change generated lore where you read it (web/codex-edit.js): an Edit
-   button beside each entry a Codex page heads, whose words the section holds,
+   button beside each entry a Compendium page heads, whose words the section holds,
    and the page's own actions. */
 h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: normal; }
 .codex-provenance {

@@ -49,7 +49,7 @@
      first pass and unreachable on a touch screen. */
   const EXPLANATIONS = Object.freeze(['auto', 'always', 'folded']);
   /* How much of the app to show at once. CartoVox offers forty-five maps,
-     nineteen instruments and sixteen codex sections, which is the right
+     nineteen instruments and sixteen Compendium sections, which is the right
      answer for someone studying a planet and the wrong one for someone whose
      world, as a tester put it, "is not actually a planet and so I don't need
      all the bells and whistles". `essentials` hides the specialist surfaces;

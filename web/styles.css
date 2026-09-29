@@ -4336,7 +4336,7 @@ input[type=range]::-moz-range-thumb {
   border-color: var(--accent-line); outline: none;
 }
 
-/* --- the codex document ----------------------------------------------- */
+/* --- the Compendium document ----------------------------------------------- */
 .dossier-content {
   min-height: 0;
   overflow-y: auto;
@@ -4408,7 +4408,7 @@ input[type=range]::-moz-range-thumb {
 .land-rename-form input { flex: 1 1 14ch; min-width: 0; }
 .land-rename-status { flex-basis: 100%; color: var(--ink-3); font: 500 0.71875rem/1.4 var(--sans); }
 .land-rename-status:empty { display: none; }
-/* A figure restored into a Codex page: a plate or city plan from this world. */
+/* A figure restored into a Compendium page: a plate or city plan from this world. */
 .codex-figure { margin: 14px 0 18px; }
 .codex-figure img { display: block; width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: var(--r); }
 /* The arms editor in the lore editor (web/arms-editor.js). */

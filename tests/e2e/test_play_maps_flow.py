@@ -167,7 +167,7 @@ def test_the_interactive_page_opens_a_hotspot_area_to_its_article(atlas_page):
     viewer.mouse.click(box['x'] + box['width'] * .25, box['y'] + box['height'] * .25)
     detail = viewer.locator('#detail')
     expect(detail.locator('h2')).to_have_text('Salt flats')
-    expect(detail.locator('.opens h3')).to_have_text('Codex article: The Salt Archive')
+    expect(detail.locator('.opens h3')).to_have_text('Compendium article: The Salt Archive')
     expect(detail.locator('.opens')).to_contain_text('Kept under the harbour, below the tide line.')
     viewer.close()
 

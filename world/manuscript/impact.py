@@ -1,6 +1,6 @@
 """Narrative impact: where the books still use a name the world has changed.
 
-A renamed river is renamed in the Codex, the gazetteer and the map at once,
+A renamed river is renamed in the Compendium, the gazetteer and the map at once,
 but a chapter written before the rename still says the old name, and only
 the author may decide whether it should. This reads every book for the
 names the world was generated with and no longer uses (the name registry's

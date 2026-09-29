@@ -73,7 +73,7 @@ def test_a_long_select_opens_a_searchable_picker_inside_the_window(atlas_page):
     select.click()
     picker = _picker(page)
     expect(picker).to_be_visible()
-    field = picker.get_by_role("combobox", name="Linked codex article")
+    field = picker.get_by_role("combobox", name="Linked Compendium article")
     expect(field).to_be_focused()
     expect(field).to_have_attribute("aria-expanded", "true")
     _inside_viewport(page, picker)

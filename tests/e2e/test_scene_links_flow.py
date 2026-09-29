@@ -184,7 +184,7 @@ def test_link_scene_to_a_codex_article_and_come_back_from_its_dossier(atlas_page
     options = page.locator('#scene-link-article option').evaluate_all(
         'rows => rows.map(row => ({id:row.value,name:row.textContent}))')
     article = next(row for row in options if row['id'].startswith('realms:'))
-    page.get_by_label('Linked codex article', exact=True).select_option(article['id'])
+    page.get_by_label('Linked Compendium article', exact=True).select_option(article['id'])
     page.locator('#scene-link-save').click()
     page.locator('#scene-link-status').get_by_text('Meridian Test World → ' + article['name'], exact=True).wait_for()
     # Open linked world lands on the article's dossier.
@@ -197,7 +197,7 @@ def test_link_scene_to_a_codex_article_and_come_back_from_its_dossier(atlas_page
     with navigating(atlas_page):
         page.locator('.gazetteer-article').get_by_role('link', name='Linked scenes').click()
         page.wait_for_url('**/scene-studio.html?world_id=*&article_id=*')
-    page.get_by_text('Showing scenes linked to this codex article.', exact=True).wait_for()
+    page.get_by_text('Showing scenes linked to this Compendium article.', exact=True).wait_for()
     page.get_by_role('button', name='Open Council hall', exact=True).wait_for()
 
 

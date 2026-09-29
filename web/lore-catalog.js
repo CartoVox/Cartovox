@@ -3,12 +3,12 @@
 
    A tester imported lore "that covers nearly all land in the world" and
    found they could only pin it to one place on the map; it then appeared in
-   no category and nowhere else in the Codex. This page is where such lore
+   no category and nowhere else in the Compendium. This page is where such lore
    lives now. Each entry says what it is (a phenomenon, a faith, a magic or
    law, an era, a faction...) and what it applies to (the whole world, some
    of the world's realms, provinces, peoples, regions or places, or a point on
    the map), and both can be changed here at any time. The Overview, the
-   category pages of the Codex, the gazetteer and the vault all read the same
+   category pages of the Compendium, the gazetteer and the vault all read the same
    catalog.
 
    It also exports the applies-to control the import review uses, so the
@@ -536,7 +536,7 @@
         page.append(element('p', cache.error || 'Reading your lore…', { class: 'side-note' }));
         return;
       }
-      // The Codex's search box narrows this page too.
+      // The Compendium's search box narrows this page too.
       const needle = String(state.codexSearchQuery || '').trim().toLowerCase();
       const rows = (data.entries || []).filter(row => !needle || [row.title, row.category_label, row.excerpt,
         row.scope?.label, ...(row.aliases || [])].some(text => String(text || '').toLowerCase().includes(needle)));
@@ -592,7 +592,7 @@
     }
 
     /** Open the page on one entry, or on a new one (optionally of the whole
-        world), from a link anywhere in the Codex or a dossier's Edit. */
+        world), from a link anywhere in the Compendium or a dossier's Edit. */
     function show({ entry = '', compose = null, edit = false } = {}) {
       highlight = String(entry || '');
       reveal = Boolean(highlight);

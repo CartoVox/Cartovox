@@ -42,7 +42,7 @@
     async function newBook() {
       if (!view.worldId) return null;
       const title = await requestTextInput({
-        title: 'New book', description: 'A folder with this name is created in the codex vault.',
+        title: 'New book', description: 'A folder with this name is created in the Compendium vault.',
         confirmLabel: 'Create book',
       });
       if (!title) return null;

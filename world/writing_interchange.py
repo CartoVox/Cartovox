@@ -1,7 +1,7 @@
 """Portable writing interchange for Scrivener and Ellipsus.
 
 CartoVox never edits a native writing-app project.  It exports documented import
-formats and converts supported documents into author-owned Codex pages while
+formats and converts supported documents into author-owned Compendium pages while
 retaining the original upload for recovery.
 """
 
@@ -156,8 +156,14 @@ def _collect_pages(world_dir: str) -> list[dict]:
     return pages
 
 
+def _shown_source(page: dict) -> str:
+    """A page's path as the author sees it: the world keeps its pages in
+    ``codex/``, and the author knows that folder as the Compendium."""
+    return re.sub(r"^codex/", "Compendium/", page["source"])
+
+
 def _archive_name(index: int, page: dict) -> str:
-    source = re.sub(r"[^A-Za-z0-9._-]+", "-", page["source"]).strip(".-")
+    source = re.sub(r"[^A-Za-z0-9._-]+", "-", _shown_source(page)).strip(".-")
     return f"pages/{index:03d}-{source or 'page.md'}"
 
 
@@ -235,11 +241,11 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
 def _opml(pages: Iterable[dict]) -> bytes:
     root = ET.Element("opml", {"version": "2.0"})
     head = ET.SubElement(root, "head")
-    ET.SubElement(head, "title").text = "CartoVox Codex"
+    ET.SubElement(head, "title").text = "CartoVox Compendium"
     body = ET.SubElement(root, "body")
     groups: dict[str, ET.Element] = {}
     for page in pages:
-        parts = page["source"].split("/")
+        parts = _shown_source(page).split("/")
         parent = body
         if len(parts) > 1:
             group = "/".join(parts[:-1])
@@ -335,20 +341,20 @@ def export_writing_bundle(world_dir: str, target: str) -> str:
         archive.writestr("atlas-transfer-manifest.json", json.dumps(
             manifest, indent=2, ensure_ascii=False) + "\n")
         if target == "scrivener":
-            archive.writestr("CartoVox Codex.rtf", _combined_rtf(pages))
+            archive.writestr("CartoVox Compendium.rtf", _combined_rtf(pages))
             archive.writestr("CartoVox Binder.opml", _opml(pages))
             archive.writestr("README.txt", (
                 "CARTOVOX -> SCRIVENER\n\n"
                 "Unzip this package. In Scrivener, use File > Import > Files to "
-                "import CartoVox Codex.rtf or the individual Markdown pages. "
+                "import CartoVox Compendium.rtf or the individual Markdown pages. "
                 "CartoVox Binder.opml is included as an optional outline/binder "
                 "starting point. This package is not a native .scriv project and "
                 "does not modify one.\n"))
         else:
-            archive.writestr("CartoVox Codex.docx", _combined_docx(pages))
+            archive.writestr("CartoVox Compendium.docx", _combined_docx(pages))
             archive.writestr("README.txt", (
                 "CARTOVOX -> ELLIPSUS\n\n"
-                "Unzip this package, then import CartoVox Codex.docx or select the "
+                "Unzip this package, then import CartoVox Compendium.docx or select the "
                 "individual Markdown pages in Ellipsus. Markdown is text-only; "
                 "use the DOCX when document formatting matters.\n"))
     return output_path
@@ -1675,7 +1681,7 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
 
 def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any], *,
                           create_author_page: bool = True) -> dict:
-    """Keep the original; create an author page only for a Codex import.
+    """Keep the original; create an author page only for a Compendium import.
 
     Manuscript imports already have editable chapters. A second converted
     copy in the vault would diverge from them and duplicate writing exports.

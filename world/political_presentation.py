@@ -1,7 +1,7 @@
 """Focused political presentation without discarding simulated polities.
 
 The political raster and ``lore.realms`` remain complete.  This module only
-decides which realms receive long-form Codex pages and handbooks, and which
+decides which realms receive long-form Compendium pages and handbooks, and which
 appear in the compact Other Polities index.
 """
 

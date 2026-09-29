@@ -92,9 +92,9 @@ FULL_PIPELINE: Sequence[Tuple[str, str, float]] = (
     # which writes the dossier and lore before it draws, so the phases are
     # listed in the order they run: the bar only moves forward.
     ("dossier",      "Measuring the world, writing the dossier",        1.2),
-    ("lore",         "Forging lore, history and the codex vault",       1.7),
+    ("lore",         "Forging lore, history and the Compendium vault",  1.7),
     ("maps",         "Rendering the data maps",                         2.9),
-    ("handbooks",    "The codex vault and the novel handbooks",         0.1),
+    ("handbooks",    "The Compendium vault and the novel handbooks",    0.1),
     ("plates",       "Rendering the atlas plates",                     67.0),
     ("styles",       "Visual styles and vector exports",                3.2),
 )
@@ -112,7 +112,7 @@ RESIM_PIPELINE: Sequence[Tuple[str, str, float]] = (
     ("civilisation", "Civilisation — cradles and road networks",        1.1),
     ("fantasy",      "Fantasy — anomalies and your story pins",         0.7),
     # Naming, lore, dossier and handbooks share one phase here.
-    ("names",        "Naming, lore and the codex vault",                8.4),
+    ("names",        "Naming, lore and the Compendium vault",           8.4),
     ("maps",         "Rendering the data maps",                         2.9),
     ("plates",       "Rendering the atlas plates",                     67.0),
     ("styles",       "Visual styles and vector exports",                3.2),

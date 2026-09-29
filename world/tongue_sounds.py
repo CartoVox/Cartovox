@@ -371,7 +371,7 @@ def split_syllables(word: str, sounds: Mapping[str, Any]) -> List[str]:
 
 
 def describe(sounds: Optional[Mapping[str, Any]]) -> str:
-    """One line for the codex."""
+    """One line for the Compendium."""
     if not sounds:
         return ""
     parts = []

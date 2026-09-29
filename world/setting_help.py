@@ -1434,7 +1434,7 @@ SYSTEM_ARTIFACTS: Dict[str, Tuple[str, ...]] = {
     "names": ("canonical names", "language families"),
     "render": ("data maps", "map legends", "dynamic map fields"),
     "atlas": ("illustrated atlas plates", "atlas labels"),
-    "lore": ("Codex", "handbooks", "lore exports"),
+    "lore": ("Compendium", "handbooks", "lore exports"),
     "preview": ("candidate previews",),
     "health": ("simulation health report",),
     "climate_lab": ("Climate Lab comparison", "weather year loop"),

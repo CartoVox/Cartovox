@@ -1,6 +1,6 @@
 """A coat of arms as a PNG, for the manuscript exports that embed pictures.
 
-World/heraldry.py draws arms as SVG, which the Codex and the dossier show as
+World/heraldry.py draws arms as SVG, which the Compendium and the dossier show as
 they are. A Word document or a printed book wants a picture, and there is no
 SVG renderer among the app's dependencies, so this draws the same design --
 the same shield, divisions, ordinary and charges from the same path data --

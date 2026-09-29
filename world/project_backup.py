@@ -35,7 +35,7 @@ DERIVED_DIRS = {"renders"}
 def _world_files(world_dir: str, *, include_cache: bool = False):
     """Yield backup members; regenerable display cache stays out by default.
 
-    Scaled display sheets, derived style images, generated Codex pages, job
+    Scaled display sheets, derived style images, generated Compendium pages, job
     checkpoints, and render previews are rebuilt automatically when a view
     asks for them, so a portable backup carries only the project itself
     unless the author explicitly asks for the cache too.

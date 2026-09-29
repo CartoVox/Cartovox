@@ -43,7 +43,7 @@ def test_lands_precedes_politics_in_the_codex_navigation():
     lands = INDEX.index('data-view="lands"')
     realms = INDEX.index('data-view="realms"')
     assert lands < realms
-    assert 'placeholder="Search codex and lands"' in INDEX
+    assert 'placeholder="Search the Compendium and lands"' in INDEX
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for Lands policy")

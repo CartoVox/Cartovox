@@ -1,7 +1,7 @@
 /* How much of CartoVox to show at once.
 
    The app offers forty-five maps, nineteen instruments on the map dock and
-   sixteen codex sections. For someone studying a planet that is the point.
+   sixteen Compendium sections. For someone studying a planet that is the point.
    For the tester who wrote "I am VERY overwhelmed and don't know how to use
    most stuff", and then "my world is not actually a planet and so I don't
    need all the bells and whistles offered, so being able to turn them off
@@ -10,7 +10,7 @@
    So there are two depths. `everything` is what CartoVox has always been and
    stays the default. `essentials` hides the specialist surfaces: the
    analytical maps, the laboratory instruments, the planetary panels, the
-   codex sections about provenance and canon procedure.
+   Compendium sections about provenance and canon procedure.
 
    Three things this deliberately is not:
 
@@ -64,7 +64,7 @@
       'world-planet', 'btn-toggle-planet',
     ]);
 
-    /* Codex sections about how CartoVox arrived at the world rather than
+    /* Compendium sections about how CartoVox arrived at the world rather than
        about the world. "Questions this world raises", "Your canon", the
        naming studio's conflict queue and the physical dossier are the
        machinery showing its working. What an author writes with -- realms,

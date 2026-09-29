@@ -15,7 +15,7 @@ It has to *do* something. A shape with a sentence attached that changes
 nothing is a sticky note, and the request plainly means "there needs to be a
 cave system there", not "remind me there is one". So a brief that names
 something CartoVox can place gets it placed: a named region on the map, in
-the codex and in the gazetteer, with the author's own words as its lore, and
+the Compendium and in the gazetteer, with the author's own words as its lore, and
 where the words describe ground rather than a landmark, the terrain under it
 moves.
 
@@ -72,7 +72,7 @@ WOODLAND_MULTIPLIER = {"forest": 2.0, "open": 0.35}
 #: What CartoVox can act on, and what each word actually causes.
 #:
 #: `fantasy` names one of the painted region types, so the place appears on
-#: the map, in the codex and in the gazetteer. `kind` is the label a reader
+#: the map, in the Compendium and in the gazetteer. `kind` is the label a reader
 #: sees. `terrain` moves the ground: a volcanic island should stand higher and
 #: rougher than the sea around it, and a drowned ruin should not. `climate`
 #: pulls the solved rain and warmth toward a desert, a steppe, a rainforest,
@@ -928,7 +928,7 @@ def describe_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str
     """Author-drawn regions, in the shape the fantasy layer already paints.
 
     The same record a story pin makes, so a described region is a place on
-    the map, a page in the codex and an entry in the gazetteer without any of
+    the map, a page in the Compendium and an entry in the gazetteer without any of
     those having to learn what a region brief is.
     """
     out: List[Dict[str, Any]] = []

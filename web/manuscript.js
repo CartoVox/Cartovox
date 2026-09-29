@@ -1,6 +1,6 @@
 /* Manuscript: books and chapters written inside CartoVox.
 
-   The chapter text lives in the world's codex vault as plain Markdown; the
+   The chapter text lives in the world's Compendium vault as plain Markdown; the
    controller only reads and writes it through the manuscript routes.
    Saving is the trust boundary: every keystroke mirrors into a browser
    draft, an idle pause or Ctrl/Cmd+S saves against the version the author
@@ -437,7 +437,7 @@
       const workspace = el(ids.workspace);
       const open = Boolean(view.chapter);
       // Trash and the world reference are useful before any chapter is open
-      // (the Codex hands a dossier over with "Write with it"); the side panel
+      // (the Compendium hands a dossier over with "Write with it"); the side panel
       // then is the workspace.
       const panelOnly = !open && view.sideOpen && ['trash', 'world'].includes(view.sideTab);
       const workspaceVisible = open || panelOnly;
@@ -449,7 +449,7 @@
           message.textContent = !view.worldId
             ? 'Open a world from the library to write in its vault.'
             : !store.currentBook()
-              ? 'Create a book to start writing. Each chapter is a Markdown file in the codex vault.'
+              ? 'Create a book to start writing. Each chapter is a Markdown file in the Compendium vault.'
               : 'Add a chapter, or choose one from the list.';
         }
       }

@@ -210,7 +210,7 @@ defend. The differences that matter, in the order they matter:
   real basins. Ask any cell why it is wet and it will tell you which mountain
   stopped the moisture.
 - **Names, maps, and prose share one source.** Rename a settlement once and it
-  changes in the atlas, the dossier, the routes, the codex, and the exports
+  changes in the atlas, the dossier, the routes, the Compendium, and the exports
   together, because there is only one record.
 - **Your work is a file, not an account.** Worlds live on your disk in an open,
   documented layout, with an Obsidian-compatible vault, GeoJSON, SVG, OBJ/STL,
@@ -236,7 +236,7 @@ under the MIT Licence. Your use is governed by the
 In short:
 
 - **Your worlds are yours.** Everything CartoVox generates for you — worlds, maps,
-  atlases, gazetteers, chronicles, codex vaults, names, and manuscripts — belongs
+  atlases, gazetteers, chronicles, Compendium vaults, names, and manuscripts — belongs
   to you. You may publish, print, and **sell** them, including commercially, with
   no royalty and no attribution requirement.
 - **The application is not yours to give away.** You may not copy, share,

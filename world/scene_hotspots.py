@@ -10,11 +10,11 @@ MAX_PINS = 100
 
 
 #: What a pin opens besides a scene: a saved viewpoint (of this scene, or of
-#: the scene in ``target``), a Codex page or a file kept with the Codex (a
+#: the scene in ``target``), a Compendium page or a file kept with the Compendium (a
 #: PDF of the old campaign notes) of the world the scene is linked to.
 DESTINATIONS = ('view', 'article', 'attachment')
 _WORLD = re.compile(r'[A-Za-z0-9_-]{1,120}')
-#: Where the Codex keeps files that came with imported notes.
+#: Where the Compendium keeps files that came with imported notes.
 _ATTACHMENT = re.compile(r'codex/Imported lore/[A-Za-z0-9_-]{1,80}/attachments/[^/\\\x00-\x1f]{1,180}')
 
 
@@ -25,7 +25,7 @@ def _printable(value, limit):
 def clean_destination(value):
     """A pin's ``destination``, when it opens something other than a scene."""
     if not isinstance(value, dict) or value.get('kind') not in DESTINATIONS:
-        raise ValueError('A hotspot opens a scene, a viewpoint, a Codex page or a file')
+        raise ValueError('A hotspot opens a scene, a viewpoint, a Compendium page or a file')
     kind = value['kind']
     if kind == 'view':
         if (set(value) != {'kind', 'view', 'name'} or not isinstance(value['view'], str)
@@ -35,11 +35,11 @@ def clean_destination(value):
     if set(value) != {'kind', 'world_id', 'path', 'name'} or not isinstance(value['world_id'], str) \
             or not _WORLD.fullmatch(value['world_id']) or not _printable(value['name'], 200) \
             or not isinstance(value['path'], str) or len(value['path']) > 400 or '..' in value['path'].split('/'):
-        raise ValueError('A Codex destination needs its world, page and name')
+        raise ValueError('A Compendium destination needs its world, page and name')
     if kind == 'attachment' and not _ATTACHMENT.fullmatch(value['path']):
-        raise ValueError('A file destination is one kept with the Codex')
+        raise ValueError('A file destination is one kept with the Compendium')
     if kind == 'article' and (not value['path'].endswith('.md') or value['path'].startswith('/')):
-        raise ValueError('A Codex destination is a page in the Codex')
+        raise ValueError('A Compendium destination is a page in the Compendium')
     return value
 
 
@@ -93,7 +93,7 @@ def write_folder(folder, value):
 
 
 def _codex(world_id, folder=None):
-    """The Codex pages and kept files of a saved world, by path."""
+    """The Compendium pages and kept files of a saved world, by path."""
     from pathlib import Path
     from .scene_links import world
     if folder is None:

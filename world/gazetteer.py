@@ -7,7 +7,7 @@ crops, the ore under it, the tide on its shore, the meaning and sound of its
 name, the people who hold it, the roads out of it, and the questions the lore
 left open. That knowledge is scattered across ``world_summary.json``,
 ``world_lore.json``, ``physiography.json``, ``city_plans.json``, the saved
-fields and the codex vault. This module gathers it into one place so a writer
+fields and the Compendium vault. This module gathers it into one place so a writer
 can open any name beside the manuscript and read the world's answer.
 
 Everything here is read-only. Facts carry a status so the reader can tell a

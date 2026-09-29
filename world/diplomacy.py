@@ -11,7 +11,7 @@ The author's choices are lore overrides (``diplomacy``: ``pairs`` keyed
 vassal's id to its overlord's), applied after every other edit, so they
 survive rebuilds like any canon edit. Applying them writes each realm's
 ``relations`` and keeps its ``allies`` and ``rivals`` lists in step with the
-table, so the Codex, the dossiers and the handbooks never say two things.
+table, so the Compendium, the dossiers and the handbooks never say two things.
 """
 from __future__ import annotations
 

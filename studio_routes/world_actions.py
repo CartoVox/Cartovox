@@ -69,7 +69,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         elif action == 'list':
             result = lore_import.list_batches(world_dir)
         elif action == 'aliases':
-            # What a wiki link in the Codex may mean among imported pages.
+            # What a wiki link in the Compendium may mean among imported pages.
             result = lore_import.alias_index(world_dir)
         elif action == 'catalog':
             # The author's lore by category and what it applies to (world/lore_scope.py).

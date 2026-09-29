@@ -6,7 +6,7 @@
    Every change is drawn by the server, which also says which rule a design
    breaks (a colour on a colour, say) before it can be kept. Kept arms are an
    ordinary lore edit (realms[<id>].arms), so they survive rebuilds and undo
-   like any other, and redraw the dossier, the Codex and the player vault. */
+   like any other, and redraw the dossier, the Compendium and the player vault. */
 (function attachAtlasArmsEditor(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -204,7 +204,7 @@
       const kept = await trackWork(() => save(`the arms of ${name}`), {
         control: node('le-arms-keep'), working: 'Keeping…',
         notice: { title: 'Still keeping the arms',
-                  detail: 'The realm\'s lore is being reapplied; the dossier and codex redraw when it finishes.' },
+                  detail: 'The realm\'s lore is being reapplied; the dossier and Compendium redraw when it finishes.' },
       });
       node('le-arms-keep').disabled = true;
       if (kept) { await load(); status(`Kept as the arms of ${name}.`); }
@@ -219,7 +219,7 @@
       const restored = await trackWork(() => save(`going back to the world's arms for ${name}`), {
         control: node('le-arms-world'), working: 'Restoring…',
         notice: { title: 'Still restoring the world\'s arms',
-                  detail: 'The realm\'s lore is being reapplied; the dossier and codex redraw when it finishes.' },
+                  detail: 'The realm\'s lore is being reapplied; the dossier and Compendium redraw when it finishes.' },
       });
       if (restored) { await load(); status(`${name} bears the world's arms again.`); }
     }

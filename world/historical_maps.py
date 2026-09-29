@@ -316,7 +316,7 @@ def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
 # ---------------------------------------------------------------------------
 #
 # The canon line is the file's own ``eras``, which every other reader (the
-# search index, the Codex) keeps reading; a branch is a copy of a line taken
+# search index, the Compendium) keeps reading; a branch is a copy of a line taken
 # when the author asked "what if", and edited apart from it from then on.
 # Copied events keep their ids, so two lines can be compared event by event.
 

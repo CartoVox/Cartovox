@@ -2,7 +2,7 @@
    opens for a town or a place of power. Its boxes are the Describe
    everything sheet's for that kind (web/codex-bulk-describe.js), and what
    is kept is the same lore edit, so a line written here is the same line
-   in the dossier, the Codex and the sheet, and survives rebuilds. */
+   in the dossier, the Compendium and the sheet, and survives rebuilds. */
 (function attachAtlasPlaceCanon(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -86,7 +86,7 @@
           <button type="button" class="icon-btn" data-canon-close aria-label="Close the drawer">×</button>
         </div>
         <div class="place-canon-body">
-          <p class="side-note">What you write here is canon: it is on the place’s dossier and Codex page, and survives rebuilds.</p>
+          <p class="side-note">What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.</p>
           ${boxes.map(box => `<label class="travel-field"><span>${escapeHtml(box.label)}</span>
             <textarea rows="${box.lines || 2}" data-canon-field="${escapeHtml(box.key)}">${escapeHtml(current(state.loreOverrides, lore, open.where, box.key))}</textarea></label>`).join('')}
           <div class="btn-row">
@@ -111,7 +111,7 @@
       const name = open.feature.name;
       status = 'Keeping…';
       render();
-      status = await save(`what you wrote about ${name}`) ? `Kept. ${name}’s dossier and Codex page say it now.` : 'Not kept; see the status above.';
+      status = await save(`what you wrote about ${name}`) ? `Kept. ${name}’s dossier and Compendium page say it now.` : 'Not kept; see the status above.';
       if (open) render();
     }
 

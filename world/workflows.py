@@ -288,7 +288,7 @@ PURPOSES: tuple = (
         "domestication_intent": True,
         "tools": ("dossier", "manuscript", "chronicle", "studio", "archive"),
         "actions": (
-            _action("Open the codex", "dossier",
+            _action("Open the Compendium", "dossier",
                     "Realms, cultures, religions and hooks"),
             _action("Write the book", "manuscript",
                     "Chapters saved as Markdown in the vault"),
@@ -514,7 +514,7 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
                              "Turn a moment of the history into a world"))
     else:
         # The wizard ends on live pre-commit controls, in the order a first
-        # world is actually made.  Purpose actions such as Open the codex are
+        # world is actually made.  Purpose actions such as Open the Compendium are
         # useful only after a world exists and belong in `after_create`.
         steps.extend((
             _action("Preview this seed", "explorer",

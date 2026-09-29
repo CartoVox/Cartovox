@@ -85,6 +85,6 @@ CRITICAL_CONTROLS = (
         "active historical era", "saves authored era metadata",
         "historical_map.json"),
     ControlContract(
-        '.tab-btn[data-tab="dossier"]', "codex", "Codex", "navigation",
+        '.tab-btn[data-tab="dossier"]', "codex", "Compendium", "navigation",
         "active world", "opens the world writing workspace", "none"),
 )

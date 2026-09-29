@@ -5,7 +5,7 @@ same lamps-lit dark as the street outside. So a child scene follows its
 parent in three things until the author sets one of its own:
 
 ``place``
-    The world link: world, regional map, place and Codex article
+    The world link: world, regional map, place and Compendium article
     (``scene_links``).
 ``sun``
     The time of day and the season, which is what the scene's one sun is

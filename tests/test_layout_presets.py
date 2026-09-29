@@ -72,7 +72,7 @@ class LayoutPresetContractTests(unittest.TestCase):
         states = run_node("""
           const writer = presets.applyPreset({}, 'writer', [
             {key: 'world.map-tools', label: 'Drawing tools'},
-            {key: 'write.codex-content', label: 'Codex'}
+            {key: 'write.codex-content', label: 'Compendium'}
           ]);
           const first = presets.markCustom(writer);
           first.hidden.push('write.codex-content');
@@ -91,7 +91,7 @@ class LayoutPresetContractTests(unittest.TestCase):
           const before = JSON.stringify(hidden);
           const preview = presets.preview('writer', [
             {key: 'world.map-tools', label: 'Drawing tools', group: 'world'},
-            {key: 'write.codex-content', label: 'Codex', group: 'write'}
+            {key: 'write.codex-content', label: 'Compendium', group: 'write'}
           ], hidden);
           return {before, after: JSON.stringify(hidden), preview};
         """)

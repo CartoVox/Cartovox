@@ -168,8 +168,8 @@ def test_codex_writes_a_bidirectional_lands_graph_and_preserves_author_notes(
 
     with zipfile.ZipFile(zip_path) as archive:
         names = set(archive.namelist())
-    assert "codex/_generated/lands/Green Vale (phys_0000).md" in names
-    assert "codex/notes/chapter-one.md" in names
+    assert "Compendium/_generated/lands/Green Vale (phys_0000).md" in names
+    assert "Compendium/notes/chapter-one.md" in names
 
 
 def test_lore_only_rebuild_recovers_links_from_an_existing_saved_world(

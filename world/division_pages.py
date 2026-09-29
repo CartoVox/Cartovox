@@ -1,4 +1,4 @@
-"""Division pages for the Codex vault: a page for each province and for each
+"""Division pages for the Compendium vault: a page for each province and for each
 county, barony and so on below it, in a world divided deeper than its
 provinces (world/divisions.py).
 

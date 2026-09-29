@@ -261,7 +261,7 @@ let renderStudioDomain;
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
-    node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('article_id') ? 'codex article.' : scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
+    node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('article_id') ? 'Compendium article.' : scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
     for (const [key, hostId] of [['scenes', 'scene-list'], ['trash', 'scene-trash']]) {
       const host = node(hostId); host.replaceChildren();
       const rows=new Map(data[key].map(scene=>[scene.id,scene])), ordered=[], visited=new Set();

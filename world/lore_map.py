@@ -1,6 +1,6 @@
 """Map-ready lore features for committed worlds.
 
-The codex, simulation summary, author overrides and GIS export all describe
+The Compendium, simulation summary, author overrides and GIS export all describe
 the same places from different angles.  This module joins those durable files
 into one small, migration-safe overlay contract for the dashboard.
 """
@@ -644,7 +644,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     for note in imported:
         row = _feature(note['id'], note['name'], 'imported_notes', note['lat'], note['lon'],
             source='imported_lore', properties={'kind': note['kind'], 'entity_type': note['entity_type']},
-            lore={'summary': 'An author-placed location for an imported Codex note.',
+            lore={'summary': 'An author-placed location for an imported Compendium note.',
                   'canon_status': 'author_canon', 'codex_view': 'lore_import'})
         row.update(batch_id=note['batch_id'], page_id=note['page_id'])
         # Imported pages keep separate identities even at the same named location.

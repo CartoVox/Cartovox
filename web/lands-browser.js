@@ -503,7 +503,7 @@
         renderLandMessage('Lands could not be opened', gazetteer.error, {
           kind: 'failed',
           retry: true,
-          recovery: 'The world and its Codex remain unchanged. Retry the saved gazetteer request.',
+          recovery: 'The world and its Compendium remain unchanged. Retry the saved gazetteer request.',
         });
         return;
       }

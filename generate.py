@@ -107,7 +107,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     The author's tongues (custom language families from the World Brief
     saved beside the world) are installed for the whole build, so naming,
-    lore and the codex all speak them.
+    lore and the Compendium all speak them.
     """
     from world.names import installed_tongues
     from world.override import generate_world

@@ -919,7 +919,7 @@ async function downloadTokenSheet() {
   }
 }
 
-/* The Codex for players: the server writes it from the campaign's rules, so
+/* The Compendium for players: the server writes it from the campaign's rules, so
    story material and unrevealed places never leave the machine. */
 async function downloadPlayerVault() {
   const campaign = activeCampaign();

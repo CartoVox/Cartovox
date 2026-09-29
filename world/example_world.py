@@ -43,7 +43,7 @@ MANIFEST_KEY = "example_world"
 #: The recipe, fixed so that every installation sees the same world and can be
 #: talked about in support and documentation. Quick rather than Sketch because
 #: the point of the example is the finished artefact: the illustrated plates,
-#: the dossier and the codex are what a newcomer is being shown, and a Sketch
+#: the dossier and the Compendium are what a newcomer is being shown, and a Sketch
 #: grid gives visibly blocky coastlines at plate scale. Draft plate finish
 #: rather than publication because it is a third of the time for a sheet that
 #: still reads as a published map at screen size.

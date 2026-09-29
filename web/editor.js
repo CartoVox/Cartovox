@@ -5541,7 +5541,7 @@ class MapEditor {
     }
     // What that actually costs is a question about the pipeline, so it is
     // answered by the server rather than by a sentence written here. The old
-    // one said a story pin "will enter the fantasy atlas and Codex", which is
+    // one said a story pin "will enter the fantasy atlas and Compendium", which is
     // true and left out that applying it re-solves the whole planet first.
     this.refreshEditPlan();
     this.renderPreviewOverlays();

@@ -8,7 +8,7 @@ exactly as an author would launch it, with an isolated data root:
   startup, writable data root, and clean shutdown;
 * the compact professionalization fixture opened through the real routes:
   map catalog, exact saved-cell inspection, Travel places, Campaign,
-  Chronicle, Codex, a project backup, and a GeoJSON export;
+  Chronicle, Compendium, a project backup, and a GeoJSON export;
 * the world library survives the process exiting, and a non-ASCII data
   path (with an optional Windows long path) is honoured.
 
@@ -293,7 +293,7 @@ def verify_fixture_journeys(base_url: str, html: bytes,
         raise RuntimeError("Chronicle route answered without a document")
     codex = fetch_json(base_url, f"api/worlds/{world_id}/lore-map")
     if not isinstance(codex, dict):
-        raise RuntimeError("Codex/lore route answered without a document")
+        raise RuntimeError("Compendium/lore route answered without a document")
     backup, content_type = fetch_asset(
         base_url, f"api/worlds/{world_id}/export/project_backup")
     if content_type != "application/zip":

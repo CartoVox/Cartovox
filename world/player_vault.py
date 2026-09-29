@@ -1,4 +1,4 @@
-"""A campaign's Codex for its players: an Obsidian vault of what the party knows.
+"""A campaign's Compendium for its players: an Obsidian vault of what the party knows.
 
 The author's vault holds everything the world knows, story material included.
 A game master handing lore to players wants what the party could know, and
@@ -40,7 +40,7 @@ PUBLIC_KINDS = ("continents", "oceans", "waters", "lands", "ranges", "rivers", "
                 "deserts", "biomes", "realms", "cultures", "tongues")
 #: Kinds that are in a vault only when the campaign shows the place on the map.
 SHOWN_KINDS = ("cities", "powers")
-#: How a campaign reveals a character: their Codex entry's id, as the
+#: How a campaign reveals a character: their Compendium entry's id, as the
 #: gazetteer writes it, in ``revealed_feature_ids``.
 CHARACTER_PREFIX = "characters:"
 #: Folder per kind, in the order the index lists them.
@@ -54,7 +54,7 @@ FOLDERS = {"realms": "Realms", "cities": "Settlements", "powers": "Places of pow
 def known_characters(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """The character pages the party knows of, and the ones it does not.
 
-    A character is known once the campaign has revealed them (their Codex id,
+    A character is known once the campaign has revealed them (their Compendium id,
     ``characters:<page>``, in ``revealed_feature_ids``) or once they stand on
     the table as a token the players can see, by their name or an alias.
     """

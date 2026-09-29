@@ -2293,7 +2293,7 @@ class NameForge:
         Returns a dict of {feature-id: name} that the atlas draws and the
         worldbook prints, so map and dossier always agree. `etymology` carries
         the same ids to what each name is built from, which is what the
-        gazetteer and the codex print underneath it.
+        gazetteer and the Compendium print underneath it.
         """
         g = self.g
         out = {"world": None, "languages": {}, "continents": {}, "oceans": {},
@@ -2492,7 +2492,7 @@ class NameForge:
 
         out["etymology"] = self.etymology
         # What each tongue is, for the gazetteer's lexicon appendix and the
-        # codex's Tongues page. Only the families actually spoken here.
+        # Compendium's Tongues page. Only the families actually spoken here.
         spoken = {lg.key for lg in self.hearth_lang} | {self.ancient.key}
         out["tongues"] = {}
         specs = family_specs()

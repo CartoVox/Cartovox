@@ -157,8 +157,8 @@ def test_the_vault_files_lore_by_category_and_the_overview_lists_the_world_wide(
               "2": {"type": "phenomenon", "coordinates": False, "scope": {"world": True}}})
     target = pack_codex_vault(str(world), str(world / "vault.zip"))
     with zipfile.ZipFile(target) as archive:
-        index = archive.read("codex/_generated/Your_Lore.md").decode()
-        overview = archive.read("codex/_generated/Overview.md").decode()
+        index = archive.read("Compendium/_generated/Your_Lore.md").decode()
+        overview = archive.read("Compendium/_generated/Overview.md").decode()
     assert "## Phenomena" in index and "## Faiths" in index
     assert "applies to [[Westreach]]" in index and "applies to the whole world" in index
     assert overview.startswith(before)

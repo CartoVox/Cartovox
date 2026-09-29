@@ -240,9 +240,9 @@ class ResolveTests(unittest.TestCase):
 
     def test_post_world_tools_are_not_presented_as_creation_steps(self):
         resolved = wf.resolve("generate", "writing")
-        self.assertNotIn("Open the codex",
+        self.assertNotIn("Open the Compendium",
                          [step["label"] for step in resolved["steps"]])
-        self.assertIn("Open the codex",
+        self.assertIn("Open the Compendium",
                       [step["label"] for step in resolved["after_create"]])
 
     def test_non_generate_paths_hide_the_seed_foundry(self):

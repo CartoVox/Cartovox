@@ -401,7 +401,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
                                height=height, tier=tier, atlas=atlas)),
         "waste": (None if resuming or at_peoples else
                   _waste_note(entries, bool(resimulated), shallowest)),
-        "browsing": "The map, the codex and every export stay usable while "
+        "browsing": "The map, the Compendium and every export stay usable while "
                     "edits are pending. Nothing is applied until you say so.",
         "unimplemented": list(UNIMPLEMENTED_EDITS),
     }

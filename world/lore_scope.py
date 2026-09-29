@@ -6,7 +6,7 @@ A religion held on every continent, a magic system, an age of history, a
 plague that crosses every border -- none of them is a point, and a tester who
 imported one "that covers nearly all land in the world" found it could only
 be pinned somewhere and then appeared in no category and nowhere else in the
-Codex.
+Compendium.
 
 So every piece of the author's lore now carries two things beside its text:
 
@@ -20,7 +20,7 @@ So every piece of the author's lore now carries two things beside its text:
   seas, cities...) named by their gazetteer ids. With no scope it is what it
   always was: a note that may carry pins on the map.
 
-This module is the one reader of both. The Codex's "Your lore" page, the
+This module is the one reader of both. The Compendium's "Your lore" page, the
 Overview's world-wide section, the gazetteer (search, dossiers, the
 "Lore that applies here" section on a realm's page), and the Obsidian vault's
 index all read :func:`catalog`, so an entry filed as a phenomenon of the whole
@@ -32,7 +32,7 @@ import os
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-#: Categories an entry can be filed under, in the order the Codex lists them.
+#: Categories an entry can be filed under, in the order the Compendium lists them.
 #: The keys are the import review's record types; "note" is a page with no
 #: category. ``creature`` covers a species as well as a single beast.
 CATEGORY_LABELS: Dict[str, str] = {
@@ -305,7 +305,7 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
 
     Imported pages (not in trash, not merged into another record) and the
     notes written in the Lore editor. ``text`` keeps each page's whole text,
-    for the vault and the gazetteer; the Codex needs only the excerpt.
+    for the vault and the gazetteer; the Compendium needs only the excerpt.
     """
     rows = [*_imported_rows(world_dir), *_written_rows(world_dir)]
     # The gazetteer is read only when some entry names the world's entries:
@@ -434,7 +434,7 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
         "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
         "figures": [], "lexicon": [],
-        "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Codex."],
+        "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Compendium."],
         "statuses": STATUS_LABELS,
         "edit": {"lore": row["id"]},
         "brief_markdown": "\n\n".join([f"# {row['title']}", f"*{subtitle}*", *paragraphs]),
@@ -483,7 +483,7 @@ def write_vault_index(world_dir: str) -> bool:
     """``codex/_generated/Your_Lore.md`` and the Overview's world-wide section.
 
     Written after the generated pages (and again when the vault is packed,
-    because a category or scope changed in the Codex does not rebuild the
+    because a category or scope changed in the Compendium does not rebuild the
     world). A world with no lore of the author's gets neither, so a freshly
     generated world's vault is exactly what it was.
     """

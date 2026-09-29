@@ -1,9 +1,9 @@
 'use strict';
 /* Navigation overlays belong to a saved map, independently of rendered artwork. */
 /* A pin opens another scene, a saved viewpoint (of this scene or another,
-   scene-views.js), a page of the Codex of the world this scene is set in,
-   or a file kept with that Codex (a PDF of old campaign notes). */
-const HOTSPOT_KINDS = [['scene', 'Scene'], ['view', 'Viewpoint'], ['article', 'Codex page'], ['attachment', 'File kept with the Codex']];
+   scene-views.js), a page of the Compendium of the world this scene is set in,
+   or a file kept with that Compendium (a PDF of old campaign notes). */
+const HOTSPOT_KINDS = [['scene', 'Scene'], ['view', 'Viewpoint'], ['article', 'Compendium page'], ['attachment', 'File kept with the Compendium']];
 window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView = null, leave = null}) {
   const node = id => document.getElementById(id);
   // A control that starts a wait says so until it ends (interaction-state.js).
@@ -13,7 +13,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
   panel.id = 'scene-hotspots'; panel.setAttribute('aria-label', 'Scene map hotspots');
   panel.innerHTML = `
     <h3>Scene map hotspots</h3>
-    <p>Link a spot on this saved map to another scene, a viewpoint, a Codex page or a file kept with the Codex. Preview composition to see the pins. Pins are navigation overlays and do not appear in PNG exports.</p>
+    <p>Link a spot on this saved map to another scene, a viewpoint, a Compendium page or a file kept with the Compendium. Preview composition to see the pins. Pins are navigation overlays and do not appear in PNG exports.</p>
     <details><summary>Hotspot storage and limits</summary><p>Each saved map has its own pins. New map copies start without pins, and restoring an artwork version leaves the pins unchanged. Scene backups include pins; tree backups reconnect destinations within the package. Up to 100 pins per scene, within 64 KiB. Undo remembers the last hotspot change until you leave or reload the scene.</p></details>
     <div id="hotspot-list" class="hotspot-list"></div>
     <div class="btn-row" id="hotspot-interior-row" hidden>
@@ -80,7 +80,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
     if (!kinds.options.length) for (const [value, label] of HOTSPOT_KINDS) kinds.append(new Option(label, value));
     kinds.value = kind;
     const select = node('hotspot-target'), rows = destinations(kind);
-    select.setAttribute('aria-label', 'Destination ' + {scene: 'scene', view: 'viewpoint', article: 'Codex page', attachment: 'file'}[kind]);
+    select.setAttribute('aria-label', 'Destination ' + {scene: 'scene', view: 'viewpoint', article: 'Compendium page', attachment: 'file'}[kind]);
     select.replaceChildren(new Option(rows.length ? 'Choose a destination' : 'Nothing of this kind yet'
       + (kind === 'article' || kind === 'attachment' ? ' — link this scene to a world first' : ''), ''));
     for (const row of rows) select.append(new Option(row.label, row.key));
@@ -124,7 +124,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
           return;
         }
         if (destination?.kind === 'article') {
-          // A Codex page opens where pages are read, in the world.
+          // A Compendium page opens where pages are read, in the world.
           await leave?.('/?' + new URLSearchParams({scene_world: destination.world_id, scene_page: destination.path}));
           return;
         }

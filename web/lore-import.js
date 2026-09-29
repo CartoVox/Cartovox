@@ -277,7 +277,7 @@
       finally{if(ticket===sequence){busy=false;render();}}
     }
     function summary(report,target){
-      target.append(element('p','Selected pages are saved separately in your Codex. The original files and this review report stay with the import.'));
+      target.append(element('p','Selected pages are saved separately in your Compendium. The original files and this review report stay with the import.'));
       if(report.search_truncated)target.append(element('p','The vault name index reached its limit. Duplicate and link checks may be incomplete.'));
       const sources=element('ul',null);for(const file of report.files)sources.append(element('li',`${file.name} · ${file.bytes.toLocaleString()} bytes`));target.append(sources);
       const details=element('details',null);details.append(element('summary','What is preserved and what is not'),element('p',report.note));target.append(details);
@@ -344,7 +344,7 @@
       const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,shown.text,[],shown.figures);target.append(body);
       const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
       body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}
-        // One page elsewhere in the vault, or another import's page by a title or alias: the Codex opens it.
+        // One page elsewhere in the vault, or another import's page by a title or alias: the Compendium opens it.
         if(match?.status==='unique'&&match.existing.length===1&&context.openCodexArticle){context.openCodexArticle(link.dataset.wikilink);return;}
         linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
       const related=element('div',null);related.append(element('h4','Wiki-link review'));
@@ -420,7 +420,7 @@
       if(owner!==state.activeWorldId){locationEditor.clear();relationshipEditor.clear();owner=state.activeWorldId;sequence++;busy=false;files=[];review=null;selected.clear();opened=null;pageView=null;batches=[];message='';bulkMerge=null;lastBulk=null;if(owner)queueMicrotask(refresh);}
       const root=host();if(!root)return;root.replaceChildren();
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
-      if(!owner){main.append(element('p','Open a saved world to import lore into its Codex.'));return;}
+      if(!owner){main.append(element('p','Open a saved world to import lore into its Compendium.'));return;}
       main.append(element('p','Bring CSV notes, Markdown pages or typed lore records exported from CartoVox into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
       const label=element('label','Choose CSV, spreadsheets (.xlsx, .ods, .tsv), Markdown, GeoJSON or exported lore records (JSON), with any images the pages embed and files to attach to them '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
       main.append(element('p','UTF-8 text. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB of text in total and 200 pages per import, plus PNG, JPEG, GIF or WebP images the pages embed and PDF, text, document or audio files to attach to them (8 MiB each, 16 MiB per import; a page carries the files it embeds or links, and more can be attached after import). No archives. Up to 100 batches and 256 MiB per world, including trash.'));

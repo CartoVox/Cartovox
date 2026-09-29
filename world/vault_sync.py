@@ -1,6 +1,6 @@
 """Bring an edited Obsidian vault back into the world it was exported from.
 
-The Codex exports ``codex/`` as an Obsidian vault. An author opens it in
+The Compendium exports ``codex/`` as an Obsidian vault. An author opens it in
 Obsidian, writes, and brings the folder (or a zip of it) back. What they
 changed is told apart from what CartoVox changed by the export record: every
 exported vault carries ``.cartovox/vault-export.json`` (Obsidian hides dot
@@ -12,7 +12,7 @@ changed since the export is a conflict, listed and never overwritten; a page
 that was not exported is new, unless it is one of the author's pages moved to
 another folder, which is known by its text being the page that left. A page
 deleted in Obsidian stays in the world unless the author says otherwise in the
-review: their own page goes to the Codex's trash, a generated one is left out
+review: their own page goes to the Compendium's trash, a generated one is left out
 of the vault from then on. Where an edit lands depends on who owns the page:
 
 * the author's own pages, characters and chapters are replaced (chapters and
@@ -53,10 +53,14 @@ from .map_documents import synchronized
 FORMAT = "cartovox-vault-export"
 VERSION = 1
 #: The sync's own folder inside ``codex/``. Obsidian does not show dot
-#: folders, and every walker of the Codex skips them.
+#: folders, and every walker of the Compendium skips them.
 STATE_DIR = ".cartovox"
 MANIFEST_NAME = "vault-export.json"
-MANIFEST_IN_ZIP = f"codex/{STATE_DIR}/{MANIFEST_NAME}"
+#: The folder a downloaded vault unzips to, and so the vault's name in
+#: Obsidian. The world keeps it in ``codex/``; a vault comes back by its
+#: export record, whatever its folder is called (``_vault_root``).
+VAULT_FOLDER = "Compendium"
+MANIFEST_IN_ZIP = f"{VAULT_FOLDER}/{STATE_DIR}/{MANIFEST_NAME}"
 EXPORTS = f"{STATE_DIR}/exports"
 PAGE_EDITS = f"{STATE_DIR}/page-edits.json"
 HISTORY = f"{STATE_DIR}/sync-history.json"
@@ -189,7 +193,7 @@ def _safe_target(world_dir: str, relative: str) -> str:
         if os.path.islink(current):
             raise ValueError(f"{relative}: a symbolic link in the vault")
     if not os.path.realpath(current).startswith(root + os.sep):
-        raise ValueError(f"{relative}: outside the Codex")
+        raise ValueError(f"{relative}: outside the Compendium")
     return current
 
 
@@ -271,7 +275,7 @@ def vault_files(world_dir: str) -> List[Tuple[str, str]]:
 def record_export(world_dir: str) -> bytes:
     """The manifest for a vault packed from ``codex/`` now, kept by the world too.
 
-    The id is a digest of the pages, so two exports of the same Codex are one
+    The id is a digest of the pages, so two exports of the same Compendium are one
     record. The world's copy carries the Markdown pages' text: when a page
     changed on both sides, the text as it left is what tells the author's
     lines from the world's.
@@ -579,7 +583,7 @@ def _page_edits(world_dir: str) -> dict:
 def apply_page_edits(world_dir: str) -> Dict[str, Any]:
     """Lay the author's vault edits back on the freshly drawn generated pages.
 
-    Called at the end of every Codex build. A page whose name changed (a
+    Called at the end of every Compendium build. A page whose name changed (a
     renamed realm is drawn under its new name) is found again in the same
     folder by where its changes fit. Pages the author left out of the vault
     are taken away again after. Returns what happened, per page.
@@ -1084,7 +1088,7 @@ def _link_targets(text: str) -> List[str]:
 
 
 def _known_names(world_dir: str) -> Dict[str, List[str]]:
-    """Every page title and imported alias in the Codex, once per review."""
+    """Every page title and imported alias in the Compendium, once per review."""
     from .lore_import import existing_names
     try:
         return existing_names(world_dir)[0]
@@ -1110,7 +1114,7 @@ def _item_id(path: str) -> str:
 
 
 def _destination(world_dir: str, relative: str, owner: str, copy: bool = False) -> str:
-    """Where a page of the author's lands in the Codex."""
+    """Where a page of the author's lands in the Compendium."""
     # CartoVox's own folders (generated pages, import batches, books) keep
     # only what CartoVox put there; the author's new pages go beside them.
     if owner in ("generated", "imported", "chapter") or relative.startswith(
@@ -1356,7 +1360,7 @@ def _plan(world_dir: str, upload: Dict[str, Any]) -> Dict[str, Any]:
             if owner == "author":
                 item.update(options=["keep", "trash"], default="keep",
                             summary="Deleted in your vault. CartoVox keeps its copy unless you move it to the "
-                                    "Codex’s trash; undoing the sync brings it back." + changed)
+                                    "Compendium’s trash; undoing the sync brings it back." + changed)
             elif owner == "generated":
                 heading = _heading(_lines(row.get("base") or row.get("now") or ""))
                 entity = _entity_for(path, heading[1] if heading else None, lore, summary)
@@ -1365,7 +1369,7 @@ def _plan(world_dir: str, upload: Dict[str, Any]) -> Dict[str, Any]:
                                     else {"path": path})
                 item.update(options=["keep", "hide"], default="keep",
                             summary="Deleted in your vault. CartoVox keeps drawing it unless you leave it out "
-                                    "of the vault; the Codex panel can show it again.")
+                                    "of the vault; the Compendium panel can show it again.")
             else:
                 item.update(options=["keep"], default="keep",
                             summary="Not in your vault. CartoVox keeps its copy.")
@@ -1650,7 +1654,7 @@ def apply(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                     raise Conflict(f"{path} is gone since the review. Read the vault again.")
                 row = {"path": path, "before": before, "after": None}
                 if choice == "trash":
-                    # Kept in the Codex's own hidden folder, out of the vault,
+                    # Kept in the Compendium's own hidden folder, out of the vault,
                     # where the sync's undo finds it.
                     row["trashed"] = f"{TRASH}/{stamp.replace(':', '')}/{path}"
                     _write_text(_state(world_dir, row["trashed"]), before)
@@ -1745,7 +1749,7 @@ def apply(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def _put_back(world_dir: str, entry: dict) -> bool:
-    """Restore what one sync wrote; say whether the Codex must be redrawn."""
+    """Restore what one sync wrote; say whether the Compendium must be redrawn."""
     from .lore_import import edit_page, batch_folder, revision
     overrides_path = os.path.join(world_dir, "lore_overrides.json")
     for row in reversed(entry["files"]):
@@ -1858,7 +1862,7 @@ def unhide(world_dir: str, page: Any) -> Dict[str, Any]:
 
 
 def status(world_dir: str) -> Dict[str, Any]:
-    """The kept page edits, the pages left out and the last sync, for the Codex panel."""
+    """The kept page edits, the pages left out and the last sync, for the Compendium panel."""
     edits = _page_edits(world_dir)
     history = _history(world_dir)
     last = history["syncs"][-1] if history["syncs"] else None

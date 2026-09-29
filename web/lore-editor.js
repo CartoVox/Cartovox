@@ -304,7 +304,7 @@ async function saveLoreOverrides(label = 'the last canon edit', { record = true,
     }, {
       control, working: 'Saving…',
       notice: { title: 'Still saving the canon edit',
-                detail: 'The lore is being reapplied to the world; the map and codex refresh when it finishes.' },
+                detail: 'The lore is being reapplied to the world; the map and Compendium refresh when it finishes.' },
     });
     if (status) {
       status.textContent = 'saved & reapplied';
@@ -323,7 +323,7 @@ async function saveLoreOverrides(label = 'the last canon edit', { record = true,
 
 /* A note is a durable operation, not a click on another editor's button.
    Keep the candidate out of shared state until the server acknowledges it;
-   refreshing the Codex here would destroy the inline draft and its status. */
+   refreshing the Compendium here would destroy the inline draft and its status. */
 async function saveNote(slug, text) {
   const worldId = state.activeWorldId;
   if (!worldId || !String(slug || '').trim()) {
@@ -363,7 +363,7 @@ async function saveNote(slug, text) {
 }
 
 /* One rename from anywhere in the studio: the Lands pages call this so a
-   hill renamed in the Codex takes the same durable path as the editor. */
+   hill renamed in the Compendium takes the same durable path as the editor. */
 async function renameEntity(bucket, target, name, currentName = '') {
   const value = String(name || '').trim();
   if (!state.activeWorldId || !bucket || !target || !value) return false;

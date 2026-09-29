@@ -1,8 +1,8 @@
 /*
- * CartoVox Codex browser.
+ * CartoVox Compendium browser.
  *
  * Lore may arrive through an imported project, so this module owns the inert
- * Markdown sanitization boundary as well as Codex navigation and search.
+ * Markdown sanitization boundary as well as Compendium navigation and search.
  */
 (function attachAtlasCodexBrowser(root, factory) {
   'use strict';
@@ -168,7 +168,7 @@
     // are removed before any child is connected to the live page.
     function sanitizeMarkdownFragment(html) {
       if (typeof DOMParserClass !== 'function') {
-        throw new Error('The Codex Markdown parser is unavailable.');
+        throw new Error('The Compendium Markdown parser is unavailable.');
       }
       const inert = new DOMParserClass().parseFromString(
         String(html), 'text/html');
@@ -396,7 +396,7 @@
       if (!lore && !dossier) {
         elements.dossierContent.innerHTML = `
           <div class="empty-state">
-            <p>Open a world from Home, or build one in Create, to begin writing its codex.</p>
+            <p>Open a world from Home, or build one in Create, to begin writing its Compendium.</p>
           </div>
         `;
         return;
@@ -556,7 +556,7 @@
           `Imported as ${payload.imported.codex_page}; the original was preserved.`);
         announce(
           'success', 'Writing imported',
-          `${file.name} is now an author-owned Codex page and will survive regeneration.`);
+          `${file.name} is now an author-owned Compendium page and will survive regeneration.`);
       } catch (error) {
         writingStatus(error?.message || 'Writing import failed.', true);
       } finally {

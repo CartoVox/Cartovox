@@ -19,7 +19,7 @@ the copy for players, and carries no dossiers at all).
 
 The author's hotspots come too, pins and drawn areas alike, the World map's
 and every regional map's. Clicking one opens what it names as far as a page
-can: a Codex article's own text, and a scene or a chapter as a reference to
+can: a Compendium article's own text, and a scene or a chapter as a reference to
 look up in CartoVox, since neither can travel inside one file.
 """
 
@@ -216,14 +216,14 @@ def dossiers(world_dir: str, rows: List[Dict[str, Any]],
     return {"dossiers": kept, "left_out": len(ordered) - kept, "bytes": spent}
 
 
-#: The most of one article a page carries; a hotspot is a way in, not the Codex.
+#: The most of one article a page carries; a hotspot is a way in, not the Compendium.
 MAX_ARTICLE_CHARS = 20_000
-TARGET_LABELS = {"article": "Codex article", "scene": "Scene", "chapter": "Manuscript chapter",
+TARGET_LABELS = {"article": "Compendium article", "scene": "Scene", "chapter": "Manuscript chapter",
                  "attachment": "File", "view": "Scene viewpoint"}
 
 
 def _article_text(world_dir: str, path: str) -> List[str]:
-    """A Codex page as plain paragraphs: no front matter, links as their words."""
+    """A Compendium page as plain paragraphs: no front matter, links as their words."""
     root = os.path.realpath(os.path.join(world_dir, "codex"))
     full = os.path.realpath(os.path.join(world_dir, path))
     if not full.startswith(root + os.sep) or not os.path.isfile(full):
@@ -247,7 +247,7 @@ def _article_text(world_dir: str, path: str) -> List[str]:
         if words:
             paragraphs.append(words)
     if clipped:
-        paragraphs.append("… (the article continues in the Codex)")
+        paragraphs.append("… (the article continues in the Compendium)")
     return paragraphs
 
 
@@ -273,7 +273,7 @@ def hotspots(world_dir: str) -> List[Dict[str, Any]]:
                                   if target["kind"] == "scene" else
                                   f"Open the view “{opens['title']}” of the scene “{target['scene']['name']}” "
                                   "in CartoVox's Scene Studio." if target["kind"] == "view" else
-                                  f"Open the file “{opens['title']}” kept with the Codex."
+                                  f"Open the file “{opens['title']}” kept with the Compendium."
                                   if target["kind"] == "attachment" else
                                   f"Read “{opens['title']}” in the Write workspace.")
         where = maps.get(pin.get("map") or "")

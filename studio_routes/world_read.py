@@ -1288,7 +1288,7 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
 
 PREVIEW_DIR = "previews"
 PREVIEW_WIDTH = 360
-# Thumbnails take the small size; an inline figure in the Codex takes the
+# Thumbnails take the small size; an inline figure in the Compendium takes the
 # larger one. Anything else is refused rather than rendered on demand.
 PREVIEW_WIDTHS = (360, 720)
 

@@ -276,7 +276,7 @@
             </button>
             <button type="button" class="btn btn-primary btn-sm"
               data-why-action="canon" data-why-target="${escapeHtml(target.id)}">
-              Add to Codex
+              Add to Compendium
             </button>
             <button type="button" class="btn btn-ghost btn-sm"
               data-why-action="override" data-why-target="${escapeHtml(target.id)}">
@@ -337,7 +337,7 @@
           authorText = await context.requestTextInput?.({
             title: `Add canon for ${target.subject}`,
             description: 'Add your interpretation. CartoVox will keep the measured evidence beneath it.',
-            initial: authorDrafts.get(draftKey) || '', confirmLabel: 'Add to Codex', multiline: true,
+            initial: authorDrafts.get(draftKey) || '', confirmLabel: 'Add to Compendium', multiline: true,
           });
           if (authorText == null) return;
         } else if (action === 'override') {
@@ -351,13 +351,13 @@
         }
         if (action !== 'accept') authorDrafts.set(draftKey, authorText);
         const status = doc.getElementById?.('cell-why-here-status');
-        if (status) status.textContent = 'Saving to the regeneration-safe Codex layer…';
+        if (status) status.textContent = 'Saving to the regeneration-safe Compendium layer…';
         try {
           const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
           const currentResponse = await fetchRequest(endpoint);
           const current = await currentResponse.json();
           if (!currentResponse.ok) {
-            throw new Error(current.error || 'could not read the Codex layer');
+            throw new Error(current.error || 'could not read the Compendium layer');
           }
           const overrides = current.overrides || {};
           overrides.notes = overrides.notes || {};
@@ -384,10 +384,10 @@
           if (state.activeWorldId !== worldId) return;
           context.onLoreChanged?.(saved);
           const message = action === 'accept'
-            ? 'Evidence accepted in Codex notes.'
+            ? 'Evidence accepted in Compendium notes.'
             : action === 'override'
               ? 'Author wording saved with measured evidence attached.'
-              : 'Evidence and author canon added to Codex notes.';
+              : 'Evidence and author canon added to Compendium notes.';
           if (status) status.textContent = `${message} Simulation fields were not changed.`;
           const link = version === inspectVersion
             ? doc.getElementById?.('cell-why-canon-link') : null;

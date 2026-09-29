@@ -11,7 +11,7 @@ The forge generates fresh every run, then this layer is applied on top —
 in generate.py, in override.py, and in the studio's fast re-apply path.
 
 Renames are applied as a global text substitution over the whole lore payload,
-so allies, rivals, trade-route endpoints, story hooks and codex wiki-links all
+so allies, rivals, trade-route endpoints, story hooks and Compendium wiki-links all
 follow a rename automatically.
 """
 
@@ -1001,7 +1001,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
         subs.update(current_subs)
     lore = apply_lore_overrides(
         lore, ov, names=names, rename_source_names=pristine_names)
-    # Natural regions live in the physiography report, which the Codex
+    # Natural regions live in the physiography report, which the Compendium
     # Lands pages and the region labels read directly.
     subs.update(apply_region_renames(
         world_dir, (ov.get("renames") or {}).get(REGION_RENAME_BUCKET)))

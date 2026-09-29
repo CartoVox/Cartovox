@@ -5,11 +5,11 @@ them so the app can show where disk goes and reclaim only what is safe:
 
 * ``canonical`` — simulated fields, manifests, saved maps, and every sidecar
   the world's maps, inspectors, and exports read.  Never cache.
-* ``authored`` — Lore edits, Campaign, Chronicle, regional projects, Codex
+* ``authored`` — Lore edits, Campaign, Chronicle, regional projects, Compendium
   notes, tester reports, and anything else an author typed.  Never cache.
 * ``atlas_plates`` — illustrated plates; expensive to redraw but rebuildable.
 * ``derived_cache`` — scaled display sheets, sheets warped into another
-  projection, derived style images, generated Codex pages, job checkpoints,
+  projection, derived style images, generated Compendium pages, job checkpoints,
   render previews and bundles packed on request.  Rebuilt automatically when
   a view asks for them; the only category the cleaner may remove.
 * ``exports`` — bundles and Render Studio sheets the author asked for.  They

@@ -1,4 +1,4 @@
-"""Reviewed, additive lore pages in the existing author-owned Codex vault.
+"""Reviewed, additive lore pages in the existing author-owned Compendium vault.
 
 An import publishes one directory by rename. Original bytes and the review report
 travel with that directory. Removing a batch moves it outside the visible vault;
@@ -163,7 +163,7 @@ def alias_registry(root):
 
 
 def alias_index(root):
-    """What a wiki link in the in-app Codex may mean among the imported pages.
+    """What a wiki link in the in-app Compendium may mean among the imported pages.
 
     Every imported page's title and aliases, by the name as a link writes it
     (casefolded), with the page it opens and the world's entry the page was

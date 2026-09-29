@@ -2,9 +2,9 @@
  * CartoVox gazetteer.
  *
  * The world's own dossier for any named thing: how the manuscript panel and
- * the Codex tab search the gazetteer index, resolve a bare name to an entry,
+ * the Compendium tab search the gazetteer index, resolve a bare name to an entry,
  * and render a dossier. The pure helpers take every dependency as an
- * argument; `create` owns the Codex tab's Gazetteer view.
+ * argument; `create` owns the Compendium tab's Gazetteer view.
  */
 (function attachAtlasGazetteer(root, factory) {
   'use strict';
@@ -344,7 +344,7 @@
   }
 
   /* The element that actually scrolls `node`: the nearest ancestor whose
-     overflow scrolls and which has something to scroll. The Codex scrolls
+     overflow scrolls and which has something to scroll. The Compendium scrolls
      its own column on a wide window and the whole stacked layout on a
      narrow one; the window itself is never it. */
   function scrollParent(node, view) {
@@ -370,7 +370,7 @@
   }
 
   /* Bring what the author just asked for into sight and, when asked, hand
-     it the keyboard focus. Both places that show dossiers (the Codex view
+     it the keyboard focus. Both places that show dossiers (the Compendium view
      and the Manuscript's world panel) redraw on every open, which drops the
      clicked button's focus while their box keeps its old scroll offset;
      after a click low in a long list, or on a chip at the foot of the last
@@ -401,8 +401,8 @@
     }
   }
 
-  /* The Codex tab's Gazetteer view: a search over every named thing, and one
-     dossier at a time, rendered into the codex content area. */
+  /* The Compendium tab's Gazetteer view: a search over every named thing, and one
+     dossier at a time, rendered into the Compendium content area. */
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
@@ -661,7 +661,7 @@
         target.innerHTML = '<div class="empty-state"><p>Open a world from Home, or build one in Create, to read its gazetteer.</p></div>';
         return;
       }
-      // The Codex side search box searches the gazetteer too while this
+      // The Compendium side search box searches the gazetteer too while this
       // view is showing; a fresh query there replaces the open dossier.
       const sideQuery = String(state.codexSearchQuery || '');
       if (sideQuery !== view.sideQuery) {
@@ -775,7 +775,7 @@
           return { response: answer, body: await answer.json().catch(() => ({})) };
         }, { control: button, working: 'Making the page…',
              notice: { title: `Still making a page for ${name}`,
-                       detail: 'The character page is being written into the world\'s codex.' } });
+                       detail: 'The character page is being written into the world\'s Compendium.' } });
         if (!response.ok || !body.character) throw new Error(body.error || 'The character page could not be made.');
         announce('completed', 'Character page made', `${body.character.name} now has a page under codex/characters, in ${tongue || 'this tongue'}.`);
         await loadIndex({ force: true });

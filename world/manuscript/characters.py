@@ -1,4 +1,4 @@
-"""Characters: author-made people pages in the codex vault.
+"""Characters: author-made people pages in the Compendium vault.
 
 ``codex/characters/<Name>.md`` opens with a small front-matter block (name,
 aliases, pronouns, home, realm, culture, tongue, born, role) and then

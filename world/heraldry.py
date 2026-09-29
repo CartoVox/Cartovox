@@ -18,7 +18,7 @@ A design is a small plain dict (``clean_spec`` checks one), so an author can
 change any realm's arms field by field in the lore editor; the author's
 design is kept in the lore overrides and wins over the generated one. The
 drawn arms are written to ``arms/`` in the world folder, where dossiers, the
-Codex, the player vault and manuscripts pick them up.
+Compendium, the player vault and manuscripts pick them up.
 """
 from __future__ import annotations
 
