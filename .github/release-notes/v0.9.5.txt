@@ -1,0 +1,5 @@
+CartoVox Delta V4 — in development
+
+Delta V4 is the fourth Delta release. Everything below is new or fixed
+since Delta V3, which was shared with invited testers on 28 September
+2026. This note grows as the work lands.
