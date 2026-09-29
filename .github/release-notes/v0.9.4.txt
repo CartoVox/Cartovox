@@ -1,6 +1,6 @@
-CartoVox Delta V3 — 28 September 2026
+CartoVox Delta V3 — 29 September 2026
 
-Delta V3 is the third Delta release, shared with invited testers on 28
+Delta V3 is the third Delta release, shared with invited testers on 29
 September 2026. Your Delta access code keeps working, and the licence is
 unchanged (version 2.1), so there is nothing to accept again. Everything
 below is new or fixed since Delta V2. Several changes to the science make
