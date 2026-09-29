@@ -4,6 +4,36 @@ Delta V4 is the fourth Delta release. Everything below is new or fixed
 since Delta V3, which was shared with invited testers on 29 September
 2026. This note grows as the work lands.
 
+## Exports
+
+- **A vector map for Illustrator, Affinity and Inkscape.** The Export
+  menu has **Vector map for Illustrator, Affinity, Inkscape…**, which
+  writes one SVG with named layers, or a vector PDF, drawn in the
+  projection and turn you are looking at. Sea depths, elevation bands
+  (or biomes, or one flat land colour), lakes, realm fills and borders,
+  contours, coastline, rivers, roads, sea lanes, the graticule,
+  settlements and places of power are each their own layer, as paths you
+  can restyle, and every name is text you can edit. Layers show up by
+  name in Inkscape, Illustrator and Affinity; the paper is A4 to A0.
+  Cahill and Waterman butterflies are drawn equirectangular for now, and
+  the file and the dialog both say so. The PDF keeps everything as
+  vectors but has no layers, and names that follow a river or range in
+  the SVG sit straight in the PDF.
+- **Scalable vector (SVG) gives you the layered map straight away,**
+  with the usual layers, in the map's own projection. The flat
+  whole-world sheet is still in the Vector bundle and the Map Library.
+- **The Export menu is sorted.** Its twenty-odd formats sat in one long
+  list in no order, with nothing to say more were hidden below. They are
+  now in labelled sections — Pictures, Vector and print, Games and
+  tabletop, 3D and printing, GIS and data, Provenance and backup — with a
+  format badge on every row, choices such as the seven projections on
+  one row, two columns that fit the window, and a fade with "More formats
+  below" whenever something is out of sight. It works from the keyboard,
+  and it is readable in Parchment Light, where it used to be pale text on
+  pale paper.
+- **The flat SVG sheet no longer breaks on a name with "&" or "<",** and
+  a redrawn sheet keeps its capitals, roads and places of power.
+
 ## Scenes
 
 - **Building a settlement from one of your worlds is easy to find
