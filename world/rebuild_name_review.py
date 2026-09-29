@@ -25,7 +25,7 @@ def capture(directory):
             return {}
         try:
             if path.is_symlink() or path.stat().st_size > LIMIT: raise ValueError()
-            value = json.loads(path.read_text())
+            value = json.loads(path.read_text(encoding='utf-8'))
             if not isinstance(value, dict): raise ValueError()
             return value
         except (OSError, ValueError, RecursionError):

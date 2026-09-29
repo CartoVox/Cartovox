@@ -150,24 +150,71 @@ def propagate(folder, depth=0):
             propagate(child, depth + 1)
 
 
+def _part(appearance, part):
+    """A followed part of an appearance, in the form a saved map keeps it,
+    so a sun saved before a field was added reads the same as one after."""
+    if not isinstance(appearance, dict):
+        return None
+    try:
+        if part == 'sun':
+            from .scene_height import clean as clean_sun
+            return clean_sun(appearance.get('scene_sun'))
+        from .map_lighting import clean as clean_lighting
+        return _dark(clean_lighting(appearance.get('lighting')))
+    except (TypeError, ValueError):
+        return None
+
+
 def settle(folder, document):
     """A scene's map was saved: a sun or dark the author set here that is not
-    its parent's means it no longer follows that; then its children follow it."""
+    its parent's means it no longer follows that; then its children follow it.
+
+    Only a change the save itself made is the author's: a part the map had
+    before this save (or a new map, which had nothing) and that differs from
+    the parent's is out of date, not set by hand. A new map is given the
+    parent's values; an older one keeps following and takes them the next
+    time the parent changes. Comparing with the parent alone let any save of
+    a map that had fallen behind -- a new map, a copy, one a failed update
+    missed -- silently end following. Returns True when the saved map was
+    brought up to the parent here, so the caller can hand back the new
+    version."""
     from . import scene_projects as scenes
     item = scenes.metadata(folder)
     parts = following(item)
     found = _parent({**item, 'id': folder.name}) if parts else None
+    refreshed = False
     if found and ('sun' in parts or 'lighting' in parts):
         sun, lighting = _looks(found[1])
-        appearance = read_document(folder, document)['settings'].get('appearance') or {}
-        kept = [part for part in parts
-                if not (part == 'sun' and sun is not None and appearance.get('scene_sun') != sun)
-                and not (part == 'lighting' and lighting is not None
-                         and _dark(appearance.get('lighting')) != _dark(lighting))]
+        parent = {'sun': sun, 'lighting': lighting}
+        current = read_document(folder, document)
+        appearance = current['settings'].get('appearance') or {}
+        previous = None
+        if current['revision'] > 1:
+            try:
+                previous = read_document(folder, document, current['revision'] - 1)['settings'].get('appearance')
+            except ValueError:
+                previous = None                      # its history was pruned
+        stale = []
+        kept = []
+        for part in parts:
+            if part == 'place' or parent[part] is None:
+                kept.append(part)
+                continue
+            saved, theirs = _part(appearance, part), _part({'scene_sun': sun, 'lighting': lighting}, part)
+            if saved == theirs:
+                kept.append(part)
+            elif previous is not None and saved != _part(previous, part):
+                continue                              # the author set it here
+            else:
+                kept.append(part)
+                stale.append(part)
         if kept != parts:
             item['inherit'] = kept
             atomic_write_json(str(folder / 'scene.json'), item)
+        if stale and previous is None:
+            refreshed = _apply_maps(folder, stale, sun, lighting)
     propagate(folder)
+    return refreshed
 
 
 def own_place(folder):

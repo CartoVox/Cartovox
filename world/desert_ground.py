@@ -61,6 +61,11 @@ TRANSFER_NIGHT = 4.0
 #: Days stepped before the answer is read: the ground column starts at the
 #: day's likely mean and repeats to well under a tenth of a degree by then.
 SPIN_UP_DAYS = 3
+#: Largest step, as a fraction of the skin layer's own relaxation time
+#: (conduction plus exchange with air and sky), the explicit step may take.
+#: Forward stepping diverges at 2; 1.8 keeps a margin and leaves every day of
+#: up to 48 hours on its conduction-limited step, bit for bit as before.
+STEP_EXCHANGE_LIMIT = 1.8
 
 
 @dataclass(frozen=True)
@@ -211,6 +216,22 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     z = depth[None, :] * damping[:, None]
     dz = np.diff(z, axis=1)
     limit = float(0.4 * np.min(dz[:, 0] ** 2 / diffusivity))
+    # The skin layer also trades heat with the air and the sky. Its half
+    # layer thickens only with the square root of the day, so on a long day
+    # that exchange, not conduction, sets the stable step (a month-long day
+    # otherwise runs away to hundreds of degrees below zero). The exchange is
+    # bounded by the hottest the skin can get, radiative balance under the
+    # noon sun, and the step is held to STEP_EXCHANGE_LIMIT of its rate; on
+    # a day of up to two Earth days that bound never binds.
+    noon = np.clip(np.cos(lat - decl), 0.0, None)
+    noon_absorbed = ((1.0 - albedo) * (1.0 - evaporation) * float(stellar_flux_wm2)
+                     * transmit * noon)
+    air_hot = air_mean + air_swing / 2.0
+    hottest = np.maximum((noon_absorbed / (emissivity * STEFAN_BOLTZMANN)
+                          + sky * air_hot ** 4) ** 0.25, air_hot)
+    exchange = TRANSFER_DAY + 4.0 * emissivity * STEFAN_BOLTZMANN * hottest ** 3
+    skin_rate = (conductivity / dz[:, 0] + exchange) / (HEAT_CAPACITY * dz[:, 0] / 2.0)
+    limit = min(limit, float(STEP_EXCHANGE_LIMIT / np.max(skin_rate)))
     steps = int(math.ceil(day_s / limit))
     dt = day_s / steps
     capacity = np.empty((count, layers))

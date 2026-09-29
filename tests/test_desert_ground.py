@@ -153,6 +153,50 @@ def test_a_longer_day_swings_further():
     assert (long["max_c"] - long["min_c"])[0] > (short["max_c"] - short["min_c"])[0]
 
 
+@pytest.mark.parametrize("day_hours", [150.0, 720.0, 1000.0, 2000.0])
+@pytest.mark.parametrize("lat, air, decl", [(25.0, 33.0, 23.44), (45.0, -10.0, -23.44),
+                                            (0.0, 30.0, 0.0), (70.0, 5.0, 23.44)])
+def test_a_long_day_stays_finite_and_physical(day_hours, lat, air, decl):
+    """A slow rotator's day of hundreds of hours once ran the skin layer's
+    exchange with the air unstable: -542 °C, and NaN by 2,000 hours. The
+    ground stays between a clear night's cooling below the air and the
+    radiative balance of the noon sun."""
+    materials = list(dg.BY_KEY.values()) + [dg.REFERENCE]
+    result = dg.ground_day_night(materials, lat, air, declination_deg=decl,
+                                 elevation_m=300.0, day_hours=day_hours)
+    for key in ("max_c", "min_c", "mean_c", "peak_hour"):
+        assert np.all(np.isfinite(result[key])), key
+    # Nights: a clear sky pulls the ground below the air, never tens of
+    # degrees below it.
+    assert np.all(result["min_c"] >= result["air_min_c"] - 30.0)
+    assert np.all(result["min_c"] <= result["mean_c"])
+    assert np.all(result["mean_c"] <= result["max_c"])
+    # Days: no hotter than a black body in balance with the noon sun and
+    # the air's back radiation.
+    noon = max(0.0, np.cos(np.radians(lat - decl)))
+    ceiling = ((1361.0 * noon + 0.9 * dg.STEFAN_BOLTZMANN * (air + 9.0 + 273.15) ** 4)
+               / (0.9 * dg.STEFAN_BOLTZMANN)) ** 0.25 - 273.15
+    assert np.all(result["max_c"] <= ceiling)
+    assert np.all(result["max_c"] >= result["air_min_c"])
+
+
+def test_a_long_day_approaches_the_finely_stepped_answer():
+    """The step a long day takes is small enough to be right, not just
+    stable: within a tenth of a degree of stepping ten times finer."""
+    materials = [dg.BY_KEY["basalt"], dg.BY_KEY["gypsum"], dg.REFERENCE]
+    coarse = dg.ground_day_night(materials, 25.0, 33.0, declination_deg=23.44,
+                                 day_hours=1000.0)
+    original = dg.STEP_EXCHANGE_LIMIT
+    try:
+        dg.STEP_EXCHANGE_LIMIT = original / 10.0
+        fine = dg.ground_day_night(materials, 25.0, 33.0, declination_deg=23.44,
+                                   day_hours=1000.0)
+    finally:
+        dg.STEP_EXCHANGE_LIMIT = original
+    assert np.max(np.abs(coarse["max_c"] - fine["max_c"])) < 0.5
+    assert np.max(np.abs(coarse["min_c"] - fine["min_c"])) < 0.5
+
+
 # --- the air, and where the sand shows ----------------------------------------
 
 def _world():

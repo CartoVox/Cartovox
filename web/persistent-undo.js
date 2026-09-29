@@ -293,6 +293,15 @@
        different base is removed: `{status: 'stale'}` tells the editor to
        say that the earlier steps were set aside. */
     async function take(key, base) {
+      // A write still waiting for its moment is this key's newest history:
+      // written now, so coming back within the delay reads it rather than
+      // the one before it (which would read as stale and be removed).
+      const waiting = pending.get(key);
+      if (waiting) {
+        cancel(waiting.timer);
+        pending.delete(key);
+        await write(key, waiting.build);
+      }
       await (chains.get(key) || null);
       let row = null;
       try { row = await backend.get(key); } catch (_error) { return { status: 'none' }; }
@@ -320,18 +329,27 @@
       try { return await backend.list(); } catch (_error) { return []; }
     }
 
+    /* Removals go through each key's queue, like writes: a write already
+       queued lands first and is then removed, never after the removal. */
+    function removeQueued(keys) {
+      return Promise.all(keys.map(key => serial(key, () => backend.remove([key])).catch(() => null)));
+    }
+
     async function evict(keepKey) {
       const rows = await list();
       let total = rows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0);
       if (total <= totalBytes) return;
-      const oldest = rows.filter(row => row.key !== keepKey).sort((a, b) => a.savedAt - b.savedAt);
+      // A key with a write waiting or under way is being edited now: it is
+      // the newest history there is, whatever the listed row says.
+      const oldest = rows.filter(row => row.key !== keepKey && !pending.has(row.key) && !chains.has(row.key))
+        .sort((a, b) => a.savedAt - b.savedAt);
       const gone = [];
       for (const row of oldest) {
         if (total <= totalBytes) break;
         gone.push(row.key);
         total -= Number(row.bytes) || 0;
       }
-      if (gone.length) await backend.remove(gone);
+      if (gone.length) await removeQueued(gone);
     }
 
     /* Write `key` a moment from now with whatever `build()` answers then
@@ -371,19 +389,24 @@
     async function clear() {
       for (const entry of pending.values()) cancel(entry.timer);
       pending.clear();
+      // Writes already under way land before the list is read, and every
+      // removal waits behind its key's queue, so none can bring one back.
+      await Promise.all([...chains.values()]);
       const rows = await list();
-      try { await backend.remove(rows.map(row => row.key)); } catch (_error) { /* reported by usage() */ }
+      await removeQueued(rows.map(row => row.key));
       notify({ world: null });
       return rows.length;
     }
 
     async function forgetWorld(world) {
+      // A write under way for this world lands first, so it is listed too.
+      await Promise.all([...chains.values()]);
       const rows = (await list()).filter(row => row.scope === 'world' && row.world === String(world));
       for (const row of rows) {
         const waiting = pending.get(row.key);
         if (waiting) { cancel(waiting.timer); pending.delete(row.key); }
       }
-      if (rows.length) await backend.remove(rows.map(row => row.key)).catch(() => null);
+      if (rows.length) await removeQueued(rows.map(row => row.key));
       notify({ world: String(world) });
       return rows.length;
     }
@@ -393,7 +416,7 @@
     async function keepWorlds(ids) {
       const known = new Set([...ids].map(String));
       const rows = (await list()).filter(row => row.scope === 'world' && !known.has(row.world));
-      if (rows.length) await backend.remove(rows.map(row => row.key)).catch(() => null);
+      if (rows.length) await removeQueued(rows.map(row => row.key));
       return rows.length;
     }
 

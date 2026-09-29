@@ -586,3 +586,52 @@ def test_an_answer_written_under_an_authors_question_is_its_note():
     assert mapped_a == set(range(4, 8)) and mapped_b == set(range(4, len(written)))
     # Left unanswered, nothing is written.
     assert vault_sync.plan_notes(page, page, lore)[0] == []
+
+
+class _FinderZipInfo(zipfile.ZipInfo):
+    """A zip entry as Finder and ``zip`` write it: UTF-8 bytes, no UTF-8 flag."""
+
+    def _encodeFilenameFlags(self):
+        return self.filename.encode("utf-8"), self.flag_bits & ~0x800
+
+
+def _finder_zip(folder, form="NFD") -> str:
+    import unicodedata
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        for path in sorted(Path(folder).rglob("*")):
+            if path.is_file():
+                name = unicodedata.normalize(form, "My vault/" + path.relative_to(folder).as_posix())
+                bundle.writestr(_FinderZipInfo(name), path.read_bytes())
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@pytest.mark.parametrize("form", ["NFD", "NFC"])
+def test_an_accented_page_zipped_by_finder_is_an_edit_not_a_rename(tmp_path, form):
+    world = _world(tmp_path)
+    (world / "codex" / "Notes" / "Élan.md").write_text("# Élan\n\nThe first line.\n", encoding="utf-8")
+    vault = _unzip(pack_codex_vault(str(world), str(tmp_path / "vault.zip")), tmp_path / "unzipped")
+    _edit(vault / "Notes" / "Élan.md", "The first line.", "The first line, edited.")
+    body = {"archive": _finder_zip(vault, form)}
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(body["archive"]))) as bundle:
+        assert not any(info.flag_bits & 0x800 for info in bundle.infolist())
+    review = vault_sync.prepare(str(world), body)
+    changed = [(item["path"], item["status"]) for item in review["items"] if item["status"] != "missing"]
+    assert changed == [("Notes/Élan.md", "edited")]
+    vault_sync.apply(str(world), {**body, "token": review["token"]})
+    notes = sorted(path.name for path in (world / "codex" / "Notes").iterdir())
+    assert notes == ["Heroes.md", "Rivals.md", "Élan.md"]
+    assert (world / "codex" / "Notes" / "Élan.md").read_text(encoding="utf-8") == \
+        "# Élan\n\nThe first line, edited.\n"
+
+
+def test_a_zip_whose_names_are_not_utf8_is_still_read(tmp_path):
+    world = _world(tmp_path)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        # cp437 bytes that are not UTF-8: read as the zip format says.
+        info = _FinderZipInfo("v/x.md")
+        info._encodeFilenameFlags = lambda: ("v/caf\x82.md".encode("latin-1"), 0)
+        bundle.writestr(info, "# Café\n")
+    review = vault_sync.prepare(str(world), {"archive": base64.b64encode(buffer.getvalue()).decode()})
+    assert [item["path"] for item in review["items"] if item["status"] == "new"] == ["café.md"]

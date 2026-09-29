@@ -245,6 +245,7 @@ def test_the_queue_keeps_edits_across_a_cancelled_build_and_hands_them_over_once
         try { first.add(bucket, value); } catch (error) { refused.push(error.message); }
       }
       // The build is cancelled: a new page (or the next build) reads the same queue.
+      first.settle('world_a', 'cancelled');
       const second = staged.createQueue({ storage });
       second.bind({ world_id: 'world_b' });
       const kept = second.list().map(edit => edit.value.id);
@@ -269,6 +270,143 @@ def test_the_queue_keeps_edits_across_a_cancelled_build_and_hands_them_over_once
     assert result["removed"] is True
     assert result["taken"] == [["elevation_nudges", "edit_raise_00000001", "peak"]]
     assert result["after"] == 0 and result["stored"] is False
+
+
+@needs_node
+def test_a_finished_worlds_queue_is_never_carried_to_the_next_world():
+    """Edits staged over world A's build belong to A. Only a build that was
+    cancelled or failed hands its queue to the next one; a finished build's
+    queue waits for A, and one whose end was never heard waits too."""
+    result = _node("""
+      const storage = memoryStorage();
+      const pin = (name, lon) => ({ name, lat: 1, lon });
+      const queue = staged.createQueue({ storage });
+      queue.bind({ world_id: 'world_a' });
+      queue.add('custom_pois', pin('Staged over A', 1));
+      queue.settle('world_a', 'completed');
+      // A new page, and a new world builds before A's edits were applied.
+      const later = staged.createQueue({ storage });
+      later.bind({ world_id: 'world_b' });
+      const onB = later.count();
+      later.add('custom_pois', pin('Staged over B', 2));
+      later.settle('world_b', 'failed');
+      const bOffered = later.belongsTo('world_b');
+      // The next build takes B's (failed) queue and nothing of A's.
+      later.bind({ world_id: 'world_c' });
+      const onC = later.list().map(edit => edit.value.name);
+      // A build whose end nobody heard is neither carried nor lost.
+      later.settle('world_c', 'cancelled');
+      later.bind({ world_id: 'world_d' });
+      later.add('custom_pois', pin('Staged over D', 4));
+      later.bind({ world_id: 'world_e' });
+      const onE = later.list().map(edit => edit.value.name);
+      const unsettled = later.unsettled();
+      // A's queue is still A's, and is what A offers when A is shown again.
+      const page = staged.createQueue({ storage });
+      page.settle('world_a', 'completed');
+      console.log(JSON.stringify({ onB, bOffered, onC, onE, unsettled,
+        aHas: page.belongsTo('world_a'), aEdits: page.list().map(edit => edit.value.name),
+        bHas: page.belongsTo('world_b') }));
+    """)
+    assert result["onB"] == 0
+    assert result["bOffered"] is True
+    assert result["onC"] == ["Staged over B"]
+    # C was cancelled, so D took C's queue; D never reported its end.
+    assert result["onE"] == []
+    assert result["unsettled"] == ["world_d"]
+    assert result["aHas"] is True and result["aEdits"] == ["Staged over A"]
+    assert result["bHas"] is False
+
+
+def _workbench_harness():
+    return """
+      const storage = memoryStorage();
+      const listeners = {};
+      const nodes = {};
+      const node = id => (nodes[id] ||= { id, hidden: true, textContent: '',
+        classList: { toggle(name, on) { if (name === 'hidden') node(id).hidden = on; }, add() {}, remove() {},
+          contains: () => false },
+        addEventListener() {}, setAttribute() {}, toggleAttribute() {} });
+      const doc = { getElementById: node, querySelectorAll: () => [], querySelector: () => null,
+        addEventListener: (type, fn) => { listeners[type] = fn; } };
+      const statuses = {};
+      const fetch = async url => {
+        const id = decodeURIComponent(String(url).split('world_id=')[1] || '');
+        return { ok: id in statuses, json: async () => ({ status: statuses[id] }) };
+      };
+      const win = { AtlasStagedEdits: staged, localStorage: storage,
+        AtlasSculptPreview: { operationForTool: (tool, radius_km, delta_m) => ({ mode: tool, radius_km, delta_m }) } };
+      const session = () => workbench.create({ document: doc, window: win, storage, fetch }).init();
+      const say = (worldId, status, extra = {}) => listeners['cartovox:build-status']({
+        detail: { worldId, kind: 'generation', status, ...extra } });
+      const offer = () => ({ hidden: node('btn-apply-staged-edits').hidden,
+        text: node('btn-apply-staged-edits').textContent });
+      const relief = { stage: 'relief', file: 'previews/live-relief.png',
+        fields: { relief: 'previews/live-relief.cvlf' } };
+    """
+
+
+@needs_node
+def test_the_workbench_offers_staged_edits_only_to_the_world_they_were_staged_over():
+    result = _node(_workbench_harness() + """
+      let wb = session();
+      say('world_a', 'running', { frame: relief });
+      wb.state.relief = { header: { radius_km: 6371 } };
+      wb.setTool('raise');
+      wb.stage({ lat: 10, lon: 20 });
+      say('world_a', 'completed');
+      const onA = offer();
+      // The app reloads before Apply; the next new world is built and saved.
+      wb = session();
+      say('world_b', 'running');
+      say('world_b', 'completed');
+      const onB = offer();
+      const countB = wb.queue.count();
+      // Reopening A's finished build still offers A's edit.
+      say('world_a', 'completed');
+      const backOnA = offer();
+      console.log(JSON.stringify({ onA, onB, countB, backOnA }));
+    """)
+    assert result["onA"] == {"hidden": False, "text": "Apply your 1 staged edit"}
+    assert result["onB"]["hidden"] is True
+    assert result["countB"] == 0
+    assert result["backOnA"] == {"hidden": False, "text": "Apply your 1 staged edit"}
+
+
+@needs_node
+def test_a_cancelled_build_hands_its_queue_to_the_next_build_even_across_a_reload():
+    result = _node(_workbench_harness() + """
+      let wb = session();
+      say('world_a', 'running', { frame: relief });
+      wb.state.relief = { header: { radius_km: 6371 } };
+      wb.setTool('pin');
+      wb.stage({ lat: 3, lon: 4 });
+      say('world_a', 'cancelled');
+      const kept = node('generation-live-work').textContent;
+      say('world_b', 'running');
+      const onB = wb.queue.list().map(edit => edit.value.name);
+      say('world_b', 'completed');
+      const offeredB = offer();
+      // A build cancelled while no page watched: the server is asked how it
+      // ended before its edits are carried.
+      wb = session();
+      say('world_c', 'running', { frame: relief });
+      wb.state.relief = { header: { radius_km: 6371 } };
+      wb.setTool('pin');
+      node('build-workbench-pin-name').value = 'Door of C';
+      wb.stage({ lat: 5, lon: 6 });
+      wb = session();
+      statuses.world_c = 'cancelled';
+      say('world_d', 'running');
+      await new Promise(resolve => setTimeout(resolve, 10));
+      const onD = wb.queue.list().map(edit => edit.value.name);
+      console.log(JSON.stringify({ kept, onB, offeredB, onD }));
+    """)
+    assert "kept for the next build" in result["kept"]
+    assert result["onB"] == ["Unnamed landmark"]
+    assert result["offeredB"] == {"hidden": False, "text": "Apply your 1 staged edit"}
+    # C's edit, and not B's finished-but-unapplied one.
+    assert result["onD"] == ["Door of C"]
 
 
 @needs_node

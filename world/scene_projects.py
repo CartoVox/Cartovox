@@ -45,12 +45,12 @@ def metadata(folder):
     path = folder / 'scene.json'
     if path.is_symlink() or path.stat().st_size > 4096:
         raise ValueError('Invalid scene project metadata')
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(value, dict) or value.get('format') != FORMAT or value.get('version') != 1
             or not isinstance(value.get('name'), str) or not 1 <= len(value['name']) <= 80
             or not value['name'].strip() or any(ord(c) < 32 for c in value['name'])
             or type(value.get('created_at')) not in (int, float)
-            or not math.isfinite(value['created_at'])):
+            or (type(value['created_at']) is float and not math.isfinite(value['created_at']))):
         raise ValueError('Damaged or unsupported scene project')
     from .scene_links import clean
     from .scene_hierarchy import clean as clean_parent

@@ -22,7 +22,7 @@ def _receipt(item, target_id):
 def _read(path):
     if path.is_symlink() or path.stat().st_size > 16 * 1024 * 1024:
         raise ValueError('Rebuild evidence is unavailable or too large')
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding='utf-8'))
     if not isinstance(value, dict): raise ValueError('Invalid rebuild evidence')
     return value
 

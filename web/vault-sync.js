@@ -91,10 +91,9 @@
     const request = context.fetch;
     const track = (task, options) => Helpers.trackWork(task, options, doc);
     const el = id => doc.getElementById(id);
-    let upload = null, review = null, chosen = {}, owner = null, mounted = false;
+    let upload = null, review = null, chosen = {}, owner = null, mounted = false, reading = 0;
 
-    async function api(body) {
-      const world = state.activeWorldId;
+    async function api(body, world = state.activeWorldId) {
       const response = await request(`/api/worlds/${encodeURIComponent(world)}/codex/vault-sync`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
@@ -203,20 +202,35 @@
         setStatus('Open a saved world before bringing its vault back.', true);
         return;
       }
-      owner = state.activeWorldId;
+      // The review is made for the world open now, and only ever applied to
+      // it: a world opened while the vault is read does not take it over.
+      const world = state.activeWorldId;
+      const ticket = ++reading;
+      owner = world;
+      review = null; upload = null;
       const dialog = el('vault-sync-dialog');
       el('vault-sync-dialog-status').textContent = '';
+      let picked = null;
+      let preview = null;
       try {
         await track(async () => {
           setStatus('Reading the vault…');
-          upload = await source();
-          review = await api({ action: 'preview', ...upload });
+          picked = await source();
+          preview = await api({ action: 'preview', ...picked }, world);
         }, { control: [el('btn-vault-sync-zip'), el('btn-vault-sync-folder')], working: 'Reading…',
              notice: { title: 'Reading the vault', detail: 'Comparing every page with what was exported.' } });
       } catch (error) {
-        setStatus(error.message || 'The vault could not be read.', true);
+        if (ticket === reading) setStatus(error.message || 'The vault could not be read.', true);
         return;
       }
+      if (ticket !== reading) return;  // a later read took over
+      if (state.activeWorldId !== world) {
+        setStatus('Another world was opened while the vault was read, so nothing was compared. '
+          + 'Choose the vault again in the world it belongs to.', true);
+        return;
+      }
+      upload = picked;
+      review = preview;
       chosen = {};
       el('vault-sync-title').textContent = `Bring back ${upload.label}`;
       renderReview();
@@ -225,12 +239,20 @@
     }
 
     async function apply() {
-      if (!review || !upload || state.activeWorldId !== owner) return;
+      if (!review || !upload) return;
       const status = el('vault-sync-dialog-status');
+      if (state.activeWorldId !== owner) {
+        // Said, not silently skipped: the button otherwise looks broken.
+        status.textContent = 'This review was made for another world. Nothing was written. '
+          + 'Open that world again, or choose the vault again here.';
+        status.classList.add('is-error');
+        return;
+      }
+      const world = owner;
       try {
         const result = await track(() => api({
           action: 'apply', ...upload, token: review.token, decisions: decisions(review, chosen),
-        }), { control: el('vault-sync-apply'), working: 'Bringing it back…', region: el('vault-sync-items'),
+        }, world), { control: el('vault-sync-apply'), working: 'Bringing it back…', region: el('vault-sync-items'),
               notice: { title: 'Bringing the vault back', detail: 'Lore edits redraw the Codex; a large world takes a while.' } });
         el('vault-sync-dialog').close?.();
         const count = result.applied.length;

@@ -555,8 +555,13 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
         "numbers": query_flag(query, "numbers", True),
         "compass": query_flag(query, "compass", True),
     }
+    too_big = ("This hex map needs more memory than this computer has free. "
+               "Choose a smaller size in pixels, or larger hexes.")
     if query_flag(query, "preview", False):
-        data, _meta = hex_map.png(world_dir, size, bounds, preview=True, **options)
+        try:
+            data, _meta = hex_map.png(world_dir, size, bounds, preview=True, **options)
+        except MemoryError:
+            return JsonResponse({"error": too_big}, 409)
         return BinaryResponse(data, content_type="image/png", cache_control="no-store")
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
@@ -566,6 +571,8 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
     try:
         hex_map.write_png(world_dir, temporary, size, bounds, **options)
         os.replace(temporary, target)
+    except MemoryError:
+        return JsonResponse({"error": too_big}, 409)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

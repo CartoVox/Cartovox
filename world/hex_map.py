@@ -976,6 +976,23 @@ def _paste(image: Image.Image, sprite: Image.Image, left: int, top: int) -> None
     image.paste(sprite, (int(left), int(top)), sprite)
 
 
+def _cover(sheet: Image.Image, width: int, height: int) -> Image.Image:
+    """A ground texture large enough to cut a ``width`` x ``height`` hex from.
+
+    Textures are painted at most 1024 px a side; a hex larger than that is
+    cut from the texture repeated in mirror image (so no seam shows), with
+    half a tile to spare for the per-hex offset. Smaller hexes are cut from
+    the texture as it is.
+    """
+    if sheet.width >= width and sheet.height >= height:
+        return sheet
+    spare = sheet.width // 2
+    pixels = np.asarray(sheet)
+    pad = ((0, max(0, height + spare - sheet.height)), (0, max(0, width + spare - sheet.width)))
+    pad += ((0, 0),) * (pixels.ndim - 2)
+    return Image.fromarray(np.pad(pixels, pad, mode="symmetric"), sheet.mode)
+
+
 def _hex_mask(radius: float) -> Tuple[Image.Image, int, int]:
     """An antialiased hex a touch larger than the hex, so neighbours overlap."""
     ss = 4
@@ -1098,16 +1115,16 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     # -- ground -----------------------------------------------------------
     tex_size = int(max(48, min(1024, math.ceil(radius * 4.2))))
     textures: Dict[Any, Image.Image] = {}
+    mask, mw, mh = _hex_mask(radius)
 
     def texture(kind: str, ring: int) -> Image.Image:
         key = (kind, ring if kind == "sea" else 0)
         if key not in textures:
             index = TERRAINS.index(kind)
-            textures[key] = _texture(kind, tex_size, _rng(seed, TEXTURE_STREAM, index, key[1]), paint,
-                                     ring=key[1])
+            textures[key] = _cover(_texture(kind, tex_size, _rng(seed, TEXTURE_STREAM, index, key[1]), paint,
+                                            ring=key[1]), mw, mh)
         return textures[key]
 
-    mask, mw, mh = _hex_mask(radius)
     rings = len(paint["rings"])
     for cell in cells:
         column, row = cell["column"] - 1, cell["row"] - 1
@@ -1115,8 +1132,8 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
         ring = min(int(read.sea_ring[row, column]), rings) - 1 if kind == "sea" else 0
         sheet = texture(kind, max(ring, 0))
         rng = _rng(seed, TEXTURE_STREAM, column, row)
-        ox = int(rng.integers(0, max(1, tex_size - mw)))
-        oy = int(rng.integers(0, max(1, tex_size - mh)))
+        ox = int(rng.integers(0, max(1, sheet.width - mw)))
+        oy = int(rng.integers(0, max(1, sheet.height - mh)))
         cx, cy = centre(column, row)
         image.paste(sheet.crop((ox, oy, ox + mw, oy + mh)), (int(round(cx - mw / 2)), int(round(cy - mh / 2))), mask)
 

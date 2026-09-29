@@ -236,6 +236,12 @@ def _similarity(pairs):
         spread += X * X + Y * Y
     if norm < n or spread < n:
         raise ValueError('Choose control points spread at least 2 sheet units apart')
+    # How much of the places' spread one scale and turn explains, from 0 to
+    # 1. At 0 (points laid mirror-wise, say) the best fit shrinks the map to
+    # a point, and nothing can be carried back onto the image.
+    if not math.hypot(dot, cross) > 1e-6 * math.sqrt(norm * spread):
+        raise ValueError('These control points do not fit one scale and turn; the map may be '
+                         'mirrored. Check each point, or warp the reference instead')
     return math.hypot(dot, cross) / norm, math.atan2(cross, dot), (sx, sy), (tx, ty)
 
 

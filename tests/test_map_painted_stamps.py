@@ -220,3 +220,33 @@ def test_the_painted_set_goes_into_the_artwork_library_once(library, monkeypatch
     dusk = dispatch_exact_route("POST", "/api/artwork-library", body={"action": "painted", "look": "dusk"})
     assert len(dusk.body["added"]) == len(mps.LIBRARY_SET) and dusk.body["added"][0]["name"].endswith("(dusk)")
     assert dispatch_exact_route("POST", "/api/artwork-library", body={"action": "painted", "look": "nope"}).status == 400
+
+
+def test_a_huge_stamp_is_enlarged_from_a_capped_painting():
+    """A 4096-pixel castle was painted at 4096 (6.9 GB); the painting stops
+    at MASTER_MAX and larger stamps are enlarged from it."""
+    art = mps.PaintedStamps(1)
+    painted = []
+
+    def builder(size):
+        painted.append(size)
+        return Image.new("RGBA", (size + size // 5, size), (10, 20, 30, 255)), size // 2, size
+
+    image, ax, ay = art._get(("probe",), 4096, False, builder)
+    assert painted == [mps.MASTER_MAX]
+    assert abs(image.width - 4096 * 1.2) <= 2 and image.height == 4096 and (ax, ay) == (2048, 4096)
+    # Below the cap each octave is still painted at its own top, and the
+    # octave at the cap is the same painting.
+    art._get(("probe",), 1500, False, builder)
+    art._get(("probe",), 300, False, builder)
+    assert mps.MASTER_MAX == 2048 and painted == [2048, 512]
+
+
+def test_a_huge_painted_place_keeps_its_proportions(monkeypatch):
+    monkeypatch.setattr(mps, "MASTER_MAX", 64)
+    art = mps.PaintedStamps(2)
+    image, ax, ay = art.place("castle", 0, 300, False)
+    size = mps._snap(300)
+    assert abs(image.width - size * 1.2) <= 2 and abs(image.height - size) <= 2
+    assert abs(ax - size * 0.6) <= 2 and abs(ay - size * 0.8) <= 2
+    assert [key[1] for key in art.masters] == [64]

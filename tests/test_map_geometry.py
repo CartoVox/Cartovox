@@ -183,6 +183,22 @@ class PlateFrameCacheTests(unittest.TestCase):
             self.assertNotEqual(first, second)
             self.assertAlmostEqual(second["x0"] * SHEET_SIZE[0], 90, delta=1)
 
+    def test_an_older_no_frame_answer_is_measured_again(self):
+        # Delta V1 and V2 installers measured charts under matplotlib 3.11.1
+        # and cached "no frame" for every one of them.
+        from world.map_frame import CACHE_SCHEMA_VERSION, _memory_cache
+        with tempfile.TemporaryDirectory() as world_dir:
+            path = os.path.join(world_dir, "sheet.png")
+            _analytical_sheet(path)
+            info = os.stat(path)
+            Path(world_dir, CACHE_FILE).write_text(json.dumps({
+                "schema_version": CACHE_SCHEMA_VERSION - 1,
+                "frames": {"sheet.png": {"mtime_ns": int(info.st_mtime_ns),
+                                         "size": int(info.st_size),
+                                         "frame": None}}}), encoding="utf-8")
+            _memory_cache.clear()
+            self.assertIsNotNone(plate_frame(world_dir, "sheet.png"))
+
     def test_a_read_only_library_still_measures(self):
         with tempfile.TemporaryDirectory() as world_dir:
             _analytical_sheet(os.path.join(world_dir, "sheet.png"))

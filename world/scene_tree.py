@@ -34,7 +34,7 @@ def recover(folder):
         if journal.exists():
             if journal.is_symlink() or journal.stat().st_size > 16384:
                 raise ValueError('Invalid scene-tree recovery record')
-            value = json.loads(journal.read_text())
+            value = json.loads(journal.read_text(encoding='utf-8'))
             ids = value.get('ids') if isinstance(value, dict) else None
             if (not isinstance(value, dict) or value.get('phase') not in ('pending', 'committed') or not isinstance(ids, list)
                     or len(ids) > 100 or any(not isinstance(key, str) or not ID.fullmatch(key) for key in ids)
@@ -46,7 +46,7 @@ def recover(folder):
                     continue
                 marker = target / MARKER
                 if (target.is_symlink() or marker.is_symlink() or not marker.is_file()
-                        or marker.stat().st_size > 100 or marker.read_text() != staged.name):
+                        or marker.stat().st_size > 100 or marker.read_text(encoding='utf-8') != staged.name):
                     # Completed cleanup may already have removed some markers.
                     if value['phase'] == 'committed' and not target.is_symlink() and not marker.exists():
                         continue

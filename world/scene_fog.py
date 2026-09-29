@@ -35,7 +35,7 @@ def key(document, floor):
 
 def _point(value):
     return (isinstance(value, list) and len(value) == 2
-            and all(type(v) in (int, float) and math.isfinite(v) and -0.001 <= v <= 100.001 for v in value))
+            and all(type(v) in (int, float) and -0.001 <= v <= 100.001 and math.isfinite(v) for v in value))
 
 
 def clean_step(step):
@@ -70,7 +70,7 @@ def read_folder(folder):
         return dict(version=1, revision=0, maps={})
     if path.stat().st_size > MAX_BYTES:
         raise ValueError('Scene fog exceeds 2 MiB')
-    return clean(json.loads(path.read_text()))
+    return clean(json.loads(path.read_text(encoding='utf-8')))
 
 
 def write_folder(folder, value):
@@ -196,7 +196,7 @@ def save(identifier, command):
     action = command.get('action')
     if action == 'sight':
         x, y = command.get('x'), command.get('y')
-        if not all(type(v) in (int, float) and math.isfinite(v) and 0 <= v <= 100 for v in (x, y)):
+        if not all(type(v) in (int, float) and 0 <= v <= 100 and math.isfinite(v) for v in (x, y)):
             raise ValueError('Choose a point on the map')
         if not appearance.get('scene'):
             raise ValueError('This map has no scene sheet to see across')

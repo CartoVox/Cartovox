@@ -287,6 +287,31 @@ def test_a_plate_that_runs_out_of_memory_is_deferred_and_tried_again_smaller(wor
     assert [name for name, _b in calls[2:]] == ["12-region-1.png"]
 
 
+def test_when_every_plate_is_set_aside_for_memory_the_book_says_why(world, monkeypatch):
+    from world.job_runners import PlayerAtlasSpec, run_player_atlas
+    from studio_routes.world_exports import get_player_atlas
+    tmp_path, _offered = world
+    _write(tmp_path, _campaign())
+
+    def short_of_memory(*_args, **_kwargs):
+        raise MemoryError("1.9 GiB needed")
+    monkeypatch.setattr(atlas, "render_atlas", short_of_memory)
+    drawn = player_atlas.render_plates(str(tmp_path), "c1")
+    assert drawn["state"] == "partial" and not drawn["plates"] and len(drawn["deferred"]) == 2
+    for partial in (False, True):
+        with pytest.raises(player_atlas.NotDrawn) as caught:
+            player_atlas.export(str(tmp_path), "c1", allow_partial=partial)
+        message = str(caught.value)
+        assert "memory" in message and "1.9 GiB needed" in message and "Draft" in message
+        assert "not drawn for this campaign yet" not in message
+    served = get_player_atlas("w1", str(tmp_path), {"campaign": ["c1"], "partial": ["1"]}, {})
+    assert served.status == 409 and "fitted in memory" in served.body["error"]
+    handle = _Handle()
+    run_player_atlas(handle, PlayerAtlasSpec(str(tmp_path), "c1"))
+    status, step, _outputs = handle.result
+    assert status == "failed" and "fitted in memory" in step
+
+
 def test_stop_keeps_the_plates_drawn_and_the_next_run_carries_on(world):
     tmp_path, _offered = world
     _write(tmp_path, _campaign())

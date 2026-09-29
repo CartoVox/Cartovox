@@ -320,3 +320,27 @@ def test_polygon_fixture_is_narrow_enough_to_mean_what_it_says():
     """polygon_mask takes the short way round a ring; keep test borders narrow."""
     mask = polygon_mask(DRAWN[0]["points"], W, H)
     assert 0 < mask.mean() < 0.1
+
+
+def test_a_realm_across_the_date_line_is_framed_on_its_larger_side_not_the_whole_width():
+    from world.author_plates import region_plates
+    from world.plates import _bbox_window
+    grid = Grid(W, H, 6371.0)
+    land = np.ones((H, W), bool)
+    # Twenty degrees east of the date line, ten west of it.
+    straddling = {"kind": "realm", "title": "Tidewrack", "points": box(160, 20, -170, -10)}
+    plate, = region_plates(grid, _cfg(), land, [straddling])
+    lat0, lat1, lon0, lon1 = plate["region"]
+    assert lon1 - lon0 < 60, plate["region"]           # was -180..180, a sliver of the world
+    assert 150 <= lon0 <= 160 and lon1 == 180.0
+    assert lat0 <= -10 + 3 and lat1 >= 20 - 3
+    assert "date line" in plate["why"]
+    # A realm that does not cross the line is framed exactly as before.
+    for realm in DRAWN:
+        cells = np.argwhere(polygon_mask(realm["points"], grid.w, grid.h) & land)
+        expected = _bbox_window(grid, cells, margin=0.12,
+                                min_height_km=float(_cfg().plate_region_km) * 0.6, aspect=1.35)
+        mine, = region_plates(grid, _cfg(), land, [{"kind": "realm", "title": realm["name"],
+                                                    "points": realm["points"]}])
+        assert mine["region"] == expected
+        assert mine["why"] == f"your realm {realm['name']}, framed on the border you drew"

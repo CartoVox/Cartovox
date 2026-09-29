@@ -58,7 +58,7 @@ def clean(value):
                 or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', pin['document'])
                 or not isinstance(pin['label'], str) or not pin['label'].strip() or len(pin['label']) > 80
                 or any(ord(c) < 32 for c in pin['label'])
-                or any(type(pin[k]) not in (int, float) or not math.isfinite(pin[k]) or not 0 <= pin[k] <= 100 for k in ('x', 'y'))):
+                or any(type(pin[k]) not in (int, float) or not 0 <= pin[k] <= 100 or not math.isfinite(pin[k]) for k in ('x', 'y'))):
             raise ValueError('Invalid scene hotspot label, identity or position')
         seen.add(pin['id'])
         for key in ('target', 'source_target'):
@@ -81,7 +81,7 @@ def read_folder(folder):
         return dict(version=1, revision=0, pins=[])
     if path.stat().st_size > MAX_BYTES:
         raise ValueError('Scene hotspots exceed 64 KiB')
-    return clean(json.loads(path.read_text()))
+    return clean(json.loads(path.read_text(encoding='utf-8')))
 
 
 def write_folder(folder, value):

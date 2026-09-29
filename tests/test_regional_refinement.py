@@ -267,3 +267,128 @@ def test_a_refinement_refuses_what_it_cannot_do(parent):
     # A child map too large for its factor is refined coarser, and says so.
     assert rr.fit_factor([-60.0, 60.0, -80.0, 80.0], 8, HEIGHT, WIDTH) < 8
     update_regional_projects(str(world), {"action": "delete", "project_id": project["id"]})
+
+
+def test_a_child_map_too_large_even_at_twice_is_refused():
+    """The cell budget holds at every factor: a child map that is several
+    times over it at 2x was once simulated anyway (1.8 GB, synchronously)."""
+    bounds = [-60.0, 60.0, -80.0, 80.0]
+    with pytest.raises(ValueError, match="too large to refine"):
+        rr.fit_factor(bounds, 2, 720, 1440)
+    with pytest.raises(ValueError, match="too large to refine"):
+        rr.fit_factor(bounds, 8, 720, 1440)
+    # Whatever factor is chosen stays within the budget.
+    for height, width in ((180, 360), (360, 720)):
+        for asked in rr.FACTORS:
+            try:
+                factor = rr.fit_factor(bounds, asked, height, width)
+            except ValueError:
+                continue
+            rows = 120.0 / (180.0 / height) + 2 * rr.MARGIN_CELLS + 1
+            cols = 160.0 / (360.0 / width) + 2 * rr.MARGIN_CELLS + 1
+            assert rows * cols * factor * factor <= rr.MAX_FINE_CELLS
+    # A child map the budget fits keeps the factor asked for.
+    assert rr.fit_factor([0.0, 10.0, 0.0, 10.0], 8, HEIGHT, WIDTH) == 8
+
+
+def test_a_parent_cell_is_placed_on_the_near_side_of_a_wide_window():
+    """A cell just west of a window about half a world wide is at column -1
+    of the window, not width - 1 on its far side."""
+    window = {"row0": 0, "row1": 20, "col0": 100, "col1": 280}
+    west = rr._local(5 * WIDTH + 99, window, WIDTH)
+    assert west == (5, -1, False)
+    east = rr._local(5 * WIDTH + 285, window, WIDTH)
+    assert east == (5, 185, False)
+    assert rr._local(5 * WIDTH + 100, window, WIDTH) == (5, 0, True)
+    assert rr._local(5 * WIDTH + 279, window, WIDTH) == (5, 179, True)
+    # A narrow window across the date line, as before.
+    narrow = {"row0": 0, "row1": 20, "col0": 350, "col1": 370}
+    assert rr._local(5 * WIDTH + 2, narrow, WIDTH) == (5, 12, True)
+    assert rr._local(5 * WIDTH + 349, narrow, WIDTH) == (5, -1, False)
+    assert rr._local(5 * WIDTH + 12, narrow, WIDTH) == (5, 22, False)
+
+
+def test_a_failed_sheet_render_leaves_nothing_and_an_empty_sheet_is_redrawn(parent, tmp_path,
+                                                                              monkeypatch):
+    import shutil
+
+    from world.regional_projects import load_regional_projects, update_regional_projects
+
+    world, _fields, town = parent
+    copy = tmp_path / "world_sheet"
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    project = _project(copy, town["lat"], town["lon"], 600)
+    update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"], "factor": 2})
+    project = load_regional_projects(str(copy))["projects"][0]
+    folder = Path(rr.refinement_dir(str(copy), project["id"]))
+    sheet = folder / "relief.png"
+
+    # A sheet left empty by a render that died half way is drawn again.
+    sheet.write_bytes(b"")
+    body = rr.refined_sheet(str(copy), project, "relief")
+    assert body[:8] == b"\x89PNG\r\n\x1a\n"
+    assert sheet.read_bytes() == body
+
+    # A render that fails leaves no sheet (and no temporary file) behind.
+    sheet.unlink()
+
+    def broken(*_args, **_kwargs):
+        raise MemoryError("out of memory")
+
+    monkeypatch.setattr(rr, "render_sheet", broken)
+    with pytest.raises(MemoryError):
+        rr.refined_sheet(str(copy), project, "relief")
+    assert not sheet.exists()
+    assert not [path.name for path in folder.iterdir() if "relief" in path.name]
+    monkeypatch.undo()
+    assert rr.refined_sheet(str(copy), project, "relief") == body
+
+
+def test_a_pin_saved_while_the_child_map_refines_is_kept(parent, tmp_path, monkeypatch):
+    """Refining takes seconds; it once saved the whole projects file it read
+    before simulating, and a pin saved meanwhile disappeared."""
+    import shutil
+    import threading
+
+    from world.regional_projects import load_regional_projects, update_regional_projects
+
+    world, _fields, town = parent
+    copy = tmp_path / "world_pins"
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    project = _project(copy, town["lat"], town["lon"], 600)
+    started, release = threading.Event(), threading.Event()
+    real = rr.refine_project
+
+    def slow(world_dir, row, factor=rr.DEFAULT_FACTOR):
+        started.set()
+        assert release.wait(30)
+        return real(world_dir, row, factor)
+
+    monkeypatch.setattr(rr, "refine_project", slow)
+    errors = []
+
+    def refine():
+        try:
+            update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"],
+                                                 "factor": 2})
+        except Exception as exc:  # pragma: no cover - reported below
+            errors.append(exc)
+
+    worker = threading.Thread(target=refine)
+    worker.start()
+    try:
+        assert started.wait(30)
+        # The projects file is free while the child map simulates.
+        saver = threading.Thread(target=update_regional_projects, args=(str(copy), {
+            "action": "save_pin", "project_id": project["id"],
+            "pin": {"id": "pin_well", "title": "The well", "lat": town["lat"], "lon": town["lon"]}}))
+        saver.start()
+        saver.join(30)
+        assert not saver.is_alive()
+    finally:
+        release.set()
+        worker.join(60)
+    assert not errors
+    saved = load_regional_projects(str(copy))["projects"][0]
+    assert [pin["id"] for pin in saved["pins"]] == ["pin_well"]
+    assert saved["refinement"]["factor"] == 2 and not saved["refinement"]["stale"]

@@ -1504,3 +1504,38 @@ def test_the_pane_beside_draws_its_lens_from_its_own_chapter():
     assert "harbour" in beside["watch"] and "lantern" not in beside["watch"]
     assert main["dialogue"] == "single" and beside["dialogue"] == "double"
     assert result["switched"] == result["before"] == result["settled"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_pane_switch_that_waited_on_a_save_does_not_undo_a_later_one():
+    """Moving into the pane beside waits for the plan edit being saved; a
+    click straight back into the main pane meanwhile must win."""
+    module = (WEB / "manuscript-split.js").as_posix()
+    source = textwrap.dedent(f"""
+        const Split = require({json.dumps(module)});
+        const panes = {{ main: {{ name: 'main', slot: {{ chapter: {{ chapter: 'c1' }} }}, ids: {{}} }},
+          beside: {{ name: 'beside', slot: {{ chapter: {{ chapter: 'c2' }} }}, ids: {{}} }} }};
+        let active = panes.main; let release; let pending = true;
+        const hub = {{ render() {{}}, rememberBeside() {{}}, currentBook() {{ return null; }},
+          flushChapterDetails: () => {{ if (!pending) return Promise.resolve(); pending = false;
+            return new Promise(resolve => {{ release = resolve; }}); }} }};
+        const ctx = {{ view: {{ bookId: 'b' }}, panes, ids: {{}}, hub,
+          deps: {{ escapeHtml: s => s, announceInteraction() {{}} }}, el: () => null, listen() {{}}, setHtml() {{}},
+          activePane: () => active, otherPane: () => active === panes.main ? panes.beside : panes.main,
+          setActivePane: pane => {{ active = pane; }} }};
+        const api = Split.create(ctx);
+        (async () => {{
+          const toBeside = api.activatePane(panes.beside);
+          const toMain = await api.activatePane(panes.main);
+          release();
+          const besideResult = await toBeside;
+          const first = active.name;
+          // With nothing pending, a switch still happens at once.
+          const again = await api.activatePane(panes.beside);
+          process.stdout.write(JSON.stringify({{ toMain, besideResult, first, again, last: active.name }}));
+        }})().catch(error => {{ console.error(error.stack); process.exit(1); }});
+    """)
+    done = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    result = json.loads(done.stdout)
+    assert result == {"toMain": True, "besideResult": False, "first": "main", "again": True, "last": "beside"}

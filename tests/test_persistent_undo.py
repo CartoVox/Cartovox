@@ -142,6 +142,80 @@ def test_caps_eviction_scoping_clear_and_debounced_writes():
     assert data["heard"] == ["w2", None]
 
 
+def test_coming_back_within_the_write_delay_reads_the_waiting_history():
+    """Leaving a chapter and returning within the 600 ms debounce used to read
+    the older record, call it stale and delete it."""
+    data = _run("""
+      const timers = [];
+      const store = undo.create({backend: undo.memoryBackend(),
+        setTimeout: (fn, ms) => { const t = {fn, ms}; timers.push(t); return t; },
+        clearTimeout: t => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); }});
+      const key = 'manuscript:w1:b1:ch1.md';
+      const plan = (text, steps) => () => ({description: {editor: 'manuscript', scope: 'world', world: 'w1',
+        base: undo.hashText(text)}, stacks: {undo: steps, redo: []}});
+      store.later(key, plan('a', [1]), 600);
+      await store.flush();
+      store.later(key, plan('ab', [1, 2]), 600);
+      const back = await store.take(key, undo.hashText('ab'));
+      const left = timers.length;
+      const kept = (await store.list()).map(row => [row.key, row.undo]);
+      return {status: back.status, undo: back.undo, left, kept};
+    """)
+    assert data["status"] == "ok" and data["undo"] == [1, 2]
+    assert data["left"] == 0
+    assert data["kept"] == [["manuscript:w1:b1:ch1.md", 2]]
+
+
+def test_clearing_waits_for_writes_already_under_way():
+    """A write queued before Clear must not land after it and bring the
+    history back; nor may eviction remove a history being written now."""
+    data = _run("""
+      const inner = undo.memoryBackend();
+      const gates = [];
+      const backend = {...inner, put: (meta, rows) => new Promise(resolve => gates.push(() => resolve(inner.put(meta, rows))))};
+      const store = undo.create({backend, setTimeout: fn => { fn(); return 0; }, clearTimeout() {}});
+      const steps = {undo: [1], redo: []};
+      const first = store.keep('k', {base: '1'}, steps);
+      const second = store.keep('k', {base: '2'}, steps);
+      const cleared = store.clear();
+      await new Promise(resolve => setTimeout(resolve, 5));
+      while (gates.length) { gates.shift()(); await new Promise(resolve => setTimeout(resolve, 5)); }
+      await Promise.all([first, second, cleared]);
+      const afterClear = (await store.list()).map(row => row.key);
+      // forgetWorld the same way.
+      const third = store.keep('w', {scope: 'world', world: 'w1', base: '1'}, steps);
+      const forgot = store.forgetWorld('w1');
+      await new Promise(resolve => setTimeout(resolve, 5));
+      while (gates.length) { gates.shift()(); await new Promise(resolve => setTimeout(resolve, 5)); }
+      await Promise.all([third, forgot]);
+      const afterForget = (await store.list()).map(row => row.key);
+      return {afterClear, afterForget, count: await cleared};
+    """)
+    assert data["afterClear"] == []
+    assert data["afterForget"] == []
+    assert data["count"] == 1
+
+
+def test_eviction_spares_a_history_with_a_write_waiting():
+    data = _run("""
+      let clock = 0;
+      const timers = [];
+      const store = undo.create({backend: undo.memoryBackend(), totalBytes: 250000, now: () => ++clock,
+        setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: id => { timers[id - 1] = null; }});
+      const big = n => ({undo: [{blob: String(n).repeat(100000)}], redo: []});
+      await store.keep('a', {base: '1'}, big(1));
+      await store.keep('b', {base: '1'}, big(2));
+      // 'a' is being edited again: its newer write waits for its moment.
+      store.later('a', () => ({description: {base: '2'}, stacks: big(4)}));
+      await store.keep('c', {base: '1'}, big(3));
+      await new Promise(resolve => setTimeout(resolve, 10));
+      const afterEvict = (await store.list()).map(r => r.key).sort();
+      return {afterEvict};
+    """)
+    # The oldest record not in use goes; 'a' is older but is being written.
+    assert data["afterEvict"] == ["a", "c"]
+
+
 def test_render_history_round_trips_through_structured_clone_and_keeps_sharing():
     data = _run("""
       const v8 = require('v8');

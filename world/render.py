@@ -900,10 +900,11 @@ def render_scalar(grid, land, field, out_path, title, cmap, label,
 
 def precipitation_color_scale():
     """Return the shared categorical rainfall palette and physical thresholds."""
-    cmap = ListedColormap(PRECIPITATION_COLORS, name="atlas_annual_rainfall")
-    cmap.set_under(PRECIPITATION_COLORS[0])
-    cmap.set_over(PRECIPITATION_OVER_COLOR)
-    cmap.set_bad(PRECIPITATION_OCEAN_COLOR)
+    # with_extremes, not set_under/over/bad: Matplotlib 3.11 deprecates the
+    # setters, and the copy it returns keeps the name and the colours.
+    cmap = ListedColormap(PRECIPITATION_COLORS, name="atlas_annual_rainfall").with_extremes(
+        under=PRECIPITATION_COLORS[0], over=PRECIPITATION_OVER_COLOR,
+        bad=PRECIPITATION_OCEAN_COLOR)
     norm = BoundaryNorm(PRECIPITATION_BOUNDS_MM, cmap.N, clip=False)
     return cmap, norm
 

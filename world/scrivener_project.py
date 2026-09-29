@@ -83,20 +83,23 @@ def files_from_zip(raw: bytes) -> dict[str, bytes]:
         entries = archive.infolist()
         if len(entries) > MAX_PROJECT_ENTRIES:
             raise ValueError("That Scrivener project has too many files to import")
+        # Windows' Compress-Archive writes its paths with backslashes, which
+        # the zip format does not allow and Python leaves as they are.
+        names = {id(entry): entry.filename.replace("\\", "/") for entry in entries}
         binders = [entry for entry in entries
-                   if not entry.is_dir() and _SCRIVX.search(entry.filename)
-                   and "__MACOSX" not in entry.filename]
+                   if not entry.is_dir() and _SCRIVX.search(names[id(entry)])
+                   and "__MACOSX" not in names[id(entry)]]
         if not binders:
             raise ValueError(
                 "No Scrivener project was found in that zip. Zip the whole "
                 ".scriv folder, or choose the project itself")
-        binder = min(binders, key=lambda entry: entry.filename.count("/"))
-        root = posixpath.dirname(binder.filename)
+        binder = min(binders, key=lambda entry: names[id(entry)].count("/"))
+        root = posixpath.dirname(names[id(binder)])
         prefix = f"{root}/" if root else ""
         files: dict[str, bytes] = {}
         total = 0
         for entry in entries:
-            name = entry.filename
+            name = names[id(entry)]
             if entry.is_dir() or not name.startswith(prefix) or "__MACOSX" in name:
                 continue
             relative = name[len(prefix):]

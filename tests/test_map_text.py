@@ -456,3 +456,146 @@ def test_a_real_reader_reads_the_synthetic_map(engine_id):
     assert measured["exact"] >= 10, measured["rows"]
     assert measured["kind_right"] >= 10, measured["rows"]
     assert measured["extra"] <= 3, [row["text"] for row in result["labels"]]
+
+
+# ---------------------------------------------------------------------------
+# Pictures too large to open, and the Windows and Tesseract plumbing
+# ---------------------------------------------------------------------------
+
+def _png_header(width, height):
+    """A PNG that says it is ``width`` x ``height``; Pillow reads only this far."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IEND", b""))
+
+
+def test_a_picture_pillow_calls_a_bomb_is_refused_like_any_too_large_one(monkeypatch):
+    import base64
+    from studio_routes.actions import post_import_workshop_labels
+    bomb = _png_header(20_000, 20_000)       # 400 MP: past Pillow's own ~179 MP refusal
+    with pytest.raises(ValueError, match="too many pixels"):
+        map_text.open_picture(bomb)
+    monkeypatch.setattr(map_text, "pick_engine", lambda preferred="": FakeEngine([]))
+    body = {"data_url": "data:image/png;base64," + base64.b64encode(bomb).decode(),
+            "filename": "huge.png"}
+    response = post_import_workshop_labels(body, {}, {"worlds_root": lambda: "/tmp"})
+    assert response.status == 400
+    assert "too many pixels" in response.body["error"]
+
+
+def _fake_winrt(monkeypatch, with_collections=True):
+    import sys
+    import types
+
+    class Rect:
+        x, y, width, height = 10.0, 20.0, 60.0, 12.0
+
+    class Result:
+        lines = [types.SimpleNamespace(words=[types.SimpleNamespace(text="Aldmere", bounding_rect=Rect())])]
+
+    class Recogniser:
+        async def recognize_async(self, _bitmap):
+            return Result()
+
+    class OcrEngine:
+        available_recognizer_languages = []
+
+        @staticmethod
+        def try_create_from_user_profile_languages():
+            return Recogniser()
+
+    class Decoder:
+        @staticmethod
+        async def create_async(_stream):
+            return Decoder()
+
+        async def get_software_bitmap_async(self):
+            return object()
+
+    class Stream:
+        def seek(self, _at):
+            pass
+
+    class Writer:
+        def __init__(self, _stream):
+            pass
+
+        def write_bytes(self, _data):
+            pass
+
+        async def store_async(self):
+            return None
+
+    modules = {
+        "winrt": {}, "winrt.windows": {}, "winrt.windows.graphics": {},
+        "winrt.windows.graphics.imaging": {"BitmapDecoder": Decoder},
+        "winrt.windows.media": {}, "winrt.windows.media.ocr": {"OcrEngine": OcrEngine},
+        "winrt.windows.storage": {},
+        "winrt.windows.storage.streams": {"DataWriter": Writer, "InMemoryRandomAccessStream": Stream},
+        "winrt.windows.foundation": {},
+    }
+    if with_collections:
+        modules["winrt.windows.foundation.collections"] = {}
+    for name, attributes in modules.items():
+        module = types.ModuleType(name)
+        module.__path__ = []
+        module.__dict__.update(attributes)
+        monkeypatch.setitem(sys.modules, name, module)
+    if not with_collections:
+        # A real import would search for it; make sure it is not found here.
+        monkeypatch.setitem(sys.modules, "winrt.windows.foundation.collections", None)
+
+
+def test_windows_ocr_without_the_collections_package_says_not_installed(monkeypatch):
+    import sys
+    _fake_winrt(monkeypatch, with_collections=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    ready, why = map_text.WindowsEngine().available()
+    assert not ready and "not installed" in why
+    _fake_winrt(monkeypatch, with_collections=True)
+    assert map_text.WindowsEngine().available() == (True, "ready")
+
+
+def test_windows_ocr_closes_the_event_loop_it_opens(monkeypatch):
+    import asyncio
+    _fake_winrt(monkeypatch)
+    opened = []
+    real = asyncio.new_event_loop
+
+    def tracked():
+        loop = real()
+        opened.append(loop)
+        return loop
+    monkeypatch.setattr(asyncio, "new_event_loop", tracked)
+    words = map_text.WindowsEngine().read(Image.new("RGB", (80, 40), "white"))
+    assert [word.text for word in words] == ["Aldmere"]
+    assert len(opened) == 1 and opened[0].is_closed()
+
+
+
+def test_windows_ocr_reads_even_when_the_caller_runs_an_event_loop(monkeypatch):
+    import asyncio
+    _fake_winrt(monkeypatch)
+
+    async def caller():
+        # A synchronous read from inside a running loop: run_until_complete
+        # on this thread would refuse ("another loop is running").
+        return map_text.WindowsEngine().read(Image.new("RGB", (80, 40), "white"))
+    words = asyncio.run(caller())
+    assert [word.text for word in words] == ["Aldmere"]
+
+def test_tesseract_installed_just_for_this_user_is_found(monkeypatch, tmp_path):
+    program = tmp_path / "Programs" / "Tesseract-OCR" / "tesseract.exe"
+    program.parent.mkdir(parents=True)
+    program.write_bytes(b"")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(map_text.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(map_text, "TESSERACT_PLACES", ())
+    assert map_text.TesseractEngine().program() == str(program)
+    monkeypatch.delenv("LOCALAPPDATA")
+    assert map_text.TesseractEngine().program() is None

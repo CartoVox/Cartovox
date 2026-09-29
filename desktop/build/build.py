@@ -50,6 +50,7 @@ from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
     SBOM_FILENAME,
     verify_build_provenance,
+    verify_locked_environment,
     write_build_provenance,
 )
 
@@ -606,6 +607,7 @@ def freeze() -> Path:
 
     if sys.platform.startswith("linux"):
         validate_linux_build_python()
+    verify_locked_environment()
     write_build_provenance(
         PROVENANCE_BUILD_DIR, require_installed=True)
     prepare_protected_inputs()

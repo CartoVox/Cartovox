@@ -710,9 +710,9 @@ def _rtf_to_markdown(raw: bytes) -> str:
     def flush() -> None:
         if buffer:
             if note_from is not None:
-                note_buffer.append((_markers(bold, italic), "".join(buffer)))
+                note_buffer.append((_markers(bold, italic), _utf16_pairs("".join(buffer))))
             elif skip_from is None and not deleted:
-                pieces.append((_markers(bold, italic), "".join(buffer)))
+                pieces.append((_markers(bold, italic), _utf16_pairs("".join(buffer))))
             buffer.clear()
 
     def take(character: str) -> None:
@@ -802,8 +802,11 @@ def _rtf_to_markdown(raw: bytes) -> str:
             elif word == "uc":
                 unicode_skip = max(0, int(number or 1))
             elif word == "u":
-                value = int(number or 0)
-                take(chr(value if value >= 0 else value + 65536))
+                # A signed 16-bit UTF-16 unit: a character outside the basic
+                # plane (an emoji) comes as two, a surrogate pair, joined in
+                # flush(); the fallback after each is swallowed.
+                value = int(number or 0) % 65536
+                take(chr(value))
                 skip_characters = unicode_skip
         else:
             if character not in "\r\n":
@@ -823,8 +826,16 @@ def _rtf_to_markdown(raw: bytes) -> str:
                     lines.append(pending.pop(0))
         lines.extend(pending)
         text = "\n\n".join(lines)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    text = _utf16_pairs(re.sub(r"\n{3,}", "\n\n", text).strip())
     return text + "\n"
+
+
+def _utf16_pairs(text: str) -> str:
+    """Surrogate pairs joined into the characters they spell; a surrogate
+    with no partner is U+FFFD, since it cannot be written as UTF-8."""
+    if not any("\ud800" <= character <= "\udfff" for character in text):
+        return text
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
 
 def _opml_to_markdown(raw: bytes) -> str:
@@ -1681,41 +1692,56 @@ def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any], *,
     if not isinstance(sections, list) or not sections:
         raise ValueError("The selected file does not contain readable writing")
 
-    originals_dir = os.path.join(world_dir, "writing_imports", "originals")
-    original_path = _unique_path(originals_dir, stem, extension)
-    with open(original_path, "wb") as handle:
-        handle.write(raw)
+    # Encoded before anything is written: a page that cannot be written
+    # leaves neither a stray original nor an empty page behind.
+    page_bytes = (markdown + "\n").encode("utf-8") if create_author_page else b""
 
-    relative_page = None
-    if create_author_page:
-        author_dir = os.path.join(world_dir, "codex", "Author imports")
-        page_path = _unique_path(author_dir, stem, ".md")
-        with open(page_path, "w", encoding="utf-8") as handle:
-            handle.write(markdown + "\n")
-        relative_page = os.path.relpath(page_path, world_dir).replace(os.sep, "/")
+    written: list[str] = []
+    try:
+        originals_dir = os.path.join(world_dir, "writing_imports", "originals")
+        original_path = _unique_path(originals_dir, stem, extension)
+        with open(original_path, "xb") as handle:
+            written.append(original_path)
+            handle.write(raw)
 
-    manifest_path = os.path.join(world_dir, "writing_imports", "manifest.json")
-    manifest = read_json(manifest_path, {})
-    if not isinstance(manifest, dict):
-        manifest = {}
-    imports = manifest.get("imports")
-    if not isinstance(imports, list):
-        imports = []
-    relative_original = os.path.relpath(original_path, world_dir).replace(os.sep, "/")
-    entry = {
-        "source": source,
-        "imported_at": int(time.time()),
-        "original_name": original_name,
-        "original_file": relative_original,
-        "codex_page": relative_page,
-        "bytes": len(raw),
-        "detected_chapters": len(sections),
-    }
-    imports.append(entry)
-    atomic_write_json(manifest_path, {
-        "schema_version": SCHEMA_VERSION,
-        "imports": imports,
-    })
+        relative_page = None
+        if create_author_page:
+            author_dir = os.path.join(world_dir, "codex", "Author imports")
+            page_path = _unique_path(author_dir, stem, ".md")
+            with open(page_path, "xb") as handle:
+                written.append(page_path)
+                handle.write(page_bytes)
+            relative_page = os.path.relpath(page_path, world_dir).replace(os.sep, "/")
+
+        manifest_path = os.path.join(world_dir, "writing_imports", "manifest.json")
+        manifest = read_json(manifest_path, {})
+        if not isinstance(manifest, dict):
+            manifest = {}
+        imports = manifest.get("imports")
+        if not isinstance(imports, list):
+            imports = []
+        relative_original = os.path.relpath(original_path, world_dir).replace(os.sep, "/")
+        entry = {
+            "source": source,
+            "imported_at": int(time.time()),
+            "original_name": original_name,
+            "original_file": relative_original,
+            "codex_page": relative_page,
+            "bytes": len(raw),
+            "detected_chapters": len(sections),
+        }
+        imports.append(entry)
+        atomic_write_json(manifest_path, {
+            "schema_version": SCHEMA_VERSION,
+            "imports": imports,
+        })
+    except BaseException:
+        for path in written:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        raise
     return {**entry, "title": _page_title(relative_page or stem, markdown)}
 
 

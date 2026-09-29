@@ -78,13 +78,18 @@
     /* Make a pane the active one. Plan and scene edits typed for the pane
        being left are saved first, because they are saved against the
        active chapter; with nothing pending this resolves at once. */
+    let activation = 0;
     async function activatePane(pane, { focus = false } = {}) {
       if (typeof pane === 'string') pane = panes[pane];
       if (!pane || !pane.slot.chapter) return false;
+      // The pane asked for last wins: a click back into the other pane while
+      // this one's pending edits were saving must not be undone when the
+      // save resolves.
+      const ticket = ++activation;
       if (pane !== activePane()) {
         await hub.flushChapterDetails?.();
         if (hub.flushSceneDetails) await hub.flushSceneDetails();
-        if (!pane.slot.chapter) return false;
+        if (ticket !== activation || !pane.slot.chapter) return false;
         setActive(pane);
         render();
       }

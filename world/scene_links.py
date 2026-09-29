@@ -27,7 +27,7 @@ def clean(value):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', result['world_id']):
         raise ValueError('Invalid linked world ID')
     created = value.get('world_created_at')
-    if type(created) not in (int, float) or not math.isfinite(created):
+    if type(created) not in (int, float) or (type(created) is float and not math.isfinite(created)):
         raise ValueError('The linked world has no durable creation identity')
     result['world_created_at'] = created
     return result

@@ -79,6 +79,8 @@
     let dot=0,cross=0,norm=0,spread=0;
     for(const[[x0,y0],[X0,Y0]]of list){const x=x0-sx,y=y0-sy,X=X0-tx,Y=Y0-ty;dot+=x*X+y*Y;cross+=x*Y-y*X;norm+=x*x+y*y;spread+=X*X+Y*Y;}
     if(norm<n||spread<n)throw Error('Choose control points spread at least 2 sheet units apart.');
+    /* As world/reference_warp.py: a mirrored layout leaves no scale and turn to fit. */
+    if(!(Math.hypot(dot,cross)>1e-6*Math.sqrt(norm*spread)))throw Error('These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.');
     return {scale:Math.hypot(dot,cross)/norm,angle:Math.atan2(cross,dot),anchor:[sx,sy],plane:[tx,ty]};
   }
   const kernel=r2=>r2>0?r2*Math.log(r2):0;

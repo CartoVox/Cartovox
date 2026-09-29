@@ -53,7 +53,8 @@ def dispatch_scene_route(
             # its footprint, walls and door, and a hotspot on the building.
             from world import scene_interiors
             return JsonResponse(scene_interiors.create(identifier, body.get('x'), body.get('y'),
-                                                       body.get('document') or 'composition'), 201)
+                                                       body.get('document') or 'composition',
+                                                       body.get('storeys', 'auto')), 201)
         if suffix == 'fog':
             # Fog of war: what the players have been shown, per map and floor.
             from world import scene_fog
@@ -105,7 +106,12 @@ def dispatch_scene_route(
                 # children that follow it follow the change (scene_inherit).
                 from world import scene_inherit
                 try:
-                    scene_inherit.settle(scenes.resolve(identifier), body.get('id'))
+                    if scene_inherit.settle(scenes.resolve(identifier), body.get('id')):
+                        # A new map was brought up to the parent: hand back
+                        # the version that now stands, not the one sent.
+                        from world.map_documents import read_document
+                        document = read_document(scenes.resolve(identifier), body.get('id'))
+                        response = JsonResponse({**response.body, 'document': document}, response.status)
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     # The map is saved; only passing it on went wrong, and says so.
                     response = JsonResponse({**response.body, 'following_error': str(error)}, response.status)

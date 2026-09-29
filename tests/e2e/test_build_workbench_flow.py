@@ -159,7 +159,9 @@ def test_a_cancelled_build_keeps_what_was_staged_for_the_next_one(atlas_page):
     page.wait_for_function(
         "document.getElementById('generation-live-work').textContent.includes('kept for the next build')")
     stored = page.evaluate("JSON.parse(localStorage.getItem('cartovox.stagedEdits.v1'))")
-    assert [edit["value"]["name"] for edit in stored["edits"]] == ["The Glass Door"]
+    assert [[edit["value"]["name"] for edit in queue["edits"]] for queue in stored["queues"]] \
+        == [["The Glass Door"]]
+    assert stored["queues"][0]["outcome"] == "cancelled"
 
     # The next build offers them again, before it has anything to show.
     _start_sketch(page, 992)

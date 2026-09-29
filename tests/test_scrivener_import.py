@@ -208,3 +208,51 @@ def test_a_folder_path_cannot_climb_out(tmp_path):
 def test_ellipsus_still_refuses_a_zip():
     with pytest.raises(ValueError, match="Ellipsus import accepts"):
         prepare_writing_file(_zip(_scrivener3_project()), "Salt Roads.scriv.zip", "ellipsus")
+
+
+def _one_scene_project(rtf: bytes) -> dict:
+    binder = ('<ScrivenerProject><Binder>'
+              + _item("D", "DraftFolder", "Manuscript", [_item("S1", "Text", "Opening")])
+              + "</Binder></ScrivenerProject>").encode("utf-8")
+    return {"Novel.scrivx": binder, "Files/Data/S1/content.rtf": rtf}
+
+
+def test_an_emoji_written_as_a_surrogate_pair_is_read_as_the_emoji(tmp_path):
+    # RTF spells a character outside the basic plane as two signed 16-bit
+    # units: U+1F600 is \u-10179 \u-8704, each with its own fallback.
+    project = _one_scene_project(_rtf("Smile \\u-10179?\\u-8704? end, caf\\u233?."))
+    prepared = prepare_writing_file(_zip(project, "Novel.scriv"), "Novel.scriv.zip", "scrivener")
+    assert prepared["sections"][0]["markdown"] == "Smile \U0001F600 end, café.\n"
+    # A surrogate with no partner cannot be written; it is a replacement mark.
+    lone = _one_scene_project(_rtf("Half \\u-10179? a pair."))
+    prepared_lone = prepare_writing_file(_zip(lone, "Novel.scriv"), "Novel.scriv.zip", "scrivener")
+    assert prepared_lone["sections"][0]["markdown"] == "Half � a pair.\n"
+    world = _world(tmp_path)
+    response = _post(world, filename="Novel.scriv.zip",
+                     data_url=_data_url(_zip(project, "Novel.scriv")))
+    assert response.status == 201, response.body
+    page = world / response.body["imported"]["codex_page"]
+    assert "\U0001F600" in page.read_text(encoding="utf-8")
+
+
+def test_a_failed_store_leaves_no_original_and_no_empty_page(tmp_path):
+    from world.writing_interchange import store_prepared_writing
+
+    world = _world(tmp_path)
+    prepared = prepare_writing_file(_zip(_scrivener3_project()), "Salt Roads.scriv.zip", "scrivener")
+    broken = {**prepared, "markdown": "A page that cannot be UTF-8: \udc80"}
+    for _ in range(2):
+        with pytest.raises(UnicodeEncodeError):
+            store_prepared_writing(str(world), broken)
+    assert [path for path in world.rglob("*") if path.is_file()] == []
+
+
+def test_a_project_zipped_with_backslashes_reads_like_any_other():
+    # Windows PowerShell's Compress-Archive writes Novel.scriv\Files\Data\...
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        for path, data in _scrivener3_project().items():
+            archive.writestr("Salt Roads.scriv\\" + path.replace("/", "\\"), data)
+    prepared = prepare_writing_file(stream.getvalue(), "Salt Roads.scriv.zip", "scrivener")
+    assert [section["title"] for section in prepared["sections"]] == [
+        "The Salt Road", "Chapter 2", "Epilogue"]

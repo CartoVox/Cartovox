@@ -206,6 +206,29 @@ def test_the_route_serves_the_picture_and_leaves_the_sheet_alone(world):
     assert {name: (folder / name).read_bytes() for name in before} == before
 
 
+
+def test_running_out_of_memory_is_explained_not_a_crash(world, monkeypatch):
+    from studio_routes.parsers import JsonResponse
+    from studio_routes.world_exports import dispatch_world_export_route
+    folder = world / "world_hex_oom"
+    folder.mkdir()
+    for name in ("world_data.npz", "world_config.json", "world_summary.json", "hydrology_graph.json"):
+        (folder / name).write_bytes((world / name).read_bytes())
+
+    def out_of_memory(*args, **kwargs):
+        raise MemoryError
+
+    monkeypatch.setattr(hex_map, "png", out_of_memory)
+    monkeypatch.setattr(hex_map, "write_png", out_of_memory)
+    bounds = {key: [str(value)] for key, value in REGION.items()}
+    for extra in ({"preview": ["1"]}, {"px": ["2048"]}):
+        answer = dispatch_world_export_route(
+            "/api/worlds/world_hex_oom/export/hexcrawl",
+            query={"size_km": ["400"], "format": ["png"], **extra, **bounds}, worlds_root=str(world))
+        assert isinstance(answer, JsonResponse) and answer.status == 409
+        assert "more memory" in answer.body["error"]
+    assert not [name for name in (folder / "exports").iterdir() if name.suffix == ".tmp"]
+
 def test_the_setup_sizes_the_picture_as_the_server_does():
     import shutil
     import subprocess
@@ -224,3 +247,26 @@ def test_the_setup_sizes_the_picture_as_the_server_does():
         assert (browser["hex_px"], browser["width"], browser["height"], browser["ok"]) == \
             (server["hex_px"], server["width"], server["height"], server["ok"])
         assert browser["reason"] == server["reason"]
+
+
+def test_a_hex_larger_than_the_ground_texture_is_painted_all_over(world):
+    """Ground textures stop at 1024 px a side; a hex taller than that was
+    cut past the texture's edge and came out mostly black."""
+    region = {"north": 14, "south": 8, "west": 20, "east": 26}
+    image, meta = hex_map.render(str(world), 400, region, long_side=4096, stamp_style="drawn",
+                                 names=False, compass=False)
+    assert meta["hex_width_px"] > 1100
+    pixels = np.asarray(image.convert("RGB")).astype(int)
+    assert int((pixels.sum(axis=2) < 15).sum()) == 0
+
+
+def test_the_texture_cover_repeats_only_when_it_must():
+    rng = np.random.default_rng(1)
+    tile = Image.fromarray(rng.integers(0, 255, (64, 64, 3), dtype=np.uint8), "RGB")
+    assert hex_map._cover(tile, 60, 64) is tile
+    big = hex_map._cover(tile, 150, 200)
+    assert big.width >= 150 + 32 and big.height >= 200 + 32
+    ground = np.asarray(big)
+    assert np.array_equal(ground[:64, :64], np.asarray(tile))
+    # Mirrored, so the repeat has no seam: the row past the edge repeats it.
+    assert np.array_equal(ground[64], ground[63])

@@ -128,3 +128,41 @@ def test_scenes_that_follow_nothing_are_left_exactly_as_they_were(library):
              (('older', older['id']), ('lone', lone['id']))}
     assert after == before
     assert dispatch_scene_route('GET', f"/api/scenes/{older['id']}/hierarchy").body['inherit'] == []
+
+
+def test_a_new_map_in_a_child_keeps_following_and_takes_the_parents_sun(library):
+    town = scenes.create('Ashford')
+    save_map(town['id'], **evening())
+    inn = scenes.create('The inn', 'square', town['id'])
+    folder = scenes.resolve(inn['id'])
+    current = docs.read_document(folder, 'composition')
+    settings = {**current['settings'], 'appearance': {**current['settings']['appearance'], 'scene_sun': dict(SUN)}}
+    response = dispatch_scene_route('POST', f"/api/scenes/{inn['id']}/map-documents", body={
+        'id': 'upstairs', 'revision': 0, 'name': 'Upstairs', 'settings': settings})
+    assert response.status == 200, response.body
+    # A new map had no sun of its own before: it is not the author's choice.
+    assert scenes.metadata(folder)['inherit'] == ['place', 'sun', 'lighting']
+    assert appearance(inn['id'], 'upstairs')['scene_sun']['azimuth'] == 260
+    # The reply is the version that now stands, so the next save is not a conflict.
+    assert response.body['document']['revision'] == docs.read_document(folder, 'upstairs')['revision'] == 2
+    assert response.body['document']['settings']['appearance']['scene_sun']['azimuth'] == 260
+
+
+def test_a_map_that_fell_behind_keeps_following_until_the_author_sets_the_sun(library):
+    town = scenes.create('Ashford')
+    inn = scenes.create('The inn', 'square', town['id'])
+    folder = scenes.resolve(inn['id'])
+    # The town turns to evening but the inn's map misses it (a failed update).
+    save_map(town['id'], **evening())
+    current = docs.read_document(folder, 'composition')
+    stale = {**current['settings'], 'appearance': {**current['settings']['appearance'], 'scene_sun': dict(SUN)}}
+    docs.save_document(folder, {'id': 'composition', 'revision': current['revision'], 'name': current['name'],
+                                'settings': stale})
+    # Saving the inn for something else is not setting its sun.
+    save_map(inn['id'], objects=[])
+    assert scenes.metadata(folder)['inherit'] == ['place', 'sun', 'lighting']
+    save_map(town['id'], scene_sun={**appearance(town['id'])['scene_sun'], 'azimuth': 200.0})
+    assert appearance(inn['id'])['scene_sun']['azimuth'] == 200
+    # Setting it is.
+    save_map(inn['id'], scene_sun={**appearance(inn['id'])['scene_sun'], 'azimuth': 45.0})
+    assert scenes.metadata(folder)['inherit'] == ['place', 'lighting']

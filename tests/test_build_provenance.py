@@ -261,3 +261,69 @@ def test_the_sbom_carries_each_component_licence(monkeypatch):
     by_name = {component["name"]: component for component in sbom["components"]}
     assert by_name["Alpha"]["licenses"] == [{"expression": "MIT"}]
     assert "licenses" not in by_name["Beta"]
+
+
+def _platform_environment(sys_platform):
+    from packaging.markers import default_environment
+    environment = dict(default_environment())
+    environment.update({"sys_platform": sys_platform, "python_version": "3.12",
+                        "python_full_version": "3.12.14",
+                        "implementation_name": "cpython",
+                        "platform_system": {"darwin": "Darwin", "win32": "Windows",
+                                            "linux": "Linux"}[sys_platform]})
+    return environment
+
+
+@pytest.mark.parametrize("sys_platform", ["darwin", "win32", "linux"])
+def test_the_lock_holds_every_reviewed_pin_on_every_platform(sys_platform):
+    from packaging.requirements import Requirement
+    root = Path(__file__).resolve().parents[1]
+    environment = _platform_environment(sys_platform)
+    locked = provenance.locked_versions(environment=environment)
+    constraints = (root / "desktop/build/constraints-py312.txt").read_text()
+    reviewed = 0
+    for raw in constraints.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        requirement = Requirement(line)
+        if requirement.marker and not requirement.marker.evaluate(environment):
+            continue
+        (pin,) = requirement.specifier
+        name = provenance._normalized_name(requirement.name)
+        assert locked.get(name) == pin.version, (name, locked.get(name), pin.version)
+        reviewed += 1
+    assert reviewed >= 7
+    # The platform's own shell reaches the lock: pyobjc on macOS, pythonnet on
+    # Windows, Qt on Linux -- and never another platform's.
+    own = {"darwin": "pyobjc-core", "win32": "pythonnet", "linux": "pyside6"}
+    for platform_name, package in own.items():
+        assert (package in locked) == (platform_name == sys_platform), package
+
+
+def test_a_build_refuses_an_environment_that_differs_from_the_lock(tmp_path):
+    from importlib import metadata
+    installed = metadata.version("pytest")
+    lock = tmp_path / "lock-py312.txt"
+    lock.write_text(f"pytest=={installed}\n", encoding="utf-8")
+    assert provenance.verify_locked_environment(lock) == {"pytest": installed}
+
+    lock.write_text("pytest==0.0.1\nnot-a-real-package-cartovox==1.0\n", encoding="utf-8")
+    with pytest.raises(RuntimeError) as refused:
+        provenance.verify_locked_environment(lock)
+    assert f"pytest {installed} (lock: 0.0.1)" in str(refused.value)
+    assert "not-a-real-package-cartovox is not installed" in str(refused.value)
+    assert "pip install -r desktop/build/requirements.txt" in str(refused.value)
+
+    lock.write_text("pytest>=8\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="must pin exactly"):
+        provenance.locked_versions(lock)
+
+
+def test_every_freeze_checks_the_lock_before_recording_provenance():
+    import inspect
+    from desktop.build import build as desktop_build
+    source = inspect.getsource(desktop_build.freeze)
+    assert source.index("verify_locked_environment()") < source.index("write_build_provenance(")
+    root = Path(__file__).resolve().parents[1]
+    assert "-c lock-py312.txt" in (root / "desktop/build/requirements.txt").read_text()

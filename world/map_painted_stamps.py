@@ -69,6 +69,11 @@ SNAP_STEP = 1.03
 CACHE_LIMIT = 1600
 #: The smallest painting a subject is reduced from.
 MASTER_MIN = 16
+#: The largest painting a subject is drawn at. A painting holds some fifty
+#: bytes a pixel while it is worked: a 2048-pixel mountain peaks near 2 GB,
+#: and a 4096-pixel castle took 6.9 GB and ran out of memory. A stamp shown
+#: larger than this is enlarged from it instead.
+MASTER_MAX = 2048
 
 #: Noise streams, distinct from the drawn stamps' (map_illustration).
 PAINT_STREAM = 404
@@ -493,7 +498,7 @@ class PaintedStamps:
         sized = (key, size, bool(mirror))
         if sized in self.cache:
             return self.cache[sized]
-        master = max(MASTER_MIN, 1 << (int(size) - 1).bit_length())
+        master = min(MASTER_MAX, max(MASTER_MIN, 1 << (int(size) - 1).bit_length()))
         if (key, master) not in self.masters:
             self.masters[(key, master)] = builder(master)
         image, ax, ay = self.masters[(key, master)]

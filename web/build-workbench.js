@@ -208,10 +208,52 @@
       if (detail.frame?.stage && detail.frame.file) {
         state.frames[detail.frame.stage] = detail.frame.file;
       }
-      if (running()) queue.bind({ world_id: state.worldId });
+      follow();
       state.failed.clear();
       if (state.open) ensureFields();
       render();
+    }
+
+    /* The staged queue follows the build on screen. A running build takes
+       the edits a cancelled or failed build left (the release promise); a
+       finished build keeps its own, which are offered for that world and no
+       other. */
+    function follow() {
+      if (running()) {
+        queue.bind({ world_id: state.worldId });
+        settleUnknown();
+      } else if (['completed', 'failed', 'cancelled'].includes(state.status)) {
+        queue.settle(state.worldId, state.status);
+      }
+    }
+
+    /* A queue whose build ended while no page was watching does not know
+       how it ended, so it is neither carried nor dropped until the server
+       says. Asked once per build per page. */
+    const asked = new Set();
+    function settleUnknown() {
+      for (const worldId of queue.unsettled()) {
+        if (asked.has(worldId)) continue;
+        asked.add(worldId);
+        (async () => {
+          try {
+            const response = await request(
+              `/api/generate/status?world_id=${encodeURIComponent(worldId)}`);
+            if (!response.ok) return;
+            const data = await response.json();
+            if (!['completed', 'failed', 'cancelled'].includes(data?.status)) return;
+            const showing = state.worldId;
+            queue.settle(worldId, data.status);
+            // Back to the build on screen, taking the queue if it was left.
+            if (running() && showing) queue.bind({ world_id: showing });
+            else if (showing) queue.settle(showing, state.status);
+            syncLive();
+            render();
+          } catch (_) {
+            // Unknown stays unknown: the edits are kept, not carried.
+          }
+        })();
+      }
     }
 
     function resetBuild(worldId) {
@@ -592,7 +634,9 @@
         button.hidden = !show;
       }
       const apply = node('btn-apply-staged-edits');
-      const offer = state.status === 'completed' && count > 0 && engaged();
+      // Offered only for the world whose own build the edits were staged over.
+      const offer = state.status === 'completed' && count > 0 && engaged()
+        && queue.belongsTo(state.worldId);
       for (const control of [apply, node('btn-build-workbench-apply')]) {
         if (!control) continue;
         control.classList.toggle('hidden', !offer);
@@ -674,6 +718,7 @@
       const worldId = state.worldId;
       const bridge = win.AtlasEditorBridge;
       if (!worldId || state.status !== 'completed' || !queue.count() || !bridge) return false;
+      if (!queue.belongsTo(worldId)) return false;
       const control = node('build-workbench')?.classList.contains('hidden')
         ? node('btn-apply-staged-edits') : node('btn-build-workbench-apply');
       const work = async () => {
@@ -687,6 +732,8 @@
         state.open = false;
         win.switchTab?.('studio');
         raiseSculptor();
+        // The queue of the world just opened, whatever the build window shows now.
+        queue.settle(worldId, 'completed');
         const edits = queue.take();
         for (const edit of edits) editor.recordOperation(edit.bucket, edit.value);
         editor.syncPreviewOverlay?.();

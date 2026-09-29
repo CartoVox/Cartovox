@@ -11,7 +11,7 @@
    Sculptor as ordinary pending edits -- the same review, the same Apply &
    re-simulate. A build that is cancelled or fails does not take them with
    it: the queue belongs to the author, not to the job, and the next build
-   that finishes offers them again.
+   takes it over. A build that finishes keeps its queue for that world alone.
 
    What can be staged is deliberately narrow. Terrain edits and story pins are
    records made of a position and a few numbers, so they mean the same thing
@@ -31,7 +31,7 @@
   'use strict';
 
   const STORAGE_KEY = 'cartovox.stagedEdits.v1';
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
   /* The two kinds of edit whose meaning does not depend on anything the
      build has yet to decide. */
   const BUCKETS = Object.freeze(['elevation_nudges', 'custom_pois']);
@@ -160,57 +160,145 @@
   }
 
   /* The queue itself, kept in local storage so it outlives the build that
-     was running when it was made -- and a reload, and a cancelled run. */
+     was running when it was made -- and a reload, and a cancelled run.
+
+     Every queue belongs to one build (`owner`, the world id the build is
+     saving). A queue whose build was cancelled or failed is carried to the
+     next build that starts, as promised; a queue whose build finished is that
+     world's, and is offered only when that world is the one just saved --
+     never on the next new world, which never had those edits staged over it.
+     A queue made before any build was named (owner null) is carried like a
+     cancelled one. All queues live in one record, so a build that is not the
+     one on screen keeps its edits without the other leaking into it. */
+  const CARRIED = Object.freeze(['cancelled', 'failed']);
+  /* Finished-but-unapplied queues of earlier worlds are kept, but not
+     forever: the oldest go first. */
+  const MAX_QUEUES = 8;
+
   function createQueue(options = {}) {
     const storage = options.storage || null;
     const prepare = typeof options.prepare === 'function' ? options.prepare : null;
     const now = typeof options.now === 'function' ? options.now : () => Date.now();
-    let state = { schema_version: SCHEMA_VERSION, edits: [], origin: null };
+    let queues = [];
+    let current = null;
+
+    function clean(record) {
+      if (!record || typeof record !== 'object' || !Array.isArray(record.edits)) return null;
+      const owner = typeof record.owner === 'string' && record.owner ? record.owner : null;
+      const origin = record.origin && typeof record.origin === 'object'
+        ? { world_id: record.origin.world_id || null, seed: record.origin.seed ?? null } : null;
+      return {
+        owner, origin,
+        outcome: typeof record.outcome === 'string' ? record.outcome : null,
+        edits: record.edits.filter(edit => !problem(edit?.bucket, edit?.value)),
+      };
+    }
 
     function read() {
       try {
         const saved = storage ? JSON.parse(storage.getItem(STORAGE_KEY) || 'null') : null;
-        if (saved && Array.isArray(saved.edits)) {
-          state = {
-            schema_version: SCHEMA_VERSION,
-            edits: saved.edits.filter(edit => !problem(edit?.bucket, edit?.value)),
-            origin: saved.origin && typeof saved.origin === 'object' ? saved.origin : null,
-          };
-        }
+        queues = saved && saved.schema_version === SCHEMA_VERSION && Array.isArray(saved.queues)
+          ? saved.queues.map(clean).filter(queue => queue && queue.edits.length) : [];
       } catch (_) {
-        // A damaged record is not worth an error: start an empty queue.
-        state = { schema_version: SCHEMA_VERSION, edits: [], origin: null };
+        // A damaged record is not worth an error: start with no queue.
+        queues = [];
       }
       return api;
     }
 
+    function latest(queue) {
+      return queue.edits.reduce((top, edit) => Math.max(top, Number(edit.staged_at) || 0), 0);
+    }
+
     function write() {
+      queues = queues.filter(queue => queue.edits.length || queue.owner === current);
+      const kept = queues.filter(queue => queue.edits.length);
+      if (kept.length > MAX_QUEUES) {
+        const drop = new Set(kept.filter(queue => queue.owner !== current)
+          .sort((a, b) => latest(a) - latest(b))
+          .slice(0, kept.length - MAX_QUEUES));
+        queues = queues.filter(queue => !drop.has(queue));
+      }
       try {
         if (!storage) return;
-        if (!state.edits.length) storage.removeItem(STORAGE_KEY);
-        else storage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const saved = queues.filter(queue => queue.edits.length);
+        if (!saved.length) storage.removeItem(STORAGE_KEY);
+        else storage.setItem(STORAGE_KEY, JSON.stringify({ schema_version: SCHEMA_VERSION, queues: saved }));
       } catch (_) {
         // Private browsing may refuse storage; the queue still holds in memory.
       }
     }
 
-    function list() { return state.edits.map(edit => ({ ...edit, value: { ...edit.value } })); }
-    function count() { return state.edits.length; }
+    function active() { return queues.find(queue => queue.owner === current) || null; }
+    function edits() { return active()?.edits || []; }
 
-    /** Remember which build the edits were staged over (the first one wins:
-        a queue kept from a cancelled build still says where it began). */
+    function list() { return edits().map(edit => ({ ...edit, value: { ...edit.value } })); }
+    function count() { return edits().length; }
+
+    /** The build now running is `origin.world_id`: its queue becomes the one
+        shown, and a queue left by a cancelled or failed build (or staged
+        before any build was named) joins it. Where the edits began is kept:
+        a queue carried from a cancelled build still says where it started. */
     function bind(origin) {
-      if (!state.origin && origin && typeof origin === 'object') {
-        state.origin = { world_id: origin.world_id || null, seed: origin.seed ?? null };
+      const worldId = origin && typeof origin === 'object' ? origin.world_id || null : null;
+      if (!worldId) return active()?.origin || null;
+      current = worldId;
+      let mine = active();
+      const carried = queues.filter(queue => queue !== mine && queue.edits.length
+        && (queue.owner === null || CARRIED.includes(queue.outcome)));
+      // The build polls every second; only a change is written.
+      if (mine && mine.outcome === null && !carried.length) return mine.origin;
+      if (!mine) {
+        mine = { owner: worldId,
+          origin: carried[0]?.origin || { world_id: worldId, seed: origin.seed ?? null },
+          outcome: null, edits: [] };
+        queues.push(mine);
+      }
+      mine.outcome = null;
+      if (carried.length) {
+        const seen = new Set(mine.edits.map(edit => edit.value.id));
+        for (const queue of carried) {
+          for (const edit of queue.edits) {
+            if (seen.has(edit.value.id) || mine.edits.length >= MAX_STAGED) continue;
+            seen.add(edit.value.id);
+            mine.edits.push(edit);
+          }
+        }
+        queues = queues.filter(queue => !carried.includes(queue));
+      }
+      write();
+      return mine.origin;
+    }
+
+    /** The build `worldId` ended: 'completed' keeps its queue for that world
+        alone; 'cancelled' or 'failed' lets the next build take it. */
+    function settle(worldId, outcome) {
+      if (!worldId) return null;
+      current = worldId;
+      const mine = active();
+      if (mine && mine.outcome !== outcome) {
+        mine.outcome = outcome || null;
         write();
       }
-      return state.origin;
+      return mine?.outcome || null;
+    }
+
+    /** Builds other than the current one whose queues never heard how they
+        ended (the page was closed or reloaded before they did). */
+    function unsettled() {
+      return queues.filter(queue => queue.owner && queue.owner !== current
+        && queue.outcome === null && queue.edits.length).map(queue => queue.owner);
+    }
+
+    /** Whether `worldId` has edits staged over its own build. */
+    function belongsTo(worldId) {
+      return Boolean(worldId) && queues.some(queue => queue.owner === worldId && queue.edits.length);
     }
 
     function add(bucket, value, meta = {}) {
       const reason = problem(bucket, value);
       if (reason) throw new Error(reason);
-      if (state.edits.length >= MAX_STAGED) {
+      if (count() >= MAX_STAGED) {
         throw new Error(`At most ${MAX_STAGED} edits can be staged; apply these first.`);
       }
       let record = { ...value };
@@ -218,34 +306,45 @@
       if (!record.id) record.id = newId();
       const edit = { bucket, value: record, stage: meta.stage || null,
         label: meta.label || null, staged_at: now() };
-      state.edits.push(edit);
+      let mine = active();
+      if (!mine) {
+        mine = { owner: current, origin: current ? { world_id: current, seed: null } : null,
+          outcome: null, edits: [] };
+        queues.push(mine);
+      }
+      mine.edits.push(edit);
       write();
       return { ...edit, value: { ...record } };
     }
 
     function remove(id) {
-      const before = state.edits.length;
-      state.edits = state.edits.filter(edit => edit.value.id !== id);
-      if (state.edits.length !== before) write();
-      if (!state.edits.length) state.origin = null;
-      return before !== state.edits.length;
+      const mine = active();
+      if (!mine) return false;
+      const before = mine.edits.length;
+      mine.edits = mine.edits.filter(edit => edit.value.id !== id);
+      if (mine.edits.length === before) return false;
+      if (!mine.edits.length) queues = queues.filter(queue => queue !== mine);
+      write();
+      return true;
     }
 
     function clear() {
-      state.edits = [];
-      state.origin = null;
+      const mine = active();
+      if (!mine) return;
+      queues = queues.filter(queue => queue !== mine);
       write();
     }
 
     /** Hand every edit over (to the Sculptor) and empty the queue. */
     function take() {
-      const edits = list();
+      const taken = list();
       clear();
-      return edits;
+      return taken;
     }
 
-    const api = { read, list, count, add, remove, clear, take, bind,
-      origin: () => state.origin, plan: () => plan(state.edits) };
+    const api = { read, list, count, add, remove, clear, take, bind, settle, belongsTo, unsettled,
+      owner: () => current, origin: () => active()?.origin || null,
+      outcome: () => active()?.outcome || null, plan: () => plan(edits()) };
     return read();
   }
 

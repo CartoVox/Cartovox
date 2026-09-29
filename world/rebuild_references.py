@@ -32,7 +32,7 @@ def capture(directory):
         if not file.exists(): continue
         try:
             if file.is_symlink() or file.stat().st_size > 8*1024*1024: raise ValueError()
-            data = json.loads(file.read_text())
+            data = json.loads(file.read_text(encoding='utf-8'))
             if not isinstance(data, dict): raise ValueError()
             if name == 'lore_overrides.json':
                 renames = data.get('renames') or {}

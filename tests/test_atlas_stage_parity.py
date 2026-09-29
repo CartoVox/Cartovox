@@ -21,6 +21,9 @@ dropping it (0b39af2, long labels line-break). Re-recorded 2026-09-26 for
 both when each stamp took its own random stream (``brushes.BrushLibrary``):
 stamps no longer depend on which plate drew first, so plates can be drawn side
 by side; nothing but the stamps moved (the old brushes still matched).
+Matplotlib joined the key 2026-09-28: 3.11.1 -> 3.11.2 moved label glyphs
+by up to a pixel (1.5-4% of a labelled plate, only the scale bar's text on
+an unlabelled one) with every symbol, coast and colour unchanged.
 """
 
 from __future__ import annotations
@@ -210,9 +213,11 @@ def test_every_stage_renders_pixel_identical_to_the_recorded_plates(tmp_path):
 
 def _environment() -> str:
     import PIL
+    import matplotlib
     from PIL import features
     return (f"Pillow {PIL.__version__}, NumPy {np.__version__}, "
-            f"FreeType {features.version('freetype2')}")
+            f"FreeType {features.version('freetype2')}, "
+            f"Matplotlib {matplotlib.__version__}")
 
 
 def test_stage_diagnostics_are_recorded_beside_the_label_audit(tmp_path):

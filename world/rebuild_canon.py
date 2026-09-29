@@ -50,7 +50,7 @@ def read(directory, name):
     path = Path(directory)/name
     if not path.exists(): return {}
     if path.is_symlink() or path.stat().st_size > LIMIT: raise ValueError('Canon evidence is unavailable or too large')
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding='utf-8'))
     if not isinstance(value, dict): raise ValueError('Invalid canon evidence')
     return value
 

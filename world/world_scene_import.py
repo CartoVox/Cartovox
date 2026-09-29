@@ -17,7 +17,7 @@ PREFIX = '.world-scene-import-'
 def owned(target, token):
     marker = target / MARKER
     return (not target.is_symlink() and marker.is_file() and not marker.is_symlink()
-            and marker.stat().st_size <= 100 and marker.read_text() == token)
+            and marker.stat().st_size <= 100 and marker.read_text(encoding='utf-8') == token)
 
 
 def recover(folder):
@@ -40,7 +40,7 @@ def recover(folder):
             continue
         if journal.is_symlink() or journal.stat().st_size > 16384:
             raise ValueError('Invalid world-scene recovery record')
-        value = json.loads(journal.read_text())
+        value = json.loads(journal.read_text(encoding='utf-8'))
         if (not isinstance(value, dict) or set(value) != {'phase','ids','world_directory','world_id','world_stage'}
                 or value['phase'] not in ('pending','committed')
                 or not isinstance(value['ids'],list) or len(value['ids'])>100

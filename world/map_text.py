@@ -345,6 +345,9 @@ class WindowsEngine(Engine):
         from winrt.windows.media.ocr import OcrEngine  # type: ignore
         from winrt.windows.storage.streams import (  # type: ignore
             DataWriter, InMemoryRandomAccessStream)
+        # Reading a result walks OcrResult.lines, a vector projected by this
+        # package; without it the engine would pass the check and fail mid-read.
+        import winrt.windows.foundation.collections  # type: ignore  # noqa: F401
         return BitmapDecoder, OcrEngine, DataWriter, InMemoryRandomAccessStream
 
     def available(self) -> Tuple[bool, str]:
@@ -387,10 +390,30 @@ class WindowsEngine(Engine):
                 engine = ocr_class.try_create_from_user_profile_languages()
             return await engine.recognize_async(bitmap)
 
-        # A fresh loop on this thread: the studio's handlers are threads
-        # without one, and borrowing another's loop is how the py3.14
-        # "exception in an unrelated task" failures started.
-        result = asyncio.new_event_loop().run_until_complete(run())
+        # A fresh loop on a thread of its own. The studio's handlers are
+        # threads without a loop, but a caller already running one would make
+        # run_until_complete refuse, and borrowing another's loop is how the
+        # py3.14 "exception in an unrelated task" failures started. The
+        # handler threads are not the thread that imported winrt either, so
+        # this thread is no stranger to WinRT's implicit apartment than they are.
+        import threading
+        outcome: Dict[str, Any] = {}
+
+        def work() -> None:
+            loop = asyncio.new_event_loop()
+            try:
+                outcome["result"] = loop.run_until_complete(run())
+            except BaseException as exc:  # handed back to the caller below
+                outcome["error"] = exc
+            finally:
+                loop.close()
+
+        worker = threading.Thread(target=work, name="cartovox-windows-ocr", daemon=True)
+        worker.start()
+        worker.join()
+        if "error" in outcome:
+            raise outcome["error"]
+        result = outcome["result"]
         words: List[Word] = []
         for line in result.lines:
             for word in line.words:
@@ -407,6 +430,16 @@ TESSERACT_PLACES = (
     r"C:\Program Files\Tesseract-OCR\tesseract.exe",
     r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
 )
+
+
+def tesseract_places() -> Tuple[str, ...]:
+    """`TESSERACT_PLACES`, and on Windows the per-user install: the
+    installer's "just for me" choice puts it under the user's own programs."""
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return TESSERACT_PLACES
+    return (*TESSERACT_PLACES,
+            os.path.join(local, "Programs", "Tesseract-OCR", "tesseract.exe"))
 
 
 class TesseractEngine(Engine):
@@ -430,7 +463,7 @@ class TesseractEngine(Engine):
         found = shutil.which("tesseract")
         if found:
             return found
-        for place in TESSERACT_PLACES:
+        for place in tesseract_places():
             if os.path.isfile(place):
                 return place
         return None
@@ -534,8 +567,9 @@ def _how_to_enable() -> str:
         return ("On Windows, install an OCR language under Settings, Time & "
                 "language, Language (it comes with most display languages), and "
                 "for a source checkout the winrt-Windows.Media.Ocr, "
-                "winrt-Windows.Graphics.Imaging and winrt-Windows.Storage.Streams "
-                "packages. Installing Tesseract works too.")
+                "winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams "
+                "and winrt-Windows.Foundation.Collections packages. Installing "
+                "Tesseract works too.")
     return ("Install Tesseract with your package manager (for example "
             "sudo apt install tesseract-ocr) and reopen CartoVox.")
 
@@ -1403,10 +1437,17 @@ def classify_labels(labels: Sequence[Label], ground: Optional[Ground],
 def open_picture(data: bytes) -> Image.Image:
     """The upload as the importer sees it: EXIF turn applied, in RGB."""
     from .import_workshop import MAX_SOURCE_PIXELS
-    with Image.open(io.BytesIO(data)) as image:
+    too_large = ("That image has too many pixels to read; resize it "
+                 "below 80 megapixels first")
+    try:
+        # Pillow refuses a picture over about 179 megapixels outright, before
+        # the check below can speak; it is the same answer, said the same way.
+        opened = Image.open(io.BytesIO(data))
+    except Image.DecompressionBombError as exc:
+        raise ValueError(too_large) from exc
+    with opened as image:
         if image.width * image.height > MAX_SOURCE_PIXELS:
-            raise ValueError("That image has too many pixels to read; resize it "
-                             "below 80 megapixels first")
+            raise ValueError(too_large)
         return ImageOps.exif_transpose(image).convert("RGB")
 
 

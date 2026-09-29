@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import math
 import os
+import threading
 import time
 from typing import Any, Dict, Mapping
 
@@ -27,6 +28,29 @@ ROUTE_KIND = anno.LINE
 
 MAX_PINS = 500
 MAX_ROUTES = 120
+
+#: Actions that simulate the child map again: seconds of work, done outside
+#: the projects-file lock (see `_refine`).
+REFINE_ACTIONS = ("refine", "sculpt", "undo_sculpt", "clear_sculpt")
+
+# One lock per world around every read-modify-write of the projects file,
+# and one per child map around its refinement. Refining takes seconds; a
+# pin saved meanwhile must not be lost when the refinement is written back.
+_LOCKS: Dict[tuple, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _lock(*key: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.Lock())
+
+
+def _file_lock(world_dir: str) -> threading.Lock:
+    return _lock("file", os.path.realpath(world_dir))
+
+
+def _refine_lock(world_dir: str, project_id: str) -> threading.Lock:
+    return _lock("refine", os.path.realpath(world_dir), project_id)
 
 _id = anno.identifier
 _text = anno.text
@@ -207,16 +231,26 @@ def load_regional_projects(world_dir: str, *, decorate: bool = True) -> Dict[str
     return _decorate(world_dir, data) if decorate else data
 
 
-def save_regional_projects(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
+def _write_projects(world_dir: str, data: Mapping[str, Any]) -> tuple[Dict[str, Any], int]:
     projects, skipped = _normalise_all(data.get("projects"))
     projects = projects[:80]
     active = anno.resolve_active(projects, data.get("active_id"))
     payload = {"schema_version": SCHEMA_VERSION, "active_id": active,
                "projects": projects}
     atomic_write_json(os.path.join(world_dir, PROJECT_FILE), payload)
+    return payload, skipped
+
+
+def _decorated(world_dir: str, payload: Dict[str, Any], skipped: int) -> Dict[str, Any]:
     decorated = _decorate(world_dir, payload)
     decorated["skipped_records"] = skipped
     return decorated
+
+
+def save_regional_projects(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
+    with _file_lock(world_dir):
+        payload, skipped = _write_projects(world_dir, data)
+    return _decorated(world_dir, payload, skipped)
 
 
 def _find(data: Dict[str, Any], project_id: str) -> Dict[str, Any]:
@@ -229,8 +263,17 @@ def _find(data: Dict[str, Any], project_id: str) -> Dict[str, Any]:
 
 def update_regional_projects(world_dir: str,
                              command: Mapping[str, Any]) -> Dict[str, Any]:
-    data = load_regional_projects(world_dir, decorate=False)
     action = str(command.get("action") or "update")
+    if action in REFINE_ACTIONS:
+        return _refine(world_dir, command, action)
+    with _file_lock(world_dir):
+        payload, skipped = _update(world_dir, command, action)
+    return _decorated(world_dir, payload, skipped)
+
+
+def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Dict[str, Any], int]:
+    """One quick read-modify-write of the projects file, under its lock."""
+    data = load_regional_projects(world_dir, decorate=False)
     if action == "open_region":
         # A child map of one realm or division, framed on its ground: the
         # one already made for it if there is one, else a new one.
@@ -239,7 +282,7 @@ def update_regional_projects(world_dir: str,
         existing = next((row for row in data["projects"] if row.get("region_id") == frame["region_id"]), None)
         if existing is not None:
             data["active_id"] = existing["id"]
-            return save_regional_projects(world_dir, data)
+            return _write_projects(world_dir, data)
         command = {**command, "title": command.get("title") or frame["title"],
                    "lat": frame["center"]["lat"], "lon": frame["center"]["lon"],
                    "radius_km": frame["radius_km"], "region_id": frame["region_id"]}
@@ -306,28 +349,59 @@ def update_regional_projects(world_dir: str,
             project["routes"] = [row for row in project["routes"] if row["id"] != route_id]
         elif action == "dismiss_rebuild_changes":
             project.pop("rebuild_changes", None)
-        elif action == "refine":
-            # A finer simulation of this child map, nested in the world.
-            from .regional_refinement import DEFAULT_FACTOR, FACTORS, refine_project
-            try:
-                factor = int(command.get("factor") or DEFAULT_FACTOR)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"Refinement must be one of {FACTORS}") from exc
-            project["refinement"] = refine_project(world_dir, project, factor)
         elif action == "clear_refinement":
             from .regional_refinement import discard
             project.pop("refinement", None)
             discard(world_dir, project["id"])
-        elif action in ("sculpt", "undo_sculpt", "clear_sculpt"):
+        elif action == "refresh_inherited_features":
+            brief = regional_brief(world_dir, project["center"]["lat"],
+                                    project["center"]["lon"], project["radius_km"])
+            project["inherited_feature_ids"] = [
+                row["id"] for row in brief.get("nearby_features") or []]
+            project["bounds"] = brief["bounds"]
+        else:
+            raise ValueError("Unknown regional project action")
+        project["updated_at"] = int(time.time())
+    return _write_projects(world_dir, data)
+
+
+def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str, Any]:
+    """Refine or sculpt a child map without holding the projects file.
+
+    The child map is read under the file lock, simulated (seconds) with the
+    file free, and the new record is merged into the file as it is then:
+    pins, routes and other child maps saved meanwhile are kept. Refinements
+    of one child map queue behind each other, so a sculpting stroke is laid
+    on the strokes before it.
+    """
+    from .regional_refinement import DEFAULT_FACTOR, FACTORS, discard, is_fresh, refine_project
+
+    with _file_lock(world_dir):
+        data = load_regional_projects(world_dir, decorate=False)
+        if not data["projects"]:
+            raise ValueError("Create a regional project first")
+        project_id = _find(data, _text(command.get("project_id") or data.get("active_id"), 80))["id"]
+    with _refine_lock(world_dir, project_id):
+        with _file_lock(world_dir):
+            data = load_regional_projects(world_dir, decorate=False)
+            project = copy.deepcopy(_find(data, project_id))
+        base_bounds = list(project["bounds"])
+        base_edits = list(project.get("refined_edits") or [])
+        if action == "refine":
+            # A finer simulation of this child map, nested in the world.
+            try:
+                factor = int(command.get("factor") or DEFAULT_FACTOR)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Refinement must be one of {FACTORS}") from exc
+        else:
             # Sculpting shapes this child map's refined ground only: the
             # stroke is kept with the child map and the refinement is
             # simulated again with it. The world is not touched.
-            from .regional_refinement import is_fresh, refine_project
             from .regional_sculpt import MAX_EDITS, normalise_edit
             record = project.get("refinement")
             if not record or not is_fresh(world_dir, project):
                 raise ValueError("Refine this child map first: sculpting shapes its refined ground")
-            edits = list(project.get("refined_edits") or [])
+            edits = list(base_edits)
             if action == "sculpt":
                 if len(edits) >= MAX_EDITS:
                     raise ValueError(f"A child map keeps at most {MAX_EDITS} sculpting strokes")
@@ -338,14 +412,21 @@ def update_regional_projects(world_dir: str,
                 edits = []
             project["refined_edits"] = edits
             factor = int(record.get("requested_factor") or record.get("factor"))
-            project["refinement"] = refine_project(world_dir, project, factor)
-        elif action == "refresh_inherited_features":
-            brief = regional_brief(world_dir, project["center"]["lat"],
-                                    project["center"]["lon"], project["radius_km"])
-            project["inherited_feature_ids"] = [
-                row["id"] for row in brief.get("nearby_features") or []]
-            project["bounds"] = brief["bounds"]
-        else:
-            raise ValueError("Unknown regional project action")
-        project["updated_at"] = int(time.time())
-    return save_regional_projects(world_dir, data)
+        refinement = refine_project(world_dir, project, factor)
+        with _file_lock(world_dir):
+            data = load_regional_projects(world_dir, decorate=False)
+            current = next((row for row in data["projects"] if row["id"] == project_id), None)
+            if current is None:
+                # Deleted while it was being refined: its cache goes too.
+                discard(world_dir, project_id)
+                raise KeyError("Regional project not found")
+            if (list(current["bounds"]) != base_bounds
+                    or list(current.get("refined_edits") or []) != base_edits):
+                raise ValueError("This child map was changed while it was being "
+                                 "refined; refine it again")
+            current["refinement"] = refinement
+            if action != "refine":
+                current["refined_edits"] = project["refined_edits"]
+            current["updated_at"] = int(time.time())
+            payload, skipped = _write_projects(world_dir, data)
+    return _decorated(world_dir, payload, skipped)

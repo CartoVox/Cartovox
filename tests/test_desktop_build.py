@@ -355,10 +355,10 @@ def test_linux_freeze_uses_bundled_qt_backend():
         encoding="utf-8"
     )
     assert 'pywebview[pyside6]>=5.4,<7; sys_platform == "linux"' in requirements
-    assert 'PySide6==6.9.1; sys_platform == "linux"' in requirements
+    assert 'PySide6==6.9.3; sys_platform == "linux"' in requirements
     assert "PyQt6" not in requirements
     for package in ("PySide6", "PySide6-Addons", "PySide6-Essentials", "shiboken6"):
-        assert f'{package}==6.9.1; sys_platform == "linux"' in constraints
+        assert f'{package}==6.9.3; sys_platform == "linux"' in constraints
     assert 'PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []' in spec
     assert 'PLATFORM_DATA += copy_metadata(distribution)' in spec
     assert '"third-party-licenses/qt"' in spec
@@ -406,7 +406,7 @@ def test_frozen_app_collects_the_pdf_import_runtime():
     requirements = (root / "requirements.txt").read_text(encoding="utf-8")
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8")
-    assert "pypdf>=5.0,<7" in requirements
+    assert "pypdf>=6.19,<7" in requirements
     assert 'collect_submodules("pypdf")' in spec
 
 

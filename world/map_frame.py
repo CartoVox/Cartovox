@@ -32,7 +32,11 @@ CACHE_FILE = "map_frames.json"
 # 2: spines may be interrupted by a haloed label, and the bottom spine is the
 # lowest row that agrees with the top one, so sheets measured as "no frame"
 # under 1 are measured again.
-CACHE_SCHEMA_VERSION = 2
+# 3: a bottom spine with one end exact and the other within one gap is the
+# same box (matplotlib 3.11 joins a corner mark to it). Every world built by
+# a Delta V1 or V2 installer cached "no frame" for its charts, so they are
+# all measured again.
+CACHE_SCHEMA_VERSION = 3
 
 # The plate has to be the dominant feature of the page and it has to be inset
 # from every edge. Anything else is not the axes box of one of our figures,

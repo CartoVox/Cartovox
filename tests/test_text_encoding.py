@@ -21,6 +21,7 @@ _NOT_OUR_SOURCE = {".build", "dist", "__pycache__"}
 RUNTIME_SOURCES = (
     *PROJECT_ROOT.glob("*.py"),
     *(PROJECT_ROOT / "world").rglob("*.py"),
+    *(PROJECT_ROOT / "studio_routes").rglob("*.py"),
     *(
         path
         for path in (PROJECT_ROOT / "desktop").rglob("*.py")
@@ -48,7 +49,7 @@ def _has_keyword(call: ast.Call, name: str) -> bool:
     return any(keyword.arg == name for keyword in call.keywords)
 
 
-def _implicit_text_accesses(path: Path) -> list[str]:
+def _implicit_text_accesses(path: Path, root: Path = PROJECT_ROOT) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     failures: list[str] = []
     for node in ast.walk(tree):
@@ -78,7 +79,15 @@ def _implicit_text_accesses(path: Path) -> list[str]:
                 label = "Path.open"
         elif isinstance(node.func, ast.Attribute) and node.func.attr == "write_text":
             if not _has_keyword(node, "encoding"):
-                failures.append(f"{path.relative_to(PROJECT_ROOT)}:{node.lineno} write_text")
+                failures.append(f"{path.relative_to(root)}:{node.lineno} write_text")
+            continue
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "read_text":
+            # Path.read_text(encoding) may name it in position zero; with
+            # neither, Windows decodes our UTF-8 JSON as cp1252 and a name
+            # like "Alfheim's gate" written with accents and a curly quote
+            # raises UnicodeDecodeError or comes back garbled.
+            if not node.args and not _has_keyword(node, "encoding"):
+                failures.append(f"{path.relative_to(root)}:{node.lineno} read_text")
             continue
         elif (
             isinstance(node.func, ast.Attribute)
@@ -90,7 +99,7 @@ def _implicit_text_accesses(path: Path) -> list[str]:
             mode = _literal_mode(node, 1, "r")
 
         if label and mode and "b" not in mode and not _has_keyword(node, "encoding"):
-            failures.append(f"{path.relative_to(PROJECT_ROOT)}:{node.lineno} {label}({mode!r})")
+            failures.append(f"{path.relative_to(root)}:{node.lineno} {label}({mode!r})")
     return failures
 
 
@@ -102,3 +111,24 @@ def test_runtime_text_file_accesses_declare_their_encoding():
         for failure in _implicit_text_accesses(path)
     ]
     assert not failures, "Text access must declare an encoding:\n" + "\n".join(failures)
+
+
+
+def test_the_gate_sees_an_undeclared_read_text(tmp_path):
+    """The Delta V3 scene files read their UTF-8 JSON with a bare
+    ``read_text()``; the gate must name that shape and pass the declared and
+    binary ones."""
+    sample = tmp_path / "probe.py"
+    sample.write_text(
+        "from pathlib import Path\n"
+        "p = Path('views.json')\n"
+        "p.read_text()\n"
+        "p.read_text(errors='replace')\n"
+        "p.read_text(encoding='utf-8')\n"
+        "p.read_text('utf-8')\n"
+        "p.read_bytes()\n"
+        "open(p, 'rb')\n",
+        encoding="utf-8",
+    )
+    found = _implicit_text_accesses(sample, root=tmp_path)
+    assert found == ["probe.py:3 read_text", "probe.py:4 read_text"]

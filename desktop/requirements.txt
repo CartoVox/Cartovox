@@ -1,10 +1,12 @@
 -r ../requirements.txt
 pywebview>=5.4,<7; sys_platform != "linux"
 pywebview[pyside6]>=5.4,<7; sys_platform == "linux"
-# PySide6 6.9.1 publishes x86_64 manylinux_2_28 wheels for the binding,
+# PySide6 6.9.3 publishes x86_64 manylinux_2_28 wheels for the binding,
 # Essentials, Addons and shiboken6. Keep the Linux shell on that reviewed
 # LGPL-compatible line so the portable bundle preserves its glibc 2.28 floor.
-PySide6==6.9.1; sys_platform == "linux"
+# 6.9.3 is the last release that does: PySide6 6.10 and later publish only
+# manylinux_2_34 wheels (and 6.9 supports CPython 3.12-3.13, not 3.14).
+PySide6==6.9.3; sys_platform == "linux"
 # Windows' own text reader, for reading the names written on an imported map
 # (world/map_text.py). Windows builds only; macOS uses Apple Vision through
 # the pyobjc pywebview already brings, and Linux uses Tesseract if present.
@@ -14,3 +16,6 @@ winrt-Windows.Graphics.Imaging>=3.2,<4; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=3.2,<4; sys_platform == "win32"
 winrt-Windows.Globalization>=3.2,<4; sys_platform == "win32"
 winrt-Windows.Foundation>=3.2,<4; sys_platform == "win32"
+# OcrResult.lines is a WinRT vector; iterating it needs the collections
+# projection, which the OCR package only pulls in through its [all] extra.
+winrt-Windows.Foundation.Collections>=3.2,<4; sys_platform == "win32"

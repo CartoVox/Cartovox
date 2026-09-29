@@ -368,6 +368,59 @@ def build_documents(*, system: str | None = None,
     return sbom, record
 
 
+LOCK_FILE = ROOT / "desktop" / "build" / "lock-py312.txt"
+
+
+def locked_versions(lock: Path = LOCK_FILE, *,
+                    environment: dict | None = None) -> dict[str, str]:
+    """The exact version the lock names for each package on this platform.
+
+    The lock is resolved once for macOS, Windows and Linux together
+    (``scripts/lock_release_dependencies.sh``); each line's marker says which
+    platforms it applies to.
+    """
+    environment = environment or default_environment()
+    pins = {}
+    for raw in Path(lock).read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line or line.startswith("-"):
+            continue
+        requirement = Requirement(line)
+        if requirement.marker and not requirement.marker.evaluate(environment):
+            continue
+        specifiers = list(requirement.specifier)
+        if len(specifiers) != 1 or specifiers[0].operator != "==":
+            raise RuntimeError(f"{lock.name} must pin exactly: {line}")
+        pins[_normalized_name(requirement.name)] = specifiers[0].version
+    return pins
+
+
+def verify_locked_environment(lock: Path = LOCK_FILE) -> dict[str, str]:
+    """Refuse to freeze unless every locked package is installed at its pin.
+
+    The constraints file pins the direct inputs; everything they pull in
+    (pyobjc on macOS, pythonnet on Windows, Qt on Linux, contourpy, fonttools
+    ...) would otherwise float to whatever was newest on the day of the build,
+    so two build machines could package different libraries from one tag.
+    """
+    pins = locked_versions(lock)
+    wrong = []
+    for name, version in sorted(pins.items()):
+        try:
+            installed = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            wrong.append(f"{name} is not installed (lock: {version})")
+            continue
+        if installed != version:
+            wrong.append(f"{name} {installed} (lock: {version})")
+    if wrong:
+        raise RuntimeError(
+            "The build environment does not match desktop/build/lock-py312.txt: "
+            + "; ".join(wrong)
+            + ". Install it with: python -m pip install -r desktop/build/requirements.txt")
+    return pins
+
+
 def write_build_provenance(destination: Path, *,
                            require_installed: bool = False) -> tuple[Path, Path]:
     """Atomically write the two documents consumed by PyInstaller."""

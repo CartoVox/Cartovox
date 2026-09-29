@@ -67,7 +67,7 @@ def read(folder):
     if not path.exists() and not path.is_symlink(): return None
     if path.is_symlink() or path.stat().st_size > MAX_BYTES:
         raise ValueError('Invalid saved settlement source')
-    return clean(json.loads(path.read_text()))
+    return clean(json.loads(path.read_text(encoding='utf-8')))
 
 
 def fingerprint(name, source, image):

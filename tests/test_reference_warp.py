@@ -404,3 +404,30 @@ def test_a_warped_reference_exports_to_svg_already_drawn_on_the_sheet():
     # On a local scene the same reference keeps the placement it was calibrated from.
     local = ET.fromstring(map_objects.svg_document(dict(reference=spec, objects=[], assets=[], scene={'space': 'local'}), 1000, 500))
     assert local.find(".//*[@id='reference-map']").attrib['href'] == spec['data']
+
+
+def test_a_fit_that_shrinks_the_map_to_a_point_is_refused_with_a_reason():
+    # Four places laid mirror-wise: no scale and turn carries them, and the
+    # best fit's scale is zero -- which used to divide by zero on the way back.
+    points = [dict(u=.7, v=.5, lat=0, lon=20), dict(u=.3, v=.5, lat=0, lon=-20),
+              dict(u=.5, v=.7, lat=20, lon=0), dict(u=.5, v=.3, lat=-20, lon=0)]
+    calibration = dict(version=2, method='fit', projection='plate-carree', central_lon=0, points=points)
+    with pytest.raises(ValueError, match='do not fit one scale and turn'):
+        warp.model(dict(width=600, height=600), calibration)
+    with pytest.raises(ValueError, match='do not fit one scale and turn'):
+        ref.clean(spec_for((600, 600), calibration))
+    # The same places laid the right way round still fit.
+    for p in points:
+        p['v'] = 1 - p['v']
+    assert warp.model(dict(width=600, height=600), calibration)['scale'] > 0
+
+
+@needs_node
+def test_the_browser_refuses_the_mirrored_fit_the_server_refuses():
+    points = [dict(u=.7, v=.5, lat=0, lon=20), dict(u=.3, v=.5, lat=0, lon=-20),
+              dict(u=.5, v=.7, lat=20, lon=0), dict(u=.5, v=.3, lat=-20, lon=0)]
+    calibration = dict(version=2, method='fit', projection='plate-carree', central_lon=0, points=points)
+    node("assert.throws(()=>warp.model({width:600,height:600},value),/do not fit one scale and turn/);", calibration)
+    for p in points:
+        p['v'] = 1 - p['v']
+    node("assert.ok(warp.model({width:600,height:600},value).scale>0);", calibration)

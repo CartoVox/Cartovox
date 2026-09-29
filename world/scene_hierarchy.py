@@ -17,7 +17,8 @@ def clean(value):
     if (not isinstance(value['name'], str) or not 1 <= len(value['name']) <= 80
             or any(ord(c) < 32 for c in value['name'])):
         raise ValueError('Invalid parent scene name')
-    if type(value['created_at']) not in (int, float) or not math.isfinite(value['created_at']):
+    if type(value['created_at']) not in (int, float) or (
+            type(value['created_at']) is float and not math.isfinite(value['created_at'])):
         raise ValueError('Invalid parent scene creation identity')
     return dict(value)
 

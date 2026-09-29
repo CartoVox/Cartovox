@@ -53,6 +53,7 @@ import math
 import os
 import re
 import shutil
+import threading
 import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -161,7 +162,12 @@ def _rng(seed: int, bounds, factor: int):
 
 def fit_factor(bounds, factor: int, height: int, width: int,
                margin: int = MARGIN_CELLS) -> int:
-    """The factor asked for, or the coarser one the cell budget allows."""
+    """The factor asked for, or the coarser one the cell budget allows.
+
+    The budget holds at every factor: a child map too large even for the
+    coarsest one is refused, rather than simulated at several times the
+    memory the budget stands for.
+    """
     factor = int(factor)
     if factor not in FACTORS:
         raise ValueError(f"Refinement must be one of {FACTORS}, not {factor!r}")
@@ -170,6 +176,12 @@ def fit_factor(bounds, factor: int, height: int, width: int,
     cols = (east - west) / (360.0 / width) + 2 * margin + 1
     while factor > FACTORS[0] and rows * cols * factor * factor > MAX_FINE_CELLS:
         factor //= 2
+    if rows * cols * factor * factor > MAX_FINE_CELLS:
+        over = rows * cols * factor * factor / MAX_FINE_CELLS
+        raise ValueError(
+            f"This child map is too large to refine: even at {factor}x it would "
+            f"hold {over:.1f} times the {MAX_FINE_CELLS:,} fine cells a refinement "
+            f"may. Make it smaller (a smaller radius) and refine it again.")
     return factor
 
 
@@ -526,8 +538,10 @@ def _local(index: int, window, width: int) -> Tuple[float, float, bool]:
     """A parent cell's row and unwrapped column in the window's frame."""
     row, col = divmod(int(index), width)
     local_row = row - window["row0"]
+    # Of the column's representations one world apart, the one nearest the
+    # window's middle: a cell just west of the window is at -1, not width-1.
     local_col = (col - window["col0"]) % width
-    if local_col > (window["col1"] - window["col0"]) + width / 2:
+    if local_col >= (window["col1"] - window["col0"]) / 2.0 + width / 2.0:
         local_col -= width
     inside = (0 <= local_row < window["row1"] - window["row0"]
               and 0 <= local_col < window["col1"] - window["col0"])
@@ -2285,11 +2299,24 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
         return None
     folder = refinement_dir(world_dir, project["id"])
     path = os.path.join(folder, f"{view}.png")
-    if not os.path.isfile(path):
+    # An empty sheet is a render that died half way (before sheets were
+    # written whole); it is drawn again rather than served forever.
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
         record = project["refinement"]
         data = _cached_arrays(world_dir, project)
-        with open(path, "wb") as handle:
-            handle.write(render_sheet(data, record["bounds"], view))
+        # Drawn in memory and put in place whole: a render that fails
+        # leaves no sheet behind, and a reader never sees half of one.
+        sheet = render_sheet(data, record["bounds"], view)
+        os.makedirs(folder, exist_ok=True)
+        temporary = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(temporary, "wb") as handle:
+                handle.write(sheet)
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        return sheet
     with open(path, "rb") as handle:
         return handle.read()
 

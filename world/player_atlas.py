@@ -428,6 +428,15 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
     campaign = _campaign(world_dir, campaign_id)
     record = current_record(world_dir, campaign)
     wanted = ("complete", "partial") if allow_partial else ("complete",)
+    deferred = list(record.get("deferred") or [])
+    if record["state"] == "partial" and not record.get("plates") and deferred:
+        # Every plate was set aside for memory: say so, not "not drawn".
+        count = len(deferred)
+        note = str(deferred[0].get("note") or "not enough memory for this plate")
+        raise NotDrawn(
+            f"None of the {count} player plate{'s' if count != 1 else ''} fitted in memory, "
+            f"so there is no book to bind yet ({note}). Draw the player atlas again to try "
+            "them at Draft size, or close other programs to free memory first.")
     if record["state"] not in wanted or not record.get("plates"):
         raise NotDrawn("The player atlas is not drawn for this campaign yet, or its plates "
                        "are out of date. Draw it first.")

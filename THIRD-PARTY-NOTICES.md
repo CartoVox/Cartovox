@@ -28,15 +28,15 @@ relicense, or sublicense any of them.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| NumPy | 1.26 or later (2.5.2 in the 0.9.1 build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
-| Pillow | 10.0 or later (12.3.0 in the 0.9.1 build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
-| Matplotlib | 3.8 or later (3.11.1 in the 0.9.1 build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
+| NumPy | 2.5.3 or later within 2.x (2.5.3 in the build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
+| Pillow | 12.3.0 or later within 12.x (12.3.0 in the build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
+| Matplotlib | 3.11.2 or later within 3.11 (3.11.2 in the build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
-| pypdf | 5.x–6.x (6.18.0 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/pypdf/` |
-| pywebview | 5.4–6.x (6.2.1 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/webview/` |
-| pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
+| pypdf | 6.19 or later within 6.x (6.19.0 in the build inputs) | BSD-3-Clause | `_internal/pypdf/` |
+| pywebview | 5.4–6.x (6.2.1 in the build inputs) | BSD-3-Clause | `_internal/webview/` |
+| pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation, winrt-Windows.Foundation.Collections | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
 | typing_extensions (required by winrt-runtime) | 4.12 or later, Windows builds only | PSF-2.0 | `_internal/` |
-| CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
+| CPython standard library | 3.12 (3.12.14 in the build inputs) | PSF-2.0 | `_internal/` |
 
 `requirements.txt` uses open-ended ranges, so each build resolves its own versions.
 The exact version of every component in an installed copy is recorded in the
@@ -71,9 +71,9 @@ build compiled without FFmpeg.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| PySide6, Essentials, Addons and shiboken6 | 6.9.1 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/` and matching `_internal/*.dist-info/` |
-| Qt 6 | 6.9.1 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/Qt/` |
-| Qt WebEngine's Chromium code | Qt 6.9.1 bundle | BSD and other licences; the most restrictive bundled Chromium component is LGPL-2.1 | `_internal/PySide6/Qt/` |
+| PySide6, Essentials, Addons and shiboken6 | 6.9.3 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/` and matching `_internal/*.dist-info/` |
+| Qt 6 | 6.9.3 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/Qt/` |
+| Qt WebEngine's Chromium code | Qt 6.9.3 bundle | BSD and other licences; the most restrictive bundled Chromium component is LGPL-2.1 | `_internal/PySide6/Qt/` |
 
 macOS and Windows builds use the operating system's own web view and do **not**
 include PySide6, PyQt6 or Qt. The frozen-build and installed-artifact checks reject

@@ -43,6 +43,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import zipfile
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -147,6 +148,25 @@ def _lines(text: str) -> List[str]:
     return str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
+def _nfc(name: str) -> str:
+    """A vault path as compared: macOS writes names decomposed (NFD), most
+    other systems composed, and the two are one page."""
+    return unicodedata.normalize("NFC", name)
+
+
+def _open_zip(data: bytes) -> zipfile.ZipFile:
+    """A zip whose names are read as UTF-8 even without the UTF-8 flag.
+
+    Finder and ``zip`` store UTF-8 names without setting the flag, which
+    Python would read as cp437 (``Élan.md`` as ``├ëlan.md``). A zip whose
+    unflagged names are not UTF-8 at all is read as the format says.
+    """
+    try:
+        return zipfile.ZipFile(io.BytesIO(data), metadata_encoding="utf-8")
+    except UnicodeDecodeError:
+        return zipfile.ZipFile(io.BytesIO(data))
+
+
 def _codex(world_dir: str) -> str:
     return os.path.join(world_dir, "codex")
 
@@ -244,7 +264,7 @@ def vault_files(world_dir: str) -> List[Tuple[str, str]]:
             full = os.path.join(root, name)
             if os.path.islink(full):
                 continue
-            rows.append((os.path.relpath(full, codex).replace(os.sep, "/"), full))
+            rows.append((_nfc(os.path.relpath(full, codex).replace(os.sep, "/")), full))
     return rows
 
 
@@ -310,6 +330,11 @@ def _export_record(world_dir: str, identifier: Optional[str] = None) -> Optional
         return None
     if not isinstance(record, dict) or not isinstance(record.get("manifest"), dict):
         return None
+    pages = record["manifest"].get("pages")
+    if isinstance(pages, dict):
+        record["manifest"]["pages"] = {_nfc(str(key)): digest for key, digest in pages.items()}
+    if isinstance(record.get("texts"), dict):
+        record["texts"] = {_nfc(str(key)): text for key, text in record["texts"].items()}
     record["modified"] = os.path.getmtime(path)
     return record
 
@@ -321,7 +346,7 @@ def _clean_manifest(value: Any) -> Optional[dict]:
     if not isinstance(pages, dict) or not all(
             isinstance(key, str) and isinstance(digest, str) for key, digest in pages.items()):
         return None
-    return value
+    return dict(value, pages={_nfc(key): digest for key, digest in pages.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -370,13 +395,13 @@ def read_upload(body: Mapping[str, Any]) -> Dict[str, Any]:
         try:
             data = base64.b64decode(archive.split(",", 1)[-1] if archive.startswith("data:") else archive,
                                     validate=True)
-            bundle = zipfile.ZipFile(io.BytesIO(data))
+            bundle = _open_zip(data)
         except (ValueError, binascii.Error, zipfile.BadZipFile) as error:
             raise ValueError("That file is not a zip of a vault") from error
         entries = [info for info in bundle.infolist() if not info.is_dir()]
         if len(entries) > MAX_FILES:
             raise ValueError(f"The vault holds {len(entries):,} files; CartoVox reads at most {MAX_FILES:,}")
-        names = [info.filename.replace("\\", "/") for info in entries]
+        names = [_nfc(info.filename.replace("\\", "/")) for info in entries]
         root = _vault_root(names)
         for info, name in zip(entries, names):
             if not name.startswith(root):
@@ -406,7 +431,7 @@ def read_upload(body: Mapping[str, Any]) -> Dict[str, Any]:
             if not isinstance(item, dict) or not isinstance(item.get("path"), str) \
                     or not isinstance(item.get("data"), str):
                 raise ValueError("Each vault file needs its path and data")
-            rows.append((item["path"].replace("\\", "/").lstrip("/"), item["data"]))
+            rows.append((_nfc(item["path"].replace("\\", "/").lstrip("/")), item["data"]))
         names = [path for path, _ in rows]
         root = _vault_root(names)
         for path, encoded in rows:

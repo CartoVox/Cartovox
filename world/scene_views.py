@@ -67,7 +67,10 @@ def clean_settings(value):
 
 
 def _number(value, low, high, what):
-    if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+    # The bounds first: math.isfinite() of a whole number past a float's
+    # range raises OverflowError, which is no ValueError, so the request
+    # failed with a 500 instead of saying what is wrong.
+    if type(value) not in (int, float) or not low <= value <= high or not math.isfinite(value):
         raise ValueError(f'{what} is a number from {low} to {high}')
     return value
 
@@ -130,7 +133,7 @@ def read_folder(folder):
         return empty()
     if path.stat().st_size > MAX_BYTES:
         raise ValueError('Scene views exceed 128 KiB')
-    return clean(json.loads(path.read_text()))
+    return clean(json.loads(path.read_text(encoding='utf-8')))
 
 
 def write_folder(folder, value):

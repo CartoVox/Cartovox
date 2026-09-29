@@ -453,9 +453,97 @@ by how much.
   title, axes and a colour bar, such as tectonics, tides and currents, the
   installed app could fail to find where the map sits in the picture and
   spread the world across the margins, so the cell inspector and markers
-  were off. It finds the map inside the chart again.
+  were off. It finds the map inside the chart again, including in worlds
+  made with Delta V1 and V2, which had remembered the failed measurement.
+- **Windows reads map names.** Reading the names on a map picture with
+  Windows' own reader needed one more Windows package, which the installer
+  now includes; a missing reader now says so instead of failing mid-read.
+  Tesseract installed for one user (under your own AppData) is found too,
+  and a picture too large to read is refused with a reason instead of an
+  error.
+- **Staged edits stay with their world.** Edits staged while one world
+  built, and never applied, were offered on the next new world. They are
+  now offered only for the world they were staged over; a cancelled or
+  failed build still hands them to the next build.
+- **Undo history is not lost when you switch chapters quickly.** Coming
+  back to a chapter within about half a second of leaving it could set its
+  history aside as out of date; Clear undo history can no longer be undone
+  by a save that was still on its way.
+- **Vault sync keeps accented names.** A vault zipped by the Finder or the
+  `zip` command named `Élan.md` as `├ëlan.md` when applied. Names are read
+  as the Mac and Windows write them, and a review made for one world can
+  no longer be applied while another is open.
+- **Scrivener projects with emoji, or zipped on Windows.** Emoji in a
+  Scrivener chapter stopped the import, and a project zipped with
+  Windows' Compress-Archive read as empty. Both import now, and a failed
+  import leaves nothing half-written behind.
+- **A realm across the date line gets a proper plate.** Its author plate
+  showed a thin sliver the width of the world; it now frames the side that
+  holds most of the realm and says so.
+- **Mirrored reference points are explained.** Control points laid
+  mirror-wise used to fail with an error, or in the browser silently make
+  nothing; both now say the map may be mirrored and suggest warping it.
+- **The split view keeps the pane you clicked.** Clicking into the other
+  pane while a save was finishing could leave the first pane marked active.
+- **Accented names in scenes on Windows.** A viewpoint, hotspot, fog
+  layer or scene project named with an accent or a curly apostrophe
+  (Álfheim's gate) failed to load on Windows or came back garbled. Every
+  file CartoVox writes is now read as the UTF-8 it was written in, and a
+  test keeps it that way.
+- **Step inside more buildings.** Buildings much deeper than they are wide
+  were refused; a failed attempt left an empty "Inside …" scene behind;
+  the Floors choice was ignored; buildings you drew were refused when the
+  settlement picture was missing; and a very large hall could use several
+  gigabytes. All of these work now, and ordinary houses are furnished
+  exactly as before.
+- **Child scenes keep following their parent's sun.** A new map in a
+  child scene could stop taking the parent's sun and darkness as if you
+  had set your own. Only a change you make now counts as your own.
+- **Ground temperatures on slow-turning worlds.** On worlds with very long
+  days (the Slow Rotator preset and beyond) the desert ground temperature
+  in the cell inspector, gazetteer and journey weather came out at
+  hundreds of degrees below zero, or blank. It is now finite and sensible
+  at any day length; Earth-like days give exactly the figures they did.
+- **Refining regions.** A refinement that failed while drawing left an
+  empty sheet that was served from then on; regions about half a world
+  wide put some cells on the wrong side; a region too big to refine at
+  twice the detail could use nearly 2 GB before failing; and a pin saved
+  while a region was refining could be lost. All four are fixed.
+- **Large hex maps.** Hexes wider than about 1,000 pixels were mostly
+  black, and painted stamps at very large sizes could run out of memory;
+  both are fixed, and a hex map too large for the memory free says so.
+- **The player atlas says why it drew nothing.** When no plate fitted in
+  memory it said only "not drawn"; it now says so and suggests Draft size.
 
 ## Engineering
+
+- Every package a release installs is now pinned, on every platform.
+  `desktop/build/constraints-py312.txt` names the direct inputs, and the
+  new `desktop/build/lock-py312.txt` pins everything they pull in (pyobjc
+  on macOS, pythonnet and pywinrt on Windows, Qt on Linux, and the rest),
+  resolved for all three platforms at once by
+  `scripts/lock_release_dependencies.sh`. The build refuses to freeze when
+  the installed environment differs from the lock, so two build machines
+  can no longer package different libraries from one tag.
+- Newer libraries: CPython 3.12.14 on every platform (macOS was on
+  3.12.13), numpy 2.5.3, Matplotlib 3.11.2, pypdf 6.19.0, PyInstaller
+  6.22.3 and, on Linux, PySide6 and Qt 6.9.3. Qt stays on 6.9 because 6.10
+  and later need glibc 2.34, which would drop older Linux systems; OpenCV
+  stays on 4.14, which is newer than 5.0.0 and all the app needs. Saved
+  worlds build byte for byte the same; Matplotlib moves the text in chart
+  titles and labels by up to a pixel. The Linux bundle is frozen on the
+  26 September 2026 manylinux image (August before), so the system
+  libraries it carries have the security fixes to that date.
+- The manuscript editor's libraries move to their latest patch releases:
+  ProseMirror view 1.42.6, model 1.25.12, markdown 1.13.8 and
+  markdown-it 14.3.2 (cursor and Android input fixes, and a memory cap
+  on hostile smart-quote input). The editor bundle rebuilds byte for byte
+  from its lock, and `npm audit` finds nothing in it.
+- The release gate runs on the release interpreter and the locked
+  libraries, and says when it does not. Run on the developer's Python, it
+  had passed while the installers' Pillow crashed painted volcano stamps
+  and their Matplotlib broke the dashboard's reading of charts; both are
+  fixed.
 
 - `web/shared-helpers.js` (`AtlasHelpers`) holds the helpers that were
   copied into dozens of modules (the work tracker in six spellings, the
