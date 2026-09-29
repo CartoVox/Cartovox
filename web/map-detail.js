@@ -480,8 +480,12 @@
           openCopy.textContent = original ? 'Original' : `${scale}x drawing`;
         }
         if (downloadCopy) {
+          // The vector sheet is a file of paths, not a picture; its button
+          // said PNG and downloaded an SVG.
+          const vector = /\.svg$/i.test(String(view.download_name || ''));
           downloadCopy.textContent = original
-            ? (view.original_url ? 'Original PNG'
+            ? (vector ? 'Original SVG'
+              : view.original_url ? 'Original PNG'
               : view.dynamic ? 'Filtered PNG' : 'Original PNG')
             : `${scale}x PNG`;
         }

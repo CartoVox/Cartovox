@@ -1851,17 +1851,43 @@ def render_saved_svg(world_dir: str) -> str:
     zooms to crisp squares. Rebuilding from the numeric archive gives them the
     same contour-traced coastline a new world gets, without re-simulating.
     """
-    from types import SimpleNamespace
-
     from .export import export_svg
 
     grid, _cfg, elevation, land, hydro, _biome, _canopy = load_scaled_world(
         world_dir, 1)
     hydro.river_reaches = saved_river_reaches(world_dir, grid)
+    civ, fantasy, settle = _saved_places(world_dir, grid)
     return export_svg(
-        world_dir, grid, land, hydro,
-        SimpleNamespace(cradles=[]), None, SimpleNamespace(roads=[]),
+        world_dir, grid, land, hydro, civ, fantasy, settle,
         _saved_names(world_dir), elevation=elevation)
+
+
+def _saved_places(world_dir: str, grid):
+    """The capitals, places of power and roads a redrawn sheet carries.
+
+    A rebuilt SVG used to be drawn with none of them, so a world whose sheet
+    was redrawn lost every settlement, road and place of power it had shown
+    when it was generated. They are all saved: the capitals and places of
+    power in the summary, the roads in the atlas source.
+    """
+    from types import SimpleNamespace
+
+    from .manifest import read_json
+
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    cradles = [dict(entry) for entry in summary.get("cradles") or []
+               if isinstance(entry, dict) and "row" in entry and "col" in entry]
+    regions = [dict(entry) for entry in summary.get("places_of_power") or []
+               if isinstance(entry, dict)]
+    roads = []
+    try:
+        from .feature_routes import saved_routes
+        roads = [np.asarray(route["path"]) for route in saved_routes(
+            world_dir, (int(grid.h), int(grid.w))) if route["kind"] == "road"]
+    except (OSError, KeyError, ValueError):
+        roads = []
+    return (SimpleNamespace(cradles=cradles), SimpleNamespace(regions=regions),
+            SimpleNamespace(roads=roads))
 
 
 def _saved_names(world_dir: str) -> dict:

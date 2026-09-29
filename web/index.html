@@ -4172,43 +4172,189 @@
                           title="Show or hide the rotating planet">Planet</button>
                   <div class="dropdown-container">
                     <button id="btn-export-dropdown" class="btn btn-ghost btn-sm"
-                            type="button" aria-expanded="false"
+                            type="button" aria-expanded="false" aria-haspopup="menu"
                             aria-controls="export-dropdown-menu">
                       <svg class="icon"><use href="#i-download"/></svg> Export
                       <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
                     </button>
-                    <div id="export-dropdown-menu" class="dropdown-menu hidden">
+                    <div id="export-dropdown-menu" class="dropdown-menu export-menu hidden"
+                         role="menu" aria-label="Export this world">
                       <p class="capability-crosslink" data-capability-crosslink="export">
                         Need editable paths or a large finished sheet?
                         <button type="button" class="text-btn"
                                 data-capability-task="render_studio">Open Render Studio</button>.
                       </p>
-                      <a href="#" id="btn-dl-mercator">Current map — Mercator PNG</a>
-                      <a href="#" id="btn-dl-equal-earth">Current map — Equal Earth PNG (equal-area)</a>
-                      <a href="#" id="btn-dl-mollweide">Current map — Mollweide PNG (equal-area)</a>
-                      <a href="#" id="btn-dl-robinson">Current map — Robinson PNG (compromise)</a>
-                      <a href="#" id="btn-dl-gott">Current map — Gott double disk PNG (two hemispheres)</a>
-                      <a href="#" id="btn-dl-cahill">Current map — Cahill butterfly PNG (sea charts)</a>
-                      <a href="#" id="btn-dl-waterman">Current map — Waterman butterfly PNG (sea charts)</a>
-                      <a href="#" id="btn-dl-tectonics">Tectonic provenance (JSON)</a>
-                      <a href="#" id="btn-dl-orbit">Orbit &amp; tides provenance (JSON)</a>
-                      <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
-                      <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
-                      <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
-                      <a href="#" id="btn-dl-gpkg">Map features for GIS, in layers (GeoPackage)</a>
-                      <a href="#" id="btn-dl-kml">Named places for globe tools (KML)</a>
-                      <a href="#" id="btn-dl-hexcrawl">Hexcrawl sheet or illustrated hex map…</a>
-                      <a href="#" id="btn-dl-interactive">Interactive map with clickable places (HTML)</a>
-                      <a href="#" id="btn-dl-mbtiles">Map tiles for GIS and map apps (MBTiles)</a>
-                      <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
-                      <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
-                      <a href="#" id="btn-dl-glb">Terrain for 3D tools, textured (glTF)</a>
-                      <a href="#" id="btn-dl-print-stl">Printable terrain or globe (STL)…</a>
-                      <a href="#" id="btn-dl-atlas-pdf-quick">Bound atlas — quick A4 with labels (PDF)</a>
-                      <a href="#" id="btn-dl-atlas-pdf">Set up bound atlas (PDF)…</a>
-                      <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
-                      <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
-                      <a href="#" id="btn-dl-project-backup">Complete project backup (.cartovox)</a>
+                      <div class="export-menu-scroll">
+                        <div class="export-menu-columns">
+                          <div class="export-menu-column">
+                            <section class="export-group" role="group" aria-labelledby="export-group-pictures">
+                              <h3 class="export-group-title" id="export-group-pictures">Pictures</h3>
+                              <div class="export-item export-chooser" role="none">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Current map as a picture</span>
+                                  <span class="export-item-note">Pick a projection; the map on screen, as drawn</span>
+                                </span>
+                                <span class="export-badge">PNG</span>
+                                <span class="export-chips" role="none">
+                                  <a href="#" id="btn-dl-equal-earth" class="export-chip" role="menuitem"
+                                     aria-label="Current map as an Equal Earth PNG (equal-area)">Equal Earth</a>
+                                  <a href="#" id="btn-dl-robinson" class="export-chip" role="menuitem"
+                                     aria-label="Current map as a Robinson PNG (compromise)">Robinson</a>
+                                  <a href="#" id="btn-dl-mollweide" class="export-chip" role="menuitem"
+                                     aria-label="Current map as a Mollweide PNG (equal-area)">Mollweide</a>
+                                  <a href="#" id="btn-dl-mercator" class="export-chip" role="menuitem"
+                                     aria-label="Current map as a Mercator PNG">Mercator</a>
+                                  <a href="#" id="btn-dl-gott" class="export-chip" role="menuitem"
+                                     aria-label="Current map as a Gott double disk PNG (two hemispheres)">Gott disks</a>
+                                  <a href="#" id="btn-dl-cahill" class="export-chip" role="menuitem"
+                                     aria-label="Current map as a Cahill butterfly PNG (sea charts)">Cahill</a>
+                                  <a href="#" id="btn-dl-waterman" class="export-chip" role="menuitem"
+                                     aria-label="Current map as a Waterman butterfly PNG (sea charts)">Waterman</a>
+                                </span>
+                              </div>
+                            </section>
+                            <section class="export-group" role="group" aria-labelledby="export-group-vector">
+                              <h3 class="export-group-title" id="export-group-vector">Vector and print</h3>
+                              <a href="#" id="btn-dl-vector-map" class="export-item is-featured" role="menuitem"
+                                 title="Choose SVG or PDF, the land fill, the layers and the paper. Opens in Illustrator, Affinity and Inkscape with every layer named.">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Vector map for Illustrator, Affinity, Inkscape…</span>
+                                  <span class="export-item-note">Layers, editable paths and live names</span>
+                                </span>
+                                <span class="export-badge">SVG · PDF</span>
+                              </a>
+                              <a href="#" id="btn-dl-svg" class="export-item" role="menuitem"
+                                 title="The vector map with its usual layers, in this map's projection, saved straight away.">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Vector map, usual layers</span>
+                                  <span class="export-item-note">Straight to a file, in this map's projection</span>
+                                </span>
+                                <span class="export-badge">SVG</span>
+                              </a>
+                              <a href="#" id="btn-dl-atlas-pdf-quick" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Bound atlas, quick A4 with labels</span>
+                                </span>
+                                <span class="export-badge">PDF</span>
+                              </a>
+                              <a href="#" id="btn-dl-atlas-pdf" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Set up the bound atlas…</span>
+                                  <span class="export-item-note">Paper, lettering and print-shop edges</span>
+                                </span>
+                                <span class="export-badge">PDF</span>
+                              </a>
+                              <a href="#" id="btn-dl-vector-zip" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Vector bundle</span>
+                                  <span class="export-item-note">The flat world sheet as SVG, with GeoJSON</span>
+                                </span>
+                                <span class="export-badge">ZIP</span>
+                              </a>
+                            </section>
+                            <section class="export-group" role="group" aria-labelledby="export-group-table">
+                              <h3 class="export-group-title" id="export-group-table">Games and tabletop</h3>
+                              <a href="#" id="btn-dl-hexcrawl" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Hexcrawl sheet or illustrated hex map…</span>
+                                </span>
+                                <span class="export-badge">ZIP · PNG</span>
+                              </a>
+                              <a href="#" id="btn-dl-interactive" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Interactive map with clickable places</span>
+                                </span>
+                                <span class="export-badge">HTML</span>
+                              </a>
+                            </section>
+                          </div>
+                          <div class="export-menu-column">
+                            <section class="export-group" role="group" aria-labelledby="export-group-3d">
+                              <h3 class="export-group-title" id="export-group-3d">3D and printing</h3>
+                              <div class="export-item export-chooser" role="none">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Terrain surface</span>
+                                  <span class="export-item-note">For Blender and other 3D tools</span>
+                                </span>
+                                <span class="export-badge">3D</span>
+                                <span class="export-chips" role="none">
+                                  <a href="#" id="btn-dl-stl" class="export-chip" role="menuitem"
+                                     aria-label="Terrain surface (STL)">STL</a>
+                                  <a href="#" id="btn-dl-obj" class="export-chip" role="menuitem"
+                                     aria-label="Terrain surface (OBJ)">OBJ</a>
+                                  <a href="#" id="btn-dl-glb" class="export-chip" role="menuitem"
+                                     aria-label="Terrain for 3D tools, textured (glTF)">glTF, textured</a>
+                                </span>
+                              </div>
+                              <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Printable terrain or globe…</span>
+                                </span>
+                                <span class="export-badge">STL</span>
+                              </a>
+                            </section>
+                            <section class="export-group" role="group" aria-labelledby="export-group-gis">
+                              <h3 class="export-group-title" id="export-group-gis">GIS and data</h3>
+                              <a href="#" id="btn-dl-geojson" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Coastlines and GIS features</span>
+                                </span>
+                                <span class="export-badge">GeoJSON</span>
+                              </a>
+                              <a href="#" id="btn-dl-gpkg" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Map features in layers, for QGIS</span>
+                                </span>
+                                <span class="export-badge">GPKG</span>
+                              </a>
+                              <a href="#" id="btn-dl-kml" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Named places for globe tools</span>
+                                </span>
+                                <span class="export-badge">KML</span>
+                              </a>
+                              <a href="#" id="btn-dl-mbtiles" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Map tiles for GIS and map apps</span>
+                                </span>
+                                <span class="export-badge">MBTiles</span>
+                              </a>
+                              <a href="#" id="btn-dl-scientific-zip" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Scientific rasters and metadata</span>
+                                </span>
+                                <span class="export-badge">ZIP</span>
+                              </a>
+                            </section>
+                            <section class="export-group" role="group" aria-labelledby="export-group-records">
+                              <h3 class="export-group-title" id="export-group-records">Provenance and backup</h3>
+                              <div class="export-item export-chooser" role="none">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">How this world was made</span>
+                                  <span class="export-item-note">The simulation's own records</span>
+                                </span>
+                                <span class="export-badge">JSON</span>
+                                <span class="export-chips" role="none">
+                                  <a href="#" id="btn-dl-tectonics" class="export-chip" role="menuitem"
+                                     aria-label="Tectonic provenance (JSON)">Tectonics</a>
+                                  <a href="#" id="btn-dl-orbit" class="export-chip" role="menuitem"
+                                     aria-label="Orbit &amp; tides provenance (JSON)">Orbit &amp; tides</a>
+                                  <a href="#" id="btn-dl-health" class="export-chip" role="menuitem"
+                                     aria-label="Simulation health &amp; repair outcomes (JSON)">Simulation health</a>
+                                </span>
+                              </div>
+                              <a href="#" id="btn-dl-project-backup" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Complete project backup</span>
+                                  <span class="export-item-note">Everything, to move or keep this world</span>
+                                </span>
+                                <span class="export-badge">.cartovox</span>
+                              </a>
+                            </section>
+                          </div>
+                        </div>
+                      </div>
+                      <p class="export-menu-more" aria-hidden="true">More formats below</p>
                     </div>
                   </div>
                   <div class="map-appearance-control">
@@ -5931,6 +6077,81 @@
           <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled>
             Download PDF
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- A layered vector map: one file an artist opens in Illustrator,
+         Affinity or Inkscape and restyles. Drawn on request in the map's own
+         projection; world/vector_map.py owns the layers. -->
+    <div id="vector-map-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="vector-map-title" aria-describedby="vector-map-intro">
+      <div class="modal-content atlas-pdf-content vector-map-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Map deliverable</span>
+            <h2 id="vector-map-title">Vector map for Illustrator, Affinity and Inkscape</h2>
+          </div>
+          <button type="button" id="btn-vector-map-close" class="close-modal"
+                  aria-label="Close vector map setup">&times;</button>
+        </div>
+        <div class="modal-body atlas-pdf-body">
+          <p id="vector-map-intro" class="side-note">One file of named layers. Every
+            coastline, river and border is a path you can restyle, and every name is
+            text you can edit. Nothing is a picture.</p>
+          <div class="atlas-pdf-fields">
+            <label><span>Format</span>
+              <select id="vector-map-format">
+                <option value="svg" selected>SVG with named layers</option>
+                <option value="pdf">PDF, one vector page</option>
+              </select>
+            </label>
+            <label><span>Land</span>
+              <select id="vector-map-land">
+                <option value="bands" selected>Elevation bands, in this map's colours</option>
+                <option value="biomes">Biomes</option>
+                <option value="flat">One flat colour</option>
+              </select>
+            </label>
+            <label><span>Paper width</span>
+              <select id="vector-map-size">
+                <option value="a4">A4, 297 mm</option>
+                <option value="a3" selected>A3, 420 mm</option>
+                <option value="a2">A2, 594 mm</option>
+                <option value="a1">A1, 841 mm</option>
+                <option value="a0">A0, 1,189 mm</option>
+              </select>
+            </label>
+            <label><span>Projection</span>
+              <output id="vector-map-projection">Uses this map's projection</output>
+            </label>
+          </div>
+          <fieldset id="vector-map-layers" class="vector-map-layers">
+            <legend>Layers, bottom to top</legend>
+              <label><input type="checkbox" name="vector-map-layer" value="ocean" checked> Ocean</label>
+              <label><input type="checkbox" name="vector-map-layer" value="sea-depths" checked> Sea depths</label>
+              <label><input type="checkbox" name="vector-map-layer" value="land" checked> Land</label>
+              <label><input type="checkbox" name="vector-map-layer" value="lakes" checked> Lakes and salt pans</label>
+              <label><input type="checkbox" name="vector-map-layer" value="realm-fills"> Realm fills, tinted</label>
+              <label><input type="checkbox" name="vector-map-layer" value="realm-borders" checked> Realm borders</label>
+              <label><input type="checkbox" name="vector-map-layer" value="contours"
+                     title="A line every 1,000 m of height."> Elevation contours</label>
+              <label><input type="checkbox" name="vector-map-layer" value="coastline" checked> Coastline</label>
+              <label><input type="checkbox" name="vector-map-layer" value="rivers" checked> Rivers</label>
+              <label><input type="checkbox" name="vector-map-layer" value="routes" checked> Roads and sea lanes</label>
+              <label><input type="checkbox" name="vector-map-layer" value="graticule" checked> Graticule</label>
+              <label><input type="checkbox" name="vector-map-layer" value="settlements" checked> Settlements</label>
+              <label><input type="checkbox" name="vector-map-layer" value="places-of-power" checked> Places of power</label>
+              <label><input type="checkbox" name="vector-map-layer" value="labels" checked> Names</label>
+              <label><input type="checkbox" name="vector-map-layer" value="frame" checked> Frame and title</label>
+          </fieldset>
+          <p id="vector-map-note" class="side-note"></p>
+          <p id="vector-map-status" class="atlas-pdf-status" role="status"
+             aria-live="polite"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-vector-map-cancel" class="btn btn-ghost">Close</button>
+          <button type="button" id="btn-vector-map-export" class="btn btn-primary">Download SVG</button>
         </div>
       </div>
     </div>

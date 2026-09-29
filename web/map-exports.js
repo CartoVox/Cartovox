@@ -215,7 +215,18 @@
         initialized = true;
         context.setupMapCatalog?.();
         listen(node('btn-export-dropdown'), 'click', toggleMenu);
+        listen(node('btn-export-dropdown'), 'keydown', onButtonKey);
+        listen(node('export-dropdown-menu'), 'keydown', onMenuKey);
+        listen(menuScroller(), 'scroll', shadeMenu);
         listen(doc, 'click', closeMenu);
+        listen(doc, 'keydown', onDocumentKey);
+        listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
+        for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-size', 'vector-map-layers']) {
+          listen(node(id), 'change', renderVectorSetup);
+        }
+        listen(node('btn-vector-map-export'), 'click', startVectorDownload);
+        listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
+        listen(node('btn-vector-map-cancel'), 'click', closeVectorSetup);
         listen(node('btn-dl-mercator'), 'click', exportMercator);
         listen(node('btn-dl-equal-earth'), 'click', event =>
           exportProjection(event, 'equal-earth'));
@@ -312,11 +323,129 @@
         const opening = menu.classList.contains('hidden');
         menu.classList[opening ? 'remove' : 'add']('hidden');
         button?.setAttribute?.('aria-expanded', String(opening));
+        // A click from the keyboard (Enter or Space on the button) has no
+        // pointer detail; it moves focus into the menu so arrows work.
+        if (opening) afterOpen(event?.detail === 0 ? 'first' : null);
       }
 
-      function closeMenu() {
+      /* A click inside the menu that is not on a format (a heading, the
+         gap between sections) leaves it open; a format, or anywhere else,
+         closes it. */
+      function closeMenu(event) {
+        const target = event?.target;
+        if (target?.closest?.('#export-dropdown-menu')
+            && !target.closest('[role="menuitem"], [data-capability-task]')) return;
         node('export-dropdown-menu')?.classList?.add('hidden');
         node('btn-export-dropdown')?.setAttribute?.('aria-expanded', 'false');
+      }
+
+      function menuScroller() {
+        return node('export-dropdown-menu')?.querySelector?.('.export-menu-scroll') || null;
+      }
+
+      function menuItems() {
+        const menu = node('export-dropdown-menu');
+        return [...(menu?.querySelectorAll?.('[role="menuitem"]') || [])]
+          .filter(item => !item.hidden && item.getClientRects?.().length !== 0);
+      }
+
+      /* The menu says when it holds more than it shows: a fade and a line
+         at whichever edge has more beyond it, gone at the end. */
+      function shadeMenu() {
+        const menu = node('export-dropdown-menu');
+        const scroller = menuScroller();
+        if (!menu?.classList || !scroller) return;
+        const below = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        menu.classList.toggle('can-scroll-up', scroller.scrollTop > 2);
+        menu.classList.toggle('can-scroll-down', below > 2);
+      }
+
+      /* Kept inside the window and clear of the section bar: the menu is
+         wider than the button it hangs from, and the button moves with the
+         dock. What does not fit scrolls inside the card. */
+      function placeMenu() {
+        const menu = node('export-dropdown-menu');
+        if (!menu?.getBoundingClientRect || !menu.style) return;
+        menu.style.translate = '';
+        menu.style.maxHeight = '';
+        let rect = menu.getBoundingClientRect();
+        const width = doc.documentElement?.clientWidth || 0;
+        const height = doc.documentElement?.clientHeight || 0;
+        if (!width || !rect.width) return;
+        // The section bar, and the World/Maps pill where it sits over the
+        // menu's columns (narrow windows), are the ceiling.
+        let ceiling = 8;
+        for (const selector of ['.context-nav-row', '#world-task-rail']) {
+          const box = doc.querySelector?.(selector)?.getBoundingClientRect?.();
+          if (!box?.height || box.right <= rect.left || box.left >= rect.right) continue;
+          ceiling = Math.max(ceiling, box.bottom + 8);
+        }
+        if (rect.top < ceiling) {
+          menu.style.maxHeight = `${Math.max(200, Math.floor(rect.bottom - ceiling))}px`;
+        } else if (height && rect.bottom > height - 8) {
+          menu.style.maxHeight = `${Math.max(200, Math.floor(height - 8 - rect.top))}px`;
+        }
+        rect = menu.getBoundingClientRect();
+        let shift = 0;
+        if (rect.right > width - 8) shift = width - 8 - rect.right;
+        if (rect.left + shift < 8) shift = 8 - rect.left;
+        if (shift) menu.style.translate = `${Math.round(shift)}px 0`;
+      }
+
+      function afterOpen(focusItem) {
+        placeMenu();
+        const scroller = menuScroller();
+        if (scroller) scroller.scrollTop = 0;
+        shadeMenu();
+        if (focusItem) {
+          const items = menuItems();
+          (focusItem === 'last' ? items[items.length - 1] : items[0])?.focus?.();
+        }
+      }
+
+      function menuOpen() {
+        const menu = node('export-dropdown-menu');
+        return Boolean(menu?.classList && !menu.classList.contains('hidden'));
+      }
+
+      /* Arrow keys on the closed button open the menu at its first or last
+         format, as a menu button does. */
+      function onButtonKey(event) {
+        if (!['ArrowDown', 'ArrowUp'].includes(event?.key)) return;
+        event.preventDefault?.();
+        if (!menuOpen()) toggleMenu({ stopPropagation() {}, detail: 1 });
+        afterOpen(event.key === 'ArrowUp' ? 'last' : 'first');
+      }
+
+      function onMenuKey(event) {
+        const items = menuItems();
+        if (!items.length) return;
+        const index = items.indexOf(doc.activeElement);
+        const move = to => {
+          event.preventDefault?.();
+          items[(to + items.length) % items.length]?.focus?.();
+        };
+        switch (event.key) {
+          case 'ArrowDown': case 'ArrowRight': move(index + 1); break;
+          case 'ArrowUp': case 'ArrowLeft': move(index < 0 ? items.length - 1 : index - 1); break;
+          case 'Home': move(0); break;
+          case 'End': move(items.length - 1); break;
+          case ' ':
+            if (index >= 0) { event.preventDefault?.(); items[index].click?.(); }
+            break;
+          case 'Tab': closeMenu(); break;
+          default: break;
+        }
+      }
+
+      /* Escape closes the menu and gives focus back to the Export button.
+         The vector setup is a modal; modal-focus.js closes it on Escape. */
+      function onDocumentKey(event) {
+        if (event?.key !== 'Escape' || event.defaultPrevented) return;
+        if (!menuOpen()) return;
+        event.preventDefault?.();
+        closeMenu();
+        node('btn-export-dropdown')?.focus?.();
       }
 
       /* The menu closes as soon as a format is chosen, so the Export button
@@ -544,14 +673,134 @@
           await saveJsonResponse(response, worldId, 'simulation_health');
         });
       }
+      /* The vector map with its usual layers, straight to a file, in the
+         projection and turn on screen. The setup below chooses the rest. */
       function exportSvg(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
           'SVG export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (worldId) {
-          exportWork('the SVG map', () => openExternal(`/api/worlds/${worldId}/export/svg`, '_blank'));
+          const query = vectorQuery({ ...vectorView(), land: 'bands', size: 'a3', layers: null });
+          exportWork('the vector map', () => openExternal(
+            `/api/worlds/${worldId}/export/vector-map/svg?${query}`, '_blank'));
         }
+      }
+
+      /* Projections whose cut faces a vector path cannot follow; mirrored
+         from world/vector_map.py FALLBACK_PROJECTIONS. */
+      const VECTOR_FALLBACK = new Set(['cahill', 'waterman']);
+
+      function vectorLens() {
+        return context.projection || globalThis.AtlasMapProjection || null;
+      }
+
+      /* The map as it is on screen: its projection, and the turn of the
+         plain grid (the only sheet that turns). */
+      function vectorView() {
+        const lens = vectorLens();
+        const projection = lens?.activeId?.() || 'equirectangular';
+        const centre = lens?.canTurn?.() ? Number(lens.centreLongitude?.()) || 0 : 0;
+        return { projection, centre };
+      }
+
+      function vectorChoices() {
+        const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
+        return {
+          ...vectorView(),
+          format: node('vector-map-format')?.value === 'pdf' ? 'pdf' : 'svg',
+          land: node('vector-map-land')?.value || 'bands',
+          size: node('vector-map-size')?.value || 'a3',
+          layers: boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
+        };
+      }
+
+      function vectorQuery(choices) {
+        let query = `projection=${encodeURIComponent(choices.projection)}`
+          + `&land=${encodeURIComponent(choices.land)}&size=${encodeURIComponent(choices.size)}`;
+        if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
+        if (choices.layers) query += `&layers=${encodeURIComponent(choices.layers.join(','))}`;
+        return query;
+      }
+
+      function setVectorStatus(message, error = false) {
+        const status = node('vector-map-status');
+        if (!status) return;
+        status.textContent = message || '';
+        status.classList?.toggle('is-error', Boolean(error));
+      }
+
+      function renderVectorSetup() {
+        const choices = vectorChoices();
+        const lens = vectorLens();
+        const name = lens?.describe?.(choices.projection)?.short || choices.projection;
+        const fallback = VECTOR_FALLBACK.has(choices.projection);
+        const turn = choices.centre
+          ? `, turned to ${Math.abs(Math.round(choices.centre))}°${choices.centre > 0 ? 'E' : 'W'} at the centre`
+          : '';
+        const output = node('vector-map-projection');
+        if (output) {
+          output.textContent = fallback
+            ? `This map is ${name}; the file is drawn equirectangular`
+            : `Uses this map's projection: ${name}${turn}`;
+        }
+        const lines = [];
+        if (fallback) {
+          lines.push(`A ${name} map is cut into faces that a vector path cannot follow here, `
+            + 'so the file is drawn equirectangular and says so in its description. '
+            + 'Choose another projection on the map for a projected file.');
+        }
+        lines.push(choices.format === 'pdf'
+          ? 'PDF keeps every path and name as vectors in the same order, without layers; '
+            + 'names that follow rivers and ranges in the SVG are set straight.'
+          : 'Each layer opens as a named layer in Inkscape, Illustrator and Affinity. '
+            + 'Names are set in Georgia, with a serif fallback.');
+        const note = node('vector-map-note');
+        if (note) note.textContent = lines.join(' ');
+        const button = node('btn-vector-map-export');
+        const empty = Array.isArray(choices.layers) && !choices.layers.length;
+        if (button) {
+          button.textContent = `Download ${choices.format.toUpperCase()}`;
+          button.disabled = empty;
+        }
+        setVectorStatus(empty ? 'Choose at least one layer.' : '', empty);
+        return choices;
+      }
+
+      function showVectorSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('A vector map needs a saved world',
+          'Open or generate a committed world before exporting a vector map.');
+        if (!worldId) return null;
+        const modal = node('vector-map-modal');
+        if (!modal) return null;
+        modal.dataset.worldId = worldId;
+        modal.classList.remove('hidden');
+        closeMenu();
+        const choices = renderVectorSetup();
+        node('vector-map-format')?.focus?.();
+        return choices;
+      }
+
+      function closeVectorSetup() {
+        node('vector-map-modal')?.classList?.add('hidden');
+      }
+
+      function startVectorDownload(event) {
+        event?.preventDefault?.();
+        const worldId = node('vector-map-modal')?.dataset?.worldId || state.activeWorldId;
+        const choices = renderVectorSetup();
+        if (!worldId || (Array.isArray(choices.layers) && !choices.layers.length)) return false;
+        const query = vectorQuery(choices);
+        if (choices.format === 'pdf') {
+          exportWork('the vector map', () => openExternal(
+            `/api/worlds/${worldId}/export/vector-map/pdf?${query}`, '_blank'));
+        } else {
+          exportWork('the vector map', () => openExternal(
+            `/api/worlds/${worldId}/export/vector-map/svg?${query}`, '_blank'));
+        }
+        closeVectorSetup();
+        return true;
       }
 
       function exportTerrainMesh(event, kind) {
@@ -1245,6 +1494,9 @@
         downloadHealth,
         downloadMapProvenance,
         exportSvg,
+        showVectorSetup,
+        renderVectorSetup,
+        startVectorDownload,
         exportGeoJson,
         exportKml,
         exportGeoPackage,

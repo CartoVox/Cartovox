@@ -668,6 +668,8 @@ HOME = {
     "btn-dl-cahill": "MODE:export",
     "btn-dl-waterman": "MODE:export",
     "btn-dl-svg": "MODE:export",
+    # The layered vector map's setup (SVG or PDF, land, layers, paper).
+    "btn-dl-vector-map": "MODE:export",
     "btn-dl-atlas-pdf-quick": "MODE:export",
     "btn-dl-atlas-pdf": "MODE:export",
     "btn-dl-vector-zip": "MODE:export",

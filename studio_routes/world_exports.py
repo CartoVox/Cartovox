@@ -192,6 +192,34 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
         content_type="image/svg+xml")
 
 
+def get_vector_map(world_id: str, world_dir: str, query: Query,
+                   params: Mapping[str, str]) -> RouteResponse:
+    """The layered vector map, as SVG or PDF, in the projection on screen.
+
+    Drawn on request from the saved fields (a few seconds on a 1440-cell
+    world), so it always carries the world's current names and style. The
+    choices are the Export menu's: land fill, layers, paper, projection and
+    the turn of the plain grid.
+    """
+    fmt = params.get("format") or "svg"
+    try:
+        from world.vector_map import export_vector_map
+        result = export_vector_map(
+            world_dir, fmt=fmt,
+            projection=_query_value(query, "projection") or None,
+            centre_lon=_query_value(query, "centre_lon", "0") or "0",
+            land=_query_value(query, "land") or None,
+            layers=_query_value(query, "layers") or None,
+            size=_query_value(query, "size") or None)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        result["path"], download_name=f"{world_id}_vector_map.{fmt}",
+        content_type=result["content_type"])
+
+
 def _features_document(world_dir: str) -> dict:
     """The saved features with the coastline traced fresh from the land mask.
 
@@ -750,6 +778,10 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/projection",
                  r"export/(?P<kind>projection)", get_projection),
     _world_route("/api/worlds/{world_id}/export/svg", "export/svg", get_svg),
+    _world_route("/api/worlds/{world_id}/export/vector-map/svg",
+                 r"export/vector-map/(?P<format>svg)", get_vector_map),
+    _world_route("/api/worlds/{world_id}/export/vector-map/pdf",
+                 r"export/vector-map/(?P<format>pdf)", get_vector_map),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),

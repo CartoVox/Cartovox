@@ -268,6 +268,7 @@ SERVICE_OWNER_RULES = (
     ("/export/projection", "world.projection"),
     ("/export/scientific_zip", "world.scientific_export"),
     ("/export/project_backup", "world.project_backup"),
+    ("/export/vector-map/", "world.vector_map"),
     ("/export/", "world.export"),
     ("/project-backup", "world.project_backup"),
     ("/trash", "world.manager"),
@@ -322,8 +323,10 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "model/stl", "binary"
     elif pattern.endswith("/export/obj"):
         media_type, shape = "text/plain", "binary"
-    elif pattern.endswith("/export/svg"):
+    elif pattern.endswith(("/export/svg", "/export/vector-map/svg")):
         media_type, shape = "image/svg+xml", "binary"
+    elif pattern.endswith("/export/vector-map/pdf"):
+        media_type, shape = "application/pdf", "binary"
     elif pattern.endswith("/export/geojson"):
         media_type, shape = "application/geo+json", "object"
     elif pattern.endswith(("/zip", "/vector_zip", "/scientific_zip")):
@@ -386,6 +389,7 @@ def _side_effect(method: str, pattern: str) -> str:
         if pattern.endswith((
                 "/downscale/image", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
+                "/export/vector-map/svg", "/export/vector-map/pdf",
                 "/manuscript/export",
                 "/render-studio/download",
                 "/render-studio/view", "/tester-report/download")):

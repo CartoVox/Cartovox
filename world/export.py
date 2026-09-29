@@ -442,7 +442,7 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
             points = _reading_direction(points)
             ident = f"name-range-{i}"
             lines.append(f'    <path id="{ident}" class="name-path" d="{_path_d(points)}"/>')
-            lines.append(f'    <text class="range-label"><textPath href="#{ident}" '
+            lines.append(f'    <text class="range-label"><textPath xlink:href="#{ident}" href="#{ident}" '
                          f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
     river_names = named.get("rivers") if isinstance(named.get("rivers"), dict) else {}
     if river_names:
@@ -476,7 +476,7 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
                 points = _extend_ends(points, (need - run) / 2.0 + 4.0)
             ident = f"name-river-{i}"
             lines.append(f'    <path id="{ident}" class="name-path" d="{_path_d(points)}"/>')
-            lines.append(f'    <text class="river-label" dy="-3"><textPath href="#{ident}" '
+            lines.append(f'    <text class="river-label" dy="-3"><textPath xlink:href="#{ident}" href="#{ident}" '
                          f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
     return lines
 
@@ -494,7 +494,11 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
 
     # SVG Header
     svg = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">',
+        # xlink is declared because the name paths carry xlink:href beside
+        # href: SVG 2's bare href is not read by older Illustrator and
+        # Affinity, which then set every range and river name in a heap.
+        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        f'version="1.1" viewBox="0 0 {width} {height}" width="{width}" height="{height}">',
         f'  <defs>',
         f'    <style>',
         f'      .ocean {{ fill: #d8e5e8; }}',
@@ -608,7 +612,7 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         cy = c["row"] * sy
         city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
         svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" class="city-dot"/>')
-        svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{city_name}</text>')
+        svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{_svg_escape(city_name)}</text>')
     svg.append('  </g>')
 
     # Layer 6: Places of Power
@@ -622,11 +626,11 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
             py = ((90.0 - reg.get("lat", 0.0)) / 180.0) * height
             p_name = named_powers.get(pid, reg.get("name", f"Site {i}")) if isinstance(named_powers, dict) else f"Site {i}"
             svg.append(f'    <polygon points="{px:.1f},{py-7:.1f} {px+7:.1f},{py+7:.1f} {px-7:.1f},{py+7:.1f}" class="power-star"/>')
-            svg.append(f'    <text x="{px + 10:.1f}" y="{py + 4:.1f}" class="city-label" fill="#6d28d9">{p_name}</text>')
+            svg.append(f'    <text x="{px + 10:.1f}" y="{py + 4:.1f}" class="city-label" fill="#6d28d9">{_svg_escape(p_name)}</text>')
     svg.append('  </g>')
 
     # Header Title Banner
-    svg.append(f'  <text x="{width // 2}" y="45" text-anchor="middle" class="title-text">— {world_name.upper()} —</text>')
+    svg.append(f'  <text x="{width // 2}" y="45" text-anchor="middle" class="title-text">— {_svg_escape(str(world_name).upper())} —</text>')
     svg.append('</svg>')
 
     out_path = os.path.join(vectors_dir, "world_map.svg")

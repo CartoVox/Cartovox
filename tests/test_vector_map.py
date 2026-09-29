@@ -1,0 +1,280 @@
+"""The layered vector map: a file an artist can open, edit and trust.
+
+What is worth holding here is not "an SVG appears" but the promises the file
+makes to the editor that opens it and to the author who asked for it:
+
+* every layer is a real layer in Inkscape (and a named group elsewhere), with
+  presentation attributes rather than a stylesheet and SVG 1.1 links;
+* names are text, escaped, not markup;
+* a point lands where the projection says it does, and nothing drawn crosses
+  the sheet's seam, the double disk's equator or Mercator's edge;
+* the PDF is paths and text, not a picture of the map;
+* a projection that cannot be followed is named as such, not faked.
+"""
+from __future__ import annotations
+
+import io
+import json
+import math
+import os
+import re
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import pytest
+
+from world import vector_map as vm
+from world.presentation import forward_fraction
+
+SVG_NS = "http://www.w3.org/2000/svg"
+INKSCAPE = "http://www.inkscape.org/namespaces/inkscape"
+XLINK = "http://www.w3.org/1999/xlink"
+COLUMNS, ROWS = 144, 72
+
+
+def _fields():
+    longitude = np.linspace(-np.pi, np.pi, COLUMNS, endpoint=False) + np.pi / COLUMNS
+    latitude = np.linspace(np.pi / 2, -np.pi / 2, ROWS)
+    lon2d, lat2d = np.meshgrid(longitude, latitude)
+    # A continent across the date line, a second one, a high range in each.
+    elevation = (2600.0 * np.cos(lat2d * 1.6) * np.cos(lon2d - np.pi)
+                 + 1800.0 * np.exp(-((lon2d + 0.8) ** 2 + (lat2d + 0.3) ** 2) * 6.0)
+                 - 700.0).astype(np.float32)
+    land = elevation > 0.0
+    biome = np.where(land, ((np.abs(lat2d) * 5.0).astype(np.int16) % 6) + 3, 0).astype(np.int16)
+    realm = np.where(land, (lon2d > 0).astype(np.int16), -1).astype(np.int16)
+    lake = land & (np.hypot(lon2d - np.pi * 0.95, lat2d - 0.2) < 0.08)
+    return {"elevation": elevation, "biome_id": biome, "realm": realm,
+            "lake": lake, "salt_pan": np.zeros_like(lake),
+            "drainage_km2": np.zeros_like(elevation), "is_river": np.zeros_like(lake)}
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("vector_world")
+    np.savez_compressed(os.path.join(str(directory), "world_data.npz"), **_fields())
+    (directory / "world_config.json").write_text(json.dumps({"seed": 5, "radius_km": 6100.0}))
+    (directory / "presentation.json").write_text(json.dumps(
+        {"schema_version": 2, "projection": "robinson", "map_style": "natural"}))
+    (directory / "world_lore.json").write_text(json.dumps({"realms": [
+        {"id": "realm_1", "name": "The <West> & Co"}, {"id": "realm_2", "name": "Eastmarch"}]}))
+    (directory / "world_summary.json").write_text(json.dumps({
+        "cradles": [{"row": 30, "col": 70, "suitability": 1.0},
+                    {"row": 34, "col": 4, "suitability": 0.9}],
+        "secondary_centres": [{"row": 26, "col": 100, "suitability": 0.8}],
+        "towns": [{"row": 30 + i % 5, "col": 60 + 3 * i, "suitability": 0.5} for i in range(10)],
+        "places_of_power": [{"lat": 10.0, "lon": 175.0, "name": "Well"}],
+        "names": {
+            "world": "Rock & <Roll>",
+            "cities": {"C1": "Harrow & Moot", "C2": "Seamward <Gate>", "s1": "Quill\"s End",
+                       **{f"t{i + 1}": f"Town {i + 1}" for i in range(10)}},
+            "powers": {"P1": "The Well of <Echoes>"},
+            "ocean_sites": [{"row": 60, "col": 30, "name": "Grey & Deep"}],
+        },
+    }))
+    return str(directory)
+
+
+def _svg(world, **options):
+    document = vm.build_vector_map(world, **options)
+    text = vm.to_svg(document)
+    return document, text, ET.fromstring(text.encode("utf-8"))
+
+
+def test_layers_are_inkscape_layers_with_plain_attributes_and_svg11_links(world):
+    _document, text, root = _svg(world, layers=list(vm.LAYER_IDS))
+    assert root.get("version") == "1.1"
+    assert re.fullmatch(r"[0-9.]+mm", root.get("width")) and root.get("viewBox").startswith("0 0 ")
+    for prefix in ('xmlns:inkscape=', 'xmlns:sodipodi=', 'xmlns:xlink='):
+        assert prefix in text
+    assert "<style" not in text and "class=" not in text
+    layers = [g for g in root if g.tag == f"{{{SVG_NS}}}g"]
+    names = [g.get(f"{{{INKSCAPE}}}label") for g in layers]
+    assert all(g.get(f"{{{INKSCAPE}}}groupmode") == "layer" for g in layers)
+    for expected in ("Ocean", "Sea depths", "Land by elevation", "Coastline",
+                     "Realm borders", "Graticule", "Settlements", "Labels", "Frame"):
+        assert expected in names
+    # Bottom to top in the order the layers are listed.
+    order = [layer_id for layer_id in vm.LAYER_IDS]
+    assert names.index("Ocean") < names.index("Land by elevation") < names.index("Labels")
+    assert len(order) == len(set(order))
+    ids = [node.get("id") for node in root.iter() if node.get("id")]
+    assert len(ids) == len(set(ids)), "every id is unique"
+    assert all(re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", ident) for ident in ids)
+    # Filled shapes carry their paint on the element, not in CSS.
+    paths = [p for p in root.iter(f"{{{SVG_NS}}}path") if p.get("fill") not in (None, "none")]
+    assert paths and all(p.get("fill").startswith("#") for p in paths)
+    # A name set along a line links with both xlink:href and href.
+    text_paths = list(root.iter(f"{{{SVG_NS}}}textPath"))
+    for element in text_paths:
+        assert element.get(f"{{{XLINK}}}href") == element.get("href")
+    settlement = next(g for g in layers if g.get(f"{{{INKSCAPE}}}label") == "Settlements")
+    sublayers = [g.get(f"{{{INKSCAPE}}}label") for g in settlement if g.tag == f"{{{SVG_NS}}}g"]
+    assert sublayers[:2] == ["Capitals", "Cities"]
+
+
+def test_names_are_escaped_text(world):
+    _document, text, root = _svg(world)
+    words = {"".join(node.itertext()) for node in root.iter(f"{{{SVG_NS}}}text")}
+    assert "Rock & <Roll>" in words
+    assert "Harrow & Moot" in words and "Seamward <Gate>" in words
+    assert "Rock &amp; &lt;Roll&gt;" in text
+    assert root.find(f"{{{SVG_NS}}}title").text.startswith("Rock & <Roll>")
+
+
+def test_a_place_lands_where_the_projection_says(world):
+    for projection in ("equirectangular", "equal-earth", "robinson", "mollweide", "mercator", "gott"):
+        builder = vm._Builder(world, vm.clean_options(projection=projection))
+        left, top, width, height = builder.box
+        for lon, lat in ((0.0, 0.0), (120.0, 35.0), (-150.0, -50.0)):
+            fx, fy = forward_fraction(projection, lon, lat)
+            x, y = builder.lens.point(lon, lat)
+            assert math.isclose(x, left + float(fx) * width, abs_tol=1e-6)
+            assert math.isclose(y, top + float(fy) * height, abs_tol=1e-6)
+
+
+def test_a_turned_sheet_moves_the_seam_and_splits_lines_on_it():
+    lens = vm.Lens("equirectangular", 0.0, (0.0, 0.0, 360.0, 180.0), 0.0)
+    line = np.array([[170.0, 10.0], [-170.0, 12.0]])       # crosses the date line
+    pieces = lens.cut_line(line)
+    assert len(pieces) == 2
+    assert {round(abs(float(piece[:, 0][np.argmax(np.abs(piece[:, 0]))])), 6) for piece in pieces} == {180.0}
+    # Turned so 90°E is the centre: the same line is whole, and one crossing
+    # the new seam at -90° is cut.
+    turned = vm.Lens("equirectangular", 90.0, (0.0, 0.0, 360.0, 180.0), 0.0)
+    assert len(turned.cut_line(line)) == 1
+    assert len(turned.cut_line(np.array([[-100.0, 0.0], [-80.0, 0.0]]))) == 2
+    for piece in turned.cut_line(np.array([[-100.0, 0.0], [-80.0, 0.0]])):
+        sheet = turned.to_sheet(piece)
+        assert sheet[:, 0].min() >= -1e-6 and sheet[:, 0].max() <= 360.0 + 1e-6
+
+
+def test_a_ring_across_the_seam_is_cut_without_losing_area():
+    ring = np.array([[160.0, -10.0], [200.0, -10.0], [200.0, 10.0], [160.0, 10.0]])
+    lens = vm.Lens("equirectangular", 0.0, (0.0, 0.0, 360.0, 180.0), 0.0)
+    pieces = lens.cut_ring(ring)
+    assert len(pieces) == 2
+    areas = sorted(abs(vm.signed_area(piece)) for piece in pieces)
+    assert areas == pytest.approx([400.0, 400.0])
+    assert all(-180.0 <= piece[:, 0].min() and piece[:, 0].max() <= 180.0 for piece in pieces)
+
+
+def test_nothing_crosses_the_double_disk_or_leaves_mercator(world):
+    document = vm.build_vector_map(world, projection="gott", layers=["land", "coastline", "graticule"])
+    left, top, width, height = vm._Builder(world, vm.clean_options(projection="gott")).box
+    middle = left + width / 2
+    for layer in document.layers:
+        for item in layer.items:
+            for points in getattr(item, "rings", []) + getattr(item, "lines", []):
+                assert points[:, 0].max() <= middle + 0.5 or points[:, 0].min() >= middle - 0.5
+    document = vm.build_vector_map(world, projection="mercator", layers=["land", "rivers", "graticule"])
+    builder = vm._Builder(world, vm.clean_options(
+        projection="mercator", layers=["land", "rivers", "graticule"]))
+    left, top, width, height = builder.box
+    for layer in document.layers:
+        for item in layer.items:
+            for points in getattr(item, "rings", []) + getattr(item, "lines", []):
+                assert points[:, 1].min() >= top - 0.5 and points[:, 1].max() <= top + height + 0.5
+
+
+def test_land_can_be_bands_biomes_or_flat(world):
+    def land_layer(mode):
+        document = vm.build_vector_map(world, land=mode, layers=["land"])
+        return document.layers[0]
+    bands = land_layer("bands")
+    assert len(bands.items) >= 3 and bands.items[0].label == "Land"
+    assert all(item.label.startswith("Land above") for item in bands.items[1:])
+    biomes = land_layer("biomes")
+    assert biomes.sublayers and biomes.sublayers[0].label == "Biomes"
+    assert len(biomes.sublayers[0].items) >= 2
+    flat = land_layer("flat")
+    assert len(flat.items) == 1 and not flat.sublayers
+
+
+def test_a_butterfly_world_is_drawn_equirectangular_and_says_so(world):
+    document = vm.build_vector_map(world, projection="cahill", layers=["land"])
+    assert document.projection == "equirectangular" and document.fallback
+    assert "Cahill butterfly" in document.description and "equirectangular" in document.description
+    text = vm.to_svg(document)
+    assert "drawn equirectangular instead" in text
+
+
+def test_the_world_projection_is_the_default(world):
+    document = vm.build_vector_map(world, layers=["land"])
+    assert document.projection == "robinson"
+
+
+def test_the_pdf_is_paths_and_text_not_a_picture(world):
+    pypdf = pytest.importorskip("pypdf")
+    document = vm.build_vector_map(world, layers=list(vm.DEFAULT_LAYERS))
+    data = vm.to_pdf(document)
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    assert len(reader.pages) == 1
+    page = reader.pages[0]
+    resources = page.get("/Resources") or {}
+    xobjects = resources.get("/XObject") or {}
+    images = [name for name, ref in xobjects.items() if ref.get_object().get("/Subtype") == "/Image"]
+    assert images == [], "the map is drawn, not placed as an image"
+    content = page.get_contents().get_data()
+    assert re.search(rb"\sf\*?\s|\sf\s", content), "filled paths"
+    assert b" l\n" in content or b" l " in content
+    assert b"BT" in content, "text objects"
+    fonts = resources.get("/Font") or {}
+    assert fonts, "names are set in an embedded font"
+    assert "Rock" in page.extract_text()
+    width = float(page.mediabox.width)
+    assert width == pytest.approx(document.width_pt, abs=1.0)
+
+
+def test_sizes_and_options_are_checked():
+    with pytest.raises(ValueError, match="SVG or PDF"):
+        vm.clean_options(fmt="png")
+    with pytest.raises(ValueError, match="elevation bands"):
+        vm.clean_options(land="texture")
+    with pytest.raises(ValueError, match="Unknown vector layers"):
+        vm.clean_options(layers="land,heraldry")
+    with pytest.raises(ValueError, match="A4"):
+        vm.clean_options(size="b5")
+    with pytest.raises(ValueError, match="Unknown projection"):
+        vm.clean_options(projection="dymaxion")
+    cleaned = vm.clean_options(layers="labels,land", centre_lon=370)
+    assert cleaned["layers"] == ["land", "labels"], "layers keep the drawing order"
+    assert cleaned["centre_lon"] == pytest.approx(10.0)
+
+
+def test_the_sheet_is_sized_to_the_paper_and_stays_small(world):
+    small = vm.build_vector_map(world, size="a4", layers=list(vm.LAYER_IDS))
+    large = vm.build_vector_map(world, size="a1", layers=list(vm.LAYER_IDS))
+    assert small.width_mm == pytest.approx(297.0) and large.width_mm == pytest.approx(841.0)
+    assert small.height_mm < small.width_mm
+    for document in (small, large):
+        size = len(vm.to_svg(document).encode("utf-8"))
+        assert size < 1_500_000, size
+
+
+def test_export_writes_the_file_under_exports(world):
+    result = vm.export_vector_map(world, fmt="svg", layers="land,coastline")
+    assert result["path"].endswith(os.path.join("exports", "vector_map.svg"))
+    assert result["content_type"] == "image/svg+xml"
+    assert os.path.getsize(result["path"]) == result["bytes"]
+    result = vm.export_vector_map(world, fmt="pdf", layers="land")
+    assert result["path"].endswith("vector_map.pdf")
+    with open(result["path"], "rb") as handle:
+        assert handle.read(5) == b"%PDF-"
+
+
+def test_the_flat_sheet_escapes_names_and_keeps_places_when_redrawn(world):
+    """The generation-time sheet (vectors/world_map.svg) wrote city, power and
+    world names raw, so one ampersand made the file unreadable, and a redraw
+    from saved fields dropped every capital, road and place of power."""
+    from world.upsample import render_saved_svg
+    path = render_saved_svg(world)
+    text = open(path, encoding="utf-8").read()
+    root = ET.fromstring(text.encode("utf-8"))
+    words = {"".join(node.itertext()) for node in root.iter(f"{{{SVG_NS}}}text")}
+    assert "Harrow & Moot" in words and "The Well of <Echoes>" in words
+    assert "— ROCK & <ROLL> —" in words
+    settlements = root.findall(f".//{{{SVG_NS}}}g[@id='layer-settlements']/{{{SVG_NS}}}circle")
+    powers = root.findall(f".//{{{SVG_NS}}}g[@id='layer-places-of-power']/{{{SVG_NS}}}polygon")
+    assert len(settlements) == 2 and len(powers) == 1
+    assert 'xmlns:xlink="http://www.w3.org/1999/xlink"' in text

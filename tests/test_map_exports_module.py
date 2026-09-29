@@ -78,7 +78,9 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
         # 27, then KML (1) and the print setup (1 + 5 fields x 2 + 3 buttons),
         # then the atlas's page edges (1), then GeoPackage (1) and glTF (1),
         # then the globe's shape, file and seven settings (9 x 2).
-        "before": 63, "after": 0, "calls": [["catalog"]],
+        # Then the menu's keyboard: arrows on the button, keys inside the
+        # menu, Escape on the document (3).
+        "before": 66, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -331,8 +333,8 @@ def test_module_loads_before_app_and_keeps_the_setup_shim_and_literal_routes():
         app.index("function setupLayerSwitcher"):][:120]
     for route in (
         "/export/mercator", "/file/tectonic_provenance.json",
-        "/file/orbital_forcing.json", "/health", "/export/svg",
-        "/export/geojson", "/export/vector_zip", "/export/scientific_zip",
+        "/file/orbital_forcing.json", "/health", "/export/vector-map/svg",
+        "/export/vector-map/pdf", "/export/geojson", "/export/vector_zip", "/export/scientific_zip",
         "/export/project_backup", "/api/project-backup/import",
     ):
         assert route in source
@@ -458,3 +460,58 @@ def test_a_map_drawn_on_request_exports_with_its_on_screen_choices():
     assert mercator.startswith("/api/worlds/world-a/export/mercator?")
     assert robinson.startswith("/api/worlds/world-a/export/projection?projection=robinson&")
     assert robinson.count("projection=") == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
+    """A tester: "Other file formats like SVG, PDF ... that allow vector
+    artists or world builders to just download and load into Illustrator or
+    Affinity, Inkscape". The quick SVG and the setup both draw the map in the
+    projection and turn on screen; the setup adds format, land, paper and
+    layers, and a butterfly map says it will be drawn equirectangular."""
+    result = _run("""
+      for (const id of ['btn-dl-vector-map','vector-map-modal','vector-map-format','vector-map-land',
+        'vector-map-size','vector-map-layers','vector-map-projection','vector-map-note',
+        'vector-map-status','btn-vector-map-export','btn-vector-map-close','btn-vector-map-cancel']) {
+        nodes.set(id, control(id));
+      }
+      const boxes=['ocean','land','coastline','labels'].map((value,i)=>({value,checked:i!==2}));
+      document.querySelectorAll=selector=>selector.includes('vector-map-layer')?boxes:[];
+      let lens={id:'equirectangular',centre:40};
+      const projection={activeId:()=>lens.id,canTurn:()=>lens.id==='equirectangular',
+        centreLongitude:()=>lens.centre,describe:id=>({short:{equirectangular:'Equirectangular',
+          robinson:'Robinson',cahill:'Cahill butterfly'}[id]})};
+      const controller=exportsModule.create({...base,projection});
+      controller.init();
+      const event={preventDefault(){}};
+      controller.exportSvg(event);
+      nodes.get('vector-map-format').value='pdf';
+      nodes.get('vector-map-land').value='biomes';
+      nodes.get('vector-map-size').value='a2';
+      controller.showVectorSetup(event);
+      const shown=!nodes.get('vector-map-modal').classes.has('hidden');
+      const turned=nodes.get('vector-map-projection').textContent;
+      nodes.get('btn-vector-map-export').listeners.get('click').forEach(handler=>handler(event));
+      const closed=nodes.get('vector-map-modal').classes.has('hidden');
+      lens={id:'cahill',centre:0};
+      controller.showVectorSetup(event);
+      const butterfly=[nodes.get('vector-map-projection').textContent,nodes.get('vector-map-note').textContent];
+      boxes.forEach(box=>{box.checked=false;});
+      const refused=controller.startVectorDownload(event);
+      const button=[nodes.get('btn-vector-map-export').textContent,nodes.get('btn-vector-map-export').disabled,
+        nodes.get('vector-map-status').textContent];
+      process.stdout.write(JSON.stringify({opens:calls.filter(row=>row[0]==='open').map(row=>row[1]),
+        shown,closed,turned,butterfly,refused,button}));
+    """)
+    quick, configured = result["opens"]
+    assert quick == ("/api/worlds/world-a/export/vector-map/svg?projection=equirectangular"
+                     "&land=bands&size=a3&centre_lon=40")
+    assert configured.startswith("/api/worlds/world-a/export/vector-map/pdf?projection=equirectangular")
+    assert "land=biomes" in configured and "size=a2" in configured and "centre_lon=40" in configured
+    assert "layers=ocean%2Cland%2Clabels" in configured
+    assert result["shown"] and result["closed"]
+    assert result["turned"] == "Uses this map's projection: Equirectangular, turned to 40°E at the centre"
+    assert "drawn equirectangular" in result["butterfly"][0]
+    assert "cannot follow" in result["butterfly"][1]
+    assert result["refused"] is False
+    assert result["button"] == ["Download PDF", True, "Choose at least one layer."]

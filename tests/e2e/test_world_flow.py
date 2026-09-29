@@ -178,24 +178,38 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     menu.wait_for(state="visible")
     assert page.locator("#btn-export-dropdown").get_attribute(
         "aria-expanded") == "true"
-    for label in (
-        "Current map — Mercator PNG",
-        "Tectonic provenance (JSON)",
-        "Orbit & tides provenance (JSON)",
-        "Simulation health & repair outcomes (JSON)",
-        "Scalable vector (SVG)",
+    # Since Delta V4 the formats are grouped in labelled sections, each row
+    # a title and a format badge; the projections, the three terrain files
+    # and the three provenance records are choices on one row each. Every
+    # control kept its id; each is named for what it downloads.
+    for section in ("Pictures", "Vector and print", "Games and tabletop",
+                    "3D and printing", "GIS and data", "Provenance and backup"):
+        assert menu.get_by_role("group", name=section, exact=True).count() == 1
+    for control, name in (
+        ("btn-dl-mercator", "Current map as a Mercator PNG"),
+        ("btn-dl-tectonics", "Tectonic provenance (JSON)"),
+        ("btn-dl-orbit", "Orbit & tides provenance (JSON)"),
+        ("btn-dl-health", "Simulation health & repair outcomes (JSON)"),
+        ("btn-dl-stl", "Terrain surface (STL)"),
+        ("btn-dl-obj", "Terrain surface (OBJ)"),
+    ):
+        assert menu.get_by_role("menuitem", name=name, exact=True).get_attribute("id") == control
+    for control, title, badge in (
+        ("btn-dl-vector-map", "Vector map for Illustrator, Affinity, Inkscape…", "SVG · PDF"),
+        ("btn-dl-svg", "Vector map, usual layers", "SVG"),
         # Renamed with the export itself: its polygons now enclose land rather
         # than tracing the line between land and sea.
-        "Coastlines + GIS features (GeoJSON)",
-        "Named places for globe tools (KML)",
-        "Terrain surface (STL)",
-        "Terrain surface (OBJ)",
-        "Printable terrain or globe (STL)…",
-        "Vector bundle (.zip)",
-        "Scientific rasters + metadata (.zip)",
-        "Complete project backup (.cartovox)",
+        ("btn-dl-geojson", "Coastlines and GIS features", "GeoJSON"),
+        ("btn-dl-kml", "Named places for globe tools", "KML"),
+        ("btn-dl-print-stl", "Printable terrain or globe…", "STL"),
+        ("btn-dl-vector-zip", "Vector bundle", "ZIP"),
+        ("btn-dl-scientific-zip", "Scientific rasters and metadata", "ZIP"),
+        ("btn-dl-project-backup", "Complete project backup", ".cartovox"),
     ):
-        assert menu.get_by_text(label, exact=True).count() == 1
+        row = menu.locator(f"#{control}")
+        assert row.locator(".export-item-title").inner_text() == title
+        assert row.locator(".export-badge").inner_text() == badge
+    assert menu.get_by_role("menuitem").count() == 27
 
     page.locator("#world-task-rail").click(position={"x": 3, "y": 3})
     menu.wait_for(state="hidden")

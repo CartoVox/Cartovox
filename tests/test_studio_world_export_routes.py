@@ -37,8 +37,9 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # 21 with a campaign's player handout.
     # 21, then the GeoPackage and the textured glTF terrain; 24 with a
     # campaign's player vault; 25 with the reader's companion; 26 with a
-    # campaign's player atlas; 27 with its token sheet.
-    assert len(patterns) == len(set(patterns)) == 27
+    # campaign's player atlas; 27 with its token sheet; 29 with the layered
+    # vector map as SVG and as PDF.
+    assert len(patterns) == len(set(patterns)) == 29
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -182,6 +183,38 @@ def test_svg_export_falls_back_to_the_older_drawing_of_the_same_world(tmp_path):
         response = _dispatch(tmp_path, "export/svg")
     assert isinstance(response, FileResponse)
     assert response.path == str(older)
+
+
+def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
+    world = _world(tmp_path)
+    target = world / "exports" / "vector_map.pdf"
+    target.parent.mkdir()
+    target.write_bytes(b"%PDF-")
+    seen = {}
+
+    def fake(world_dir, **options):
+        seen.update(options)
+        return {"path": str(target), "content_type": "application/pdf"}
+
+    with patch("world.vector_map.export_vector_map", side_effect=fake):
+        response = _dispatch(tmp_path, "export/vector-map/pdf", query={
+            "projection": ["robinson"], "land": ["biomes"], "size": ["a2"],
+            "layers": ["land,labels"], "centre_lon": ["30"]})
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f"{WORLD_ID}_vector_map.pdf"
+    assert response.content_type == "application/pdf"
+    assert seen == {"fmt": "pdf", "projection": "robinson", "centre_lon": "30",
+                    "land": "biomes", "layers": "land,labels", "size": "a2"}
+
+
+def test_vector_map_route_says_why_a_choice_is_refused(tmp_path):
+    _world(tmp_path)
+    refused = _dispatch(tmp_path, "export/vector-map/svg", query={"land": ["texture"]})
+    assert refused.status == 400
+    assert "elevation bands" in refused.body["error"]
+    missing = _dispatch(tmp_path, "export/vector-map/svg")
+    assert missing.status == 404 and "world_data.npz" in missing.body["error"]
+    assert _dispatch(tmp_path, "export/vector-map/png") is None
 
 
 def test_project_backup_requires_a_committed_revision(tmp_path):

@@ -3342,8 +3342,23 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 .atlas-pdf-plan dd { margin: 0; color: var(--ink); font-size: .75rem; }
 .atlas-pdf-status { min-height: 1.5em; margin: 0; color: var(--ink-2); }
 .atlas-pdf-status.is-error { color: var(--danger); }
+/* The vector map setup: four choices in two columns, then the layers. */
+.vector-map-content .atlas-pdf-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vector-map-content .atlas-pdf-fields output { color: var(--ink-2); line-height: 1.35; }
+.vector-map-content .atlas-pdf-fields label { min-width: 0; }
+.vector-map-content .atlas-pdf-fields select { width: 100%; min-width: 0; }
+.vector-map-content #vector-map-intro { margin: 0; }
+.vector-map-layers {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px;
+  margin: 0; padding: 12px 14px 14px; border: 1px solid var(--rule-2);
+}
+.vector-map-layers legend { padding: 0 6px; color: var(--ink-3); font-size: .71875rem; }
+.vector-map-layers label { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: .75rem; }
+.vector-map-layers input { margin: 0; accent-color: var(--accent); }
 @media (max-width: 620px) {
   .atlas-pdf-fields { grid-template-columns: minmax(0, 1fr); }
+  .vector-map-content .atlas-pdf-fields { grid-template-columns: minmax(0, 1fr); }
+  .vector-map-layers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .atlas-pdf-plan dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 

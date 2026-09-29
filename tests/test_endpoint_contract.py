@@ -131,6 +131,13 @@ def test_binary_and_structured_response_contracts_are_honest():
     assert rows[
         "GET /api/worlds/{world_id}/export/svg"
     ]["response"]["media_type"] == "image/svg+xml"
+    vector_svg = rows["GET /api/worlds/{world_id}/export/vector-map/svg"]
+    vector_pdf = rows["GET /api/worlds/{world_id}/export/vector-map/pdf"]
+    assert vector_svg["response"]["media_type"] == "image/svg+xml"
+    assert vector_pdf["response"]["media_type"] == "application/pdf"
+    assert vector_svg["response"]["shape"] == vector_pdf["response"]["shape"] == "binary"
+    assert vector_pdf["side_effect"] == "derived-artifact-write"
+    assert vector_svg["owner"]["service"] == "world.vector_map"
     assert rows[
         "GET /api/worlds/{world_id}/export/project_backup"
     ]["response"]["media_type"] == "application/x-atlas-project"
@@ -223,7 +230,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # and viewpoints (GET and POST views), 206 before a world's mineral and
     # gem deposits could be pinpointed (GET deposits), 207 before several map
     # files could be combined into one import (POST import-workshop/mosaic).
-    assert len(actions) == 208
+    # 209 with the layered vector map as SVG and as PDF, less the flat
+    # sheet's export/svg, which the Export menu no longer calls (the Map
+    # Library's vector sheet still reads it, as an image source).
+    assert len(actions) == 209
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

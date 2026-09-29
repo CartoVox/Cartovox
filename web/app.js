@@ -1623,6 +1623,8 @@ const mapExportsDomain = window.AtlasMapExports.create({
   // Projected exports of a map drawn on request carry its on-screen choices.
   currentMapView: () => currentMapView(),
   mapViewUrl: view => mapViewUrl(view),
+  // The vector map is drawn in the projection and turn on screen.
+  projection: window.AtlasMapProjection,
 });
 
 const mapMeasurementDomain = window.AtlasMapMeasurement.create({
