@@ -171,6 +171,34 @@ export function grownRing(ring,{grow,cell=2,window=Infinity}){
 }
 
 /**
+ * The low ground along a river: every point within `grow` metres of its water, inside
+ * the sheet (`half`), and outside each `exclude` ring (the town). Returns rings, largest
+ * first. The water meadows and pasture of the floodplain are drawn on it, and the plough
+ * keeps off it.
+ */
+export function floodplainRings(ring,{grow,half,exclude=[],cell=null}){
+ if(!ring||ring.length<3||!(grow>0))return [];
+ const span=2*half+2*grow;
+ cell=Math.max(cell??Math.max(3,grow/6),span/2000);
+ const x0=-half-grow,y0=-half-grow,C=Math.ceil(span/cell)+1,R=C;
+ let grid=new Uint8Array(C*R);
+ fillRing(grid,C,R,x0,y0,cell,ring);
+ // Grown by a disc, not a square: a square window drew the floodplain as a band of
+ // right angles wherever the river ran along a grid axis.
+ {const r=Math.max(1,Math.round(grow/cell)),disc=[];for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(dx*dx+dy*dy<=r*r+r*.5)disc.push([dx,dy]);
+  const out=new Uint8Array(grid.length);
+  for(let iy=0;iy<R;iy++)for(let ix=0;ix<C;ix++){if(!grid[iy*C+ix])continue;
+   // Only the river's edge cells need stamping: an interior cell's disc is covered.
+   if(ix>0&&ix<C-1&&iy>0&&iy<R-1&&grid[iy*C+ix-1]&&grid[iy*C+ix+1]&&grid[(iy-1)*C+ix]&&grid[(iy+1)*C+ix]){out[iy*C+ix]=1;continue;}
+   for(const [dx,dy] of disc){const x=ix+dx,y=iy+dy;if(x>=0&&y>=0&&x<C&&y<R)out[y*C+x]=1;}}
+  grid=out;}
+ if(exclude.length){const mask=new Uint8Array(C*R);for(const r of exclude)if(r&&r.length>=3)fillRing(mask,C,R,x0,y0,cell,r);for(let k=0;k<grid.length;k++)if(mask[k])grid[k]=0;}
+ // Clipped to the sheet, so a ring never runs far off it.
+ for(let iy=0;iy<R;iy++)for(let ix=0;ix<C;ix++){const x=x0+(ix+.5)*cell,y=y0+(iy+.5)*cell;if(Math.abs(x)>half||Math.abs(y)>half)grid[iy*C+ix]=0;}
+ return traceAll(grid,C,R,x0,y0,cell,cell*.8).filter(r=>Math.abs(ringArea(r))>grow*grow);
+}
+
+/**
  * A town wall as one surveyed circuit round the built blocks.
  *
  * The blocks are rasterised with any `fill` rings (the river between two walled banks),
@@ -180,7 +208,7 @@ export function grownRing(ring,{grow,cell=2,window=Infinity}){
  * of a river the town does not cross). The largest traced circuit is then simplified to
  * a small number of straight runs, as a wall is built.
  */
-export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithin=null,clear=null,maxRuns=22,minRuns=7}={}){
+export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithin=null,clear=null,maxRuns=30,minRuns=7}={}){
  const usable=rings.filter(r=>Array.isArray(r)&&r.length>=3);
  if(!usable.length)return null;
  const pad=close+standoff+cell*4,box=bbox(usable.flat());
@@ -206,13 +234,16 @@ export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithi
   for(let iy=0;iy<rows;iy++)for(let ix=0;ix<cols;ix++)if(grid[iy*cols+ix]){filled++;
    const left=ix===0||!grid[iy*cols+ix-1],right=ix===cols-1||!grid[iy*cols+ix+1];if(left||right)pts.push([x0+(ix+.5)*cell,y0+(iy+.5)*cell]);}
   const hull=convexHull(pts);
-  if(hull.length>=3&&filled*cell*cell>=ringArea(hull)*.72){grid=new Uint8Array(cols*rows);fillRing(grid,cols,rows,x0,y0,cell,hull);}
+  if(hull.length>=3&&filled*cell*cell>=ringArea(hull)*.88){grid=new Uint8Array(cols*rows);fillRing(grid,cols,rows,x0,y0,cell,hull);}
  }
  if(clear)for(let iy=0;iy<rows;iy++)for(let ix=0;ix<cols;ix++){const k=iy*cols+ix;if(grid[k]&&clear([x0+(ix+.5)*cell,y0+(iy+.5)*cell]))grid[k]=0;}
  const outline=traceAll(grid,cols,rows,x0,y0,cell,cell*.75)[0];
  if(!outline)return null;
  let epsilon=Math.max(cell*1.5,standoff*.35),runs=simplify(outline,epsilon);
- for(let i=0;i<10&&runs.length>maxRuns;i++){epsilon*=1.35;runs=simplify(outline,epsilon);}
+ // Straight runs, but never cut back into the glacis by more than most of it: a coarser
+ // circuit ran its corners through the houses of a concave town.
+ const most=Math.max(cell*1.5,standoff*.8);
+ for(let i=0;i<10&&runs.length>maxRuns&&epsilon*1.35<=most;i++){epsilon*=1.35;runs=simplify(outline,epsilon);}
  for(let i=0;i<8&&runs.length<minRuns&&epsilon>cell;i++){epsilon/=1.35;runs=simplify(outline,epsilon);}
  if(runs.length>=2&&dist(runs[0],runs[runs.length-1])<epsilon)runs.pop();
  return runs.length>=3?runs:null;

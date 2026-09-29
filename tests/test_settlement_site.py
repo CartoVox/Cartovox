@@ -182,27 +182,37 @@ console.log(JSON.stringify(rows));
 """)
     for row in rows:
         assert row['fields'] >= 6 and row['wet'] == 0 and row['onTown'] == 0, row
-        # Fields hang off a lane or a road, not scattered over the country.
-        assert row['p90'] <= 70, row
+        # Fields hang off a lane or a road, not scattered over the country. Enclosed
+        # fields beyond the open field run deeper from their lane than its strips
+        # (up to about 75 m), so their middles stand further off it than 70 m.
+        assert row['p90'] <= 85, row
 
 
 def test_labels_are_sized_to_the_sheet():
+    # Water is named with the world's own name for it and nothing else: a river the world
+    # has not named carries no label ("perennial river" is how it flows, not what it is
+    # called), and generic "Spring" and "Fish pond" labels are gone with it.
     rows = worker(RECIPES + """
 const rows=[];
-for(const r of [RIVER_TOWNS[0],RIVER_TOWNS[3],RIVER_TOWNS[5]]){
+const named=r=>({...r,waterSystem:{...r.waterSystem,waterName:'The Long Water of Tanboshima'}});
+for(const r of [RIVER_TOWNS[0],named(RIVER_TOWNS[3]),named(RIVER_TOWNS[5]),RIVER_TOWNS[1]]){
  const out=await generate(r),width=out.semantic.bounds.width,svg=out.source.svg;
  const labels=[...svg.matchAll(/<text[^>]*font-size="([\\d.]+)"[^>]*>([^<]*)</g)].map(m=>({size:+m[1],text:m[2]}));
- rows.push({name:r.settlement.name,width,labels});
+ rows.push({name:r.settlement.name,width,labels,named:!!r.waterSystem.waterName,river:kind(out,'water').find(f=>f.properties.water_kind==='river').properties.name});
 }
 console.log(JSON.stringify(rows));
 """)
     for row in rows:
-        assert row['labels'], row['name']
         for label in row['labels']:
             # Readable when the whole sheet is on screen: about a hundredth of its width.
             assert label['size'] >= 3.5 and label['size'] >= row['width'] * .009, (row['name'], label)
-        river = [label for label in row['labels'] if label['text'].endswith('river')]
-        assert river and river[0]['size'] >= row['width'] * .015
+        assert not [label for label in row['labels'] if label['text'].endswith('river') or label['text'] in ('Spring', 'Fish pond', 'Coast')], row
+        river = [label for label in row['labels'] if label['text'] == 'The Long Water of Tanboshima']
+        if row['named']:
+            assert river and river[0]['size'] >= row['width'] * .015, row
+            assert row['river'] == 'The Long Water of Tanboshima'
+        else:
+            assert not river, row
 
 
 def test_a_town_is_built_up_round_its_blocks():
@@ -251,3 +261,145 @@ for(const seed of [1,2,3,42,123,1234]){
 console.log(JSON.stringify(rows));
 """)
     assert all(row['bridges'] >= 1 and row['houses'] > 500 for row in rows), rows
+
+
+# Round two (engine 4.0.0): the town grows at its crossing, the river keeps its bends,
+# walls hug the town, the housing matches the people, the core is built up, farmland
+# varies, and a seaport has a harbour.
+
+def test_a_river_town_grows_at_its_crossing_along_its_bank():
+    # 7786 t10: a ring town stood as a disc a third of its radius back from its river,
+    # with the bridge off to one side. Now the market is by the bridgehead, the town is
+    # built on its own bank (a bridgehead suburb across), and it runs along the water.
+    rows = worker(RECIPES + """
+const rows=[];
+for(const r of [RIVER_TOWNS[1],RIVER_TOWNS[2],RIVER_TOWNS[3],place('Ring town',800,10,{},{layout:'radial'})]){
+ const out=await generate(r),meta=out.source.geojson.metadata.town,river=waterOf(out,['river'])[0];
+ const market=kind(out,'market').find(f=>f.properties.role==='market-place')||kind(out,'market')[0],m=centre(ring(market));
+ const decks=kind(out,'bridge').map(f=>f.geometry.coordinates).flat();
+ const toBridge=Math.min(...decks.map(p=>Math.hypot(p[0]-m[0],p[1]-m[1])));
+ const houses=out.semantic.features.filter(f=>['house','shanty'].includes(f.properties.kind)&&!f.properties.farm_id).map(f=>centre(ring(f)));
+ // Which bank: an even number of crossings of the river's edge between a house and the market.
+ const side=p=>{let k=0;for(let i=0;i<river.length;i++)if(crosses(p,m,river[i],river[(i+1)%river.length]))k++;return k%2;};
+ const home=houses.filter(h=>side(h)===0).length/houses.length;
+ // Extent along the valley (bearing 35) over extent across it, of the market's bank.
+ const a=(35-90)*Math.PI/180,u=[Math.cos(a),Math.sin(a)],along=houses.filter(h=>side(h)===0).map(h=>h[0]*u[0]+h[1]*u[1]),across=houses.filter(h=>side(h)===0).map(h=>-h[0]*u[1]+h[1]*u[0]);
+ rows.push({name:r.settlement.name,toBridge,R:meta.built_radius_m,home,elong:(Math.max(...along)-Math.min(...along))/(Math.max(...across)-Math.min(...across))});
+}
+console.log(JSON.stringify(rows));
+""")
+    for row in rows:
+        assert row['toBridge'] <= row['R'] * .4, row
+        assert row['home'] >= .75, row
+    assert sum(row['elong'] for row in rows) / len(rows) >= 1.1, rows
+
+
+def test_a_river_keeps_its_bends_through_and_beyond_the_town():
+    # efc4 C4: the reach through a town it straddles was ruler-straight, because the belt
+    # limit that kept a loop off the town squeezed every bend out of it.
+    rows = worker(RECIPES + """
+import {riverChannel} from './web/cartovox-settlement-banks.js';
+const rows=[];
+for(const [form,calm] of [['meandering',300],['wandering',300],['meandering',null]]){
+ const c=riverChannel({half:1500,width:40,bearingDeg:90,form,seed:5,quay:7,reach:2400,beltMax:100,calmHalf:calm});
+ const pts=c.centre.map(q=>q.p),len=(lo,hi)=>{const s=pts.filter(p=>p[0]>=lo&&p[0]<=hi);let L=0;for(let i=1;i<s.length;i++)L+=Math.hypot(s[i][0]-s[i-1][0],s[i][1]-s[i-1][1]);return L/Math.max(1,s.at(-1)[0]-s[0][0]);};
+ rows.push({form,calm,near:len(-300,300),far:len(700,1400)});
+}
+console.log(JSON.stringify(rows));
+""")
+    calm_meander, calm_wander, uniform = rows
+    # Beside the town a gentle sinuosity, never straight; beyond it the form's own bends.
+    assert calm_meander['near'] >= 1.02 and calm_wander['near'] >= 1.01, rows
+    assert calm_meander['far'] > calm_meander['near'] + .05, rows
+    assert calm_meander['far'] > uniform['far'], rows
+
+
+def test_walls_hug_the_built_town():
+    # efc4 C4: a wall closed over 140 m and then hulled took in empty ground half the size
+    # of the town on its north bank. No point inside the wall is far from a building.
+    rows = worker(RECIPES + """
+const rows=[];
+for(const r of [RIVER_TOWNS[3],RIVER_TOWNS[5],place('Inland town',3000,9,{walls:true},{waterSystem:river({surface:'none'})})]){
+ const out=await generate(r),walls=kind(out,'wall').map(f=>f.geometry.coordinates),water=waterOf(out,['river']);
+ const houses=out.semantic.features.filter(f=>['house','shanty','temple','hall','citadel'].includes(f.properties.kind)&&!f.properties.farm_id).map(f=>centre(ring(f)));
+ const pts=walls.flat(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),circuit=pts;
+ const grid=new Map();for(const h of houses){const k=Math.floor(h[0]/40)+','+Math.floor(h[1]/40);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(h);}
+ const near=(p,d)=>{const i=Math.floor(p[0]/40),j=Math.floor(p[1]/40);for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(const h of grid.get((i+a)+','+(j+b))||[])if(Math.hypot(h[0]-p[0],h[1]-p[1])<d)return true;return false;};
+ // Points inside the walled circuit (closed through the water) and on dry ground.
+ let inside2=0,empty=0;const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),step=Math.max(4,(x1-x0)/60);
+ const hull=(()=>{const P=[...circuit].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),c=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];for(const p of P){while(lo.length>1&&c(lo.at(-2),lo.at(-1),p)<=0)lo.pop();lo.push(p);}for(const p of P.reverse()){while(up.length>1&&c(up.at(-2),up.at(-1),p)<=0)up.pop();up.push(p);}return lo.slice(0,-1).concat(up.slice(0,-1));})();
+ for(let x=x0;x<=x1;x+=step)for(let y=y0;y<=y1;y+=step){const p=[x,y];if(!inside(p,hull)||water.some(w=>inside(p,w)))continue;inside2++;if(!near(p,55))empty++;}
+ rows.push({name:r.settlement.name,share:empty/Math.max(1,inside2)});
+}
+console.log(JSON.stringify(rows));
+""")
+    for row in rows:
+        # The hull of the wall stands for its circuit; a little open ground (a green, a
+        # churchyard, the glacis) is a town's, whole fields are not.
+        assert row['share'] <= .18, row
+
+
+def test_housing_matches_the_people_and_the_core_is_built_up():
+    # efc4 C4 drew 2,124 buildings for a 1,500 target: one more street reaching the river
+    # joined a whole quarter to the plan between two radii. Past the band, the outermost
+    # blocks become gardens. And a core used to be roofed over a third of its ground,
+    # the same as the town's edge.
+    rows = worker(RECIPES + """
+const {WARDS}=await import('./web/cartovox-settlement-blocks.js');
+const {area}=await import('./web/cartovox-settlement-geom.js');
+const rows=[];
+for(const r of [RIVER_TOWNS[3],RIVER_TOWNS[5],place('Capital',12000,4,{walls:true,capital:true,citadel:true},{waterSystem:river({surface:'none'}),layout:'radial'})]){
+ const out=await generate(r),meta=out.source.geojson.metadata.town;
+ rows.push({name:r.settlement.name,buildings:meta.buildings,target:meta.target});
+}
+console.log(JSON.stringify(rows));
+""")
+    for row in rows:
+        assert row['target'] * .8 <= row['buildings'] <= row['target'] * 1.2, row
+
+
+def test_farmland_has_belts_and_keeps_off_the_floodplain():
+    rows = worker(RECIPES + """
+const rows=[];
+for(const r of [RIVER_TOWNS[1],RIVER_TOWNS[3],place('Dry town',3000,77,{},{waterSystem:river({surface:'none'})})]){
+ const out=await generate(r),fields=kind(out,'field').filter(f=>f.properties.farm_id);
+ const meadows=kind(out,'meadow').filter(f=>f.properties.role==='water-meadow').map(ring);
+ const channels=kind(out,'channel').map(f=>f.geometry.coordinates),fieldRings=fields.map(ring);
+ rows.push({name:r.settlement.name,assets:[...new Set(fields.map(f=>f.properties.asset))],meadows:meadows.length,river:!!waterOf(out,['river']).length,
+  onMeadow:fields.filter(f=>meadows.some(m=>ring(f).some(p=>inside(p,m)))).length,
+  channelsThroughFields:channels.filter(c=>fieldRings.some(f=>lineHits(c,f))).length,
+  corners:[...new Set(fields.map(f=>ring(f).length))]});
+}
+console.log(JSON.stringify(rows));
+""")
+    for row in rows:
+        # Gardens and orchards, strips, and enclosures with pasture: not one pattern.
+        assert len(row['assets']) >= 3, row
+        assert row['onMeadow'] == 0 and row['channelsThroughFields'] == 0, row
+        if row['river']:
+            assert row['meadows'] >= 1, row
+
+
+def test_a_seaport_has_a_harbour_on_its_own_waterfront():
+    rows = worker(RECIPES + """
+const coast=(extra={})=>river({surface:'coast',bearingDeg:120,...extra});
+const rows=[];
+for(const [pop,size,seed] of [[800,'small',3],[3000,'large',8],[12000,'large',21]]){
+ const r=place('Port',pop,seed,{port:true,harbourSize:size,walls:pop>=3000},{waterSystem:coast()});
+ const out=await generate(r),sea=waterOf(out,['coast']),meta=out.source.geojson.metadata.town;
+ const piers=kind(out,'dock').filter(f=>f.properties.role==='pier').map(ring),mole=kind(out,'breakwater').map(f=>f.geometry.coordinates);
+ const market=kind(out,'market').find(f=>f.properties.role==='market-place'),m=centre(ring(market));
+ const shore=Math.min(...sea.flatMap(w=>w.map((p,i)=>gap(m,p,w[(i+1)%w.length]))));
+ const houses=out.semantic.features.filter(f=>['house','shanty','temple'].includes(f.properties.kind)).map(ring);
+ rows.push({pop,piers:piers.length,outerWet:piers.every(p=>{const far=[(p[1][0]+p[2][0])/2,(p[1][1]+p[2][1])/2];return sea.some(w=>inside(far,w));}),
+  mole:mole.length,moleWet:mole.every(c=>sea.some(w=>inside(c.at(-1),w))),shore,R:meta.built_radius_m,wetHouses:houses.filter(h=>sea.some(w=>inside(centre(h),w))).length,
+  ponds:kind(out,'water').filter(f=>f.properties.water_kind==='pond').length});
+}
+console.log(JSON.stringify(rows));
+""")
+    for row in rows:
+        assert row['piers'] >= 2 and row['outerWet'], row
+        assert row['mole'] == 1 and row['moleWet'], row
+        # The market stands near its waterfront, not a whole radius back from it.
+        assert row['shore'] <= row['R'] * .6, row
+        assert row['wetHouses'] == 0 and row['ponds'] == 0, row

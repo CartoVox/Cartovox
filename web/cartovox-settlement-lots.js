@@ -6,7 +6,7 @@
  * longest-edge splitting loses frontage on the second cut, which is why so many
  * generated towns have buildings facing nothing.
  */
-import {area, centroid, orientedBox, clipByLine, convexHull, dist, sub, add, unit, dot, lerp, cross, insetVariable} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, clipByLine, convexHull, dist, sub, add, unit, dot, lerp, cross, insetVariable, crossesProperly, pointInRing} from './cartovox-settlement-geom.js';
 import {vary, gauss, lotId} from './cartovox-settlement-rng.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 
@@ -95,7 +95,9 @@ function perimeterSubdivide(block,ward,params,rng){
  if(n<3||block.area<700)return null;
  // As deep as the ward's plots run, but never past four tenths of the block's short
  // side: a small block keeps a strip of backland rather than collapsing to nothing.
- const base=Math.min((PLOT_DEPTH[ward]||22)*(.9+rng()*.2),(block.box?.short??orientedBox(ring).short)*.42);
+ // In the core the plots run deeper and the backland closes up.
+ const core=block.core||0;
+ const base=Math.min((PLOT_DEPTH[ward]||22)*(.9+rng()*.2)*(1+.35*core),(block.box?.short??orientedBox(ring).short)*(.42+.03*core));
  if(base<params.minWidth*1.6)return null;
  for(const depth of [base,base*.8]){
   const offset=insetVariable(ring,ring.map(()=>depth),Math.max(12,params.minArea*.3));
@@ -129,10 +131,22 @@ function perimeterSubdivide(block,ward,params,rng){
     if(plot&&area(plot)>=params.minArea*.6)lots.push(plot);
    }
   }
-  return lots.length?lots:null;
+  return lots.length?untangled(lots):null;
  }
  return null;
 }
+
+/* The plots of a band with any that overlaps one already kept left out. At a sharp
+   corner of a block the bands along its two streets can meet across the corner, and
+   the corner plots of both then claim the same ground. */
+function untangled(lots){
+ const tol=1e-3,next=(r,i)=>r[(i+1)%r.length],kept=[];
+ const meets=(p,q)=>p.some((a,i)=>q.some((c,j)=>crossesProperly(a,next(p,i),c,next(q,j),tol)))
+  ||p.some(a=>pointInRing(a,q)&&q.every((c,j)=>distTo(a,c,next(q,j))>tol))||q.some(a=>pointInRing(a,p)&&p.every((c,j)=>distTo(a,c,next(p,j))>tol));
+ for(const lot of lots)if(!kept.some(other=>meets(lot,other)))kept.push(lot);
+ return kept;
+}
+const distTo=(p,a,b)=>{const d=sub(b,a),l2=dot(d,d)||1e-12,t=Math.max(0,Math.min(1,dot(sub(p,a),d)/l2));return dist(p,[a[0]+d[0]*t,a[1]+d[1]*t]);};
 
 /** Split across the oriented long axis. Used for planned wards and frontage-less pieces. */
 function obbSubdivide(poly,params,rng,depth=0){
@@ -186,6 +200,9 @@ export function subdivideBlock(block,streams,options={}){
  const table=options.wards||WARDS;
  const ward=table[block.ward]||table.residential;
  if(ward.open||!ward.lot)return [];
+ // A church stands in its churchyard, which is the whole block (cartovox-settlement-
+ // buildings.js raises the church in it). Cut into plots it was one small T among houses.
+ if(block.ward==='temple'){const c=centroid(block.ring);return [{ring:block.ring,block:block.id,ward:'temple',id:lotId(block.id,c[0],c[1]),area:block.area,index:0,frontage:null,church:{principal:!!block.principal,axis:block.box?.axis||orientedBox(block.ring).axis}}];}
  const params={
   lot:ward.lot,sigma:ward.sigma,
   minArea:Math.max(18,ward.lot*.3),
@@ -193,6 +210,11 @@ export function subdivideBlock(block,streams,options={}){
   maxWidth:Math.sqrt(ward.lot)*2.2,
  };
  const rng=streams.streamFor('lot.split',block.id);
+ // How near the heart of the town the block stands (1 in the core, 0 from about seven
+ // tenths of the way out), scaled by how dense the place is as a whole. A medieval core
+ // is roofed over most of its ground; the edge keeps its yards and gardens. Before, a
+ // capital's core was roofed over a third of its block ground, the same as its edge.
+ block.core=Math.max(0,Math.min(1,(.72-(block.dCore??1))/.5))*(options.dense??0);
  let rings=null;
  // Town quarters are built round every street of the block; a toft keeps its long
  // crofts cut across the block from one lane.
@@ -204,7 +226,7 @@ export function subdivideBlock(block,streams,options={}){
   id:lotId(block.id,centroid(ring)[0],centroid(ring)[1]),
   area:area(ring),index:k,
  }));
- for(const lot of lots)lot.frontage=designateFrontage(lot.ring,block);
+ for(const lot of lots){lot.frontage=designateFrontage(lot.ring,block);lot.core=block.core;}
  const landlocked=lots.filter(l=>!l.frontage).length;
  if(lots.length&&landlocked/lots.length>.15&&ward.strategy!=='comb'){
   const retry=combSubdivide(block,params,streams.streamFor('lot.split.retry',block.id));

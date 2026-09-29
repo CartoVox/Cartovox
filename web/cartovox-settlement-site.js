@@ -68,22 +68,39 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   const straddle=b.population>=2500&&width<=r0*.22&&rng()<.6;
   // Through a town a river runs in a gentle reach (towns were built where it did, and
   // embanked it); beside one it may bend more, but not loop back across the town.
-  const channel=riverChannel({half:sheetHalf,width,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed,quay:QUAY_M,reach,beltMax:straddle?Math.max(width*1.2,r0*.1):Math.max(width*2,r0*.35)});
+  const channel=riverChannel({half:sheetHalf,width,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed,quay:QUAY_M,reach,beltMax:straddle?Math.max(width*2.5,r0*.22):Math.max(width*3,r0*.35),calmHalf:r0*1.8});
   if(!channel.ring||!channel.corridor)return null;
   // How far the water stands off the town's middle, as a share of the plan radius: a
   // street village runs along its bank, a ring town keeps its market back from it.
-  const roll=rng(),gapFor=archetype=>straddle?.08+roll*.06:archetype==='linear'||archetype==='harbour'?.1+roll*.08:archetype==='twin'?.22+roll*.1:.3+roll*.14;
+  // A river town grows at its crossing: the market stands by the bridgehead, a waterfront
+  // street along the quay, the main street running from the bridge. So the near bank lies
+  // just off the plan's middle (its market) and the town spreads along it; a ring town
+  // with its market a third of its radius back from the water was a disc beside a river
+  // with a bridge off to one side. A hill town keeps its hill; a harbour plan puts its
+  // quay street on the water.
+  const roll=rng(),gapFor=archetype=>straddle?.08+roll*.06:archetype==='hilltop'?.3+roll*.14:archetype==='harbour'?.62+roll*.08:archetype==='linear'?.1+roll*.08:.05+roll*.06;
   const braided=plan.riverForm==='braided',w=width*(braided?2.2:1);
   const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,n=[-Math.sin(angle),Math.cos(angle)];
-  const properties={regime:plan.riverRegime,width_m:round(width),...(width<plan.riverWidthM-.01?{regional_width_m:round(plan.riverWidthM)}:{}),channel_form:plan.riverForm,showLabel:true,
+  // Labelled with the world's own name for the river and nothing else: "perennial river"
+  // is how it flows, not what it is called.
+  const properties={regime:plan.riverRegime,width_m:round(width),...(width<plan.riverWidthM-.01?{regional_width_m:round(plan.riverWidthM)}:{}),channel_form:plan.riverForm,showLabel:!!plan.waterName,
    notes:width<plan.riverWidthM-.01
     ?`Banks traced from a water mask at this scale. The saved world records a channel up to ${Math.round(plan.riverWidthM)} m wide somewhere in this world cell; the reach beside the town is drawn ${Math.round(width)} m wide so the town keeps its own scale. Reshape it to match a site survey.`
     :'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'};
-  const name=`${plan.riverRegime==='none'||plan.riverRegime==='unknown'?'':plan.riverRegime+' '}river`.trim();
+  const name=plan.waterName||`${plan.riverRegime==='none'||plan.riverRegime==='unknown'?'':plan.riverRegime+' '}river`.trim();
+  // The bend that swings nearest the town's bank is brought opposite its market: slid
+  // down the valley, the reach is the same river, and the bank the plan was told stands
+  // a few metres from the market does. Before, a bend could as well put the water a
+  // hundred metres off, and the bridge went to wherever a street did meet it.
+  const u=[Math.cos(angle),Math.sin(angle)],calm=r0*1.8;
+  const slide=s=>{let best=null;for(const c of channel.centre){const x=c.p[0]*u[0]+c.p[1]*u[1];if(Math.abs(x)>calm)continue;const y=(c.p[0]*n[0]+c.p[1]*n[1])*s;if(!best||y<best.y)best={x,y};}return best?best.x:0;};
+  const slides={1:slide(1),[-1]:slide(-1)};
   const at=(radius,archetype=null)=>{
    const gap=straddle?Math.max(16,radius*gapFor(archetype)):radius*gapFor(archetype);
-   const offset=side*(gap+channel.beltHalf+w/2);
-   const move=p=>[round(p[0]+n[0]*offset),round(p[1]+n[1]*offset)];
+   // A harbour plan's quay street is on its +y side (cartovox-settlement-plan.js), which
+   // the plan's axis along the valley turns to face +n.
+   const bank=archetype==='harbour'&&!straddle?1:side,offset=bank*(gap+channel.beltHalf+w/2),along=-slides[bank];
+   const move=p=>[round(p[0]+n[0]*offset+u[0]*along),round(p[1]+n[1]*offset+u[1]*along)];
    const centre=channel.centre.map(c=>({...c,p:move(c.p)}));
    const body={kind:'river',ring:channel.ring.map(move),corridor:channel.corridor.map(move),centre,name,properties};
    // Which bank a point is on: the side of the nearest centreline point, found through a
@@ -110,15 +127,24 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
  }
  if(surface==='lake'||surface==='coast'){
   const u=[Math.sin(plan.bearingDeg*Math.PI/180),-Math.cos(plan.bearingDeg*Math.PI/180)];
-  const lake=surface==='lake'?lakeShore({radius:r0,bearingDeg:plan.bearingDeg,relief,seed}):null;
-  const ring=lake?lake.ring:coastShore({half:Math.max(sheetHalf*2,r0*8),radius:r0,shore:r0*.72,bearingDeg:plan.bearingDeg,relief,seed});
+  // A lake in the saved world fills at least a whole world cell (hundreds of square
+  // kilometres): from a town on its shore it is a shoreline with the far side out of
+  // sight, drawn as a coast is, not a pond-sized bowl a few hundred metres across standing
+  // in the fields. A lake an author asks for keeps its basin.
+  const bowl=surface==='lake'&&plan.basis!=='world-evidence';
+  const lake=bowl?lakeShore({radius:r0,bearingDeg:plan.bearingDeg,relief,seed}):null;
+  const ring=lake?lake.ring:coastShore({half:Math.max(sheetHalf*2,r0*8),radius:r0,shore:r0*.72,bearingDeg:plan.bearingDeg,relief:surface==='lake'?Math.min(relief,150):relief,seed,bay:r0*(b.port?.4:.22)});
   if(!ring)return null;
   const corridor=grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,r0*3)});
-  const name=surface==='lake'?`${plan.lakeRegime==='none'||plan.lakeRegime==='unknown'?'':plan.lakeRegime+' '}lake`.trim():'Coast';
-  const properties=surface==='lake'?{regime:plan.lakeRegime,showLabel:true,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'}
-   :{showLabel:true,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'};
-  const at=radius=>{
-   const k=(radius-r0)*(surface==='lake'?.82:.72),move=p=>[round(p[0]+u[0]*k),round(p[1]+u[1]*k)];
+  const name=plan.waterName||(surface==='lake'?`${plan.lakeRegime==='none'||plan.lakeRegime==='unknown'?'':plan.lakeRegime+' '}lake`.trim():'Coast');
+  const properties=surface==='lake'?{regime:plan.lakeRegime,showLabel:!!plan.waterName,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'}
+   :{showLabel:!!plan.waterName,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'};
+  // A shore town, like a river town, grows along its waterfront: the sea stands about a
+  // third of the plan's radius from its market (a harbour plan's quay row and a hill town
+  // keep their own distance).
+  const shoreShare=archetype=>archetype==='harbour'||archetype==='hilltop'?.72:.34;
+  const at=(radius,archetype=null)=>{
+   const k=bowl?(radius-r0)*.82:radius*shoreShare(archetype)-r0*.72,move=p=>[round(p[0]+u[0]*k),round(p[1]+u[1]*k)];
    const body={kind:surface,ring:ring.map(move),corridor:corridor?corridor.map(move):null,name,properties};
    const basin=lake?(p=>lake.basin([p[0]-u[0]*k,p[1]-u[1]*k])):null;
    return {bodies:[body],bars:lake?lake.islands.map(points=>({points:points.map(move),island:true,lake:true})):[],basin,straddle:false,side:()=>1};
@@ -181,6 +207,26 @@ function withContacts(run,contacts){
  return out;
 }
 
+/* A quay's corners are at least this far apart, except where a street meets it. */
+export const QUAY_STEP=8;
+/* A polyline thinned so consecutive corners are at least `step` apart, keeping both ends
+   and every point in `fixed`. */
+export function coarsen(run,fixed,step){
+ const pinned=p=>fixed.some(c=>Math.hypot(c[0]-p[0],c[1]-p[1])<.02);
+ const out=[run[0]];
+ for(let i=1;i<run.length-1;i++){
+  const p=run[i];
+  if(pinned(p)){
+   // A fixed corner too close to the last free one takes its place.
+   if(out.length>1&&!pinned(out.at(-1))&&Math.hypot(out.at(-1)[0]-p[0],out.at(-1)[1]-p[1])<step)out.pop();
+   out.push(p);continue;
+  }
+  if(Math.hypot(out.at(-1)[0]-p[0],out.at(-1)[1]-p[1])>=step&&Math.hypot(run.at(-1)[0]-p[0],run.at(-1)[1]-p[1])>=step*.5)out.push(p);
+ }
+ out.push(run.at(-1));
+ return out;
+}
+
 /* Where a ray from `p` along `d` first crosses `ring`, or null. */
 function rayHit(p,d,ring,limit){
  let best=null;
@@ -229,10 +275,12 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
  // Across a wide river the far quay lies further out: it is laid as far again as the
  // river is wide, so a bridge from the town's bank has a street to land on.
  const across=Math.max(0,...bodies.filter(b=>b.centre?.length).flatMap(b=>b.centre.map(c=>c.left+c.right)));
- const shore=[],reach=radius*1.1+across;
+ // Laid well past the plan's radius (a plan drawn out along its bank reaches further), and
+ // cut back below to the streets that meet it.
+ const shore=[],reach=radius*1.1+across,quayReach=radius*1.8+across;
  for(const body of bodies){
   const ring=body.corridor;if(!ring)continue;
-  for(const run of clipRingToDisc(ring,reach)){
+  for(const run of clipRingToDisc(ring,quayReach)){
    if(pathLength(run)<8)continue;
    shore.push(run);
   }
@@ -246,10 +294,12 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
   const nearestAt=p=>{let best=0,bd=Infinity;centre.forEach((c,i)=>{const d=dist(c.p,p);if(d<bd){bd=d;best=i;}});return best;};
   const along=Math.max(2,Math.round(2*Math.max(...centre.map(c=>c.left+c.right))/Math.max(1,dist(centre[0].p,centre[1]?.p||centre[0].p))));
   const candidates=[];
+  // The first bridge is the town's own crossing, by its market: a main street a hundred
+  // and fifty metres down the bank used to win it on class alone.
   for(const crossing of crossings){
    const mid=crossing.points[Math.floor(crossing.points.length/2)];
    if(!river.corridor||!pointInRing(mid,river.corridor))continue;
-   candidates.push({i:nearestAt(mid),cls:crossing.line.cls??3,width:crossing.line.width??6,score:-(crossing.line.cls??3)*100+Math.hypot(...mid)/radius*40});
+   candidates.push({i:nearestAt(mid),cls:crossing.line.cls??3,width:crossing.line.width??6,score:-(crossing.line.cls??3)*60+dist(mid,toward)/radius*250});
   }
   // A river beside the town is always bridged, even where no street happened to meet it.
   if(!candidates.length){const i=nearestAt(toward);if(dist(centre[i].p,toward)<radius*1.25)candidates.push({i,cls:5,width:8,score:0,forced:true});}
@@ -269,18 +319,32 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
     const a=rayHit(c.p,nrm,river.corridor,span*2),z=rayHit(c.p,[-nrm[0],-nrm[1]],river.corridor,span*2);
     return a&&z&&Math.hypot(...a.point)<reach*.98&&Math.hypot(...z.point)<reach*.98?{a,z}:null;};
    let best=null,bestOpen=Infinity;
-   for(let j=Math.max(1,candidate.i-along*(bars.length?2:1));j<=Math.min(centre.length-2,candidate.i+along*(bars.length?2:1));j++){
-    const o=open(j);
-    if(!(o<bestOpen-.5||Math.abs(o-bestOpen)<=.5&&best!==null&&Math.abs(j-candidate.i)<Math.abs(best-candidate.i)))continue;
-    if(!ends(j))continue;
-    best=j;bestOpen=o;
+   // Where the street meets the river on a bend, a crossing square to the flow may find no
+   // bank to land on within two channel widths; it looks a little further along before
+   // the town's own crossing is given up for another street's.
+   // Each step away from where the street met the water costs a little span, so the
+   // crossing stays by the market unless the river is clearly narrower a little way off.
+   const reachWidth=Math.max(...centre.map(c=>c.left+c.right));
+   for(const spread of [1,2,3]){
+    const w=along*spread*(bars.length?2:1);
+    for(let j=Math.max(1,candidate.i-w);j<=Math.min(centre.length-2,candidate.i+w);j++){
+     const o=open(j)+Math.abs(j-candidate.i)/Math.max(1,along)*reachWidth*.25;
+     if(!(o<bestOpen-.5||Math.abs(o-bestOpen)<=.5&&best!==null&&Math.abs(j-candidate.i)<Math.abs(best-candidate.i)))continue;
+     if(!ends(j))continue;
+     best=j;bestOpen=o;
+    }
+    if(best!==null)break;
    }
    if(best===null)continue;
    const {a,z}=ends(best);
    const mid=[(a.point[0]+z.point[0])/2,(a.point[1]+z.point[1])/2];
    if(bridges.some(b=>dist(b.mid,mid)<minGap))continue;
    const width=Math.max(5,Math.min(9,candidate.width));
-   bridges.push({a:a.point.map(round),b:z.point.map(round),mid,width,cls:Math.max(4,candidate.cls),forced:!!candidate.forced});
+   // An abutment a few metres from where a street meets the quay lands on that street's
+   // end instead: the quay between the two would be a stub the street graph drops as too
+   // short to keep, and the bridge was left joined to nothing.
+   const land=p=>{const c=contacts.filter(q=>dist(q,p)<QUAY_STEP+1).sort((u,v)=>dist(u,p)-dist(v,p))[0];return c?c:p;};
+   bridges.push({a:land(a.point).map(round),b:land(z.point).map(round),mid,width,cls:Math.max(4,candidate.cls),forced:!!candidate.forced});
   }
   // A bridge no street led to gets its street: from the town's end of it to the middle
   // of the town, crossing whatever lanes lie between, so it lands on the plan.
@@ -291,8 +355,100 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
   }
   for(const bridge of bridges){out.push({pts:[bridge.a,bridge.b],cls:bridge.cls,width:bridge.width,role:'bridge',kind:'bridge'});contacts.push(bridge.a,bridge.b);}
  }
- for(const run of shore)out.push({pts:withContacts(run,contacts),cls:4,width:6,role:'quay',kind:'town'});
- return {lines:out,bridges,shore};
+ // The street graph drops any piece shorter than a few metres (cartovox-settlement-graph.js
+ // planarise), and a bank traced round a bend is a chain of two- and three-metre steps:
+ // the quay fell to pieces between the streets that met it, and every one of those streets
+ // was pruned as a spur. So the quay keeps a corner at every street and otherwise only
+ // every QUAY_STEP metres.
+ // A quay runs from the first street that meets it to the last: past them it was a
+ // waterside lane running on beyond the last house to end in the fields.
+ const quays=[];
+ for(const run of shore){
+  const pts=coarsen(withContacts(run,contacts),contacts,QUAY_STEP);
+  const on=pts.map((p,i)=>contacts.some(c=>Math.hypot(c[0]-p[0],c[1]-p[1])<.02)?i:-1).filter(i=>i>=0);
+  if(on.length<2)continue;
+  const kept=pts.slice(on[0],on.at(-1)+1);
+  if(pathLength(kept)<8)continue;
+  quays.push(kept);out.push({pts:kept,cls:4,width:6,role:'quay',kind:'town'});
+ }
+ return {lines:out,bridges,shore:quays};
+}
+
+/**
+ * A port's harbour works on its own waterfront: piers run out square to the quay from the
+ * stretch nearest the market, boats lie alongside them, and a breakwater (a mole) runs out
+ * from the shore beyond the last pier and turns across the harbour mouth, leaving an
+ * entrance. The old sheet stood three to six dock rectangles on the first edges of any
+ * water polygon within reach, wherever its ring happened to start: sticks on an open
+ * beach, often away from the town.
+ *
+ * `quays` are the town's quay runs (street centre lines 7 m back from the water), `wet(p)`
+ * says whether a point is in the water, `clear(poly)` whether a shape is free to build.
+ * Returns {piers:[ring], breakwater:[points]|null, head:[x,y]|null, boats:[{ring, angle}]}.
+ */
+export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small',seed=0}){
+ const out={piers:[],breakwater:null,head:null,boats:[]};
+ if(!quays?.length)return out;
+ const rng=random(seed^0x4a7b0e);
+ // The waterfront point nearest the market, and the run it lies on.
+ let best=null;
+ for(const run of quays)for(let i=1;i<run.length;i++){
+  const a=run[i-1],b=run[i],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((toward[0]-a[0])*dx+(toward[1]-a[1])*dy)/l2));
+  const q=[a[0]+dx*t,a[1]+dy*t],d=dist(q,toward);
+  if(!best||d<best.d)best={d,run,i,t};
+ }
+ const run=best.run,lengths=[0];
+ for(let i=1;i<run.length;i++)lengths.push(lengths[i-1]+dist(run[i-1],run[i]));
+ const total=lengths.at(-1),s0=lengths[best.i-1]+(lengths[best.i]-lengths[best.i-1])*best.t;
+ // Position, tangent and the seaward normal at a distance along the run.
+ const frame=s=>{
+  s=Math.max(0,Math.min(total,s));let i=1;while(i<run.length-1&&lengths[i]<s)i++;
+  const a=run[i-1],b=run[i],l=lengths[i]-lengths[i-1]||1,t=(s-lengths[i-1])/l,u=[(b[0]-a[0])/l,(b[1]-a[1])/l];
+  const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];let n=[-u[1],u[0]];
+  if(!wet([p[0]+n[0]*QUAY_M*2.2,p[1]+n[1]*QUAY_M*2.2]))n=[-n[0],-n[1]];
+  return {p,u,n,ok:wet([p[0]+n[0]*QUAY_M*2.2,p[1]+n[1]*QUAY_M*2.2])};
+ };
+ const large=size==='large',count=large?6:3,spacing=large?40:32,length=large?46:30,width=large?8:6;
+ const rect=(p,u,n,from,to,w)=>[[p[0]+n[0]*from-u[0]*w/2,p[1]+n[1]*from-u[1]*w/2],[p[0]+n[0]*to-u[0]*w/2,p[1]+n[1]*to-u[1]*w/2],[p[0]+n[0]*to+u[0]*w/2,p[1]+n[1]*to+u[1]*w/2],[p[0]+n[0]*from+u[0]*w/2,p[1]+n[1]*from+u[1]*w/2]].map(q=>q.map(round));
+ // Piers from the water's edge (just clear of the quay street) out into the harbour; all
+ // of a pier beyond the bank stands in water, and none crowds another.
+ const offsets=[];for(let k=0;k<count*3&&offsets.length<count*2;k++)offsets.push((k%2?1:-1)*Math.ceil(k/2)*spacing);
+ const placed=[];
+ for(const off of offsets){
+  if(out.piers.length>=count)break;
+  const s=s0+off;if(s<spacing*.4||s>total-spacing*.4)continue;
+  const f=frame(s);if(!f.ok)continue;
+  const from=QUAY_M-2,to=QUAY_M+length*(.85+rng()*.3);
+  const pier=rect(f.p,f.u,f.n,from,to,width);
+  const outer=rect(f.p,f.u,f.n,QUAY_M+5,to,width);
+  if(!outer.every(wet)||!clear(pier))continue;
+  out.piers.push(pier);placed.push({s,f,to});
+  // A boat or two moored alongside.
+  for(const side of [-1,1]){
+   if(rng()<.35)continue;
+   const along=QUAY_M+length*(.35+rng()*.4),c=[f.p[0]+f.n[0]*along+f.u[0]*side*(width/2+3),f.p[1]+f.n[1]*along+f.u[1]*side*(width/2+3)];
+   const boat=rect(c,f.u,f.n,-4.5,4.5,3.2);
+   if(boat.every(wet)&&clear(boat))out.boats.push({ring:boat,angle:Math.atan2(f.n[1],f.n[0])});
+  }
+ }
+ if(!placed.length)return out;
+ // The breakwater: out from the shore beyond the outermost pier on the side with more
+ // room, then across the harbour mouth toward the other end, stopping short of it.
+ const ss=placed.map(p=>p.s),lo=Math.min(...ss),hi=Math.max(...ss),reachOut=Math.max(...placed.map(p=>p.to))+length*.55;
+ const sides=[{root:hi+spacing*1.1,dir:-1},{root:lo-spacing*1.1,dir:1}].filter(o=>o.root>0&&o.root<total).sort((a,b)=>Math.abs(b.root-s0)-Math.abs(a.root-s0));
+ for(const {root,dir} of sides){
+  const f=frame(root);if(!f.ok)continue;
+  const elbow=[f.p[0]+f.n[0]*reachOut,f.p[1]+f.n[1]*reachOut];
+  const span=(Math.abs(root-(dir<0?lo:hi))+spacing*.2)*.75;
+  const end=[elbow[0]+f.u[0]*dir*span,elbow[1]+f.u[1]*dir*span];
+  const start=[f.p[0]+f.n[0]*(QUAY_M-2),f.p[1]+f.n[1]*(QUAY_M-2)];
+  // Every stretch of it beyond the shore in water.
+  const samples=[];for(let k=1;k<=12;k++){const t=k/12;samples.push([start[0]+(elbow[0]-start[0])*t,start[1]+(elbow[1]-start[1])*t],[elbow[0]+(end[0]-elbow[0])*t,elbow[1]+(end[1]-elbow[1])*t]);}
+  if(!samples.filter(q=>dist(q,start)>QUAY_M+4).every(wet))continue;
+  out.breakwater=[start,elbow,end].map(q=>q.map(round));out.head=end.map(round);
+  break;
+ }
+ return out;
 }
 
 /** Faces mostly in water are the water itself, not ground to build on. */

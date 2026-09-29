@@ -147,9 +147,12 @@ function planarise(segments,eps){
    if(hit.kind==='point'){
     if(hit.t>eps/dist(sa.a,sa.b)&&hit.t<1-eps/dist(sa.a,sa.b))cuts[a].push(hit.t);
     if(hit.u>eps/dist(sb.a,sb.b)&&hit.u<1-eps/dist(sb.a,sb.b))cuts[b].push(hit.u);
-   }else if(hit.kind==='overlap'){
+   }else if(hit.kind==='overlap'&&(hit.span[1]-hit.span[0])*dist(sa.a,sa.b)>1e-6){
     // Collinear overlap: record it so the shorter run can be dropped. Left alone it
     // puts two half-edges at identical angles on one node and the face walk breaks.
+    // Two collinear pieces that only touch end to end (one straight street drawn in two
+    // steps, a quay traced along a grid line) share a point, not a run: dropping one of
+    // them broke every straight run of a traced quay in two.
     overlaps.push([a,b,hit.span]);
    }
   }
@@ -158,7 +161,7 @@ function planarise(segments,eps){
  for(const [a,b] of overlaps){
   if(dropped.has(a)||dropped.has(b))continue;
   const la=dist(segments[a].a,segments[a].b),lb=dist(segments[b].a,segments[b].b);
-  dropped.add(la<lb?a:b);
+  dropped.add(la<lb?a:b)
  }
  const out=[];
  segments.forEach((s,i)=>{
@@ -231,7 +234,7 @@ export function buildStreetGraph(polylines,options={}){
  // migrate across an edge. Iterate until the crossing count stops falling.
  let pieces=segments,graph=null;
  for(let pass=0;pass<3;pass++){
-  pieces=planarise(pieces,eps);
+  pieces=planarise(pieces,eps)
   const ends=[];
   for(const p of pieces){ends.push(p.a,p.b);}
   const {nodeOf,centres}=snapNodes(ends,eps);
@@ -365,6 +368,18 @@ export function dropEnclosed(graph,spurs=[]){
  * they became a fragment of houses with no way in. Choosing by nearness alone once kept
  * a stray length of quay and dropped the whole town.
  */
+/** The graph with only the edges `keep(a, b, meta)` accepts (nodes renumbered). */
+export function keepEdges(graph,keep){
+ const kept=new PlanarGraph(),remap=new Int32Array(graph.nodeCount).fill(-1);
+ for(let e=0;e<graph.edgeCount;e++){
+  if(!keep(graph.point(graph.ea[e]),graph.point(graph.eb[e]),graph.emeta[e]||{}))continue;
+  for(const v of [graph.ea[e],graph.eb[e]])if(remap[v]<0)remap[v]=kept.addNode(graph.x[v],graph.y[v]);
+  const k=kept.addEdge(remap[graph.ea[e]],remap[graph.eb[e]],graph.emeta[e]);
+  kept.eclass[k]=graph.eclass[e];kept.ewidth[k]=graph.ewidth[e];
+ }
+ return kept;
+}
+
 export function keepComponentNear(graph,point){
  const {label,count}=graph.components();
  if(count<2)return graph;

@@ -136,3 +136,50 @@ def test_a_town_the_world_draws_no_road_to_still_has_roads_toward_its_neighbours
     assert any(r.get('toward') for r in roads)
     bearings=sorted(r['bearing_deg'] for r in roads)
     assert all(abs((a-b+180)%360-180)>=40 for i,a in enumerate(bearings) for b in bearings[i+1:])
+
+
+def test_a_town_on_a_shore_gets_its_shore_and_water_is_named_by_the_world(tmp_path):
+    # Delta V4 round two. No saved-world town was ever drawn on a coast (the recipe knew
+    # only a river or a lake in the town's own cell, and a town is never placed in the
+    # water), a lake beside a town was left out, and every river was labelled with how it
+    # flows ("perennial river"). The shore is read from the town's eight neighbours, and
+    # the water carries the world's own name or none.
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:
+        fields={key:saved[key].copy() for key in saved.files}
+    row,col=12,8
+    fields['land'][row,col-1]=False
+    np.savez_compressed(path,**fields)
+    coast=settlement_context(str(world),world.name,'C1')
+    water=coast['recipe']['waterSystem']
+    assert water['surface']=='coast' and abs(water['bearingDeg']-270)<1, water
+    assert water['waterName'] is None, 'no named bay nearby: no label'
+    # A lake cell beside the town is its lake, named from the world's lakes by its area.
+    fields['land'][row,col-1]=True
+    shape=fields['land'].shape
+    fields['lake']=np.zeros(shape,bool);fields['lake'][row-1,col]=True
+    fields['lake_id']=np.full(shape,-1,np.int32);fields['lake_id'][row-1,col]=3
+    np.savez_compressed(path,**fields)
+    feats=json.loads((world/'world_features.geojson').read_text())
+    feats['features'].append({'type':'Feature','geometry':{'type':'Point','coordinates':[0,0]},'properties':{'id':'lake_3','type':'Lake Node','area_km2':812.0}})
+    (world/'world_features.geojson').write_text(json.dumps(feats))
+    summary=json.loads((world/'world_summary.json').read_text())
+    summary.setdefault('names',{})['lake_sites']=[{'row':2,'col':2,'name':'Wrong Mere','area_km2':50.0},{'row':11,'col':8,'name':'Harrow Water','area_km2':810.0}]
+    (world/'world_summary.json').write_text(json.dumps(summary))
+    lake=settlement_context(str(world),world.name,'C1')['recipe']['waterSystem']
+    assert lake['surface']=='lake' and lake['waterName']=='Harrow Water' and abs(lake['bearingDeg'])%360<1, lake
+
+
+def test_a_river_is_named_only_where_the_town_stands_on_its_main_stem():
+    from world.settlement_context import _river_name
+    reach=lambda i,coords,q,down,up=():{'type':'Feature','geometry':{'type':'LineString','coordinates':coords},
+        'properties':{'id':f'river_reach_{i}','type':'River Reach','mean_discharge_m3s':q,'downstream_reach':down,'upstream_reaches':list(up)}}
+    # A trunk (0 -> 1 -> 2, mouth at 10E 0N) and a brook (3) joining it at reach 1.
+    features=[reach(0,[[0,5],[2,4]],400,1),reach(3,[[4,6],[2,4]],20,1),reach(1,[[2,4],[6,2]],430,2,(0,3)),reach(2,[[6,2],[10,0]],450,-1,(1,))]
+    summary={'rivers':[{'mouth':'0.0°N 10.0°E','discharge_m3s':450}],'names':{'rivers':{'R1':'The Long Water'}}}
+    assert _river_name(summary,features,5.0,0.1,30)=={'name':'The Long Water','id':'R1'}
+    # The brook ends in the same sea but is not the river it joins.
+    assert _river_name(summary,features,6.0,4.0,30) is None
+    # A river the world did not name has no name.
+    assert _river_name({'rivers':[{'mouth':'40.0°S 10.0°W'}],'names':{'rivers':{'R1':'Elsewhere'}}},features,5.0,0.1,30) is None

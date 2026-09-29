@@ -9,7 +9,7 @@
 import {streams} from './cartovox-settlement-rng.js';
 import {area, centroid, dist, bbox, pointInRing} from './cartovox-settlement-geom.js';
 import {planSeed, chooseArchetype, approachLines, ARCHETYPES} from './cartovox-settlement-plan.js';
-import {buildStreetGraph, pruneToCore, dropEnclosed, keepComponentNear} from './cartovox-settlement-graph.js';
+import {buildStreetGraph, pruneToCore, dropEnclosed, keepComponentNear, keepEdges} from './cartovox-settlement-graph.js';
 import {fitPlanToWater, isWetFace} from './cartovox-settlement-site.js';
 import {extractFaces, eulerCheck} from './cartovox-settlement-faces.js';
 import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cartovox-settlement-blocks.js';
@@ -55,7 +55,7 @@ function attempt(archetype,radius,seed,context){
  // or a gentle slope nothing below changes.
  const ground=context.ground?context.ground(radius,archetype):null;
  const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(context.axis)?contourAxis(context.axis,ground.uphill):context.axis;
- const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:axisFor,lots:context.lots});
+ const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for
  // much of its length (a valley road beside a river town's main street); the two met at
@@ -70,7 +70,16 @@ function attempt(archetype,radius,seed,context){
  let fitted=null;
  if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0]});planLines=fitted.lines;}
  let graph=buildStreetGraph(planLines);
- if(fitted){const middle=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0];graph=keepComponentNear(graph,wetRings.some(r=>pointInRing(middle,r))?[0,0]:middle);}
+ if(fitted){const middle=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0],home=wetRings.some(r=>pointInRing(middle,r))?[0,0]:middle;graph=keepComponentNear(graph,home);
+  // A town built on one bank of a river has, across its bridge, a bridgehead suburb and
+  // no more: the plan's streets on the far bank are kept only near the bridge's far end.
+  // Before, the half of a ring town that fell across the water was kept or dropped
+  // whole, so the town either stood back from its river or doubled across it.
+  if(site?.bodies?.some(body=>body.kind==='river')&&!site.straddle&&fitted.bridges.length){
+   const ends=fitted.bridges.map(b=>site.side(b.a)<0?b.a:b.b),reach=radius*(context.population<600?.2:context.population<2500?.32:.45);
+   graph=keepComponentNear(keepEdges(graph,(a,b,meta)=>{const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];return meta.role==='bridge'||site.side(m)>0||ends.some(f=>Math.hypot(m[0]-f[0],m[1]-f[1])<=reach);}),home);
+  }
+ }
  // A bridge stands where the kept plan reaches it; one stranded with a fragment is not built.
  const onPlan=p=>{for(let v=0;v<graph.nodeCount;v++)if(Math.hypot(graph.x[v]-p[0],graph.y[v]-p[1])<3)return true;return false;};
  const bridges=(fitted?.bridges||[]).filter(b=>onPlan(b.a)||onPlan(b.b));
@@ -82,10 +91,15 @@ function attempt(archetype,radius,seed,context){
  markSteppedLanes(graph,ground);
  const {blocks}=buildBlocks(graph,faces,{skip});
  const shorePoints=(fitted?.shore||[]).flat();
- assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts});
+ assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple});
  const wards=context.wards;
- const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards}));
- const buildings=buildingsFor(lots,s,{wards});
+ // How built-up the middle of the town is: a village keeps its gardens, a town's core is
+ // built up in continuous rows, a city's more so (cartovox-settlement-lots.js).
+ const dense=context.population>=5000?1:context.population>=1500?.8:context.population>1000?.55:.25;
+ const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
+ // A church's length from the place it serves: a chapel of twenty metres in a hamlet, a
+ // parish church of forty in a market town, a great church of a hundred in a capital.
+ const buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
  return {graph,blocks,lots,buildings,spurs:pruned.spurs,bridges,shore:fitted?.shore||[],site,anchors,axis,faces,diagnostics};
 }
 
@@ -119,6 +133,9 @@ export function planTown(recipe,options={}){
   site:options.site||null,
   obstacles:options.obstacles||[],
   lots:target,
+  stretch:options.stretch||null,
+  // A town asked for no temple has no churchyard block for one (a village always has its church).
+  temple:village||b.temple!==false,
   wards:tunedWards(plan),
   slumShare:plan.slumShare,
   districts:plan.districts||[],
@@ -206,6 +223,12 @@ export function planTown(recipe,options={}){
   }
  }
  radius=best.radius;
+ // A plan's building count is not a smooth function of its radius: one more street
+ // reaching the water joins a whole quarter to the plan, and a capital went from 784
+ // buildings at 494 m to 2,148 at 500 m, so no radius held its 1,500. Past the band, the
+ // blocks furthest from the market are laid out as gardens and orchards instead, as the
+ // edge of a town often was, until the housing fits.
+ if(!pinned&&best.buildings.length>target*1.2)gardenOutskirts(best,target*1.1);
  // Scale band. Compute is not the constraint at any size the engine accepts: a city of
  // two hundred thousand plans in a couple of seconds. What actually limits the top band
  // is the browser drawing tens of thousands of shapes, so say that rather than imply a
@@ -228,6 +251,29 @@ export function planTown(recipe,options={}){
   Math.abs(best.extent.x0),Math.abs(best.extent.x1),Math.abs(best.extent.y0),Math.abs(best.extent.y1)
  ):best.radius;
  return best;
+}
+
+/* Wards that stay built when the outskirts become gardens: the town's civic and open
+   ground, and its waterfront. */
+const KEEP_BUILT=new Set(['market','green','temple','manor','docks','garden']);
+/** Turn the outermost housing blocks into gardens until at most `limit` buildings stand. */
+function gardenOutskirts(town,limit){
+ const count=new Map(),blockOf=new Map(town.lots.map(l=>[l.id,l.block]));
+ for(const b of town.buildings){const block=blockOf.get(b.lot);if(block!==undefined)count.set(block,(count.get(block)||0)+1);}
+ const outer=town.blocks.filter(b=>!KEEP_BUILT.has(b.ward)).sort((p,q)=>(q.dCore??0)-(p.dCore??0)||p.id-q.id);
+ let n=town.buildings.length;const gone=new Set();
+ for(const block of outer){
+  if(n<=limit)break;
+  const k=count.get(block.id)||0;
+  // Never below the band's floor for the sake of one big block.
+  if(n-k<limit*.8)continue;
+  block.ward='garden';gone.add(block.id);n-=k;
+ }
+ if(!gone.size)return;
+ const lots=new Set(town.lots.filter(l=>gone.has(l.block)).map(l=>l.id));
+ town.lots=town.lots.filter(l=>!gone.has(l.block));
+ town.buildings=town.buildings.filter(b=>!lots.has(b.lot));
+ town.gardened=gone.size;
 }
 
 /** Structural report, used by tests and by the generation diagnostics panel. */

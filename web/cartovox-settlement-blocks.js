@@ -13,19 +13,24 @@ import {CLASS} from './cartovox-settlement-graph.js';
 
 /**
  * Ward parameters. This table is the visible difference between quarters.
- * `align: false` on slums is deliberate: without somewhere unaligned, the aligned
- * wards stop reading as aligned.
+ * Slums were once `align: false`, so the aligned wards would read as aligned; drawn so,
+ * a poor quarter was a scatter of sheds at every angle, which read as a fault in the map.
+ * They keep their rows now and differ by plot size and a ragged building line.
  */
 export const WARDS={
  market:    {lot:0,    sigma:0,   coverage:.08, setback:0,  strategy:'none', forms:['stall'],            align:true,  jitter:0,   open:true},
  green:     {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
+ // Gardens and orchards on the edge of a town, where its housing gave out.
+ garden:    {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
  craft:     {lot:130,  sigma:.30, coverage:.62, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.4,  terrace:true},
  townhouse: {lot:100,  sigma:.25, coverage:.7,  setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
  gentry:    {lot:380,  sigma:.35, coverage:.32, setback:4,  strategy:'obb',  forms:['L','U','T'],        align:true,  jitter:0},
  manor:     {lot:1800, sigma:.2,  coverage:.2,  setback:9,  strategy:'obb',  forms:['U','T'],            align:true,  jitter:0},
  temple:    {lot:800,  sigma:.2,  coverage:.28, setback:6,  strategy:'obb',  forms:['T'],                align:true,  jitter:0},
  docks:     {lot:210,  sigma:.30, coverage:.64, setback:.5, strategy:'comb', forms:['rect','L'],         align:true,  jitter:.3,  terrace:true},
- slum:      {lot:52,   sigma:.55, coverage:.72, setback:0,  strategy:'comb', forms:['rect'],             align:false, jitter:2.4},
+ // A poor quarter is small cottages close-packed along narrow lanes, not a scatter of
+ // sheds turned every which way: its rows stay rows, only a little ragged.
+ slum:      {lot:60,   sigma:.45, coverage:.72, setback:0,  strategy:'comb', forms:['rect'],             align:true,  jitter:.9},
  toft:      {lot:900,  sigma:.40, coverage:.07, setback:3,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
  residential:{lot:165, sigma:.35, coverage:.56, setback:1.5,strategy:'comb', forms:['rect','L'],         align:true,  jitter:.5},
 };
@@ -206,12 +211,25 @@ export function assignWards(blocks,context={}){
   if(b.area<120)continue;
   b.ward=village?'green':'market';opened++;
  }
- const templeTarget=Math.max(1,Math.round(1+population/8000));
- let temples=0;
+ // The principal church by the market; a large town's parish churches out among its
+ // quarters, spread apart. Before, a capital's three temple blocks were the three blocks
+ // next to the market, and its core was half churchyards.
+ const templeTarget=context.temple===false?0:Math.max(1,Math.round(1+population/8000));
+ const temples=[];
  for(const b of byCore){
-  if(temples>=templeTarget)break;
+  if(!templeTarget)break;
   if(b.ward!=='residential'||b.area<median*.7)continue;
-  b.ward='temple';temples++;
+  b.ward='temple';b.principal=true;temples.push(b);break;
+ }
+ while(temples.length&&temples.length<templeTarget){
+  let best=null,bestGap=0;
+  for(const b of byCore){
+   if(b.ward!=='residential'||b.dCore<.3||b.dCore>.85||b.area<median*.6||b.area>median*1.6)continue;
+   const gap=Math.min(...temples.map(t=>dist(t.centroid,b.centroid)));
+   if(gap>bestGap){bestGap=gap;best=b;}
+  }
+  if(!best)break;
+  best.ward='temple';temples.push(best);
  }
  if(!village){
   const manor=[...blocks].filter(b=>b.ward==='residential').sort((p,q)=>q.area-p.area||p.id-q.id)[0];
@@ -298,7 +316,7 @@ function blockNeighbours(blocks){
 /** Two majority passes over block neighbours, keeping the singleton wards fixed. */
 function smoothWards(blocks,neighbours){
  // Poor quarters are deliberate once grown as a district, so smoothing leaves them be.
- const fixed=new Set(['market','green','manor','temple','docks','slum']);
+ const fixed=new Set(['market','green','garden','manor','temple','docks','slum']);
  const near=b=>neighbours.get(b)||[];
  for(let pass=0;pass<2;pass++){
   const next=new Map();

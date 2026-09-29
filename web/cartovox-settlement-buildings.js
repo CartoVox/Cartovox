@@ -175,11 +175,41 @@ function unionRanges(ranges,u,v){
  * `frontLines` memoises one line per (street edge, side) so every building on that side
  * of that street lands on the same line. This is the alignment.
  */
+/**
+ * A church on its block: nave, chancel and transepts, laid east to west where the block
+ * allows (the altar at the east end), else along the block. `length` is the whole
+ * church's length; it shrinks until the church stands clear of the block's edges.
+ */
+export function churchFor(lot,length){
+ const ring=lot.ring,c=centroid(ring);
+ const fits=poly=>poly.every(p=>pointInRing(p,ring)&&ring.every((q,j)=>distToSegment(p,q,ring[(j+1)%ring.length])>=2.5));
+ const axes=[[1,0],lot.church?.axis||orientedBox(ring).axis];
+ for(let k=0;k<12;k++){
+  const L=length*Math.pow(.88,k);if(L<12)break;
+  for(const u of axes){
+   const v=[-u[1],u[0]],W=Math.max(6,L*.3);
+   const nave=L*.7,chancel=L-nave;
+   const at=(a,b)=>[c[0]+u[0]*a+v[0]*b,c[1]+u[1]*a+v[1]*b];
+   const [nx,ny]=at(-L/2+nave/2,0),[cx,cy]=at(L/2-chancel/2,0),[tx,ty]=at(-L/2+nave*.9,0);
+   const ranges=[{cx:nx,cy:ny,w:nave,d:W},{cx,cy,w:chancel,d:W*.78}];
+   if(L>=30)ranges.push({cx:tx,cy:ty,w:W*.9,d:W*2.3});
+   const poly=unionRanges(ranges,u,v);
+   if(fits(poly))return {ring:poly,ranges,roof:'gable',angle:Math.atan2(u[1],u[0])};
+  }
+ }
+ return null;
+}
+
 export function buildingsFor(lots,streams,options={}){
  const out=[];
  const table=options.wards||WARDS;
  const frontLines=new Map();
  for(const lot of lots){
+  if(lot.church){
+   const church=churchFor(lot,(options.churchLength||30)*(lot.church.principal?1:.62));
+   if(church)out.push({ring:church.ring,ranges:church.ranges,roof:church.roof,ward:lot.ward,lot:lot.id,angle:church.angle,area:area(church.ring),frontage:false,church:true});
+   continue;
+  }
   const ward=table[lot.ward]||table.residential;
   if(!ward.coverage||!ward.forms||!ward.forms.length)continue;
   const rng=streams.streamFor('building.fit',lot.id);
@@ -210,7 +240,10 @@ export function buildingsFor(lots,streams,options={}){
   let w=fit.hi-fit.lo,d=fit.depth;
   if(w<2.5||d<2.5)continue;
   // shrink to the ward's coverage, pinning the front edge so the yard goes behind
-  const want=lot.area*ward.coverage;
+  // In the core a house takes more of its plot: rear ranges and back buildings fill the
+  // yard (cartovox-settlement-lots.js sets `core`).
+  const core=lot.core||0;
+  const want=lot.area*Math.min(.95,ward.coverage*(1+.5*core));
   const have=w*d;
   // A house on a street plot of a town is built across the whole of its frontage, wall
   // to wall with its neighbours, and only as deep as a range of rooms: the yard, the
@@ -219,8 +252,8 @@ export function buildingsFor(lots,streams,options={}){
   // Detached quarters keep a little side yard; the ward's coverage is met in depth.
   const row=front&&ward.strategy==='comb'&&w<=18;
   if(row){
-   const side=ward.terrace||ward.align===false?0:Math.min(w*.14,1.4)*(.6+rng()*.8);
-   const nw=Math.max(2.5,w-side*2),depth=Math.max(Math.min(d,7),Math.min(d,17,Math.max(7,want/nw)));
+   const side=(ward.terrace||ward.align===false?0:Math.min(w*.14,1.4)*(.6+rng()*.8))*(1-core);
+   const nw=Math.max(2.5,w-side*2),depth=Math.max(Math.min(d,7),Math.min(d,17+9*core,Math.max(7,want/nw)));
    fit.lo+=(w-nw)/2;fit.hi-=(w-nw)/2;w=nw;d=depth;
   }else if(have>want){
    const k=Math.sqrt(want/have);
@@ -229,7 +262,8 @@ export function buildingsFor(lots,streams,options={}){
   }
   // Cap the proportion. A narrow street frontage running deep is the correct burgage
   // form, but past about 3:1 a dwelling stops reading as one and becomes a wall.
-  const CAP=3.2,span=fit.hi-fit.lo;
+  // A terraced row in the core runs deeper: front and back ranges on a narrow burgage plot.
+  const CAP=3.2+(row?Math.max(0,core-.5)*2.4:0),span=fit.hi-fit.lo;
   if(d>w*CAP){
    const widened=Math.min(span,d/CAP);
    if(widened>w){const grow=widened-w;fit.lo-=grow/2;fit.hi+=grow/2;w=widened;}
@@ -255,7 +289,9 @@ export function buildingsFor(lots,streams,options={}){
    built=compose(form,cx,cy,w,d,u,v,rng);
   }
   if(!built.ring||built.ring.length<3)continue;
-  if(area(built.ring)<4)continue;
+  // A shed of a few square metres left in the corner of a plot is not a building a town
+  // map shows: it read as litter at the inner corners of every block.
+  if(area(built.ring)<(front?9:4))continue;
   out.push({
    ring:built.ring,ranges:built.ranges,roof:built.form,ward:lot.ward,lot:lot.id,
    angle:Math.atan2(u[1],u[0]),area:area(built.ring),

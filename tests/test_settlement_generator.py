@@ -365,7 +365,7 @@ def test_detailed_artwork_references_resolve_and_rerender():
     source=worker("""
 import {ASSETS} from './web/cartovox-settlement-art.js';
 import {renderScene} from './web/cartovox-settlement.js';
-assert.equal(ASSETS.length,57);assert.equal(new Set(ASSETS.map(a=>a.id)).size,57);
+assert.equal(ASSETS.length,58);assert.equal(new Set(ASSETS.map(a=>a.id)).size,58);
 const r=await generate();const svg=r.source.svg;
 const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
 const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);
@@ -481,7 +481,9 @@ for(const seed of [1,42,918,12209]){
  const fields=features.filter(f=>f.properties.kind==='field');assert.ok(fields.length>=3);
  const anchored=features.filter(f=>f.properties.near);assert.ok(anchored.length>10);
  for(const f of anchored)assert.ok(features.some(parent=>parent.id===f.properties.near));
- assert.ok(fields.every(f=>f.geometry.coordinates[0].length===7));
+ // Strips and closes have six corners; enclosures further out seven (their hedges
+ // wander); a town's garden blocks take their block's own shape.
+ assert.ok(fields.filter(f=>f.properties.farm_id).every(f=>[7,8].includes(f.geometry.coordinates[0].length)));
  const roads=features.filter(f=>f.properties.kind==='road');
  for(const gate of features.filter(f=>f.properties.kind==='gate')){const poly=gate.geometry.coordinates[0].slice(0,-1),p=[0,1].map(i=>poly.reduce((n,q)=>n+q[i],0)/poly.length);assert.ok(roads.some(road=>road.geometry.coordinates.some((b,i,pts)=>{if(!i)return false;const a=pts[i-1],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<.05;})));}
  assert.ok(r.source.svg.includes('data-ground-washes'));

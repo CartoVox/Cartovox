@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
 from pathlib import Path
 from datetime import datetime, timezone
 from .manifest import read_json
@@ -92,13 +93,122 @@ def _local_river_width(evidence):
     return round(max(3, min(400, width)), 2)
 
 
+def _mouth(text):
+    """(lat, lon) of a river's mouth as the summary writes it ("3.1°N 95.6°W")."""
+    match = re.search(r"([0-9.]+)°([NS])\s+([0-9.]+)°([EW])", str(text or ''))
+    if not match:
+        return None
+    return (float(match.group(1)) * (1 if match.group(2) == 'N' else -1),
+            float(match.group(3)) * (1 if match.group(4) == 'E' else -1))
+
+
+def _river_name(summary, features, lat, lon, reach_km):
+    """The world's own name for the river a town stands on, or None.
+
+    The world names its largest rivers (R1, R2 ...) and records each by its mouth; the
+    saved reaches carry no names, only which reach each flows into. The town's reach is
+    followed downstream to the sea, and at every confluence it must be the larger of the
+    streams that meet there: a tributary is not the river it joins, and a brook beside
+    a village was otherwise labelled with the name of the great river it ends in. The
+    mouth the main stem reaches is then matched to a named river's recorded mouth.
+    """
+    names = (summary.get('names') or {}).get('rivers') or {}
+    rows = summary.get('rivers') or []
+    if not names or not rows or lat is None or lon is None:
+        return None
+    coslat = max(.05, math.cos(math.radians(lat)))
+    reaches = {}
+    for feature in features:
+        props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
+        if props.get('type') != 'River Reach':
+            continue
+        try:
+            key = int(str(props.get('id', '')).rsplit('_', 1)[-1])
+        except ValueError:
+            continue
+        coords = geometry.get('coordinates') or []
+        if geometry.get('type') == 'MultiLineString':
+            coords = [p for part in coords for p in part]
+        if coords:
+            reaches[key] = (props, coords)
+
+    def km(p):
+        return math.hypot(((p[0] - lon + 180) % 360 - 180) * 111.2 * coslat, (p[1] - lat) * 111.2)
+
+    near = [(max(_number(props.get('mean_discharge_m3s')) or 0, 0), key) for key, (props, coords) in reaches.items()
+            if min(km(p) for p in coords) <= reach_km]
+    if not near:
+        return None
+    # At a confluence the main stem is the stream carrying the most water. Two threads of
+    # one channel that part and rejoin carry the same flow (and differ in stream order),
+    # so a reach is a tributary only where another carries clearly more.
+    flow = lambda key: _number(reaches[key][0].get('mean_discharge_m3s')) or 0
+    current = max(near)[1]
+    for _ in range(len(reaches) + 1):
+        down = reaches[current][0].get('downstream_reach')
+        if down is None or int(down) < 0 or int(down) not in reaches:
+            break
+        siblings = [int(k) for k in reaches[int(down)][0].get('upstream_reaches') or [] if int(k) in reaches]
+        if siblings and flow(current) < .98 * max(flow(k) for k in siblings):
+            return None
+        current = int(down)
+    end = reaches[current][1][-1]
+    from .analysis import numbered
+    order = ((summary.get('names') or {}).get('feature_order') or {}).get('rivers')
+    best = None
+    for number, row in numbered(rows, order):
+        name, mouth = names.get(f'R{number}'), _mouth((row or {}).get('mouth'))
+        if not name or mouth is None:
+            continue
+        off = math.hypot(mouth[0] - end[1], ((mouth[1] - end[0] + 180) % 360 - 180) * max(.05, math.cos(math.radians(mouth[0]))))
+        if off <= .6 and (best is None or off < best[0]):
+            best = (off, name, f'R{number}')
+    return {'name': best[1], 'id': best[2]} if best else None
+
+
+def _lake_name(summary, features, lake_id):
+    """The world's name for the lake with this id: the lake node's area matched to a named lake."""
+    if lake_id is None or lake_id < 0:
+        return None
+    node = next((f.get('properties') or {} for f in features
+                 if (f.get('properties') or {}).get('id') == f'lake_{int(lake_id)}'), None)
+    area = _number((node or {}).get('area_km2'))
+    if not area:
+        return None
+    sites = (summary.get('names') or {}).get('lake_sites') or []
+    best = min(sites, key=lambda s: abs((_number(s.get('area_km2')) or 0) - area), default=None)
+    if best and abs((_number(best.get('area_km2')) or 0) - area) <= area * .05 and best.get('name'):
+        return str(best['name'])
+    return None
+
+
+def _sea_name(summary, row, col, height, width, cell_km, reach_cells=3):
+    """The name of a named bay, gulf or sound within a few cells of the town, or None."""
+    best = None
+    for site in (summary.get('names') or {}).get('ocean_sites') or []:
+        r, c = _number(site.get('row')), _number(site.get('col'))
+        if r is None or c is None or not site.get('name'):
+            continue
+        cells = math.hypot(r - row, ((c - col + width / 2) % width) - width / 2)
+        if cells <= reach_cells and (best is None or cells < best[0]):
+            best = (cells, str(site['name']))
+    return best[1] if best else None
+
+
 def _water_design(population, evidence, aquifer):
     """Turn regional water evidence into explicit, reviewable local assumptions."""
     river = bool(evidence.get('is_river'))
     lake = bool(evidence.get('lake'))
-    surface = 'river' if river else 'lake' if lake else 'none'
+    # A town on the shore of a lake or the sea stands in a land cell beside a water cell:
+    # the settlement grid never puts a town in the water. Before, only a town whose own
+    # cell was a lake had a lake, and no saved-world town was ever drawn on a coast.
+    shore = evidence.get('shore') or {}
+    lake = lake or shore.get('kind') == 'lake'
+    coast = not river and not lake and shore.get('kind') == 'ocean'
+    surface = 'river' if river else 'lake' if lake else 'coast' if coast else 'none'
     flow = evidence.get('flow_angle_rad')
-    bearing = (math.degrees(flow) % 360 if flow is not None else
+    bearing = (math.degrees(flow) % 360 if flow is not None and river else
+               shore.get('bearing_deg') if shore and surface in ('lake', 'coast') else
                (evidence.get('nearest_water_cell') or {}).get('bearing_deg', 180))
     rainfall = evidence.get('precip_annual')
     runoff = evidence.get('runoff_annual_mm')
@@ -151,6 +261,9 @@ def _water_design(population, evidence, aquifer):
         'riverForm': form if river and form in ('confined', 'wandering', 'meandering', 'braided', 'anastomosing') else 'unknown',
         'floodplainWidthM': (round(floodplain * 1000, 1) if river and floodplain else None),
         'lakeRegime': evidence.get('lake_regime') or 'none',
+        # The world's name for this water (web/cartovox-settlement-site.js labels it with
+        # this and nothing else); None where the world has not named it.
+        'waterName': (str(evidence['water_name'])[:80] if evidence.get('water_name') and surface != 'none' else None),
         'pondCount': pond_count, 'pondKind': pond_kind,
         'springCount': spring_count, 'wellCount': well_count,
         'cisternCount': cistern_count, 'showAquifer': has_groundwater,
@@ -208,7 +321,8 @@ def layout_suggestion(seed, population, evidence):
     river = bool(evidence.get('is_river'))
     lake = bool(evidence.get('lake'))
     near_ocean = (evidence.get('nearest_surface_water') or {}).get('ocean') or {}
-    waterside = river or lake or near_ocean.get('cell_distance_km') == 0
+    shore = (evidence.get('shore') or {}).get('kind') if not river else None
+    waterside = river or lake or bool(shore) or near_ocean.get('cell_distance_km') == 0
     small = population <= 1000
     # A street village is a small place; a town on a river is a bridge town, its main
     # street crossing the water; a hilltop plan belongs on relief, and a ring town is big.
@@ -218,6 +332,10 @@ def layout_suggestion(seed, population, evidence):
                ('hillside','hilltop',(6 if rough else .5) if not hamlet else 0),
                ('waterside','crossroads' if (river or lake) and not hamlet else 'linear' if (river or lake) else 'organic',4 if waterside else 1),
                ('clustered','green',4 if small else 1), ('organic','radial',3 if population > 2000 else .5 if not hamlet else 0)]
+    # A town on a shore is a harbour town: a waterfront street, rows of plots running
+    # back from it, lanes down to the water.
+    if shore:
+        options.append(('waterside','harbour',(3 if hamlet else 8) if shore == 'ocean' else (2 if hamlet else 5)))
     roll = int.from_bytes(hashlib.sha256(f'layout:{seed}'.encode()).digest()[:4],'big') / 2**32 * sum(v[2] for v in options)
     for shape, pattern, weight in options:
         roll -= weight
@@ -296,13 +414,33 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
         evidence['nearest_water_cell'] = min(water,key=lambda r:r['cell_distance_km']) if water else None
         nearest = {kind:min((item for item in water if item['kind']==kind),key=lambda item:item['cell_distance_km'],default=None) for kind in ('river','lake','ocean')}
         evidence['nearest_surface_water'] = {kind:value for kind,value in nearest.items() if value is not None}
+        # The town's own shore: a lake or sea cell touching its cell (the eight neighbours).
+        touching = [item for item in water if item['kind'] in ('lake','ocean') and item['cell_distance_km'] <= math.hypot(east_km,north_km)*1.01]
+        evidence['shore'] = min(touching,key=lambda item:(item['kind']!='lake',item['cell_distance_km'],item['bearing_deg'])) if touching else None
+        shore_lake_id = None
+        if evidence['shore'] and evidence['shore']['kind']=='lake':
+            a=math.radians(evidence['shore']['bearing_deg']);dy,dx=round(-math.cos(a)*evidence['shore']['cell_distance_km']/north_km),round(math.sin(a)*evidence['shore']['cell_distance_km']/east_km)
+            shore_lake_id = sample('lake_id',max(0,min(height-1,row+dy)),(col+dx)%width)
+        elif evidence['lake']:
+            shore_lake_id = evidence.get('lake_id')
         evidence['river_regime'] = CHANNEL_REGIME_NAMES.get(int(evidence['channel_regime_id'] or 0), 'none')
         evidence['channel_morphology'] = CHANNEL_FORMS.get(int(evidence['channel_morphology_id'] or 0), 'none')
         evidence['lake_regime'] = LAKE_REGIME_NAMES.get(int(evidence['lake_regime_id'] or 0), 'none')
         evidence['grid_cell_km'] = {'north_south':round(north_km,3),'east_west':round(east_km,3)}
         digest = data.key[1].hex()
     roads=[]
-    for feature in _json(folder,'world_features.geojson',{}).get('features',[]):
+    features=_json(folder,'world_features.geojson',{}).get('features',[])
+    # The water's own name, where the world gives it one: the named river the town's reach
+    # is the main stem of, the named lake, or a named bay within a few cells. Otherwise it
+    # has none; a flow regime ("perennial river") is not a name.
+    if evidence.get('is_river'):
+        named = _river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75)
+        evidence['water_name'], evidence['water_feature_id'] = (named['name'], named['id']) if named else (None, None)
+    elif evidence.get('lake') or (evidence.get('shore') or {}).get('kind') == 'lake':
+        evidence['water_name'] = _lake_name(summary, features, shore_lake_id)
+    elif (evidence.get('shore') or {}).get('kind') == 'ocean':
+        evidence['water_name'] = _sea_name(summary, row, col, height, width, north_km)
+    for feature in features:
         props,geometry=feature.get('properties') or {},feature.get('geometry') or {}
         kind=str(props.get('type') or props.get('kind') or '').lower()
         if geometry.get('type')!='LineString' or not any(word in kind for word in ('road','trail','route')) or any(word in kind for word in ('sea','ship')):
@@ -376,7 +514,9 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
     context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':'Saved regional grid evidence; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
-    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':False,'roadBearings':roads+local_roads}}
+    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':bool(site.get('port')) and (evidence.get('shore') or {}).get('kind')=='ocean' and not evidence.get('is_river'),'roadBearings':roads+local_roads}}
+    # A seaport's harbour: a larger one for a capital or a regional centre.
+    if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if site['tier'] in ('Capital','Regional centre') else 'small'
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

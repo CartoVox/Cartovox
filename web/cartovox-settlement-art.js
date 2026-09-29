@@ -9,7 +9,7 @@ export const ASSETS=[
  ['spring','Natural spring','Water sources'],['well','Stone groundwater well','Water sources'],['cistern','Covered water cistern','Water sources'],['trough','Stone water trough','Water sources'],['fountain','Public fountain','Water sources'],
  ['cart','Two-wheel cart','Scenery'],['barrels','Barrel stack','Scenery'],['crates','Supply crates','Scenery'],['bench','Timber bench','Scenery'],['haystack','Haystack','Scenery'],['rock','Weathered boulders','Scenery'],['garden','Kitchen garden','Scenery'],
  ['woodpile','Stacked firewood','Scenery'],['fence','Post and rail fence','Scenery'],['pen','Livestock pen','Scenery'],['beehives','Row of beehives','Scenery'],['midden','Midden heap','Scenery'],['signpost','Crossroads signpost','Scenery'],['shrine','Wayside shrine','Scenery'],['stocks','Village stocks','Scenery'],['grindstone','Grindstone and anvil','Scenery'],['boat','Beached rowing boat','Scenery'],['jetty','Timber jetty','Scenery'],
- ['grain','Grain field','Fields'],['vegetables','Vegetable beds','Fields'],['orchard','Fruit orchard','Fields'],['vineyard','Vineyard rows','Fields'],['flax','Flax and hemp beds','Fields'],['fallow','Fallow ground','Fields']
+ ['grain','Grain field','Fields'],['vegetables','Vegetable beds','Fields'],['orchard','Fruit orchard','Fields'],['vineyard','Vineyard rows','Fields'],['flax','Flax and hemp beds','Fields'],['fallow','Fallow ground','Fields'],['pasture','Grazing pasture','Fields']
 ].map(([id,name,category])=>({id,name,category}));
 /**
  * Which artwork a feature kind can actually use.
@@ -21,7 +21,7 @@ export const ASSETS=[
 const KIND_ASSETS={
  tree:['oak','birch','pine','palm','acacia','willow','poplar','cypress','deadtree','stump','shrub'],
  woodland:['oak','pine','palm','acacia','birch'],
- field:['grain','vegetables','orchard','vineyard','flax','fallow'],
+ field:['grain','vegetables','orchard','vineyard','flax','fallow','pasture'],
  house:['cottage','hipped','workshop','longhouse','courtyard','townhouse'],
  shanty:['cottage','hipped','workshop','longhouse'],
  temple:['temple','chapel'],
@@ -269,6 +269,9 @@ export function fieldArtwork(points,props,p,detailLimit=180,prefix='cartovox-art
   :kind==='flax'?mix(p.land,p.water,.2+rand()*.16)
   :mix(p.road,p.paper,.05+rand()*.35);
  let art=polygon(poly,soil,mix(p.land,p.ink,.18),.3);
+ // Pasture: grass, with a scatter of tussocks rather than furrows.
+ if(kind==='pasture'){let tufts='';const n=Math.min(90,Math.round(w*h/180));for(let i=0;i<n;i++){const x=minX+rand()*w,y=minY+rand()*h;if(contains([x,y]))tufts+=`M${(x-1.8).toFixed(1)} ${y.toFixed(1)}q.9 -2.2 1.8 0q.9 -2.2 1.8 0`;}
+  return `<g data-field-style="pasture" transform="matrix(${[c,s,-s,c,origin[0],origin[1]].join(' ')})">${polygon(poly,mix(p.land,p.ink,.04+rand()*.05),mix(p.land,p.ink,.18),.3)}<path d="${tufts}" fill="none" stroke="${mix(p.land,p.ink,.34)}" stroke-width=".6"/></g>`;}
  if(kind==='orchard'&&w*h>40000){
   const id='cartovox-orchard-'+Math.abs(Math.trunc(origin[0]*137+origin[1]*71+(props.detailSeed||0))),trees=[];
   for(let row=0;row<2;row++)for(let col=0;col<2;col++){const angle=rand()*Math.PI*2,size=6+rand()*2,co=Math.cos(angle)*size/64,si=Math.sin(angle)*size/64;trees.push(`<g data-orchard-tree="true">${artworkUse('oak',(row+col)%3,[co,si,-si,co,5+col*12+rand()*2,5+row*12+rand()*2],prefix)}</g>`);}

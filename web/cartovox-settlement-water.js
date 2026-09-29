@@ -7,13 +7,13 @@ const round=value=>Math.round(value*1000)/1000;
 const random=seed=>{let a=(seed^0xa71a5e3)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};};
 const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const a=i/count*Math.PI*2,f=1+.11*Math.sin(a*3+phase)+.06*Math.cos(a*7-phase);return [round(cx+Math.cos(a)*rx*f),round(cy+Math.sin(a)*ry*f)];});
 
-export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',riverForm:'unknown',floodplainWidthM:null,lakeRegime:'unknown',pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
+export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',riverForm:'unknown',floodplainWidthM:null,lakeRegime:'unknown',waterName:null,pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
 
 export function validateWaterSystem(input){
  const value=input===undefined?DEFAULT_WATER_SYSTEM:input;
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Water system must be an object.');
  const plan={...copy(DEFAULT_WATER_SYSTEM),...copy(value)};
- const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes'];
+ const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','waterName','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes'];
  for(const key of Object.keys(value))if(!allowed.includes(key))throw Error('Unknown water-system option: '+key);
  if(plan.version!==1)throw Error('Use water-system version 1.');
  if(!['authored','world-evidence'].includes(plan.basis))throw Error('Water-system basis must be authored or world-evidence.');
@@ -29,6 +29,7 @@ export function validateWaterSystem(input){
  if(plan.renewable!==null&&typeof plan.renewable!=='boolean')throw Error('Aquifer renewability must be true, false or unknown.');
  finite(plan.dailyLitresPerPerson,1,1000,'Daily water demand per person');
  for(const key of ['riverRegime','lakeRegime'])if(typeof plan[key]!=='string'||plan[key].length>80)throw Error('Water regime labels must be short text.');
+ if(plan.waterName!==null&&(typeof plan.waterName!=='string'||!plan.waterName.trim()||plan.waterName.length>80))throw Error('A river, lake or sea name must be short text, or empty.');
  for(const key of ['aquiferId','aquiferName'])if(plan[key]!==null&&['string','number'].includes(typeof plan[key])===false)throw Error('Aquifer identity must be text, a number or empty.');
  if(!Array.isArray(plan.notes)||plan.notes.length>30||plan.notes.some(note=>typeof note!=='string'||note.length>500))throw Error('Water-system notes must be a short text list.');
  return plan;
@@ -53,7 +54,7 @@ export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,p
   for(const bar of channel.bars)bars.push({points:bar.points,properties:bar.island
    ?{bar_kind:'island',name:'River island',source_basis:plan.basis,notes:'A bar old enough to be grown over, in a braided channel.'}
    :{bar_kind:'gravel',name:'Gravel bar',source_basis:plan.basis,notes:'Bare gravel between the threads of a braided channel; it shifts with every flood.'}});
-  addWater(channel.ring,'river',`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:true,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
+  addWater(channel.ring,'river',plan.waterName||`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:!!plan.waterName,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
  }
  let basin=null;
  if(surface&&plan.surface==='lake'){
@@ -62,12 +63,12 @@ export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,p
   rng();
   const lake=lakeShore({radius,bearingDeg:plan.bearingDeg,relief,seed});
   basin=lake.basin;
-  addWater(lake.ring,'lake',`${plan.lakeRegime==='none'?'':plan.lakeRegime+' '}lake`.trim(),{regime:plan.lakeRegime,showLabel:true,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'});
+  addWater(lake.ring,'lake',plan.waterName||`${plan.lakeRegime==='none'?'':plan.lakeRegime+' '}lake`.trim(),{regime:plan.lakeRegime,showLabel:!!plan.waterName,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'});
   for(const points of lake.islands)bars.push({points,properties:{bar_kind:'island',name:'Lake island',source_basis:plan.basis,notes:'High ground in the lake basin standing out of the water.'}});
  }
  if(surface&&plan.surface==='coast'){
   // The shore keeps its distance from the town; its line is traced with bays and headlands.
-  addWater(coastShore({half,radius,shore:radius*.72,bearingDeg:plan.bearingDeg,relief,seed}),'coast','Coast',{showLabel:true,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'});
+  addWater(coastShore({half,radius,shore:radius*.72,bearingDeg:plan.bearingDeg,relief,seed}),'coast',plan.waterName||'Coast',{showLabel:!!plan.waterName,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'});
  }
  const pondCentres=[];
  // Ponds lie out beyond the houses. Given `pondFits`, a pond is only dug where that says
@@ -85,9 +86,9 @@ export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,p
   }
   if(!body)continue;pondCentres.push(body.centre);
   const name=pondNames[Math.min(pondNames.length-1,pondCentres.length-1)];
-  addWater(body.points,plan.pondKind,name,{showLabel:pondCentres.length===1,managed:plan.pondKind==='reservoir',notes:plan.pondKind==='reservoir'?'Authored water storage; capacity is not simulated.':'Climate-informed local pond; exact shoreline and persistence are design choices.'});
+  addWater(body.points,plan.pondKind,name,{showLabel:false,managed:plan.pondKind==='reservoir',notes:plan.pondKind==='reservoir'?'Authored water storage; capacity is not simulated.':'Climate-informed local pond; exact shoreline and persistence are design choices.'});
  }
- const utility=(kind,count,distance,name,properties={})=>{for(let index=0;index<count;index++){const angle=(index/Math.max(1,count))*Math.PI*2+rng()*.7,spread=distance*(.72+rng()*.45);utilities.push({kind,point:[round(Math.cos(angle)*spread),round(Math.sin(angle)*spread)],size:kind==='spring'?10:kind==='cistern'?8:6,properties:{asset:kind,name:count>1?`${name} ${index+1}`:name,water_source:kind,source_basis:plan.basis,showLabel:count===1&&kind==="spring",...properties}});}};
+ const utility=(kind,count,distance,name,properties={})=>{for(let index=0;index<count;index++){const angle=(index/Math.max(1,count))*Math.PI*2+rng()*.7,spread=distance*(.72+rng()*.45);utilities.push({kind,point:[round(Math.cos(angle)*spread),round(Math.sin(angle)*spread)],size:kind==='spring'?10:kind==='cistern'?8:6,properties:{asset:kind,name:count>1?`${name} ${index+1}`:name,water_source:kind,source_basis:plan.basis,showLabel:false,...properties}});}};
  utility('spring',plan.springCount,radius*.9,'Spring',{depth_m:plan.groundwaterDepthM,notes:'A likely groundwater outcrop placed from relief and water-table evidence; verify in a local survey.'});
  utility('well',plan.wellCount,radius*.42,'Public well',{depth_m:plan.groundwaterDepthM,aquifer_id:plan.aquiferId,renewable:plan.renewable,estimated_yield_m3_day:plan.groundwaterYieldM3Day,notes:'Public groundwater access. Depth and yield come from saved regional evidence when available.'});
  utility('cistern',plan.cisternCount,radius*.6,'Cistern',{notes:'Rainwater or hauled-water storage. Capacity and roof catchment are not simulated.'});

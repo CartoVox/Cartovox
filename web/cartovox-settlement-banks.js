@@ -120,26 +120,38 @@ export const BRAIDED_WIDTH=2.2;
  * Bars are lens-shaped, drawn out along the flow, and always leave a running
  * channel between them and either bank.
  */
-export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0,quay=0,reach:reachM=null,beltMax=null}){
+export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0,quay=0,reach:reachM=null,beltMax=null,calmHalf=null}){
  const rng=random(seed^0x5ba4c3),braided=form==='braided';
  const w=width*(braided?BRAIDED_WIDTH:1),k=FORM_SINUOSITY[form]||FORM_SINUOSITY.unknown;
  const lambda=Math.max(24,MEANDER_WIDTHS*width);
  // The sine-generated curve at this sinuosity, with its belt kept inside the
  // floodplain (and inside the sheet, so the town still has a river beside it).
- let omega=meanderAngle(k);
- const reach=reachM??half*1.42,beltLimit=Math.min(floodplainM??Infinity,beltMax??half*.5);
+ const reach=reachM??half*1.42;
  const belt=o=>{const M=lambda/Math.max(.05,besselJ0(o)),n=200;let y=0,lo=0,hi=0;for(let i=0;i<n;i++){y+=Math.sin(o*Math.sin(TAU*(i+.5)/n))*M/n;lo=Math.min(lo,y);hi=Math.max(hi,y);}return hi-lo;};
- while(omega>0.02&&belt(omega)+w>beltLimit)omega*=.92;
- const M=lambda/Math.max(.05,besselJ0(omega));
+ const fit=(sinuosity,limit)=>{let o=meanderAngle(sinuosity);while(o>0.02&&belt(o)+w>limit)o*=.92;return o;};
+ // With `calmHalf`, the reach beside a town (within that distance of its middle, down the
+ // valley) was embanked and bends gently, inside `beltMax`; beyond it the river takes its
+ // own channel form's bends, as wide as its floodplain allows. Without it the whole reach
+ // keeps to `beltMax`. A town river no longer runs ruler-straight because the town's belt
+ // limit, sized to keep a loop from swinging across the town, squeezed every bend out of
+ // it: the reach through the town now keeps a gentle sinuosity, and the reach beyond has
+ // its full meanders.
+ const omegaNear=fit(calmHalf?1+(k-1)*.45:k,Math.min(floodplainM??Infinity,beltMax??half*.5));
+ const omegaFar=calmHalf?fit(k,Math.max(Math.min(floodplainM??Infinity,half*.55),beltMax??0)):omegaNear;
+ const omega=omegaNear;
+ const M=lambda/Math.max(.05,besselJ0(Math.max(omegaNear,omegaFar)*.5+Math.min(omegaNear,omegaFar)*.5));
  // Bends differ: the angle swells and eases along the reach, and the phase is seeded.
  const swell=noise1(rng,M*1.7),phase=rng()*M,bankL=noise1(rng,Math.max(8,w*2)),bankR=noise1(rng,Math.max(8,w*2.3));
  const rough=braided?.22:.06;
+ const angleAt=x=>{if(!calmHalf)return omega;const t=Math.max(0,Math.min(1,(Math.abs(x)-calmHalf)/calmHalf)),u=t*t*(3-2*t);return omegaNear+(omegaFar-omegaNear)*u;};
  // The centreline, stepped finely along its own length, until it has run the reach.
  const step=Math.max(.5,Math.min(w/4,lambda/60)),line=[];
  let x=-reach,y=0,s=0;
- while(x<reach&&line.length<200000){const theta=omega*(1+.25*swell(s))*Math.sin(TAU*(s+phase)/M);line.push({x,y,theta,s});x+=Math.cos(theta)*step;y+=Math.sin(theta)*step;s+=step;}
- // The meander belt is centred on the valley axis, which runs through the town.
- const mid=(Math.min(...line.map(p=>p.y))+Math.max(...line.map(p=>p.y)))/2;for(const p of line)p.y-=mid;
+ while(x<reach&&line.length<200000){const theta=angleAt(x)*(1+.25*swell(s))*Math.sin(TAU*(s+phase)/M);line.push({x,y,theta,s});x+=Math.cos(theta)*step;y+=Math.sin(theta)*step;s+=step;}
+ // The meander belt is centred on the valley axis, which runs through the town: the calm
+ // reach's belt, where there is one, so the town's bank is where the plan put it.
+ const beside=calmHalf?line.filter(p=>Math.abs(p.x)<=calmHalf*1.2):line;
+ const mid=(Math.min(...beside.map(p=>p.y))+Math.max(...beside.map(p=>p.y)))/2;for(const p of line)p.y-=mid;
  // Curvature, normalised to the reach's tightest bend.
  let cmax=1e-9;for(let i=1;i<line.length-1;i++){const c=(line[i+1].theta-line[i-1].theta)/(2*step);line[i].c=c;cmax=Math.max(cmax,Math.abs(c));}
  line[0].c=line[1]?.c||0;line.at(-1).c=line.at(-2)?.c||0;
@@ -202,7 +214,7 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
   const G=Float64Array.from(F,v=>v+quay);
   // The widened field keeps its closed rim, so the corridor too is one ring off the sheet.
   for(let j=0;j<H;j++){G[j*W]=-1;G[j*W+W-1]=-1;}for(let i=0;i<W;i++){G[i]=-1;G[(H-1)*W+i]=-1;}
-  const ys2=line.map(p=>p.y);
+  const ys2=beside.map(p=>p.y);
   return {corridor:traced(G,W,H,toSheet,quay*.3),centre,beltHalf:(Math.max(...ys2)-Math.min(...ys2))/2};
  };
  // With quays, both edges are kept to within a third of the quay's setback, so the
@@ -220,16 +232,22 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
  * centre toward `bearingDeg`, with bays and headlands at the town's scale.
  * `relief` is the regional relief in metres (null if unknown).
  */
-export function coastShore({half,radius,shore,bearingDeg,relief=null,seed=0}){
+export function coastShore({half,radius,shore,bearingDeg,relief=null,seed=0,bay=0}){
  const rng=random(seed^0x3c0a57);
  const rocky=Number.isFinite(relief)&&relief>150;
- const amp=radius*(rocky?.22:.12),base=Math.max(60,radius*(rocky?.7:1.3));
- const x0=shore-amp*2.5,x1=half*1.7,y0=-half*1.6,y1=half*1.6;
- const octaves=(rocky?[1,.6,.4,.25]:[1,.35]).map((weight,o)=>({weight,field:noise2(rng,base/2**o,Math.ceil((x1-x0+y1-y0)/(base/2**o))+2)}));
+ // Rocky shores are indented at the scale of headlands and coves, not of single metres:
+ // four octaves down to a tenth of the town's radius drew a coast of little stairs round a
+ // straight line. Three octaves from the radius itself, the finest a quarter of it.
+ const amp=radius*(rocky?.26:.12),base=Math.max(60,radius*(rocky?1:1.3));
+ const x0=shore-amp*2.5-bay,x1=half*1.7,y0=-half*1.6,y1=half*1.6;
+ const octaves=(rocky?[1,.45,.2]:[1,.35]).map((weight,o)=>({weight,field:noise2(rng,base/2**o,Math.ceil((x1-x0+y1-y0)/(base/2**o))+2)}));
  const total=octaves.reduce((s,o)=>s+o.weight,0);
  const cell=Math.max(2,Math.sqrt((x1-x0)*(y1-y0)/6e5));
  const W=Math.ceil((x1-x0)/cell)+1,H=Math.ceil((y1-y0)/cell)+1,F=new Float64Array(W*H);
- for(let j=0;j<H;j++)for(let i=0;i<W;i++){const x=x0+i*cell,y=y0+j*cell;let n=0;for(const o of octaves)n+=o.weight*o.field(x-x0,y-y0);F[j*W+i]=(x-shore)+amp*n/total*1.5;}
+ // `bay`: the town stands at the head of a bay this deep, the shore running out to
+ // headlands either side of it (a harbour's natural shelter).
+ const bayWidth=radius*1.3;
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){const x=x0+i*cell,y=y0+j*cell;let n=0;for(const o of octaves)n+=o.weight*o.field(x-x0,y-y0);F[j*W+i]=(x-shore)-bay*(1-Math.exp(-((y/bayWidth)**2)))+amp*n/total*1.5;}
  // The grid's rim is closed off, well beyond the sheet, so the sea is one closed ring.
  for(let j=0;j<H;j++){F[j*W]=Math.min(F[j*W],-1);F[j*W+W-1]=Math.min(F[j*W+W-1],-1);}
  for(let i=0;i<W;i++){F[i]=Math.min(F[i],-1);F[(H-1)*W+i]=Math.min(F[(H-1)*W+i],-1);}

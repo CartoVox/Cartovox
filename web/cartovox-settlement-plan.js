@@ -75,7 +75,11 @@ export function planSeed(archetype,radius,rng,context={}){
  const lines=[],anchors=[];
  const axis=context.axis??rng()*TAU;
  const block=context.block??46;
- const add2=(pts,cls,width,role)=>lines.push({pts:pts.map(p=>rot(p,axis)),cls,width,role});
+ // `stretch` draws the plan out along its axis and in across it ([along, across]): a
+ // town beside a river or a shore grows along the bank, not out into the fields.
+ const [sx,sy]=context.stretch||[1,1];
+ const place=p=>rot([p[0]*sx,p[1]*sy],axis);
+ const add2=(pts,cls,width,role)=>lines.push({pts:pts.map(place),cls,width,role});
 
  const main=Math.max(6,Math.round(radius*2/block));
 
@@ -104,7 +108,7 @@ export function planSeed(archetype,radius,rng,context={}){
    add2([inner[0],lane[0]],3,4,'cross');
    add2([inner[inner.length-1],lane[lane.length-1]],3,4,'cross');
   }
-  anchors.push({kind:'green',pt:rot([L*.08,0],axis),importance:.7},{kind:'church',pt:rot([-L*.22,depth*.5],axis),importance:.8});
+  anchors.push({kind:'green',pt:place([L*.08,0]),importance:.7},{kind:'church',pt:place([-L*.22,depth*.5]),importance:.8});
  }else if(archetype==='green'){
   // Houses face a commons. The green itself is a face that is never subdivided.
   const green=radius*(.3+rng()*.12);
@@ -117,7 +121,7 @@ export function planSeed(archetype,radius,rng,context={}){
    // often stops short, dangles, and is pruned away as a spur.
    add2([[Math.cos(a)*green*.55,Math.sin(a)*green*.55],[Math.cos(a)*radius*1.14,Math.sin(a)*radius*1.14]],3,5,'spoke');
   }
-  anchors.push({kind:'green',pt:[0,0],importance:1},{kind:'church',pt:rot([green*1.4,green*.3],axis),importance:.85});
+  anchors.push({kind:'green',pt:[0,0],importance:1},{kind:'church',pt:place([green*1.4,green*.3]),importance:.85});
  }else if(archetype==='crossroads'){
   const L=radius*1.95;
   add2(wander([-L/2,0],[L/2,0],rng,main,radius*.06),5,9,'main');
@@ -163,7 +167,7 @@ export function planSeed(archetype,radius,rng,context={}){
    const x=-L/2+i*L/lanes;
    add2([[x*.95,shore+block*.3],[x*.9,shore-(backs+.6)*block*1.5]],3,4.5,'lane');
   }
-  anchors.push({kind:'quay',pt:rot([0,shore],axis),importance:1},{kind:'market',pt:rot([0,shore-block],axis),importance:.9});
+  anchors.push({kind:'quay',pt:place([0,shore]),importance:1},{kind:'market',pt:place([0,shore-block]),importance:.9});
  }else if(archetype==='twin'){
   // Two neighbourhoods that grew together: each has its own loop and centre, joined by
   // a single link road. The join is usually the narrowest part of the built-up area.
@@ -181,7 +185,7 @@ export function planSeed(archetype,radius,rng,context={}){
     add2([[centre[0],centre[1]],[centre[0]+Math.cos(a)*r*1.25,centre[1]+Math.sin(a)*r*1.25]],3,5,'spoke');
    }
   });
-  anchors.push({kind:'market',pt:rot(centres[0],axis),importance:1},{kind:'church',pt:rot(centres[1],axis),importance:.8});
+  anchors.push({kind:'market',pt:place(centres[0]),importance:1},{kind:'church',pt:place(centres[1]),importance:.8});
  }else{
   // organic: a wandering spine with lanes that reconnect, so loops form naturally.
   // The spine must overshoot the outer ring, or it never crosses it and the town
@@ -197,7 +201,7 @@ export function planSeed(archetype,radius,rng,context={}){
    add2([spine[i],[mid[0]-block*.5,mid[1]],[mid[0]+block*.5,mid[1]],spine[j]],3,5,'loop');
   }
   add2(ringPath(radius*.92,rng,12,.18),3,5,'outer-ring');
-  anchors.push({kind:'market',pt:rot([spine[Math.floor(spine.length/2)][0],spine[Math.floor(spine.length/2)][1]],axis),importance:1});
+  anchors.push({kind:'market',pt:place([spine[Math.floor(spine.length/2)][0],spine[Math.floor(spine.length/2)][1]]),importance:1});
  }
  return {archetype,lines,anchors,axis};
 }
