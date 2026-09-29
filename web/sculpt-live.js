@@ -17,6 +17,14 @@
    * "Change" — warm where ground rises, cool where it falls, over the map
      the author was already reading.
 
+   Forest and Clearing strokes move no ground, so neither view would show
+   them. Both views hatch the land a woodland stroke reaches -- green where
+   forest is asked for, brown where it is cleared, stronger where the brush
+   was stronger -- from the same multiplier on `forest_cover` the rebuild
+   hands the biome classifier (sculpt-engine.js woodlandField). The hatch is
+   the request, not the result: whether trees grow there is the climate's
+   answer, which Quick look and the rebuild give.
+
    A painted stroke is applied as the pointer moves: each new segment of the
    path is evaluated only where it can reach, the touched rows are recoloured,
    and only the canvas pixels those rows feed are repainted. That is what
@@ -52,6 +60,11 @@
   const HILLSHADE_EXAGGERATION = 4.5;
   const SUN_AZIMUTH = (360.0 - 315.0 + 90.0) * Math.PI / 180;
   const SUN_ALTITUDE = 42.0 * Math.PI / 180;
+  /* A woodland stroke counts where it moves forest_cover by at least this
+     much of its full effect: the soft rim of a brush is not "painted". */
+  const WOODLAND_MIN_REACH = 0.05;
+  const FOREST_TONE = [34, 112, 56];
+  const CLEARING_TONE = [150, 90, 38];
 
   function rampTable(stops, low, high, step) {
     const count = Math.ceil((high - low) / step) + 1;
@@ -120,6 +133,10 @@
       this.frame = 0;
       this.summaryCache = null;
       this.error = null;
+      // The multiplier on forest_cover from the committed woodland strokes
+      // (null when there are none), and each stroke's painted land area.
+      this.woodland = null;
+      this.woodlandAreas = new Map();
     }
 
     get ready() { return Boolean(this.grid && this.committed); }
@@ -175,6 +192,8 @@
       this.stroke = null;
       this.lut = null;
       this.colour = null;
+      this.woodland = null;
+      this.woodlandAreas = new Map();
       this.recompute();
     }
 
@@ -187,6 +206,8 @@
       this.stroke = null;
       this.lut = null;
       this.colour = null;
+      this.woodland = null;
+      this.woodlandAreas = new Map();
       this.clearCanvas();
     }
 
@@ -217,6 +238,7 @@
         for (let index = this.opKeys.length; index < list.length; index += 1) {
           const span = this.engine.applyOperation(this.sequence, this.committed, list[index]);
           if (span) this.markDirty(span[0], span[1]);
+          this.foldWoodland(list[index]);
         }
         this.ops = list;
         this.opKeys = keys;
@@ -234,9 +256,114 @@
       const result = this.engine.applyOperations(this.grid, this.saved, all);
       this.committed = result.field;
       this.sequence = result.sequence;
+      this.woodland = this.engine.woodlandField?.(this.grid, this.ops) || null;
+      this.woodlandAreas = new Map();
       this.summaryCache = null;
       this.colour = null;
       this.markDirty(0, this.grid.h - 1);
+    }
+
+    /* ----- painted woodland ------------------------------------------- */
+
+    /** Multiply one appended record into the woodland field, if it is a
+        forest or clearing, and repaint the rows it reaches. */
+    foldWoodland(op) {
+      if (!this.engine.isWoodlandStroke?.(op)) return;
+      if (!this.woodland) this.woodland = new Float64Array(this.grid.size).fill(1);
+      const span = this.engine.applyWoodland(this.grid, this.woodland, op);
+      if (span) this.markDirty(span[0], span[1]);
+    }
+
+    /** The woodland stroke being painted right now, or null. */
+    woodlandStroke() {
+      const stroke = this.stroke;
+      if (!stroke || !this.engine.WOODLAND_TOOLS?.includes(stroke.params.tool)) return null;
+      return stroke.template.affect === 'sea' ? null : stroke;
+    }
+
+    /** The multiplier on forest_cover at cell i, the live stroke included. */
+    woodlandAt(i) {
+      let value = this.woodland ? this.woodland[i] : 1;
+      const stroke = this.woodlandStroke();
+      if (stroke) {
+        const weight = stroke.weights[i];
+        if (weight > 0) {
+          value *= this.engine.woodlandFactor(
+            stroke.params.tool, weight * stroke.params.strength);
+        }
+      }
+      return value;
+    }
+
+    /** How strongly cell i is painted: +1 a full forest, -1 a full clearing. */
+    woodlandShare(i) {
+      const value = this.woodlandAt(i);
+      if (value === 1) return 0;
+      const engine = this.engine;
+      return value > 1
+        ? Math.min(1, (value - 1) / (engine.FOREST_GAIN - 1))
+        : -Math.min(1, (1 - value) / (1 - engine.CLEARING_FLOOR));
+    }
+
+    /** Land a woodland record paints, in km² (cached by record). Measured
+        on the ground the author sees: forest over the sea asks for nothing,
+        because the biomes read forest cover on land alone. Null until the
+        saved terrain has loaded: an unknown area is not an empty one. */
+    woodlandAreaKm2(op) {
+      if (!this.ready) return null;
+      // A hidden stroke still has an area; it is just not asked for now.
+      if (!this.engine.isWoodlandStroke?.({ ...op, enabled: true })) return 0;
+      const key = LiveSculpt.opKey(op);
+      if (this.woodlandAreas.has(key)) return this.woodlandAreas.get(key);
+      const { grid, engine } = this;
+      const params = engine.strokeParams(op);
+      let area = 0;
+      if (params.nodes.length) {
+        const weights = new Float64Array(grid.size);
+        const span = engine.strokeWeights(grid, params, weights, 0, null);
+        const field = this.committed;
+        if (span) {
+          for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
+            if (weights[i] * params.strength >= WOODLAND_MIN_REACH && field[i] >= 0) {
+              area += grid.cellAreaKm2[Math.floor(i / grid.w)];
+            }
+          }
+        }
+      }
+      this.woodlandAreas.set(key, area);
+      return area;
+    }
+
+    /** Land hatched as forest and as clearing, the live stroke included,
+        and the land the stroke being painted has reached so far. */
+    woodlandSummary() {
+      const { grid } = this;
+      const field = this.current();
+      const stroke = this.woodlandStroke();
+      let forestCells = 0;
+      let clearingCells = 0;
+      let forestArea = 0;
+      let clearingArea = 0;
+      let strokeLand = 0;
+      if (this.woodland || stroke) {
+        for (let i = 0; i < grid.size; i += 1) {
+          if (!(field[i] >= 0)) continue;
+          const share = this.woodlandShare(i);
+          const area = grid.cellAreaKm2[Math.floor(i / grid.w)];
+          if (share >= WOODLAND_MIN_REACH) { forestCells += 1; forestArea += area; }
+          else if (share <= -WOODLAND_MIN_REACH) { clearingCells += 1; clearingArea += area; }
+          if (stroke && stroke.weights[i] * stroke.params.strength >= WOODLAND_MIN_REACH) {
+            strokeLand += area;
+          }
+        }
+      }
+      return {
+        forest_cells: forestCells,
+        forest_area_km2: forestArea,
+        clearing_cells: clearingCells,
+        clearing_area_km2: clearingArea,
+        stroke_land_km2: strokeLand,
+      };
     }
 
     /** The field the author is looking at, stroke included. */
@@ -328,6 +455,18 @@
       this.committed = stroke.display;
       this.ops = [...this.ops, op];
       this.opKeys = [...this.opKeys, LiveSculpt.opKey(op)];
+      if (this.engine.isWoodlandStroke?.(op)) {
+        // The hatch the author watched becomes part of the committed field.
+        if (!this.woodland) this.woodland = new Float64Array(this.grid.size).fill(1);
+        const { weights, params } = stroke;
+        for (let i = 0; i < weights.length; i += 1) {
+          if (weights[i] > 0) {
+            this.woodland[i] *= this.engine.woodlandFactor(
+              params.tool, weights[i] * params.strength);
+          }
+        }
+        this.summaryCache = null;
+      }
       return op;
     }
 
@@ -357,7 +496,10 @@
     summary() {
       if (!this.ready) return null;
       if (!this.summaryCache) {
-        this.summaryCache = this.engine.summarise(this.grid, this.saved, this.current());
+        this.summaryCache = {
+          ...this.engine.summarise(this.grid, this.saved, this.current()),
+          ...this.woodlandSummary(),
+        };
       }
       return this.summaryCache;
     }
@@ -408,6 +550,11 @@
       const { w, h } = grid;
       const half = Math.trunc(w / 2);
       const change = this.view === 'change';
+      const woodland = Boolean(this.woodland || this.woodlandStroke());
+      // Hatching a few cells apart, in grid cells so it stays on the ground
+      // through every projection and zoom.
+      const period = Math.max(4, Math.round(w / 240));
+      const band = Math.max(2, Math.round(period / 2));
       for (let r = r0; r <= r1; r += 1) {
         const dxScale = 1 / (2 * grid.dlonKm[r] * 1000) * HILLSHADE_EXAGGERATION;
         const dyScale = 1 / (2 * grid.dlatKm * 1000) * HILLSHADE_EXAGGERATION;
@@ -418,11 +565,14 @@
           if (change) {
             const delta = value - this.saved[i];
             const magnitude = Math.abs(delta);
-            if (magnitude <= CHANGE_EPSILON_M) { colour[o + 3] = 0; continue; }
-            const t = Math.min(1, Math.sqrt(magnitude / 1500));
-            if (delta > 0) { colour[o] = 240; colour[o + 1] = 151; colour[o + 2] = 65; }
-            else { colour[o] = 64; colour[o + 1] = 178; colour[o + 2] = 224; }
-            colour[o + 3] = 60 + 170 * t;
+            if (magnitude <= CHANGE_EPSILON_M) colour[o + 3] = 0;
+            else {
+              const t = Math.min(1, Math.sqrt(magnitude / 1500));
+              if (delta > 0) { colour[o] = 240; colour[o + 1] = 151; colour[o + 2] = 65; }
+              else { colour[o] = 64; colour[o + 1] = 178; colour[o + 2] = 224; }
+              colour[o + 3] = 60 + 170 * t;
+            }
+            if (woodland && value >= 0) this.hatchWoodland(colour, o, i, r, c, period, band, true);
             continue;
           }
           const east = field[r * w + (c + 1) % w];
@@ -448,8 +598,35 @@
             red = red * 0.65 + 14; green = green * 0.65 + 10.5; blue = blue * 0.65 + 7;
           }
           colour[o] = red; colour[o + 1] = green; colour[o + 2] = blue; colour[o + 3] = 255;
+          if (woodland && land) this.hatchWoodland(colour, o, i, r, c, period, band, false);
         }
       }
+    }
+
+    /** Tint one land cell a woodland stroke reaches: a wash, and a stronger
+        diagonal hatch -- rising for forest, falling for a clearing -- so the
+        two read apart even where colour alone would not. */
+    hatchWoodland(colour, o, i, r, c, period, band, overlay) {
+      const share = this.woodlandShare(i);
+      const strength = Math.abs(share);
+      if (strength < WOODLAND_MIN_REACH) return;
+      const forest = share > 0;
+      const tone = forest ? FOREST_TONE : CLEARING_TONE;
+      const diagonal = forest ? r + c : r - c + period * 100000;
+      const stripe = diagonal % period < band;
+      const mix = strength * (stripe ? 0.82 : 0.34);
+      if (overlay) {
+        // Over the map itself (the Change view): the tone, at its own alpha.
+        const alpha = 255 * mix;
+        if (alpha > colour[o + 3]) {
+          colour[o] = tone[0]; colour[o + 1] = tone[1]; colour[o + 2] = tone[2];
+          colour[o + 3] = alpha;
+        }
+        return;
+      }
+      colour[o] += (tone[0] - colour[o]) * mix;
+      colour[o + 1] += (tone[1] - colour[o + 1]) * mix;
+      colour[o + 2] += (tone[2] - colour[o + 2]) * mix;
     }
 
     /** Size the canvas for the plate and the active projection. */
@@ -593,5 +770,5 @@
     return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
   }
 
-  return { LiveSculpt, decodeField, LAND_STOPS, SEA_STOPS };
+  return { LiveSculpt, decodeField, LAND_STOPS, SEA_STOPS, WOODLAND_MIN_REACH };
 }));

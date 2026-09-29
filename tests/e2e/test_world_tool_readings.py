@@ -200,7 +200,7 @@ def test_distance_scale_follows_zoom_on_this_worlds_radius(atlas_page):
     if atlas_page.viewport["width"] >= 900:
         assert scale.is_visible()
         assert abs(bar["width"] - before["pixels"]) <= 1.5
-        # The scale keeps the end of the coordinate line, inside it.
+        # The scale leads the coordinate line, inside it.
         line = page.locator("#world-readout-line").bounding_box()
         box = scale.bounding_box()
         assert box["x"] + box["width"] <= line["x"] + line["width"] + 0.5

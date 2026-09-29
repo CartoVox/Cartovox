@@ -290,7 +290,14 @@ def test_hover_and_class_content_never_change_the_canvas_and_stay_clear_of_the_d
     assert legend["y"] + legend["height"] <= line["y"]
     assert abs(legend["x"] - line["x"]) <= 1
     assert library["y"] + library["height"] <= legend["y"]
-    assert line["height"] <= 29
+    # A reading too long for the room left of the dock drops to a second row
+    # rather than being cut to "Sub…" -- and never takes a third; beyond two
+    # rows it ends in an ellipsis. (It was one 28px row, which clipped every
+    # reading at every window size: Delta V3 tester feedback.)
+    assert line["height"] <= 48
+    reading = _rect(page, "#map-hover-reading")
+    assert reading["width"] <= line["width"]
+    assert reading["y"] > line["y"] + 12, "the long reading has a row of its own"
 
 
 def test_the_key_and_the_planet_keep_their_corners(page):

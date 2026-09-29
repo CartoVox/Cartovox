@@ -904,10 +904,26 @@ class MapEditor {
     } else if (this.live?.error && this.isTerrainTool()) {
       text = `The live terrain is unavailable (${this.live.error.message}); edits still apply.`;
     } else if (this.gesture?.phase === 'paint') {
-      text = `Painting · ${profile?.name || 'brush'}`;
+      const name = window.AtlasSculptPreview?.toolProfile(this.gesture.tool)?.name
+        || profile?.name || 'brush';
+      const land = this.isWoodlandTool(this.gesture.tool)
+        ? this.live?.summary?.()?.stroke_land_km2 : null;
+      text = `Painting · ${name}`
+        + (land !== null && land !== undefined
+          ? ` · ${editorDisplayUnit('area-km2', land, 0)} of land so far` : '');
     } else if (terrain + regions) {
-      text = `${terrain + regions} pending edit${terrain + regions === 1 ? '' : 's'} — `
-        + 'the map shows the ground they make. Review & re-simulate when it looks right.';
+      const woodland = (this.pendingEdits.elevation_nudges || [])
+        .filter(op => op.enabled !== false && op.mode === 'stroke'
+          && this.isWoodlandTool(op.tool)).length;
+      const count = `${terrain + regions} pending edit${terrain + regions === 1 ? '' : 's'} — `;
+      text = !woodland
+        ? `${count}the map shows the ground they make. Review & re-simulate when it looks right.`
+        : woodland === terrain + regions
+          ? `${count}the hatching marks where you asked for forest (green) or `
+            + 'clearing (brown). The ground does not move; Quick look previews the '
+            + 'woodland and Review & re-simulate grows it.'
+          : `${count}the map shows the ground they make, and hatching marks painted `
+            + 'forest (green) and clearings (brown). Review & re-simulate when it looks right.';
     } else if (this.isBrushTool()) {
       text = `${profile.name}: drag on the map to paint. Nothing is saved until you apply.`;
     } else if (this.activeTool === 'view') {
@@ -1336,9 +1352,45 @@ class MapEditor {
     const described = prepared.path.length > 1
       ? `${editorDisplayUnit('distance-km', length, 0)} ${note === 'line' ? 'straight line' : 'stroke'}`
       : 'one dab';
-    this.flashFeedback(`${profile.name} · ${described}${note === 'line' ? '' : note}`);
+    const tail = note === 'line' ? '' : note;
+    if (this.isWoodlandTool(prepared.tool)) {
+      this.flashWoodland(prepared, profile.name, tail);
+    } else {
+      this.flashFeedback(`${profile.name} · ${described}${tail}`);
+    }
     this.updateToolControls();
     this.scheduleBrushCursor();
+  }
+
+  isWoodlandTool(tool) {
+    return tool === 'forest' || tool === 'clearing';
+  }
+
+  /** A forest or clearing moves no ground, so its message says what it did
+      to the land and where that will show -- or that it fell on the sea,
+      where it asks for nothing. */
+  flashWoodland(operation, name, tail = '') {
+    if (operation.affect === 'sea') {
+      this.flashProblem(`${name} set to affect the sea changes nothing — trees `
+        + 'grow on land. Undo takes the stroke back.');
+      return;
+    }
+    const area = this.live?.woodlandAreaKm2?.(operation);
+    if (area === undefined || area === null) {
+      this.flashFeedback(`${name} painted${tail} · the woodland grows after `
+        + 'Review & re-simulate; Quick look previews it.');
+      return;
+    }
+    if (!(area > 0)) {
+      this.flashProblem(`${name} over the sea changes nothing — trees grow on `
+        + 'land. Undo takes the stroke back.');
+      return;
+    }
+    const forest = operation.tool === 'forest';
+    this.flashFeedback(`${name} painted on ${editorDisplayUnit('area-km2', area, 0)} `
+      + `of land, hatched ${forest ? 'green' : 'brown'} on the map${tail}. `
+      + `${forest ? 'The woodland grows' : 'The forest opens'} after Review & `
+      + 're-simulate; Quick look previews it.');
   }
 
   /* ----- straight lines and filled polygons ------------------------------
@@ -2243,10 +2295,12 @@ class MapEditor {
     if (gesture.phase === 'paint') {
       const summary = this.live?.summary?.();
       const planet = this.live?.grid?.radiusKm;
+      const woodland = this.isWoodlandTool(gesture.tool);
       return `${preview.toolProfile(gesture.tool).name} · `
         + `${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)} brush`
-        + (summary && planet ? ` · ${editorDisplayUnit('area-km2',
-          summary.affected_area_km2, 0)} changed so far` : '')
+        + (summary && planet ? (woodland
+          ? ` · ${editorDisplayUnit('area-km2', summary.stroke_land_km2 || 0, 0)} of land hatched so far`
+          : ` · ${editorDisplayUnit('area-km2', summary.affected_area_km2, 0)} changed so far`) : '')
         + ' — release to keep it, Esc to cancel';
     }
     if (gesture.phase === 'resize') {
@@ -2386,7 +2440,11 @@ class MapEditor {
   }
 
   liveChanged(state) {
-    if (state === 'loaded') this.syncLive();
+    if (state === 'loaded') {
+      this.syncLive();
+      // Painted woodland areas are measured on the loaded ground.
+      this.renderPendingList();
+    }
     this.renderPreviewSummary();
     this.updateWorkflow();
   }
@@ -4385,13 +4443,25 @@ class MapEditor {
         const filter = operation.affect && operation.affect !== 'all'
           ? ` · ${operation.affect} only` : '';
         const filled = operation.fill === 'polygon';
+        const woodland = this.isWoodlandTool(operation.tool)
+          ? this.live?.woodlandAreaKm2?.(operation) : null;
+        const painted = woodland === null || woodland === undefined ? ''
+          : woodland > 0 ? ` · ${editorDisplayUnit('area-km2', woodland, 0)} of land`
+            : ' · over the sea, changes nothing';
         button.textContent = `${index + 1} · ${toolName} · `
           + (filled ? `filled polygon, ${operation.path?.length || 0} corners`
             : (length >= 1 ? `${editorDisplayUnit('distance-km', length, 0)} stroke`
               : 'one dab')
               + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`)
-          + change + filter + (operation.keep_coast ? ' · coast kept' : '');
+          + change + painted + filter + (operation.keep_coast ? ' · coast kept' : '');
         button.title = filled ? 'Show the polygon it fills' : 'Show where this stroke ran';
+        if (woodland !== null && woodland !== undefined) {
+          item.classList.add('is-woodland', `is-${operation.tool}`);
+          item.dataset.woodlandKm2 = String(Math.round(woodland));
+          button.title = `${button.title}. The hatching on the map is this `
+            + `${operation.tool === 'forest' ? 'forest' : 'clearing'}; the woodland `
+            + 'itself grows after Review & re-simulate.';
+        }
       } else if (preview.isRange(operation)) {
         const nodes = preview.rangeNodes(operation);
         const run = planet ? preview.rangeLengthKm(operation, planet) : 0;
@@ -4873,6 +4943,7 @@ class MapEditor {
         : 'The live terrain could not load; brush footprints remain accurate.';
       return;
     }
+    const woodland = this.woodlandSummaryText(measured);
     if (measured && Number(measured.affected_cells || 0) > 0) {
       const crossings = Number(measured.sea_to_land_cells || 0)
         + Number(measured.land_to_sea_cells || 0);
@@ -4883,7 +4954,13 @@ class MapEditor {
         + `${signed(measured.maximum_change_m)} · `
         + `${Number(measured.sea_to_land_cells || 0).toLocaleString()} cells become land, `
         + `${Number(measured.land_to_sea_cells || 0).toLocaleString()} become sea`
-        + (crossings ? '' : ' (coastline unchanged)');
+        + (crossings ? '' : ' (coastline unchanged)')
+        + (woodland ? ` · ${woodland}` : '');
+      return;
+    }
+    if (woodland) {
+      summary.textContent = `${woodland}. The ground does not move; Quick look `
+        + 'shows the biomes it makes, and Review & re-simulate grows them.';
       return;
     }
     if (regionCount && !terrainCount) {
@@ -4900,6 +4977,23 @@ class MapEditor {
             ? 'Click to place, or hold and drag to size it. The ground appears as you place it.'
             : 'No pending terrain edits.';
     this.updateWorkflow();
+  }
+
+  /** "Forest on 12,400 km² of land, hatched green", or '' with none. */
+  woodlandSummaryText(measured) {
+    if (!measured) return '';
+    const parts = [];
+    if (Number(measured.forest_area_km2) > 0) {
+      parts.push(`forest on ${editorDisplayUnit('area-km2', measured.forest_area_km2, 0)} `
+        + 'of land (hatched green)');
+    }
+    if (Number(measured.clearing_area_km2) > 0) {
+      parts.push(`clearing on ${editorDisplayUnit('area-km2', measured.clearing_area_km2, 0)} `
+        + 'of land (hatched brown)');
+    }
+    if (!parts.length) return '';
+    const text = parts.join(', ');
+    return text[0].toUpperCase() + text.slice(1);
   }
 
   clearCumulativePreview() {

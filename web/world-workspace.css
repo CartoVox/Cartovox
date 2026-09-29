@@ -484,7 +484,9 @@ body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
   bottom: var(--world-workspace-inset);
   left: var(--world-workspace-inset);
   display: grid;
-  grid-template-columns: minmax(220px, 430px) auto;
+  /* The readout column takes the room the dock leaves, so a long reading
+     can use it; the cards in it keep their own 430px measure. */
+  grid-template-columns: minmax(220px, 1fr) auto;
   align-items: end;
   gap: 8px;
   margin: 0;
@@ -497,15 +499,17 @@ body.world-workspace-ready #app #tab-studio #map-viewport.has-timeline > .map-do
   bottom: var(--map-timeline-clearance, 174px);
 }
 
-/* The readout stack: the map's key as its own card, then one fixed line
-   for coordinates and the hover reading. The key may grow with a class
-   list and scrolls inside itself; the line never adds a row. */
+/* The readout stack: the map's key as its own card, then the line for
+   the distance scale, the coordinates and the hover reading. The key may
+   grow with a class list and scrolls inside itself. The stack spans the
+   room left of the dock; the key keeps a 430px card, and the line is as
+   wide as what it says (see .world-readout-line). */
 body.world-workspace-ready #app #tab-studio .map-dock-readout {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  width: min(430px, 100%);
+  width: 100%;
   height: auto;
   min-height: 0;
   max-height: none;
@@ -634,26 +638,43 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
 /* The legacy dock narrowed the readout beside a right-edge library. The
    library is a left drawer here and the stack keeps its column. */
 body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout:has(#map-layer-legend) {
-  width: min(430px, 100%);
+  width: 100%;
   max-width: 100%;
+}
+
+/* Every form of the key -- class list, colour scale, variant card, species
+   browser -- keeps the 430px card it was designed in, however wide the
+   readout column is. */
+body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
+  max-width: min(430px, 100%);
 }
 
 body.world-workspace-ready #app #tab-studio .map-dock-readout
   :is(.map-filter-head, .map-filter-actions) { flex-wrap: wrap; }
 
+/* The line was a fixed 430px with the scale bar at its end, so the reading
+   had what the coordinates and the bar left -- about 110px -- at every
+   window size, and "212 m · Subtropical desert" came out "212 m · Sub…".
+   Now the bar leads, the reading ends the line, and the line is as wide as
+   what it says: never narrower than the key above it, never wider than the
+   room left of the dock. Only where even that is too narrow does the
+   reading drop to a second row rather than be cut. The bar and the
+   coordinates never move as the reading changes; only the end does. */
 body.world-workspace-ready #app #tab-studio .world-readout-line {
   display: flex;
   flex-direction: row;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   order: 1;
-  gap: 0;
-  width: 100%;
-  height: 28px;
+  gap: 2px 0;
+  width: max-content;
+  min-width: min(430px, 100%);
+  max-width: 100%;
+  height: auto;
   min-height: 28px;
-  max-height: 28px;
-  min-width: 0;
-  padding: 0 8px;
+  max-height: none;
+  padding: 4px 8px;
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--dock-line-strong);
@@ -679,8 +700,9 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
 }
 
 body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
-  order: 1;
-  flex: 1 1 auto;
+  order: 2;
+  flex: 0 1 auto;
+  max-width: 100%;
   height: auto;
   min-height: 0;
   max-height: none;
@@ -692,16 +714,37 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-rea
   line-height: 1.35;
 }
 
+/* The separator belongs to the coordinates, so a reading that drops to a
+   second row starts with its own words, not a dot. */
 body.world-workspace-ready #app #tab-studio
-  .world-readout-line > #map-hover-reading:not([hidden])::before {
+  .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
   content: '·';
   margin: 0 7px;
   color: var(--dock-ink-3);
 }
 
+/* Where the room left of the dock is narrow (a laptop window), most
+   readings would not fit beside the bar and the coordinates, and a line
+   that wrapped only for the long ones would hop up and down under the
+   pointer. So there the reading always takes its own row while it shows,
+   and moving from cell to cell never moves the coordinates. */
+body.world-workspace-ready #app #tab-studio .map-dock-readout {
+  container: world-readout / inline-size;
+}
+@container world-readout (max-width: 639px) {
+  body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
+    flex-basis: 100%;
+  }
+  body.world-workspace-ready #app #tab-studio
+    .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
+    content: none;
+  }
+}
+
 body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
-  order: 0;
-  flex: 0 0 auto;
+  order: 1;
+  flex: 0 1 auto;
+  min-width: 0;
   height: auto;
   min-height: 0;
   max-height: none;
@@ -712,16 +755,17 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
   line-height: 1.35;
 }
 
-/* The distance scale keeps the end of the line; a long reading gives way
-   to it, not the other way round. */
+/* The distance scale leads the line, where it stays put: the reading
+   grows away from it at the far end instead of pushing it along. */
 body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-scale {
-  order: 2;
+  order: 0;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
-  padding-left: 12px;
+  margin-right: 10px;
+  padding-right: 10px;
+  border-right: 1px solid var(--dock-line);
   color: var(--dock-ink-2);
   font: 400 .65625rem/1 var(--mono);
   font-variant-numeric: tabular-nums;

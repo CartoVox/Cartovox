@@ -179,29 +179,35 @@ def test_coordinates_and_hover_share_one_stable_readout(page):
           }
           const before = host.getBoundingClientRect();
           const coordinateBox = coordinates.getBoundingClientRect();
-          const readingBox = reading.getBoundingClientRect();
           const style = getComputedStyle(reading);
+          const clipped = reading.scrollWidth > reading.clientWidth + 1;
           reading.textContent = 'A much longer saved-cell description '.repeat(12);
           const after = host.getBoundingClientRect();
+          const coordinateAfter = coordinates.getBoundingClientRect();
+          const box = rect => ({x: rect.x, bottom: rect.bottom, width: rect.width, height: rect.height});
           return {
             sameParent: coordinates.parentElement === host && reading.parentElement === host,
-            sameLine: Math.abs(
-              coordinateBox.y + coordinateBox.height / 2
-              - readingBox.y - readingBox.height / 2
-            ) <= 1,
-            coordinateBox: {y: coordinateBox.y, height: coordinateBox.height},
-            readingBox: {y: readingBox.y, height: readingBox.height},
+            clipped,
+            coordinateBefore: {x: coordinateBox.x, y: coordinateBox.y},
+            coordinateAfter: {x: coordinateAfter.x, y: coordinateAfter.y},
             whiteSpace: style.whiteSpace,
-            before: {width: before.width, height: before.height},
-            after: {width: after.width, height: after.height},
+            before: box(before),
+            after: box(after),
             coordinate: coordinates.textContent,
           };
         }""")
         assert result["sameParent"]
-        assert result["sameLine"], result
         assert result["whiteSpace"] == "nowrap"
-        assert result["before"] == result["after"]
-        assert result["before"]["height"] <= 30
+        # A real reading is shown whole: it was cut to "Sub…" when the line
+        # was a fixed 430px with the scale bar at its end (Delta V3 tester).
+        assert not result["clipped"], result
+        # The line grows from a fixed corner -- its left and bottom edges and
+        # the coordinates stay put as the reading changes -- and a reading
+        # too long for the room takes one more row at most, never a third.
+        assert result["coordinateBefore"] == result["coordinateAfter"]
+        assert result["before"]["x"] == result["after"]["x"]
+        assert result["before"]["bottom"] == result["after"]["bottom"]
+        assert result["after"]["height"] <= 48
         assert "click to inspect" not in result["coordinate"].lower()
 
 

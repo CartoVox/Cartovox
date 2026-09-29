@@ -1,6 +1,6 @@
 /* CartoVox distance scale: how far a stretch of the World map is on the ground.
 
-   The bar sits at the end of the coordinate line. It is measured, not
+   The bar leads the coordinate line. It is measured, not
    assumed: two points either side of the middle of what is on screen are
    read back to degrees through the same geometry the pointer uses, so the
    projection, the zoom and the pan are all in it, and the great-circle

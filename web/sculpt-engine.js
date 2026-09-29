@@ -438,6 +438,10 @@
      woodland_from_strokes), never the ground: the live terrain is untouched
      and the trees show in Quick look and after Apply. */
   const WOODLAND_TOOLS = Object.freeze(['forest', 'clearing']);
+  /* What a full-strength forest and clearing do to `forest_cover`
+     (world/sculpt_stroke.py FOREST_GAIN, CLEARING_FLOOR). */
+  const FOREST_GAIN = 2.0;
+  const CLEARING_FLOOR = 0.35;
   const KEEP_COAST_MARGIN_M = 1.0;
   const SMOOTH_LENGTH_SHARE = 0.35;
   const CLIFF_FACE_SHARE = 0.05;
@@ -703,6 +707,63 @@
       if (!Number.isNaN(next)) out[i] = next;
     }
     return span;
+  }
+
+  /* ---------------------------------------------------------------------
+     Painted woodland (world/sculpt_stroke.py, woodland_from_strokes).
+
+     A forest or clearing moves no ground, so the live terrain alone cannot
+     show one. This is the multiplier on `forest_cover` the rebuild will
+     hand to the biome classifier, cell for cell, so the Sculptor can draw
+     where the trees are asked for while the author is still painting. */
+
+  /** Whether a record is a woodland stroke the rebuild will act on. */
+  function isWoodlandStroke(op) {
+    return Boolean(op) && op.enabled !== false && op.mode === 'stroke'
+      && WOODLAND_TOOLS.includes(op.tool) && op.affect !== 'sea';
+  }
+
+  /** What one stroke does to `forest_cover` where it reaches `reach`
+      (its weight times its strength). */
+  function woodlandFactor(tool, reach) {
+    return tool === 'forest'
+      ? 1.0 + (FOREST_GAIN - 1.0) * reach
+      : 1.0 - (1.0 - CLEARING_FLOOR) * reach;
+  }
+
+  /** Multiply one woodland stroke into `field` (Float64Array of ones to
+      start). Answers the rows it touched, or null. `weights` may be passed
+      in to reuse an allocation; it is cleared over the touched rows. */
+  function applyWoodland(grid, field, op, weights = null) {
+    if (!isWoodlandStroke(op)) return null;
+    const params = strokeParams(op);
+    if (!params.nodes.length) return null;
+    const scratch = weights || new Float64Array(grid.size);
+    const span = strokeWeights(grid, params, scratch, 0, null);
+    if (!span) return null;
+    const [r0, r1] = span;
+    for (let i = r0 * grid.w; i < (r1 + 1) * grid.w; i += 1) {
+      const weight = scratch[i];
+      if (weight > 0) field[i] *= woodlandFactor(params.tool, weight * params.strength);
+      scratch[i] = 0;
+    }
+    return span;
+  }
+
+  /** The per-cell multiplier on `forest_cover` from every enabled forest and
+      clearing stroke, in record order, or null when there are none. */
+  function woodlandField(grid, operations) {
+    let field = null;
+    let weights = null;
+    for (const op of operations || []) {
+      if (!isWoodlandStroke(op)) continue;
+      if (!field) {
+        field = new Float64Array(grid.size).fill(1);
+        weights = new Float64Array(grid.size);
+      }
+      applyWoodland(grid, field, op, weights);
+    }
+    return field;
   }
 
   /* ---------------------------------------------------------------------
@@ -1392,6 +1453,10 @@
     strokeExtras,
     strokeCell,
     applyStroke,
+    isWoodlandStroke,
+    woodlandFactor,
+    applyWoodland,
+    woodlandField,
     rangeChange,
     applyBrush,
     applyFootprint,
@@ -1413,6 +1478,9 @@
     sampleAt,
     visitCaps,
     STROKE_TOOLS,
+    WOODLAND_TOOLS,
+    FOREST_GAIN,
+    CLEARING_FLOOR,
     MAX_STROKE_NODES,
   };
 }));

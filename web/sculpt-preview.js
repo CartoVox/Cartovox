@@ -187,14 +187,14 @@
       name: 'Forest', kind: 'paint', stroke: 'forest', invert: 'clearing',
       controls: ['radius', 'strength', 'hardness', 'pressure'],
       description: 'Plants forest where the climate can carry trees: woodland closes in on drier ground and canopies thicken. Deserts stay deserts, and the ground does not move.',
-      instruction: 'Drag where the forest should grow. The live terrain shows no change — the trees appear in Quick look and after Apply. Alt clears instead.',
+      instruction: 'Drag where the forest should grow. The ground does not move: the map hatches the land you paint in green, Quick look shows the trees, and Apply grows them. Alt clears instead.',
       defaults: { strength: 1 },
     },
     clearing: {
       name: 'Clearing', kind: 'paint', stroke: 'clearing', invert: 'forest',
       controls: ['radius', 'strength', 'hardness', 'pressure'],
       description: 'Opens the land: forest thins to woodland and grassland, canopies open. The ground does not move.',
-      instruction: 'Drag through the forest to clear it. The live terrain shows no change — the clearing appears in Quick look and after Apply. Alt plants forest instead.',
+      instruction: 'Drag through the forest to clear it. The ground does not move: the map hatches the land you clear in brown, Quick look shows the open country, and Apply clears it. Alt plants forest instead.',
       defaults: { strength: 1 },
     },
     'paint-land': {
