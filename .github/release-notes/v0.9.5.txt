@@ -85,3 +85,36 @@ since Delta V3, which was shared with invited testers on 29 September
 - **The world picker opens by itself.** Opened without a link,
   Settlement Studio shows its world picker straight away whenever you
   have a saved world, rather than folding it under a heading.
+
+## Settlements
+
+- **Towns from a saved world sit beside their river instead of being cut
+  in two by it.** The town used to be planned on dry ground and the river
+  drawn through it afterwards, at the width of the widest channel
+  anywhere in a 26 km map cell, so a village stream could be wider than
+  the whole walled town and houses and streets simply vanished under it.
+  Now the water is laid down first, at the width of the reach by the
+  town (from its average flow, about 40 m at 100 m³/s, and never more
+  than about a third of the town), and the streets stop at riverside
+  quays.
+- **Bridges that are bridges.** A bridge goes where a main street or a
+  road meets the river, at the narrowest point nearby, square to the
+  flow, from a street on one bank to a street on the other, with
+  parapets and piers. River towns always have one.
+- **One wall around the town.** Walls are a single circuit with gates
+  where the roads come in, ending in towers at the water's edge; the far
+  bank is walled too when a real part of the town stands there. Ponds
+  appear only where there is no river or lake nearby, out in the fields,
+  and never on a wall or in the river.
+- **Roads out, and fields along them.** Every town has roads leaving it,
+  toward its nearest neighbours when the world draws none, and the fields
+  are strips along lanes off those roads, thinning with distance, with
+  copses and woods beyond. Most towns in a world used to have no road at
+  all, so their gates and farmland had nothing to grow from.
+- **Streets with houses along them.** Blocks are built up around every
+  street, each house takes its plot's whole frontage with a garden
+  behind, towns have a market square, and far fewer houses are thin
+  slivers. Place labels are readable at full-sheet view, and the river's
+  name follows the river. Settlements come out differently from Delta V3;
+  saved scenes keep what they have until you generate them again.
+
