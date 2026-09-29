@@ -3,3 +3,20 @@ CartoVox Delta V4 — in development
 Delta V4 is the fourth Delta release. Everything below is new or fixed
 since Delta V3, which was shared with invited testers on 29 September
 2026. This note grows as the work lands.
+
+## Scenes
+
+- **Building a settlement from one of your worlds is easy to find
+  again.** It never went away, but it sat behind a small link and a
+  folded heading, and the page it opened had forgotten which world you
+  came from. The Scenes tab now has **New settlement from** *your world*
+  beside **Create scene**, and Settlement Studio opens with that world
+  already chosen and its places loaded.
+- **Plan this settlement.** Towns, capitals and ports on the world map,
+  and cities in the gazetteer, have a **Plan this settlement** button. It
+  opens Settlement Studio with that exact place selected, and the scene
+  you save is linked to the town, so it appears under **Linked scenes**
+  on its card.
+- **The world picker opens by itself.** Opened without a link,
+  Settlement Studio shows its world picker straight away whenever you
+  have a saved world, rather than folding it under a heading.
