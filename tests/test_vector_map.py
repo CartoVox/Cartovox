@@ -278,3 +278,18 @@ def test_the_flat_sheet_escapes_names_and_keeps_places_when_redrawn(world):
     powers = root.findall(f".//{{{SVG_NS}}}g[@id='layer-places-of-power']/{{{SVG_NS}}}polygon")
     assert len(settlements) == 2 and len(powers) == 1
     assert 'xmlns:xlink="http://www.w3.org/1999/xlink"' in text
+
+
+def test_the_pdf_embeds_only_a_font_that_ships_with_cartovox(world):
+    """A system font's embedding terms are its vendor's; the PDF carries DejaVu only."""
+    import re
+    import zlib
+    data = vm.to_pdf(vm.build_vector_map(world))
+    fonts = set(re.findall(rb"/BaseFont /([A-Za-z0-9+\-]+)", data))
+    for stream in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
+        try:
+            fonts |= set(re.findall(rb"/BaseFont /([A-Za-z0-9+\-]+)", zlib.decompress(stream)))
+        except zlib.error:
+            pass
+    names = {name.split(b"+", 1)[-1] for name in fonts}
+    assert names and all(name.startswith(b"DejaVu") for name in names), names

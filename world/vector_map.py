@@ -71,7 +71,12 @@ DEFAULT_LAYERS = tuple(layer for layer, _label, on in LAYERS if on)
 LAYER_LABELS = {layer: label for layer, label, _on in LAYERS}
 
 SERIF = "Georgia, 'Times New Roman', Times, serif"
-PDF_SERIF = ["Georgia", "Times New Roman", "DejaVu Serif", "serif"]
+# The PDF embeds its font, so it uses a face that ships with CartoVox under a
+# licence that allows embedding (DejaVu Serif, bundled with Matplotlib, the
+# face the bound atlas uses too) rather than whatever serif the author's
+# system has: a system font's embedding terms are the font vendor's, not
+# ours to promise. The SVG only names its fonts, so it can ask for Georgia.
+PDF_SERIF = ["DejaVu Serif"]
 INK = "#2b2621"
 COAST_INK = "#3a332b"
 BORDER_INK = "#a84a3e"

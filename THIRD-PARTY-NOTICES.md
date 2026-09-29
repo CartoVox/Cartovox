@@ -8,7 +8,7 @@ govern that component.
 This file is incorporated into the End User License Agreement by reference.
 
 **CartoVox version:** Delta V4 (upcoming)
-**Inventory generated:** 21 September 2026
+**Inventory generated:** 29 September 2026
 
 ---
 
@@ -51,7 +51,11 @@ licence files ship unchanged inside their packages and cover, at least:
 
 - **Matplotlib** — AMS and BaKoMa Computer Modern fonts, ColorBrewer colour schemes
   (Apache-2.0), Qhull, STIX Fonts, Solarized, Yorick/Gist colour maps, and a
-  ResizeObserver polyfill (CC0-1.0). See `_internal/matplotlib/LICENSE/`.
+  ResizeObserver polyfill (CC0-1.0). See `_internal/matplotlib/LICENSE/`. It also ships
+  the **DejaVu** fonts (Bitstream Vera and Arev font licences; the DejaVu changes are in
+  the public domain), whose text is `_internal/matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU`,
+  and the STIX fonts (SIL OFL 1.1). CartoVox embeds subsets of DejaVu Serif and STIX
+  General in the PDF files it writes; see section 5.2.
 - **NumPy** — a small number of MIT, Zlib, 0BSD and CC0-1.0 sources, enumerated in
   `_internal/numpy/licenses/`.
 - **Pillow** — its own `LICENSE` file retains the historical PIL notices.
@@ -64,6 +68,38 @@ GPL. CartoVox uses OpenCV for image analysis only and does not invoke FFmpeg, bu
 the binaries are present in the package. If you redistribute CartoVox, or if you
 require a build without LGPL/GPL components, replace `opencv-python-headless` with a
 build compiled without FFmpeg.
+
+### 2.3 Libraries the components above depend on
+
+These are installed because a library in the table above requires them. They ship
+unmodified, as compiled modules or inside the application's Python archive, with their
+distribution metadata where the packager keeps it.
+
+| Component | Version | Licence | Needed by |
+|---|---|---|---|
+| contourpy | 1.4.0 | BSD-3-Clause | Matplotlib (also traces CartoVox's vector map bands) |
+| cycler | 0.12.1 | BSD-3-Clause | Matplotlib |
+| kiwisolver | 1.5.1 | BSD-3-Clause | Matplotlib |
+| fontTools | 4.66.0 | MIT | Matplotlib (font subsetting for PDF) |
+| pyparsing | 3.3.3 | MIT | Matplotlib |
+| python-dateutil | 2.9.0.post0 | Apache-2.0 or BSD-3-Clause (dual) | Matplotlib |
+| six | 1.17.0 | MIT | python-dateutil |
+| packaging | 26.3 | Apache-2.0 or BSD-2-Clause (dual) | Matplotlib |
+| bottle | 0.13.4 | MIT | pywebview |
+| proxy_tools | 0.1.0 | MIT | pywebview |
+| PyObjC (core, Cocoa, Quartz, Security, UniformTypeIdentifiers, WebKit) | 12.2.2, macOS builds only | MIT | pywebview |
+| pythonnet and clr-loader | 3.1.0 and 0.3.1, Windows builds only | MIT | pywebview |
+| cffi and pycparser | 2.1.1 and 3.0, Windows builds only | MIT and BSD-3-Clause | clr-loader |
+| QtPy | 2.4.3, Linux builds only | MIT | pywebview |
+
+### 2.4 The application launcher
+
+The installed application is packaged with **PyInstaller** 6.22.3. The small launcher
+program it adds (the "bootloader") is licensed under the GNU General Public License
+version 2 or later **with the PyInstaller bootloader exception**, which allows it to be
+distributed with a program under any licence, including a proprietary one, provided the
+bootloader itself is not modified. CartoVox uses it unmodified. PyInstaller's other parts
+run only when a build is made and are not part of the installed application.
 
 ---
 
@@ -190,12 +226,23 @@ requirement in condition 5 that fonts "must not be distributed under any other l
 applies to the font files only, and does not extend to maps, documents, or other output
 you create with CartoVox.
 
+### 5.2 Fonts inside the files CartoVox writes
+
+PDF files CartoVox writes (the vector map and the bound atlas) embed subsets of fonts
+that ship with Matplotlib: DejaVu Serif (Bitstream Vera and Arev font licences) and
+STIX General (SIL OFL 1.1). Both licences allow the fonts to be embedded in documents
+that are sold or distributed; the fonts remain under their licences and the documents
+do not. SVG files CartoVox writes name the fonts they ask for (for example Georgia, then
+a generic serif) and embed none, so nothing of a system font is copied into them.
+
 ---
 
 ## 6. Full MIT licence text
 
-Applies to three.js, marked, ProseMirror, markdown-it, pywinrt (Windows builds), and
-the MIT-licensed components of NumPy and Matplotlib.
+Applies to three.js, marked, ProseMirror, markdown-it, pywinrt (Windows builds),
+fontTools, pyparsing, six, bottle, proxy_tools, PyObjC (macOS builds), pythonnet,
+clr-loader and cffi (Windows builds), QtPy (Linux builds), and the MIT-licensed
+components of NumPy and Matplotlib.
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -225,7 +272,8 @@ Puzrin and Alex Kocharin.
 
 ## 7. Full BSD-3-Clause licence text
 
-Applies to NumPy, pypdf, and pywebview.
+Applies to NumPy, pypdf, pywebview, contourpy, cycler, kiwisolver, pycparser (Windows
+builds), and python-dateutil (which may also be used under Apache-2.0).
 
 ```
 Redistribution and use in source and binary forms, with or without
@@ -271,6 +319,9 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | SIL OFL 1.1 | Archivo, DM Mono, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
 | CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
+| Bitstream Vera and Arev font licences | DejaVu fonts | `_internal/matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU` |
+| Apache-2.0 or BSD-2-Clause | packaging | its distribution metadata |
+| GPL-2.0-or-later with the PyInstaller bootloader exception | PyInstaller bootloader | https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt |
 | LGPL-3.0-only and GPL-3.0-only | PySide6 and Qt 6 (Linux builds only) | `_internal/third-party-licenses/qt/` |
 | BSD and other Chromium notices | Qt WebEngine (Linux builds only) | `_internal/PySide6/Qt/resources/` and matching distribution metadata |
 
