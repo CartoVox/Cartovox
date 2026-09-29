@@ -351,10 +351,12 @@ def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                     "make a journey.",
                     n_secondary=5, n_towns=90),
             _option("mine_only", "Only the realms and places I make",
-                    "CartoVox invents no settlements at all. If you drew "
-                    "nothing, the world gets one founding hearth and no more "
-                    "-- realms, roads and lore still follow from it.",
-                    civilisation="authored"),
+                    "CartoVox invents no settlements and no realms at all: "
+                    "the places you drew and the realms you drew or named "
+                    "are the world's. If you drew none, it has none -- trace "
+                    "them later with the Sculptor's Realm and Settlement "
+                    "tools.",
+                    civilisation="authored", realm_source="authored"),
             _option("none", "No peoples at all",
                     "A physical world: no settlements, realms, roads, sea "
                     "lanes or city plans, and a much faster build. Anything "

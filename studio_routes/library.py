@@ -261,6 +261,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     if not world:
         return JsonResponse({"error": "World not found"}, 404)
     world["config_migration"] = _config_migration_note(world_dir)
+    # Realms & settlements, said in words on the dashboard row that changes
+    # it (web/realms-control.js).
+    from studio_routes.jobs import realms_setting
+    world["realms_setting"] = realms_setting(world_dir)
     # Which build made it, when that is not this generator: a rebuild
     # re-simulates from the seed, so the ground would come out differently.
     from world.build_stamp import world_generator_notice

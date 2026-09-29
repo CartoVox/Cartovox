@@ -45,6 +45,26 @@ def _route_length_km(grid: Grid, points: np.ndarray) -> float:
         * grid.radius_km)
 
 
+def _uncapitalled_centres(civ: Any) -> List[Dict[str, Any]]:
+    """The regional centres of a world with no capital, else nothing.
+
+    Both exports list capitals only. A world whose realms are left to the
+    author (feature_edits.apply_realm_source) has none, so its regional
+    centres -- the model's own hearths among them -- stand in for them.
+    """
+    if getattr(civ, "cradles", None):
+        return []
+    return [row for row in (getattr(civ, "secondary", None) or [])
+            if isinstance(row, dict) and "row" in row and "col" in row]
+
+
+def _centre_name(named_cities: Any, index: int) -> str:
+    """A regional centre's map name, keyed ``s<n>`` like the name registry."""
+    if isinstance(named_cities, dict) and named_cities.get(f"s{index}"):
+        return str(named_cities[f"s{index}"])
+    return f"Centre {index}"
+
+
 def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                    civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any]) -> str:
     """Generate a standard GeoJSON FeatureCollection."""
@@ -78,6 +98,26 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 "realm": realm_name,
                 "character": c.get("kind", "Agrarian Hearth"),
                 "elevation_m": round(float(c.get("elev", 100.0)))
+            }
+        })
+
+    # A world whose realms are left to the author has no capital, but it has
+    # towns: its regional centres are then the top of the settlement
+    # hierarchy, and without them the export would hold no place at all.
+    for i, c in enumerate(_uncapitalled_centres(civ), 1):
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [round(float(grid.lon_deg[c["col"]]), 4),
+                                round(float(grid.lat_deg[c["row"]]), 4)]
+            },
+            "properties": {
+                "id": f"s{i}",
+                "name": _centre_name(named_cities, i),
+                "type": "Regional Centre",
+                "character": c.get("kind", "Agrarian Hearth"),
+                "elevation_m": round(float(c.get("elevation_m", c.get("elev", 100.0))))
             }
         })
 
@@ -613,6 +653,14 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
         svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" class="city-dot"/>')
         svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{_svg_escape(city_name)}</text>')
+    # No capitals (realms left to the author): draw the regional centres, as
+    # the GeoJSON lists them, so the sheet is not a map without a town.
+    for i, c in enumerate(_uncapitalled_centres(civ), 1):
+        cx = c["col"] * sx
+        cy = c["row"] * sy
+        city_name = _centre_name(named_cities, i)
+        svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="4" class="city-dot"/>')
+        svg.append(f'    <text x="{cx + 8:.1f}" y="{cy + 4:.1f}" class="city-label">{_svg_escape(city_name)}</text>')
     svg.append('  </g>')
 
     # Layer 6: Places of Power

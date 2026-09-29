@@ -537,10 +537,12 @@ class Settlements:
         pool += sorted((c for c in getattr(self.civ, "towns", []) or []
                         if not c.get("no_seat")),
                        key=lambda c: -c["suitability"])
-        if str(getattr(cfg, "civilisation", "full") or "full") == "authored":
-            # "Only the realms and places I make": the author's hearths are
-            # the realms. The self-sizing that seats provincial capitals to
-            # rule a share of the land would put generated realms back.
+        if (str(getattr(cfg, "civilisation", "full") or "full") == "authored"
+                or str(getattr(cfg, "realm_source", "generated") or "generated") == "authored"):
+            # "Only the places I place" or "Only the realms I draw": the
+            # author's hearths are the realms. The self-sizing that seats
+            # provincial capitals to rule a share of the land would put
+            # generated realms back.
             return cradles, pool, 0, 0
         land_km2 = float(g.cell_area_km2[self.land].sum())
         ruled_km2 = land_km2 * (1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9)))

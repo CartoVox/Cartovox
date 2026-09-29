@@ -268,7 +268,13 @@
         set('brief-seasons', brief.climate?.seasonality || 'varied');
         set('brief-rivers', brief.hydrology?.great_rivers || 'several');
         set('brief-forests', brief.climate?.forests || 'natural');
-        set('brief-density', brief.civilisation?.density || 'balanced');
+        /* One select answers two questions (Realms & settlements): how many
+           towns, and whose realms. "Only the realms I draw" is written
+           after a colon so the density keeps its own value in the brief. */
+        const density = brief.civilisation?.density || 'balanced';
+        set('brief-density', brief.civilisation?.realms === 'authored' && density !== 'none'
+          ? (density === 'authored' ? 'authored:authored' : 'balanced:authored')
+          : density);
         set('brief-lore', brief.civilisation?.lore || 'suggestions');
         set('brief-maritime', brief.civilisation?.maritime || 'mixed');
         const domestication = doc.getElementById?.(
@@ -376,7 +382,8 @@
             great_rivers: val('brief-rivers'),
           }),
           civilisation: Object.assign({}, base.civilisation || {}, {
-            density: val('brief-density'),
+            density: val('brief-density').split(':')[0],
+            realms: val('brief-density').split(':')[1] === 'authored' ? 'authored' : 'generated',
             lore: val('brief-lore') || 'suggestions',
             maritime: val('brief-maritime'),
             use_domestication_hearths:

@@ -1931,13 +1931,26 @@ class NameForge:
         self.seed = int(seed)
         rng = np.random.default_rng(self.seed ^ 0x5EED)
 
-        cradles = civ.cradles
+        cradles = list(civ.cradles)
+        # "Only the realms I draw" (feature_edits.apply_realm_source): the
+        # model's own hearths raise no flag, but they are still where the
+        # world's peoples began, so their towns speak their tongues and the
+        # world keeps its languages. They follow the realms' own hearths, in
+        # the order they were chosen, so a world with no drawn realm speaks
+        # exactly what it spoke with its generated ones.
+        secondary = list(getattr(civ, "secondary", None) or [])
+        extra = [(j, place) for j, place in enumerate(secondary)
+                 if place.get("realm_generated")]
+        hearths = cradles + [place for _j, place in extra]
+        self._hearths = hearths
+        self.hearth_ids = ([f"C{i + 1}" for i in range(len(cradles))]
+                           + [f"s{j + 1}" for j, _place in extra])
         brief_realms = [realm for realm in
                         ((nation_brief or {}).get("realms") or [])
                         if isinstance(realm, dict)]
         realms_by_id = {str(realm.get("id")): realm for realm in brief_realms
                         if realm.get("id")}
-        realm_constraints = [None] * len(cradles)
+        realm_constraints = [None] * len(hearths)
         used_realm_ids = set()
         for index, cradle in enumerate(cradles):
             realm_id = str(cradle.get("nation_realm_id") or "")
@@ -1949,7 +1962,7 @@ class NameForge:
         # identities have been matched.
         remaining_realms = [realm for realm in brief_realms
                             if str(realm.get("id") or "") not in used_realm_ids]
-        for index in range(len(realm_constraints)):
+        for index in range(len(cradles)):
             if realm_constraints[index] is None and remaining_realms:
                 realm_constraints[index] = remaining_realms.pop(0)
 
@@ -1984,8 +1997,8 @@ class NameForge:
             cfg, "name_family_max", 4)))
         lo, hi = requested_lo, requested_hi
         lo, hi = min(lo, len(available)), min(hi, len(available))
-        if cradles:
-            lo, hi = min(lo, len(cradles)), min(hi, len(cradles))
+        if hearths:
+            lo, hi = min(lo, len(hearths)), min(hi, len(hearths))
         if relation == "one_family":
             lo = hi = 1
 
@@ -2044,7 +2057,7 @@ class NameForge:
         xyz = grid.xyz
         self.hearth_lang = []
         assignments = []
-        for i, c in enumerate(cradles):
+        for i, c in enumerate(hearths):
             fam, loan, inherited = None, None, False
             realm = realm_constraints[i]
             requested = str((realm or {}).get("language_family") or "").lower()
@@ -2052,7 +2065,7 @@ class NameForge:
             pi = xyz[c["row"], c["col"]]
             nearby = None
             for j in range(i):
-                pj = xyz[cradles[j]["row"], cradles[j]["col"]]
+                pj = xyz[hearths[j]["row"], hearths[j]["col"]]
                 dist = float(np.arccos(np.clip(np.dot(pi, pj), -1, 1)) * grid.radius_km)
                 if dist < SHARE_KM and rng.random() < share_chance:
                     nearby = self.hearth_lang[j].key
@@ -2060,7 +2073,7 @@ class NameForge:
 
             spoken = {language.key for language in self.hearth_lang}
             missing = [key for key in selected if key not in spoken]
-            remaining_slots = len(cradles) - i
+            remaining_slots = len(hearths) - i
             must_introduce = missing and len(missing) >= remaining_slots
             if mode == "lock" and requested in family_order():
                 fam = requested
@@ -2083,7 +2096,7 @@ class NameForge:
                 Language(fam, self.seed + 1000 * i + _stable_hash(fam) % 997,
                          loan_from=loan))
             assignments.append({
-                "hearth_id": f"C{i + 1}",
+                "hearth_id": self.hearth_ids[i],
                 "realm_id": (realm or {}).get("id"),
                 "realm": (realm or {}).get("name"),
                 "requested_family": requested or None,
@@ -2244,11 +2257,11 @@ class NameForge:
 
     def lang_at(self, row, col):
         """The language of the nearest hearth to this cell."""
-        if not self.civ.cradles:
+        if not self.hearth_lang:
             return self.ancient
         p = self.g.xyz[row, col]
         best, bi = 1e18, 0
-        for i, c in enumerate(self.civ.cradles):
+        for i, c in enumerate(self._hearths):
             q = self.g.xyz[c["row"], c["col"]]
             d = 1.0 - float(np.dot(p, q))
             if d < best:
@@ -2296,7 +2309,9 @@ class NameForge:
         else:
             out["world"] = "Aeth"
 
-        for i, lg in enumerate(self.hearth_lang):
+        # A realm's language, keyed by its realm: the hearths that raise no
+        # flag have tongues but no realm to key them by.
+        for i, lg in enumerate(self.hearth_lang[:len(self.civ.cradles)]):
             out["languages"][f"C{i+1}"] = lg.key
 
         def _rc(rec, lat_key="centroid_lat", lon_key="centroid_lon"):
@@ -2391,7 +2406,7 @@ class NameForge:
             # The far bank's name comes from the tongue of the *other* realm's
             # hearth, which is the whole point: two peoples, two words.
             for who in sorted(owners):
-                if who >= len(self.hearth_lang):
+                if who >= min(len(self.hearth_lang), len(self.civ.cradles)):
                     continue
                 other = self.hearth_lang[who]
                 if other is near_lang:
@@ -2484,7 +2499,7 @@ class NameForge:
         for k in family_order():
             if k not in spoken:
                 continue
-            hearth_ids = [f"C{i + 1}" for i, lg in enumerate(self.hearth_lang)
+            hearth_ids = [self.hearth_ids[i] for i, lg in enumerate(self.hearth_lang)
                           if lg.key == k]
             out["tongues"][k] = {
                 "label": family_label(k),

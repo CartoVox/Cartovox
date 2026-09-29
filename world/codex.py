@@ -19,7 +19,7 @@ from urllib.parse import quote
 from .lore_status import ensure_lore_field_status, lore_value
 from .names import resolve_hearth_display_names
 from .physiography import region_detail
-from .political_presentation import resolve_political_presentation
+from .political_presentation import NO_REALMS_YET, resolve_political_presentation
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -89,23 +89,27 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
             culture_pages)
 
     # 2. Author_Questions.md — measured decisions, never generated answers.
+    has_realms = bool(lore.get("realms"))
     _write_author_questions(
-        generated_dir, world_name, lore.get("author_questions", []))
+        generated_dir, world_name, lore.get("author_questions", []), has_realms)
 
     # 3. Timeline.md
     _write_timeline(generated_dir, world_name, lore.get("timeline", []))
 
     # 4. Religions.md
-    _write_religions(generated_dir, world_name, lore.get("religions", []))
+    _write_religions(generated_dir, world_name, lore.get("religions", []),
+                     has_realms)
 
     # 5. Trade_and_Economy.md
     _write_trade(generated_dir, world_name, lore.get("trade", {}), lore.get("markets") or [])
 
     # 6. Story_Hooks.md
-    _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []))
+    _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []),
+                       has_realms)
 
     # 6b. Diplomacy.md: the relations table, by stance.
-    _write_diplomacy(generated_dir, world_name, lore)
+    _write_diplomacy(generated_dir, world_name, lore,
+                     bool(presentation["compact_realms"]))
 
     # 7. Realms files
     blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
@@ -471,9 +475,14 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
     if divisions:
         lines.append(f"- **[[Divisions]]**: every realm's provinces and the {divisions} "
                      "divisions below them, one page each.")
-    lines.append(f"- **{realm_label}**:")
     if lore.get("author_notes"):
         lines.append("- **[[Author_Notes]]**: the author's private pages.")
+    # A world with no realm (its realms left to the author) says so here
+    # rather than leaving the heading with nothing under it.
+    if detailed_realms or compact_realms:
+        lines.append(f"- **{realm_label}**:")
+    else:
+        lines.append(f"- **{realm_label}**: {NO_REALMS_YET}")
     for r in detailed_realms:
         lines.append(f"  - [[{r['name']}]] — Capital: *{r['capital']}* ({r.get('government_type') or 'realm'})")
     if compact_realms:
@@ -481,9 +490,12 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
             f"- **[[Other_Polities|Other polities]]**: {len(compact_realms)} "
             "secondary political regions in a compact index.")
 
-    lines.extend([
-        "- **Cultures**:",
-    ])
+    # A culture grows from a realm's founding hearth, so a world without
+    # realms has none to list either; its towns still speak the tongues.
+    lines.append("- **Cultures**:" if lore.get("cultures") else
+                 "- **Cultures**: none yet — each grows from a realm's founding "
+                 "hearth, and this world has no realm; its towns still speak the "
+                 "tongues on [[Tongues]].")
     for index, c in enumerate(lore.get("cultures", [])):
         link = _culture_link(c.get("name"), culture_pages["by_index"][index])
         archetype = lore_value(c, "archetype")
@@ -497,7 +509,10 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "- **[[Diplomacy]]**: who is allied, at war, rival or vassal to whom",
         f"- **[[Story_Hooks]]**: {len(lore.get('story_hooks', []))} hooks that name places on the map",
         f"- **Cities & Settlements**: {len(stats.get('cradles', []))} capitals and "
-        f"{len(stats.get('secondary_centres', []))} secondary centres, one page each.",
+        f"{len(stats.get('secondary_centres', []))} secondary centres, one page each."
+        if stats.get("cradles") else
+        f"- **Cities & Settlements**: {len(stats.get('secondary_centres', []))} "
+        "secondary centres, one page each; no capitals until a realm is drawn.",
         "- **[[Novel_Series_Bible]]**: series premise, canon rules and the writing workflow.",
         f"- **[[Tongues]]**: the {len((stats.get('names') or {}).get('tongues') or {})} "
         "languages that named this map, and what every name on it means.",
@@ -506,7 +521,10 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "remain in structured data and are collected in [[Other_Polities|Other polities]]."
         if compact_realms else
         "> All place names in this vault are links: every capital, culture, realm "
-        "and place of power has its own page.",
+        "and place of power has its own page."
+        if detailed_realms else
+        "> All place names in this vault are links: every settlement, land and "
+        "place of power has its own page.",
         "",
         "## Planetary Summary",
         f"- **Equatorial Circumference**: "
@@ -559,7 +577,7 @@ def _write_other_polities(codex_dir: str, world_name: str, realms: list,
 
 
 def _write_author_questions(codex_dir: str, world_name: str,
-                            questions: list) -> None:
+                            questions: list, has_realms: bool = True) -> None:
     """Write an author-facing decision queue without suggesting answers."""
     lines = [
         f"# Questions {world_name} Raises",
@@ -569,7 +587,14 @@ def _write_author_questions(codex_dir: str, world_name: str,
         "",
     ]
     if not questions:
-        lines.append("No measured author questions are available for this legacy world.")
+        # The questions are asked of realms, so a world without realms has
+        # none. Neither it nor a world built without suggested lore is a
+        # legacy world, which is what this line used to claim of both.
+        lines.append(
+            "No measured author questions yet: they are asked of the realms, "
+            "and this world has none. " + NO_REALMS_YET
+            if not has_realms else
+            "No measured author questions are recorded for this world.")
     grouped: Dict[str, list] = {}
     for question in questions:
         realm = str(question.get("realm_name") or "World-wide decisions")
@@ -645,7 +670,8 @@ def _write_timeline(codex_dir: str, world_name: str, timeline: list):
         f.write("\n".join(lines))
 
 
-def _write_religions(codex_dir: str, world_name: str, religions: list):
+def _write_religions(codex_dir: str, world_name: str, religions: list,
+                     has_realms: bool = True):
     lines = [
         "# Faith Questions and Constrained Suggestions",
         "",
@@ -654,6 +680,11 @@ def _write_religions(codex_dir: str, world_name: str, religions: list):
          "by the saved brief and map."),
         ""
     ]
+    if not religions and not has_realms:
+        # Faith questions are asked of realms; without one the page would be
+        # its introduction and nothing else.
+        lines.extend(["No faith questions yet: they are asked of the realms, and "
+                      "this world has none. " + NO_REALMS_YET, ""])
     if any(isinstance(rel, dict) and rel.get("canon_status") == "author_canon"
            for rel in religions):
         # Faiths the author brought with an imported map are theirs, so the
@@ -783,14 +814,22 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
         f.write("\n".join(lines))
 
 
-def _write_diplomacy(codex_dir: str, world_name: str, lore: dict):
-    """Who stands how toward whom, from the relations table (world/diplomacy.py)."""
+def _write_diplomacy(codex_dir: str, world_name: str, lore: dict,
+                     other_polities: bool = True):
+    """Who stands how toward whom, from the relations table (world/diplomacy.py).
+
+    ``other_polities`` says whether the vault has an Other_Polities page to
+    link to; it has none when every realm is promoted or there is no realm.
+    """
     from .diplomacy import LABELS, STANCES
     table = lore.get("diplomacy") or {}
     names = {str(row.get("id")): str(row.get("name")) for row in lore.get("realms") or [] if row.get("id")}
     lines = [f"# Diplomacy of {world_name}", "",
              "Every realm's stance toward every other. Set any of them in the lore editor's "
              "*Relations between realms*; neutral pairs are not listed.", ""]
+    if not names:
+        # Relations are between realms; a world without one has none to list.
+        lines.extend(["No relations to list. " + NO_REALMS_YET, ""])
     vassals = table.get("vassals") or []
     if vassals:
         lines.extend(["## Vassals and overlords", ""])
@@ -814,18 +853,25 @@ def _write_diplomacy(codex_dir: str, world_name: str, lore: dict):
     neutral = sum(1 for row in pairs if row.get("stance") == "neutral")
     if neutral:
         lines.extend([f"{neutral} further pair{'s are' if neutral != 1 else ' is'} neutral.", ""])
-    lines.extend(["---", "[[Overview]] | [[Other_Polities]]"])
+    lines.extend(["---", "[[Overview]] | [[Other_Polities]]" if other_polities
+                  else "[[Overview]]"])
     with open(os.path.join(codex_dir, "Diplomacy.md"), "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
 
 
-def _write_story_hooks(codex_dir: str, world_name: str, hooks: list):
+def _write_story_hooks(codex_dir: str, world_name: str, hooks: list,
+                       has_realms: bool = True):
     lines = [
         f"# Novel Story Hooks & Plot Seeds",
         "",
         f"Narrative entry points, political conspiracies, and mysteries set within {world_name}.",
         ""
     ]
+    if not hooks and not has_realms:
+        # The hooks hang on capitals, frontiers and claims, all of which
+        # belong to realms; say why the page is empty.
+        lines.extend(["No story hooks yet: they hang on the realms' capitals and "
+                      "frontiers, and this world has none. " + NO_REALMS_YET, ""])
     for h in hooks:
         lines.append(f"## {h.get('title', 'Untitled')}")
         category = lore_value(h, "category")
@@ -1672,10 +1718,14 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "> *Logline — one sentence. Who wants what, what stands in the way.*",
         "",
         "## The stage",
-        realm_links or "- (no realms generated yet)",
+        # "Generated yet" read as if a later step would fill these in; a world
+        # whose realms are left to the author gets them only when drawn.
+        realm_links or f"- {NO_REALMS_YET}",
         "",
         "## Working story seeds",
-        hook_links or "- (no hooks generated yet)",
+        hook_links or ("- No story seeds yet: they hang on the realms' capitals "
+                       "and frontiers." if not lore.get("realms") else
+                       "- No story seeds are recorded for this world."),
         "",
         "## Books",
         "- [ ] Book 1 — copy `novels/_template/` and start there.",

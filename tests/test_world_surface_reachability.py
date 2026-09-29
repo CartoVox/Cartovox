@@ -203,6 +203,9 @@ HOME = {
     "sculpt-view-off": "MODE:sculpt",
     "feature-selection-clear": "MODE:sculpt",
     "feature-selection-remove": "MODE:sculpt",
+    # Beside Remove on a selected realm: every generated realm at once
+    # (Realms & settlements' Clear generated realms, realms-control.js).
+    "feature-selection-clear-realms": "MODE:sculpt",
     "feature-selection-raise": "MODE:sculpt",
     "feature-selection-lower": "MODE:sculpt",
     "feature-selection-smooth": "MODE:sculpt",

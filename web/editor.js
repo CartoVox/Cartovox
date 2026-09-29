@@ -600,6 +600,14 @@ class MapEditor {
       });
     document.getElementById('feature-selection-remove')?.addEventListener(
       'click', () => this.removeSelectedFeature());
+    /* Every generated realm at once is Realms & settlements' "Clear
+       generated realms" (realms-control.js), asked from the realm itself. */
+    document.getElementById('feature-selection-clear-realms')?.addEventListener(
+      'click', async () => {
+        const started = await window.AtlasRealms?.clear();
+        if (started) this.flashFeedback(`${started.label}: the peoples are rebuilt, the terrain stays as it is`);
+        this.renderFeatureSelection();
+      });
     for (const action of ['raise', 'lower', 'smooth']) {
       document.getElementById(`feature-selection-${action}`)?.addEventListener(
         'click', () => this.stageTerrainFeatureAction(action));
@@ -681,6 +689,8 @@ class MapEditor {
     });
     this.activeTool = tool;
     if (tool !== 'realm' && this.realmAwaitingCapital) this.finishRealmCapital(null);
+    // Whose realms the world has heads the Realm tool (realms-control.js).
+    if (tool === 'realm') window.AtlasRealms?.render?.();
     this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
     this.recallTool(tool);
@@ -2832,6 +2842,7 @@ class MapEditor {
     const detail = document.getElementById('feature-selection-detail');
     const choices = document.getElementById('feature-selection-choices');
     const action = document.getElementById('feature-selection-remove');
+    const clearRealms = document.getElementById('feature-selection-clear-realms');
     const reshape = document.getElementById('feature-selection-reshape-actions');
     const biomeActions = document.getElementById('feature-selection-biome-actions');
     const boundaryLabel = document.getElementById('feature-selection-boundary-label');
@@ -2877,6 +2888,7 @@ class MapEditor {
       detail.textContent = 'Click the map to inspect editable targets.';
       choices.replaceChildren();
       if (action) action.hidden = true;
+      if (clearRealms) clearRealms.hidden = true;
       if (reshape) reshape.hidden = true;
       if (biomeActions) biomeActions.hidden = true;
       if (routeActions) routeActions.hidden = true;
@@ -2942,6 +2954,14 @@ class MapEditor {
             : ['mountains', 'hills'].includes(this.selectedFeature.type)
               ? `Flatten ${this.selectedFeature.name}`
               : `Remove ${this.selectedFeature.name}`);
+    }
+    if (clearRealms) {
+      const realms = window.AtlasRealms?.current?.();
+      clearRealms.hidden = this.selectedFeature.type !== 'realm' || !realms;
+      clearRealms.disabled = !realms || Boolean(realms.rebuilding)
+        || realms.realm_source === 'authored';
+      clearRealms.textContent = realms?.realm_source === 'authored'
+        ? 'Generated realms are cleared' : 'Remove all generated realms';
     }
     if (reshape) reshape.hidden = !canReshapeElevation;
     if (biomeActions) biomeActions.hidden = !canReshapeBiome;

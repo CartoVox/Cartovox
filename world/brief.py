@@ -43,7 +43,7 @@ DEFAULT_BRIEF: Dict[str, Any] = {
                 "forests": "natural"},
     "hydrology": {"great_rivers": "several", "lakes": "some"},
     "civilisation": {"density": "balanced", "contact": "old_trade_web", "maritime": "mixed",
-                     "lore": "suggestions"},
+                     "lore": "suggestions", "realms": "generated"},
     "magic": {"prevalence": "rare", "source": "geological", "cost": "high"},
     "naming": {
         "readability": "novel_friendly",
@@ -1664,6 +1664,10 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
     # chain as the density, so it silently dropped Sparse and Dense.
     if civilisation.get("lore") == "none":
         overrides["generated_lore"] = "none"
+    # Another: where the realms come from. "authored" keeps every town the
+    # density asks for and grows only the realms the author draws.
+    if civilisation.get("realms") == "authored" and density != "none":
+        overrides["realm_source"] = "authored"
     maritime = civilisation.get("maritime")
     if maritime == "dominant":
         overrides.update(build_sea_lanes=True, port_share=0.78,

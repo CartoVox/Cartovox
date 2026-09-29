@@ -66,7 +66,8 @@ def test_a_season_keeps_what_is_drawn_from_it_and_refuses_the_rest():
 
 def test_the_ground_key_ignores_the_peoples_and_nothing_else(tmp_path):
     base = checkpoint.terrain_inputs(_ctx(tmp_path))
-    changes = {"civilisation": "authored", "build_realms": False, "n_minor_realms": 0,
+    changes = {"civilisation": "authored", "realm_source": "authored",
+               "build_realms": False, "n_minor_realms": 0,
                "n_cradles": 3, "wilderness_share": 0.5, "realm_reach_km": 900.0,
                "build_roads": False, "build_sea_lanes": False, "w_coast": 0.5,
                "drawn_realm_hold": 0.5, "use_domestication_hearths": True}
@@ -295,6 +296,58 @@ def test_a_sculpted_capital_is_the_only_hearth_when_only_my_places_are_kept(libr
     assert (after["cradles"][0]["row"], after["cradles"][0]["col"]) == (seat["row"], seat["col"])
 
 
+def _realm_grid(world):
+    with np.load(world / "world_data.npz") as data:
+        return data["realm"].copy(), data["elevation"].copy()
+
+
+def test_clearing_generated_realms_keeps_the_towns_and_founds_no_realm(library):
+    """"Clear generated realms" with nothing drawn: every town, no realm."""
+    before = json.loads((library.first / "world_summary.json").read_text())
+    resumed = _pair(library, "cleared", settings={"realm_source": "authored"})
+    after = json.loads((resumed / "world_summary.json").read_text())
+    assert after["cradles"] == []
+    # The generated hearths are towns now: the same places, none of them a seat.
+    places = lambda summary: {(row["row"], row["col"]) for key in (  # noqa: E731
+        "cradles", "secondary_centres", "towns") for row in summary[key]}
+    assert places(after) == places(before)
+    assert len(after["towns"]) == len(before["towns"])
+    realm, elevation = _realm_grid(resumed)
+    assert (realm[elevation > 0] < 0).all(), "a realm was founded that nobody drew"
+    assert after["names"]["realms"] == {}
+    # The world still speaks: its tongues come from the hearths that stepped down.
+    assert after["names"]["world"] == before["names"]["world"]
+    assert after["names"]["tongues"]
+    # "Keep generated realms" puts them back, from the same saved ground.
+    kept, log = library.rebuild(resumed, "kept", settings={"realm_source": "generated"})
+    assert "starts at the peoples" in log
+    again = json.loads((kept / "world_summary.json").read_text())
+    assert len(again["cradles"]) == len(before["cradles"])
+
+
+def test_with_generated_realms_cleared_a_drawn_realm_is_the_only_realm(library):
+    summary = json.loads((library.first / "world_summary.json").read_text())
+    seat = summary["cradles"][1]
+    lat, lon = seat["lat"], seat["lon"]
+    border = [[lon - 12, lat + 9], [lon + 12, lat + 9], [lon + 12, lat - 9], [lon - 12, lat - 9]]
+    nation = {"realms": [{"id": "realm_emberhold", "name": "Emberhold", "capital": "Cinderfall",
+                          "border": border}]}
+    resumed = _pair(library, "drawn", settings={"realm_source": "authored"}, nation=nation)
+    after = json.loads((resumed / "world_summary.json").read_text())
+    assert len(after["cradles"]) == 1
+    assert after["realm_reach"]["seats"] == 1
+    assert list(after["names"]["realms"].values()) == ["Emberhold"]
+    # The generated towns stay, beside the drawn realm's capital (which takes
+    # one town's place, as any placed hearth does), and the generated hearths
+    # are regional centres that raise no flag.
+    assert len(after["towns"]) == len(summary["towns"]) - 1
+    assert len(after["secondary_centres"]) == (
+        len(summary["secondary_centres"]) + len(summary["cradles"]) - 1)
+    report = json.loads((resumed / "nation_brief_report.json").read_text())
+    assert not any(finding["request"] == "founded"
+                   for finding in report["realms"][0]["findings"])
+
+
 def test_a_terrain_edit_still_sends_the_rebuild_to_tectonics(library):
     from world.override import get_world_overrides, _merge_overrides
     # A world is priced where it was built: its folder is part of its settings.
@@ -346,18 +399,45 @@ def test_the_realms_and_settlements_route(tmp_path):
     assert bad.status == 400
     same, launcher = post({"civilisation": "full"})
     assert same.status == 409 and same.body["reason"] == "unchanged" and not launcher.launches
+    bad, _ = post({"realm_source": "mine"})
+    assert bad.status == 400
+    bad, _ = post({"clear": True, "keep": True})
+    assert bad.status == 400
     preview, launcher = post({"preview": True})
     assert preview.status == 200 and not launcher.launches
-    assert preview.body["current"] == {"civilisation": "full", "build_realms": True}
+    assert preview.body["current"] == {"civilisation": "full", "realm_source": "generated",
+                                       "build_realms": True}
+    assert preview.body["counts"] == {"realms": 0, "briefed": 0, "drawn": 0}
+    assert preview.body["labels"]["realm_source"] == {
+        "generated": "Generated realms", "authored": "Only the realms I draw"}
     assert preview.body["price"]["starts_at"] == "tectonics"  # this world kept no ground
-    cleared, launcher = post({"civilisation": "authored", "clear": True})
+    # Clear generated realms keeps the towns: only where the realms come from changes.
+    cleared, launcher = post({"clear": True})
     assert cleared.status == 200 and cleared.body["label"] == "Generated realms cleared"
+    assert (cleared.body["civilisation"], cleared.body["realm_source"]) == ("full", "authored")
     spec = launcher.launches[0]
     assert spec.kind == "civilisation"
+    kept, launcher = post({"keep": True})
+    assert kept.status == 409 and kept.body["reason"] == "unchanged"  # already generated
+    towns, launcher = post({"civilisation": "authored"})
+    assert towns.body["label"] == "Towns and settlements: Only the places I place"
+    source, launcher = post({"realm_source": "authored"})
+    assert source.body["label"] == "Realms: Only the realms I draw"
     borders, launcher = post({"build_realms": False})
     assert borders.body["label"] == "Realm borders switched off"
     drawn, launcher = post({"found_drawn": True})
     assert drawn.status == 200 and drawn.body["label"] == "The realms you drew founded"
+    # Keep generated realms undoes a clear, on a world that was cleared.
+    (world / "world_config.json").write_text(json.dumps(
+        {"seed": 7, "civilisation": "full", "realm_source": "authored"}))
+    kept, launcher = post({"keep": True})
+    assert kept.status == 200 and kept.body["label"] == "Generated realms kept"
+    assert kept.body["realm_source"] == "generated"
+    # The world detail says the same thing, for the dashboard row.
+    from studio_routes.jobs import realms_setting
+    assert realms_setting(str(world)) == {
+        "available": True, "civilisation": "full", "realm_source": "authored",
+        "build_realms": True, "counts": {"realms": 0, "briefed": 0, "drawn": 0}}
 
 
 def test_bringing_your_own_lore_keeps_the_density(tmp_path):
@@ -405,3 +485,43 @@ def test_a_realm_removal_steps_its_capital_down_and_keeps_the_place():
     assert [(c["row"], c["col"]) for c in civ.cradles] == [(5, 5)]
     stepped = [c for c in civ.secondary if c.get("realm_removed")]
     assert len(stepped) == 2 and all(c["no_seat"] and not c["primary"] for c in stepped)
+
+
+def test_only_the_realms_i_draw_keeps_the_authors_hearths_and_steps_the_rest_down():
+    """realm_source "authored": briefed, adopted and Sculptor-placed capitals stay realms."""
+    from world.feature_edits import apply_realm_source
+    civ = SimpleNamespace(
+        cradles=[{"row": 1, "col": 1, "primary": True},
+                 {"row": 2, "col": 2, "primary": True, "nation_realm_id": "realm_ash"},
+                 {"row": 3, "col": 3, "primary": True, "author_placed": True},
+                 {"row": 4, "col": 4, "primary": True, "nation_realm_name": "Ember"}],
+        secondary=[{"row": 9, "col": 9, "primary": False}], towns=[])
+    generated = apply_realm_source(civ, SimpleNamespace(realm_source="generated"))
+    assert generated == {"source": "generated", "kept": 4, "stepped_down": 0}
+    assert len(civ.cradles) == 4
+    account = apply_realm_source(civ, SimpleNamespace(realm_source="authored"))
+    assert account == {"source": "authored", "kept": 3, "stepped_down": 1}
+    assert [(c["row"], c["col"]) for c in civ.cradles] == [(2, 2), (3, 3), (4, 4)]
+    stepped = civ.secondary[-1]
+    assert (stepped["row"], stepped["col"]) == (1, 1)
+    assert stepped["no_seat"] and not stepped["primary"] and stepped["realm_generated"]
+    # The author's own secondary centre is untouched.
+    assert civ.secondary[0] == {"row": 9, "col": 9, "primary": False}
+
+
+def test_generated_hearths_that_step_down_still_speak_for_their_towns():
+    """The world keeps its tongues when its generated realms are cleared."""
+    from world.names import NameForge
+    from world.sphere import Grid
+
+    grid = Grid(36, 18, 6371.0)
+    hearths = [{"row": 4, "col": 5}, {"row": 12, "col": 28}]
+    generated = SimpleNamespace(cradles=[dict(h) for h in hearths], secondary=[], towns=[])
+    cleared = SimpleNamespace(cradles=[], towns=[], secondary=[
+        dict(h, realm_generated=True, no_seat=True) for h in hearths])
+    one = NameForge(grid, CONFIG, generated, 11)
+    two = NameForge(grid, CONFIG, cleared, 11)
+    assert [lang.key for lang in one.hearth_lang] == [lang.key for lang in two.hearth_lang]
+    assert two.hearth_ids == ["s1", "s2"]
+    assert two.lang_at(12, 29).key == one.lang_at(12, 29).key
+    assert two.lang_at(12, 29) is not two.ancient

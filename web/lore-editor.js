@@ -216,7 +216,9 @@ function populateLoreEditor() {
 
   document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
   syncGeneratedLore();
-  syncPeoples();
+  /* Realms & settlements is a line here and the control on the world
+     dashboard (realms-control.js fills both). */
+  globalThis.AtlasRealms?.render?.();
 }
 
 /* Generated lore: off for an author who brings their own. The switch is a
@@ -265,111 +267,6 @@ async function toggleGeneratedLore() {
     if (status) status.textContent = error.message;
   } finally {
     button.disabled = false;
-  }
-}
-
-/* Realms & settlements: which peoples a saved world has. Saved in the
-   world's settings and applied by a rebuild that starts at the peoples when
-   the world kept its ground (world/stage_checkpoint.py), so the terrain the
-   author is looking at does not move. */
-const peoplesState = { world: null, current: null, price: null, pending: null };
-
-function peoplesChoice() {
-  return {
-    civilisation: document.getElementById('le-peoples-mode')?.value || 'full',
-    build_realms: Boolean(document.getElementById('le-peoples-realms')?.checked),
-  };
-}
-
-function peoplesCostText(price) {
-  if (!price) return '';
-  const seconds = Number(price.seconds);
-  const about = Number.isFinite(seconds) && seconds > 0
-    ? (seconds >= 90 ? `about ${Math.round(seconds / 60)} min` : `about ${seconds} s`) : '';
-  return price.starts_at === 'peoples'
-    ? `Rebuilds from the peoples onward${about ? `, ${about}` : ''}. Terrain, climate and rivers stay identical.`
-    : `This world has no saved ground to start from (${price.reason || 'it was not kept'}), so the rebuild simulates the whole world${about ? `, ${about}` : ''}. Terrain comes out the same.`;
-}
-
-function renderPeoples() {
-  const mode = document.getElementById('le-peoples-mode');
-  const realms = document.getElementById('le-peoples-realms');
-  const apply = document.getElementById('le-peoples-apply');
-  const clear = document.getElementById('le-peoples-clear');
-  const cost = document.getElementById('le-peoples-cost');
-  if (!mode || !apply) return;
-  const current = peoplesState.current;
-  const choice = peoplesChoice();
-  const changed = Boolean(current) && (choice.civilisation !== current.civilisation
-    || choice.build_realms !== current.build_realms);
-  apply.disabled = !changed || Boolean(peoplesState.pending);
-  if (realms) realms.disabled = choice.civilisation === 'none';
-  if (clear) {
-    clear.disabled = Boolean(peoplesState.pending) || !current
-      || current.civilisation !== 'full';
-  }
-  if (cost) cost.textContent = peoplesCostText(peoplesState.price);
-}
-
-async function syncPeoples() {
-  const worldId = state.activeWorldId;
-  if (!worldId || !document.getElementById('le-peoples-mode')) return;
-  if (peoplesState.world === worldId && peoplesState.current) {
-    renderPeoples();
-    return;
-  }
-  peoplesState.world = worldId;
-  peoplesState.current = null;
-  peoplesState.price = null;
-  try {
-    const response = await request(
-      `/api/worlds/${encodeURIComponent(worldId)}/civilisation`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preview: true }) });
-    const data = await response.json();
-    if (!response.ok || peoplesState.world !== worldId) return;
-    peoplesState.current = data.current;
-    peoplesState.price = data.price;
-    const mode = document.getElementById('le-peoples-mode');
-    const realms = document.getElementById('le-peoples-realms');
-    if (mode) mode.value = data.current.civilisation;
-    if (realms) realms.checked = Boolean(data.current.build_realms);
-  } catch (_error) {
-    /* The control stays usable; only the price is missing. */
-  }
-  renderPeoples();
-}
-
-async function applyPeoples(options = {}) {
-  const worldId = state.activeWorldId;
-  const status = document.getElementById('le-peoples-status');
-  if (!worldId || peoplesState.pending) return;
-  const body = options.clear
-    ? { civilisation: 'authored', clear: true }
-    : peoplesChoice();
-  peoplesState.pending = worldId;
-  renderPeoples();
-  if (status) status.textContent = 'Starting the rebuild of the peoples…';
-  try {
-    const response = await request(
-      `/api/worlds/${encodeURIComponent(worldId)}/civilisation`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
-    peoplesState.current = { civilisation: data.civilisation, build_realms: data.build_realms };
-    const mode = document.getElementById('le-peoples-mode');
-    if (mode) mode.value = data.civilisation;
-    if (status) status.textContent = `${data.label}. ${peoplesCostText(data.price)}`;
-    announceInteraction(status?.textContent || '');
-    followJob();
-  } catch (error) {
-    if (status) status.textContent = error.message;
-  } finally {
-    peoplesState.pending = null;
-    /* Read afresh after the rebuild: the price changes with the world. */
-    peoplesState.world = null;
-    renderPeoples();
   }
 }
 
@@ -517,10 +414,6 @@ function setupLoreEditor() {
 
   listen(el('le-rename-kind'), 'change', populateLoreEditor);
   listen(el('le-generated-lore-toggle'), 'click', toggleGeneratedLore);
-  listen(el('le-peoples-mode'), 'change', renderPeoples);
-  listen(el('le-peoples-realms'), 'change', renderPeoples);
-  listen(el('le-peoples-apply'), 'click', () => applyPeoples());
-  listen(el('le-peoples-clear'), 'click', () => applyPeoples({ clear: true }));
   listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
   listen(el('le-redo'), 'click', () => { stepHistory('redo'); });
 

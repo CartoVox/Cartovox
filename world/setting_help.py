@@ -159,6 +159,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "resources": "resources",
     "domestication": "domestication",
     "civilization": "civilization",
+    # The author's settlement and realm edits, applied between hearth
+    # selection and the realms: it reads realm_source to keep only theirs.
+    "feature_edits": "civilization",
     "fantasy": "fantasy",
     # Author-drawn regions place fantasy regions and paint the
     # same layer, so they answer to the same system.
@@ -633,8 +636,13 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "part of a build; turning them off speeds a world up a great deal, and "
      "a world with no peoples skips every one of them."),
     (("civilisation", "n_cradles", "n_secondary", "n_towns"),
-     "Only the places you placed ignores the three counts and keeps exactly "
+     "Only the places you place ignores the three counts and keeps exactly "
      "what you drew or pinned; no peoples ignores them and places nothing."),
+    (("realm_source", "build_realms", "n_cradles", "n_minor_realms"),
+     "Only the realms you draw keeps every hearth as a town and grows no "
+     "realm the author did not make, so the hearth and minor-realm counts "
+     "set how many towns there are, not how many realms. Realm borders off "
+     "draws no borders at all, even round the realms you drew."),
     (("radius_km", "gravity", "day_length_hours"),
      "The planet's size and spin shape its winds: a faster spin or a bigger "
      "world breaks the circulation into more, narrower bands."),
@@ -1271,18 +1279,29 @@ DEFINITIONS: Dict[str, str] = {
                       "keeping only realm and culture names, capitals, "
                       "territories and measured trade for an author who "
                       "brings their own lore.",
-    "civilisation": "Which realms and settlements the world invents -- its "
-                    "nations, kingdoms and towns (civilization): generated "
-                    "realms and towns around yours, only the realms and places "
-                    "you make (drawn, pinned or described in the nation brief), "
-                    "or no peoples at all -- a physical world with no "
-                    "settlements, realms, roads, sea lanes or city plans, and a "
-                    "much faster build. On a saved world it is changed under "
-                    "Realms & settlements, and the rebuild starts at the "
-                    "peoples: the terrain stays as it is.",
+    "civilisation": "Which towns and settlements the world invents "
+                    "(civilization): generated towns, cities and capitals "
+                    "around yours, only the places you place (drawn, pinned "
+                    "or placed with the Sculptor -- with none placed there "
+                    "are none), or no peoples at all -- a physical world with "
+                    "no settlements, realms, roads, sea lanes or city plans, "
+                    "and a much faster build. Which realms rule them is "
+                    "Realms. On a saved world both are changed under Realms & "
+                    "settlements on the world dashboard, and the rebuild "
+                    "starts at the peoples: the terrain stays as it is.",
+    "realm_source": "Which realms -- nations, kingdoms, borders -- the world "
+                    "has: generated realms grown from its own hearths around "
+                    "yours, or only the realms you draw (traced with the "
+                    "Sculptor's Realm tool, described in the nation brief, or "
+                    "a capital you placed). Only yours keeps every generated "
+                    "town, road and port; the hearths that would have been "
+                    "capitals stay towns, and land no realm of yours reaches "
+                    "is unclaimed. Clear generated realms on a saved world "
+                    "sets this.",
     "build_realms": "Whether realm borders -- the nations and kingdoms -- are "
                     "grown around the capitals at all. Off keeps the towns, "
-                    "roads and sea lanes and draws no borders.",
+                    "roads and sea lanes and draws no borders, even round "
+                    "the realms you drew (No realm borders under Realms).",
     "build_roads": "Whether roads are routed between settlements at all.",
     "pass_min_elev_m": "How high a road's summit must be before that summit "
                        "counts as a pass worth holding with a keep.",
@@ -1560,7 +1579,8 @@ LABEL_OVERRIDES = {
     "name_allowed_families": "Allowed language families",
     "name_forbidden_families": "Forbidden language families",
     "n_secondary": "Number of secondary hearths",
-    "civilisation": "Realms & settlements",
+    "civilisation": "Towns and settlements",
+    "realm_source": "Realms",
     "build_realms": "Generate realm borders",
     "generated_lore": "Generated lore",
     "forest_cover": "Forest cover",
@@ -1633,6 +1653,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "coast_raggedness": 17,
     "coast_margin_typing": 17,
     "civilisation": 18,
+    "realm_source": 24,
     "generated_lore": 21,
     "forest_cover": 21,
     "wetland_cover": 23,

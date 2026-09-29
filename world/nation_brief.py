@@ -669,8 +669,8 @@ def _unfounded(realm: Mapping[str, Any], report: Mapping[str, Any],
     if reason:
         return (f"No realm was founded for it: {reason}, so its border, name "
                 "and capital were left out.",
-                "Set Realms & settlements to Generated realms and towns, or "
-                "Only the realms and places I make.")
+                "Set Towns and settlements to Generated towns or Only the "
+                "places I place (Realms & settlements on the world dashboard).")
     measured = report.get("measured") or {}
     if (realm.get("border") or realm.get("homeland")) and not measured.get("land_cells"):
         where = "border" if realm.get("border") else "homeland"

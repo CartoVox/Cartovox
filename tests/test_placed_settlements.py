@@ -144,7 +144,9 @@ def test_the_import_interview_offers_the_choice_in_words():
     # "Only mine" used to zero two of the three counts and leave the
     # founding hearths at seven, so a tester who asked for no towns still
     # got seven capitals and their realms. It is one mode now, not counts.
-    assert options["mine_only"] == {"civilisation": "authored"}
+    # "Only the realms and places I make" is both: the author's places and
+    # the author's realms (realm_source), so a drawn town is not a realm.
+    assert options["mine_only"] == {"civilisation": "authored", "realm_source": "authored"}
     assert options["none"] == {"civilisation": "none"}
 
     resolved = ii.resolve_answers({"settlement_fill": "mine_only"}, interview)
@@ -168,15 +170,38 @@ def test_choosing_none_leaves_a_world_of_exactly_the_authors_places():
     assert len(places) == len(anchors)
     assert {row.get("pinned_name") for row in places} == {
         anchor["name"] for anchor in anchors}
-    # Realms and lore need a hearth; the best-sited of the author's towns
-    # leads rather than an invented one.
+    # The best-sited of the author's towns leads the hearths rather than an
+    # invented one, but a town is not a realm the author made: with the
+    # realms theirs too (realm_source), it stays a town and nobody rules.
     assert len(result.cradles) == 1
+    from world.feature_edits import apply_realm_source
+    kept = apply_realm_source(result, result.cfg)
+    assert kept == {"source": "authored", "kept": 0, "stepped_down": 1}
+    assert result.cradles == [] and len(result.secondary) == len(anchors)
 
 
-def test_with_nothing_placed_only_mine_is_one_hearth_and_none_is_nothing():
+def test_with_nothing_placed_only_mine_is_nothing_and_none_is_nothing():
+    """"Only the places I place" with nothing placed invents no hearth.
+
+    It used to found one, so a tester who cleared the generated realms was
+    left with a realm they never made.
+    """
     authored = run(civilisation="authored")
-    assert settlements(authored) == (1, 0, 0)
+    assert settlements(authored) == (0, 0, 0)
     assert settlements(run(anchors=town_anchors(3), civilisation="none")) == (0, 0, 0)
+    # A realm the author named but did not place still gets its hearth.
+    grid, config, shape, climate, hydro, surface = world(civilisation="authored")
+    named = Civilization(
+        grid, config, np.full(shape, 250.0), np.ones(shape, bool), climate,
+        hydro, np.full(shape, BIOME_INDEX["temperate_grass"], np.int16),
+        np.zeros(shape), np.full(shape, 1.0), surface=surface,
+        resources=SimpleNamespace(
+            development_potential=np.zeros(shape),
+            prospectivity=np.zeros(shape),
+            primary_id=np.zeros(shape, np.int16)),
+        adopt=[{"id": "realm_ash", "realm": "Ash"}]).run()
+    assert settlements(named) == (1, 0, 0)
+    assert named.cradles[0]["nation_realm_name"] == "Ash"
 
 
 def test_the_brief_and_the_thesis_can_ask_for_nobody():

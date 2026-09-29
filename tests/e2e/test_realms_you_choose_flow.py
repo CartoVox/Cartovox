@@ -4,12 +4,14 @@
 [support] indicated you could, but I still can't find that option, or is
 there a way to disable that layer on world generation."
 
-This builds seed 991 at Sketch, and on the saved world: chooses "Only the
-realms and places I make" under Realms & settlements in the Lore editor,
-which rebuilds from the peoples onward; then traces a realm with the
-Sculptor's Realm tool, names it and its capital, founds it, and reads the
-realm back from the rebuilt world. The terrain is the same file member for
-member throughout: neither rebuild ran tectonics.
+This builds seed 991 at Sketch, and on the saved world: reads Realms &
+settlements on the world dashboard ("Generated realms · N realms"), clears
+the generated realms there -- every town stays and no realm is invented --
+and finds the same choice in the Lore editor, the command palette and at the
+top of the Sculptor's Realm tool; then traces a realm with that tool, names
+it and its capital, founds it, and reads the realm back from the rebuilt
+world as its only realm. The terrain is the same file member for member
+throughout: neither rebuild ran tectonics.
 """
 import dataclasses
 import hashlib
@@ -94,33 +96,75 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     page.wait_for_function(
         "document.getElementById('active-world-title')?.textContent?.includes('Realms Journey')")
 
-    # 1. Realms & settlements, beside the generated-lore switch.
+    # 1. The world dashboard says whose realms these are, in words, and
+    #    changes it from the row itself.
+    row = page.locator('#world-realms[data-realms-host="row"]')
+    atlas_page.open_world_panel()
+    row.wait_for(state="visible")
+    realms = len(before["names"]["realms"])
+    row.locator("[data-realms-line]").filter(
+        has_text=f"Generated realms · {realms} realms").wait_for()
+    row.locator('[data-realms-action="change"]').click()
+    row.locator(".realms-form").wait_for(state="visible")
+    assert row.locator('[data-realms-field="realms"]').input_value() == "generated"
+    assert row.locator('[data-realms-field="towns"]').input_value() == "full"
+    row.locator('[data-realms-field="realms"]').select_option("authored")
+    row.locator("[data-realms-cost]").filter(has_text="Rebuilds from the peoples onward").wait_for()
+    assert "Terrain, climate and rivers stay identical" in row.locator("[data-realms-cost]").inner_text()
+    assert row.locator('[data-realms-action="apply"]').is_enabled()
+    row.locator('[data-realms-field="realms"]').select_option("generated")
+    assert row.locator('[data-realms-action="apply"]').is_disabled()
+
+    # 2. Clear generated realms: every town stays, no realm is invented.
+    with page.expect_response("**/civilisation") as started:
+        row.locator('[data-realms-action="clear"]').click()
+    assert started.value.ok and started.value.json()["label"] == "Generated realms cleared"
+    _wait_for_rebuild(world_dir, 1)
+    _settle(page)
+    cleared = json.loads((world_dir / "world_summary.json").read_text())
+    config = json.loads((world_dir / "world_config.json").read_text())
+    assert (config["civilisation"], config["realm_source"]) == ("full", "authored")
+    assert cleared["cradles"] == [] and cleared["names"]["realms"] == {}
+    assert len(cleared["towns"]) == len(before["towns"])
+    with np.load(world_dir / "world_data.npz") as saved:
+        assert (saved["realm"][saved["elevation"] > 0] < 0).all()
+    assert _ground(world_dir) == ground
+    page.locator('#world-realms [data-realms-line]').filter(
+        has_text="Only the realms you draw · none drawn yet").wait_for(state="attached")
+
+    # 3. The Lore editor says the same, and leads back to the row.
     atlas_page.open_workspace("write", "dossier")
     editor = page.locator("#lore-editor")
     editor.wait_for(state="visible")
     if editor.get_attribute("open") is None:
         editor.locator(":scope > summary").click()
-    page.locator("#le-peoples").wait_for(state="visible")
-    page.locator("#le-peoples-cost").filter(has_text="Rebuilds from the peoples onward").wait_for()
-    assert "Terrain, climate and rivers stay identical" in page.locator("#le-peoples-cost").inner_text()
-    page.locator("#le-peoples-mode").select_option("authored")
-    with page.expect_response("**/civilisation") as started:
-        page.locator("#le-peoples-apply").click()
-    assert started.value.ok
-    _wait_for_rebuild(world_dir, 1)
-    _settle(page)
-    cleared = json.loads((world_dir / "world_summary.json").read_text())
-    config = json.loads((world_dir / "world_config.json").read_text())
-    assert config["civilisation"] == "authored"
-    # Nothing was placed yet, so one founding hearth is kept to start from.
-    assert len(cleared["cradles"]) == 1 and cleared["realm_reach"]["seats"] == 1
-    assert _ground(world_dir) == ground
+    lore = page.locator('#le-peoples [data-realms-host="lore"]')
+    lore.locator("[data-realms-line]").filter(has_text="Only the realms you draw").wait_for()
+    assert lore.locator('[data-realms-action="clear"]').is_disabled()
+    lore.locator('[data-realms-action="reveal"]').click()
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    page.locator("#world-realms .realms-form").wait_for(state="visible")
 
-    # 2. The Sculptor's Realm tool: trace, name, place the capital, found.
+    # 4. The command palette finds it by the words an author uses.
+    page.keyboard.press("Escape")
+    page.locator("body").click(position={"x": 5, "y": 5})
+    page.keyboard.press("ControlOrMeta+k")
+    page.locator(".cmdk-input").fill("kingdoms")
+    page.locator(".cmdk-row").filter(has_text="Realms & settlements for this world").wait_for()
+    page.locator(".cmdk-input").fill("clear generated realms")
+    page.locator(".cmdk-row").filter(has_text="Clear generated realms").first.wait_for()
+    page.keyboard.press("Escape")
+
+    # 5. The Sculptor's Realm tool heads with the same choice, then traces,
+    #    names, places the capital and founds.
     atlas_page.open_workspace("world", "studio")
     raise_sculptor(page)
     page.locator('[data-tool="realm"]').click()
     page.locator("#editor-realm-control").wait_for(state="visible")
+    source = page.locator('#editor-realm-source[data-realms-host="panel"]')
+    source.locator("[data-realms-line]").filter(has_text="Only the realms you draw").wait_for()
+    assert source.locator('[data-realms-action="clear"]').is_disabled()
+    assert source.locator('[data-realms-action="keep"]').is_enabled()
     seat = before["cradles"][1]
     lat, lon = seat["lat"], seat["lon"]
     corners = [{"lat": lat + 8, "lon": lon - 10}, {"lat": lat + 8, "lon": lon + 10},
@@ -149,12 +193,27 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
         found.click()
     assert started.value.ok and started.value.json()["price"]["starts_at"] == "peoples"
     _wait_for_rebuild(world_dir, 2)
+    _settle(page)
 
     after = json.loads((world_dir / "world_summary.json").read_text())
     report = json.loads((world_dir / "nation_brief_report.json").read_text())
     assert [row["realm"] for row in report["realms"]] == ["Emberhold"]
     assert not any(finding["request"] == "founded" for finding in report["realms"][0]["findings"])
     assert "Emberhold" in json.dumps(after["names"]["realms"])
-    # Only the author's realm: its hearth replaced the one kept to start from.
+    # Only the author's realm, and every generated town still beside it.
     assert len(after["cradles"]) == 1 and after["realm_reach"]["seats"] == 1
+    assert len(after["towns"]) >= len(before["towns"]) - 1
     assert _ground(world_dir) == ground
+    page.locator('#world-realms [data-realms-line]').filter(
+        has_text="Only the realms you draw · 1 realm").wait_for(state="attached")
+
+    # 6. Select a realm: beside Remove, every generated realm at once. On a
+    #    world whose generated realms are cleared it says so.
+    page.evaluate("""() => {
+      window.mapEditor.selectedFeature = {id: 'settlement:realm:1:0-0', type: 'realm',
+        domain: 'settlement', name: 'Emberhold', actions: ['remove', 'expand', 'shrink']};
+      window.mapEditor.renderFeatureSelection();
+    }""")
+    clear_all = page.locator("#feature-selection-clear-realms")
+    assert clear_all.is_visible() and clear_all.is_disabled()
+    assert clear_all.inner_text() == "Generated realms are cleared"

@@ -15,6 +15,14 @@ FOCUSED_MODE = "promoted_only"
 COMPATIBILITY_MODE = "all_realms"
 VALID_MODES = {FOCUSED_MODE, COMPATIBILITY_MODE}
 
+#: What every published page says when a world has no realm at all. A world
+#: whose realms are left to the author ("Only the realms I draw",
+#: feature_edits.apply_realm_source) still has towns, roads and tongues, so
+#: the pages that list realms say plainly there are none yet instead of
+#: printing an empty heading or a placeholder realm.
+NO_REALMS_YET = ("No realms yet: this world's realms are the author's to "
+                 "draw with the Sculptor's Realm tool.")
+
 
 def _slug(name: str) -> str:
     return "".join(

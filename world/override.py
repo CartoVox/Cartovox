@@ -68,6 +68,7 @@ from .feature_edits import (apply_biome_feature_removals,
                             apply_fantasy_feature_changes,
                             apply_realm_feature_changes,
                             apply_realm_removals,
+                            apply_realm_source,
                             configure_route_feature_changes,
                             configure_hydrology_feature_removals,
                             apply_hydrology_feature_removals,
@@ -1205,15 +1206,6 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         published=published)
 
 
-def _sculpted_capitals(feature_removals: Any) -> int:
-    """How many capitals the author placed with the Sculptor's Settlement tool."""
-    return sum(1 for operation in enabled_operations(feature_removals or [])
-               if operation.get("domain") == "civilization"
-               and operation.get("feature_type") == "settlement"
-               and str(operation.get("action") or "") == "add"
-               and str(operation.get("feature_role") or "").startswith("C"))
-
-
 def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleNamespace:
     """Hearths, towns, the impossible layer, roads and realms on the ground.
 
@@ -1294,18 +1286,23 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         # anything, and duplicating that gate here is how the two paths drift.
         farming=domestication["farming_potential"],
         anchors=brief_anchors,
-        adopt=_unhomed_realms(nation_brief, brief_anchors),
-        author_hearths=_sculpted_capitals(feature_removals)).run()
+        adopt=_unhomed_realms(nation_brief, brief_anchors)).run()
     if (getattr(cfg, "civilisation", "full") == "none"
             and (nation_brief.get("realms") or drawn_cities)):
         # "No peoples at all" promises to leave out what was drawn; it must
         # not do it without a word (the brief report says so realm by realm).
-        step(f"  Realms & settlements is set to no peoples at all, so the "
+        step(f"  Towns and settlements is set to no peoples at all, so the "
              f"{len(nation_brief.get('realms') or [])} realms and "
              f"{len(drawn_cities)} cities you drew or described were left out")
     feature_edit_report["civilization"] = apply_civilization_feature_changes(
         grid, civ, feature_removals)
     realm_removals = apply_realm_removals(grid, civ, feature_removals)
+    # "Only the realms I draw": the model's hearths stay towns, not realms.
+    realm_source = apply_realm_source(civ, cfg)
+    if realm_source["stepped_down"] or (realm_source["source"] == "authored"
+                                        and getattr(cfg, "civilisation", "full") != "none"):
+        step(f"  only the realms you drew: {realm_source['kept']} kept, "
+             f"{realm_source['stepped_down']} generated hearths are towns")
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
     if drawn_cities:
         # How many of the cities drawn on the canvas stand where they were

@@ -11031,3 +11031,27 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .realm-authoring-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .realm-authoring-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.75rem; }
 .realm-authoring-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Realms & settlements (realms-control.js): a row on the world dashboard,
+   a line at the top of the Sculptor's Realm tool and in the Lore editor. */
+.dashboard-realms {
+  display: grid;
+  gap: 6px;
+  margin-top: 11px;
+  padding: 9px;
+  border: 1px solid var(--line, var(--accent-line));
+  border-radius: var(--r-sm);
+}
+.dashboard-realms[hidden] { display: none; }
+.realms-row-head { display: grid; gap: 2px; }
+.realms-row-head strong { color: var(--ink); font-size: 0.6875rem; }
+.realms-line { color: var(--ink-2); font-size: 0.75rem; margin: 0; }
+.realms-towns { color: var(--ink-3); font-size: 0.625rem; }
+.realms-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.realms-form { display: grid; gap: 6px; }
+.realms-form[hidden] { display: none; }
+.realms-form label { display: grid; gap: 3px; color: var(--ink-2); font-size: 0.6875rem; }
+.realms-form .btn { justify-self: start; }
+.realms-status:empty { display: none; }
+.realm-authoring-source { display: grid; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line, transparent); }
+.realm-authoring-source[hidden] { display: none; }

@@ -870,21 +870,55 @@ class LoreForge:
     def _generate_timeline(
             self, world_name: str, realms: List[Dict[str, Any]],
             trade: Dict[str, Any], places: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        r1 = realms[0]["name"] if realms else "the first realm"
-        r2 = realms[1]["name"] if len(realms) > 1 else r1
         first_place = places[0] if places else None
-        events_now = [
-            {"year": "Present",
-             "id": "event_present_frontier",
-             "event": f"[[{r1}]] and [[{r2}]] hold the best-watered ground; "
-                      f"most of {world_name} is still nobody's.",
-             "participants": [r1, r2],
-             "location": "their shared settled frontier",
-             "cause": "The climate concentrates reliable water and arable land.",
-             "result": "The two realms meet where settlement is easiest.",
-             "persistent_consequence": "Border pressure and competing water claims remain active.",
-             "canon_status": "generated_suggestion"},
-        ]
+        if len(realms) >= 2:
+            r1, r2 = realms[0]["name"], realms[1]["name"]
+            events_now = [
+                {"year": "Present",
+                 "id": "event_present_frontier",
+                 "event": f"[[{r1}]] and [[{r2}]] hold the best-watered ground; "
+                          f"most of {world_name} is still nobody's.",
+                 "participants": [r1, r2],
+                 "location": "their shared settled frontier",
+                 "cause": "The climate concentrates reliable water and arable land.",
+                 "result": "The two realms meet where settlement is easiest.",
+                 "persistent_consequence": "Border pressure and competing water claims remain active.",
+                 "canon_status": "generated_suggestion"},
+            ]
+        elif realms:
+            # One realm has no neighbour to meet: "[[X]] and [[X]]" was the
+            # sentence a lone realm used to get.
+            r1 = realms[0]["name"]
+            events_now = [
+                {"year": "Present",
+                 "id": "event_present_frontier",
+                 "event": f"[[{r1}]] holds the best-watered ground; "
+                          f"most of {world_name} is still nobody's.",
+                 "participants": [r1],
+                 "location": "its settled heartland",
+                 "cause": "The climate concentrates reliable water and arable land.",
+                 "result": "The realm grows where settlement is easiest.",
+                 "persistent_consequence": "Its frontier meets only open country.",
+                 "canon_status": "generated_suggestion"},
+            ]
+        else:
+            # A world whose realms are left to the author ("Only the realms I
+            # draw", feature_edits.apply_realm_source) has towns and roads but
+            # no realm yet. Say so, rather than name a placeholder realm.
+            events_now = [
+                {"year": "Present",
+                 "id": "event_present_no_realms",
+                 "event": (f"No realm holds any of {world_name} yet: its towns "
+                           "and roads stand under no flag, and its realms are "
+                           "the author's to draw."),
+                 "participants": [],
+                 "location": world_name,
+                 "cause": "The world's realms were left to the author.",
+                 "result": "Every settlement is independent until a realm is drawn.",
+                 "persistent_consequence": (
+                     "Borders, capitals and claims are the author's decisions."),
+                 "canon_status": "measured_foundation"},
+            ]
         if first_place:
             p1 = str(first_place.get("name") or "the first place of power")
             consequence = str(
@@ -999,9 +1033,15 @@ class LoreForge:
             },
             {
                 "era": "II. The hearths",
+                # With no realm and no recorded route there is nothing to
+                # propose, and the era would stand empty under a summary that
+                # promises proposals.
                 "summary": (
                     "Measured prompts for the author to accept, revise, or reject; "
-                    "none of these early-history proposals is canon yet."),
+                    "none of these early-history proposals is canon yet."
+                    if early_proposals else
+                    "No realm has a hearth yet, so there is no early history to "
+                    "propose: it begins with the realms the author draws."),
                 "events": early_proposals,
             },
             {

@@ -288,6 +288,7 @@
             `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
               ${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.</li>`).join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+          ${state.activeWorldId && world.realms_setting?.available ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements"></section>' : ''}
           ${renderFindings(warnings)}
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
           <div class="dashboard-meta">
@@ -327,6 +328,9 @@
               </button>`;
             }).join('')}</div>
           </details>` : ''}`;
+        /* Realms & settlements fills its own row (realms-control.js), so the
+           same control answers here, in the Sculptor and in the Lore editor. */
+        context.renderRealms?.();
       }
 
       function prepareGenerationModal(step, subtitle, cancellable) {

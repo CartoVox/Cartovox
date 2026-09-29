@@ -236,8 +236,8 @@
           run: () => { go('explorer'); after(() => click('btn-roll-similar'), 80); } },
         { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'Nations, cultures and tongues in the World Brief',
           run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },
-        { id: 'act:realms', group: 'Action', label: 'Realms & settlements',
-          hint: 'Which realms, nations, kingdoms and towns the world invents (civilization, civilisation)',
+        { id: 'act:realms', group: 'Action', label: 'Realms & settlements for a new world',
+          hint: 'Create: which realms, nations, kingdoms and towns the next world invents (civilization, civilisation)',
           run: () => {
             go('explorer');
             after(() => {
@@ -246,6 +246,17 @@
               doc.getElementById('brief-density')?.focus();
             }, 80);
           } },
+        /* The open world's realms: the dashboard row (realms-control.js),
+           the same control the Sculptor's Realm tool and the Lore editor
+           answer to. */
+        { id: 'act:world-realms', group: 'Action', label: 'Realms & settlements for this world',
+          hint: 'Generated realms or only the realms you draw: nations, kingdoms, borders, towns (civilization, civilisation)',
+          needsWorld: true,
+          run: () => win.AtlasRealms?.reveal() },
+        { id: 'act:clear-realms', group: 'Action', label: 'Clear generated realms',
+          hint: 'Remove the realms, nations, kingdoms and borders CartoVox made; keep the towns and draw your own (civilization)',
+          needsWorld: true,
+          run: () => { win.AtlasRealms?.reveal(); win.AtlasRealms?.clear(); } },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
           run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
         { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',

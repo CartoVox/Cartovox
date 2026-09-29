@@ -1613,9 +1613,9 @@
                    Peoples & magic, and no search for realms, nations or
                    kingdoms found it. -->
               <label class="brief-field"
-                     data-search="realms nations kingdoms civilization civilisation settlements towns peoples"
-                     title="Which realms and towns CartoVox invents. Generated worlds found realms around the ones you name; only yours keeps exactly the realms and places you make; none is a physical world. Changeable later on a saved world, without re-simulating the terrain."><span>Realms &amp; settlements</span>
-                  <select id="brief-density"><option value="sparse">Generated: sparse frontiers</option><option value="balanced" selected>Generated realms and towns</option><option value="dense">Generated: dense old world</option><option value="authored">Only the realms and places I make</option><option value="none">No peoples — a physical world</option></select>
+                     data-search="realms nations kingdoms borders civilization civilisation settlements towns peoples draw my own"
+                     title="Which realms and towns CartoVox invents. Generated realms grow around the ones you name; Only the realms I draw keeps every generated town and founds only the realms you draw or describe; Only the realms and places I make keeps exactly what you make (with nothing made there is nothing); none is a physical world. Every combination is in Advanced settings (Realms, Towns and settlements), and a saved world changes it under Realms &amp; settlements on its dashboard without re-simulating the terrain."><span>Realms &amp; settlements</span>
+                  <select id="brief-density"><optgroup label="Generated realms"><option value="sparse">Generated: sparse frontiers</option><option value="balanced" selected>Generated realms and towns</option><option value="dense">Generated: dense old world</option></optgroup><optgroup label="Only the realms I draw"><option value="balanced:authored">Generated towns, only the realms I draw</option><option value="authored:authored">Only the realms and places I make</option></optgroup><option value="none">No peoples — a physical world</option></select>
               </label>
               <div id="nation-brief-realms" class="nation-brief-realms"></div>
               <div class="brief-actions">
@@ -2623,6 +2623,9 @@
                       </label>
                       <div class="realm-authoring-control" id="editor-realm-control"
                            data-sculpt-control="realm" hidden>
+                        <!-- Whose realms this world has, first: drawing your own
+                             starts from an empty map in one click. -->
+                        <div class="realm-authoring-source" id="editor-realm-source" data-realms-host="panel"></div>
                         <p class="side-note" id="editor-realm-hint" role="status" aria-live="polite">Realms traced on this world. Founding them rebuilds only the peoples.</p>
                         <ul class="realm-authoring-list" id="editor-realm-list" aria-label="Realms you drew"></ul>
                         <button type="button" class="btn btn-ghost btn-sm" id="editor-realm-found" disabled>Found the realms you drew</button>
@@ -2674,6 +2677,9 @@
                            role="group" aria-label="Features at the selected location"></div>
                       <button type="button" id="feature-selection-remove"
                               class="btn btn-danger btn-sm" hidden>Remove feature</button>
+                      <button type="button" id="feature-selection-clear-realms"
+                              class="btn btn-ghost btn-sm" hidden
+                              title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is.">Remove all generated realms</button>
                       <div id="feature-selection-reshape-actions"
                            class="feature-selection-reshape-actions" hidden>
                         <span>Reshape exact footprint</span>
@@ -5272,23 +5278,12 @@
                   <p class="side-note" id="le-generated-lore-status" role="status" aria-live="polite"></p>
                 </div>
 
+                <!-- Realms & settlements is changed on the world dashboard,
+                     where the world is summarised; here it is a line and the
+                     way there, beside Generated lore (realms-control.js). -->
                 <div class="le-group" id="le-peoples" data-search="realms nations kingdoms civilization civilisation settlements towns peoples borders remove clear">
-                  <label for="le-peoples-mode">Realms &amp; settlements</label>
-                  <p class="side-note" id="le-peoples-note">Which realms and towns this world has. Changing it rebuilds from the peoples onward; the terrain, climate and rivers stay exactly as they are.</p>
-                  <div class="le-row">
-                    <select id="le-peoples-mode" aria-describedby="le-peoples-note">
-                      <option value="full">Generated realms and towns</option>
-                      <option value="authored">Only the realms and places I make</option>
-                      <option value="none">No peoples — a physical world</option>
-                    </select>
-                  </div>
-                  <label class="le-check"><input id="le-peoples-realms" type="checkbox" checked> Generate realms (borders)</label>
-                  <div class="le-row">
-                    <button id="le-peoples-apply" type="button" class="btn btn-ghost btn-sm" disabled>Rebuild the peoples</button>
-                    <button id="le-peoples-clear" type="button" class="btn btn-ghost btn-sm">Clear generated realms</button>
-                  </div>
-                  <p class="side-note" id="le-peoples-cost" role="status" aria-live="polite"></p>
-                  <p class="side-note" id="le-peoples-status" role="status" aria-live="polite"></p>
+                  <label>Realms &amp; settlements</label>
+                  <div data-realms-host="lore"></div>
                 </div>
 
                 <div class="le-group">
@@ -7508,6 +7503,7 @@
   <script src="candidate-results.js" defer></script>
   <script src="candidate-preview.js" defer></script>
   <script src="world-dashboard.js" defer></script>
+  <script src="realms-control.js" defer></script>
   <script src="world-panel-manager.js" defer></script>
   <script src="units.js" defer></script>
   <script src="formatting.js" defer></script>

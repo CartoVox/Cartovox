@@ -1208,7 +1208,7 @@ TERRAIN_OUTPUTS = ("ridge_skeleton.json", "ridge_skeleton.geojson", "terrain_imp
 #: (tests/test_stage_checkpoint_terrain.py proves it by recording every
 #: setting the ground reads), so a change to one keeps the saved ground.
 CIVILISATION_FIELDS = frozenset({
-    "civilisation", "n_cradles", "n_secondary", "n_towns", "settled_landmass_min_km2",
+    "civilisation", "realm_source", "n_cradles", "n_secondary", "n_towns", "settled_landmass_min_km2",
     "cradle_min_separation_km", "town_min_separation_km", "irrigation_gain",
     "w_agriculture", "w_water", "w_coast", "w_terrain", "w_highland", "w_season",
     "w_resources", "use_domestication_hearths",

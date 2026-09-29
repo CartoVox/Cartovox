@@ -11,6 +11,7 @@ from world.analysis import (label_components, numbered, span_km, latitude_band_s
 from world.biomes import BIOME_NAMES, BIOME_INDEX
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
+from world.political_presentation import NO_REALMS_YET
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
                              RIDGE, TRANSFORM)
 
@@ -742,8 +743,17 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                       f"{c['drainage_km2']/1e3:,.0f} k km²",
                       f"{c['elevation_m']:,.0f} m",
                       f"{c['coast_distance_km']:,.0f} km"])
-    s.append(_table(["#", "position", "character", "biome", "mean temp", "rainfall",
-                     "river basin", "elevation", "to coast"], crows))
+    if crows:
+        s.append(_table(["#", "position", "character", "biome", "mean temp", "rainfall",
+                         "river basin", "elevation", "to coast"], crows))
+    else:
+        # "Only the realms I draw" steps every chosen hearth down to a
+        # secondary centre (feature_edits.apply_realm_source); an empty table
+        # would read as a failed step rather than the author's choice.
+        s.append("\n" + NO_REALMS_YET
+                 + (" The sites the model scored best stand among the secondary "
+                    "centres below, as towns under no flag."
+                    if civ.secondary else "") + "\n")
 
     s.append("\n**Secondary centres** — smaller hearths and likely colonial or "
              "trade-founded cities:\n")
@@ -860,6 +870,21 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                     "capitals instead, and giving each an unbounded reach, is what "
                     "used to divide a planet between seven empires.\n")
             stats["realm_reach"] = dict(reach)
+        elif getattr(settle, "roads", None):
+            # No realm holds any ground (the author's realms are not drawn
+            # yet), but the towns are still linked; the roads keep their
+            # paragraph so the book accounts for the lines the plates draw.
+            classes = getattr(settle, "road_class", []) or []
+            tally = {c: classes.count(c) for c in ("trunk", "spur", "track")}
+            s.append("\n### Realms and roads\n")
+            s.append(
+                "No realm holds any ground yet, so every centre stands under "
+                f"no flag. {len(settle.roads)} roads link the centres "
+                f"({tally['trunk']} trunk, {tally['spur']} spur, "
+                f"{tally['track']} track): they take the cheapest ground between "
+                "neighbouring centres, paying for slope, altitude, marsh and river "
+                f"crossings, and detour rather than cross above "
+                f"{cfg.road_wall_elev_m:,.0f} m.\n")
 
     # ---- the impossible layer ------------------------------------------
     if fantasy is not None and getattr(fantasy, "regions", None):

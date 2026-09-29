@@ -565,11 +565,19 @@ class PlanetConfig:
     # How much of a people the world invents. "full" chooses hearths, towns,
     # realms, roads and sea lanes around whatever the author placed.
     # "authored" keeps exactly the places the author drew or pinned and
-    # invents none (one founding hearth if they placed nothing, so realms and
-    # lore still have somewhere to start). "none" builds no settlements at
+    # invents none (with nothing placed there is no hearth at all; a realm
+    # briefed by name alone still gets one). "none" builds no settlements at
     # all -- no realms, roads, lanes or city plans: a physical world, and
     # the fastest to simulate.
     civilisation: str = "full"
+    # Where the realms come from, separately from the towns. "generated"
+    # grows realms from the world's own hearths and seats around the
+    # author's. "authored" grows only the author's realms -- described in the
+    # nation brief, traced as borders, or a capital placed with the Sculptor
+    # -- and every generated hearth stays an ordinary town that raises no
+    # flag; with no author realm the land is unclaimed. The towns, roads and
+    # sea lanes are unchanged ("Clear generated realms").
+    realm_source: str = "generated"
     # Whether the world writes lore for its peoples as suggestions: their
     # histories, faiths, governments, rulers, customs, diplomacy and story
     # hooks. "none" keeps only what the maps are made of -- realm and
@@ -767,9 +775,13 @@ SETTING_CHOICES = {
         ("forbid", "Forbid"),
     ),
     "civilisation": (
-        ("full", "Generated realms and towns"),
-        ("authored", "Only the realms and places I make"),
+        ("full", "Generated towns"),
+        ("authored", "Only the places I place"),
         ("none", "No peoples — a physical world"),
+    ),
+    "realm_source": (
+        ("generated", "Generated realms"),
+        ("authored", "Only the realms I draw"),
     ),
     "generated_lore": (
         ("suggestions", "Suggest lore for me"),
@@ -1261,7 +1273,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 22 also adds continent_target and the three continent_zones fields
 #:    (0 keeps the craton assemblies every world was built from).
 #: 23 adds wetland_cover (1 keeps the wetlands biome model 3 draws).
-CONFIG_SCHEMA_VERSION = 23
+#: 24 adds realm_source ("generated" grows realms as every world did;
+#:    "authored" grows only the author's realms and keeps the towns).
+CONFIG_SCHEMA_VERSION = 24
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

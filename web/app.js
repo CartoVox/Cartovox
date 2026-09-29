@@ -1426,6 +1426,7 @@ const worldRecipeDomain = window.AtlasWorldRecipe.create({
 const worldDashboardDomain = window.AtlasWorldDashboard.create({
   document,
   state,
+  renderRealms: () => window.AtlasRealms?.render(),
   elements: {
     worldStatsStrip: elements.worldStatsStrip,
     headerPresetSelect: elements.headerPresetSelect,
@@ -1470,6 +1471,54 @@ const worldDashboardDomain = window.AtlasWorldDashboard.create({
   syncRecipeControls,
   logWarn: (...args) => console.warn(...args),
 });
+
+/* Realms & settlements on a saved world (realms-control.js): one control,
+   filled into the dashboard row, the Sculptor's Realm tool and the Lore
+   editor, and reached from the command palette. */
+const realmsControl = window.AtlasRealmsControl.create({
+  document,
+  fetch: (...args) => window.fetch(...args),
+  worldId: () => state.activeWorldId,
+  worldSetting: () => (state.activeWorldId && state.activeWorldData?.id === state.activeWorldId
+    ? state.activeWorldData.realms_setting : null),
+  followJob: () => restoreGenerationState(),
+  announce: announceInteraction,
+  reveal: () => revealRealmsControl(),
+}).init();
+window.AtlasRealms = Object.freeze({
+  reveal: () => revealRealmsControl(),
+  clear: () => realmsControl.clear(),
+  keep: () => realmsControl.keep(),
+  render: () => realmsControl.render(),
+  summary: () => realmsControl.summary(),
+  current: () => realmsControl.current(),
+});
+
+/* The dashboard row, open, wherever the author asked from: the Maps tab,
+   the world panel shown and out of Focus. */
+function revealRealmsControl() {
+  if (!state.activeWorldId) {
+    announceInteraction('unavailable', 'Realms & settlements',
+      'Open a saved world first: its realms are chosen on its dashboard.');
+    return;
+  }
+  switchTab('studio');
+  if (document.getElementById('btn-focus-map')?.getAttribute('aria-pressed') === 'true') {
+    document.getElementById('btn-focus-map').click();
+  }
+  /* The map-first shell keeps the World drawer shut until it is asked for
+     (world-workspace.js); asking for it again would close it. */
+  const workspace = window.AtlasWorldWorkspaceController;
+  const drawerOpen = !document.querySelector('#tab-studio .studio-layout')
+    ?.classList.contains('world-panel-collapsed');
+  if (workspace?.selectTask) {
+    if (!(drawerOpen && workspace.activeTask?.() === 'world')) workspace.selectTask('world');
+  } else {
+    setWorldPanelCollapsed(false);
+  }
+  realmsControl.open(true);
+  document.getElementById('world-realms')?.scrollIntoView?.({ block: 'nearest' });
+}
 
 const mapDetailDomain = window.AtlasMapDetail.create({
   document,

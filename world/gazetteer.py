@@ -26,6 +26,7 @@ from functools import cached_property
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from .manifest import read_json
+from .political_presentation import NO_REALMS_YET
 
 SCHEMA_VERSION = 1
 
@@ -3016,7 +3017,10 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
     dossier["sections"].append(_sky(world, 0.0, None))
     counts = [
         _fact("Continents", str(len([r for r in (summary.get('landmasses') or []) if (_num(r.get('area_km2')) or 0) >= 2.0e6])), DERIVED),
-        _fact("Realms", str(len(world.names.get("realms") or {})), DERIVED),
+        # A world whose realms are left to the author has none yet; the note
+        # says where they come from rather than leave a bare "0".
+        _fact("Realms", str(len(world.names.get("realms") or {})), DERIVED,
+              "" if world.names.get("realms") else NO_REALMS_YET),
         _fact("Settlements", f"{len(world.settlements)} recorded, {sum(1 for r in world.settlements if r['data'].get('port'))} ports", DERIVED),
         _fact("Named rivers", str(len(world.names.get("rivers") or {})), DERIVED),
         _fact("Named ranges", str(len(world.names.get("ranges") or {})), DERIVED),

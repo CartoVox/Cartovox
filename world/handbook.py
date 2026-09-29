@@ -20,7 +20,7 @@ import numpy as np
 
 from .biomes import BIOME_NAMES, BIOME_INDEX
 from .lore_status import lore_value
-from .political_presentation import resolve_political_presentation
+from .political_presentation import NO_REALMS_YET, resolve_political_presentation
 
 
 # ---------------------------------------------------------------------------
@@ -569,6 +569,12 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             "",
             "- [[Other_Polities|Open the compact secondary-polity index]]",
         ])
+
+    if not realms and not compact_realms:
+        # A world whose realms are left to the author has no handbook to
+        # compile; the README says so instead of promising one per realm.
+        index.extend([NO_REALMS_YET + " Each realm the author draws gets its "
+                      "handbook here.", ""])
 
     with open(os.path.join(hb_dir, "README.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(index))

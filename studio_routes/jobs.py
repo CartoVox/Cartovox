@@ -28,6 +28,7 @@ from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
 from world import job_runners
+from world.config import SETTING_CHOICES
 from world.generation_quality import normalise_tier
 from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
@@ -1072,27 +1073,69 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
         started_response={"label": label, "mode": mode}))
 
 
-#: What the saved-world Peoples choice is called where an author sees it.
-CIVILISATION_LABELS = {
-    "full": "Generated realms and towns",
-    "authored": "Only the realms and places I make",
-    "none": "No peoples \u2014 a physical world",
-}
+#: What the saved-world choices are called where an author sees them: the
+#: same words as Create, Advanced settings and the command palette
+#: (world/config.SETTING_CHOICES).
+CIVILISATION_LABELS = dict(SETTING_CHOICES["civilisation"])
+REALM_SOURCE_LABELS = dict(SETTING_CHOICES["realm_source"])
+
+
+def _realms_choice(saved: Mapping[str, Any]) -> dict:
+    return {"civilisation": str(saved.get("civilisation") or "full"),
+            "realm_source": str(saved.get("realm_source") or "generated"),
+            "build_realms": bool(saved.get("build_realms", True))}
+
+
+def realms_setting(world_dir: str) -> dict:
+    """A saved world's Realms & settlements, as the world dashboard shows it.
+
+    The choices in its config and how many realms the last build founded, so
+    the dashboard, the Lore editor and the Sculptor can say "Only the realms
+    you draw · 2 realms" from the world they already loaded.
+    """
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return {"available": False}
+    return {"available": True, **_realms_choice(saved), "counts": _realm_counts(world_dir)}
+
+
+def _realm_counts(world_dir: str) -> dict:
+    """How many realms the saved world has, and how many the author described."""
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = summary.get("names") if isinstance(summary, Mapping) else None
+    realms = (names or {}).get("realms") if isinstance(names, Mapping) else None
+    brief = read_json(os.path.join(world_dir, "nation_brief.json"), {}) or {}
+    briefed = [realm for realm in (brief.get("realms") or [])
+               if isinstance(realm, Mapping)] if isinstance(brief, Mapping) else []
+    return {
+        "realms": len(realms) if isinstance(realms, Mapping) else 0,
+        "briefed": len(briefed),
+        "drawn": sum(1 for realm in briefed if realm.get("border")),
+    }
 
 
 def post_civilisation(world_id: str, world_dir: str, body: Body,
                       context: Context) -> JsonResponse:
     """Choose which realms and towns a saved world has, and rebuild its peoples.
 
-    ``civilisation`` is ``full`` (the world invents realms and towns around
-    the author's), ``authored`` (only the realms and places the author made:
-    "Clear generated realms" sends this) or ``none`` (a physical world);
-    ``build_realms`` switches realm borders on or off. Both are saved in the
-    world's config, so every later rebuild keeps to them, and the rebuild
-    starts at the peoples when the saved ground answers it: none of these
-    settings is read by tectonics, climate or hydrology
-    (world/stage_checkpoint.CIVILISATION_FIELDS), so the terrain is the one
-    the world already had.
+    Two questions, one route (Realms & settlements on the world dashboard,
+    the Lore editor, the Sculptor's Realm tool and the command palette all
+    send here):
+
+    - ``realm_source``: ``generated`` (realms grow from the world's own
+      hearths around the author's) or ``authored`` (only the realms the
+      author drew, briefed or seated; every generated hearth stays a town).
+      ``clear: true`` is "Clear generated realms" and ``keep: true`` is
+      "Keep generated realms"; neither touches the towns.
+    - ``civilisation``: ``full`` (generated towns), ``authored`` (only the
+      places the author placed) or ``none`` (a physical world).
+
+    ``build_realms`` switches realm borders off altogether ("No realm
+    borders"). All three are saved in the world's config, so every later
+    rebuild keeps to them, and the rebuild starts at the peoples when the
+    saved ground answers it: none of them is read by tectonics, climate or
+    hydrology (world/stage_checkpoint.CIVILISATION_FIELDS), so the terrain is
+    the one the world already had.
     """
     from world.stage_checkpoint import peoples_price
 
@@ -1101,8 +1144,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     if not isinstance(saved, dict) or not saved:
         return JsonResponse(
             {"error": "This world has no saved configuration to rebuild from"}, 400)
-    current = {"civilisation": str(saved.get("civilisation") or "full"),
-               "build_realms": bool(saved.get("build_realms", True))}
+    current = _realms_choice(saved)
     wanted = dict(current)
     if "civilisation" in body:
         mode = str(body.get("civilisation") or "").strip().lower()
@@ -1110,14 +1152,30 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
             return JsonResponse(
                 {"error": "civilisation must be " + ", ".join(CIVILISATION_LABELS)}, 400)
         wanted["civilisation"] = mode
+    if "realm_source" in body:
+        source = str(body.get("realm_source") or "").strip().lower()
+        if source not in REALM_SOURCE_LABELS:
+            return JsonResponse(
+                {"error": "realm_source must be " + ", ".join(REALM_SOURCE_LABELS)}, 400)
+        wanted["realm_source"] = source
     if "build_realms" in body:
         if not isinstance(body.get("build_realms"), bool):
             return JsonResponse({"error": "build_realms must be true or false"}, 400)
         wanted["build_realms"] = body["build_realms"]
+    if body.get("clear") and body.get("keep"):
+        return JsonResponse({"error": "clear and keep ask for opposite things"}, 400)
+    if body.get("clear"):
+        # Clear generated realms: the author's realms only, borders on so the
+        # ones they draw next are grown. The towns are left as they are.
+        wanted.update(realm_source="authored", build_realms=True)
+    elif body.get("keep"):
+        wanted.update(realm_source="generated", build_realms=True)
+    counts = _realm_counts(world_dir)
+    labels = {"civilisation": CIVILISATION_LABELS, "realm_source": REALM_SOURCE_LABELS}
     if body.get("preview"):
         price = peoples_price(world_dir, settings=wanted)
         return JsonResponse({"current": current, "wanted": wanted, "price": price,
-                             "labels": CIVILISATION_LABELS})
+                             "counts": counts, "labels": labels})
     found_drawn = bool(body.get("found_drawn"))
     if wanted == current and not found_drawn:
         return JsonResponse({"error": "This world already has that setting",
@@ -1137,13 +1195,18 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         # The Sculptor's Realm tool: the realms drawn into the nation brief
         # are founded by rebuilding the peoples, the settings as they are.
         label = "The realms you drew founded"
-    elif body.get("clear") and wanted["civilisation"] == "authored":
+    elif body.get("clear"):
         label = "Generated realms cleared"
+    elif body.get("keep"):
+        label = "Generated realms kept"
     elif wanted["civilisation"] != current["civilisation"]:
-        label = f"Realms & settlements: {CIVILISATION_LABELS[wanted['civilisation']]}"
+        label = f"Towns and settlements: {CIVILISATION_LABELS[wanted['civilisation']]}"
+    elif wanted["build_realms"] != current["build_realms"] and not wanted["build_realms"]:
+        label = "Realm borders switched off"
+    elif wanted["realm_source"] != current["realm_source"]:
+        label = f"Realms: {REALM_SOURCE_LABELS[wanted['realm_source']]}"
     else:
-        label = ("Realm borders generated again" if wanted["build_realms"]
-                 else "Realm borders switched off")
+        label = "Realm borders generated again"
     updated = dict(saved)
     updated.update(wanted)
     changed = {key: value for key, value in wanted.items() if current[key] != value}
@@ -1152,13 +1215,15 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         revision_kind="civilisation", subject="civilisation")
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
-        first_line=f"[   0.0s] rebuilding the peoples of {world_id} \u2014 {label}",
+        first_line=f"[   0.0s] rebuilding the peoples of {world_id} — {label}",
         first_step=label,
         runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
         kind="civilisation", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "civilisation": wanted["civilisation"],
-                          "build_realms": wanted["build_realms"], "price": price}))
+                          "realm_source": wanted["realm_source"],
+                          "build_realms": wanted["build_realms"], "price": price,
+                          "counts": counts}))
 
 
 def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,

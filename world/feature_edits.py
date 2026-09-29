@@ -706,6 +706,47 @@ def apply_realm_removals(
     return reports
 
 
+def is_author_realm(place: Mapping[str, Any]) -> bool:
+    """Whether a founding hearth is one of the author's realms.
+
+    The author's realms are the ones they described in the nation brief
+    (pinned, traced as a border, or named alone and carried by one of the
+    model's hearths: all three carry ``nation_realm_id`` or
+    ``nation_realm_name``) and the capitals they placed with the Sculptor's
+    Settlement tool (``author_placed``). Everything else is the model's.
+    """
+    return bool(place.get("nation_realm_id") or place.get("nation_realm_name")
+                or place.get("author_placed"))
+
+
+def apply_realm_source(civilization, cfg) -> dict:
+    """Keep only the author's realms when ``realm_source`` is ``"authored"``.
+
+    "Clear generated realms": every founding hearth the model chose steps
+    down to a regional centre that never raises a flag -- the place, its
+    name, its roads and its port all stay -- exactly as a removed realm's
+    capital does (:func:`apply_realm_removals`). The author's realms are the
+    whole cradle list, so with none of them the realm map is empty and all
+    the land is unclaimed. No provincial seat is raised either
+    (``Settlements._realm_candidates``). Returns an account for the log.
+    """
+    source = str(getattr(cfg, "realm_source", "generated") or "generated")
+    cradles = list(getattr(civilization, "cradles", None) or [])
+    if source != "authored":
+        return {"source": source, "kept": len(cradles), "stepped_down": 0}
+    kept, stepped = [], []
+    for place in cradles:
+        if is_author_realm(place):
+            kept.append(place)
+        else:
+            stepped.append(dict(place, primary=False, no_seat=True,
+                                realm_generated=True))
+    civilization.cradles = kept
+    # The same places, so the same ports: nothing is marked again.
+    civilization.secondary = list(getattr(civilization, "secondary", None) or []) + stepped
+    return {"source": source, "kept": len(kept), "stepped_down": len(stepped)}
+
+
 def apply_realm_feature_changes(
         grid, land: np.ndarray, settlement,
         operations: Iterable[Mapping[str, Any]]) -> list[dict]:
