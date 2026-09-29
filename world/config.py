@@ -765,9 +765,9 @@ SETTING_CHOICES = {
         ("forbid", "Forbid"),
     ),
     "civilisation": (
-        ("full", "A settled world"),
-        ("authored", "Only the places I placed"),
-        ("none", "No peoples: a physical world"),
+        ("full", "Generated realms and towns"),
+        ("authored", "Only the realms and places I make"),
+        ("none", "No peoples — a physical world"),
     ),
     "generated_lore": (
         ("suggestions", "Suggest lore for me"),

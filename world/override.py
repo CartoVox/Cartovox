@@ -67,6 +67,7 @@ from .feature_edits import (apply_biome_feature_removals,
                             apply_civilization_feature_changes,
                             apply_fantasy_feature_changes,
                             apply_realm_feature_changes,
+                            apply_realm_removals,
                             configure_route_feature_changes,
                             configure_hydrology_feature_removals,
                             apply_hydrology_feature_removals,
@@ -711,9 +712,13 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # story pin, a rename, a lore edit -- starts at the names.
     from . import stage_checkpoint
     resumed, reason = stage_checkpoint.resume(ctx)
+    # A rebuild that changes only the peoples -- the Peoples setting, a drawn
+    # realm, a cleared or removed one -- starts at the civilisation phase.
+    terrain, terrain_reason = (None, "") if resumed is not None else stage_checkpoint.resume_terrain(ctx)
+    skip = (stage_checkpoint.SKIPPED_PHASES if resumed is not None
+            else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None else ())
 
-    prog = Progress(RESIM_PIPELINE, progress_callback,
-                    skip=stage_checkpoint.SKIPPED_PHASES if resumed is not None else (),
+    prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback)
 
     step, build_timings = build_reporters(prog, t_start, log_callback)
@@ -733,8 +738,18 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         except stage_checkpoint.CheckpointMiss as exc:
             stage_checkpoint.discard(out_dir)
             step(f"  the saved simulation did not hold {exc}; simulating the whole world")
+    elif terrain is not None:
+        step("  only the peoples changed since the last rebuild, so this one starts at "
+             f"the peoples ({reason}); the ground is the one it stood on")
+        try:
+            return _publish_world(ctx, _simulate_peoples(ctx, terrain))
+        except stage_checkpoint.CheckpointMiss as exc:
+            stage_checkpoint.discard(out_dir)
+            step(f"  the saved ground did not hold {exc}; simulating the whole world")
     elif reason:
-        step(f"  simulating the whole world: {reason}")
+        step(f"  simulating the whole world: {reason}"
+             + (f"; the saved ground: {terrain_reason}"
+                if terrain_reason and terrain_reason != "there is no saved ground" else ""))
     return _publish_world(ctx, _simulate_world(ctx))
 
 
@@ -760,14 +775,38 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     :mod:`world.edit_plan`), and naming, lore and every file come after it in
     :func:`_publish_world`.
     """
-    from . import name_continuity as _continuity
+    return _simulate_peoples(ctx, _hold_terrain(ctx, _simulate_terrain(ctx)))
+
+
+def _hold_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleNamespace:
+    """Keep the ground as the peoples find it, for a rebuild that changes only them.
+
+    From here on the ground is read at the archive's precision, whether it
+    was simulated now or read back (:func:`world.stage_checkpoint.capture_terrain`).
+    """
+    from . import stage_checkpoint
+    try:
+        terrain.kept = stage_checkpoint.capture_terrain(ctx, terrain)
+    except Exception as exc:  # noqa: BLE001 - a cache must never cost a rebuild
+        terrain.kept = None
+        ctx.step(f"  the ground was not kept for the next rebuild: {type(exc).__name__}: {exc}")
+    return terrain
+
+
+def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
+    """The ground: tectonics through resources, crops, natural regions and aquifers.
+
+    Nothing here reads what a world's peoples are made of -- the Peoples
+    settings, the nation brief, the towns and borders an author drew, the
+    settlement, road and realm edits -- so a rebuild that changes only those
+    can start after it (:data:`world.stage_checkpoint.CIVILISATION_FIELDS`).
+    """
     from .region_briefs import terrain_operations as _region_terrain
     cfg, grid, out_dir, seed = ctx.cfg, ctx.grid, ctx.out_dir, ctx.seed
     step, prog = ctx.step, ctx.prog
     overrides_data = ctx.overrides_data
     terrain_protection = ctx.terrain_protection
-    previous_summary, names_before = ctx.previous_summary, ctx.names_before
-    story_cfg, story_seed = ctx.story_cfg, ctx.story_seed
+    previous_summary = ctx.previous_summary
 
     rng = np.random.default_rng(seed)
     generation = bool(getattr(ctx, "generation", False))
@@ -977,13 +1016,9 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     configure_hydrology_feature_removals(grid, hyd, feature_removals)
     hyd.run()
     feature_edit_report = {
-        "requested": len(enabled_operations(feature_removals)),
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
         "ecology": [],
-        "civilization": [],
-        "fantasy": [],
-        "settlement": [],
     }
     elev = hyd.elev
     if terrain_import is not None:
@@ -1059,6 +1094,147 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         grid, cfg, elev, land, tec, clim, hyd, surface,
         glaciation=glacial).run()
 
+    # Wild crops, natural regions and aquifers.
+    #
+    # These four stages were added to the build in Waves 3 and 4 and never to
+    # the re-simulation, so every sculpt edit silently stripped their fields
+    # out of world_data.npz and left aquifers.json, physiography.json and
+    # domestication.json on disk describing the terrain the author had just
+    # changed. Stale is worse than absent: the aquifer view still answered,
+    # and answered about a world that no longer existed.
+    step("domestication: wild crop packages and where farming could begin")
+    from world.domestication import build_domestication
+    domestication = build_domestication(
+        grid, land, temp_annual=clim.temp_annual,
+        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
+        moisture=aridity, elevation=elev, biome_id=biome_id,
+        soil_fertility=getattr(surface, "fertility", None),
+        slope=getattr(hyd, "max_slope", None))
+
+    step("physiography: the world's natural regions")
+    from world.physiography import build_physiography
+    physiography = build_physiography(
+        grid, elev, land,
+        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
+        bedrock_id=getattr(surface, "bedrock_id", None),
+        drainage_km2=getattr(hyd, "drainage_km2", None),
+        is_river=getattr(hyd, "is_river", None))
+
+    step("aquifers: water-bearing bodies and their geometry")
+    from world.aquifers import build_aquifers
+    from world.surface import BEDROCK_INDEX
+    aquifers = build_aquifers(
+        grid, elev, land,
+        permeability=getattr(hyd, "substrate_permeability", None),
+        storage_mm=getattr(hyd, "groundwater_storage_mm", None),
+        bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
+        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
+                     if getattr(hyd, "runoff_annual_mm", None) is not None
+                     else None),
+        moisture=aridity,
+        surface_water=(np.asarray(hyd.is_river, dtype=bool)
+                       | np.asarray(hyd.lake, dtype=bool)))
+
+    # What the rebuild reports about the simulated ground. None of it reads a
+    # story pin, a name, the peoples or the written world, so it is measured
+    # here, beside the world it describes.
+    from .subcell import describe as _describe_detail
+    published: Dict[str, Any] = {
+        "aquifers": {key: value for key, value in aquifers.items()
+                     if key not in ("aquifer_map", "depth_to_water_m",
+                                    "saturated_thickness_m", "productivity_field",
+                                    "aquifers")},
+        "physiography": {key: value for key, value in physiography.items()
+                         if key not in ("region_map", "regions")},
+        "igneous_provinces": [
+            {key: value for key, value in province.items() if key != "xyz"}
+            for province in getattr(tec, "igneous_provinces", [])],
+        # Declared, not silent: a reader should never mistake a drawn
+        # shoreline for a resolved one.
+        "data_map_detail": _describe_detail(
+            getattr(cfg, "data_map_detail_scale", 1),
+            getattr(cfg, "data_map_coast_detail", 0.0)),
+        "climate_zones": climate_zone_report,
+        "ridge_skeleton": ridge_analysis["report"],
+        "surface_geology": surface.summary,
+        "glacial_history": glacial.summary,
+        "terrain_protection": (terrain_protection.report(grid)
+                               if terrain_protection is not None else None),
+        "geological_resources": resources.summary,
+    }
+    if ground_surface is not None:
+        published["desert_ground"] = {
+            "air": sand_air_report,
+            "regions": _sand_report(grid, ground_surface, region_briefs)}
+    from .tectonic_provenance import write_tectonic_provenance
+    published["tectonic_provenance"] = write_tectonic_provenance(
+        out_dir, grid, tec, elev, land)
+    published["terrain_import"] = (terrain_import.report
+                                   if terrain_import is not None else None)
+    from .orbit import write_orbital_provenance
+    published["orbital_forcing"] = write_orbital_provenance(
+        out_dir, clim, hyd.tides)
+    from .moisture import write_moisture_provenance
+    published["moisture_provenance"] = write_moisture_provenance(out_dir, clim)
+    if tec.foundation is not None:
+        published["geologic_foundation"] = {
+            "selected_age_myr": tec.foundation_selected_age_myr,
+            "source_seed": tec.foundation.manifest.get("seed"),
+            "phase": tec.foundation.manifest.get("phase"),
+            "plate_count": len(tec.plates),
+            "sutured_plate_group_count": int(len(np.unique(
+                tec.foundation_plate_group_id))),
+            "manifest": "geologic_foundation.json",
+            "data": "geologic_foundation.npz",
+        }
+
+    return SimpleNamespace(
+        resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
+        elev=elev, land=land, biome_id=biome_id, canopy=canopy,
+        aridity=aridity, ground_surface=ground_surface,
+        surface=surface, resources=resources, domestication=domestication,
+        physiography=physiography, aquifers=aquifers,
+        ridge_analysis=ridge_analysis, frame_record=frame_record,
+        seam_shift=seam_shift, feature_edit_report=feature_edit_report,
+        published=published)
+
+
+def _sculpted_capitals(feature_removals: Any) -> int:
+    """How many capitals the author placed with the Sculptor's Settlement tool."""
+    return sum(1 for operation in enabled_operations(feature_removals or [])
+               if operation.get("domain") == "civilization"
+               and operation.get("feature_type") == "settlement"
+               and str(operation.get("action") or "") == "add"
+               and str(operation.get("feature_role") or "").startswith("C"))
+
+
+def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleNamespace:
+    """Hearths, towns, the impossible layer, roads and realms on the ground.
+
+    ``terrain`` is :func:`_simulate_terrain`'s ground, simulated now or read
+    back from the terrain checkpoint when only the peoples changed.
+    """
+    from . import name_continuity as _continuity
+    cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
+    step = ctx.step
+    overrides_data = ctx.overrides_data
+    names_before = ctx.names_before
+    story_cfg, story_seed = ctx.story_cfg, ctx.story_seed
+    tec, clim, glacial, hyd = terrain.tec, terrain.clim, terrain.glacial, terrain.hyd
+    elev, land, biome_id = terrain.elev, terrain.land, terrain.biome_id
+    canopy, aridity = terrain.canopy, terrain.aridity
+    surface, resources = terrain.surface, terrain.resources
+    domestication = terrain.domestication
+    feature_removals = overrides_data.get("feature_removals", [])
+    feature_edit_report = {
+        "requested": len(enabled_operations(feature_removals)),
+        "hydrology": terrain.feature_edit_report["hydrology"],
+        "ecology": terrain.feature_edit_report["ecology"],
+        "civilization": [],
+        "fantasy": [],
+        "settlement": [],
+    }
+
     # Re-simulation must preserve both pinned homelands and per-realm language
     # intent. Rebuild the same anchors as first generation against the changed
     # ground before selecting hearths.
@@ -1072,6 +1248,14 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     )
     drawn_cities = drawn_cities_from_recipe(out_dir)
     drawn_realms = drawn_realms_from_recipe(out_dir)
+    # A realm whose border was traced on a saved world (the Sculptor's Realm
+    # tool writes it into the nation brief) holds the ground inside it, as a
+    # border drawn on the blank canvas does.
+    traced = {str(realm.get("name") or "").strip().lower() for realm in drawn_realms}
+    drawn_realms += [
+        {"name": realm["name"], "colour": "#e4b85f", "points": realm["border"]}
+        for realm in nation_brief.get("realms") or []
+        if realm.get("border") and str(realm.get("name") or "").strip().lower() not in traced]
     brief_anchors = []
     ground = None
     if nation_brief.get("realms") or drawn_cities:
@@ -1094,23 +1278,6 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
             brief_anchors += town_anchors(
                 drawn_cities, ground, primary_capitals=primary_capitals)
 
-    # Wild crops, natural regions and aquifers.
-    #
-    # These four stages were added to the build in Waves 3 and 4 and never to
-    # the re-simulation, so every sculpt edit silently stripped their fields
-    # out of world_data.npz and left aquifers.json, physiography.json and
-    # domestication.json on disk describing the terrain the author had just
-    # changed. Stale is worse than absent: the aquifer view still answered,
-    # and answered about a world that no longer existed.
-    step("domestication: wild crop packages and where farming could begin")
-    from world.domestication import build_domestication
-    domestication = build_domestication(
-        grid, land, temp_annual=clim.temp_annual,
-        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
-        moisture=aridity, elevation=elev, biome_id=biome_id,
-        soil_fertility=getattr(surface, "fertility", None),
-        slope=getattr(hyd, "max_slope", None))
-
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
@@ -1121,16 +1288,18 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
         # anything, and duplicating that gate here is how the two paths drift.
         farming=domestication["farming_potential"],
         anchors=brief_anchors,
-        adopt=_unhomed_realms(nation_brief, brief_anchors)).run()
+        adopt=_unhomed_realms(nation_brief, brief_anchors),
+        author_hearths=_sculpted_capitals(feature_removals)).run()
     if (getattr(cfg, "civilisation", "full") == "none"
             and (nation_brief.get("realms") or drawn_cities)):
         # "No peoples at all" promises to leave out what was drawn; it must
         # not do it without a word (the brief report says so realm by realm).
-        step(f"  Peoples is set to no peoples at all, so the "
+        step(f"  Realms & settlements is set to no peoples at all, so the "
              f"{len(nation_brief.get('realms') or [])} realms and "
              f"{len(drawn_cities)} cities you drew or described were left out")
     feature_edit_report["civilization"] = apply_civilization_feature_changes(
         grid, civ, feature_removals)
+    realm_removals = apply_realm_removals(grid, civ, feature_removals)
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
     if drawn_cities:
         # How many of the cities drawn on the canvas stand where they were
@@ -1180,91 +1349,19 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     settle.run()
     feature_edit_report["settlement"] = (
         report_route_feature_changes(settle, feature_removals)
+        + realm_removals
         + apply_realm_feature_changes(
             grid, land, settle, feature_removals))
 
     step(f"  {len(settle.roads)} roads")
-    step("physiography: the world's natural regions")
-    from world.physiography import build_physiography, name_regions
-    physiography = build_physiography(
-        grid, elev, land,
-        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
-        bedrock_id=getattr(surface, "bedrock_id", None),
-        drainage_km2=getattr(hyd, "drainage_km2", None),
-        is_river=getattr(hyd, "is_river", None))
-
-    step("aquifers: water-bearing bodies and their geometry")
-    from world.aquifers import build_aquifers
-    from world.surface import BEDROCK_INDEX
-    aquifers = build_aquifers(
-        grid, elev, land,
-        permeability=getattr(hyd, "substrate_permeability", None),
-        storage_mm=getattr(hyd, "groundwater_storage_mm", None),
-        bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
-        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
-                     if getattr(hyd, "runoff_annual_mm", None) is not None
-                     else None),
-        moisture=aridity,
-        surface_water=(np.asarray(hyd.is_river, dtype=bool)
-                       | np.asarray(hyd.lake, dtype=bool)))
-
-    # What the rebuild reports about the simulated world. None of it reads a
-    # story pin, a name or the written world, so it is measured here, beside
-    # the world it describes.
     from .domestication import summarise as _summarise_domestication
-    from .subcell import describe as _describe_detail
     published: Dict[str, Any] = {
         "domestication": {key: value for key, value in dict(
             _summarise_domestication(domestication),
             influenced_hearths=bool(cfg.use_domestication_hearths)).items()
             if key not in ("centres", "crops")},
-        "aquifers": {key: value for key, value in aquifers.items()
-                     if key not in ("aquifer_map", "depth_to_water_m",
-                                    "saturated_thickness_m", "productivity_field",
-                                    "aquifers")},
-        "physiography": {key: value for key, value in physiography.items()
-                         if key not in ("region_map", "regions")},
-        "igneous_provinces": [
-            {key: value for key, value in province.items() if key != "xyz"}
-            for province in getattr(tec, "igneous_provinces", [])],
-        # Declared, not silent: a reader should never mistake a drawn
-        # shoreline for a resolved one.
-        "data_map_detail": _describe_detail(
-            getattr(cfg, "data_map_detail_scale", 1),
-            getattr(cfg, "data_map_coast_detail", 0.0)),
-        "climate_zones": climate_zone_report,
-        "ridge_skeleton": ridge_analysis["report"],
-        "surface_geology": surface.summary,
-        "glacial_history": glacial.summary,
-        "terrain_protection": (terrain_protection.report(grid)
-                               if terrain_protection is not None else None),
-        "geological_resources": resources.summary,
-    }
-    if ground_surface is not None:
-        published["desert_ground"] = {
-            "air": sand_air_report,
-            "regions": _sand_report(grid, ground_surface, region_briefs)}
-    from .tectonic_provenance import write_tectonic_provenance
-    published["tectonic_provenance"] = write_tectonic_provenance(
-        out_dir, grid, tec, elev, land)
-    published["terrain_import"] = (terrain_import.report
-                                   if terrain_import is not None else None)
-    from .orbit import write_orbital_provenance
-    published["orbital_forcing"] = write_orbital_provenance(
-        out_dir, clim, hyd.tides)
-    from .moisture import write_moisture_provenance
-    published["moisture_provenance"] = write_moisture_provenance(out_dir, clim)
-    if tec.foundation is not None:
-        published["geologic_foundation"] = {
-            "selected_age_myr": tec.foundation_selected_age_myr,
-            "source_seed": tec.foundation.manifest.get("seed"),
-            "phase": tec.foundation.manifest.get("phase"),
-            "plate_count": len(tec.plates),
-            "sutured_plate_group_count": int(len(np.unique(
-                tec.foundation_plate_group_id))),
-            "manifest": "geologic_foundation.json",
-            "data": "geologic_foundation.npz",
-        }
+        **terrain.published}
+
     from .health import build_simulation_health
     health = build_simulation_health(
         grid, cfg, elevation=elev, land=land, climate=clim,
@@ -1275,15 +1372,17 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
-        aridity=aridity, ground_surface=ground_surface,
+        aridity=aridity, ground_surface=terrain.ground_surface,
         surface=surface, resources=resources,
         domestication=domestication, civ=civ, fant=fant, settle=settle,
-        nation_brief=nation_brief, physiography=physiography,
-        aquifers=aquifers, ridge_analysis=ridge_analysis,
-        frame_record=frame_record, seam_shift=seam_shift,
+        nation_brief=nation_brief, physiography=terrain.physiography,
+        aquifers=terrain.aquifers, ridge_analysis=terrain.ridge_analysis,
+        frame_record=terrain.frame_record, seam_shift=terrain.seam_shift,
         feature_edit_report=feature_edit_report, continuing=continuing,
         settlement_order=settlement_order, placed_order=placed_order,
-        published=published, health=health)
+        published=published, health=health,
+        terrain_resumed=bool(terrain.resumed),
+        terrain_kept=getattr(terrain, "kept", None))
 
 
 def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
@@ -1384,7 +1483,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             fantasy=getattr(fant, "intensity", None)),
             founded=[record.get("nation_realm_id") for record in civ.cradles
                      if record.get("nation_realm_id")],
-            unfounded_reason=("Peoples is set to no peoples at all"
+            unfounded_reason=("Realms & settlements is set to no peoples at all"
                               if getattr(cfg, "civilisation", "full") == "none" else ""))
         atomic_write_json(os.path.join(out_dir, "nation_brief_report.json"), brief_report)
         step(f"  brief reconciled: {brief_report['counts']['satisfied']} satisfied, "
@@ -1661,7 +1760,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         _continuity.remap_scene_links(author_carry["scenes"])
     if not resumed:
         # The world's files are about to be replaced; so is its checkpoint.
-        stage_checkpoint.discard(out_dir)
+        # A rebuild that started at the peoples stands on the saved ground,
+        # which it leaves as it is.
+        stage_checkpoint.discard(out_dir, keep_terrain=bool(getattr(sim, "terrain_resumed", False)))
     # The numerical archive goes first, before a single map is drawn from it.
     # Every archive-backed request the studio makes while the rest of this
     # rebuild runs -- the relief it redraws at any scale, the dynamic maps,
@@ -1895,6 +1996,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
              f"  the next rebuild will simulate the whole world: {why_not}")
     else:
         why_not = "" if resumed else "no simulation was kept"
+    terrain_kept = getattr(sim, "terrain_kept", None)
+    if terrain_kept is not None:
+        try:
+            ground_not = stage_checkpoint.save_terrain(ctx, sim, terrain_kept)
+        except Exception as exc:  # a cache must never cost a rebuild
+            ground_not = f"{type(exc).__name__}: {exc}"
+        step("  kept the ground: a rebuild that changes only the peoples, realms or "
+             "settlements will start at the peoples" if not ground_not else
+             f"  a rebuild that changes the peoples will simulate the ground again: {ground_not}")
     if plate_fingerprints and not why_not:
         # The plates on disk and what they were drawn from, for the next
         # rebuild that resumes from this simulation.

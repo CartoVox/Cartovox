@@ -207,10 +207,10 @@ def test_a_realm_no_hearth_carries_is_reported_impossible():
 def test_no_peoples_says_it_left_the_drawing_out():
     brief = nb.normalise({"realms": brief_from_drawing(DRAWN, CITIES)})
     report = nb.reconcile(brief, ground(), founded=[],
-                          unfounded_reason="Peoples is set to no peoples at all")
+                          unfounded_reason="Realms & settlements is set to no peoples at all")
     assert report["counts"]["impossible"] >= 2
     finding = report["realms"][0]["findings"][0]
-    assert "no peoples at all" in finding["detail"] and "Peoples" in finding["remedy"]
+    assert "no peoples at all" in finding["detail"] and "Realms & settlements" in finding["remedy"]
 
 
 def test_a_border_over_the_sea_says_why_it_holds_nothing():

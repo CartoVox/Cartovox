@@ -251,6 +251,8 @@ COSTS: Dict[str, Dict[str, str]] = {
 _LATE_STAGE = 70
 #: Where a rebuild that resumes from the saved simulation starts.
 RESUME_STAGE = "names"
+#: Where a rebuild that resumes from the saved ground starts.
+PEOPLES_STAGE = "civilization"
 
 
 def cost_for(stage_id: Optional[str], *, simulated: bool,
@@ -272,7 +274,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          width: int = 0, height: int = 0,
          tier: str = "full", atlas: bool = False,
-         resumes: bool = False) -> Dict[str, Any]:
+         resumes: bool = False, resumes_at_peoples: bool = False) -> Dict[str, Any]:
     """What applying this batch would rebuild, leave alone, and cost.
 
     ``edits`` is the pending batch in ``overrides.json`` shape — the same
@@ -280,6 +282,9 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     ``resumes`` says the world's saved simulation answers this batch
     (:func:`world.stage_checkpoint.would_resume`, which the caller asks,
     because this module never reads a world): the rebuild starts at the names.
+    ``resumes_at_peoples`` says the saved ground answers it
+    (:func:`world.stage_checkpoint.would_resume_terrain`): a batch of
+    settlement, road and realm edits starts at the peoples.
     """
     edits = dict(edits or {})
     unknown = sorted(
@@ -348,10 +353,16 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     resimulated = [row for row in entries
                    if row["applied_via"] == "resimulation"]
     resuming = bool(resimulated) and bool(resumes) and not settings_fields
+    at_peoples = (bool(resimulated) and not resuming and bool(resumes_at_peoples)
+                  and not settings_fields)
     if resuming:
         cost = dict(COSTS["late"])
         rebuilds = downstream_of(RESUME_STAGE)
         untouched = upstream_of(RESUME_STAGE)
+    elif at_peoples:
+        cost = dict(COSTS["late"])
+        rebuilds = downstream_of(PEOPLES_STAGE)
+        untouched = upstream_of(PEOPLES_STAGE)
     elif resimulated:
         cost = dict(COSTS["full"])
         rebuilds = _stages()
@@ -368,7 +379,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         "schema_version": SCHEMA_VERSION,
         "edits": entries,
         "total": sum(row["count"] for row in entries),
-        "applied_via": ("resume" if resuming else
+        "applied_via": ("resume" if resuming else "resume_peoples" if at_peoples else
                         "resimulation" if resimulated else "immediate"),
         "cost": cost,
         "rebuilds": rebuilds,
@@ -385,9 +396,10 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         },
         "checkpoint": _checkpoint_note(bool(resimulated)),
         "estimate": (_resume_estimate(atlas) if resuming else
+                     _peoples_estimate(atlas) if at_peoples else
                      _estimate(bool(resimulated), history, width=width,
                                height=height, tier=tier, atlas=atlas)),
-        "waste": (None if resuming else
+        "waste": (None if resuming or at_peoples else
                   _waste_note(entries, bool(resimulated), shallowest)),
         "browsing": "The map, the codex and every export stay usable while "
                     "edits are pending. Nothing is applied until you say so.",
@@ -444,6 +456,15 @@ def _resume_estimate(atlas: bool) -> Dict[str, Any]:
     return {"known": False,
             "text": ("Starts at the names: the simulated world is kept from the "
                      "last rebuild, and only names, lore and maps are drawn again."
+                     + (" Redrawing the atlas plates is most of that time."
+                        if atlas else ""))}
+
+
+def _peoples_estimate(atlas: bool) -> Dict[str, Any]:
+    return {"known": False,
+            "text": ("Starts at the peoples: the terrain, climate and rivers are "
+                     "kept from the last rebuild, and only the settlements, roads, "
+                     "realms, names, lore and maps are made again."
                      + (" Redrawing the atlas plates is most of that time."
                         if atlas else ""))}
 

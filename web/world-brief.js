@@ -61,7 +61,7 @@
       land: ['brief-geology-age', 'brief-coasts', 'brief-land', 'brief-mountains'],
       climate: ['brief-temperature', 'brief-wetness', 'brief-seasons',
         'brief-rivers', 'brief-forests'],
-      peoples: ['brief-density', 'brief-lore', 'brief-maritime', 'brief-magic',
+      peoples: ['brief-lore', 'brief-maritime', 'brief-magic',
         'brief-magic-source', 'brief-magic-cost'],
       languages: ['brief-family-relation', 'brief-family-min',
         'brief-family-max', 'brief-name-length', 'brief-apostrophes'],

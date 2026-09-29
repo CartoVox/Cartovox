@@ -644,6 +644,68 @@ def plan_realm_feature_change(
             "replacements": replacements}
 
 
+def apply_realm_removals(
+        grid, civilization, operations: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Take away the realms the author removed, before realms are grown.
+
+    A realm is the ground its capital's flood reaches, so removing one means
+    its capital stops raising a flag: a founding hearth steps down to a
+    regional centre and a provincial seat is never seated again. The places
+    themselves stay, with their names, roads and ports. The ground goes to
+    whichever neighbouring realm reaches it by travel cost, and what nobody
+    reaches is wilderness -- the realm is simply never founded, which is
+    what makes the edit hold through every later rebuild: the capital is
+    found again by where it stands (``seat_lat``/``seat_lon``), within the
+    reach name continuity uses for "the same place", not by a number that a
+    rebuild may give to another realm.
+    """
+    groups = ("cradles", "secondary", "towns")
+    reports: list[dict] = []
+    changed = False
+    for operation in enabled_operations(operations):
+        if (operation.get("domain") != "settlement"
+                or operation.get("feature_type") != "realm"
+                or str(operation.get("action") or "") != "remove"):
+            continue
+        try:
+            row, col = anchor_cell(grid, {"lat": operation.get("seat_lat"),
+                                          "lon": operation.get("seat_lon")})
+        except ValueError as exc:
+            reports.append(_result(operation, "invalid_anchor", reason=str(exc)))
+            continue
+        best = None
+        for group in groups:
+            for index, place in enumerate(getattr(civilization, group, None) or []):
+                try:
+                    d_row = abs(int(place["row"]) - row)
+                    d_col = abs(int(place["col"]) - col)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                d_col = min(d_col, grid.w - d_col)
+                reach = max(d_row, d_col)
+                if reach <= KEEP_REACH_CELLS and (best is None or reach < best[0]):
+                    best = (reach, group, index)
+        if best is None:
+            reports.append(_result(operation, "unmatched"))
+            continue
+        _reach, group, index = best
+        rows = getattr(civilization, group)
+        place = rows[index]
+        if group == "cradles":
+            rows.pop(index)
+            place = dict(place, primary=False, no_seat=True, realm_removed=True)
+            civilization.secondary.append(place)
+        else:
+            place["no_seat"] = True
+            place["realm_removed"] = True
+        changed = True
+        reports.append(_result(operation, "applied", 1, action="remove",
+                               stepped_down=group))
+    if changed and hasattr(civilization, "_mark_ports"):
+        civilization._mark_ports()
+    return reports
+
+
 def apply_realm_feature_changes(
         grid, land: np.ndarray, settlement,
         operations: Iterable[Mapping[str, Any]]) -> list[dict]:
@@ -661,7 +723,9 @@ def apply_realm_feature_changes(
     changed_any = False
     for operation in enabled_operations(operations):
         if (operation.get("domain") != "settlement"
-                or operation.get("feature_type") != "realm"):
+                or operation.get("feature_type") != "realm"
+                or str(operation.get("action") or "") == "remove"):
+            # A removed realm is never founded (apply_realm_removals).
             continue
         try:
             row, col = anchor_cell(grid, operation)

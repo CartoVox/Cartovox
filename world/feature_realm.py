@@ -41,6 +41,74 @@ def _protected_places(summary: Mapping[str, Any], shape) -> np.ndarray:
     return result
 
 
+def realm_seat(world_dir: str, summary: Mapping[str, Any], realm_id: int):
+    """Where realm ``realm_id``'s capital stands, as ``(lat, lon)``, or None.
+
+    A founding hearth's realm is numbered with it, so its seat is that cradle;
+    a provincial realm's seat is in the sites the names were kept by.
+    """
+    cradles = summary.get("cradles") or []
+    if 0 <= realm_id < len(cradles):
+        place = cradles[realm_id] or {}
+        try:
+            return float(place["lat"]), float(place["lon"])
+        except (KeyError, TypeError, ValueError):
+            return None
+    from .name_continuity import SITES_FILE
+    sites = (read_json(os.path.join(world_dir, SITES_FILE), {}) or {}).get("sites") or {}
+    point = (sites.get("realm_seats") or {}).get(f"C{realm_id + 1}")
+    try:
+        return float(point[0]), float(point[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _removal(world_dir: str, feature_id: str, realm_id: int, row: int, col: int,
+             realm: np.ndarray, land: np.ndarray, revision: str) -> dict[str, Any]:
+    """Stage taking a whole realm away: its capital stops raising a flag."""
+    if not (land[row, col] and int(realm[row, col]) == realm_id):
+        raise ValueError("The selected realm is no longer present at its anchor")
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    seat = realm_seat(world_dir, summary, realm_id)
+    if seat is None:
+        raise ValueError("This realm's capital could not be found in the saved world")
+    height, width = realm.shape
+    key = f"C{realm_id + 1}"
+    name = str(((summary.get("names") or {}).get("realms") or {}).get(key)
+               or f"Realm {realm_id + 1}")
+    selected = (realm == realm_id) & land
+    operation = {
+        "domain": "settlement",
+        "action": "remove",
+        "feature_type": "realm",
+        "feature_id": feature_id,
+        "feature_name": name,
+        "feature_action_label": f"Remove {name}",
+        "lat": round(90 - (row + 0.5) * 180 / height, 6),
+        "lon": round(-180 + (col + 0.5) * 360 / width, 6),
+        "seat_lat": round(seat[0], 6),
+        "seat_lon": round(seat[1], 6),
+        "realm_id": realm_id,
+        "feature_selected_cells": int(selected.sum()),
+        "feature_changed_cells": int(selected.sum()),
+    }
+    return {
+        "schema_version": 1,
+        "active_revision": revision,
+        "operation": operation,
+        "preview_overlay": _overlay(selected, selected, "remove"),
+        "summary": {
+            "feature_id": feature_id, "feature_name": name, "action": "remove",
+            "selected_cells": int(selected.sum()), "changed_cells": int(selected.sum()),
+            "statement": (
+                f"{name} is no longer founded. Its capital and towns stay as "
+                "places; its ground goes to whichever neighbouring realm reaches "
+                "it, and what nobody reaches becomes wilderness. Terrain and "
+                "climate stay as they are, so the rebuild starts at the peoples."),
+        },
+    }
+
+
 def build_realm_feature_operation(
         world_dir: str, feature_id: str, action: str, *,
         expected_revision: str | None = None) -> dict[str, Any]:
@@ -50,8 +118,8 @@ def build_realm_feature_operation(
         raise RuntimeError(
             f"The active revision changed from {expected_revision} to {revision}")
     action = str(action or "").lower()
-    if action not in {"expand", "shrink"}:
-        raise ValueError("Realm action must be expand or shrink")
+    if action not in {"expand", "shrink", "remove"}:
+        raise ValueError("Realm action must be expand, shrink or remove")
     match = _REALM_ID.fullmatch(str(feature_id or ""))
     if not match:
         raise ValueError("Only a selected realm can use this action")
@@ -64,6 +132,8 @@ def build_realm_feature_operation(
         land = np.asarray(saved["land"], dtype=bool)
     if not (0 <= row < realm.shape[0] and 0 <= col < realm.shape[1]):
         raise ValueError("Selected realm anchor is outside this world")
+    if action == "remove":
+        return _removal(world_dir, str(feature_id), realm_id, row, col, realm, land, revision)
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     planned = plan_realm_feature_change(
         land, realm, row, col, action, realm_id,

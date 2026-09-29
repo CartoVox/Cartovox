@@ -236,6 +236,16 @@
           run: () => { go('explorer'); after(() => click('btn-roll-similar'), 80); } },
         { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'Nations, cultures and tongues in the World Brief',
           run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },
+        { id: 'act:realms', group: 'Action', label: 'Realms & settlements',
+          hint: 'Which realms, nations, kingdoms and towns the world invents (civilization, civilisation)',
+          run: () => {
+            go('explorer');
+            after(() => {
+              const panel = doc.getElementById('nation-brief-panel');
+              if (panel) panel.open = true;
+              doc.getElementById('brief-density')?.focus();
+            }, 80);
+          } },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
           run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
         { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',

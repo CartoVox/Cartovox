@@ -350,7 +350,7 @@ def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                     "ones a reader finds first, with enough between them to "
                     "make a journey.",
                     n_secondary=5, n_towns=90),
-            _option("mine_only", "Only the places I placed",
+            _option("mine_only", "Only the realms and places I make",
                     "CartoVox invents no settlements at all. If you drew "
                     "nothing, the world gets one founding hearth and no more "
                     "-- realms, roads and lore still follow from it.",

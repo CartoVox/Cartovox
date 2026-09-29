@@ -169,16 +169,18 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     # Priced against a world, a batch that leaves the simulation's inputs as
     # they were starts at the names (world/stage_checkpoint.py).
     resumes, resume_reason = False, "no world was named"
+    at_peoples = False
     if body.get("world_id") and not fields:
         from studio_routes.request import resolve_world_directory
         world_dir, problem = resolve_world_directory(
             str(_context(context, "worlds_root")()), str(body.get("world_id")))
         if problem is None:
             from world.override import _merge_overrides, get_world_overrides
-            from world.stage_checkpoint import would_resume
+            from world.stage_checkpoint import would_resume, would_resume_terrain
             try:
-                resumes, resume_reason = would_resume(
-                    world_dir, _merge_overrides(get_world_overrides(world_dir), edits or {}))
+                merged = _merge_overrides(get_world_overrides(world_dir), edits or {})
+                resumes, resume_reason = would_resume(world_dir, merged)
+                at_peoples = (not resumes) and would_resume_terrain(world_dir, merged)[0]
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 resumes, resume_reason = False, f"the world could not be read ({type(exc).__name__})"
     try:
@@ -187,10 +189,12 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             settings_fields=[str(f) for f in (fields or [])],
             history=load_build_history(),
             width=grid[0], height=grid[1],
-            tier=tier, atlas=bool(body.get("atlas")), resumes=resumes)
+            tier=tier, atlas=bool(body.get("atlas")), resumes=resumes,
+            resumes_at_peoples=at_peoples)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    result["resume"] = {"available": bool(resumes), "reason": resume_reason}
+    result["resume"] = {"available": bool(resumes), "reason": resume_reason,
+                        "at_peoples": bool(at_peoples)}
     return JsonResponse(result)
 
 

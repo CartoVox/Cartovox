@@ -1271,10 +1271,18 @@ DEFINITIONS: Dict[str, str] = {
                       "keeping only realm and culture names, capitals, "
                       "territories and measured trade for an author who "
                       "brings their own lore.",
-    "civilisation": "How much of a people the world invents: a settled "
-                    "world, only the places you drew or pinned, or none at "
-                    "all -- a physical world with no settlements, realms, "
-                    "roads, sea lanes or city plans, and a much faster build.",
+    "civilisation": "Which realms and settlements the world invents -- its "
+                    "nations, kingdoms and towns (civilization): generated "
+                    "realms and towns around yours, only the realms and places "
+                    "you make (drawn, pinned or described in the nation brief), "
+                    "or no peoples at all -- a physical world with no "
+                    "settlements, realms, roads, sea lanes or city plans, and a "
+                    "much faster build. On a saved world it is changed under "
+                    "Realms & settlements, and the rebuild starts at the "
+                    "peoples: the terrain stays as it is.",
+    "build_realms": "Whether realm borders -- the nations and kingdoms -- are "
+                    "grown around the capitals at all. Off keeps the towns, "
+                    "roads and sea lanes and draws no borders.",
     "build_roads": "Whether roads are routed between settlements at all.",
     "pass_min_elev_m": "How high a road's summit must be before that summit "
                        "counts as a pass worth holding with a keep.",
@@ -1552,7 +1560,8 @@ LABEL_OVERRIDES = {
     "name_allowed_families": "Allowed language families",
     "name_forbidden_families": "Forbidden language families",
     "n_secondary": "Number of secondary hearths",
-    "civilisation": "Peoples",
+    "civilisation": "Realms & settlements",
+    "build_realms": "Generate realm borders",
     "generated_lore": "Generated lore",
     "forest_cover": "Forest cover",
     "wetland_cover": "Wetland cover",

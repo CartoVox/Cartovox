@@ -46,6 +46,14 @@ matches: a world folder shared or imported from elsewhere cannot bring a
 checkpoint that loads. The loader also accepts only the classes a checkpoint
 holds. It is a derived cache: never backed up, exported or copied with the
 world, and deleted at the start of every full rebuild's commit.
+
+**The ground.** A second checkpoint, ``terrain.ckpt``, holds the world as it
+stood just before the first hearth was chosen, keyed by everything the
+ground reads and nothing the peoples do (:func:`terrain_inputs`). A rebuild
+whose only changes are the Peoples settings, the nation brief, the drawn
+towns and borders or the settlement, road, realm and place-of-power edits
+starts at the civilisation phase (:func:`resume_terrain`). It is written by
+the same full rebuilds and kept by the rebuilds that stood on it.
 """
 
 from __future__ import annotations
@@ -74,6 +82,8 @@ DATA_NAME = "simulation.ckpt"
 SIGNATURE_NAME = "simulation.sig"
 SECRET_NAME = "stage-cache.key"
 PLATES_NAME = "plates.json"
+TERRAIN_DATA_NAME = "terrain.ckpt"
+TERRAIN_SIGNATURE_NAME = "terrain.sig"
 
 #: Pipeline phases a resumed rebuild does not run.
 SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation", "hydrology",
@@ -102,6 +112,67 @@ READ: Dict[str, frozenset] = {
                               "road_class", "sea_lanes", "sea_lane_ends",
                               "sea_lane_roles", "forts", "realm_reach"}),
 }
+
+#: Large attributes of the ground's stage objects the peoples and the publishing
+#: half read, by class (:func:`capture_terrain`), measured by recording every
+#: attribute read after the boundary in full rebuilds with the peoples full,
+#: authored (with a nation brief) and none, and with fantasy off, together
+#: with :data:`READ` (atlas plates) and a deep-time foundation's arrays, which
+#: only the archive reads. Anything else large is left out, and reading it
+#: sends the rebuild back to tectonics (:class:`CheckpointMiss`).
+TERRAIN_READ: Optional[Dict[str, frozenset]] = {
+    "Tectonics": frozenset({
+        "b_intensity", "btype", "continental_mask", "foundation",
+        "foundation_crust_age_myr", "foundation_crust_thickness_km",
+        "foundation_plate_group_id", "foundation_selected_age_myr",
+        "foundation_terrane_id", "hotspot_mask", "igneous_province_intensity", "intent",
+        "plate_id", "plates", "primary_ridge_anchors", "ridge_skeleton_mask",
+        "terrain_import", "vel_e", "vel_n"}),
+    "Climate": frozenset({
+        "current_solver", "current_u", "current_v", "dist_to_sea", "ice_fraction",
+        "ice_target_temperature_offset_c", "moisture_provenance",
+        "moisture_unresolved_fraction", "orbital_state", "precip_annual", "precip_driest",
+        "precip_ocean_source_mm", "precip_recycled_source_mm",
+        "precip_unresolved_source_mm", "precip_wettest", "radiative_temperature_offset_c",
+        "realized_ice_fraction", "seasons", "sst_anomaly", "temp_annual", "temp_coldest",
+        "temp_warmest", "wind_u_annual", "wind_v_annual"}),
+    "Glaciation": frozenset({
+        "deposition_m", "erosion_m", "ice_flux", "intensity", "lake_density_per_10000_km2",
+        "lake_potential", "maximum_ice_thickness_m"}),
+    "Hydrology": frozenset({
+        "channel_depth_m", "channel_downstream", "channel_morphology_id",
+        "channel_regime_id", "channel_width_m", "conditioning", "conditioning_diagnostics",
+        "deltas", "depression_basins", "depression_depth", "depression_id",
+        "discharge_m3yr", "discharge_mean_m3s", "discharge_min_m3s", "discharge_peak_m3s",
+        "discharge_season_names", "discharge_season_weights", "discharge_seasonal_m3yr",
+        "drainage_basin_id", "drainage_basins", "drainage_km2", "filled",
+        "floodplain_width_km", "flow_angle_rad", "flow_fraction_a", "flow_fraction_b",
+        "flow_receiver_a", "flow_receiver_b", "groundwater_storage_mm", "is_major_river",
+        "is_river", "lake", "lake_connections", "lake_depth", "lake_id", "lake_nodes",
+        "lake_outlet", "lake_regime_id", "max_slope", "permafrost_fraction",
+        "permanence_index", "river_branches", "river_diagnostics",
+        "river_geometry_diagnostics", "river_nodes", "river_reaches", "rivers",
+        "routing_elevation", "runoff_annual_mm", "runoff_seasonal_mm", "salt_pan",
+        "snowmelt_fraction", "snowpack_mm", "stream_order", "substrate_permeability", "tides",
+        "water"}),
+    "Tides": frozenset({
+        "coastal_range_m", "enabled", "intertidal_fraction", "stats", "tidal_range_m"}),
+    "SurfaceGeology": frozenset({
+        "bedrock_id", "crust_age_myr", "drainage", "fertility", "organic_carbon",
+        "rockiness", "soil_depth_m", "soil_id"}),
+    "GeologicalResources": frozenset({
+        "banded_iron_potential", "coal_potential", "copper_potential",
+        "development_potential", "diversity", "evaporites_potential",
+        "geothermal_potential", "hydrocarbons_potential", "iron_potential",
+        "precious_potential", "primary_id", "prospectivity", "strategic_potential"}),
+}
+
+#: What the peoples and the publishing half read of each season: the season
+#: panels, the wind maps and the archive's seasonal frames. The moisture
+#: accounting kept beside them is read only by the climate itself.
+SEASON_READ = frozenset({
+    "declination_deg", "orbital_distance_au", "stellar_flux_wm2", "temperature",
+    "pressure", "wind_u", "wind_v", "precip_raw", "precip_mm"})
 
 #: Kept as names only: the second half counts the seasons and never reads them.
 KEYS_ONLY = {("Climate", "seasons")}
@@ -156,9 +227,17 @@ def cache_dir(world_dir: str) -> str:
     return os.path.join(world_dir, CACHE_DIR)
 
 
-def discard(world_dir: str) -> None:
-    """Remove the checkpoint; the next rebuild runs in full."""
-    for name in (SIGNATURE_NAME, DATA_NAME, PLATES_NAME):
+def discard(world_dir: str, *, keep_terrain: bool = False) -> None:
+    """Remove the checkpoint; the next rebuild runs in full.
+
+    ``keep_terrain`` leaves the saved ground (:func:`resume_terrain`): a
+    rebuild that started at the peoples replaces the simulated world, not the
+    ground it stood on.
+    """
+    names = [SIGNATURE_NAME, DATA_NAME, PLATES_NAME]
+    if not keep_terrain:
+        names += [TERRAIN_SIGNATURE_NAME, TERRAIN_DATA_NAME]
+    for name in names:
         try:
             os.unlink(os.path.join(cache_dir(world_dir), name))
         except FileNotFoundError:
@@ -417,6 +496,51 @@ def _keys_only(keys: Tuple[str, ...]) -> _KeysOnly:
     return _KeysOnly((key, None) for key in keys)
 
 
+class _PartMapping(dict):
+    """A mapping that kept some of its values and refuses the rest.
+
+    Reading a key it left out raises :class:`CheckpointMiss`, and so does
+    walking it: a loop over a season would silently see fewer fields.
+    """
+
+    @classmethod
+    def of(cls, mapping: Mapping[str, Any], keep: Iterable[str]) -> "_PartMapping":
+        keep = set(keep)
+        part = cls((key, value) for key, value in mapping.items() if key in keep)
+        part._dropped = frozenset(key for key in mapping if key not in keep)
+        return part
+
+    def __getitem__(self, key):
+        if key in getattr(self, "_dropped", ()):
+            raise CheckpointMiss(f"the season field {key!r}")
+        return dict.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        if key in getattr(self, "_dropped", ()):
+            raise CheckpointMiss(f"the season field {key!r}")
+        return dict.get(self, key, default)
+
+    def __contains__(self, key):
+        return dict.__contains__(self, key) or key in getattr(self, "_dropped", ())
+
+    def _refuse(self, *_args, **_kwargs):
+        raise CheckpointMiss("a season walked field by field")
+
+    __iter__ = keys = values = items = _refuse
+
+    def __len__(self):
+        return dict.__len__(self) + len(getattr(self, "_dropped", ()))
+
+    def __reduce__(self):
+        return (_part_mapping, (dict(dict.items(self)), tuple(sorted(self._dropped))))
+
+
+def _part_mapping(kept: Dict[str, Any], dropped: Tuple[str, ...]) -> _PartMapping:
+    part = _PartMapping(kept)
+    part._dropped = frozenset(dropped)
+    return part
+
+
 def _round_to_archive(value: np.ndarray) -> None:
     """Round a float field in place to the precision the archive keeps."""
     if value.dtype == np.float64 and value.flags.writeable:
@@ -431,23 +555,29 @@ def _stage_objects(sim: SimpleNamespace) -> List[Any]:
     return objects
 
 
-def _cut(obj: Any, kept_whole: set) -> Tuple[Dict[str, Any], Tuple[str, ...]]:
+def _cut(obj: Any, kept_whole: set,
+         reads: Optional[Mapping[str, frozenset]] = READ,
+         keys_only: Iterable[Tuple[str, str]] = KEYS_ONLY) -> Tuple[Dict[str, Any], Tuple[str, ...]]:
     """The attributes of one stage object worth keeping, and those dropped.
 
     ``kept_whole`` holds the ids of what is always kept: the other stage
     objects (cut down themselves) and the grid and settings, which the resumed
-    rebuild supplies afresh.
+    rebuild supplies afresh. ``reads`` names, by class, the large attributes
+    worth keeping; ``None`` keeps every one. ``keys_only`` names the mappings
+    kept as their keys alone.
     """
-    cls = type(obj).__name__
-    read = READ.get(cls, frozenset())
+    cls = _base_class(type(obj)).__name__
+    read = None if reads is None else reads.get(cls, frozenset())
     kept: Dict[str, Any] = {}
-    dropped = []
+    # A stage read back from the saved ground already refuses what that
+    # checkpoint left out; it goes on refusing it from this one.
+    dropped = list(getattr(type(obj), "_checkpoint_missing", ()))
     for name, value in vars(obj).items():
         if (cls, name) in NEVER:
             dropped.append(name)
-        elif (cls, name) in KEYS_ONLY and isinstance(value, Mapping):
+        elif (cls, name) in keys_only and isinstance(value, Mapping):
             kept[name] = _KeysOnly.of(value)
-        elif name in read or id(value) in kept_whole or not _heavy(value):
+        elif read is None or name in read or id(value) in kept_whole or not _heavy(value):
             kept[name] = value
         else:
             dropped.append(name)
@@ -458,11 +588,17 @@ def _restore_stage(cls: type, dropped: Tuple[str, ...]) -> Any:
     return object.__new__(_shell(cls, dropped))
 
 
+def _base_class(cls: type) -> type:
+    """The stage's own class, under the shell a checkpoint put round it."""
+    return getattr(cls, "_checkpoint_base", cls)
+
+
 _SHELLS: Dict[Tuple[type, Tuple[str, ...]], type] = {}
 
 
 def _shell(cls: type, dropped: Tuple[str, ...]) -> type:
     """A subclass that refuses the attributes the checkpoint left out."""
+    cls = _base_class(cls)
     key = (cls, tuple(dropped))
     shell = _SHELLS.get(key)
     if shell is not None:
@@ -481,7 +617,9 @@ def _shell(cls: type, dropped: Tuple[str, ...]) -> type:
         self.__dict__.update(state)
 
     namespace: Dict[str, Any] = {"__getattr__": __getattr__, "__setstate__": __setstate__,
-                                 "__module__": cls.__module__, "__qualname__": cls.__qualname__}
+                                 "__module__": cls.__module__, "__qualname__": cls.__qualname__,
+                                 "_checkpoint_base": cls,
+                                 "_checkpoint_missing": tuple(sorted(missing))}
     for name in missing:
         if hasattr(cls, name):
             # A class-level default would answer for the missing value.
@@ -494,10 +632,12 @@ def _shell(cls: type, dropped: Tuple[str, ...]) -> type:
 
 
 class _Pickler(pickle.Pickler):
-    def __init__(self, file, ctx: SimpleNamespace, stages: Dict[int, Tuple[Any, Dict[str, Any], Tuple[str, ...]]]):
+    def __init__(self, file, ctx: SimpleNamespace, stages: Dict[int, Tuple[Any, Dict[str, Any], Tuple[str, ...]]],
+                 round_floats: bool = False):
         super().__init__(file, protocol=5, buffer_callback=self._buffer)
         self.ctx = ctx
         self.stages = stages
+        self.round_floats = round_floats
         self.buffers: List[np.ndarray] = []
 
     def persistent_id(self, obj):
@@ -516,7 +656,11 @@ class _Pickler(pickle.Pickler):
         entry = self.stages.get(id(obj))
         if entry is not None and entry[0] is obj:
             _obj, state, dropped = entry
-            return (_restore_stage, (type(obj), dropped), state)
+            return (_restore_stage, (_base_class(type(obj)), dropped), state)
+        if self.round_floats and isinstance(obj, np.ndarray) and obj.size >= LIGHT_ELEMENTS:
+            # Everything the saved ground holds is read from here on at the
+            # archive's precision, simulated or read back alike.
+            _round_to_archive(obj)
         return NotImplemented
 
     def _buffer(self, buffer: pickle.PickleBuffer):
@@ -703,7 +847,7 @@ def _compact(array: np.ndarray) -> np.ndarray:
 def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None) -> Optional[str]:
     """Write the checkpoint for the next rebuild, or say why there is none."""
     out_dir = ctx.out_dir
-    discard(out_dir)
+    discard(out_dir, keep_terrain=True)
     if any(_array_digest(array) != digest for array, digest in zip(held.buffers, held.digests)):
         return "a field of the simulated world changed after the simulation"
     components, decided, reason = _fixed_point(ctx, sim, held)
@@ -774,6 +918,7 @@ _ALLOWED_GLOBALS = frozenset({
     ("collections", "deque"), ("collections", "Counter"),
     ("world.stage_checkpoint", "_restore_stage"),
     ("world.stage_checkpoint", "_keys_only"),
+    ("world.stage_checkpoint", "_part_mapping"),
 })
 
 
@@ -811,12 +956,13 @@ class _Unpickler(pickle.Unpickler):
         raise pickle.UnpicklingError(f"a checkpoint does not hold {module}.{name}")
 
 
-def _read(out_dir: str) -> Tuple[Optional[zipfile.ZipFile], str]:
+def _read(out_dir: str, data_name: str = DATA_NAME,
+          signature_name: str = SIGNATURE_NAME) -> Tuple[Optional[zipfile.ZipFile], str]:
     folder = cache_dir(out_dir)
     try:
-        with open(os.path.join(folder, DATA_NAME), "rb") as handle:
+        with open(os.path.join(folder, data_name), "rb") as handle:
             data = handle.read()
-        with open(os.path.join(folder, SIGNATURE_NAME), "rb") as handle:
+        with open(os.path.join(folder, signature_name), "rb") as handle:
             signature = handle.read().decode("ascii", "replace").strip()
     except OSError:
         return None, "there is no saved simulation"
@@ -881,6 +1027,46 @@ def would_resume(world_dir: str, overrides: Mapping[str, Any]) -> Tuple[bool, st
     together. Answers the way :func:`world.override.resimulate_with_overrides`
     would decide it, for the rebuild plan and review.
     """
+    from .manager import saved_world_seed
+    if saved_world_seed(world_dir) is None:
+        return False, "the world does not record its seed"
+    if not os.path.isfile(os.path.join(cache_dir(world_dir), DATA_NAME)):
+        return False, "there is no saved simulation"
+    try:
+        return ready(_planning_ctx(world_dir, overrides))
+    except Exception as exc:  # noqa: BLE001 - a price is never worth an error page
+        return False, f"the world could not be read ({type(exc).__name__})"
+
+
+def would_resume_terrain(world_dir: str, overrides: Mapping[str, Any],
+                         settings: Optional[Mapping[str, Any]] = None) -> Tuple[bool, str]:
+    """Whether a rebuild with these edits and settings would start at the peoples.
+
+    Answered the way :func:`world.override.resimulate_with_overrides` decides
+    it, for pricing a Peoples change or a drawn realm before it runs.
+    """
+    from .manager import saved_world_seed
+    if saved_world_seed(world_dir) is None:
+        return False, "the world does not record its seed"
+    if not os.path.isfile(os.path.join(cache_dir(world_dir), TERRAIN_DATA_NAME)):
+        return False, "there is no saved ground"
+    try:
+        archive, _meta, reason = _open_terrain(_planning_ctx(world_dir, overrides, settings))
+    except Exception as exc:  # noqa: BLE001 - a price is never worth an error page
+        return False, f"the world could not be read ({type(exc).__name__})"
+    if archive is None:
+        return False, reason
+    archive.close()
+    return True, ""
+
+
+def _planning_ctx(world_dir: str, overrides: Mapping[str, Any],
+                  settings: Optional[Mapping[str, Any]] = None) -> Optional[SimpleNamespace]:
+    """The rebuild context a plan is priced against, without running anything.
+
+    ``settings`` are changes to the world's saved settings the rebuild would
+    make first (a Peoples choice made on a saved world, say).
+    """
     from . import name_continuity as continuity
     from .edit_schema import enabled_operations, normalise_overrides
     from .generation_policy import story_config
@@ -893,29 +1079,53 @@ def would_resume(world_dir: str, overrides: Mapping[str, Any]) -> Tuple[bool, st
 
     seed = saved_world_seed(world_dir)
     if seed is None:
-        return False, "the world does not record its seed"
-    if not os.path.isfile(os.path.join(cache_dir(world_dir), DATA_NAME)):
-        return False, "there is no saved simulation"
+        return None
+    cfg = _resolved_config_for_world(world_dir, seed, "balanced", {})
+    overrides = normalise_overrides(dict(overrides or {}))
+    operations = list(overrides.get("elevation_nudges", [])) + [
+        op for op in terrain_operations(overrides.get("region_briefs", []))
+        if op.get("mode") == "protect"]
+    protection = None
+    if any(op.get("mode") == "protect" and op.get("protection_scope") == "terrain"
+           for op in enabled_operations(operations)):
+        protection = TerrainProtection.from_world(
+            Grid(cfg.width, cfg.height, cfg.radius_km), world_dir, operations)
+    if settings:
+        cfg = dataclasses.replace(cfg, **dict(settings))
+    return SimpleNamespace(
+        seed=seed, out_dir=world_dir, cfg=cfg, overrides_data=overrides,
+        terrain_protection=protection, name_continuity=True,
+        names_before=continuity.previous(world_dir),
+        previous_summary=read_json(os.path.join(world_dir, "world_summary.json"), {}) or {},
+        story_seed=int(story_config(cfg).seed))
+
+
+def peoples_price(world_dir: str, settings: Optional[Mapping[str, Any]] = None,
+                  overrides: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """What a rebuild that changes only the peoples would cost this world.
+
+    ``starts_at`` is ``"peoples"`` when the saved ground answers it and
+    ``"tectonics"`` otherwise; ``seconds`` is read from the world's own last
+    build, without the phases the saved ground skips when it is used.
+    """
+    from .manifest import read_json
+    if overrides is None:
+        from .override import get_world_overrides
+        overrides = get_world_overrides(world_dir)
+    resumes, reason = would_resume_terrain(world_dir, overrides, settings)
+    timings = (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}).get(
+        "build_timings") or {}
+    seconds: Optional[float] = None
     try:
-        cfg = _resolved_config_for_world(world_dir, seed, "balanced", {})
-        overrides = normalise_overrides(dict(overrides or {}))
-        operations = list(overrides.get("elevation_nudges", [])) + [
-            op for op in terrain_operations(overrides.get("region_briefs", []))
-            if op.get("mode") == "protect"]
-        protection = None
-        if any(op.get("mode") == "protect" and op.get("protection_scope") == "terrain"
-               for op in enabled_operations(operations)):
-            protection = TerrainProtection.from_world(
-                Grid(cfg.width, cfg.height, cfg.radius_km), world_dir, operations)
-        ctx = SimpleNamespace(
-            seed=seed, out_dir=world_dir, cfg=cfg, overrides_data=overrides,
-            terrain_protection=protection, name_continuity=True,
-            names_before=continuity.previous(world_dir),
-            previous_summary=read_json(os.path.join(world_dir, "world_summary.json"), {}) or {},
-            story_seed=int(story_config(cfg).seed))
-        return ready(ctx)
-    except Exception as exc:  # noqa: BLE001 - a price is never worth an error page
-        return False, f"the world could not be read ({type(exc).__name__})"
+        total = float(timings.get("total_seconds"))
+    except (TypeError, ValueError):
+        total = None
+    if total is not None:
+        skipped = sum(float(row.get("seconds") or 0.0) for row in timings.get("phases") or []
+                      if isinstance(row, Mapping) and row.get("key") in TERRAIN_SKIPPED_PHASES)
+        seconds = max(1.0, total - skipped) if resumes else total
+    return {"starts_at": "peoples" if resumes else "tectonics", "reason": reason,
+            "seconds": None if seconds is None else int(round(seconds))}
 
 
 def resume(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
@@ -958,6 +1168,335 @@ def _resume(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
     sim.settlement_order = decided.get("settlement_order")
     sim.continuing = bool(decided.get("continuing", sim.continuing))
     return sim, ""
+
+
+# ---------------------------------------------------------------------------
+# The ground: a rebuild that changes only the peoples starts at the peoples
+# ---------------------------------------------------------------------------
+#
+# Choosing "only the realms and places I make", drawing a border or clearing
+# the generated realms changes who lives on the world, not the world. The
+# rebuild still ran tectonics, climate and hydrology again, which is most of
+# its time. At the end of every full rebuild the ground is therefore kept a
+# second time, as it stood just before the first hearth was chosen, keyed by
+# everything the ground reads and nothing the peoples do. A rebuild whose
+# only changes are the Peoples settings, the nation brief, the towns and
+# borders drawn on the canvas, or the settlement, road, realm and place-of-
+# power edits reads it back and starts at the civilisation phase.
+
+#: Pipeline phases a rebuild that starts at the peoples does not run.
+TERRAIN_SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation",
+                          "hydrology", "biomes", "resources")
+
+#: The ground's stage objects, as :func:`world.override._simulate_terrain` names them.
+TERRAIN_STAGES = ("tec", "clim", "glacial", "hyd", "surface", "resources")
+
+#: The ground's other values the peoples and the publishing half read.
+TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface",
+                 "domestication", "physiography", "aquifers", "ridge_analysis",
+                 "frame_record", "seam_shift", "feature_edit_report", "published")
+
+#: Files the ground writes. A rebuild that starts at the peoples leaves them
+#: as they are, so they must still be the ones the saved ground's rebuild wrote.
+TERRAIN_OUTPUTS = ("ridge_skeleton.json", "ridge_skeleton.geojson", "terrain_import.json",
+                   "tectonic_provenance.json", "orbital_forcing.json",
+                   "moisture_provenance.json")
+
+#: Settings only the peoples read: which places the world invents, how many,
+#: where they may stand, and the roads, sea lanes and realms between them.
+#: Nothing from tectonics to the crops reads one of them
+#: (tests/test_stage_checkpoint_terrain.py proves it by recording every
+#: setting the ground reads), so a change to one keeps the saved ground.
+CIVILISATION_FIELDS = frozenset({
+    "civilisation", "n_cradles", "n_secondary", "n_towns", "settled_landmass_min_km2",
+    "cradle_min_separation_km", "town_min_separation_km", "irrigation_gain",
+    "w_agriculture", "w_water", "w_coast", "w_terrain", "w_highland", "w_season",
+    "w_resources", "use_domestication_hearths",
+    "build_roads", "road_coarsen", "road_max_link_km", "road_wall_elev_m",
+    "build_realms", "realm_reach_km", "wilderness_share", "n_minor_realms",
+    "drawn_realm_hold", "pass_min_elev_m", "pass_min_climb_m", "pass_min_separation_km",
+    "build_sea_lanes", "port_max_coast_km", "port_share", "sea_lane_max_km",
+})
+
+#: Feature edits the peoples replay: settlements, roads, sea lanes and realms,
+#: and places of power (the impossible layer runs after the hearths). Rivers,
+#: lakes and biomes are the ground's and stay in its key.
+CIVILISATION_EDIT_DOMAINS = frozenset({"civilization", "settlement", "fantasy"})
+
+#: Parts of the import recipe only the peoples read: the towns and borders
+#: drawn on the canvas, and the town names read off an imported map.
+CIVILISATION_RECIPE_PARTS = (("drawn_canvas", "cities"), ("drawn_canvas", "realms"),
+                             ("map_labels", "cities"))
+
+
+def _terrain_config(cfg: Any) -> Dict[str, Any]:
+    return {key: value for key, value in dataclasses.asdict(cfg).items()
+            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS}
+
+
+def terrain_edits(overrides: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The author edits the ground reads: every one but story pins and the peoples' own."""
+    edits = {key: value for key, value in (overrides or {}).items() if key != "custom_pois"}
+    removals = edits.get("feature_removals")
+    if isinstance(removals, list):
+        edits["feature_removals"] = [
+            op for op in removals
+            if not (isinstance(op, Mapping) and op.get("domain") in CIVILISATION_EDIT_DOMAINS)]
+    return edits
+
+
+def _recipe_digest(world_dir: str) -> Optional[str]:
+    """The import recipe as the ground reads it: without the drawn towns and borders."""
+    path = os.path.join(world_dir, "terrain_import_recipe.json")
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError:
+        return None
+    try:
+        recipe = json.loads(raw)
+    except ValueError:
+        return _digest_bytes(raw)
+    if isinstance(recipe, dict):
+        for part, key in CIVILISATION_RECIPE_PARTS:
+            section = recipe.get(part)
+            if isinstance(section, dict) and key in section:
+                recipe[part] = {name: value for name, value in section.items() if name != key}
+    return _digest_bytes(_canonical(recipe).encode())
+
+
+def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
+                   protection: Any = "ctx", previous_summary: Any = None) -> Dict[str, Any]:
+    """Everything the ground reads, as digests, for one rebuild.
+
+    :func:`head_inputs` without what only the peoples read: the Peoples
+    settings, the nation brief, the drawn towns and borders, the peoples'
+    edits and where each town stood.
+    """
+    cfg = ctx.cfg if cfg is None else cfg
+    overrides = ctx.overrides_data if overrides is None else overrides
+    protection = ctx.terrain_protection if protection == "ctx" else protection
+    previous_summary = ctx.previous_summary if previous_summary is None else previous_summary
+    return {
+        "schema": SCHEMA_VERSION,
+        "code": _code_fingerprint(),
+        "seed": int(ctx.seed),
+        "config": _digest_bytes(_canonical(_terrain_config(cfg)).encode()),
+        "edits": _digest_bytes(_canonical(terrain_edits(overrides)).encode()),
+        "protection": _protection_digest(protection),
+        "files": {"world_brief.json": _file_digest(os.path.join(ctx.out_dir, "world_brief.json")),
+                  "terrain_import_recipe.json": _recipe_digest(ctx.out_dir)},
+        "referenced": _referenced_files(cfg),
+        "frame": _frame_input(previous_summary),
+    }
+
+
+#: How a changed input of the ground is named in the rebuild's log.
+_TERRAIN_REASONS = dict(
+    _REASONS, edits="a terrain, river, lake or biome edit changed",
+    config="a setting the ground reads changed",
+    files="the world brief or the import recipe changed")
+
+
+def capture_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> Capture:
+    """Round the ground to the archive's precision, then hold it.
+
+    Called at the boundary, before the first hearth is chosen, by every
+    rebuild that simulated the ground: from here on the peoples and the
+    publishing half read what a rebuild that starts at the peoples reads.
+    """
+    objects = _stage_objects(SimpleNamespace(**{name: getattr(terrain, name)
+                                                for name in TERRAIN_STAGES}))
+    kept_whole = {id(obj) for obj in objects} | {id(ctx.grid), id(ctx.cfg), id(ctx.story_cfg)}
+    stages = {}
+    for obj in objects:
+        kept, dropped = _cut(obj, kept_whole, TERRAIN_READ, keys_only=())
+        seasons = kept.get("seasons")
+        if type(obj).__name__ == "Climate" and isinstance(seasons, Mapping):
+            # The publishing half draws the seasons again, from these fields.
+            kept["seasons"] = {name: _PartMapping.of(season, SEASON_READ)
+                               if isinstance(season, Mapping) else season
+                               for name, season in seasons.items()}
+        stages[id(obj)] = (obj, kept, dropped)
+    world = {name: getattr(terrain, name) for name in TERRAIN_STAGES + TERRAIN_WORLD}
+    stream = io.BytesIO()
+    pickler = _Pickler(stream, ctx, stages, round_floats=True)
+    pickler.dump(world)
+    return Capture(state=stream.getvalue(), buffers=pickler.buffers,
+                   digests=[_array_digest(array) for array in pickler.buffers],
+                   placed_order={}, kept_order={})
+
+
+def _terrain_outputs(out_dir: str) -> Dict[str, Optional[str]]:
+    return {name: _file_digest(os.path.join(out_dir, name)) for name in TERRAIN_OUTPUTS}
+
+
+def _terrain_fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace) -> Tuple[Optional[Dict[str, Any]], str]:
+    """The ground's key for the next rebuild, or why the next one cannot use it."""
+    from .override import _resolved_config_for_world, get_world_overrides
+    from .terrain_protection import TerrainProtection
+    from .region_briefs import terrain_operations
+    from .frame import resolve_seam_shift
+    from .manifest import read_json
+
+    out_dir = ctx.out_dir
+    cfg = _resolved_config_for_world(out_dir, ctx.seed, ctx.preset, {})
+    overrides = get_world_overrides(out_dir)
+    try:
+        protection = TerrainProtection.from_world(
+            ctx.grid, out_dir, list(overrides.get("elevation_nudges", []))
+            + [op for op in terrain_operations(overrides.get("region_briefs", []))
+               if op.get("mode") == "protect"])
+    except (OSError, ValueError, KeyError) as exc:
+        return None, f"the preserved terrain could not be read back ({exc})"
+    summary_after = read_json(os.path.join(out_dir, "world_summary.json"), {}) or {}
+    before = terrain_inputs(ctx)
+    after = terrain_inputs(ctx, cfg=cfg, overrides=overrides, protection=protection,
+                           previous_summary=summary_after)
+    changed = [key for key in _changed(before, after) if key != "frame"]
+    if changed:
+        return None, "the rebuild changed what the ground reads: " + ", ".join(changed)
+    shift, _record = resolve_seam_shift(
+        ctx.grid, sim.land, cfg, getattr(sim.tec, "intent", None), summary_after.get("frame"),
+        terrain_import=bool(str(getattr(cfg, "terrain_heightmap_path", "") or "").strip()))
+    if int(shift) != int(sim.seam_shift):
+        return None, "the map seam would move"
+    return after, ""
+
+
+def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> Optional[str]:
+    """Write the saved ground for the next rebuild, or say why there is none."""
+    out_dir = ctx.out_dir
+    folder = cache_dir(out_dir)
+    for name in (TERRAIN_SIGNATURE_NAME, TERRAIN_DATA_NAME):
+        try:
+            os.unlink(os.path.join(folder, name))
+        except FileNotFoundError:
+            pass
+    if any(_array_digest(array) != digest for array, digest in zip(held.buffers, held.digests)):
+        return "a field of the ground changed after the ground was simulated"
+    components, reason = _terrain_fixed_point(ctx, sim)
+    if components is None:
+        return reason
+    npz_path = os.path.join(out_dir, "world_data.npz")
+    index = _npz_index(npz_path) if os.path.isfile(npz_path) else {}
+    candidates: Dict[Tuple[int, ...], List[str]] = {}
+    for (shape, dtype, _digest), _name in index.items():
+        candidates.setdefault(shape, [])
+        if dtype not in candidates[shape]:
+            candidates[shape].append(dtype)
+    specs: List[Dict[str, Any]] = []
+    stored: Dict[str, np.ndarray] = {}
+    for number, array in enumerate(held.buffers):
+        spec: Dict[str, Any] = {"dtype": array.dtype.str, "shape": list(array.shape)}
+        for dtype in candidates.get(array.shape, []):
+            target = np.dtype(dtype)
+            if target.kind != array.dtype.kind and not (target.kind == "f" and array.dtype.kind == "f"):
+                continue
+            converted = array.astype(target)
+            digest = _array_digest(converted)
+            name = index.get((array.shape, target.str, digest))
+            if name is not None and np.array_equal(converted.astype(array.dtype), array, equal_nan=True):
+                # The archive is written again by every rebuild that starts at
+                # the peoples, so the member is checked when read, not trusted.
+                spec["archive"], spec["digest"] = name, digest
+                break
+        if "archive" not in spec:
+            member = f"arrays/{number:04d}.npy"
+            stored[member] = _compact(np.ascontiguousarray(array))
+            spec["member"] = member
+        specs.append(spec)
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "key": _key(components),
+        "components": components,
+        "written_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "buffers": specs,
+        "outputs": _terrain_outputs(out_dir),
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.writestr("meta.json", json.dumps(meta, default=str))
+        archive.writestr("state.pickle", held.state)
+        for member, array in stored.items():
+            payload = io.BytesIO()
+            np.save(payload, array, allow_pickle=False)
+            archive.writestr(member, payload.getvalue())
+    data = buffer.getvalue()
+    secret = _secret(create=True)
+    os.makedirs(folder, exist_ok=True)
+    for name, payload in ((TERRAIN_DATA_NAME, data),
+                          (TERRAIN_SIGNATURE_NAME, _sign(secret, data).encode("ascii"))):
+        temporary = os.path.join(folder, name + ".tmp")
+        with open(temporary, "wb") as handle:
+            handle.write(payload)
+        os.replace(temporary, os.path.join(folder, name))
+    return None
+
+
+def _open_terrain(ctx: SimpleNamespace) -> Tuple[Optional[zipfile.ZipFile], Dict[str, Any], str]:
+    """The signed saved ground and its record, if it answers this rebuild."""
+    archive, reason = _read(ctx.out_dir, TERRAIN_DATA_NAME, TERRAIN_SIGNATURE_NAME)
+    if archive is None:
+        return None, {}, reason.replace("saved simulation", "saved ground")
+    try:
+        meta = json.loads(archive.read("meta.json"))
+    except (KeyError, ValueError):
+        archive.close()
+        return None, {}, "the saved ground is damaged"
+    if meta.get("schema_version") != SCHEMA_VERSION:
+        archive.close()
+        return None, {}, _TERRAIN_REASONS["schema"]
+    components = terrain_inputs(ctx)
+    if _key(components) != meta.get("key"):
+        archive.close()
+        changed = _changed(meta.get("components") or {}, components)
+        return None, {}, "; ".join(_TERRAIN_REASONS.get(key, key) for key in changed) or "the ground changed"
+    if _terrain_outputs(ctx.out_dir) != meta.get("outputs"):
+        archive.close()
+        return None, {}, "a report of the ground changed on disk"
+    return archive, meta, ""
+
+
+def resume_terrain(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
+    """The saved ground, when nothing it depends on has changed.
+
+    Like :func:`resume`, anything unexpected means the rebuild simulates the
+    ground again.
+    """
+    try:
+        return _resume_terrain(ctx)
+    except Exception as exc:  # noqa: BLE001 - a cache must never fail a rebuild
+        return None, f"the saved ground could not be read ({type(exc).__name__})"
+
+
+def _resume_terrain(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
+    archive, meta, reason = _open_terrain(ctx)
+    if archive is None:
+        return None, reason
+    with archive:
+        buffers: List[np.ndarray] = []
+        npz_path = os.path.join(ctx.out_dir, "world_data.npz")
+        try:
+            with np.load(npz_path, allow_pickle=False) as saved:
+                for spec in meta.get("buffers") or []:
+                    if "archive" in spec:
+                        array = saved[spec["archive"]]
+                        if _array_digest(array) != spec.get("digest"):
+                            return None, "the numerical archive changed since the ground was saved"
+                    else:
+                        array = np.load(io.BytesIO(archive.read(spec["member"])), allow_pickle=False)
+                    array = np.ascontiguousarray(array.astype(np.dtype(spec["dtype"])))
+                    if list(array.shape) != list(spec["shape"]):
+                        return None, "the saved ground does not match the archive"
+                    buffers.append(array)
+            state = _Unpickler(io.BytesIO(archive.read("state.pickle")), ctx, buffers).load()
+        except Exception as exc:  # noqa: BLE001 - a cache must never fail a rebuild
+            return None, f"the saved ground could not be read ({type(exc).__name__})"
+    terrain = SimpleNamespace(**state)
+    terrain.resumed = True
+    terrain.kept = None
+    return terrain, ""
 
 
 # ---------------------------------------------------------------------------

@@ -32,7 +32,7 @@ CRADLE_TYPES = [
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
-                 anchors=None, adopt=None):
+                 anchors=None, adopt=None, author_hearths=0):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -55,6 +55,10 @@ class Civilization:
         # Briefed realms with no place of their own (`nation_brief.
         # unhomed_realms`): the model's own best hearths carry their names.
         self.adopt = list(adopt or [])
+        # Capitals the author placed with the Sculptor. They are founded after
+        # selection (world/feature_edits.py), so they are not anchors here,
+        # but "only the places I make" must not invent a hearth beside them.
+        self.author_hearths = int(author_hearths or 0)
 
     # ------------------------------------------------------------------
 
@@ -364,7 +368,7 @@ class Civilization:
         # place to ask for more. Keeping only the author's places still needs
         # one hearth when they placed none, or there is nothing to rule from.
         if authored:
-            wanted = 0 if (anchored or pinned_secondary) else 1
+            wanted = 0 if (anchored or pinned_secondary or self.author_hearths) else 1
         else:
             wanted = max(0, cfg.n_cradles - len(anchored))
         # A realm briefed by name alone still needs a hearth to be a realm.

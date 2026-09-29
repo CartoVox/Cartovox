@@ -220,7 +220,6 @@ BRIEF = {
     "brief-seasons": "NESTED:brief-group-climate",
     "brief-rivers": "NESTED:brief-group-climate",
     "brief-forests": "NESTED:brief-group-climate",
-    "brief-density": "NESTED:brief-group-peoples",
     "brief-lore": "NESTED:brief-group-peoples",
     "brief-magic": "NESTED:brief-group-peoples",
     "brief-maritime": "NESTED:brief-group-peoples",
@@ -236,6 +235,9 @@ BRIEF = {
     "btn-add-tongue": "NESTED:brief-group-languages",
 
     # --- nations, cultures and tongues ------------------------------------
+    # Which realms the world invents, moved beside the realms an author
+    # names ("Realms & settlements", once "Civilisation" in Peoples & magic).
+    "brief-density": "NESTED:nation-brief-panel",
     "btn-add-realm": "NESTED:nation-brief-panel",
     "btn-define-tongue": "NESTED:nation-brief-panel",
     "btn-check-realms": "NESTED:nation-brief-panel",

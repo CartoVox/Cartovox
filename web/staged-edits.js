@@ -147,8 +147,10 @@
       { key: 'climate', title: 'Read climate and biomes', ready: biomes,
         text: biomes ? 'Mean temperature, yearly rain and the biome of any cell.'
           : stopped ? later : 'After rainfall and temperature are solved.' },
-      { key: 'towns', title: 'Found or move towns, draw realms and roads', ready: false,
-        text: later || 'Towns and realms are placed near the end of the build. Their editors open when the world is saved.' },
+      { key: 'towns', title: 'Found or move towns, draw realms and roads', ready: saved,
+        text: saved
+          ? 'In the Sculptor: Settlement places a town, Realm traces a border, and Select moves or removes a town, a road or a realm. Realms & settlements (Lore editor) chooses which ones the world invents. Each rebuilds from the peoples onward; the terrain stays as it is.'
+          : later || 'Towns and realms are placed near the end of the build. Their editors open when the world is saved.' },
       { key: 'features', title: 'Keep or remove rivers, lakes and other features', ready: false,
         text: later || 'Features are named and numbered only when the world is saved; there is nothing to point at yet.' },
       { key: 'lore', title: 'Edit names, lore and the dossier', ready: false,

@@ -98,6 +98,10 @@ class MapEditor {
     }) : null;
     this.liveView = 'terrain';
     this.regionTerrain = new Map();
+    /* Realms traced with the Realm tool: saved in the world's nation brief,
+       founded by a rebuild that starts at the peoples. */
+    this.drawnRealms = [];
+    this.realmAwaitingCapital = null;
     this.spaceHeld = false;
     this.altHeld = false;
     this.eyedropperArmed = false;
@@ -291,6 +295,12 @@ class MapEditor {
       'change', event => this.setBrushTargetM(event.target.value, { manual: true }));
     document.getElementById('editor-settlement-fit')?.addEventListener(
       'change', () => this.refreshSettlementFit());
+    document.getElementById('editor-realm-found')?.addEventListener(
+      'click', () => this.foundDrawnRealms());
+    document.getElementById('editor-realm-list')?.addEventListener('click', event => {
+      const button = event.target?.closest?.('[data-remove-realm]');
+      if (button) this.removeDrawnRealm(button.dataset.removeRealm);
+    });
     // Overlays drawn in degrees follow a turned sheet (overlay-projection.js).
     document.addEventListener('cartovox:map-turned', () => this.syncPreviewOverlay());
     document.getElementById('editor-target-auto')?.addEventListener(
@@ -433,7 +443,7 @@ class MapEditor {
         if (this.activeTool === 'view') return;
         // A brush owns the map while it is up: the click that ends a dab is
         // not also a request to open the cell inspector underneath it.
-        if (this.isBrushTool() || this.activeTool === 'region') {
+        if (this.isBrushTool() || this.isShapeTool()) {
           e.stopImmediatePropagation();
           return;
         }
@@ -670,6 +680,7 @@ class MapEditor {
       button.setAttribute('aria-pressed', String(on));
     });
     this.activeTool = tool;
+    if (tool !== 'realm' && this.realmAwaitingCapital) this.finishRealmCapital(null);
     this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
     this.recallTool(tool);
@@ -1474,13 +1485,14 @@ class MapEditor {
     if (gesture?.phase !== 'polygon') {
       if (brush && !this.liveReadyForBrush()) return;
       // A brush polygon keeps the tool it was begun with (Alt inverts it).
-      this.gesture = { tool: brush ? this.effectiveBrushTool() : 'region',
+      this.gesture = { tool: brush ? this.effectiveBrushTool()
+        : this.activeTool === 'realm' ? 'realm' : 'region',
         phase: 'polygon', shape: 'polygon',
         points: [corner], current: corner, firstClient: { x: event.clientX, y: event.clientY } };
     } else {
       const near = Math.hypot(event.clientX - gesture.firstClient.x, event.clientY - gesture.firstClient.y) <= 12;
       if (near && gesture.points.length >= 3) { this.finishPolygon(); return; }
-      if (gesture.points.length >= 64) { this.flashFeedback(`A drawn ${brush ? 'polygon' : 'region'} holds at most 64 corners — press Enter to close it`); return; }
+      if (gesture.points.length >= 64) { this.flashFeedback(`A drawn ${brush ? 'polygon' : gesture.tool === 'realm' ? 'border' : 'region'} holds at most 64 corners — press Enter to close it`); return; }
       const placed = event.shiftKey
         ? this.snapAngle(gesture.points[gesture.points.length - 1], corner) : corner;
       gesture.points.push(placed);
@@ -1495,10 +1507,11 @@ class MapEditor {
   finishPolygon() {
     const gesture = this.gesture;
     if (gesture?.phase !== 'polygon') return;
-    const what = gesture.tool === 'region' ? 'region' : 'polygon';
+    const what = gesture.tool === 'region' ? 'region' : gesture.tool === 'realm' ? 'border' : 'polygon';
     if (gesture.points.length < 3) { this.flashFeedback(`A drawn ${what} needs at least three corners`); return; }
     this.gesture = null;
     this.refreshImmediatePreview();
+    if (gesture.tool === 'realm') { this.promptRealm(gesture.points); return; }
     if (gesture.tool !== 'region') { this.fillPolygon(gesture); return; }
     const region = { shape: 'polygon', points: gesture.points.map(p => ({ ...p })), ...this.polygonCentre(gesture.points) };
     this.promptRegionBrief(region);
@@ -1623,6 +1636,19 @@ class MapEditor {
       else if (event.shiftKey) this.beginResize(event, point);
       else if (shape === 'line') this.beginStraightLine(event, point);
       else this.beginPaintStroke(event, point);
+      return;
+    }
+    if (this.activeTool === 'realm') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.realmAwaitingCapital) {
+        this.placeRealmCapital(point);
+        return;
+      }
+      this.capturePointer(event);
+      this.addPolygonCorner(event, point);
       return;
     }
     if (this.activeTool === 'region') {
@@ -1972,6 +1998,22 @@ class MapEditor {
       this.syncPreviewOverlay();
       return;
     }
+    if (!this.gesture && this.realmAwaitingCapital
+        && (event.key === 'Enter' || event.key === 'Escape')
+        && !event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) {
+      event.preventDefault();
+      if (event.key === 'Escape') {
+        this.realmAwaitingCapital = null;
+        this.pendingRegion = null;
+        this.refreshImmediatePreview();
+        const hint = document.getElementById('editor-realm-hint');
+        if (hint) hint.textContent = 'Realms traced on this world. Founding them rebuilds only the peoples.';
+        this.flashFeedback('Cancelled the realm');
+        return;
+      }
+      this.finishRealmCapital(null);
+      return;
+    }
     if (!this.gesture) return;
     const target = event.target;
     if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) {
@@ -1984,7 +2026,7 @@ class MapEditor {
         this.flashFeedback('Cancelled the stroke');
         return;
       }
-      const drawn = this.gesture.phase === 'polygon' && this.gesture.tool !== 'region';
+      const drawn = this.gesture.phase === 'polygon' && !['region', 'realm'].includes(this.gesture.tool);
       this.cancelGesture(drawn ? 'Cancelled the polygon'
         : this.gesture.phase === 'line' ? 'Cancelled the line'
           : this.gesture.phase === 'region' || this.gesture.phase === 'polygon'
@@ -1998,7 +2040,8 @@ class MapEditor {
       event.preventDefault();
       this.gesture.points.pop();
       if (!this.gesture.points.length) {
-        this.cancelGesture(this.gesture.tool === 'region' ? 'Cancelled the region' : 'Cancelled the polygon');
+        this.cancelGesture(this.gesture.tool === 'region' ? 'Cancelled the region'
+          : this.gesture.tool === 'realm' ? 'Cancelled the border' : 'Cancelled the polygon');
       }
       else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
     } else if (event.key === 'Backspace' && this.gesture.phase === 'path') {
@@ -2139,7 +2182,7 @@ class MapEditor {
   /** The operation the map is currently describing, gesture or hover. */
   prospectiveOperation(options = {}) {
     const preview = window.AtlasSculptPreview;
-    if (this.isBrushTool() || this.activeTool === 'region') return null;
+    if (this.isBrushTool() || this.isShapeTool()) return null;
     const template = this.operationForActiveTool();
     if (!preview || !template) return null;
     const gesture = this.gesture;
@@ -2202,8 +2245,8 @@ class MapEditor {
     }
     if (gesture.phase === 'polygon') {
       const count = gesture.points.length;
-      const brush = gesture.tool !== 'region';
-      return `${brush ? `${preview.toolProfile(gesture.tool).name} polygon · ` : ''}`
+      const brush = !['region', 'realm'].includes(gesture.tool);
+      return `${brush ? `${preview.toolProfile(gesture.tool).name} polygon · ` : gesture.tool === 'realm' ? 'Realm border · ' : ''}`
         + `${count} corner${count === 1 ? '' : 's'} — `
         + (count >= 3 ? `click the first corner or press Enter to ${brush ? 'fill' : 'close'} the shape`
           : 'click the next corner') + (brush ? '; Shift squares the edge' : '');
@@ -2546,6 +2589,9 @@ class MapEditor {
     this.live?.unload();
     this.regionTerrain.clear();
     this.currentWorldId = worldId || null;
+    this.drawnRealms = [];
+    this.realmAwaitingCapital = null;
+    this.loadDrawnRealms();
     window.AtlasRebuildDrafts?.worldChanged();
     this.pendingEdits = {
       elevation_nudges: [], feature_removals: [], custom_pois: [],
@@ -2989,7 +3035,7 @@ class MapEditor {
           ? 'Expand or shrink this classification by one cell band, or replace the whole connected patch. Terrain and climate stay unchanged.'
           : 'Reclassifies this connected patch as its dominant neighboring land biome.';
       } else if (this.selectedFeature.type === 'realm') {
-        next.textContent = 'Expand or shrink this realm by one border band. Settlement cells remain protected; names, lore and political maps rebuild on Apply & re-simulate.';
+        next.textContent = 'Expand or shrink this realm by one border band, or remove it: its capital and towns stay as places, its ground goes to the neighbours that reach it or becomes wilderness. Terrain stays as it is; the rebuild starts at the peoples.';
       } else if (this.selectedFeature.type === 'magical_region'
                  && !(this.selectedFeature.actions || []).includes('reshape')) {
         next.textContent = 'This place of power no longer has a generated footprint to reshape; Rename still changes its name everywhere.';
@@ -3026,8 +3072,9 @@ class MapEditor {
       this.stageTerrainFeatureAction('remove');
       return;
     }
-    if (feature.domain === 'fantasy'
-        && feature.type === 'magical_region') {
+    if ((feature.domain === 'fantasy' && feature.type === 'magical_region')
+        || (feature.domain === 'settlement' && feature.type === 'realm')) {
+      // A realm is found again by its capital, which only the server knows.
       this.stageBiomeFeatureAction('remove');
       return;
     }
@@ -4720,7 +4767,10 @@ class MapEditor {
     // could not see where the words they wrote were meant to apply.
     const regions = this.previewVisible
       ? (this.pendingEdits.region_briefs || []).map(brief =>
-        this.regionMarkup(brief, plate, { label: brief.name || '' })).join('') : '';
+        this.regionMarkup(brief, plate, { label: brief.name || '' })).join('')
+        + (this.drawnRealms || []).filter(realm => !realm.founded).map(realm =>
+          this.regionMarkup(this.realmRegion(realm), plate, { label: realm.name })).join('')
+      : '';
     const dragging = this.gesture?.phase === 'line'
       ? this.lineGestureMarkup(plate) + this.gestureReadoutMarkup(plate)
       : this.gesture?.phase === 'region' || this.gesture?.phase === 'polygon'
@@ -5044,6 +5094,259 @@ class MapEditor {
      is fetched and shown before anything is saved, because the whole
      bargain here is that some of what an author writes takes effect and
      some of it is only kept. */
+  isShapeTool(tool = this.activeTool) {
+    return tool === 'region' || tool === 'realm';
+  }
+
+  /* ----- drawing a realm: trace its border, name it, place its capital */
+
+  realmRegion(realm) {
+    const points = (realm.border || []).map(([lon, lat]) => ({ lat, lon }));
+    return { shape: 'polygon', points, ...this.polygonCentre(points) };
+  }
+
+  async loadDrawnRealms() {
+    const worldId = this.currentWorldId;
+    if (!worldId) return;
+    try {
+      const response = await editorAppBridge().fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+      const data = await response.json();
+      if (!response.ok || worldId !== this.currentWorldId) return;
+      // The last build's reconciliation says which realms a hearth carries:
+      // an unfounded one leads its findings with the "founded" request.
+      const report = new Map(((data.report || {}).realms || [])
+        .map(row => [String(row.realm || '').toLowerCase(), row]));
+      this.drawnRealms = ((data.brief || {}).realms || [])
+        .filter(realm => Array.isArray(realm.border) && realm.border.length >= 3)
+        .map(realm => {
+          const row = report.get(String(realm.name || '').toLowerCase());
+          return { ...realm, founded: Boolean(row) && !(row.findings || [])
+            .some(finding => finding.request === 'founded') };
+        });
+    } catch (_error) {
+      this.drawnRealms = [];
+    }
+    this.renderDrawnRealms();
+    this.renderPreviewOverlays?.();
+  }
+
+  renderDrawnRealms() {
+    const list = document.getElementById('editor-realm-list');
+    const found = document.getElementById('editor-realm-found');
+    const realms = this.drawnRealms || [];
+    if (list) {
+      list.replaceChildren(...realms.map(realm => {
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = `${realm.name}${realm.capital ? ` · ${realm.capital}` : ''}`
+          + (realm.founded ? '' : ' · not founded yet');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-ghost btn-sm';
+        remove.dataset.removeRealm = realm.name;
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', `Remove ${realm.name}`);
+        row.append(label, remove);
+        return row;
+      }));
+    }
+    if (found) {
+      const waiting = realms.filter(realm => !realm.founded).length;
+      found.disabled = !waiting || Boolean(this._realmsFounding);
+      found.textContent = waiting
+        ? `Found the ${waiting === 1 ? 'realm' : `${waiting} realms`} you drew`
+        : 'Found the realms you drew';
+    }
+  }
+
+  async promptRealm(points) {
+    const app = editorAppBridge();
+    if (!this.currentWorldId || typeof app.requestTextInput !== 'function') {
+      this.flashFeedback('Open a saved world to draw its realms.');
+      return;
+    }
+    const region = { shape: 'polygon', points: points.map(p => ({ ...p })), ...this.polygonCentre(points) };
+    this.pendingRegion = region;
+    this.refreshImmediatePreview();
+    let keep = false;
+    try {
+      const name = await app.requestTextInput({
+        title: 'Name this realm',
+        description: `A border with ${points.length} corners. The land inside it is this realm's own; `
+          + 'its neighbours and the wilderness take the rest.',
+        initial: '',
+        confirmLabel: 'Next',
+      });
+      if (!name || !String(name).trim()) return;
+      const capital = await app.requestTextInput({
+        title: 'Name its capital',
+        description: 'Leave this blank to let the realm\'s tongue name it. Next, click inside the '
+          + 'border where the capital stands, or press Enter to let CartoVox choose the best ground.',
+        initial: '',
+        confirmLabel: 'Place the capital',
+      });
+      if (capital === null) return;
+      keep = true;
+      this.realmAwaitingCapital = {
+        name: String(name).trim(), capital: String(capital || '').trim(),
+        border: points.map(p => [Number(p.lon.toFixed(4)), Number(p.lat.toFixed(4))]),
+        region,
+      };
+      const hint = document.getElementById('editor-realm-hint');
+      if (hint) hint.textContent = `Click inside ${this.realmAwaitingCapital.name} where its capital stands, or press Enter to let CartoVox choose.`;
+      this.flashFeedback(`Click where ${this.realmAwaitingCapital.capital || 'its capital'} stands, or press Enter`);
+    } finally {
+      if (!keep) {
+        this.pendingRegion = null;
+        this.refreshImmediatePreview();
+      }
+    }
+  }
+
+  placeRealmCapital(point) {
+    const waiting = this.realmAwaitingCapital;
+    if (!waiting) return;
+    const inside = window.AtlasMapGeometry?.pointInPolygon
+      ? window.AtlasMapGeometry.pointInPolygon(point, waiting.region.points)
+      : this.pointInside(point, waiting.region.points);
+    if (!inside) {
+      this.flashProblem('The capital has to stand inside the border you drew');
+      return;
+    }
+    this.finishRealmCapital({ lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) });
+  }
+
+  /** Even-odd test in degrees, longitudes unwrapped around the point. */
+  pointInside(point, polygon) {
+    const unwrap = lon => {
+      let value = lon;
+      while (value - point.lon > 180) value -= 360;
+      while (value - point.lon < -180) value += 360;
+      return value;
+    };
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+      const a = { lat: polygon[i].lat, lon: unwrap(polygon[i].lon) };
+      const b = { lat: polygon[j].lat, lon: unwrap(polygon[j].lon) };
+      if ((a.lat > point.lat) !== (b.lat > point.lat)
+          && point.lon < (b.lon - a.lon) * (point.lat - a.lat) / ((b.lat - a.lat) || 1e-12) + a.lon) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  async finishRealmCapital(site) {
+    const waiting = this.realmAwaitingCapital;
+    this.realmAwaitingCapital = null;
+    this.pendingRegion = null;
+    this.refreshImmediatePreview();
+    const hint = document.getElementById('editor-realm-hint');
+    if (hint) hint.textContent = 'Realms traced on this world. Founding them rebuilds only the peoples.';
+    if (!waiting) return;
+    const realm = { name: waiting.name, capital: waiting.capital, border: waiting.border };
+    if (site) {
+      const span = Math.max(waiting.region.lat_span_deg || 0, waiting.region.lon_span_deg || 0);
+      realm.homeland = { lat: site.lat, lon: site.lon, pinned: true,
+        radius_km: Math.max(150, Math.min(3000, Math.round(span * 111 / 2))) };
+    }
+    await this.saveDrawnRealm(realm);
+  }
+
+  async saveBrief(mutate) {
+    const worldId = this.currentWorldId;
+    const app = editorAppBridge();
+    const current = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+    const data = await current.json();
+    if (!current.ok) throw new Error(data.error || 'the nation brief could not be read');
+    const brief = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
+    mutate(brief);
+    const response = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brief }),
+    });
+    const saved = await response.json();
+    if (!response.ok) throw new Error(saved.error || 'the realm could not be saved');
+    return saved;
+  }
+
+  async saveDrawnRealm(realm) {
+    const status = document.getElementById('editor-realm-status');
+    try {
+      await this.saveBrief(brief => {
+        const key = realm.name.toLowerCase();
+        brief.realms = brief.realms.filter(row => String(row.name || '').toLowerCase() !== key);
+        brief.realms.push(realm);
+      });
+      this.drawnRealms = [...this.drawnRealms.filter(row => row.name.toLowerCase() !== realm.name.toLowerCase()),
+        { ...realm, founded: false }];
+      this.renderDrawnRealms();
+      this.renderPreviewOverlays();
+      const message = `Saved ${realm.name}. Found it now, or with your next Apply & re-simulate.`;
+      if (status) status.textContent = message;
+      this.flashFeedback(message);
+    } catch (error) {
+      this.flashProblem(`Could not save the realm: ${error.message}`);
+    }
+  }
+
+  async removeDrawnRealm(name) {
+    const key = String(name || '').toLowerCase();
+    if (!key) return;
+    const status = document.getElementById('editor-realm-status');
+    try {
+      await this.saveBrief(brief => {
+        brief.realms = brief.realms.filter(row => String(row.name || '').toLowerCase() !== key);
+      });
+      const was = this.drawnRealms.find(row => row.name.toLowerCase() === key);
+      this.drawnRealms = this.drawnRealms.filter(row => row.name.toLowerCase() !== key);
+      if (was?.founded) {
+        this.drawnRealms.forEach(row => { row.founded = false; });
+      }
+      this.renderDrawnRealms();
+      this.renderPreviewOverlays();
+      if (status) status.textContent = `${name} taken out of the brief. It goes when the peoples are rebuilt.`;
+    } catch (error) {
+      this.flashProblem(`Could not remove the realm: ${error.message}`);
+    }
+  }
+
+  /* Founding the drawn realms rebuilds only the peoples (the saved ground is
+     kept, world/stage_checkpoint.py), through the same job as the Realms &
+     settlements choice. */
+  async foundDrawnRealms() {
+    const worldId = this.currentWorldId;
+    const app = editorAppBridge();
+    const status = document.getElementById('editor-realm-status');
+    if (!worldId || this._realmsFounding) return;
+    this._realmsFounding = true;
+    this.renderDrawnRealms();
+    try {
+      const response = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/civilisation`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ found_drawn: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+      const seconds = Number(data.price?.seconds);
+      const message = data.price?.starts_at === 'peoples'
+        ? `Founding the realms you drew: the peoples are rebuilt${Number.isFinite(seconds) ? `, about ${seconds} s` : ''}; the terrain stays as it is.`
+        : 'Founding the realms you drew. This world kept no saved ground, so the whole world is simulated again.';
+      if (status) status.textContent = message;
+      this.drawnRealms.forEach(row => { row.founded = true; });
+      app.followJob?.();
+      app.notify?.('loading', 'Founding your realms', message);
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      this.flashProblem(`Could not found the realms: ${error.message}`);
+    } finally {
+      this._realmsFounding = false;
+      this.renderDrawnRealms();
+      this.renderPreviewOverlays();
+    }
+  }
+
   async promptRegionBrief(region) {
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
@@ -5557,7 +5860,9 @@ class MapEditor {
     if (stepText) {
       stepText.textContent = this._lastEditPlan?.applied_via === 'resume'
         ? 'Drawing names, lore and maps again from the kept simulation…'
-        : 'Cascading your edits through the whole world…';
+        : this._lastEditPlan?.applied_via === 'resume_peoples'
+          ? 'Rebuilding the peoples on the kept ground…'
+          : 'Cascading your edits through the whole world…';
     }
     if (subtitle) {
       subtitle.textContent = `${worldId} · seed ${seed} · ${preset} · ` +

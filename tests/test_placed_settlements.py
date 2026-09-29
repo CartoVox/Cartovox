@@ -149,7 +149,7 @@ def test_the_import_interview_offers_the_choice_in_words():
 
     resolved = ii.resolve_answers({"settlement_fill": "mine_only"}, interview)
     assert resolved["settings"]["civilisation"] == "authored"
-    assert "Only the places I placed" in resolved["lines"][0]
+    assert "Only the realms and places I make" in resolved["lines"][0]
 
 
 def test_choosing_none_leaves_a_world_of_exactly_the_authors_places():

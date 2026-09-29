@@ -145,6 +145,18 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         "border": _border(value.get("border")),
         "warnings": [],
     }
+    if realm["border"] and not (homeland.get("lat") is not None
+                                and homeland.get("lon") is not None):
+        # A border traced with no capital placed (the Sculptor's Realm tool,
+        # "let CartoVox choose"): the homeland is the border's own middle,
+        # sized to cover it, and the hearth is founded on the best ground
+        # inside the border (`Ground.best_site`). Without one the realm was
+        # never founded and its report blamed the sea.
+        from .drawn_rivers import polygon_area_km2, polygon_centroid
+        centre_lon, centre_lat = polygon_centroid(realm["border"])
+        radius = math.sqrt(max(polygon_area_km2(realm["border"], 6371.0), 1.0) / math.pi) * 0.75
+        homeland = {"lat": centre_lat, "lon": centre_lon, "pinned": False,
+                    "radius_km": max(MIN_HOMELAND_KM, min(MAX_HOMELAND_KM, radius))}
     if requested_family and not language_family:
         realm["warnings"].append(
             f"{requested_family!r} is not an installed language family, so "
@@ -657,7 +669,8 @@ def _unfounded(realm: Mapping[str, Any], report: Mapping[str, Any],
     if reason:
         return (f"No realm was founded for it: {reason}, so its border, name "
                 "and capital were left out.",
-                "Set Peoples to A settled world or Only the places I placed.")
+                "Set Realms & settlements to Generated realms and towns, or "
+                "Only the realms and places I make.")
     measured = report.get("measured") or {}
     if (realm.get("border") or realm.get("homeland")) and not measured.get("land_cells"):
         where = "border" if realm.get("border") else "homeland"

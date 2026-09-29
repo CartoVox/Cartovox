@@ -1072,6 +1072,95 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
         started_response={"label": label, "mode": mode}))
 
 
+#: What the saved-world Peoples choice is called where an author sees it.
+CIVILISATION_LABELS = {
+    "full": "Generated realms and towns",
+    "authored": "Only the realms and places I make",
+    "none": "No peoples \u2014 a physical world",
+}
+
+
+def post_civilisation(world_id: str, world_dir: str, body: Body,
+                      context: Context) -> JsonResponse:
+    """Choose which realms and towns a saved world has, and rebuild its peoples.
+
+    ``civilisation`` is ``full`` (the world invents realms and towns around
+    the author's), ``authored`` (only the realms and places the author made:
+    "Clear generated realms" sends this) or ``none`` (a physical world);
+    ``build_realms`` switches realm borders on or off. Both are saved in the
+    world's config, so every later rebuild keeps to them, and the rebuild
+    starts at the peoples when the saved ground answers it: none of these
+    settings is read by tectonics, climate or hydrology
+    (world/stage_checkpoint.CIVILISATION_FIELDS), so the terrain is the one
+    the world already had.
+    """
+    from world.stage_checkpoint import peoples_price
+
+    body = body or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            {"error": "This world has no saved configuration to rebuild from"}, 400)
+    current = {"civilisation": str(saved.get("civilisation") or "full"),
+               "build_realms": bool(saved.get("build_realms", True))}
+    wanted = dict(current)
+    if "civilisation" in body:
+        mode = str(body.get("civilisation") or "").strip().lower()
+        if mode not in CIVILISATION_LABELS:
+            return JsonResponse(
+                {"error": "civilisation must be " + ", ".join(CIVILISATION_LABELS)}, 400)
+        wanted["civilisation"] = mode
+    if "build_realms" in body:
+        if not isinstance(body.get("build_realms"), bool):
+            return JsonResponse({"error": "build_realms must be true or false"}, 400)
+        wanted["build_realms"] = body["build_realms"]
+    if body.get("preview"):
+        price = peoples_price(world_dir, settings=wanted)
+        return JsonResponse({"current": current, "wanted": wanted, "price": price,
+                             "labels": CIVILISATION_LABELS})
+    found_drawn = bool(body.get("found_drawn"))
+    if wanted == current and not found_drawn:
+        return JsonResponse({"error": "This world already has that setting",
+                             "current": current, "reason": "unchanged"}, 409)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so its peoples cannot be rebuilt without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
+    price = peoples_price(world_dir, settings=wanted)
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or "balanced"
+    if wanted == current:
+        # The Sculptor's Realm tool: the realms drawn into the nation brief
+        # are founded by rebuilding the peoples, the settings as they are.
+        label = "The realms you drew founded"
+    elif body.get("clear") and wanted["civilisation"] == "authored":
+        label = "Generated realms cleared"
+    elif wanted["civilisation"] != current["civilisation"]:
+        label = f"Realms & settlements: {CIVILISATION_LABELS[wanted['civilisation']]}"
+    else:
+        label = ("Realm borders generated again" if wanted["build_realms"]
+                 else "Realm borders switched off")
+    updated = dict(saved)
+    updated.update(wanted)
+    changed = {key: value for key, value in wanted.items() if current[key] != value}
+    spec = job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, changed, updated,
+        revision_kind="civilisation", subject="civilisation")
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] rebuilding the peoples of {world_id} \u2014 {label}",
+        first_step=label,
+        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        kind="civilisation", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"label": label, "civilisation": wanted["civilisation"],
+                          "build_realms": wanted["build_realms"], "price": price}))
+
+
 def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
                             context: Context) -> JsonResponse:
     from world.resolution_upgrade import resolution_upgrade_plan
@@ -1283,6 +1372,8 @@ WORLD_JOB_ROUTES = (
                  "erosion-lab/accept", post_erosion_accept),
     _world_route("/api/worlds/{world_id}/generated-lore",
                  "generated-lore", post_generated_lore),
+    _world_route("/api/worlds/{world_id}/civilisation",
+                 "civilisation", post_civilisation),
     _world_route("/api/worlds/{world_id}/upgrade-resolution",
                  "upgrade-resolution", post_upgrade_resolution),
     _world_route("/api/worlds/{world_id}/resimulate", "resimulate",

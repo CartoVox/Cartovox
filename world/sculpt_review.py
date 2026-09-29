@@ -114,13 +114,15 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
         return {"cells": int(mask.sum()), "area_km2": float(grid.cell_area_km2[mask].sum())}
     # A batch that leaves everything the simulation reads as it was starts at
     # the names, and is priced and described that way.
-    from .stage_checkpoint import would_resume
+    from .stage_checkpoint import would_resume, would_resume_terrain
     resumes, _why = would_resume(world_dir, effective)
+    # One that changes only the peoples starts at the civilisation phase.
+    at_peoples = (not resumes) and would_resume_terrain(world_dir, effective)[0]
     estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
                          tier=tier_for_grid(grid.w),
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
                          or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")),
-                         resumes=resumes)
+                         resumes=resumes, resumes_at_peoples=at_peoples)
     local_regeneration = review_boundary(
         world_dir, world_id, grid, changed_records, estimate_plan, effective,
         active_revision=revision, override_strategy=strategy,

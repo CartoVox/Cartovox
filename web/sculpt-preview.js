@@ -296,6 +296,15 @@
         + 'needs to be a cave system here". A plain click uses the Size slider. For a polygon, '
         + 'click each corner and close it on the first.',
     },
+    realm: {
+      name: 'Draw a realm', kind: 'realm', controls: ['realm'],
+      description: 'Trace a realm\'s border, name it and place its capital. It is saved '
+        + 'in the world\'s nation brief and founded inside the border you drew; the land '
+        + 'inside is its own. Only the peoples are rebuilt, so the terrain stays exactly as it is.',
+      instruction: 'Click each corner of the border and close it on the first (Enter also '
+        + 'closes it). Name the realm, then click inside the border where its capital '
+        + 'stands, or press Enter to let CartoVox choose the best ground.',
+    },
     settlement: {
       name: 'Place settlement', kind: 'place', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',

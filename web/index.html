@@ -327,6 +327,7 @@
     <symbol id="i-sc-settlement" viewBox="0 0 24 24"><path d="M4 20V11l5-4 5 4v9M14 20v-7h6v7M3 20h18"/></symbol>
     <symbol id="i-sc-pin" viewBox="0 0 24 24"><path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
     <symbol id="i-sc-region" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/><path d="M8 10h8M8 14h5"/></symbol>
+    <symbol id="i-sc-realm" viewBox="0 0 24 24"><path d="M4 6l6-2 5 3 5-1v12l-5 2-5-3-6 2z" stroke-dasharray="3 2"/><path d="M11 9v6M11 9l3 1.2-3 1.2"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
     <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
@@ -1606,6 +1607,16 @@
                 given a coast. Want a tongue of your own, French with a little
                 Russian, or Old English and Cherokee? Define it under
                 Tongues, then pick it here.</p>
+              <!-- Which realms the world invents sits with the realms an
+                   author names, where someone thinking about nations looks.
+                   It used to be "Civilisation", two headings down inside
+                   Peoples & magic, and no search for realms, nations or
+                   kingdoms found it. -->
+              <label class="brief-field"
+                     data-search="realms nations kingdoms civilization civilisation settlements towns peoples"
+                     title="Which realms and towns CartoVox invents. Generated worlds found realms around the ones you name; only yours keeps exactly the realms and places you make; none is a physical world. Changeable later on a saved world, without re-simulating the terrain."><span>Realms &amp; settlements</span>
+                  <select id="brief-density"><option value="sparse">Generated: sparse frontiers</option><option value="balanced" selected>Generated realms and towns</option><option value="dense">Generated: dense old world</option><option value="authored">Only the realms and places I make</option><option value="none">No peoples — a physical world</option></select>
+              </label>
               <div id="nation-brief-realms" class="nation-brief-realms"></div>
               <div class="brief-actions">
                 <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
@@ -1722,9 +1733,6 @@
                 <span class="side-note" data-brief-summary="peoples"></span>
               </summary>
               <div class="brief-grid">
-                <label class="brief-field"><span>Civilisation</span>
-                  <select id="brief-density"><option value="sparse">Sparse frontiers</option><option value="balanced" selected>Balanced</option><option value="dense">Dense old world</option><option value="authored">Only the places I place</option><option value="none">No peoples: physical world</option></select>
-                </label>
                 <label class="brief-field" title="Histories, faiths, governments, rulers, customs and story hooks. Names, capitals and territories are always made, because the maps need them."><span>Generated lore</span>
                   <select id="brief-lore"><option value="suggestions" selected>Suggest lore for me</option><option value="none">None: I bring my own</option></select>
                 </label>
@@ -2487,6 +2495,7 @@
                         <button class="editor-tool-btn" data-tool="settlement" title="Place a settlement before realms are rebuilt"><svg class="icon"><use href="#i-sc-settlement"/></svg><span>Settlement</span></button>
                         <button class="editor-tool-btn" data-tool="pin" title="A named landmark"><svg class="icon"><use href="#i-sc-pin"/></svg><span>Story pin</span></button>
                         <button class="editor-tool-btn" data-tool="region" title="Drag out an area and say what is there"><svg class="icon"><use href="#i-sc-region"/></svg><span>Describe a region</span></button>
+                        <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is."><svg class="icon"><use href="#i-sc-realm"/></svg><span>Realm</span></button>
                       </div>
                     </div>
                   </section>
@@ -2612,6 +2621,13 @@
                         <input type="range" id="editor-roughness-slider" min="0" max="1" step="0.05" value="0.45">
                         <output id="editor-roughness-val">45%</output>
                       </label>
+                      <div class="realm-authoring-control" id="editor-realm-control"
+                           data-sculpt-control="realm" hidden>
+                        <p class="side-note" id="editor-realm-hint" role="status" aria-live="polite">Realms traced on this world. Founding them rebuilds only the peoples.</p>
+                        <ul class="realm-authoring-list" id="editor-realm-list" aria-label="Realms you drew"></ul>
+                        <button type="button" class="btn btn-ghost btn-sm" id="editor-realm-found" disabled>Found the realms you drew</button>
+                        <small id="editor-realm-status" role="status" aria-live="polite">Only the peoples are rebuilt; terrain, climate and rivers stay as they are.</small>
+                      </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>
                         <label for="editor-settlement-tier">Settlement rank</label>
@@ -5254,6 +5270,25 @@
                     <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove generated lore</button>
                   </div>
                   <p class="side-note" id="le-generated-lore-status" role="status" aria-live="polite"></p>
+                </div>
+
+                <div class="le-group" id="le-peoples" data-search="realms nations kingdoms civilization civilisation settlements towns peoples borders remove clear">
+                  <label for="le-peoples-mode">Realms &amp; settlements</label>
+                  <p class="side-note" id="le-peoples-note">Which realms and towns this world has. Changing it rebuilds from the peoples onward; the terrain, climate and rivers stay exactly as they are.</p>
+                  <div class="le-row">
+                    <select id="le-peoples-mode" aria-describedby="le-peoples-note">
+                      <option value="full">Generated realms and towns</option>
+                      <option value="authored">Only the realms and places I make</option>
+                      <option value="none">No peoples — a physical world</option>
+                    </select>
+                  </div>
+                  <label class="le-check"><input id="le-peoples-realms" type="checkbox" checked> Generate realms (borders)</label>
+                  <div class="le-row">
+                    <button id="le-peoples-apply" type="button" class="btn btn-ghost btn-sm" disabled>Rebuild the peoples</button>
+                    <button id="le-peoples-clear" type="button" class="btn btn-ghost btn-sm">Clear generated realms</button>
+                  </div>
+                  <p class="side-note" id="le-peoples-cost" role="status" aria-live="polite"></p>
+                  <p class="side-note" id="le-peoples-status" role="status" aria-live="polite"></p>
                 </div>
 
                 <div class="le-group">

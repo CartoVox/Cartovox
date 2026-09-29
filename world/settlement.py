@@ -529,11 +529,19 @@ class Settlements:
         # A centre that is its continent's only city sorts first: it has to
         # clear the cut, or that continent stays unruled however good the
         # farmland is elsewhere.
-        pool = sorted(self.civ.secondary,
+        # A place whose realm the author removed stays a place, and never
+        # raises a flag again (world/feature_edits.apply_realm_removals).
+        pool = sorted((c for c in self.civ.secondary if not c.get("no_seat")),
                       key=lambda c: (not c.get("landmass_seat", False),
                                      -c["suitability"]))
-        pool += sorted(getattr(self.civ, "towns", []) or [],
+        pool += sorted((c for c in getattr(self.civ, "towns", []) or []
+                        if not c.get("no_seat")),
                        key=lambda c: -c["suitability"])
+        if str(getattr(cfg, "civilisation", "full") or "full") == "authored":
+            # "Only the realms and places I make": the author's hearths are
+            # the realms. The self-sizing that seats provincial capitals to
+            # rule a share of the land would put generated realms back.
+            return cradles, pool, 0, 0
         land_km2 = float(g.cell_area_km2[self.land].sum())
         ruled_km2 = land_km2 * (1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9)))
         typical_km2 = np.pi * max(walk_km, 1.0) ** 2 * REALM_PACKING

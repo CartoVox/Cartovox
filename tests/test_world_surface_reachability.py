@@ -186,6 +186,8 @@ HOME = {
     "editor-settlement-tier": "MODE:sculpt",
     "editor-settlement-name": "MODE:sculpt",
     "editor-settlement-fit": "MODE:sculpt",
+    # The Realm tool founds the realms it traced (a rebuild of the peoples).
+    "editor-realm-found": "MODE:sculpt",
     # The landmarks stay on the map while sculpting (sculpt-landmarks.js).
     "editor-show-landmarks": "MODE:sculpt",
     "sculpt-landmark-kinds": "MODE:sculpt",

@@ -454,9 +454,12 @@ def test_what_cannot_be_done_yet_is_listed_with_the_reason():
     assert "Editing them before they exist is not possible" in result["biomes"]["lore"][1]
     assert "stopped before" in result["cancelled"]["terrain"][1]
     # Once saved, staging is over: the Sculptor and editors take it from there.
+    # Towns and realms are ready then: the Sculptor founds, moves, removes and
+    # draws them, rebuilding from the peoples onward.
     assert result["saved"]["terrain"][0] is False
     assert "Sculptor" in result["saved"]["terrain"][1]
     assert result["saved"]["advisor"][0] is True
+    assert result["saved"]["towns"][0] is True and "Realm" in result["saved"]["towns"][1]
 
 
 # --- the promise about applying matches the planner ---------------------------

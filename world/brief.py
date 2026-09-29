@@ -1656,12 +1656,14 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
         # apply: "authored" keeps exactly what was drawn or pinned and
         # "none" places nothing, so no realms, roads or lanes are built.
         overrides["civilisation"] = density
-    if civilisation.get("lore") == "none":
-        overrides["generated_lore"] = "none"
     elif density == "sparse":
         overrides.update(n_cradles=4, n_secondary=7, n_minor_realms=4)
     elif density == "dense":
         overrides.update(n_cradles=10, n_secondary=28, n_minor_realms=18)
+    # A separate question: bringing your own lore used to sit in the same
+    # chain as the density, so it silently dropped Sparse and Dense.
+    if civilisation.get("lore") == "none":
+        overrides["generated_lore"] = "none"
     maritime = civilisation.get("maritime")
     if maritime == "dominant":
         overrides.update(build_sea_lanes=True, port_share=0.78,

@@ -4313,6 +4313,11 @@ input[type=range]::-moz-range-thumb {
 }
 .le-row { display: flex; gap: 6px; }
 .le-row input { flex: 1; min-width: 0; }
+.le-group > label.le-check {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.75rem; font-weight: 400; letter-spacing: 0;
+  text-transform: none; color: var(--ink-2);
+}
 
 .le-group input[type=text],
 .le-group select,
@@ -11020,3 +11025,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 }
 .cell-deposit:hover, .cell-deposit:focus-visible { border-color: var(--accent-line); }
 .cell-deposit span { color: var(--ink-3); font-size: 0.6875rem; }
+
+/* The Sculptor's Realm tool: realms traced on a saved world. */
+.realm-authoring-control { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; }
+.realm-authoring-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.realm-authoring-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.75rem; }
+.realm-authoring-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

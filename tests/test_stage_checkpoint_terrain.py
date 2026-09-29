@@ -1,0 +1,407 @@
+"""A rebuild that changes only the peoples starts at the peoples, and draws what a full one draws.
+
+The saved ground (world/stage_checkpoint.py, "The ground") is keyed by
+everything tectonics through the crops read and nothing the peoples do, so
+choosing "Only the realms and places I make", drawing a realm or removing one
+does not run tectonics, climate and hydrology again.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import stage_checkpoint as checkpoint
+from world.config import CONFIG, PlanetConfig
+
+from tests.test_stage_checkpoint import _differences
+
+
+# ---------------------------------------------------------------------------
+# The key: exactly the peoples are left out
+# ---------------------------------------------------------------------------
+
+def _ctx(tmp_path, cfg=CONFIG, overrides=None):
+    return SimpleNamespace(
+        cfg=cfg, seed=7, out_dir=str(tmp_path), overrides_data=overrides or {},
+        terrain_protection=None, previous_summary={}, names_before=None,
+        name_continuity=False, story_seed=7)
+
+
+def test_every_peoples_setting_is_a_real_setting_and_none_is_the_grounds():
+    fields = {field.name for field in dataclasses.fields(PlanetConfig)}
+    assert checkpoint.CIVILISATION_FIELDS <= fields
+    assert not checkpoint.CIVILISATION_FIELDS & checkpoint.PUBLISH_ONLY_FIELDS
+    # What the ground's stage objects keep covers what the names half reads.
+    for cls, names in checkpoint.READ.items():
+        if cls in ("Civilization", "Fantasy", "Settlements"):
+            continue  # simulated after the ground, never read back from it
+        assert names <= checkpoint.TERRAIN_READ[cls], cls
+
+
+def test_a_season_keeps_what_is_drawn_from_it_and_refuses_the_rest():
+    import io
+    import pickle
+    season = {"temperature": np.zeros((40, 40)), "precip_mm": np.ones((40, 40)),
+              "declination_deg": 23.4, "moisture_budget": {"ocean_evaporation": 1.0}}
+    part = checkpoint._PartMapping.of(season, checkpoint.SEASON_READ)
+    again = checkpoint._Unpickler(io.BytesIO(pickle.dumps(part, protocol=5)),
+                                  SimpleNamespace(), []).load()
+    for kept in (part, again):
+        assert kept["declination_deg"] == 23.4 and kept.get("temperature") is not None
+        assert "moisture_budget" in kept and len(kept) == 4 and kept
+        for read in (lambda: kept["moisture_budget"], lambda: kept.get("moisture_budget"),
+                     lambda: list(kept.items()), lambda: list(kept)):
+            with pytest.raises(checkpoint.CheckpointMiss):
+                read()
+
+
+def test_the_ground_key_ignores_the_peoples_and_nothing_else(tmp_path):
+    base = checkpoint.terrain_inputs(_ctx(tmp_path))
+    changes = {"civilisation": "authored", "build_realms": False, "n_minor_realms": 0,
+               "n_cradles": 3, "wilderness_share": 0.5, "realm_reach_km": 900.0,
+               "build_roads": False, "build_sea_lanes": False, "w_coast": 0.5,
+               "drawn_realm_hold": 0.5, "use_domestication_hearths": True}
+    for field, value in changes.items():
+        moved = checkpoint.terrain_inputs(_ctx(tmp_path, dataclasses.replace(CONFIG, **{field: value})))
+        assert moved == base, field
+        # The simulation's own key still answers for every one of them.
+        assert checkpoint.head_inputs(_ctx(tmp_path, dataclasses.replace(CONFIG, **{field: value})))[
+            "config"] != checkpoint.head_inputs(_ctx(tmp_path))["config"], field
+    for field, value in {"axial_tilt_deg": 31.0, "sea_level_m": 40.0,
+                         "fantasy_enabled": not CONFIG.fantasy_enabled}.items():
+        moved = checkpoint.terrain_inputs(_ctx(tmp_path, dataclasses.replace(CONFIG, **{field: value})))
+        assert moved["config"] != base["config"], field
+
+
+def test_the_ground_key_ignores_the_peoples_edits_and_files(tmp_path):
+    base = checkpoint.terrain_inputs(_ctx(tmp_path))
+    peoples = {"feature_removals": [
+        {"domain": "civilization", "feature_type": "settlement", "action": "add", "lat": 1, "lon": 2},
+        {"domain": "settlement", "feature_type": "realm", "action": "remove", "lat": 1, "lon": 2},
+        {"domain": "settlement", "feature_type": "road", "action": "remove", "lat": 1, "lon": 2},
+        {"domain": "fantasy", "feature_type": "magical_region", "action": "remove", "lat": 1, "lon": 2}],
+        "custom_pois": [{"name": "A pin", "lat": 0, "lon": 0}]}
+    assert checkpoint.terrain_inputs(_ctx(tmp_path, overrides=peoples))["edits"] == \
+        checkpoint.terrain_inputs(_ctx(tmp_path, overrides={"feature_removals": []}))["edits"]
+    lake = {"feature_removals": [{"domain": "hydrology", "feature_type": "lake",
+                                  "action": "remove", "lat": 1, "lon": 2}]}
+    biome = {"feature_removals": [{"domain": "ecology", "feature_type": "biome",
+                                   "action": "replace", "lat": 1, "lon": 2}]}
+    nudge = {"elevation_nudges": [{"lat": 0, "lon": 0, "radius_km": 300, "delta_m": 400}]}
+    region = {"region_briefs": [{"shape": "circle", "lat": 0, "lon": 0, "radius_km": 300,
+                                 "text": "a desert"}]}
+    for edits in (lake, biome, nudge, region):
+        assert checkpoint.terrain_inputs(_ctx(tmp_path, overrides=edits))["edits"] != base["edits"]
+
+    # The nation brief is the peoples'; the world brief is the ground's.
+    (tmp_path / "nation_brief.json").write_text(json.dumps({"realms": [{"name": "Ash"}]}))
+    assert checkpoint.terrain_inputs(_ctx(tmp_path)) == base
+    (tmp_path / "world_brief.json").write_text(json.dumps({"climate_zones": []}))
+    assert checkpoint.terrain_inputs(_ctx(tmp_path))["files"] != base["files"]
+    (tmp_path / "world_brief.json").unlink()
+
+    # Drawn towns and borders are the peoples'; drawn rivers are the ground's.
+    recipe = tmp_path / "terrain_import_recipe.json"
+    drawing = {"drawn_canvas": {"rivers": [], "cities": [], "realms": []}}
+    recipe.write_text(json.dumps(drawing))
+    plain = checkpoint.terrain_inputs(_ctx(tmp_path))["files"]
+    drawing["drawn_canvas"]["cities"] = [{"name": "Ash", "lon": 3, "lat": 4}]
+    drawing["drawn_canvas"]["realms"] = [{"name": "Ember", "points": [[0, 0], [5, 0], [5, 5]]}]
+    recipe.write_text(json.dumps(drawing))
+    assert checkpoint.terrain_inputs(_ctx(tmp_path))["files"] == plain
+    drawing["drawn_canvas"]["rivers"] = [{"name": "Grey", "points": [[0, 0], [5, 5]]}]
+    recipe.write_text(json.dumps(drawing))
+    assert checkpoint.terrain_inputs(_ctx(tmp_path))["files"] != plain
+
+
+class _Reads:
+    """Records every setting read while it is on (not a dataclass copy's)."""
+
+    names: set = set()
+    on = False
+
+
+def _recording(cfg):
+    class Recording(type(cfg)):
+        def __getattribute__(self, name):
+            if _Reads.on and not name.startswith("_"):
+                caller = sys._getframe(1).f_code.co_filename
+                if not caller.endswith(("dataclasses.py", "copy.py")):
+                    _Reads.names.add(name)
+            return super().__getattribute__(name)
+    recorded = object.__new__(Recording)
+    recorded.__dict__.update(cfg.__dict__)
+    return recorded
+
+
+def test_the_ground_reads_no_peoples_setting(tmp_path):
+    """The proof behind the key: simulate the ground and record every setting read."""
+    from world.generation_policy import story_config
+    from world.override import _simulate_terrain
+    from world.progress import FULL_PIPELINE, Progress
+    from world.sphere import Grid
+
+    cfg = dataclasses.replace(CONFIG, seed=5, width=64, height=32, out_dir=str(tmp_path),
+                              moisture_iterations=10, current_iterations=20, erosion_passes=1)
+    recorded = _recording(cfg)
+    ctx = SimpleNamespace(
+        generation=False, seed=5, out_dir=str(tmp_path), cfg=recorded,
+        grid=Grid(cfg.width, cfg.height, cfg.radius_km), overrides_data={},
+        terrain_protection=None, previous_summary={}, names_before=None,
+        step=lambda *_a, **_k: None, prog=Progress(FULL_PIPELINE, None), local_paths={},
+        emit_preview=None)
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = int(ctx.story_cfg.seed)
+    _Reads.names = set()
+    _Reads.on = True
+    try:
+        _simulate_terrain(ctx)
+    finally:
+        _Reads.on = False
+    assert _Reads.names, "nothing was recorded"
+    assert "seed" in _Reads.names and "axial_tilt_deg" in _Reads.names
+    assert not _Reads.names & checkpoint.CIVILISATION_FIELDS, sorted(
+        _Reads.names & checkpoint.CIVILISATION_FIELDS)
+
+
+# ---------------------------------------------------------------------------
+# A real world: rebuilds that start at the peoples, against full ones
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def library(tmp_path_factory):
+    root = tmp_path_factory.mktemp("terrain-checkpoint")
+    previous = os.environ.get("CARTOVOX_DATA_DIR")
+    os.environ["CARTOVOX_DATA_DIR"] = str(root / "data")
+    try:
+        from generate import build_world
+        built = root / "built"
+        build_world(dataclasses.replace(
+            CONFIG, seed=7, width=96, height=48, out_dir=str(built), moisture_iterations=20,
+            current_iterations=40, erosion_passes=1, n_cradles=4, n_secondary=6, n_towns=40),
+            atlas_enabled=False)
+        library = SimpleNamespace(root=root, live=root / "live")
+
+        def rebuild(source: Path, name: str, *, edits=None, settings=None, nation=None,
+                    keep: bool = True):
+            from world.override import resimulate_with_overrides
+            shutil.rmtree(library.live, ignore_errors=True)
+            shutil.copytree(source, library.live)
+            if not keep:
+                shutil.rmtree(library.live / checkpoint.CACHE_DIR, ignore_errors=True)
+            config_path = library.live / "world_config.json"
+            config = json.loads(config_path.read_text())
+            if settings:
+                config.update(settings)
+                config_path.write_text(json.dumps(config))
+            if nation is not None:
+                (library.live / "nation_brief.json").write_text(json.dumps(nation))
+            log = []
+            resimulate_with_overrides("probe", int(config["seed"]), "balanced", edits or {},
+                                      output_dir=str(library.live), register=False,
+                                      name_continuity=True, log_callback=log.append)
+            target = root / name
+            shutil.rmtree(target, ignore_errors=True)
+            os.rename(library.live, target)
+            return target, "\n".join(log)
+
+        library.rebuild = rebuild
+        library.first, library.first_log = rebuild(built, "first")
+        yield library
+    finally:
+        if previous is None:
+            os.environ.pop("CARTOVOX_DATA_DIR", None)
+        else:
+            os.environ["CARTOVOX_DATA_DIR"] = previous
+
+
+def _pair(library, name, **change):
+    resumed, resumed_log = library.rebuild(library.first, f"{name}-resumed", **change)
+    full, full_log = library.rebuild(library.first, f"{name}-full", keep=False, **change)
+    assert "starts at the peoples" in resumed_log, resumed_log
+    assert "did not hold" not in resumed_log
+    assert "simulating the whole world" in full_log
+    assert _differences(full, resumed) == []
+    return resumed
+
+
+def test_a_full_rebuild_keeps_the_ground(library):
+    assert "kept the ground" in library.first_log
+    assert (library.first / checkpoint.CACHE_DIR / checkpoint.TERRAIN_DATA_NAME).is_file()
+
+
+def test_no_peoples_starts_at_the_peoples_and_matches_a_full_rebuild(library):
+    resumed = _pair(library, "none", settings={"civilisation": "none"})
+    summary = json.loads((resumed / "world_summary.json").read_text())
+    assert summary["cradles"] == []
+    # The ground stays for the next change of mind.
+    assert (resumed / checkpoint.CACHE_DIR / checkpoint.TERRAIN_DATA_NAME).is_file()
+
+
+def test_only_my_realms_with_a_nation_brief_matches_a_full_rebuild(library):
+    summary = json.loads((library.first / "world_summary.json").read_text())
+    seat = summary["cradles"][0]
+    nation = {"realms": [{"id": "realm_ember", "name": "Ember", "capital": "Ashfall",
+                          "homeland": {"lat": seat["lat"], "lon": seat["lon"],
+                                       "radius_km": 600, "pinned": True}}]}
+    resumed = _pair(library, "authored", settings={"civilisation": "authored"}, nation=nation)
+    after = json.loads((resumed / "world_summary.json").read_text())
+    assert len(after["cradles"]) == 1
+    assert after["realm_reach"]["seats"] == 1  # no generated provincial realms
+
+
+def test_a_removed_realm_is_never_founded_and_matches_a_full_rebuild(library):
+    summary = json.loads((library.first / "world_summary.json").read_text())
+    seat = summary["cradles"][1]
+    removal = {"feature_removals": [{
+        "domain": "settlement", "feature_type": "realm", "action": "remove",
+        "feature_id": "settlement:realm:1:0-0", "lat": seat["lat"], "lon": seat["lon"],
+        "seat_lat": seat["lat"], "seat_lon": seat["lon"], "realm_id": 1}]}
+    resumed = _pair(library, "removed", edits=removal)
+    after = json.loads((resumed / "world_summary.json").read_text())
+    cells = {(row["row"], row["col"]) for row in after["cradles"]}
+    assert (seat["row"], seat["col"]) not in cells
+    report = after["feature_edits"]["settlement"]
+    assert [row["status"] for row in report if row.get("feature_type") == "realm"] == ["applied"]
+    with np.load(resumed / "world_data.npz") as data:
+        realm = data["realm"]
+    assert realm[seat["row"], seat["col"]] < 0 or realm[seat["row"], seat["col"]] != 1 or \
+        len(after["cradles"]) < len(summary["cradles"])
+
+
+def test_a_sculpted_capital_is_the_only_hearth_when_only_my_places_are_kept(library):
+    summary = json.loads((library.first / "world_summary.json").read_text())
+    seat = summary["cradles"][2]
+    capital = {"feature_removals": [{
+        "domain": "civilization", "feature_type": "settlement", "action": "add",
+        "feature_id": "civilization:settlement:C9", "feature_role": "C9",
+        "settlement_tier": "capital", "lat": seat["lat"], "lon": seat["lon"],
+        "target_lat": seat["lat"], "target_lon": seat["lon"]}]}
+    rebuilt, log = library.rebuild(library.first, "sculpted", edits=capital,
+                                   settings={"civilisation": "authored"})
+    assert "starts at the peoples" in log
+    after = json.loads((rebuilt / "world_summary.json").read_text())
+    # No invented founding hearth beside the one the author placed.
+    assert len(after["cradles"]) == 1
+    assert (after["cradles"][0]["row"], after["cradles"][0]["col"]) == (seat["row"], seat["col"])
+
+
+def test_a_terrain_edit_still_sends_the_rebuild_to_tectonics(library):
+    from world.override import get_world_overrides, _merge_overrides
+    # A world is priced where it was built: its folder is part of its settings.
+    world = library.live
+    shutil.rmtree(world, ignore_errors=True)
+    shutil.copytree(library.first, world)
+    edits = _merge_overrides(get_world_overrides(str(world)), {})
+    assert checkpoint.would_resume_terrain(str(world), edits, {"civilisation": "none"}) == (True, "")
+    nudge = _merge_overrides(get_world_overrides(str(world)), {"elevation_nudges": [
+        {"id": "edit_terrain_ck", "lat": 0, "lon": 0, "radius_km": 300, "mode": "delta",
+         "delta_m": 400}]})
+    assert checkpoint.would_resume_terrain(str(world), nudge) == (
+        False, "a terrain, river, lake or biome edit changed")
+    assert checkpoint.would_resume_terrain(str(world), edits, {"axial_tilt_deg": 31.0}) == (
+        False, "a setting the ground reads changed")
+    price = checkpoint.peoples_price(str(world), {"civilisation": "none"})
+    assert price["starts_at"] == "peoples" and price["seconds"] >= 1
+
+
+# ---------------------------------------------------------------------------
+# The saved-world control
+# ---------------------------------------------------------------------------
+
+class _Launcher:
+    def __init__(self):
+        self.launches = []
+
+    def __call__(self, spec):
+        self.launches.append(spec)
+        return {"status": "started", **spec.started_response}, 200
+
+
+def test_the_realms_and_settlements_route(tmp_path):
+    from studio_routes.jobs import dispatch_job_route
+    world = tmp_path / "world_r"
+    world.mkdir()
+    (world / "world_config.json").write_text(json.dumps({"seed": 7, "civilisation": "full"}))
+
+    def post(body):
+        launcher = _Launcher()
+        response = dispatch_job_route(
+            "/api/worlds/world_r/civilisation", body=body, worlds_root=str(tmp_path),
+            context={"worlds_root": lambda: str(tmp_path), "launch": launcher})
+        return response, launcher
+
+    bad, launcher = post({"civilisation": "some"})
+    assert bad.status == 400 and not launcher.launches
+    bad, _ = post({"build_realms": "yes"})
+    assert bad.status == 400
+    same, launcher = post({"civilisation": "full"})
+    assert same.status == 409 and same.body["reason"] == "unchanged" and not launcher.launches
+    preview, launcher = post({"preview": True})
+    assert preview.status == 200 and not launcher.launches
+    assert preview.body["current"] == {"civilisation": "full", "build_realms": True}
+    assert preview.body["price"]["starts_at"] == "tectonics"  # this world kept no ground
+    cleared, launcher = post({"civilisation": "authored", "clear": True})
+    assert cleared.status == 200 and cleared.body["label"] == "Generated realms cleared"
+    spec = launcher.launches[0]
+    assert spec.kind == "civilisation"
+    borders, launcher = post({"build_realms": False})
+    assert borders.body["label"] == "Realm borders switched off"
+    drawn, launcher = post({"found_drawn": True})
+    assert drawn.status == 200 and drawn.body["label"] == "The realms you drew founded"
+
+
+def test_bringing_your_own_lore_keeps_the_density(tmp_path):
+    from world.brief import brief_overrides
+    _archetype, overrides = brief_overrides({"civilisation": {"density": "sparse", "lore": "none"}})
+    assert overrides["generated_lore"] == "none" and overrides["n_cradles"] == 4
+    _archetype, overrides = brief_overrides({"civilisation": {"density": "dense", "lore": "none"}})
+    assert overrides["generated_lore"] == "none" and overrides["n_minor_realms"] == 18
+    _archetype, overrides = brief_overrides({"civilisation": {"density": "authored", "lore": "none"}})
+    assert overrides["civilisation"] == "authored" and overrides["generated_lore"] == "none"
+
+
+def test_a_border_traced_without_a_capital_is_founded_inside_it():
+    """The Realm tool's "let CartoVox choose": the border is the homeland."""
+    from world.nation_brief import normalise
+    brief = normalise({"realms": [{"name": "Emberhold", "border": [
+        [-130.0, 30.0], [-110.0, 30.0], [-110.0, 15.0], [-130.0, 15.0]]}]})
+    homeland = brief["realms"][0]["homeland"]
+    assert homeland is not None and homeland["pinned"] is False
+    assert 15.0 < homeland["lat"] < 30.0 and -130.0 < homeland["lon"] < -110.0
+    pinned = normalise({"realms": [{"name": "Emberhold", "border": [
+        [-130.0, 30.0], [-110.0, 30.0], [-110.0, 15.0]],
+        "homeland": {"lat": 20.0, "lon": -120.0, "pinned": True}}]})
+    assert pinned["realms"][0]["homeland"]["pinned"] is True
+
+
+def test_a_realm_removal_steps_its_capital_down_and_keeps_the_place():
+    from world.feature_edits import apply_realm_removals
+    from world.sphere import Grid
+
+    grid = Grid(36, 18, 6371.0)
+    civ = SimpleNamespace(
+        cradles=[{"row": 5, "col": 5, "primary": True}, {"row": 9, "col": 20, "primary": True}],
+        secondary=[{"row": 12, "col": 30, "primary": False}], towns=[])
+    lat = lambda row: 90 - (row + 0.5) * 180 / grid.h  # noqa: E731
+    lon = lambda col: -180 + (col + 0.5) * 360 / grid.w  # noqa: E731
+    ops = [{"domain": "settlement", "feature_type": "realm", "action": "remove", "id": "a",
+            "seat_lat": lat(9), "seat_lon": lon(21)},
+           {"domain": "settlement", "feature_type": "realm", "action": "remove", "id": "b",
+            "seat_lat": lat(12), "seat_lon": lon(30)},
+           {"domain": "settlement", "feature_type": "realm", "action": "remove", "id": "c",
+            "seat_lat": lat(1), "seat_lon": lon(1)}]
+    reports = apply_realm_removals(grid, civ, ops)
+    assert [row["status"] for row in reports] == ["applied", "applied", "unmatched"]
+    assert [(c["row"], c["col"]) for c in civ.cradles] == [(5, 5)]
+    stepped = [c for c in civ.secondary if c.get("realm_removed")]
+    assert len(stepped) == 2 and all(c["no_seat"] and not c["primary"] for c in stepped)

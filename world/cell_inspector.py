@@ -27,7 +27,8 @@ from .hydrology import (
 
 
 # 17: editable features include places of power, story pins and held passes.
-CELL_RESPONSE_SCHEMA_VERSION = 17
+# 18: a realm can be removed (its capital stops raising a flag).
+CELL_RESPONSE_SCHEMA_VERSION = 18
 
 # One source of truth for the editor's generated-feature affordances.  The
 # inspector uses this matrix directly and tests assert the complete public
@@ -36,7 +37,7 @@ CELL_RESPONSE_SCHEMA_VERSION = 17
 FEATURE_EDIT_ACTIONS = {
     "settlement": ("select", "rename", "remove", "reshape", "keep"),
     "route": ("select", "remove", "reshape", "keep"),
-    "realm": ("select", "rename", "reshape"),
+    "realm": ("select", "rename", "remove", "reshape"),
     "river": ("select", "remove", "reshape", "keep"),
     "lake": ("select", "remove", "reshape"),
     "natural_region": ("select", "reshape"),

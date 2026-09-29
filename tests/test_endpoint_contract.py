@@ -175,6 +175,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
         "POST /api/worlds/{world_id}/resimulate": "world.override",
         "POST /api/worlds/{world_id}/erosion-lab/accept": "world.erosion_lab",
         "POST /api/worlds/{world_id}/generated-lore": "world.lore",
+        "POST /api/worlds/{world_id}/civilisation": "world.civilization",
         "GET /api/worlds/{world_id}/maps": "world.map_catalog",
         "GET /api/worlds/{world_id}/voxels": "world.voxels",
         "GET /api/worlds/{world_id}/physiography/{path}": "world.physiography",
@@ -232,8 +233,12 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # files could be combined into one import (POST import-workshop/mosaic).
     # 209 with the layered vector map as SVG and as PDF, less the flat
     # sheet's export/svg, which the Export menu no longer calls (the Map
-    # Library's vector sheet still reads it, as an image source).
-    assert len(actions) == 209
+    # Library's vector sheet still reads it, as an image source). 211 once
+    # a saved world could choose its realms and settlements (POST
+    # civilisation, a rebuild from the peoples onward) and the Sculptor's
+    # Realm tool saved the realms it traced (POST nation-brief, which the
+    # server had long offered and the app never called).
+    assert len(actions) == 211
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
