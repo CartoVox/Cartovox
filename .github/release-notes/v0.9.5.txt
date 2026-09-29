@@ -20,13 +20,20 @@ since Delta V3, which was shared with invited testers on 29 September
 
 ## Realms and peoples
 
-- **Take a saved world's generated realms away and keep only your
-  own.** Write → Codex → Lore editor → **Realms & settlements** chooses
-  between **Generated realms and towns**, **Only the realms and places I
-  make** and **No peoples — a physical world**, with a **Generate realms
-  (borders)** switch and a one-click **Clear generated realms**. Before
-  it starts, it tells you what the rebuild will cost, priced from the
-  world's own last build.
+- **Take a saved world's generated realms away and keep its towns.**
+  The world dashboard has a **Realms & settlements** row that says whose
+  realms these are ("Generated realms · 67 realms"). **Clear generated
+  realms** keeps every town, road and port and grows only the realms you
+  draw or describe; with none drawn, all the land is unclaimed, and the
+  world keeps its name and languages. **Change** sets **Realms**
+  (Generated realms / Only the realms I draw / No realm borders) and
+  **Towns and settlements** (Generated towns / Only the places I place /
+  No peoples — a physical world), and tells you what the rebuild will
+  cost, priced from the world's own last build. The same choice is at the
+  top of the Sculptor's **Realm** tool (**Clear** / **Keep generated
+  realms**), beside **Remove** on a selected realm (**Remove all
+  generated realms**), in the Lore editor, and in Cmd-K ("Realms &
+  settlements for this world", "Clear generated realms").
 - **Changing a world's peoples no longer re-simulates the planet.** A
   rebuild whose only changes are realms, towns, roads or the nation brief
   now starts at the peoples: the terrain, climate, rivers and biomes are
@@ -43,14 +50,19 @@ since Delta V3, which was shared with invited testers on 29 September
   **Remove** *its name*. Its capital stays as an ordinary town, its
   neighbours take the ground they reach, the wilderness takes the rest,
   and the removal holds through later rebuilds.
-- **Only the realms and places I make means that.** No generated
-  provincial realms, and a capital you place with the Sculptor is the
-  founding hearth, with no invented one beside it.
+- **Only the places I place means that.** With nothing placed there are
+  no capitals and no realms (it used to invent one); a realm you describe
+  by name alone still gets a capital, and a capital you place with the
+  Sculptor is the realm, with no invented one beside it.
+- **A world with towns and no realms reads properly.** The codex,
+  handbooks, gazetteer, worldbook and GeoJSON say plainly that there are
+  no realms yet, instead of printing empty headings.
 - **Easier to find on Create.** The brief's "Civilisation" is now
   **Realms & settlements**, under Nations, cultures and tongues, where
   realms are decided; searching for realms, nations, kingdoms or
-  civilization finds it, and "Generate realm borders" has a label and an
-  explanation. Choosing to bring your own lore no longer throws away a
+  civilization finds it, it offers **Only the realms I draw**
+  (generated towns, your realms) beside **Only the realms and places I
+  make**, and **No realm borders**. Choosing to bring your own lore no longer throws away a
   Sparse or Dense choice.
 
 ## Exports
