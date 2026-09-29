@@ -29,6 +29,32 @@ since Delta V3, which was shared with invited testers on 29 September
   a Compendium folder) and the Scrivener and Ellipsus bundles all use the
   new name. Typing "codex" in the command palette still takes you there,
   and vaults you exported under the old name still sync back.
+- **The Lexicon.** Write › Compendium › Lexicon shows every root in your
+  world's tongues: what it means, whether it begins or ends names, and
+  every name built on it, each a link to its gazetteer page. Change a
+  meaning, respell a root (you see every rename before it happens, and
+  names you chose yourself are left alone), add your own roots or lock the
+  ones you love. Your roots are kept in the world folder, rebuilds speak
+  your words, and the whole lexicon exports as CSV or Markdown.
+
+## Names and tongues
+
+- **Allowed and Forbidden language families you can actually set.** The
+  two cramped boxes, where a plain click threw away your other choices
+  and the selection vanished once you clicked elsewhere, are now one row
+  per family with **Allowed**, **Any** and **Never**, and a sentence
+  saying what your world will do.
+- **A built world can change its languages.** The families are at the top
+  of the Lexicon for a saved world. Only the names are rebuilt: names in a
+  tongue you took away are drawn again, places that now speak a newly
+  allowed tongue get names in it, and names you chose stay yours. It used
+  to keep every old name, and re-simulated the planet to do it; now it
+  starts at the names, about half the time.
+- **Every name follows the rules.** Storms, manor seats and rulers are
+  named only in your world's own tongues; storms used to borrow from every
+  family, forbidden ones included.
+- **Renaming a natural region no longer makes the next rebuild start
+  from the peoples.**
 
 ## Rebuilds
 
