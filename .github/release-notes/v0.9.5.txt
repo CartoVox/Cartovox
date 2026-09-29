@@ -4,6 +4,15 @@ Delta V4 is the fourth Delta release. Everything below is new or fixed
 since Delta V3, which was shared with invited testers on 29 September
 2026. This note grows as the work lands.
 
+## Write and the Compendium
+
+- **The Codex is now the Compendium.** A plainer name for what it is:
+  your world's encyclopedia of places, peoples, realms and lore. The
+  Write tab, its pages, the Obsidian vault you download (it now unzips to
+  a Compendium folder) and the Scrivener and Ellipsus bundles all use the
+  new name. Typing "codex" in the command palette still takes you there,
+  and vaults you exported under the old name still sync back.
+
 ## Rebuilds
 
 - **Worlds remember which build made them.** Before an edit rebuilds a
