@@ -75,7 +75,7 @@ function polygonsMeet(a,b){if(a.some(p=>inside(p,b))||b.some(p=>inside(p,a)))ret
  * reserve(ring), ring(cx, cy, w, h, angle)} from the generator, so features get
  * the plan's own ids, appended after everything else.
  */
-export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,archetype,terrain:given=null,fits,inTown,emit}){
+export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,archetype,terrain:given=null,fits,inTown,emit,centre=[0,0]}){
  const want=waterNetworkPlan(recipe,{village});
  const result={planned:want.outlets,fountains:0,wells:0,conduits:0,warnings:[]};
  if(!want.outlets)return result;
@@ -194,6 +194,13 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
   const poly=emit.ring(best.p[0],best.p[1],7,7,0);
   if(!clearSite(poly,ring)||sites.some(s=>Math.hypot(s.at[0]-best.p[0],s.at[1]-best.p[1])<spacing*.5))continue;
   sites.push({at:best.p,poly,angle:0,square:f.id,name:f.properties.name||'the square'});
+  // A large square has a second fountain at its far side, as a market place often did.
+  const [bx0,by0,bx1,by1]=boxOf(ring);
+  if(sites.length<want.outlets&&(bx1-bx0)*(by1-by0)>2400){
+   let far=null;
+   for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const p=[bx0+(bx1-bx0)*i/16,by0+(by1-by0)*j/16];if(!inside(p,ring)||edgeGap(p,ring)<6)continue;const d=Math.hypot(p[0]-best.p[0],p[1]-best.p[1]);if(d>=18&&(!far||d>far.d))far={p,d};}
+   if(far){const second=emit.ring(far.p[0],far.p[1],7,7,0);if(clearSite(second,ring))sites.push({at:far.p,poly:second,angle:0,square:f.id,name:f.properties.name||'the square'});}
+  }
  }
  // Then street corners, spread over the town: a sunflower of targets across
  // the built area, each taking the nearest free corner.
@@ -208,16 +215,20 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
     const mid=a+gap/2,reach=Math.min(24,(widest/2+5)/Math.sin(gap/2));
     corners.push({at:[here.p[0]+Math.cos(mid)*reach,here.p[1]+Math.sin(mid)*reach],angle:mid});
    }
+   // A crossing of wide streets can hold its fountain in the middle of the way, where a
+   // town built right up to its corners has no corner left free.
+   if(here.adj.length>=3&&widest>=6)corners.push({at:here.p,angle:0,junction:true});
   }
   const count=want.outlets-sites.length,used=new Set();
   for(let i=0;i<count*3&&sites.length<want.outlets;i++){
-   const r=radius*.85*Math.sqrt((i%count+.5)/count),a=i*2.39996323,target=[Math.cos(a)*r,Math.sin(a)*r];
+   // About the town's own middle: a town on one bank of a river stands off the sheet's.
+   const r=radius*.85*Math.sqrt((i%count+.5)/count),a=i*2.39996323,target=[centre[0]+Math.cos(a)*r,centre[1]+Math.sin(a)*r];
    const order=corners.map((c,k)=>[k,Math.hypot(c.at[0]-target[0],c.at[1]-target[1])]).filter(x=>x[1]<spacing*1.5).sort((x,y)=>x[1]-y[1]||x[0]-y[0]);
    for(const [k] of order){
     if(used.has(k))continue;const c=corners[k];
     if(sites.some(s=>Math.hypot(s.at[0]-c.at[0],s.at[1]-c.at[1])<spacing))continue;
-    const poly=emit.ring(c.at[0],c.at[1],6,6,c.angle);used.add(k);
-    if(!inTown(c.at)||!fits(poly))continue;
+    const poly=emit.ring(c.at[0],c.at[1],c.junction?5:6,c.junction?5:6,c.angle);used.add(k);
+    if(!inTown(c.at)||!(c.junction?clearSite(poly):fits(poly)))continue;
     sites.push({at:c.at,poly,angle:c.angle,name:'a street corner'});break;
    }
   }

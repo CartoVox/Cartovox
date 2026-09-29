@@ -34,7 +34,7 @@ export function validateWaterSystem(input){
  return plan;
 }
 
-export function waterGeometry(input,{half,radius,seed,relief=null}){
+export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,pondFits=null}){
  const plan=validateWaterSystem(input),rng=random(seed),waters=[],utilities=[],zones=[],bars=[];
  const addWater=(points,waterKind,name,properties={})=>waters.push({points,properties:{water_kind:waterKind,name,source_basis:plan.basis,...properties}});
  if(plan.showAquifer){
@@ -44,7 +44,9 @@ export function waterGeometry(input,{half,radius,seed,relief=null}){
  // Banks are traced from a water mask at the sheet's own scale (cartovox-settlement-banks.js).
  // The old ribbon's 29 draws are still taken, so ponds, springs and wells beside a river
  // keep their places.
- if(plan.surface==='river'){
+ // With `surface` false the plan's site (cartovox-settlement-site.js) has laid the river,
+ // lake or coast already; only the small water and the wells are placed here.
+ if(surface&&plan.surface==='river'){
   for(let i=0;i<=28;i++)rng();
   const channel=riverChannel({half,width:plan.riverWidthM,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed});
   // A braided river's bars stand in its channel: gravel, or grown over as islands.
@@ -54,7 +56,7 @@ export function waterGeometry(input,{half,radius,seed,relief=null}){
   addWater(channel.ring,'river',`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:true,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
  }
  let basin=null;
- if(plan.surface==='lake'){
+ if(surface&&plan.surface==='lake'){
   // The shore is traced from the lake's basin (cartovox-settlement-banks.js). The old
   // outline's draw is still taken, so ponds, springs and wells keep their places.
   rng();
@@ -63,22 +65,29 @@ export function waterGeometry(input,{half,radius,seed,relief=null}){
   addWater(lake.ring,'lake',`${plan.lakeRegime==='none'?'':plan.lakeRegime+' '}lake`.trim(),{regime:plan.lakeRegime,showLabel:true,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'});
   for(const points of lake.islands)bars.push({points,properties:{bar_kind:'island',name:'Lake island',source_basis:plan.basis,notes:'High ground in the lake basin standing out of the water.'}});
  }
- if(plan.surface==='coast'){
+ if(surface&&plan.surface==='coast'){
   // The shore keeps its distance from the town; its line is traced with bays and headlands.
   addWater(coastShore({half,radius,shore:radius*.72,bearingDeg:plan.bearingDeg,relief,seed}),'coast','Coast',{showLabel:true,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'});
  }
  const pondCentres=[];
+ // Ponds lie out beyond the houses. Given `pondFits`, a pond is only dug where that says
+ // the ground is clear: never in a river, a quay, the town or another pond's banks.
+ const pondNames=plan.pondKind==='reservoir'?['Storage reservoir','Upper reservoir','Lower reservoir']:radius>220?['Fish pond','Mill pond','Stew pond']:['Village pond','Fish pond','Mill pond'];
  for(let index=0;index<plan.pondCount;index++){
-  let centre;
-  for(let attempt=0;attempt<40;attempt++){
-   const angle=rng()*Math.PI*2,distance=radius*(.75+rng()*.95),candidate=[Math.cos(angle)*distance,Math.sin(angle)*distance];
-   if(pondCentres.every(other=>Math.hypot(candidate[0]-other[0],candidate[1]-other[1])>radius*.22)){centre=candidate;break;}
+  let body=null;
+  for(let attempt=0;attempt<40&&!body;attempt++){
+   const angle=rng()*Math.PI*2,distance=radius*(pondFits?1.05+rng()*.75:.75+rng()*.95),candidate=[Math.cos(angle)*distance,Math.sin(angle)*distance];
+   const size=Math.max(9,Math.min(radius*.1,12+Math.sqrt(radius)*1.6))*(.7+rng()*.55),stretch=1.1+rng()*.65,phase=rng()*6;
+   if(!pondCentres.every(other=>Math.hypot(candidate[0]-other[0],candidate[1]-other[1])>radius*.3))continue;
+   const points=blob(candidate[0],candidate[1],size*stretch,size,phase,28);
+   if(pondFits&&!pondFits(points))continue;
+   body={centre:candidate,points};
   }
-  if(!centre)continue;pondCentres.push(centre);
-  const size=Math.max(9,Math.min(radius*.13,14+Math.sqrt(radius)*2))*(.7+rng()*.55);
-  addWater(blob(centre[0],centre[1],size*(1.1+rng()*.65),size,rng()*6,28),plan.pondKind,`${plan.pondKind==='reservoir'?'Storage reservoir':'Pond'} ${index+1}`,{showLabel:index<2,managed:plan.pondKind==='reservoir',notes:plan.pondKind==='reservoir'?'Authored water storage; capacity is not simulated.':'Climate-informed local pond; exact shoreline and persistence are design choices.'});
+  if(!body)continue;pondCentres.push(body.centre);
+  const name=pondNames[Math.min(pondNames.length-1,pondCentres.length-1)];
+  addWater(body.points,plan.pondKind,name,{showLabel:pondCentres.length===1,managed:plan.pondKind==='reservoir',notes:plan.pondKind==='reservoir'?'Authored water storage; capacity is not simulated.':'Climate-informed local pond; exact shoreline and persistence are design choices.'});
  }
- const utility=(kind,count,distance,name,properties={})=>{for(let index=0;index<count;index++){const angle=(index/Math.max(1,count))*Math.PI*2+rng()*.7,spread=distance*(.72+rng()*.45);utilities.push({kind,point:[round(Math.cos(angle)*spread),round(Math.sin(angle)*spread)],size:kind==='spring'?10:kind==='cistern'?8:6,properties:{asset:kind,name:`${name} ${index+1}`,water_source:kind,source_basis:plan.basis,showLabel:index<3,...properties}});}};
+ const utility=(kind,count,distance,name,properties={})=>{for(let index=0;index<count;index++){const angle=(index/Math.max(1,count))*Math.PI*2+rng()*.7,spread=distance*(.72+rng()*.45);utilities.push({kind,point:[round(Math.cos(angle)*spread),round(Math.sin(angle)*spread)],size:kind==='spring'?10:kind==='cistern'?8:6,properties:{asset:kind,name:count>1?`${name} ${index+1}`:name,water_source:kind,source_basis:plan.basis,showLabel:count===1&&kind==="spring",...properties}});}};
  utility('spring',plan.springCount,radius*.9,'Spring',{depth_m:plan.groundwaterDepthM,notes:'A likely groundwater outcrop placed from relief and water-table evidence; verify in a local survey.'});
  utility('well',plan.wellCount,radius*.42,'Public well',{depth_m:plan.groundwaterDepthM,aquifer_id:plan.aquiferId,renewable:plan.renewable,estimated_yield_m3_day:plan.groundwaterYieldM3Day,notes:'Public groundwater access. Depth and yield come from saved regional evidence when available.'});
  utility('cistern',plan.cisternCount,radius*.6,'Cistern',{notes:'Rainwater or hauled-water storage. Capacity and roof catchment are not simulated.'});

@@ -247,7 +247,9 @@ for(const seed of [1,42,777])for(const layout of ['linear','green','crossroads',
  }
  if(repeats)clashes.push(`seed ${seed} ${layout} ${population}: ${repeats} of ${town.lots.length} lots repeat an id`);
 }
-assert.ok(whole>=40,'the spread must include lots that fill their block, got '+whole);
+// Town blocks are built round every street now, so a lot filling its block is rarer
+// (small blocks, greens and tofts); the spread still has to include a good number.
+assert.ok(whole>=20,'the spread must include lots that fill their block, got '+whole);
 assert.deepEqual(clashes,[]);
 """)
 
@@ -342,7 +344,8 @@ for(const layout of ['crossroads','organic','radial','green','linear','hilltop']
   });
  }
 }
-assert.ok(blocks>1000,'too few blocks to test: '+blocks);
+// Blocks are larger (built round, with backland inside), so the sweep has fewer of them.
+assert.ok(blocks>600,'too few blocks to test: '+blocks);
 assert.deepEqual(faults,[],faults.length+' of '+checked+' block edges carry the wrong street:\\n'+faults.slice(0,15).join('\\n'));
 """)
 
@@ -507,12 +510,16 @@ import {polygonArea} from './web/cartovox-settlement-land.js';
 const small=await generate();recipe.settlement.population=12000;const large=await generate();
 const a=small.source.geojson.metadata.agriculture,b=large.source.geojson.metadata.agriculture;
 assert.ok(Math.abs(b.required_hectares/a.required_hectares-48)<1e-10);
-assert.ok(b.drawn_hectares>a.drawn_hectares*6,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>100);
+// Fields radiate from the town along its roads rather than blanketing the sheet, so a
+// city drawn with the same two roads as the village draws about five times its fields.
+assert.ok(b.drawn_hectares>a.drawn_hectares*4,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>100);
 // Both are belt-limited now, so neither draws its whole catchment.
 assert.ok(a.drawn_hectares<a.required_hectares&&b.drawn_hectares<b.required_hectares);
 const area=large.semantic.features.filter(f=>f.properties.kind==='field').reduce((n,f)=>n+polygonArea(f.geometry.coordinates[0])/10000,0);
 assert.equal(b.drawn_hectares,area);assert.equal(b.regional_supply_people,Math.max(0,12000-b.estimated_supported_people));
-assert.ok(large.semantic.bounds.width>small.semantic.bounds.width*4);
+// A city built round its blocks is denser than it was, so its sheet is about three and a
+// half times the village's across rather than four.
+assert.ok(large.semantic.bounds.width>small.semantic.bounds.width*3);
 recipe.agriculture={hectaresPerPerson:.6,localShare:0};const imported=await generate();
 assert.equal(imported.source.geojson.metadata.agriculture.plots,0);assert.equal(imported.source.geojson.metadata.agriculture.regional_supply_people,12000);
 // The sheet is sized from the settlement, never from the annual land budget.
@@ -573,7 +580,9 @@ const pinned=await generate();
 assert.equal(pinned.source.svg,plain.source.svg,'a pinned radius must reproduce the map');
 
 // A drawn quarter changes its own blocks and leaves the street network alone.
-recipe.townPlan={radius,districts:[{ward:'market',ring:[[-60,-60],[60,-60],[60,60],[-60,60]]}]};
+// Ninety metres square: towns are built round their blocks now and are denser for it,
+// so the old 120 m square took in a third of this town rather than one quarter of it.
+recipe.townPlan={radius,districts:[{ward:'market',ring:[[-45,-45],[45,-45],[45,45],[-45,45]]}]};
 const drawn=await generate();
 const streets=o=>o.semantic.features.filter(f=>f.properties.kind==='road'&&!String(f.properties.class||'').startsWith('farm'))
  .map(f=>JSON.stringify(f.geometry.coordinates)).sort();

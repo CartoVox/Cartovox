@@ -10,7 +10,7 @@
  * morphological close), and traces the result. Streets and yards inside the town get
  * bridged; a genuine notch between two quarters survives. No polygon-clipping library.
  */
-import {simplify, bbox, dist} from './cartovox-settlement-geom.js';
+import {simplify, bbox, dist, convexHull, area as ringArea} from './cartovox-settlement-geom.js';
 
 /** Scanline-fill one ring into the grid. */
 function fillRing(grid,cols,rows,x0,y0,cell,ring){
@@ -138,6 +138,85 @@ export function builtOutline(rings,options={}){
 }
 
 const span=ring=>{const b=bbox(ring);return b.w*b.h;};
+
+/** Every traced component of a raster, as rings in sheet metres, largest first. */
+function traceAll(grid,cols,rows,x0,y0,cell,epsilon){
+ const visited=new Uint8Array(grid.length),out=[];
+ for(let guard=0;guard<32;guard++){
+  const path=traceComponent(grid,cols,rows,visited);
+  if(!path)break;
+  if(path.length<8)continue;
+  const ring=simplify(path.map(([ix,iy])=>[x0+(ix+.5)*cell,y0+(iy+.5)*cell]),epsilon);
+  if(ring.length>=4)out.push(ring);
+ }
+ return out.sort((a,b)=>span(b)-span(a));
+}
+
+/**
+ * A ring grown outward by `grow` metres: the land a waterside street keeps back from a
+ * lake or the sea. Only the part inside `window` (a half-width about the origin) is
+ * rasterised, which is all a plan can reach; the far shore is left as it was.
+ */
+export function grownRing(ring,{grow,cell=2,window=Infinity}){
+ if(!ring||ring.length<3)return null;
+ const b=bbox(ring),pad=grow+cell*3;
+ const x0=Math.max(b.x0,-window)-pad,y0=Math.max(b.y0,-window)-pad,x1=Math.min(b.x1,window)+pad,y1=Math.min(b.y1,window)+pad;
+ if(x1<=x0||y1<=y0)return null;
+ cell=Math.max(cell,Math.sqrt((x1-x0)*(y1-y0)/3e6));
+ const cols=Math.ceil((x1-x0)/cell)+1,rows=Math.ceil((y1-y0)/cell)+1;
+ let grid=new Uint8Array(cols*rows);
+ fillRing(grid,cols,rows,x0,y0,cell,ring);
+ grid=morph(grid,cols,rows,Math.max(1,Math.round(grow/cell)),true);
+ return traceAll(grid,cols,rows,x0,y0,cell,cell*.6)[0]||null;
+}
+
+/**
+ * A town wall as one surveyed circuit round the built blocks.
+ *
+ * The blocks are rasterised with any `fill` rings (the river between two walled banks),
+ * closed over their streets and yards, and grown by `standoff`: a true offset of the
+ * town's edge, so the wall never folds back on itself the way pushing each corner away
+ * from the middle did. `clear(p)` empties ground the wall may not stand on (the far bank
+ * of a river the town does not cross). The largest traced circuit is then simplified to
+ * a small number of straight runs, as a wall is built.
+ */
+export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithin=null,clear=null,maxRuns=22,minRuns=7}={}){
+ const usable=rings.filter(r=>Array.isArray(r)&&r.length>=3);
+ if(!usable.length)return null;
+ const pad=close+standoff+cell*4,box=bbox(usable.flat());
+ const x0=box.x0-pad,y0=box.y0-pad;
+ const cols=Math.max(4,Math.ceil((box.w+pad*2)/cell)+1),rows=Math.max(4,Math.ceil((box.h+pad*2)/cell)+1);
+ if(cols*rows>6e6)return null;
+ let grid=new Uint8Array(cols*rows);
+ for(const ring of usable)fillRing(grid,cols,rows,x0,y0,cell,ring);
+ // Fill (the river between two walled banks) only where `fillWithin` allows: the reach
+ // inside the town, not the whole river across the sheet.
+ if(fill.length){
+  const extra=new Uint8Array(cols*rows);
+  for(const ring of fill)if(ring&&ring.length>=3)fillRing(extra,cols,rows,x0,y0,cell,ring);
+  for(let k=0;k<extra.length;k++)if(extra[k]&&!grid[k]){const ix=k%cols,iy=(k-ix)/cols;if(!fillWithin||fillWithin([x0+(ix+.5)*cell,y0+(iy+.5)*cell]))grid[k]=1;}
+ }
+ grid=morph(grid,cols,rows,Math.round((close+standoff)/cell),true);
+ grid=morph(grid,cols,rows,Math.round(close/cell),false);
+ // A town wall is laid out as a near-convex circuit: where the grown town is already
+ // most of its own hull, the wall takes the hull, so a missing corner block does not
+ // leave a square notch in the defences.
+ {
+  const pts=[];let filled=0;
+  for(let iy=0;iy<rows;iy++)for(let ix=0;ix<cols;ix++)if(grid[iy*cols+ix]){filled++;
+   const left=ix===0||!grid[iy*cols+ix-1],right=ix===cols-1||!grid[iy*cols+ix+1];if(left||right)pts.push([x0+(ix+.5)*cell,y0+(iy+.5)*cell]);}
+  const hull=convexHull(pts);
+  if(hull.length>=3&&filled*cell*cell>=ringArea(hull)*.72){grid=new Uint8Array(cols*rows);fillRing(grid,cols,rows,x0,y0,cell,hull);}
+ }
+ if(clear)for(let iy=0;iy<rows;iy++)for(let ix=0;ix<cols;ix++){const k=iy*cols+ix;if(grid[k]&&clear([x0+(ix+.5)*cell,y0+(iy+.5)*cell]))grid[k]=0;}
+ const outline=traceAll(grid,cols,rows,x0,y0,cell,cell*.75)[0];
+ if(!outline)return null;
+ let epsilon=Math.max(cell*1.5,standoff*.35),runs=simplify(outline,epsilon);
+ for(let i=0;i<10&&runs.length>maxRuns;i++){epsilon*=1.35;runs=simplify(outline,epsilon);}
+ for(let i=0;i<8&&runs.length<minRuns&&epsilon>cell;i++){epsilon/=1.35;runs=simplify(outline,epsilon);}
+ if(runs.length>=2&&dist(runs[0],runs[runs.length-1])<epsilon)runs.pop();
+ return runs.length>=3?runs:null;
+}
 
 /**
  * A surveyed wall line around an outline.

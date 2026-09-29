@@ -6,7 +6,7 @@
  * longest-edge splitting loses frontage on the second cut, which is why so many
  * generated towns have buildings facing nothing.
  */
-import {area, centroid, orientedBox, clipByLine, convexHull, dist, sub, add, unit, dot, lerp, cross} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, clipByLine, convexHull, dist, sub, add, unit, dot, lerp, cross, insetVariable} from './cartovox-settlement-geom.js';
 import {vary, gauss, lotId} from './cartovox-settlement-rng.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 
@@ -75,6 +75,65 @@ function combSubdivide(block,params,rng){
  return lots.length?lots:null;
 }
 
+/* Plot depth off the street, by ward: how far a house and its yard run back. */
+const PLOT_DEPTH={townhouse:17,craft:21,docks:23,residential:23,slum:13};
+
+/**
+ * Perimeter (burgage) subdivision: plots on EVERY street side of the block, each running
+ * back from its own street to a common backland in the middle.
+ *
+ * The comb above uses the block's single longest street frontage and cuts the whole
+ * block across it, so a block had houses on one side only and three sides of blank
+ * backs: the "empty blocks, thin street net" look. A town block in fact is built round
+ * its edge, a continuous row of houses along every street, gardens and yards inside.
+ * The band between the block and its inset is cut into plots square to each street; the
+ * inset itself is left as backland. Returns null where the block is too small to hold a
+ * band all round, and the comb serves instead.
+ */
+function perimeterSubdivide(block,ward,params,rng){
+ const ring=block.ring,n=ring.length;
+ if(n<3||block.area<700)return null;
+ // As deep as the ward's plots run, but never past four tenths of the block's short
+ // side: a small block keeps a strip of backland rather than collapsing to nothing.
+ const base=Math.min((PLOT_DEPTH[ward]||22)*(.9+rng()*.2),(block.box?.short??orientedBox(ring).short)*.42);
+ if(base<params.minWidth*1.6)return null;
+ for(const depth of [base,base*.8]){
+  const offset=insetVariable(ring,ring.map(()=>depth),Math.max(12,params.minArea*.3));
+  if(!offset)continue;
+  // A clean band: each inner edge runs along one street edge, in the ring's own order.
+  // A short street edge whose offset collapsed simply has no plots (a corner yard).
+  const source=offset.source,m=source.length;
+  let turns=0;for(let j=0;j<m;j++)if(source[(j+1)%m]<=source[j])turns++;
+  if(turns!==1||new Set(source).size!==m)continue;
+  const inner=offset.ring,plotWidth=Math.max(params.minWidth,params.lot/depth),lots=[];
+  for(let j=0;j<m;j++){
+   const k=source[j],a=ring[k],b=ring[(k+1)%n],c=inner[(j+1)%m],d=inner[j],edge=dist(a,b);
+   if(edge<params.minWidth*1.1)continue;
+   // The band along this street must be a band: its inner corners about one plot depth
+   // back and not run far past the street's ends (a hairpin corner's offsets meet far
+   // off, and a plot to there would be a sliver seventy metres long).
+   {const e=unit(sub(b,a)),back=q=>Math.abs(cross(e,sub(q,a))),along=q=>dot(e,sub(q,a));
+    if([c,d].some(q=>back(q)>depth*1.35||along(q)<-depth*1.2||along(q)>edge+depth*1.2))continue;}
+   // Widths re-tiled to the exact edge, so there is no runt plot at the corner.
+   const widths=[];let used=0;
+   while(edge-used>params.minWidth){let w=Math.max(params.minWidth,Math.min(params.maxWidth,vary(rng,plotWidth,params.sigma)));if(edge-used-w<params.minWidth)w=edge-used;widths.push(w);used+=w;}
+   const total=widths.reduce((s,w)=>s+w,0)||1,u=unit(sub(b,a));
+   // Cut square to the street, not toward the inner edge, so every plot but the two at
+   // the corners is a true rectangle; the corner plots take the band's own ends.
+   let piece=[a,b,c,d],s0=0;
+   for(let i=0;i<widths.length&&piece;i++){
+    s0+=widths[i]/total*edge;
+    let plot=piece;
+    if(i<widths.length-1){const [rest,front]=clipByLine(piece,{p:[a[0]+u[0]*s0,a[1]+u[1]*s0],n:u});plot=front;piece=rest;}
+    else piece=null;
+    if(plot&&area(plot)>=params.minArea*.6)lots.push(plot);
+   }
+  }
+  return lots.length?lots:null;
+ }
+ return null;
+}
+
 /** Split across the oriented long axis. Used for planned wards and frontage-less pieces. */
 function obbSubdivide(poly,params,rng,depth=0){
  const a=area(poly);
@@ -135,7 +194,10 @@ export function subdivideBlock(block,streams,options={}){
  };
  const rng=streams.streamFor('lot.split',block.id);
  let rings=null;
- if(ward.strategy==='comb')rings=combSubdivide(block,params,rng);
+ // Town quarters are built round every street of the block; a toft keeps its long
+ // crofts cut across the block from one lane.
+ if(ward.strategy==='comb'&&PLOT_DEPTH[block.ward])rings=perimeterSubdivide(block,block.ward,params,streams.streamFor('lot.perimeter',block.id));
+ if(!rings&&ward.strategy==='comb')rings=combSubdivide(block,params,rng);
  if(!rings)rings=obbSubdivide(block.ring,params,rng);
  let lots=rings.filter(r=>r&&r.length>=3&&area(r)>=params.minArea).map((ring,k)=>({
   ring,block:block.id,ward:block.ward,

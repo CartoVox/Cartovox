@@ -43,9 +43,11 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
   tilt=clamp(relief/span,0,MAX_TILT);uphill=[Math.cos(angle),Math.sin(angle)];
   basis.push(`regional slope ${(tilt*100).toFixed(2)}% from the saved relief and uphill direction`);
  }
- const hill_m=archetype==='hilltop'?clamp(Number.isFinite(relief)&&relief>0?relief*.25:20,12,60):0;
  // The street plan and the sheet share one hill: the plan passes its own radius's.
  hillRadius=hillRadius??Math.max(60,radius*1.5);
+ // Never a crag steeper than a town can stand on: at most about 1 in 3 on its flanks
+ // (a small, dense town has a small hill, and sixty metres over it was a cliff).
+ const hill_m=archetype==='hilltop'?Math.min(clamp(Number.isFinite(relief)&&relief>0?relief*.25:20,12,60),hillRadius*.22):0;
  if(hill_m)basis.push(`a hill about ${Math.round(hill_m)} m high under the town`);
  const rivers=waters.filter(w=>w.water_kind==='river').map(w=>w.points);
  // A lake traced from its basin (cartovox-settlement-banks.js) brings that basin: its

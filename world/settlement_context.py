@@ -75,6 +75,23 @@ def _aquifer_at(report, identity):
                  if isinstance(row, dict) and str(row.get('id')) in candidates), None)
 
 
+def _local_river_width(evidence):
+    """Bankfull width of the reach beside the town, from its mean discharge.
+
+    The saved channel width is the largest channel anywhere in a world cell of twenty-odd
+    kilometres, sized on peak flow; drawn beside a village it made rivers several times
+    wider than the town. Downstream hydraulic geometry (Leopold and Maddock) gives about
+    4 Q^0.5 metres on mean flow: 40 m at 100 m3/s, 125 m at 1,000, 280 m at 5,000. The
+    sheet then keeps it within the town's own scale (web/cartovox-settlement-site.js).
+    """
+    discharge = evidence.get('discharge_mean_m3s')
+    if discharge is not None and discharge > 0:
+        width = 4.0 * math.sqrt(discharge)
+    else:
+        width = (evidence.get('channel_width_m') or 16) * .5
+    return round(max(3, min(400, width)), 2)
+
+
 def _water_design(population, evidence, aquifer):
     """Turn regional water evidence into explicit, reviewable local assumptions."""
     river = bool(evidence.get('is_river'))
@@ -98,11 +115,13 @@ def _water_design(population, evidence, aquifer):
     wet_climate = ((runoff is not None and runoff >= 120) or
                    (rainfall is not None and rainfall >= 550))
     frozen = temperature is not None and temperature < -4
-    pond_count = (min(8, max(1, math.ceil(math.log10(population + 10))))
-                  if wet_climate and not frozen else 0)
+    # A pond is a place's water where it has no river or lake of its own: one village
+    # pond, two for a bigger place. A river town needs none, and gets none.
+    pond_count = ((1 if population <= 1000 else 2)
+                  if wet_climate and not frozen and surface == 'none' else 0)
     pond_kind = 'pond'
-    if not pond_count and population >= 120 and rainfall is not None and rainfall >= 150:
-        pond_count, pond_kind = min(6, max(1, math.ceil(population / 4000))), 'reservoir'
+    if not pond_count and surface == 'none' and population >= 120 and rainfall is not None and rainfall >= 150:
+        pond_count, pond_kind = min(3, max(1, math.ceil(population / 4000))), 'reservoir'
     spring_count = 0
     relief = evidence.get('regional_relief_m') or 0
     if has_groundwater and groundwater_depth is not None and groundwater_depth <= 35 and (relief >= 120 or confined >= .35):
@@ -126,7 +145,7 @@ def _water_design(population, evidence, aquifer):
     return {
         'version': 1, 'basis': 'world-evidence', 'surface': surface,
         'bearingDeg': round(bearing, 2),
-        'riverWidthM': round(max(2, min(250, evidence.get('channel_width_m') or 8)), 2),
+        'riverWidthM': _local_river_width(evidence),
         'riverRegime': evidence.get('river_regime') or 'none',
         # The reach's own form and floodplain shape the banks the sheet draws.
         'riverForm': form if river and form in ('confined', 'wandering', 'meandering', 'braided', 'anastomosing') else 'unknown',
@@ -144,6 +163,45 @@ def _water_design(population, evidence, aquifer):
     }
 
 
+def _neighbour_roads(rows, site, lat, lon, radius, existing, want=3, grid=None):
+    """Bearings toward the nearest other settlements, as the town's own roads out."""
+    if lat is None or lon is None:
+        return []
+    coslat = max(.05, math.cos(math.radians(lat)))
+    found = []
+    for row in rows:
+        if row is site or row.get('id') == site.get('id'):
+            continue
+        rlat, rlon = _number(row.get("lat")), _number(row.get("lon"))
+        if (rlat is None or rlon is None) and grid and _number(row.get("row")) is not None and _number(row.get("col")) is not None:
+            rlat, rlon = 90 - (float(row["row"]) + .5) * 180 / grid[0], -180 + (float(row["col"]) + .5) * 360 / grid[1]
+        if rlat is None or rlon is None:
+            continue
+        east = ((rlon - lon + 180) % 360 - 180) * math.pi * radius / 180 * coslat
+        north = (rlat - lat) * math.pi * radius / 180
+        km = math.hypot(east, north)
+        if km < 1:
+            continue
+        found.append((km, round(math.degrees(math.atan2(east, north)) % 360, 1), row))
+    found.sort(key=lambda item: (item[0], str(item[2].get('id', ''))))
+    taken = [float(r['bearing_deg']) for r in existing]
+    out = []
+    for km, bearing, row in found:
+        if len(out) + len(existing) >= want:
+            break
+        # Two roads leaving within 40 degrees of each other would run as one.
+        if any(abs((bearing - other + 180) % 360 - 180) < 40 for other in taken):
+            continue
+        taken.append(bearing)
+        out.append({'bearing_deg': bearing, 'kind': 'main' if len(out) < 2 else 'local',
+                    'route_id': f"toward-{row.get('id')}"[:120], 'toward': str(row.get('name') or row.get('id'))[:80],
+                    'distance_km': round(km, 1), 'basis': 'nearest settlement'})
+    return out
+
+
+# The block planner's own plans (web/cartovox-settlement-plan.js ARCHETYPES), weighted
+# by what the world says of the site. The first of each pair is the footprint bias the
+# form offers beside it; the second is the plan itself.
 def layout_suggestion(seed, population, evidence):
     """Stable design variety, biased by regional evidence rather than city tier alone."""
     rough = (evidence.get('regional_relief_m') or 0) > 300
@@ -151,11 +209,15 @@ def layout_suggestion(seed, population, evidence):
     lake = bool(evidence.get('lake'))
     near_ocean = (evidence.get('nearest_surface_water') or {}).get('ocean') or {}
     waterside = river or lake or near_ocean.get('cell_distance_km') == 0
-    options = [('organic','organic',6), ('clustered','organic',5),
-               ('twin','organic',2), ('elongated','roadside',4 if rough else 2),
-               ('hillside','organic',6 if rough else 1),
-               ('waterside','organic',7 if waterside else 1),
-               ('clustered','radial',2), ('organic','grid',2 if population>1000 else 1)]
+    small = population <= 1000
+    # A street village is a small place; a town on a river is a bridge town, its main
+    # street crossing the water; a hilltop plan belongs on relief, and a ring town is big.
+    hamlet = population <= 400
+    options = [('organic','organic',6), ('clustered','crossroads',(5 if river else 4) if not hamlet else 2),
+               ('twin','twin',1 if not hamlet else .3), ('elongated','linear',(4 if rough or river else 2) if hamlet else 1),
+               ('hillside','hilltop',(6 if rough else .5) if not hamlet else 0),
+               ('waterside','crossroads' if (river or lake) and not hamlet else 'linear' if (river or lake) else 'organic',4 if waterside else 1),
+               ('clustered','green',4 if small else 1), ('organic','radial',3 if population > 2000 else .5 if not hamlet else 0)]
     roll = int.from_bytes(hashlib.sha256(f'layout:{seed}'.encode()).digest()[:4],'big') / 2**32 * sum(v[2] for v in options)
     for shape, pattern, weight in options:
         roll -= weight
@@ -258,6 +320,27 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
             if len(roads)>=16:break
         if len(roads)>=16:break
     evidence['regional_approaches']=roads
+    # Few saved worlds draw a road to every town, and a town with no road out of it is
+    # not a town. Where the world records fewer than two, the town's own roads run toward
+    # its nearest neighbours: real places on the saved map, so the approach a traveller
+    # arrives by points somewhere. They are marked as neighbour roads, not world routes.
+    local_roads = _neighbour_roads(rows, site, lat, lon, radius, roads,
+                                   want=(4 if site["tier"] == "Capital" else 3), grid=(height, width)) if len(roads) < 2 else []
+    # Beside a river the road runs along its valley as well.
+    flow = evidence.get('flow_angle_rad')
+    if evidence.get('is_river') and flow is not None and len(roads) + len(local_roads) < 4:
+        for turn in (0, 180):
+            bearing = round((math.degrees(flow) + turn) % 360, 1)
+            if any(abs((bearing - float(r['bearing_deg']) + 180) % 360 - 180) < 40 for r in roads + local_roads):
+                continue
+            local_roads.append({'bearing_deg': bearing, 'kind': 'main' if len(local_roads) < 2 else 'local',
+                                'route_id': 'river-valley-' + ('down' if turn == 0 else 'up'), 'basis': 'river valley'})
+    # A single road runs on through the town rather than ending in its market.
+    if len(roads) + len(local_roads) == 1:
+        only = (roads + local_roads)[0]
+        local_roads.append({'bearing_deg': round((float(only['bearing_deg']) + 180) % 360, 1), 'kind': 'main',
+                            'route_id': 'through-road', 'basis': 'through road'})
+    evidence['neighbour_approaches'] = local_roads
     crops = _json(folder,'domestication.json',{})
     centres = crops.get('centres') or []
     origin = evidence.get('farming_origin')
@@ -293,7 +376,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
     context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':'Saved regional grid evidence; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
-    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':False,'roadBearings':roads}}
+    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':False,'roadBearings':roads+local_roads}}
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

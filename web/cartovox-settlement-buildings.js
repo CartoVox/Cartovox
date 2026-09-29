@@ -212,7 +212,17 @@ export function buildingsFor(lots,streams,options={}){
   // shrink to the ward's coverage, pinning the front edge so the yard goes behind
   const want=lot.area*ward.coverage;
   const have=w*d;
-  if(have>want){
+  // A house on a street plot of a town is built across the whole of its frontage, wall
+  // to wall with its neighbours, and only as deep as a range of rooms: the yard, the
+  // workshop and the garden lie behind it. Shrinking both sides to the ward's coverage
+  // instead left narrow plots with narrower houses, a street of free-standing slivers.
+  // Detached quarters keep a little side yard; the ward's coverage is met in depth.
+  const row=front&&ward.strategy==='comb'&&w<=18;
+  if(row){
+   const side=ward.terrace||ward.align===false?0:Math.min(w*.14,1.4)*(.6+rng()*.8);
+   const nw=Math.max(2.5,w-side*2),depth=Math.max(Math.min(d,7),Math.min(d,17,Math.max(7,want/nw)));
+   fit.lo+=(w-nw)/2;fit.hi-=(w-nw)/2;w=nw;d=depth;
+  }else if(have>want){
    const k=Math.sqrt(want/have);
    const nw=Math.max(2.5,w*k),nd=Math.max(2.5,d*k);
    fit.lo+=(w-nw)/2;fit.hi-=(w-nw)/2;w=nw;d=nd;

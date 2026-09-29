@@ -7,9 +7,10 @@
  * rebuilt at a corrected radius until it carries the housing its population needs.
  */
 import {streams} from './cartovox-settlement-rng.js';
-import {area, centroid, dist, bbox} from './cartovox-settlement-geom.js';
+import {area, centroid, dist, bbox, pointInRing} from './cartovox-settlement-geom.js';
 import {planSeed, chooseArchetype, approachLines, ARCHETYPES} from './cartovox-settlement-plan.js';
-import {buildStreetGraph, pruneToCore, dropEnclosed} from './cartovox-settlement-graph.js';
+import {buildStreetGraph, pruneToCore, dropEnclosed, keepComponentNear} from './cartovox-settlement-graph.js';
+import {fitPlanToWater, isWetFace} from './cartovox-settlement-site.js';
 import {extractFaces, eulerCheck} from './cartovox-settlement-faces.js';
 import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
@@ -27,6 +28,25 @@ function contourAxis(axis,uphill){
  return turn(along)<=turn(along+Math.PI)?along:along+Math.PI;
 }
 
+/* Each approach line cut where it first meets one of `lines`, walking in from its entry. */
+function clipApproaches(approaches,lines){
+ if(!lines.length)return approaches;
+ return approaches.map(approach=>{
+  const pts=approach.pts;
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i];let best=null;
+   for(const line of lines)for(let j=1;j<line.pts.length;j++){
+    const c=line.pts[j-1],d=line.pts[j],r=[b[0]-a[0],b[1]-a[1]],q=[d[0]-c[0],d[1]-c[1]],den=r[0]*q[1]-r[1]*q[0];
+    if(Math.abs(den)<1e-12)continue;
+    const t=((c[0]-a[0])*q[1]-(c[1]-a[1])*q[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;
+    if(t>1e-6&&t<=1&&u>=0&&u<=1&&(!best||t<best.t))best={t,point:[c[0]+q[0]*u,c[1]+q[1]*u]};
+   }
+   if(best)return {...approach,pts:[...pts.slice(0,i),best.point]};
+  }
+  return approach;
+ });
+}
+
 /** One pass at a given radius. Deterministic in (seed, archetype, radius). */
 function attempt(archetype,radius,seed,context){
  const s=streams(seed);
@@ -36,19 +56,37 @@ function attempt(archetype,radius,seed,context){
  const ground=context.ground?context.ground(radius,archetype):null;
  const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(context.axis)?contourAxis(context.axis,ground.uphill):context.axis;
  const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:axisFor,lots:context.lots});
- const approaches=approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach'));
- let graph=buildStreetGraph(conformStreets([...lines,...approaches],ground));
+ // An approach road comes in as far as the first street of the plan it meets, and the
+ // plan's streets carry it on. Run on to the market it lay alongside a main street for
+ // much of its length (a valley road beside a river town's main street); the two met at
+ // hair-thin angles, and the graph tidied the main street away. A hill town keeps the
+ // whole line: its approach is re-laid in ramps all the way to the top.
+ const approaches=clipApproaches(approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach')),archetype==='hilltop'?[]:lines);
+ let planLines=conformStreets([...lines,...approaches],ground);
+ // The site's water is laid down first (cartovox-settlement-site.js): streets stop at its
+ // quays and cross only at the bridges the plan builds.
+ const site=context.site?context.site(radius,archetype):null,obstacles=context.obstacles||[];
+ const wetRings=[...(site?.bodies||[]).map(body=>body.corridor||body.ring).filter(Boolean),...obstacles];
+ let fitted=null;
+ if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0]});planLines=fitted.lines;}
+ let graph=buildStreetGraph(planLines);
+ if(fitted){const middle=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0];graph=keepComponentNear(graph,wetRings.some(r=>pointInRing(middle,r))?[0,0]:middle);}
+ // A bridge stands where the kept plan reaches it; one stranded with a fragment is not built.
+ const onPlan=p=>{for(let v=0;v<graph.nodeCount;v++)if(Math.hypot(graph.x[v]-p[0],graph.y[v]-p[1])<3)return true;return false;};
+ const bridges=(fitted?.bridges||[]).filter(b=>onPlan(b.a)||onPlan(b.b));
  const core=pruneToCore(graph),pruned=dropEnclosed(core.graph,core.spurs);
  graph=pruned.graph;
- if(!graph.edgeCount)return {graph,blocks:[],lots:[],buildings:[],spurs:[],anchors,axis,diagnostics:['The street plan produced no streets.']};
- const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'));
+ if(!graph.edgeCount)return {graph,blocks:[],lots:[],buildings:[],spurs:[],bridges:[],shore:[],site,anchors,axis,diagnostics:['The street plan produced no streets.']};
+ const skip=wetRings.length?face=>isWetFace(face.ring,wetRings):null;
+ const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'),9,{skip});
  markSteppedLanes(graph,ground);
- const {blocks}=buildBlocks(graph,faces);
- assignWards(blocks,{population:context.population,anchors,water:context.water||[],slumShare:context.slumShare,districts:context.districts});
+ const {blocks}=buildBlocks(graph,faces,{skip});
+ const shorePoints=(fitted?.shore||[]).flat();
+ assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts});
  const wards=context.wards;
  const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards}));
  const buildings=buildingsFor(lots,s,{wards});
- return {graph,blocks,lots,buildings,spurs:pruned.spurs,anchors,axis,faces,diagnostics};
+ return {graph,blocks,lots,buildings,spurs:pruned.spurs,bridges,shore:fitted?.shore||[],site,anchors,axis,faces,diagnostics};
 }
 
 /**
@@ -67,22 +105,26 @@ export function planTown(recipe,options={}){
  // Author plan controls. These are real parameters of the pipeline, not post-hoc
  // adjustments: block size changes where the lanes go, which changes everything after.
  const plan=recipe.townPlan||{};
- const baseBlock=village?1500:1800;
+ // Town blocks big enough to be built round: a ring of house plots about 20 m deep on
+ // every street, with yards and gardens inside (cartovox-settlement-lots.js).
+ const baseBlock=village?2200:2800;
  const density=Math.max(.3,Math.min(3,plan.blockScale??1));
+ const hillFor=radius=>Math.max(60,radius*1.5);
  const context={
   population:b.population,
-  bearings:Array.isArray(b.roadBearings)?b.roadBearings:[],
+  bearings:Array.isArray(options.bearings)?options.bearings:Array.isArray(b.roadBearings)?b.roadBearings:[],
   blockSize:(village?40:46)*Math.sqrt(density),
   targetBlockArea:baseBlock*density,
   axis:options.axis,
-  water:options.water||[],
+  site:options.site||null,
+  obstacles:options.obstacles||[],
   lots:target,
   wards:tunedWards(plan),
   slumShare:plan.slumShare,
   districts:plan.districts||[],
   // The regional tilt and, under a hilltop town, its hill; the valley sides (at most
   // 3%) are drawn after the plan, beside water it does not yet know about.
-  ground:(radius,archetype)=>siteTerrain(recipe,{radius,archetype}),
+  ground:(radius,archetype)=>siteTerrain(recipe,{radius,archetype,hillRadius:hillFor(radius)}),
  };
  // Redrawing a district must not move the rest of the town. Randomness is keyed on
  // position, so unaffected blocks rebuild identically; pinning the radius stops the
@@ -106,12 +148,12 @@ export function planTown(recipe,options={}){
   return n;
  };
  const inBand=n=>n>=target*.85&&n<=target*1.2;
- let radius=pinned??Math.max(70,Math.sqrt(target)*(village?13:14.5));
+ let radius=pinned??Math.max(70,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);
  if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.plan=plan;
   const pinnedLots=best.buildings.length;
   best.band=pinnedLots<=1200?'full':pinnedLots<=2500?'courses':pinnedLots<=9000?'plain':'massed';
-  best.notes=[];best.hillRadius=Math.max(60,pinned*1.5);
+  best.notes=[];best.hillRadius=hillFor(pinned);
   const fixedPts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring));
   best.extent=fixedPts.length?bbox(fixedPts):{x0:-pinned,y0:-pinned,x1:pinned,y1:pinned,w:pinned*2,h:pinned*2};
   best.builtRadius=fixedPts.length?Math.max(Math.abs(best.extent.x0),Math.abs(best.extent.x1),Math.abs(best.extent.y0),Math.abs(best.extent.y1)):pinned;
@@ -154,7 +196,7 @@ export function planTown(recipe,options={}){
   let rescued=null;
   for(const alt of ['crossroads','radial','green','organic']){
    if(alt===asked)continue;
-   const trial=attempt(alt,Math.max(70,Math.sqrt(target)*(village?13:14.5)),seed,context);
+   const trial=attempt(alt,Math.max(70,Math.sqrt(target)*(village?10:9)),seed,context);
    trace.push({radius:Math.round(radius),buildings:trial.buildings.length,archetype:alt});
    if(trial.buildings.length>best.buildings.length*1.5){rescued={result:trial,alt};break;}
   }
@@ -172,7 +214,7 @@ export function planTown(recipe,options={}){
  // how much artwork each building carries, and the thresholds match the renderer's.
  const lots=best.buildings.length;
  best.band=lots<=1200?'full':lots<=2500?'courses':lots<=9000?'plain':'massed';
- best.hillRadius=Math.max(60,best.radius*1.5);
+ best.hillRadius=hillFor(best.radius);
  if(best.band==='massed')notes.push(`This plan draws ${lots.toLocaleString()} buildings, so roofs are drawn as simple masses. Generation stays quick, but a sheet this dense is slow to display and to open in other software. Reduce the population or raise occupancy for a lighter map.`);
  best.notes=notes;
  best.archetype=archetype;
@@ -193,6 +235,9 @@ export function townReport(town){
  const wards={};
  for(const block of town.blocks)wards[block.ward]=(wards[block.ward]||0)+1;
  const withFrontage=town.lots.filter(l=>l.frontage).length;
+ // Blocks meant to be built on that carry no building at all.
+ const builtLots=new Set(town.buildings.map(x=>x.lot)),builtBlocks=new Set(town.lots.filter(l=>builtLots.has(l.id)).map(l=>l.block));
+ const buildable=town.blocks.filter(x=>!WARDS[x.ward]?.open);
  return {
   archetype:town.archetype,
   detail_band:town.band,
@@ -201,6 +246,8 @@ export function townReport(town){
   buildings:town.buildings.length,
   target:town.target,
   frontage_share:town.lots.length?withFrontage/town.lots.length:1,
+  empty_blocks:buildable.filter(x=>!builtBlocks.has(x.id)).length,
+  bridges:(town.bridges||[]).length,
   wards,
   built_radius_m:Math.round(town.builtRadius),
   // The plan radius is the input the street skeleton was built from. Pin THIS to
@@ -208,6 +255,8 @@ export function townReport(town){
   // Reported unrounded on purpose: the street skeleton is a continuous function of
   // this number, so even a millimetre of rounding reshuffles the whole graph.
   plan_radius_m:town.radius,
+  // The hill under a hilltop town, which the sheet's ground model is built from.
+  hill_radius_m:town.hillRadius,
   calibration:town.calibration,
  };
 }

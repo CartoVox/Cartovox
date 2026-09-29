@@ -294,6 +294,11 @@ function mergeShallowAngles(graph,degrees){
    const ua=unit(sub(pa,p)),ub=unit(sub(pb,p));
    if(dot(ua,ub)<=limit)continue;
    const la=dist(p,pa),lb=dist(p,pb);
+   // Where a street meets a quay or a bridge at a shallow angle both are kept: dropping
+   // the quay opens every block along the water, and dropping the street cuts the town
+   // off from its waterside (and from its bridge).
+   const fixed=h=>['quay','bridge'].includes(graph.emeta[h>>>1]?.role);
+   if(fixed(ha)||fixed(hb))continue;
    drop.add(la<lb?ha>>>1:hb>>>1);
   }
  }
@@ -351,6 +356,31 @@ export function dropEnclosed(graph,spurs=[]){
   });
  }
  return {graph:kept,spurs:left};
+}
+
+/**
+ * Keep only the town's own network: the connected part with the most street in it (the
+ * one nearest `point`, the town's middle, where two are alike). Where water cuts a plan,
+ * the streets stranded on a bank no bridge reaches are not part of the town: left in,
+ * they became a fragment of houses with no way in. Choosing by nearness alone once kept
+ * a stray length of quay and dropped the whole town.
+ */
+export function keepComponentNear(graph,point){
+ const {label,count}=graph.components();
+ if(count<2)return graph;
+ const length=new Float64Array(count),near=new Float64Array(count).fill(Infinity);
+ for(let e=0;e<graph.edgeCount;e++)length[label[graph.ea[e]]]+=Math.hypot(graph.x[graph.ea[e]]-graph.x[graph.eb[e]],graph.y[graph.ea[e]]-graph.y[graph.eb[e]]);
+ for(let v=0;v<graph.nodeCount;v++)if(label[v]>=0)near[label[v]]=Math.min(near[label[v]],Math.hypot(graph.x[v]-point[0],graph.y[v]-point[1]));
+ let keep=0;
+ for(let c=1;c<count;c++)if(length[c]>length[keep]*1.05||length[c]>=length[keep]*.95&&near[c]<near[keep])keep=c;
+ const kept=new PlanarGraph(),remap=new Int32Array(graph.nodeCount).fill(-1);
+ for(let e=0;e<graph.edgeCount;e++){
+  if(label[graph.ea[e]]!==keep)continue;
+  for(const v of [graph.ea[e],graph.eb[e]])if(remap[v]<0)remap[v]=kept.addNode(graph.x[v],graph.y[v]);
+  const k=kept.addEdge(remap[graph.ea[e]],remap[graph.eb[e]],graph.emeta[e]);
+  kept.eclass[k]=graph.eclass[e];kept.ewidth[k]=graph.ewidth[e];
+ }
+ return kept;
 }
 
 /**

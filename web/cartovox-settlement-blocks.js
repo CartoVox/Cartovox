@@ -19,15 +19,15 @@ import {CLASS} from './cartovox-settlement-graph.js';
 export const WARDS={
  market:    {lot:0,    sigma:0,   coverage:.08, setback:0,  strategy:'none', forms:['stall'],            align:true,  jitter:0,   open:true},
  green:     {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
- craft:     {lot:130,  sigma:.30, coverage:.52, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.4,  terrace:true},
- townhouse: {lot:100,  sigma:.25, coverage:.62, setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
+ craft:     {lot:130,  sigma:.30, coverage:.62, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.4,  terrace:true},
+ townhouse: {lot:100,  sigma:.25, coverage:.7,  setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
  gentry:    {lot:380,  sigma:.35, coverage:.32, setback:4,  strategy:'obb',  forms:['L','U','T'],        align:true,  jitter:0},
  manor:     {lot:1800, sigma:.2,  coverage:.2,  setback:9,  strategy:'obb',  forms:['U','T'],            align:true,  jitter:0},
  temple:    {lot:800,  sigma:.2,  coverage:.28, setback:6,  strategy:'obb',  forms:['T'],                align:true,  jitter:0},
- docks:     {lot:210,  sigma:.30, coverage:.58, setback:.5, strategy:'comb', forms:['rect','L'],         align:true,  jitter:.3,  terrace:true},
+ docks:     {lot:210,  sigma:.30, coverage:.64, setback:.5, strategy:'comb', forms:['rect','L'],         align:true,  jitter:.3,  terrace:true},
  slum:      {lot:52,   sigma:.55, coverage:.72, setback:0,  strategy:'comb', forms:['rect'],             align:false, jitter:2.4},
  toft:      {lot:900,  sigma:.40, coverage:.07, setback:3,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
- residential:{lot:165, sigma:.35, coverage:.46, setback:1.5,strategy:'comb', forms:['rect','L'],         align:true,  jitter:.5},
+ residential:{lot:165, sigma:.35, coverage:.56, setback:1.5,strategy:'comb', forms:['rect','L'],         align:true,  jitter:.5},
 };
 
 /**
@@ -118,11 +118,12 @@ function chooseChord(graph,face,rng){
  * Rounds rather than one-at-a-time: face extraction is O(E) and a handful of rounds
  * is far cheaper than re-extracting after every single cut.
  */
-export function densifyBlocks(graph,targetArea,rng,rounds=9){
+export function densifyBlocks(graph,targetArea,rng,rounds=9,{skip=null}={}){
  for(let round=0;round<rounds;round++){
   const {faces,diagnostics}=extractFaces(graph);
   if(diagnostics.length)return {faces,diagnostics};
-  const oversize=faces.filter(f=>area(f.ring)>targetArea*1.9);
+  // Water enclosed by the plan (a river between two bridges) is never cut into lanes.
+  const oversize=faces.filter(f=>area(f.ring)>targetArea*1.9&&!(skip&&skip(f)));
   if(!oversize.length)return {faces,diagnostics};
   oversize.sort((p,q)=>area(q.ring)-area(p.ring));
   const touched=new Set();
@@ -153,6 +154,7 @@ export function buildBlocks(graph,faces,options={}){
  const blocks=[],dropped=[];
  for(const face of faces){
   if(face.bridges&&face.bridges.length){dropped.push('self-touching face');continue;}
+  if(options.skip&&options.skip(face)){dropped.push('water');continue;}
   const ring=face.ring;
   const distances=ring.map((_,i)=>{
    const e=face.half[i]>>>1;
@@ -217,11 +219,13 @@ export function assignWards(blocks,context={}){
  }
  for(const b of blocks){
   if(b.ward!=='residential')continue;
-  if(b.dWater<45){b.ward='docks';continue;}
+  // Warehouses and wharves front the quay itself, not every block within sight of water.
+  if(b.streets.some(s=>s.role==='quay')){b.ward='docks';continue;}
   if(b.access>=CLASS.TOWN&&b.dCore<.45){b.ward='craft';continue;}
   if(b.dCore<.35&&b.area>median*1.6){b.ward='gentry';continue;}
   if(!village&&b.dCore<.55&&b.area<median*.9){b.ward='townhouse';continue;}
-  if(b.dCore>.8&&b.area>median){b.ward='toft';continue;}
+  // Crofts with a farmhouse each are the edge of a village; a town is built up to its edge.
+  if(village&&b.dCore>.8&&b.area>median){b.ward='toft';continue;}
  }
  // Poor quarters are capped because unlimited unaligned building is the confetti look
  // the rewrite exists to remove. The author can raise the cap, but not past half a town.
@@ -235,7 +239,9 @@ export function assignWards(blocks,context={}){
  const slumCap=Math.floor(blocks.length*share);
  if(slumCap>0){
   const score=b=>b.dCore*2+(median/Math.max(1,b.area))*.6-b.access*.25;
-  const eligible=blocks.filter(b=>b.ward==='residential'&&(asked||b.dCore>.75&&b.access<=CLASS.ALLEY||b.area<median*.4));
+  // The edge of the town, reached by its back streets rather than a main one; with big
+  // blocks built round, the outer blocks front local streets more often than alleys.
+  const eligible=blocks.filter(b=>b.ward==='residential'&&(asked||b.dCore>.72&&b.access<=CLASS.LOCAL||b.area<median*.4));
   const ranked=[...eligible].sort((p,q)=>score(q)-score(p)||p.id-q.id);
   const claimed=new Set();
   while(claimed.size<slumCap&&ranked.length){
@@ -260,9 +266,17 @@ export function assignWards(blocks,context={}){
  // and naming it is an explicit decision, not a suggestion the generator may overrule.
  for(const district of context.districts||[]){
   if(!WARDS[district.ward]||!Array.isArray(district.ring)||district.ring.length<3)continue;
-  for(const b of blocks)if(pointInRing(b.centroid,district.ring))b.ward=district.ward;
+  // A block the author drew over is theirs: its middle inside the quarter, or half of it.
+  for(const b of blocks)if(pointInRing(b.centroid,district.ring)||coveredShare(b.ring,district.ring)>=.5)b.ward=district.ward;
  }
  return blocks;
+}
+
+/* Share of a ring's interior inside another ring, on a coarse sample grid. */
+function coveredShare(ring,cover){
+ const box=bbox(ring);let inside=0,hit=0;
+ for(let i=0;i<7;i++)for(let j=0;j<7;j++){const p=[box.x0+(i+.5)/7*box.w,box.y0+(j+.5)/7*box.h];if(!pointInRing(p,ring))continue;inside++;if(pointInRing(p,cover))hit++;}
+ return inside?hit/inside:0;
 }
 
 /** Neighbour lookup over a coarse grid of block centroids. */

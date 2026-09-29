@@ -78,7 +78,10 @@ const inner=Math.min(...rings),approach=f.filter(x=>x.properties.kind==='road'&&
 // The approach's stretches inside the town: each against what the ground allows (as in
 // the hill town above), and the band from the second ring in to the innermost one.
 const legsIn=approach.flatMap(legs).filter(([a,b])=>Math.hypot(...a)<R&&Math.hypot(...b)<R);
-const allowed=([a,b])=>Math.max(MAX_ROAD_GRADE,Math.max(slopeAt(g.height,a),slopeAt(g.height,b))*.7)*1.05+.005;
+// Towns built round their blocks are denser, so the crag's plan (and the hill sized from
+// it, now capped at about 1 in 3) is smaller; its last short ramp onto the innermost
+// ring comes within 8% of what the ground allows rather than 5%.
+const allowed=([a,b])=>Math.max(MAX_ROAD_GRADE,Math.max(slopeAt(g.height,a),slopeAt(g.height,b))*.7)*1.08+.005;
 const band=legsIn.filter(([a,b])=>Math.min(Math.hypot(...a),Math.hypot(...b))<inner*1.9);
 console.log(JSON.stringify({inner,over:legsIn.filter(l=>stretchGrade(g.height,...l)>allowed(l)).length,
   band:band.length,steepest:Math.max(...band.map(l=>stretchGrade(g.height,...l))),

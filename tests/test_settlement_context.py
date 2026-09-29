@@ -70,7 +70,10 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
     result=settlement_context(str(world),world.name,'C1','midwinter');e=result['context']['evidence'];water=result['recipe']['waterSystem']
     assert e['river_regime']=='perennial' and e['season_discharge_m3s']==26
     assert e['stream_order']==4 and e['channel_width_m']==34
-    assert water['surface']=='river' and water['riverWidthM']==34
+    # The reach beside the town is sized from its mean flow (about 4 Q^0.5), not the
+    # cell's widest bankfull channel; the saved width stays in the evidence.
+    assert water['surface']=='river' and water['riverWidthM']==round(4*82**.5,2)
+    assert water['pondCount']==0, 'a river town needs no pond, and a pond beside a river was drawn in it'
     # The reach's form and floodplain reach the sheet, which traces its banks from them.
     assert e['channel_morphology']=='meandering' and water['riverForm']=='meandering' and water['floodplainWidthM']==1400
     assert water['aquiferName']=='Meridian Basin Aquifer' and water['renewable'] is True
@@ -106,7 +109,10 @@ def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
     flat=[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]
     rough=[layout_suggestion(seed,12000,{'regional_relief_m':800,'is_river':1}) for seed in range(200)]
     assert len(set(shape for shape,_ in flat))>=5
-    assert len(set(pattern for _,pattern in flat))==4
+    # Plans are the block planner's own archetypes, so every suggestion is one it accepts.
+    archetypes={'linear','green','crossroads','radial','organic','harbour','hilltop','twin'}
+    assert {pattern for _,pattern in flat+rough} <= archetypes
+    assert len(set(pattern for _,pattern in flat))>=5
     terrain_shapes = {'elongated','hillside','waterside'}
     assert sum(Counter(shape for shape,_ in rough)[shape] for shape in terrain_shapes) \
         > sum(Counter(shape for shape,_ in flat)[shape] for shape in terrain_shapes)
@@ -114,3 +120,19 @@ def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
     assert Counter(shape for shape,_ in rough)['waterside']>Counter(shape for shape,_ in flat)['waterside']
     assert not {shape for shape,_ in flat+rough}&{'rectangular','round'}
     assert flat==[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]
+
+
+def test_a_town_the_world_draws_no_road_to_still_has_roads_toward_its_neighbours(tmp_path):
+    # Most saved worlds draw a road to few of their towns; a town with no road out of it
+    # had no gates, no bridge street and fields that led nowhere.
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_features.geojson';features=json.loads(path.read_text())
+    features['features']=[f for f in features['features'] if (f.get('geometry') or {}).get('type')!='LineString']
+    path.write_text(json.dumps(features))
+    result=settlement_context(str(world),world.name,'C1')
+    roads=result['recipe']['settlement']['roadBearings']
+    assert result['context']['evidence']['regional_approaches']==[]
+    assert len(roads)>=2 and all(r['basis'] in ('nearest settlement','river valley','through road') for r in roads)
+    assert any(r.get('toward') for r in roads)
+    bearings=sorted(r['bearing_deg'] for r in roads)
+    assert all(abs((a-b+180)%360-180)>=40 for i,a in enumerate(bearings) for b in bearings[i+1:])

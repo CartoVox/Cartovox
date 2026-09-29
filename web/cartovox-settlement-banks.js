@@ -120,14 +120,14 @@ export const BRAIDED_WIDTH=2.2;
  * Bars are lens-shaped, drawn out along the flow, and always leave a running
  * channel between them and either bank.
  */
-export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0}){
+export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0,quay=0,reach:reachM=null,beltMax=null}){
  const rng=random(seed^0x5ba4c3),braided=form==='braided';
  const w=width*(braided?BRAIDED_WIDTH:1),k=FORM_SINUOSITY[form]||FORM_SINUOSITY.unknown;
  const lambda=Math.max(24,MEANDER_WIDTHS*width);
  // The sine-generated curve at this sinuosity, with its belt kept inside the
  // floodplain (and inside the sheet, so the town still has a river beside it).
  let omega=meanderAngle(k);
- const reach=half*1.42,beltLimit=Math.min(floodplainM??Infinity,half*.5);
+ const reach=reachM??half*1.42,beltLimit=Math.min(floodplainM??Infinity,beltMax??half*.5);
  const belt=o=>{const M=lambda/Math.max(.05,besselJ0(o)),n=200;let y=0,lo=0,hi=0;for(let i=0;i<n;i++){y+=Math.sin(o*Math.sin(TAU*(i+.5)/n))*M/n;lo=Math.min(lo,y);hi=Math.max(hi,y);}return hi-lo;};
  while(omega>0.02&&belt(omega)+w>beltLimit)omega*=.92;
  const M=lambda/Math.max(.05,besselJ0(omega));
@@ -144,7 +144,9 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
  let cmax=1e-9;for(let i=1;i<line.length-1;i++){const c=(line[i+1].theta-line[i-1].theta)/(2*step);line[i].c=c;cmax=Math.max(cmax,Math.abs(c));}
  line[0].c=line[1]?.c||0;line.at(-1).c=line.at(-2)?.c||0;
  // The mask: signed metres inside the channel at each grid node.
- const margin=w*1.6+4,xs=line.map(p=>p.x),ys=line.map(p=>p.y);
+ // The mask reaches `quay` metres beyond the banks as well, so the strip of bank a town
+ // keeps clear of the water (its quays) is traced from the same field as the water.
+ const margin=Math.max(w*1.6+4,quay+8),xs=line.map(p=>p.x),ys=line.map(p=>p.y);
  const x0=Math.min(...xs)-margin,x1=Math.max(...xs)+margin,y0=Math.min(...ys)-margin,y1=Math.max(...ys)+margin;
  // A braided reach is traced twice as finely, fine enough to draw its bars.
  const cell=Math.max(w/(braided?14:7),Math.sqrt((x1-x0)*(y1-y0)/1.2e6),.75);
@@ -155,7 +157,8 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
   // Wider at the bend; the outer bank cut back, the inner bar built out.
   const left=w/2*(1+.18*bend+(outer<0?.22:-.1)*bend)*(1+rough*bankL(p.s));
   const right=w/2*(1+.18*bend+(outer>0?.22:-.1)*bend)*(1+rough*bankR(p.s));
-  const R=Math.max(left,right)+2*cell,nx=-Math.sin(p.theta),ny=Math.cos(p.theta);
+  p.left=left;p.right=right;
+  const R=Math.max(left,right)+quay+2*cell,nx=-Math.sin(p.theta),ny=Math.cos(p.theta);
   for(let i=Math.max(0,Math.floor((p.x-R-x0)/cell));i<=Math.min(W-1,Math.ceil((p.x+R-x0)/cell));i++)
    for(let j=Math.max(0,Math.floor((p.y-R-y0)/cell));j<=Math.min(H-1,Math.ceil((p.y+R-y0)/cell));j++){
     const gx=x0+i*cell,gy=y0+j*cell,d=Math.hypot(gx-p.x,gy-p.y),k2=j*W+i;if(d>=D[k2])continue;D[k2]=d;
@@ -190,11 +193,26 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
  // Simplified to about a fourteenth of the channel's width: finer than any drawn bank, and every
  // point of it is paid for again by each dry-ground test in the plan.
  const toSheet=(gx,gy)=>{const lx=x0+gx*cell,ly=y0+gy*cell;return [lx*c-ly*sn,lx*sn+ly*c];};
- if(!braided)return {ring:traced(F,W,H,toSheet,Math.max(cell*.5,w*.07)),bars:[]};
- const out=tracedWithHoles(F,W,H,toSheet,Math.max(cell*.5,w*.07),Math.max(cell*.5,w*.025),6);
+ // The centreline in sheet metres, with the bank on either hand and the way it runs:
+ // what a bridge is set square to, and what says which bank a point stands on.
+ const extras=()=>{
+  if(!quay)return {};
+  const every=Math.max(1,Math.round(Math.max(2,w/3)/step)),centre=[];
+  for(let i=0;i<line.length;i+=every){const p=line[i];centre.push({p:[round(p.x*c-p.y*sn),round(p.x*sn+p.y*c)],u:[Math.cos(p.theta+angle),Math.sin(p.theta+angle)],left:p.left,right:p.right,s:p.s});}
+  const G=Float64Array.from(F,v=>v+quay);
+  // The widened field keeps its closed rim, so the corridor too is one ring off the sheet.
+  for(let j=0;j<H;j++){G[j*W]=-1;G[j*W+W-1]=-1;}for(let i=0;i<W;i++){G[i]=-1;G[(H-1)*W+i]=-1;}
+  const ys2=line.map(p=>p.y);
+  return {corridor:traced(G,W,H,toSheet,quay*.3),centre,beltHalf:(Math.max(...ys2)-Math.min(...ys2))/2};
+ };
+ // With quays, both edges are kept to within a third of the quay's setback, so the
+ // simplified bank can never cut across the quay street traced beside it.
+ const eps=quay?Math.min(Math.max(cell*.5,w*.07),quay*.3):Math.max(cell*.5,w*.07);
+ if(!braided)return {ring:traced(F,W,H,toSheet,eps),bars:[],...extras()};
+ const out=tracedWithHoles(F,W,H,toSheet,eps,Math.max(cell*.5,w*.025),6);
  if(!out)return {ring:null,bars:[]};
  const barArea=r=>Math.abs(r.reduce((sum,p,i)=>{const q=r[(i+1)%r.length];return sum+p[0]*q[1]-q[0]*p[1];},0)/2);
- return {ring:out.ring,bars:out.holes.map(points=>({points,island:barArea(points)>=w*w*.45}))};
+ return {ring:out.ring,bars:out.holes.map(points=>({points,island:barArea(points)>=w*w*.45})),...extras()};
 }
 
 /**
