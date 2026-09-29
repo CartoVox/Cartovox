@@ -402,6 +402,21 @@ let renderStudioDomain;
        until now the only way back was the Library. The same parameters that
        filtered the list name where the author came from, and the app already
        knows how to reopen a world at a place: that is the door back. */
+    /* Building a settlement from one of the author's own towns was a small
+       link under the create row that dropped the world they came from, so a
+       tester reported the feature gone. Arriving from a world (or from one of
+       its places), the door names that world and hands it on; Settlement
+       Studio opens with the world chosen and, from a place, that place. */
+    if (scope.get('world_id')) {
+      const fromWorld = node('scene-settlement-from-world');
+      const plan = new URLSearchParams({ world_id: scope.get('world_id') });
+      if (scope.get('feature_id')) plan.set('site', scope.get('feature_id'));
+      fromWorld.href = '/settlement-import.html?' + plan;
+      json('/api/scenes/targets').then(data => {
+        const world = (data.worlds || []).find(row => row.id === scope.get('world_id'));
+        if (world) fromWorld.textContent = 'New settlement from ' + world.name;
+      }).catch(() => { /* the generic label still leads to the right world */ });
+    }
     if (scope.get('world_id')) {
       const back = new URLSearchParams({ scene_world: scope.get('world_id') });
       if (scope.get('feature_id')) back.set('scene_feature', scope.get('feature_id'));

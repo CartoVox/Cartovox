@@ -695,6 +695,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A regional child map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a child map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
               ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scenes whose link names this article">Linked scenes</a>` : ''}
+              ${view.worldId && dossier.kind === 'cities' ? `<a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: view.worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene">Plan this settlement</a>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back">Back to the index</button>
             </div>
           </header>

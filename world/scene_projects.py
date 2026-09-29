@@ -151,7 +151,14 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             if context.get('world_id') and context.get('world_created_at') is not None:
                 from .scene_links import choose
                 try:
-                    link = choose({'world_id': context['world_id']})
+                    # Linked to its place too, so the town's "Linked scenes"
+                    # on the map lists the plan made from it. A place the map
+                    # does not draw (a minor town) leaves the world link.
+                    try:
+                        link = choose({'world_id': context['world_id'],
+                                       'feature_id': str(context.get('settlement_id') or '')})
+                    except ValueError:
+                        link = choose({'world_id': context['world_id']})
                     if link and link['world_created_at'] == context['world_created_at']:
                         item.update(link=link, link_revision=1)
                 except (OSError, ValueError, KeyError):

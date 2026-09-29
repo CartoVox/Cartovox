@@ -85,15 +85,15 @@
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="survey-sheet.css"><link rel="stylesheet" href="interaction-state.css"><link rel="stylesheet" href="scene-studio.css"><link rel="stylesheet" href="scene-iso.css"><link rel="stylesheet" href="select-picker.css">
 <script src="render-lighting.js"></script>
 </head><body class="scene-page"><main>
-<header class="scene-header"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter. No generated world needed.</p></div>
+<header class="scene-header"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter from scratch, or build a settlement from a town or city in one of your worlds.</p></div>
 <div class="btn-row"><a class="btn btn-primary" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></div></header>
 <p id="scene-status" role="status" class="side-note">Opening scene library…</p>
 <p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> · <a id="scene-filter-back" href="/">Back to where you were</a></p>
 <section id="scene-library" aria-label="Scene library">
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
-<p><a class="btn btn-ghost" href="/settlement-import.html">Create or import settlement</a></p>
+<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button><a class="btn btn-primary" id="scene-settlement-from-world" href="/settlement-import.html" title="Choose a saved world and one of its towns or cities; its terrain, water and roads shape the plan, and the result is saved as a scene">New settlement from a world</a><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
+<p class="side-note">A settlement can also start from a blank setting, or from an SVG and GeoJSON you already have: <a href="/settlement-import.html" id="scene-settlement-studio">open Settlement Studio</a>.</p>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost">Export scene tree</button></div></header>

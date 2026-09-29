@@ -2072,7 +2072,7 @@ function setWorldUIState(mode) {
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('click', async event => {
-    const link = event.target.closest?.('a[href^="/scene-studio.html"]');
+    const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/settlement-import.html"]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
     event.preventDefault();
     // Unsaved map documents are written first; the link shows that instead

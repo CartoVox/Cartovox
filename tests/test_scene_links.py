@@ -176,6 +176,22 @@ def test_world_derived_settlement_links_only_matching_world_identity(linked_worl
     assert before=={p.name:p.read_bytes() for p in linked_world.iterdir() if p.is_file()}
 
 
+def test_world_derived_settlement_links_its_place_when_the_map_draws_it(linked_world):
+    """Plan this settlement on a map place saves a scene that place's Linked scenes lists."""
+    from test_settlement_source import payload, picture
+    from uuid import uuid4
+    value=payload()
+    provenance={'world_id':linked_world.name,'world_created_at':123,'settlement_id':'town_keep','settlement_name':'Old Keep'}
+    value['geojson']['metadata']['cartovox_generator']={'recipe':{'worldContext':{'source':provenance}}}
+    placed=scenes.create('Old Keep',settlement_source=value,image=picture(),request_id=uuid4().hex)
+    assert placed['link']['feature_id']=='town_keep' and placed['link']['feature_name']=='Old Keep'
+    assert [row['id'] for row in scenes.listing(world_id=linked_world.name,feature_id='town_keep')['scenes']]==[placed['id']]
+    # A town the map does not draw still links the scene to its world.
+    provenance['settlement_id']='t400'
+    unplaced=scenes.create('Hamlet',settlement_source=value,image=picture(),request_id=uuid4().hex)
+    assert unplaced['link']['world_id']==linked_world.name and not unplaced['link'].get('feature_id')
+
+
 def test_a_scene_can_name_a_codex_article_and_be_found_by_it(linked_world):
     summary = json.loads((linked_world/'world_summary.json').read_text())
     summary.setdefault('names', {})['realms'] = {'C1': 'Westreach'}

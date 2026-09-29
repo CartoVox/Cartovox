@@ -411,6 +411,14 @@
         elements.loreFeatureCard.classList.remove('hidden');
         return;
       }
+      // A town on the map is one click from its street plan: Settlement
+      // Studio opens with this world chosen and this place selected. The
+      // map's settlement ids are the catalogue's (C1, s3, t7); the name is
+      // the fallback for places the catalogue numbers differently.
+      const plan = ['capitals', 'settlements', 'ports'].includes(feature.category)
+        ? `<a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({
+          world_id: state.activeWorldId, site: feature.id, place: feature.name }).toString())}" title="Generate a street plan for ${escapeHtml(feature.name)} from this world’s terrain, water and roads, and save it as a scene">Plan this settlement</a>`
+        : '';
       const hooks = feature.story_hooks?.length
         ? `<p><strong>Story hooks:</strong> ${feature.story_hooks.map(
           escapeHtml).join(' · ')}</p>` : '';
@@ -423,6 +431,7 @@
         <div class="lore-feature-actions">
           ${context.canWriteAbout?.(feature) ? '<button type="button" class="btn btn-primary btn-sm" data-lore-action="write">Write about it</button>' : ''}
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
+          ${plan}
           <button type="button" class="btn btn-primary btn-sm" data-lore-action="region">Explore region</button>
           ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a child map of ${escapeHtml(feature.name)}</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
