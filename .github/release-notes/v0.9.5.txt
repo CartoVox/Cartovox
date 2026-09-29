@@ -4,6 +4,41 @@ Delta V4 is the fourth Delta release. Everything below is new or fixed
 since Delta V3, which was shared with invited testers on 29 September
 2026. This note grows as the work lands.
 
+## Realms and peoples
+
+- **Take a saved world's generated realms away and keep only your
+  own.** Write → Codex → Lore editor → **Realms & settlements** chooses
+  between **Generated realms and towns**, **Only the realms and places I
+  make** and **No peoples — a physical world**, with a **Generate realms
+  (borders)** switch and a one-click **Clear generated realms**. Before
+  it starts, it tells you what the rebuild will cost, priced from the
+  world's own last build.
+- **Changing a world's peoples no longer re-simulates the planet.** A
+  rebuild whose only changes are realms, towns, roads or the nation brief
+  now starts at the peoples: the terrain, climate, rivers and biomes are
+  kept exactly as they were, file for file. On a Sketch world that took
+  11–22 seconds instead of 31–42.
+- **Draw your own realms on a world you already have.** The Sculptor's
+  Story tools have a **Realm** tool: click the corners of a border, close
+  it, name the realm and its capital, and click inside for the capital (or
+  press Enter to let CartoVox choose). **Found the realms you drew**
+  rebuilds the peoples, and the land inside the border is that realm's. A
+  traced realm with no capital is now founded inside its border; it used
+  to be left out.
+- **Remove one realm.** Select a realm in the Sculptor and choose
+  **Remove** *its name*. Its capital stays as an ordinary town, its
+  neighbours take the ground they reach, the wilderness takes the rest,
+  and the removal holds through later rebuilds.
+- **Only the realms and places I make means that.** No generated
+  provincial realms, and a capital you place with the Sculptor is the
+  founding hearth, with no invented one beside it.
+- **Easier to find on Create.** The brief's "Civilisation" is now
+  **Realms & settlements**, under Nations, cultures and tongues, where
+  realms are decided; searching for realms, nations, kingdoms or
+  civilization finds it, and "Generate realm borders" has a label and an
+  explanation. Choosing to bring your own lore no longer throws away a
+  Sparse or Dense choice.
+
 ## Exports
 
 - **A vector map for Illustrator, Affinity and Inkscape.** The Export
