@@ -70,6 +70,26 @@ since Delta V3, which was shared with invited testers on 29 September
   saved map; applying re-simulates the world from its seed and replays
   your edits, so the preview is not the ground the rebuild starts from.
 
+## Sculpt
+
+- **Painting forests shows on the map as you paint.** Forest and
+  Clearing move no ground, so the live map used to show nothing but a
+  thin line while you painted. Now the land a Forest stroke reaches is
+  hatched green, and a Clearing stroke brown, on land only, as you paint.
+  The status line counts the land painted so far, the message after a
+  stroke says how much land it covers and that the woodland grows after
+  Review & re-simulate (Quick look previews it), and each stroke in the
+  pending list shows its land. A stroke that only crosses the sea says it
+  changes nothing.
+
+## Maps
+
+- **The reading under the map is no longer cut off.** The height and
+  biome under your pointer shared a fixed-width line with the distance
+  scale, and the scale grew with the window, so a bigger window showed
+  less ("212 m · Sub…"). The scale now comes first, the reading gets the
+  room it needs, and on a small window it takes a second row.
+
 ## Realms and peoples
 
 - **Take a saved world's generated realms away and keep its towns.**
