@@ -143,4 +143,28 @@ since Delta V3, which was shared with invited testers on 29 September
   slivers. Place labels are readable at full-sheet view, and the river's
   name follows the river. Settlements come out differently from Delta V3;
   saved scenes keep what they have until you generate them again.
+- **Towns on the coast and by lakes.** A town next to the sea or a lake
+  in its world now has that shore; no town from a saved world used to be
+  drawn on a coast at all. A seaport gets a harbour by its market, with
+  piers, boats and a breakwater with a light, and a lake runs off the
+  sheet as a real shoreline.
+- **River towns grow at their crossing.** The market stands by the
+  bridgehead, the town stretches along its bank, only a small suburb
+  crosses a river the town does not straddle, and the river keeps its
+  bends past the town instead of running ruler-straight.
+- **Water carries its own name, or none.** Rivers, lakes and bays are
+  labelled with the names your world gave them (a tributary does not
+  borrow its main river's name); the old "perennial river", "Spring" and
+  "Fish pond" labels are gone.
+- **Walls hug the town and housing matches the population.** Walls no
+  longer take in empty ground, every approach road gets a gate, and a
+  town draws about as many houses as its people need, with the outermost
+  blocks left as gardens and orchards rather than overshooting. Cores are
+  denser, and the principal church stands in its own churchyard, sized to
+  the place.
+- **Farmland in belts.** Gardens and orchards at the town's edge, then
+  open-field strips, then hedged enclosures and pasture, with water
+  meadows along the river and nothing ploughed on steep ground. The
+  straight blue irrigation lines that crossed the fields are short and
+  stay by the bank.
 
