@@ -39,6 +39,63 @@ def test_transition_preserves_author_heights_and_removes_boundary_step():
     assert report["protected_cells_unchanged"]
 
 
+def test_transition_does_not_extrude_the_sheet_edge_into_a_ruled_strip():
+    """A tester's imported world: "a rectangle with balls".
+
+    The belt used to copy each outside cell's height difference from its
+    nearest edge cell, which beside a straight edge of the placed sheet is
+    the edge cell in the same row. A peninsula that met the edge ran on into
+    the generated ocean as a flat-ended strip exactly its own width, with
+    ruled north and south shores; a generated seamount beside it came up as
+    a round island; deep author sea at the edge was pushed out as a pit with
+    a row-straight wall.
+    """
+    import cv2
+
+    h, w, edge = 360, 720, 200
+    y, x = np.mgrid[:h, :w]
+    reference = np.full((h, w), -4000.0, np.float32)
+    # A generated seamount a few cells off the sheet, beside the peninsula.
+    reference += (3900 * np.exp(-((y - 150) ** 2 + (x - (edge - 9)) ** 2)
+                                / 8.0)).astype(np.float32)
+    coverage = np.zeros((h, w), bool)
+    coverage[60:300, edge:600] = True
+    imported = np.full((h, w), -150.0, np.float32)
+    imported[100:220, 260:560] = 900.0
+    imported[130:140, edge:260] = 2500.0      # a peninsula meeting the west edge
+    imported[180:195, edge:230] = -9000.0     # deep author sea at the edge
+    result, _ = complete_terrain(imported, coverage, reference)
+    land = result > 0
+
+    assert np.array_equal(result[coverage], imported[coverage])
+    assert np.array_equal(result[:, :100], reference[:, :100])
+
+    # Columns west of the edge whose land is exactly the peninsula's rows:
+    # the old belt made eighteen of them, a 10 x 18 rectangle.
+    ruled = 0
+    for column in range(edge - 1, -1, -1):
+        rows = 120 + np.nonzero(land[120:146, column])[0]
+        if not (rows.size and np.array_equal(rows, np.arange(130, 140))):
+            break
+        ruled += 1
+    assert ruled <= 3
+    # The coast still carries on past the edge rather than stopping at it.
+    assert land[130:140, edge - 3].any()
+
+    # No island of the belt's own: every piece of land outside the sheet
+    # joins land that was there already (the old belt raised 48 cells).
+    existing = (coverage & (imported > 0)) | (~coverage & (reference > 0))
+    count, labels = cv2.connectedComponents(land.astype(np.uint8), connectivity=4)
+    joined = set(np.unique(labels[existing & land]).tolist()) - {0}
+    stray = sum(int((labels == k).sum()) for k in range(1, count) if k not in joined)
+    assert stray == 0
+
+    # A few cells out, the deep water has no wall along a grid row (8,635 m
+    # between two rows before).
+    step = np.abs(np.diff(result[170:205, edge - 8:edge - 3], axis=0)).max()
+    assert step < 2500
+
+
 @pytest.mark.parametrize("mode", ["land-water", "heightfield"])
 def test_coastline_gets_relief_but_keep_elevations_is_exact(mode, tmp_path):
     prepared = prepare_generation(drawing(), "drawing.png", kind=mode)

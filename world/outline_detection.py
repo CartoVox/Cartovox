@@ -22,7 +22,16 @@ MAX_PIXELS = 160_000_000
 MAX_WORKING_PIXELS = 4_000_000
 MAX_EDGE = 4096
 MAX_BYTES = 32 * 1024 * 1024
-MODES = {"auto", "colour", "line-art", "light-land", "dark-land", "alpha"}
+MODES = {"auto", "colour", "line-art", "light-land", "dark-land", "alpha", "drawn-outline"}
+#: How each reading is named where the app says which one it used.
+READING_LABELS = {
+    "colour": "Read by colour: the sea's colour against the land's",
+    "line-art": "Read as a line drawing",
+    "light-land": "Read as light land on dark water",
+    "dark-land": "Read as dark land on light water",
+    "alpha": "Read from transparency",
+    "drawn-outline": "Read as a drawn outline map",
+}
 
 
 def _number(options, key, default, low, high):
@@ -467,11 +476,66 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
 
     Explicit light/dark modes preserve mask polarity; auto infers polarity
     from the border. Heightfields are deliberately handled by the importer.
+
+    A photograph of a sheet of paper is read on the sheet alone, squared up:
+    the table or cloth around it is neither land nor sea and comes back as
+    water, and the answer is mapped back onto the photograph's own pixels.
+    With ``options["regions"]`` a drawn-outline reading also returns the
+    regions it decided on (``details["_regions"]``, 0 outside the sheet).
     """
     options = options or {}
     mode = options.get("mode", "auto")
     if mode not in MODES:
-        raise ValueError("Choose Auto, Colour map, Line drawing, Light land, Dark land or Transparency.")
+        raise ValueError("Choose Auto, Colour map, Line drawing, Drawn outlines, Light land, Dark land or Transparency.")
+    pixels = np.ascontiguousarray(rgb, dtype=np.uint8)
+    opaque = alpha is None or not np.any(np.asarray(alpha) < 255)
+    photo = None
+    if (mode in {"auto", "drawn-outline"} and opaque
+            and options.get("sheet", True) is not False):
+        from .drawn_outline import prepare_photo
+        photo = prepare_photo(pixels)
+    if photo is None:
+        return _segment_land(pixels, alpha, options)
+    height, width = pixels.shape[:2]
+    out_w, out_h = photo["size"]
+    matrix = photo["matrix"]
+    samples = []
+    for sample in options.get("samples", []) or []:
+        if not isinstance(sample, dict):
+            samples.append(sample)
+            continue
+        try:
+            point = np.float32([[[float(sample.get("x")) * width, float(sample.get("y")) * height]]])
+        except (TypeError, ValueError):
+            samples.append(sample)
+            continue
+        x, y = cv2.perspectiveTransform(point, matrix)[0, 0]
+        if 0 <= x < out_w and 0 <= y < out_h:
+            samples.append({**sample, "x": float(x) / out_w, "y": float(y) / out_h})
+    land, details = _segment_land(photo["rgb"], None, {**options, "samples": samples},
+                                  excluded=photo["excluded"], photographed=True)
+    inverse = np.linalg.inv(matrix)
+    back = cv2.warpPerspective(land.astype(np.uint8), inverse, (width, height),
+                               flags=cv2.INTER_NEAREST, borderValue=0).astype(bool)
+    back &= photo["sheet_mask"]
+    if "_regions" in details:
+        regions = cv2.warpPerspective(details["_regions"].astype(np.float32), inverse, (width, height),
+                                      flags=cv2.INTER_NEAREST, borderValue=0)
+        regions = np.rint(regions).astype(np.int32)
+        regions[~photo["sheet_mask"]] = 0
+        details["_regions"] = regions
+    details["sheet"] = {"found": True, "squared": True, "holes": photo["holes"],
+                        "corners": [[round(float(x), 1), round(float(y), 1)]
+                                    for x, y in photo["corners"]]}
+    details["warnings"].insert(0, "The sheet of paper was found in the photograph and read on its own; "
+                                  "the table around it is not part of the map.")
+    return back, details
+
+
+def _segment_land(rgb: np.ndarray, alpha: np.ndarray | None, options: dict[str, Any],
+                  excluded: np.ndarray | None = None, photographed: bool = False
+                  ) -> tuple[np.ndarray, dict]:
+    mode = options.get("mode", "auto")
     sensitivity = _number(options, "sensitivity", 35, 0, 100)
     gap = int(_number(options, "close_gaps", 1, 0, 3))
     minimum = int(_number(options, "min_area", 4, 1, 1000))
@@ -487,6 +551,11 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
     smooth, gray, edges = _edges(rgb, sensitivity, gap)
     warnings = []
     alpha_mask = alpha >= 128
+    regions = None
+    if mode == "auto" and alpha_mask.all():
+        from .drawn_outline import drawn_evidence
+        if drawn_evidence(rgb, excluded, photographed)["drawn"]:
+            mode = "drawn-outline"
     if mode == "auto":
         saturation = np.percentile(np.ptp(rgb, axis=2), 80)
         if 0.001 < np.mean(alpha_mask) < 0.999:
@@ -504,7 +573,18 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
                 "light-land" if border_dark > 0.5 else "dark-land")
         else:
             mode = "colour"
-    if mode == "alpha":
+    if mode == "drawn-outline":
+        from .drawn_outline import read_outline_map
+        land, regions, reading = read_outline_map(
+            rgb, excluded, [(x, y, kind) for x, y, kind in samples])
+        close = reading.get("uncertain_regions", 0)
+        warnings.append(
+            "Read as a drawn outline map: land is what the drawn coasts enclose, judged by the "
+            "names, borders and rivers drawn inside it; the nearly empty paper reaching the edge "
+            "of the sheet is the sea."
+            + (f" {close} region{'' if close == 1 else 's'} were a close call." if close else "")
+            + " Click a region in Inspect the reading to swap land and sea.")
+    elif mode == "alpha":
         land = alpha_mask
         if land.all() or not land.any():
             warnings.append("This image has no useful transparent boundary. Try a different reading.")
@@ -524,13 +604,21 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
         elif reading == "edge" and not marked:
             warnings.append("Water was inferred from edge colours. Mark a water area if the map has a border or unusual colours.")
         land = _correct_samples(land, lab, edges, samples, sensitivity)
-    if mode not in {"colour", "line-art"}:
+    if mode not in {"colour", "line-art", "drawn-outline"}:
         land = _correct_samples(land, cv2.cvtColor(smooth, cv2.COLOR_RGB2LAB),
                                 edges, samples, sensitivity)
     if options.get("invert"):
         land = ~land
+    if excluded is not None:
+        land = land & ~excluded
     land, removed = _drop_small(land, minimum)
-    return land, {"method": mode, "removed_regions": removed, "warnings": warnings}
+    details = {"method": mode, "removed_regions": removed, "warnings": warnings,
+               "reading_label": READING_LABELS.get(mode, "")}
+    if mode == "drawn-outline":
+        details["drawn_outline"] = reading
+        if options.get("regions"):
+            details["_regions"] = regions
+    return land, details
 
 
 def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:

@@ -466,6 +466,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             if isinstance(c, str)] if isinstance(terrain_upload.get("drawn"), dict) else [])
     preparation["report"]["source_sha256"] = (
         hashlib.sha256(source_bytes).hexdigest())
+    if isinstance(preparation["report"].get("mosaic"), dict):
+        _keep_mosaic_sections(terrain_upload.get("mosaic"), preparation, source_limit)
     traced = terrain_upload.get("traced")
     if isinstance(traced, dict):
         # A hand-traced coastline arrives as a plain land/water mask; keep
@@ -597,6 +599,38 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         "source_bytes": source_bytes,
         "source_filename": f"source_map_original{extension}",
     }
+
+
+def _keep_mosaic_sections(mosaic: Any, preparation: dict, source_limit: int) -> None:
+    """Keep a combined map's own files beside it (world/import_mosaic.py).
+
+    The picture already says which file each part came from; the files
+    themselves let the author re-open the arrangement from the world. Only
+    files whose hash the picture names are kept, so a stale upload cannot
+    claim a part it did not supply.
+    """
+    from world.import_mosaic import decode_sections, section_filename
+    record = preparation["report"]["mosaic"]
+    named = {str(part.get("sha256")): part for part in record.get("sections") or []
+             if isinstance(part, dict)}
+    raw = (mosaic or {}).get("sections") if isinstance(mosaic, dict) else None
+    kept = []
+    if isinstance(raw, list) and raw and all(
+            isinstance(entry, dict) and entry.get("data_url") for entry in raw):
+        try:
+            sections = decode_sections(raw, source_limit)
+        except ValueError as exc:
+            record["files_not_kept"] = str(exc)
+            sections = []
+        for section in sections:
+            part = named.get(section["sha256"])
+            if part is None:
+                continue
+            filename = section_filename(int(part.get("index", section["index"])), section["name"])
+            preparation.setdefault("guide_files", []).append((filename, section["data"]))
+            part["file"] = filename
+            kept.append(filename)
+    record["files_kept"] = kept
 
 
 def _place_drawn_geometry(geometry: dict, preparation: dict) -> dict:

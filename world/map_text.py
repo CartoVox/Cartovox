@@ -1465,7 +1465,15 @@ def sheet_point(x: float, y: float, frame: Optional[Mapping[str, Any]],
     what a crop's pixel numbers refer to.
     """
     fx, fy = float(x), float(y)
-    if frame and frame.get("applied") and frame.get("bounds"):
+    if frame and frame.get("applied") and frame.get("homography"):
+        # A photographed sheet, squared up: the picture's pixel through the
+        # sheet's perspective (world/drawn_outline.py).
+        matrix = np.asarray(frame["homography"], dtype=float)
+        point = matrix @ np.array([fx * float(shape[1]), fy * float(shape[0]), 1.0])
+        if abs(point[2]) < 1e-12:
+            return None
+        fx, fy = point[0] / point[2], point[1] / point[2]
+    elif frame and frame.get("applied") and frame.get("bounds"):
         left, top, right, bottom = (float(v) for v in frame["bounds"])
         rows, cols = float(shape[0]), float(shape[1])
         fx = (fx * cols - left) / max(right - left, 1e-9)

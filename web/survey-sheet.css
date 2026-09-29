@@ -1670,6 +1670,8 @@ body.cmdk-open .ui-tip { display: none; }
 #app .world-chip-menu {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 120;
   width: 320px; max-height: 60vh; overflow: auto; padding: 6px;
+  /* Keyboard focus scrolls a row clear of the pinned foot, not under it. */
+  scroll-padding-bottom: 56px;
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--bg-panel); box-shadow: var(--shadow-3);
 }
@@ -1685,7 +1687,13 @@ body.cmdk-open .ui-tip { display: none; }
 #app .world-chip-row span { display: grid; min-width: 0; }
 #app .world-chip-row strong { font-size: 0.8125rem; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #app .world-chip-row small { color: var(--ink-3); font-size: 0.6875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#app .world-chip-foot { display: flex; gap: 6px; padding: 8px 4px 2px; border-top: 1px solid var(--line); margin-top: 6px; }
+#app .world-chip-row.is-pending { cursor: not-allowed; opacity: .62; }
+#app .world-chip-row.is-pending:hover { background: transparent; }
+#app .world-chip-thumb-pending { width: 52px; height: 26px; background: repeating-linear-gradient(135deg, var(--bg-sunken) 0 5px, transparent 5px 10px); outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+/* The way out stays in reach however many worlds the menu lists: it is pinned
+   to the bottom of the scrolling list rather than below its last row. */
+#app .world-chip-foot { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); margin: 6px -6px -6px;
+  position: sticky; bottom: -6px; z-index: 1; background: var(--bg-panel); }
 #app .world-chip-foot .btn { flex: 1; }
 
 /* The ambient desk: the latest world, faint and drifting, behind the greeting. */

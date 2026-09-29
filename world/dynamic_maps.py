@@ -1390,14 +1390,18 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         return _FieldBundle(fields)
 
     if computed == "species_ranges":
-        from .species_ranges import suitability_fields
+        from .species_ranges import (
+            is_sea_species, saved_fields, species, suitability_fields)
         if not variant:
             raise ValueError("species_ranges requires a property variant")
-        native = {name: np.asarray(data[name]) for name in _REQUIRED_FIELDS[view_id]}
         component = str(variant["field"])
-        calculated = suitability_fields(native, species_key or None)
-        fields[component] = upsample_continuous(
-            np.asarray(calculated[component], dtype=float), scale)
+        calculated = suitability_fields(saved_fields(data), species_key or None)
+        # A land species is painted on land only and a sea species at sea
+        # only, so a coast smoothed by the upsampling tints neither side.
+        home = (~fields["land"] if is_sea_species(species(species_key or None))
+                else fields["land"])
+        fields[component] = np.where(home, upsample_continuous(
+            np.asarray(calculated[component], dtype=float), scale), 0.0)
         return _FieldBundle(fields)
 
     if computed in {

@@ -166,6 +166,11 @@ PREFIXED_STATE_OWNERSHIP = {
         "standalone scene render recipes and recent choices are authored work"),
     "cartovox.loreOverlay.": (
         "world-exploration.js", CLEAR, "per-world overlay choices"),
+    "cartovox.depositsOverlay.": (
+        "deposits-layer.js", CLEAR, "per-world deposits layer choices"),
+    "cartovox.mapMeasurements.v1.": (
+        "map-measurement.js", RETAIN,
+        "finished map measurements, per world -- the author's own work"),
     "cartovox.campaignDraft.": (
         "campaign.js", RETAIN,
         "unsaved campaign profile text and visibility choices"),

@@ -196,6 +196,7 @@ SERVICE_OWNER_RULES = (
     ("/tester-report", "world.tester_report"),
     ("/tracing-drafts", "world.tracing_drafts"),
     ("/import-workshop/labels", "world.map_text"),
+    ("/import-workshop/mosaic", "world.import_mosaic"),
     ("/erosion-lab", "world.erosion_lab"),
     ("/generated-lore", "world.lore"),
     ("/tectonic-director", "world.tectonic_director"),
@@ -233,6 +234,7 @@ SERVICE_OWNER_RULES = (
     ("/lore_overrides", "world.lore_override"),
     ("/manuscript", "world.manuscript"),
     ("/gazetteer", "world.gazetteer"),
+    ("/deposits", "world.deposits"),
     ("/lore-map", "world.lore_map"),
     ("/render-studio/feature-labels", "world.feature_lettering"),
     ("/maps", "world.map_catalog"),
@@ -352,7 +354,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/search", "/api/settings-help", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
-    "/api/import-workshop/labels",
+    "/api/import-workshop/labels", "/api/import-workshop/mosaic",
     "/api/recipe/inspect", "/api/brief/reading",
     "/api/world-canvas/detect-outline",
     "/api/world-canvas/export",
@@ -389,7 +391,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
-                "/scaled-map", "/styles/")):
+                "/scaled-map", "/styles/", "/deposits")):
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/dynamic-map")):
             return "read-only-computation"

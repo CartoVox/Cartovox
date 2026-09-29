@@ -15,6 +15,8 @@
       '.map-point-marker',
       '.lore-overlay-panel',
       '.lore-feature-card',
+      '.deposits-panel',
+      '.deposit-pin',
       '.region-explorer',
       '.climate-lab-panel',
       '.weather-year-panel',

@@ -1551,7 +1551,53 @@ def get_settlement_context(
         return JsonResponse({'error':str(error)},400)
 
 
+def _query_list(query: Query, key: str) -> list[str]:
+    """A repeatable, comma-separated query parameter as a list of words."""
+    words: list[str] = []
+    for value in query.get(key, ()) or ():
+        words.extend(part.strip() for part in str(value).split(",") if part.strip())
+    return words
+
+
+def get_deposits(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """Named, pinpointed mineral and gem deposits placed from the world's
+    own geology, filtered by ``mineral``/``group`` (repeatable or comma
+    separated), ``status`` (worked/undiscovered) and ``q``; with ``lat`` and
+    ``lon`` the ones within ``radius_km`` of that point, nearest first."""
+    from world import deposits
+
+    try:
+        lat = query_value(query, "lat", "")
+        lon = query_value(query, "lon", "")
+        if lat or lon:
+            latitude, longitude = float(lat), float(lon)
+            reach = query_value(query, "radius_km", "")
+            radius = float(reach) if reach else None
+            if not (math.isfinite(latitude) and math.isfinite(longitude)
+                    and -90.0 <= latitude <= 90.0
+                    and (radius is None or 0.0 < radius <= 5000.0)):
+                raise ValueError("lat, lon and radius_km must be finite map coordinates")
+            return JsonResponse({
+                "schema_version": deposits.SCHEMA_VERSION,
+                "deposits": deposits.deposits_near(
+                    world_dir, latitude, longitude, radius_km=radius, limit=12),
+            })
+        return JsonResponse(deposits.route_payload(
+            world_dir,
+            minerals=_query_list(query, "mineral"),
+            groups=_query_list(query, "group"),
+            status=query_value(query, "status", "") or None,
+            query=query_value(query, "q", "") or None,
+        ))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 WORLD_READ_ROUTES = (
+    _world_route("/api/worlds/{world_id}/deposits", "deposits", get_deposits),
     _world_route("/api/worlds/{world_id}/settlement-catalog", "settlement-catalog", get_settlement_catalog),
     _world_route("/api/worlds/{world_id}/settlement-context", "settlement-context", get_settlement_context),
     _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),

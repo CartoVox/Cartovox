@@ -47,6 +47,7 @@
     ['btn-focus-map', 'Focus map', 'f'],
     ['btn-map-measure', 'Measure distance', 'm'],
     ['btn-lore-overlay', 'Landmarks and routes', 'l'],
+    ['btn-deposits', 'Deposits: tin, silver, gems and other minerals', 'o'],
     ['btn-climate-explain', 'Explain climate here', 'c'],
     ['btn-region-lens', 'Regional lens', 'r'],
     ['btn-climate-lab', 'Climate Lab', 'k'],
@@ -128,8 +129,19 @@
     function click(id) { doc.getElementById(id)?.click(); }
     function after(fn, ms = 40) { win.setTimeout(fn, ms); }
 
-    async function ensureWorlds() {
-      if (worlds().length) return worlds();
+    /* The Library's own words for a project with no committed save to open
+       (library.js), or null for a world that opens. */
+    const PENDING_STATUS = Object.freeze({
+      generating: 'Generation in progress',
+      editing: 'Rebuilding edits',
+      interrupted: 'Generation interrupted',
+      failed: 'Generation failed',
+      incomplete: 'Incomplete project',
+    });
+    const pendingStatus = world => PENDING_STATUS[world?.project_status] || null;
+
+    async function ensureWorlds({ refresh = false } = {}) {
+      if (worlds().length && !refresh) return worlds();
       try {
         const response = await win.fetch('/api/worlds');
         const data = await response.json();
@@ -171,7 +183,8 @@
       return worlds().map(world => ({
         id: `world:${world.id}`, group: 'Open world',
         label: world.name || world.id,
-        hint: [world.preset, world.seed ? `seed ${world.seed}` : ''].filter(Boolean).join(' · '),
+        hint: pendingStatus(world)
+          || [world.preset, world.seed ? `seed ${world.seed}` : ''].filter(Boolean).join(' · '),
         run: () => { g('loadWorldIntoStudio')?.(world.id); after(() => go('studio'), 60); },
       }));
     }
@@ -510,7 +523,7 @@
       button.className = 'world-chip-button';
       button.setAttribute('aria-haspopup', 'menu');
       button.setAttribute('aria-expanded', 'false');
-      button.setAttribute('data-tip', 'Which world is open. Choose another without leaving this section.');
+      button.setAttribute('data-tip', 'Which world is open. Choose another to open it on the map.');
       const dot = doc.createElement('span');
       dot.className = 'world-chip-dot';
       const name = doc.createElement('span');
@@ -524,26 +537,38 @@
       chipMenu.hidden = true;
       chipMenu.setAttribute('role', 'menu');
       chip.append(button, chipMenu);
-      button.addEventListener('click', async () => {
-        const open = chipMenu.hidden;
-        if (open) {
-          // The first open reads the library; the chip says so meanwhile.
-          if (worlds().length || !win.AtlasInteractionState?.track) await ensureWorlds();
-          else await win.AtlasInteractionState.track(doc, ensureWorlds, { control: button, notice: false });
-          renderChipMenu();
-        }
-        chipMenu.hidden = !open;
-        button.setAttribute('aria-expanded', String(open));
+      button.addEventListener('click', event => {
+        // A click from the keyboard (Enter or Space) has no pointer detail;
+        // it opens the menu with focus on a world, as a menu button should.
+        toggleChipMenu(chipMenu.hidden, event.detail === 0 ? 'current' : null);
+      });
+      button.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        toggleChipMenu(true, event.key === 'ArrowDown' ? 'first' : 'last');
+      });
+      chipMenu.addEventListener('keydown', event => {
+        const items = chipItems();
+        const at = items.indexOf(doc.activeElement);
+        let next = null;
+        if (event.key === 'ArrowDown') next = items[(at + 1) % items.length];
+        else if (event.key === 'ArrowUp') next = items[(at - 1 + items.length) % items.length];
+        else if (event.key === 'Home') next = items[0];
+        else if (event.key === 'End') next = items[items.length - 1];
+        if (!next) return;
+        event.preventDefault();
+        next.focus();
+      });
+      // Tabbing out of the menu closes it, like clicking outside it does.
+      chip.addEventListener('focusout', event => {
+        if (!chipMenu.hidden && event.relatedTarget && !chip.contains(event.relatedTarget)) closeChipMenu();
       });
       doc.addEventListener('pointerdown', event => {
-        if (!chipMenu.hidden && !chip.contains(event.target)) {
-          chipMenu.hidden = true;
-          button.setAttribute('aria-expanded', 'false');
-        }
+        if (!chipMenu.hidden && !chip.contains(event.target)) closeChipMenu();
       }, true);
       chipMenu.addEventListener('click', event => {
         const row = event.target.closest('[data-world-id], [data-chip-action]');
-        if (!row) return;
+        if (!row || row.disabled) return;
         chipMenu.hidden = true;
         button.setAttribute('aria-expanded', 'false');
         if (row.dataset.worldId) {
@@ -558,6 +583,44 @@
       return chip;
     }
 
+    /* The enabled entries, in order: worlds that can be opened, then the
+       two way-outs at the foot. */
+    function chipItems() {
+      return Array.from(chipMenu.querySelectorAll('.world-chip-row, .world-chip-foot .btn'))
+        .filter(item => !item.disabled);
+    }
+    function closeChipMenu({ restoreFocus = false } = {}) {
+      if (!chipMenu || chipMenu.hidden) return;
+      const hadFocus = chipMenu.contains(doc.activeElement);
+      chipMenu.hidden = true;
+      const button = chip.querySelector('.world-chip-button');
+      button?.setAttribute('aria-expanded', 'false');
+      if (restoreFocus && hadFocus) button?.focus();
+    }
+    async function toggleChipMenu(open, focus = null) {
+      const button = chip.querySelector('.world-chip-button');
+      if (!open) { closeChipMenu(); return; }
+      // The first open reads the library; the chip says so meanwhile. A list
+      // holding a world that is still being built is read again, so a run
+      // that has finished since is offered as openable.
+      if (!worlds().length && win.AtlasInteractionState?.track) {
+        await win.AtlasInteractionState.track(doc, ensureWorlds, { control: button, notice: false });
+      } else if (worlds().some(pendingStatus)) {
+        await ensureWorlds({ refresh: true });
+      } else {
+        await ensureWorlds();
+      }
+      renderChipMenu();
+      chipMenu.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      if (!focus) return;
+      const items = chipItems();
+      const target = focus === 'last' ? items[items.length - 1]
+        : focus === 'current' ? (items.find(item => item.classList.contains('is-current')) || items[0])
+          : items[0];
+      target?.focus();
+    }
+
     function renderChipMenu() {
       chipMenu.replaceChildren();
       const current = activeWorld();
@@ -565,12 +628,36 @@
       heading.className = 'world-chip-heading';
       heading.textContent = worlds().length ? 'Saved worlds' : 'No saved worlds yet';
       chipMenu.appendChild(heading);
-      worlds().slice(0, 12).forEach(world => {
+      // Every world, not the first dozen: the menu scrolls, and a world the
+      // switcher leaves out cannot be switched to from here at all.
+      worlds().forEach(world => {
         const row = doc.createElement('button');
         row.type = 'button';
         row.className = 'world-chip-row';
         row.dataset.worldId = world.id;
         row.setAttribute('role', 'menuitem');
+        // A project still generating, rebuilding, failed or interrupted has
+        // no committed save to open, and the Library says so on its card.
+        // Offering it here as openable made the click do nothing at all.
+        const pending = pendingStatus(world);
+        if (pending) {
+          row.disabled = true;
+          row.classList.add('is-pending');
+          row.title = `${pending}. It opens once its first save completes.`;
+          const thumb = doc.createElement('span');
+          thumb.className = 'world-chip-thumb-pending';
+          thumb.setAttribute('aria-hidden', 'true');
+          const text = doc.createElement('span');
+          const name = doc.createElement('strong');
+          name.textContent = world.name || world.id;
+          const meta = doc.createElement('small');
+          meta.textContent = pending;
+          text.append(name, meta);
+          row.append(thumb, text);
+          if (world.id === current) row.classList.add('is-current');
+          chipMenu.appendChild(row);
+          return;
+        }
         let thumb = doc.createElement('img');
         thumb.alt = '';
         thumb.loading = 'lazy';
@@ -590,7 +677,10 @@
         meta.textContent = [world.preset, world.seed ? `seed ${world.seed}` : ''].filter(Boolean).join(' · ');
         text.append(name, meta);
         row.append(thumb, text);
-        if (world.id === current) row.classList.add('is-current');
+        if (world.id === current) {
+          row.classList.add('is-current');
+          row.setAttribute('aria-current', 'true');
+        }
         chipMenu.appendChild(row);
       });
       const foot = doc.createElement('div');
@@ -627,7 +717,9 @@
     function syncDesk() {
       const hero = doc.querySelector('.home-hero');
       if (!hero) return;
-      const world = worlds().find(row => row.id === activeWorld()) || worlds()[0];
+      // The latest world with a map: a run still generating has none yet.
+      const world = worlds().find(row => row.id === activeWorld())
+        || worlds().find(row => !pendingStatus(row));
       const key = world ? world.id : '';
       if (key === deskKey) return;
       deskKey = key;
@@ -653,10 +745,8 @@
       }
       if (event.key === 'Escape') {
         if (cheat && !cheat.hidden) { showCheat(false); return; }
-        if (chipMenu && !chipMenu.hidden) {
-          chipMenu.hidden = true;
-          chip?.querySelector('.world-chip-button')?.setAttribute('aria-expanded', 'false');
-        }
+        // Focus inside the menu goes back to the chip rather than to the page.
+        if (chipMenu && !chipMenu.hidden) closeChipMenu({ restoreFocus: true });
         return;
       }
       if (meta || event.altKey) return;

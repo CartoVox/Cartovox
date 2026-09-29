@@ -1021,12 +1021,25 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
   updateOverrideCount,
   viewer: importViewerDomain,
   openCanvas: () => worldCanvasDomain.open(),
+  // Several map files of one world, arranged and combined into one picture.
+  openMosaic: options => importMosaicDomain.open(options),
   requestConfirmation,
   renderCreateContract: renderCreateContractInputs,
   FileReader: window.FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
 });
+
+const importMosaicDomain = window.AtlasImportMosaic.create({
+  document,
+  window,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  FileReader: window.FileReader,
+  maxSourceBytes: () => importWorkshopDomain.maxSourceBytes,
+  onApply: result => importWorkshopDomain.applyMosaic(result),
+});
+importMosaicDomain.init();
 
 const tracingDraftsDomain = window.AtlasTracingDrafts.create({
   document, window,
@@ -1635,6 +1648,10 @@ const mapMeasurementDomain = window.AtlasMapMeasurement.create({
   setClimateExplainArmed,
   selectMapView,
   mapEditor: () => window.mapEditor,
+  // Finished measurements are kept per world (cartovox.mapMeasurements.v1.*).
+  storage: localStorage,
+  requestConfirmation,
+  requestTextInput,
 });
 
 const cellInspectorDomain = window.AtlasCellInspector.create({
@@ -1652,6 +1669,9 @@ const cellInspectorDomain = window.AtlasCellInspector.create({
   displayMetricUnit,
   currentUnits: () => window.AtlasUnits?.current() || 'metric',
   cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION,
+  // Named mineral and gem deposits near the inspected cell (deposits-layer.js).
+  depositsNear: (lat, lon) => depositsDomain.near(lat, lon),
+  openDeposit: id => depositsDomain.reveal(id),
   openCanon: place => {
     state.canonPlace = place;
     openCodexView('notes');
@@ -1895,6 +1915,31 @@ const worldExplorationDomain = window.AtlasWorldExploration.create({
   logWarn: (...args) => console.warn(...args),
 });
 
+// Named, pinpointed mineral and gem deposits placed from the world's own
+// geology (world/deposits.py), as pins over the world map with a filter,
+// a key and a card for the one clicked.
+const depositsDomain = window.AtlasDeposits.create({
+  document,
+  state,
+  storage: localStorage,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  mapGeometry: window.AtlasMapGeometry,
+  currentGeoFrame,
+  currentMapView,
+  claimWorldPanel,
+  displayDistance: km => displayUnit('distance-km', km, 0),
+  focusCoordinate: (lat, lon) => focusWorldMapCoordinate(
+    lat, lon, state.activeLayer || 'relief', false),
+  measureFrom: (lat, lon) => {
+    setMapMeasureEnabled(false);
+    setMapMeasureEnabled(true);
+    addMapMeasurePoint({ lat: Number(lat), lon: Number(lon) });
+  },
+  inspectCell: (lat, lon, label) => inspectMapCell(
+    lat, lon, { selectionLabel: label, focusSection: 'cell-section-resources' }),
+});
+
 // Realm borders, division levels and settlements, offered in the View menu
 // as layers over whichever sheet is showing; they are landmarks-overlay
 // categories, so the Landmarks panel's boxes follow.
@@ -2015,6 +2060,7 @@ function setWorldUIState(mode) {
   elements.cellInspector?.classList.add('hidden');
   elements.regionExplorer?.classList.add('hidden');
   elements.loreOverlayPanel?.classList.add('hidden');
+  depositsDomain.reset();
   document.getElementById('climate-lab-panel')?.classList.add('hidden');
   weatherYearDomain.close();
   document.getElementById('director-audit-panel')?.classList.add('hidden');
@@ -2057,6 +2103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupManuscript();
   setupWorldExploration();
   politicalLayersDomain.init();
+  depositsDomain.init();
   setupMapMeasurement();
   setupCellInspector();
   dialogsDomain.init();
@@ -2544,6 +2591,7 @@ function collectWorldRecipe() {
       ...(upload.drawn ? { drawn: upload.drawn } : {}),
       ...(upload.traced ? { traced: upload.traced } : {}),
       ...(upload.guides ? { guides: upload.guides } : {}),
+      ...(upload.mosaic ? { mosaic: upload.mosaic } : {}),
     } : null,
   };
 }
@@ -3373,7 +3421,9 @@ function syncLoreOverlay() {
 }
 
 function syncMapOverlays() {
-  return worldExplorationDomain.syncAll();
+  const result = worldExplorationDomain.syncAll();
+  depositsDomain.sync();
+  return result;
 }
 
 function closeLoreFeature() {
@@ -3781,6 +3831,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
   // command palette, a rebuilt draft) still dim the dashboard.
   const control = options.control || null;
   const name = state.savedWorlds.find(world => world.id === worldId)?.name;
+  let opened = false;
   return trackWork(async () => {
     try {
       // A range input can still be inside the short draft debounce when the
@@ -3799,6 +3850,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       const changedWorld = state.activeWorldId !== world.id;
       if (changedWorld) discardWorldMapFocus();
       state.activeWorldId = world.id;
+      opened = true;
       setWorldUIState('saved');
       state.activeSeed = world.seed;
       state.activeWorldData = world;
@@ -3849,6 +3901,8 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       await loadMapCatalog();
       await loadTravelLab({ force: true });
       await loadWorldExploration({ force: changedWorld });
+      // A rebuilt world places its deposits again from the new rock.
+      depositsDomain.reset();
       await loadCampaigns({ force: true });
       await loadRegionalProjects({ force: true });
       await loadHistoricalMap({ force: true });
@@ -3872,6 +3926,15 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       renderCapabilityTour();
     } catch (err) {
       console.error('Failed to load world into studio:', err);
+      // Say so where the author is looking. The world switcher and the
+      // command palette close as they call this, so a refusal ("still
+      // generating") used to leave the author where they were with no word.
+      const label = name || (opened && state.activeWorldData?.name) || worldId;
+      announceInteraction('failed',
+        opened ? `${label} opened, but not all of it loaded` : `Could not open ${label}`,
+        err?.message || String(err),
+        opened ? 'Open it again from the Library; if it keeps failing, report it from Help.'
+          : 'The Library shows its state; nothing was changed.');
     }
   }, {
     control,

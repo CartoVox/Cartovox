@@ -220,8 +220,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # before an edited Obsidian vault could come back (POST codex/vault-sync),
     # 203 before the names on an imported picture could be read (POST
     # import-workshop/labels), 204 before a scene kept its isometric settings
-    # and viewpoints (GET and POST views).
-    assert len(actions) == 206
+    # and viewpoints (GET and POST views), 206 before a world's mineral and
+    # gem deposits could be pinpointed (GET deposits), 207 before several map
+    # files could be combined into one import (POST import-workshop/mosaic).
+    assert len(actions) == 208
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {

@@ -492,7 +492,11 @@
 
       function importSourceControls() {
         return `<div class="import-source-actions">
-          <span class="import-source-name">${escapeHtml(state.terrainImportUpload?.name || 'Imported map')}</span>
+          <span class="import-source-name">${escapeHtml(state.terrainImportUpload?.name || 'Imported map')}${
+            state.terrainImportUpload?.mosaic?.sections?.length
+              ? ` <small>· combined from ${state.terrainImportUpload.mosaic.sections.filter(s => s.include !== false).length} files</small>` : ''}</span>
+          ${state.terrainImportUpload?.mosaic?.sections?.some(s => s?.data_url)
+            ? '<button type="button" class="btn btn-ghost btn-sm" data-import-arrange title="Open the arrangement of the files this map was combined from, move any of them and combine again">Arrange sections</button>' : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-import-replace>Change map</button>
           <!-- The way out. Generate sends an author here whenever an
                unchecked map is attached, and until this button existed the
@@ -615,6 +619,10 @@
           upload.placement_data_url = data.placement?.preview_data_url || '';
           upload.placement_land_fraction = reached;
           upload.land_mask_data_url = data.land_mask_data_url || '';
+          // The regions the reading was decided on, for Swap regions.
+          upload.regions_data_url = data.regions_data_url || '';
+          upload.reading_label = data.reading_label || '';
+          upload.reading_method = data.interpretation?.method || '';
           upload.interview = data.interview || null;
           // An outcome this reading no longer offers falls back to a rebuild.
           upload.outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
@@ -818,7 +826,9 @@
           </div>
           ${data.source?.frame ? `<label class="import-frame-choice">
             <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
-            <span>Use detected map area <small>Exclude the surrounding border. Uncheck to use the full image.</small></span>
+            <span>${data.source.frame.kind === 'sheet'
+              ? 'Use the sheet of paper <small>Squared up, without the table around it. Uncheck to use the whole photo.</small>'
+              : 'Use detected map area <small>Exclude the surrounding border. Uncheck to use the full image.</small>'}</span>
           </label>` : ''}
           <div class="import-generation-actions" aria-label="Generate from this coastline">
             <div class="import-generation-copy">
@@ -885,10 +895,13 @@
                 : '<button type="button" class="text-btn" data-import-draw>Edit the drawing</button>'}</p>`
             : ''}
           ${state.terrainImportTrace
-            ? `<p class="import-trace-note"><strong>Hand-traced coastline in use</strong> · ${
-              state.terrainImportTrace.counts.land} land, ${
-              state.terrainImportTrace.counts.water} water outline${
-              state.terrainImportTrace.counts.water === 1 ? '' : 's'}.
+            ? `<p class="import-trace-note">${state.terrainImportTrace.swapped
+              ? `<strong>Corrected reading in use</strong> · ${state.terrainImportTrace.swapped} region${
+                state.terrainImportTrace.swapped === 1 ? '' : 's'} swapped between land and sea.`
+              : `<strong>Hand-traced coastline in use</strong> · ${
+                state.terrainImportTrace.counts.land} land, ${
+                state.terrainImportTrace.counts.water} water outline${
+                state.terrainImportTrace.counts.water === 1 ? '' : 's'}.`}
               <button type="button" class="text-btn" data-import-trace>Edit trace</button>
               <button type="button" class="text-btn" data-import-untrace>Discard trace</button></p>`
             : ''}
@@ -922,8 +935,8 @@
           </label>`}
           ${upload?.drawn
             ? reading('read as', cleanup.kind === 'land-water' ? 'Your coastline with generated relief' : 'Your drawing, heights as grey, sea level 0.50')
-            : reading('detected as', `${
-              kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type'} (suggested reading)`)}
+            : reading('detected as', `${data.detected?.reading_label
+              || kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type'} (suggested reading)`)}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}
@@ -1150,6 +1163,12 @@
           // The coastline CartoVox read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
           polygons: state.terrainImportTrace?.polygons || [],
+          // The current reading, region by region, so a wrongly read region
+          // can be swapped between land and sea with a click.
+          regionsDataUrl: mode === 'inspect' ? (upload.regions_data_url || '') : '',
+          readingMaskDataUrl: upload.land_mask_data_url || '',
+          readingLabel: upload.reading_label || '',
+          startSwapping: upload.reading_method === 'drawn-outline',
           // Which layer the author clicked, so the window opens on it.
           emphasis,
           onTrace: applyTrace,
@@ -1169,6 +1188,7 @@
         state.terrainImportTrace = {
           polygons: result.polygons, width: result.width, height: result.height,
           counts: result.counts, land_share: result.land_share,
+          swapped: Number(result.swapped) || 0,
         };
         upload.name = `${traceBaseName(state.terrainImportOriginal.name)}-traced.png`;
         upload.size = result.data_url.length;
@@ -1323,6 +1343,10 @@
         }
         if (upload.traced && typeof upload.traced === 'object') {
           state.terrainImportUpload.traced = { ...upload.traced };
+        }
+        // Several map files combined: the arrangement returns with them.
+        if (upload.mosaic && typeof upload.mosaic === 'object') {
+          state.terrainImportUpload.mosaic = { ...upload.mosaic };
         }
         const guides = upload.guides && typeof upload.guides === 'object' ? upload.guides : null;
         if (guides) {
@@ -1525,6 +1549,66 @@
         return true;
       }
 
+      /* A picture combined from several map files (import-mosaic.js). It is
+         read like any other upload; the files and their placements ride along
+         so the arrangement can be opened again, and a box of latitude and
+         longitude, when the files gave one, places the map on the world. */
+      function applyMosaic(result) {
+        if (!result?.data_url) return false;
+        resetImportCleanup();
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
+        const mosaic = result.mosaic && typeof result.mosaic === 'object' ? result.mosaic : null;
+        state.terrainImportUpload = {
+          name: String(result.name || 'combined-map.png'),
+          size: Number(result.size) || result.data_url.length,
+          data_url: result.data_url,
+          interpretation: null,
+          ...(mosaic ? { mosaic } : {}),
+        };
+        const extent = mosaic?.extent;
+        const span = extent ? Number(extent.east) - Number(extent.west) : NaN;
+        if (Number.isFinite(span) && span > 0) {
+          cleanup.complete_world = span < 359.5;
+          cleanup.coverage_fraction = Math.min(0.9, Math.max(0.05, span / 360));
+          cleanup.centre_latitude = Math.min(60, Math.max(-60,
+            (Number(extent.north) + Number(extent.south)) / 2));
+          cleanup.extent_chosen = true;
+        } else if (mosaic && (mosaic.options?.gaps || mosaic.gaps) !== 'sea'
+            && Number(mosaic.known_share) < 0.999) {
+          // Parts no file covers are only generated around a map placed
+          // within a larger world, which is what a map with holes is.
+          cleanup.complete_world = true;
+          cleanup.extent_chosen = true;
+        }
+        const count = mosaic?.sections?.filter(s => s?.include !== false).length || 0;
+        const status = node('terrain-heightfield-status');
+        if (status) {
+          status.textContent = `${state.terrainImportUpload.name}${
+            count ? ` · combined from ${count} files` : ''} · reading the coastline…`;
+        }
+        node('btn-clear-heightfield')?.classList.remove('hidden');
+        const input = node('terrain-heightfield-file');
+        if (input) input.value = '';
+        const panel = node('import-workshop');
+        if (panel) panel.innerHTML = '';
+        updateOverrideCount();
+        inspectImportSource();
+        return true;
+      }
+
+      /* Several files chosen or dropped at once are sections of one map. */
+      function readImportFiles(files) {
+        const list = Array.from(files || []).filter(Boolean);
+        if (list.length > 1 && typeof context.openMosaic === 'function') {
+          context.openMosaic({ files: list });
+          const input = node('terrain-heightfield-file');
+          if (input) input.value = '';
+          return true;
+        }
+        return readImportFile(list[0]);
+      }
+
       function readImportFile(file) {
         if (!file) return false;
         const input = node('terrain-heightfield-file');
@@ -1676,7 +1760,7 @@
         if (!drop || !input) return false;
         initialized = true;
         loadImportLimits();
-        listen(input, 'change', () => readImportFile(input.files?.[0]));
+        listen(input, 'change', () => readImportFiles(input.files));
         listen(node('btn-clear-heightfield'), 'click', requestRemoveMap);
         listen(node('btn-draw-world'), 'click', () => openCanvas());
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
@@ -1687,8 +1771,8 @@
           event.preventDefault();
           drop.classList.remove('dropping');
         }));
-        listen(drop, 'drop', event => readImportFile(
-          event.dataTransfer?.files?.[0]));
+        listen(drop, 'drop', event => readImportFiles(
+          event.dataTransfer?.files));
         listen(panel, 'change', event => {
           // A typed measurement, or the unit it is typed in. Both re-read
           // the box beside them, so switching km to miles re-converts the
@@ -1866,6 +1950,11 @@
             requestRemoveMap({ returnToCreate: true });
             return;
           }
+          if (target.closest?.('[data-import-arrange]')) {
+            const arrangement = state.terrainImportUpload?.mosaic;
+            if (arrangement) context.openMosaic?.({ arrangement });
+            return;
+          }
           const chooseGuide = target.closest?.('[data-import-guide-choose]');
           if (chooseGuide) {
             const picker = panel.querySelector?.('[data-import-guide-file]');
@@ -1981,6 +2070,8 @@
         resumeTraceDraft,
         applyTrace,
         applyDrawing,
+        applyMosaic,
+        readImportFiles,
         restoreUpload,
         discardTrace,
       });

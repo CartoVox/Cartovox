@@ -1,4 +1,4 @@
-"""Where each crop, herd animal, wild animal and plant could live.
+"""Where each crop, herd animal, wild animal, plant and sea creature could live.
 
 A tester asked for "agriculture / livestock maps for cows, coffee, teas, other
 varieties of flora and fauna", a separate map for each. The domestication
@@ -12,15 +12,28 @@ tolerates, soft at the edges so a range thins out instead of stopping at a
 line. Some need more than climate:
 
 * ``water`` -- ``"needs"``: only beside rivers, lakes or where water gathers
-  (rice paddies, water buffalo, beavers, crocodiles); ``"oasis"``: rain *or* a
-  river will do (the date palm of a desert river valley).
+  (beavers, crocodiles, the date palm); ``"oasis"``: rain *or* a river will
+  do (paddy rice, sugarcane, cotton along a desert river); ``"likes"``: better
+  beside water, possible without it (elephants, ducks).
 * ``fertility`` -- how much good soil matters (0 for wild plants that make do,
   near 1 for a cereal crop).
 * ``coast`` -- only on the shore (mangroves).
+* ``requires`` -- lives only inside another species' range (the silkworm
+  eats nothing but mulberry leaves).
+
+Species of the ``sea`` group live in the ocean instead, and read the sea's
+own saved fields: depth below sea level, the current-bent surface
+temperature and the relative productivity index of the Fisheries map
+(world/marine.py). The world saves no water clarity, salinity or sea-floor
+type, so depth and warmth stand in for them and each note says so.
 
 Suitability is the product of the factors, 0 to 1. It is habitat, not
 history: whether anyone brought cattle to a continent is a story decision,
 and these maps say where they would thrive if someone did.
+
+Every species also names its ``uses`` (grain, wine, dye, wool, timber,
+pearls ...), short plain words the map's search reads and the goods of a
+world's markets can be traced back to.
 """
 
 from __future__ import annotations
@@ -31,186 +44,382 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-SCHEMA_VERSION = 1
+#: Bumped when the catalogue or the picker's output changes shape (2: the
+#: sea, bees and silkworms, uses, needs and the key; river reach in km).
+SCHEMA_VERSION = 2
 
 GROUPS = (
     ("crops", "Crops"),
     ("livestock", "Livestock"),
+    ("husbandry", "Bees and silkworms"),
     ("wild_animals", "Wild animals"),
     ("wild_plants", "Wild plants and trees"),
+    ("sea", "Sea and shore"),
 )
 GROUP_LABELS = dict(GROUPS)
+#: Groups that live in the ocean rather than on land.
+SEA_GROUPS = frozenset({"sea"})
 
 #: Temperatures are degrees C (annual mean, coldest month, warmest month),
 #: rain is mm a year, altitude metres, canopy 0..1 (closed forest near 1).
-#: A bound of None is open-ended.
+#: A bound of None is open-ended. Sea species give depth in metres below
+#: the surface, sea-surface temperature and the Fisheries productivity
+#: index (0 blue desert .. 1 richest) instead.
 SPECIES: tuple = (
     # ---------------------------------------------------------------- crops
     {"id": "wheat", "name": "Wheat", "group": "crops",
      "note": "Cool-season cereal of mild, moderately dry plains; hates waterlogged tropics.",
+     "uses": ("grain", "bread", "beer"),
      "temp_annual": (4, 20), "temp_warmest": (14, 31), "temp_coldest": (-25, 16),
      "precip": (250, 1100), "elevation": (None, 3200), "slope_max": 0.12, "fertility": 0.8},
+    {"id": "barley", "name": "Barley", "group": "crops",
+     "note": "Hardiest cereal: short cool summers, thin soils and high valleys; the brewer's grain.",
+     "uses": ("grain", "beer", "spirits", "fodder"),
+     "temp_annual": (2, 20), "temp_warmest": (12, 30), "temp_coldest": (-30, 14),
+     "precip": (200, 1000), "elevation": (None, 4500), "slope_max": 0.15, "fertility": 0.6},
+    {"id": "rye", "name": "Rye", "group": "crops",
+     "note": "Cold-hardy cereal of poor, sandy northern ground where wheat fails.",
+     "uses": ("grain", "bread", "spirits"),
+     "temp_annual": (-1, 15), "temp_warmest": (12, 26), "temp_coldest": (-35, 8),
+     "precip": (300, 1200), "elevation": (None, 3500), "slope_max": 0.15, "fertility": 0.3},
     {"id": "rice", "name": "Rice (paddy)", "group": "crops",
      "note": "Flooded fields on warm, flat, well-watered lowland: river plains and deltas.",
+     "uses": ("grain", "rice wine"),
      "temp_annual": (17, 31), "temp_warmest": (22, None), "precip": (1100, 4500),
      "elevation": (None, 1800), "slope_max": 0.05, "fertility": 0.7, "water": "oasis"},
     {"id": "maize", "name": "Maize", "group": "crops",
      "note": "Summer-rain cereal; needs a warm, frost-free growing season.",
+     "uses": ("grain", "beer", "fodder"),
      "temp_annual": (10, 29), "temp_warmest": (19, 34), "precip": (500, 1800),
      "elevation": (None, 3000), "slope_max": 0.14, "fertility": 0.75},
+    {"id": "sorghum", "name": "Sorghum", "group": "crops",
+     "note": "Drought-tough grain of hot savannas; porridge, flatbread and sorghum beer.",
+     "uses": ("grain", "beer", "fodder"),
+     "temp_annual": (18, 32), "temp_warmest": (24, 38), "temp_coldest": (5, None),
+     "precip": (350, 1200), "elevation": (None, 2000), "slope_max": 0.12, "fertility": 0.4},
+    {"id": "millet", "name": "Millet", "group": "crops",
+     "note": "The driest-country cereal: a short, hot rainy season at the desert's edge.",
+     "uses": ("grain", "beer"),
+     "temp_annual": (15, 32), "temp_warmest": (22, 38), "precip": (250, 900),
+     "elevation": (None, 2500), "slope_max": 0.15, "fertility": 0.3},
     {"id": "potato", "name": "Potato", "group": "crops",
      "note": "Tuber of cool uplands and cool-summer lowlands; wilts in heat.",
+     "uses": ("food", "spirits"),
      "temp_annual": (4, 19), "temp_warmest": (11, 25), "precip": (400, 1600),
      "elevation": (None, 4200), "slope_max": 0.2, "fertility": 0.6},
     {"id": "coffee", "name": "Coffee", "group": "crops",
      "note": "Frost-free tropical highlands with steady rain; lowland heat stresses it.",
+     "uses": ("drink", "stimulant"),
      "temp_annual": (16, 25), "temp_coldest": (10, None), "temp_warmest": (None, 30),
      "precip": (1200, 2800), "elevation": (250, 2400), "slope_max": 0.3, "fertility": 0.55},
     {"id": "tea", "name": "Tea", "group": "crops",
      "note": "Humid hills with heavy rain and good drainage; survives light frost.",
+     "uses": ("drink", "stimulant"),
      "temp_annual": (13, 28), "temp_coldest": (-3, None), "precip": (1300, 4500),
      "elevation": (None, 2300), "slope_max": 0.35, "fertility": 0.45, "drainage": True},
     {"id": "cacao", "name": "Cacao", "group": "crops",
      "note": "Shade tree of hot, wet, frost-free lowland rainforest margins.",
+     "uses": ("drink", "food", "stimulant"),
      "temp_annual": (21, 30), "temp_coldest": (16, None), "precip": (1400, 3800),
      "elevation": (None, 1000), "slope_max": 0.25, "fertility": 0.6},
     {"id": "sugarcane", "name": "Sugarcane", "group": "crops",
      "note": "Tall grass of hot, sunny, wet lowlands, or dry ones with a river to draw on.",
+     "uses": ("sugar", "rum", "spirits"),
      "temp_annual": (20, 31), "temp_coldest": (10, None), "precip": (1100, 3000),
      "elevation": (None, 1200), "slope_max": 0.1, "fertility": 0.7, "water": "oasis"},
     {"id": "cotton", "name": "Cotton", "group": "crops",
      "note": "Needs a long hot summer and a dry harvest; irrigated along desert rivers.",
+     "uses": ("fibre", "textiles", "oil"),
      "temp_annual": (15, 30), "temp_warmest": (23, 38), "temp_coldest": (-2, None),
      "precip": (450, 1400), "elevation": (None, 1500), "slope_max": 0.1, "fertility": 0.65,
      "water": "oasis"},
+    {"id": "flax", "name": "Flax", "group": "crops",
+     "note": "Cool, moist plains; linen from the stem, linseed oil from the seed.",
+     "uses": ("fibre", "textiles", "linen", "oil"),
+     "temp_annual": (4, 16), "temp_warmest": (13, 24), "precip": (400, 1100),
+     "elevation": (None, 2000), "slope_max": 0.12, "fertility": 0.6},
+    {"id": "hemp", "name": "Hemp", "group": "crops",
+     "note": "Fast fibre crop of temperate river bottoms; rope, sailcloth and sacking.",
+     "uses": ("fibre", "textiles", "rope", "oil"),
+     "temp_annual": (5, 22), "temp_warmest": (16, 30), "precip": (500, 1500),
+     "elevation": (None, 2500), "slope_max": 0.15, "fertility": 0.7},
     {"id": "olive", "name": "Olive", "group": "crops",
      "note": "Tree of mild winters and hot dry summers; tolerates poor, stony soil.",
+     "uses": ("oil", "food"),
      "temp_annual": (13, 21), "temp_coldest": (-3, 13), "temp_warmest": (21, 33),
      "precip": (250, 950), "elevation": (None, 1200), "slope_max": 0.3, "fertility": 0.2},
     {"id": "grape", "name": "Grape vine", "group": "crops",
      "note": "Warm summers, cool winters and modest rain; loves sunny slopes.",
+     "uses": ("wine", "fruit", "spirits"),
      "temp_annual": (9, 21), "temp_warmest": (17, 30), "temp_coldest": (-14, 10),
      "precip": (350, 1000), "elevation": (None, 1600), "slope_max": 0.3, "fertility": 0.25,
      "drainage": True},
+    {"id": "hops", "name": "Hops", "group": "crops",
+     "note": "Climbing bine of cool, moist valleys; needs a winter chill and long summer days. Beer's bitterness.",
+     "uses": ("beer",),
+     "temp_annual": (6, 14), "temp_warmest": (15, 26), "temp_coldest": (-15, 6),
+     "precip": (500, 1200), "elevation": (None, 1200), "slope_max": 0.15, "fertility": 0.7,
+     "drainage": True},
+    {"id": "apple", "name": "Apple", "group": "crops",
+     "note": "Orchard tree that needs a cold winter to fruit; cider country.",
+     "uses": ("fruit", "cider"),
+     "temp_annual": (5, 16), "temp_warmest": (16, 27), "temp_coldest": (-25, 5),
+     "precip": (500, 1400), "elevation": (None, 2200), "slope_max": 0.25, "fertility": 0.5,
+     "drainage": True},
     {"id": "citrus", "name": "Citrus", "group": "crops",
      "note": "Subtropical orchards: warm year-round, damaged by frost.",
+     "uses": ("fruit",),
      "temp_annual": (16, 28), "temp_coldest": (3, None), "precip": (800, 2200),
      "elevation": (None, 1400), "slope_max": 0.2, "fertility": 0.5, "water": "oasis"},
     {"id": "banana", "name": "Banana", "group": "crops",
      "note": "Hot, humid, frost-free lowlands with rain in every season.",
+     "uses": ("fruit", "food"),
      "temp_annual": (21, 30), "temp_coldest": (14, None), "precip": (1400, 4000),
      "elevation": (None, 1300), "slope_max": 0.2, "fertility": 0.6},
     {"id": "date_palm", "name": "Date palm", "group": "crops",
      "note": "Desert palm: 'feet in water, head in fire'. Oases and river valleys in dry heat.",
+     "uses": ("fruit", "sugar"),
      "temp_annual": (19, 32), "temp_warmest": (28, None), "precip": (None, 350),
      "elevation": (None, 1300), "slope_max": 0.08, "fertility": 0.2, "water": "needs"},
+    {"id": "tobacco", "name": "Tobacco", "group": "crops",
+     "note": "Needs a frost-free summer of three months or more and light, well-drained soil.",
+     "uses": ("stimulant",),
+     "temp_annual": (15, 28), "temp_warmest": (20, 32), "temp_coldest": (-2, None),
+     "precip": (500, 1600), "elevation": (None, 1800), "slope_max": 0.12, "fertility": 0.6,
+     "drainage": True},
+    {"id": "indigo", "name": "Indigo", "group": "crops",
+     "note": "Dye shrub of hot, moist tropical lowlands; the deep blue of the world's cloth.",
+     "uses": ("dye",),
+     "temp_annual": (20, 30), "temp_coldest": (10, None), "precip": (700, 2500),
+     "elevation": (None, 1200), "slope_max": 0.12, "fertility": 0.5},
+    {"id": "saffron", "name": "Saffron", "group": "crops",
+     "note": "Crocus of cold-winter, dry-summer uplands; three threads a flower, dearer than silver.",
+     "uses": ("spice", "dye"),
+     "temp_annual": (8, 18), "temp_coldest": (-12, 8), "temp_warmest": (20, 30),
+     "precip": (250, 700), "elevation": (400, 2600), "slope_max": 0.25, "fertility": 0.3,
+     "drainage": True},
+    {"id": "cinnamon", "name": "Cinnamon", "group": "crops",
+     "note": "Bark of an evergreen laurel of hot, wet tropical coasts and low hills.",
+     "uses": ("spice",),
+     "temp_annual": (22, 30), "temp_coldest": (17, None), "precip": (1500, 4000),
+     "elevation": (None, 1000), "slope_max": 0.3, "fertility": 0.3},
+    {"id": "black_pepper", "name": "Black pepper", "group": "crops",
+     "note": "Climbing vine of hot, rain-soaked tropical hills; it needs a tree or pole to climb.",
+     "uses": ("spice",),
+     "temp_annual": (22, 30), "temp_coldest": (16, None), "precip": (1800, 4500),
+     "elevation": (None, 1500), "slope_max": 0.35, "fertility": 0.5, "drainage": True},
+    {"id": "clove", "name": "Clove", "group": "crops",
+     "note": "Evergreen of hot, wet, frost-free islands and coasts; the spice is the flower bud.",
+     "uses": ("spice", "oil"),
+     "temp_annual": (23, 30), "temp_coldest": (19, None), "precip": (1800, 4500),
+     "elevation": (None, 900), "slope_max": 0.25, "fertility": 0.4},
+    {"id": "nutmeg", "name": "Nutmeg", "group": "crops",
+     "note": "Tree of the hottest, wettest lowland tropics; nutmeg and mace from one fruit.",
+     "uses": ("spice",),
+     "temp_annual": (24, 30), "temp_coldest": (20, None), "precip": (2000, 4500),
+     "elevation": (None, 700), "slope_max": 0.3, "fertility": 0.5},
+    {"id": "vanilla", "name": "Vanilla", "group": "crops",
+     "note": "Orchid vine of warm, humid, shaded forest edges; far from home each flower is hand-pollinated.",
+     "uses": ("spice",),
+     "temp_annual": (21, 30), "temp_coldest": (15, None), "precip": (1500, 3500),
+     "elevation": (None, 800), "canopy": (0.3, None), "slope_max": 0.25, "fertility": 0.4},
+    {"id": "cardamom", "name": "Cardamom", "group": "crops",
+     "note": "Shade-loving ginger of humid tropical hill forest, roughly 600 to 1,500 m up.",
+     "uses": ("spice",),
+     "temp_annual": (18, 27), "temp_coldest": (12, None), "precip": (1500, 4500),
+     "elevation": (500, 1600), "canopy": (0.3, None), "slope_max": 0.4, "fertility": 0.5},
+    {"id": "mulberry", "name": "Mulberry", "group": "crops",
+     "note": "Tree whose leaves are the silkworm's only food; hardy from warm-temperate to subtropical.",
+     "uses": ("silk", "fruit"),
+     "temp_annual": (8, 26), "temp_coldest": (-15, None), "temp_warmest": (18, 32),
+     "precip": (500, 2000), "elevation": (None, 2200), "slope_max": 0.25, "fertility": 0.5},
     # ------------------------------------------------------------- livestock
     {"id": "cattle", "name": "Cattle", "group": "livestock",
      "note": "Grazers of open grassland and parkland with reliable water.",
+     "uses": ("meat", "milk", "leather", "draught"),
      "temp_annual": (-1, 28), "precip": (350, 1900), "canopy": (None, 0.65),
      "elevation": (None, 3000), "slope_max": 0.18, "fertility": 0.35},
     {"id": "sheep", "name": "Sheep", "group": "livestock",
      "note": "Hardy grazers of cool hills and dry steppe; dislike steamy lowlands.",
+     "uses": ("wool", "textiles", "meat", "milk"),
      "temp_annual": (-3, 23), "temp_warmest": (None, 32), "precip": (200, 1400),
      "canopy": (None, 0.5), "elevation": (None, 3800), "slope_max": 0.35, "fertility": 0.15},
     {"id": "goat", "name": "Goats", "group": "livestock",
      "note": "Browsers of scrub, rock and mountain; thrive where little else will.",
+     "uses": ("milk", "meat", "leather", "wool"),
      "temp_annual": (0, 31), "precip": (100, 1300), "canopy": (None, 0.55),
      "elevation": (None, 4500), "slope_max": 0.6, "fertility": 0.05},
     {"id": "pig", "name": "Pigs", "group": "livestock",
      "note": "Forest-edge foragers of mild, moist country; need shade and water.",
+     "uses": ("meat", "leather"),
      "temp_annual": (4, 28), "precip": (600, 2400), "canopy": (0.2, None),
      "elevation": (None, 2200), "slope_max": 0.25, "fertility": 0.3},
+    {"id": "chicken", "name": "Chickens", "group": "livestock",
+     "note": "Kept by nearly every farming people from steppe to jungle; only deep cold and high mountains stop them.",
+     "uses": ("eggs", "meat", "feathers"),
+     "temp_annual": (-2, 32), "precip": (150, 4000), "elevation": (None, 4000),
+     "slope_max": 0.5},
+    {"id": "duck", "name": "Ducks", "group": "livestock",
+     "note": "Kept on ponds, paddies and river margins; at their best among rice fields.",
+     "uses": ("eggs", "meat", "feathers"),
+     "temp_annual": (2, 32), "precip": (500, 4000), "elevation": (None, 2000),
+     "slope_max": 0.1, "water": "likes"},
     {"id": "horse", "name": "Horses", "group": "livestock",
      "note": "Animals of the open steppe and cool grassland.",
+     "uses": ("transport", "draught", "milk"),
      "temp_annual": (-6, 24), "precip": (220, 1100), "canopy": (None, 0.45),
      "elevation": (None, 3200), "slope_max": 0.15, "fertility": 0.2},
+    {"id": "donkey", "name": "Donkeys", "group": "livestock",
+     "note": "Sure-footed carriers of dry, hot and stony country; they sicken in the wet.",
+     "uses": ("transport", "draught", "milk"),
+     "temp_annual": (8, 32), "precip": (100, 1200), "canopy": (None, 0.4),
+     "elevation": (None, 3500), "slope_max": 0.5},
     {"id": "camel", "name": "Camels", "group": "livestock",
      "note": "Desert and semi-desert carriers, at home far from water.",
+     "uses": ("transport", "milk", "wool", "meat"),
      "temp_annual": (8, 32), "temp_warmest": (22, None), "precip": (None, 450),
      "canopy": (None, 0.2), "elevation": (None, 2500), "slope_max": 0.15},
     {"id": "yak", "name": "Yaks", "group": "livestock",
      "note": "High, cold plateaus and mountain pasture; suffer below the snow country.",
+     "uses": ("wool", "milk", "transport", "meat"),
      "temp_annual": (-12, 8), "temp_warmest": (None, 17), "precip": (150, 1200),
      "canopy": (None, 0.4), "elevation": (2500, None), "slope_max": 0.4},
-    {"id": "llama", "name": "Llamas and alpacas", "group": "livestock",
-     "note": "Grazers of cool, dry tropical and subtropical highlands.",
+    {"id": "llama", "name": "Llamas", "group": "livestock",
+     "note": "Pack animals of cool, dry tropical and subtropical highlands.",
+     "uses": ("transport", "wool", "meat"),
      "temp_annual": (0, 16), "temp_coldest": (-10, None), "precip": (150, 1000),
      "canopy": (None, 0.35), "elevation": (2200, 5000), "slope_max": 0.4},
+    {"id": "alpaca", "name": "Alpacas", "group": "livestock",
+     "note": "Fleece herds of the high, cold, wetter grassland near 3,500 to 5,000 m; finer wool than the llama.",
+     "uses": ("wool", "textiles"),
+     "temp_annual": (-2, 12), "temp_coldest": (-15, None), "precip": (300, 1200),
+     "canopy": (None, 0.3), "elevation": (3000, 5000), "slope_max": 0.4},
     {"id": "reindeer", "name": "Reindeer", "group": "livestock",
      "note": "Herded across tundra and the open edge of the northern forest.",
+     "uses": ("meat", "milk", "fur", "transport"),
      "temp_annual": (-16, 3), "temp_warmest": (None, 17), "precip": (150, 1000),
      "canopy": (None, 0.55), "slope_max": 0.25},
     {"id": "water_buffalo", "name": "Water buffalo", "group": "livestock",
      "note": "Wallowers of hot, wet lowlands, rivers and paddies.",
+     "uses": ("draught", "milk", "meat", "leather"),
      "temp_annual": (19, 31), "precip": (900, 4000), "elevation": (None, 1200),
      "slope_max": 0.06, "fertility": 0.2, "water": "oasis"},
+    # ------------------------------------------------------------- husbandry
+    {"id": "honeybee", "name": "Honeybees", "group": "husbandry",
+     "note": "Hives go wherever summers bring flowers; long hard winters and bare desert limit them. Honey, mead, wax.",
+     "uses": ("honey", "mead", "wax"),
+     "temp_annual": (2, 30), "temp_warmest": (14, None), "precip": (250, 3000),
+     "elevation": (None, 3200), "slope_max": 0.6},
+    {"id": "silkworm", "name": "Silkworms", "group": "husbandry",
+     "note": "Reared indoors on mulberry leaves through a warm, humid season; lives only inside the mulberry's range.",
+     "uses": ("silk", "textiles"),
+     "temp_annual": (12, 26), "temp_coldest": (-8, None), "temp_warmest": (22, 32),
+     "precip": (700, 2000), "elevation": (None, 1500), "slope_max": 0.2, "fertility": 0.4,
+     "requires": "mulberry"},
     # ---------------------------------------------------------- wild animals
     {"id": "deer", "name": "Deer", "group": "wild_animals",
      "note": "Browsers of temperate woodland and its edges.",
+     "uses": ("game", "meat", "leather"),
      "temp_annual": (-4, 22), "precip": (450, 2200), "canopy": (0.25, 0.9),
      "elevation": (None, 3000), "slope_max": 0.35},
     {"id": "wolf", "name": "Wolves", "group": "wild_animals",
      "note": "Wide-ranging hunters of forest, steppe and tundra in cool climates.",
+     "uses": ("fur",),
      "temp_annual": (-15, 20), "precip": (150, 1800), "elevation": (None, 4000),
      "slope_max": 0.5},
     {"id": "bear", "name": "Bears", "group": "wild_animals",
      "note": "Forest and mountain omnivores of cool and cold country.",
+     "uses": ("fur", "meat"),
      "temp_annual": (-10, 14), "precip": (300, 2200), "canopy": (0.25, None),
      "elevation": (None, 3800), "slope_max": 0.6},
     {"id": "bison", "name": "Bison and wild cattle", "group": "wild_animals",
      "note": "Herds of cool, dry grassland and prairie.",
+     "uses": ("game", "meat", "leather"),
      "temp_annual": (-5, 16), "precip": (250, 900), "canopy": (None, 0.35),
      "elevation": (None, 2600), "slope_max": 0.12},
     {"id": "elephant", "name": "Elephants", "group": "wild_animals",
      "note": "Giants of warm savanna and tropical forest, never far from water.",
+     "uses": ("ivory", "transport"),
      "temp_annual": (19, 31), "temp_coldest": (12, None), "precip": (450, 3500),
      "elevation": (None, 2500), "slope_max": 0.2, "water": "likes"},
     {"id": "great_cat", "name": "Great cats", "group": "wild_animals",
      "note": "Lions of the savanna, tigers and leopards of warm forest.",
+     "uses": ("fur",),
      "temp_annual": (14, 31), "temp_coldest": (0, None), "precip": (300, 3500),
      "elevation": (None, 3000), "slope_max": 0.4},
     {"id": "beaver", "name": "Beavers", "group": "wild_animals",
      "note": "Dam-builders of wooded streams in cool country.",
+     "uses": ("fur",),
      "temp_annual": (-8, 15), "precip": (300, 1800), "canopy": (0.2, None),
      "elevation": (None, 2800), "slope_max": 0.12, "water": "needs"},
     {"id": "ibex", "name": "Ibex and wild goats", "group": "wild_animals",
      "note": "Climbers of steep, open, high mountain ground.",
+     "uses": ("game",),
      "temp_annual": (-10, 16), "precip": (150, 1500), "canopy": (None, 0.35),
      "elevation": (1500, None), "slope_min": 0.12},
     {"id": "crocodile", "name": "Crocodiles", "group": "wild_animals",
      "note": "Hunters of warm rivers, lakes, swamps and estuaries.",
+     "uses": ("leather",),
      "temp_annual": (21, 32), "temp_coldest": (14, None), "elevation": (None, 1000),
      "slope_max": 0.08, "water": "needs"},
     # ----------------------------------------------------------- wild plants
     {"id": "oak", "name": "Oak", "group": "wild_plants",
      "note": "Broadleaf of the temperate forest, from mild coasts to cold interiors.",
+     "uses": ("timber", "lumber", "tannin", "charcoal"),
      "temp_annual": (5, 19), "temp_coldest": (-18, 10), "precip": (450, 1700),
      "elevation": (None, 2200), "slope_max": 0.4},
     {"id": "pine", "name": "Pine and fir", "group": "wild_plants",
      "note": "Conifers of cold forest, mountain slopes and poor, sandy ground.",
+     "uses": ("timber", "lumber", "resin", "pitch"),
      "temp_annual": (-8, 15), "precip": (300, 1800), "elevation": (None, 3600),
      "slope_max": 0.6},
     {"id": "birch", "name": "Birch", "group": "wild_plants",
      "note": "Pioneer tree of the cold north and the mountain treeline.",
+     "uses": ("timber", "bark"),
      "temp_annual": (-10, 9), "temp_warmest": (10, 24), "precip": (300, 1500),
      "slope_max": 0.5},
     {"id": "palm", "name": "Palms", "group": "wild_plants",
      "note": "Frost-free warm coasts, forests and oases.",
+     "uses": ("oil", "fibre", "timber", "palm wine"),
      "temp_annual": (19, 32), "temp_coldest": (6, None), "precip": (600, 4500),
      "elevation": (None, 1500), "slope_max": 0.3},
     {"id": "bamboo", "name": "Bamboo", "group": "wild_plants",
      "note": "Fast giant grass of warm, very wet hills and forest.",
+     "uses": ("timber", "fibre", "paper"),
      "temp_annual": (12, 29), "temp_coldest": (-4, None), "precip": (1100, 4500),
      "elevation": (None, 3000), "slope_max": 0.5},
     {"id": "cactus", "name": "Cacti and succulents", "group": "wild_plants",
      "note": "Water-hoarders of hot and warm deserts.",
+     "uses": ("food", "dye"),
      "temp_annual": (12, 32), "temp_coldest": (-4, None), "precip": (None, 450),
      "elevation": (None, 3000), "slope_max": 0.5},
     {"id": "mangrove", "name": "Mangroves", "group": "wild_plants",
      "note": "Salt-tolerant forest of warm tidal shores and deltas.",
+     "uses": ("timber", "charcoal", "tannin"),
      "temp_annual": (21, 32), "temp_coldest": (16, None), "precip": (700, 5000),
      "elevation": (None, 25), "slope_max": 0.05, "coast": True},
+    # ------------------------------------------------------------------- sea
+    {"id": "pearl_oyster", "name": "Pearl oysters", "group": "sea",
+     "note": "Warm, shallow lagoons and reef flats. The world saves no water clarity, so depth and warmth stand in.",
+     "uses": ("pearls", "shell", "mother-of-pearl"),
+     "depth": (None, 40), "sst": (24, 31), "sst_coldest": (20, None), "ice_max": 0.0},
+    {"id": "murex", "name": "Murex (purple dye)", "group": "sea",
+     "note": "Sea snail of warm-temperate rocky shallows; thousands of shells make a gram of royal purple.",
+     "uses": ("dye", "shell"),
+     "depth": (None, 60), "sst": (14, 27), "sst_coldest": (8, None), "ice_max": 0.0},
+    {"id": "coral", "name": "Coral", "group": "sea",
+     "note": "Reef-building coral of warm, clear, shallow water; muddy river water smothers it.",
+     "uses": ("coral", "shell"),
+     "depth": (None, 60), "sst": (23, 31), "sst_coldest": (18, None),
+     "productivity": (None, 0.4), "ice_max": 0.0},
+    {"id": "cod", "name": "Cod and cold-water fish", "group": "sea",
+     "note": "Cold, rich shelf seas. No fish stock is saved; the Fisheries index (shelves, upwelling, river plumes) stands in.",
+     "uses": ("fish", "oil"),
+     "depth": (None, 600), "sst": (-1, 12), "productivity": (0.3, None), "ice_max": 0.5},
+    {"id": "whale", "name": "Whales", "group": "sea",
+     "note": "Feeding grounds: cold, rich water off the shelf edge, upwelling coasts and the ice edge. Whales cross every ocean to reach them.",
+     "uses": ("oil", "whalebone", "meat"),
+     "depth": (150, None), "sst": (-2, 16), "productivity": (0.2, None), "ice_max": 0.7},
 )
 
 SPECIES_BY_ID = {row["id"]: row for row in SPECIES}
@@ -221,16 +430,37 @@ REQUIRED_FIELDS = (
     "precip_annual", "canopy", "soil_fertility", "soil_drainage",
     "is_river", "lake", "drainage_km2", "biome_id",
 )
+#: Sea fields read when present; without ``ice_fraction`` the sea species
+#: have no range (worlds saved before sea ice was).
+OPTIONAL_FIELDS = ("ice_fraction", "sst_anomaly", "current_v", "discharge_mean_m3s")
 #: Suitability at or above this is "thrives" in the reported shares.
 THRIVES = 0.5
 #: A river worth settling along, as its catchment.
 RIVER_CATCHMENT_KM2 = 50_000.0
 #: ...and at or above this, "can live".
 LIVES = 0.15
+#: How far from a big river or lake still counts as beside it, fully and in
+#: part. In kilometres, not cells: on a coarse grid one cell is over 100 km
+#: wide, and reach counted in cells made a paddy or a date palm of half the
+#: land (a lattice of river corridors on every Sketch world).
+WATER_REACH_KM = (35.0, 70.0)
 
 # Edge softness per factor: how far past a bound a range fades to nothing.
 _SOFT = {"temp_annual": 3.0, "temp_warmest": 3.0, "temp_coldest": 3.0,
-         "elevation": 350.0, "canopy": 0.15}
+         "elevation": 350.0, "canopy": 0.15, "sst": 2.0, "sst_coldest": 2.0,
+         "productivity": 0.08}
+
+
+def saved_fields(data: Any) -> Dict[str, np.ndarray]:
+    """The arrays the envelopes read from a loaded world_data.npz: every
+    required field, and the sea fields the world has."""
+    files = set(getattr(data, "files", None) or data.keys())
+    names = list(REQUIRED_FIELDS) + [name for name in OPTIONAL_FIELDS if name in files]
+    return {name: np.asarray(data[name]) for name in names}
+
+
+def is_sea_species(species: Mapping[str, Any]) -> bool:
+    return species.get("group") in SEA_GROUPS
 
 
 def _band(value: np.ndarray, low: Optional[float], high: Optional[float],
@@ -257,6 +487,18 @@ def _rain_band(precip: np.ndarray, low: Optional[float], high: Optional[float]) 
     return result
 
 
+def _depth_band(depth: np.ndarray, low: Optional[float], high: Optional[float]) -> np.ndarray:
+    """Depth fades proportionally too: 20 m matters on a reef, not off the shelf."""
+    result = np.ones(depth.shape, dtype=np.float32)
+    if low is not None:
+        soft = max(20.0, 0.3 * low)
+        result = np.minimum(result, np.clip((depth - (low - soft)) / soft, 0.0, 1.0))
+    if high is not None:
+        soft = max(20.0, 0.3 * high)
+        result = np.minimum(result, np.clip(((high + soft) - depth) / soft, 0.0, 1.0))
+    return result
+
+
 def _dilate(mask: np.ndarray, steps: int) -> np.ndarray:
     """Grow a mask by `steps` cells, wrapping east to west."""
     grown = np.asarray(mask, dtype=bool).copy()
@@ -274,6 +516,7 @@ class Habitat:
 
     def __init__(self, fields: Mapping[str, Any]):
         f = {name: np.asarray(fields[name]) for name in fields}
+        self._fields = f
         self.shape = f["elevation"].shape
         self.land = np.asarray(f.get("land", f["elevation"] > 0), dtype=bool)
         self.elevation = np.asarray(f["elevation"], dtype=np.float32)
@@ -300,10 +543,13 @@ class Habitat:
         # Real rivers, not every channel: the saved river mask marks about an
         # eighth of the land, and reach to all of it made a paddy crop or a
         # crocodile of every plain. A catchment of 50,000 km2 is a river a
-        # people would farm along; lakes count whole.
+        # people would farm along; lakes count whole. The river's own cell
+        # always counts; its neighbours only when they lie within reach.
         wet = lake | (river & (drainage > RIVER_CATCHMENT_KM2))
-        self.water = np.where(_dilate(wet, 1), 1.0,
-                              np.where(_dilate(wet, 2), 0.4, 0.0)).astype(np.float32)
+        cell_km = cell_m / 1000.0
+        full, part = (int(reach // cell_km) for reach in WATER_REACH_KM)
+        self.water = np.where(_dilate(wet, full), 1.0,
+                              np.where(_dilate(wet, part), 0.4, 0.0)).astype(np.float32)
         self.coast = (self.land & _dilate(~self.land, 1)).astype(np.float32)
         # Slope over a saved cell tens of kilometres wide is small whatever the
         # ground, and smaller on a coarser grid; so steepness is judged against
@@ -316,9 +562,52 @@ class Habitat:
                                                   BIOME_INDEX["lake"]])
         weights = np.cos(lat)[:, None] * np.ones((1, cols), dtype=np.float32)
         self.area = weights.astype(np.float32)
+        self._sea: Optional[Dict[str, np.ndarray]] = None
+        self._memo: Dict[str, np.ndarray] = {}
+
+    def sea(self) -> Optional[Dict[str, np.ndarray]]:
+        """Depth, current-bent surface temperature, coldest month, ice and
+        the Fisheries productivity index; None when the world saved no sea
+        ice (the one sea field the envelopes cannot do without)."""
+        if self._sea is None:
+            f = self._fields
+            if "ice_fraction" not in f:
+                return None
+            from .marine import effective_sst, productivity_arrays
+
+            def optional(name):
+                return f.get(name)
+            sst = effective_sst(self.temp_annual, self.land,
+                                sst_anomaly=optional("sst_anomaly"),
+                                current_v=optional("current_v"))
+            productivity = productivity_arrays(
+                elevation=self.elevation, land=self.land,
+                temp_annual=self.temp_annual, temp_coldest=self.temp_coldest,
+                ice_fraction=f["ice_fraction"], sst_anomaly=optional("sst_anomaly"),
+                discharge_mean_m3s=optional("discharge_mean_m3s"),
+                is_river=optional("is_river"), current_v=optional("current_v"))
+            self._sea = {
+                "depth": np.maximum(-self.elevation, 0.0).astype(np.float32),
+                "sst": np.asarray(sst, dtype=np.float32),
+                "sst_coldest": self.temp_coldest,
+                "productivity": np.nan_to_num(productivity, nan=0.0).astype(np.float32),
+                "ice": np.clip(np.asarray(f["ice_fraction"], dtype=np.float32), 0.0, 1.0),
+            }
+        return self._sea
 
     def suitability(self, species: Mapping[str, Any]) -> np.ndarray:
-        """0..1 habitat suitability for one species, zero at sea."""
+        """0..1 habitat suitability for one species: zero at sea for a land
+        species, zero on land for a sea one."""
+        key = str(species.get("id") or "")
+        if key and key in self._memo:
+            return self._memo[key]
+        value = (self._sea_suitability(species) if is_sea_species(species)
+                 else self._land_suitability(species))
+        if key:
+            self._memo[key] = value
+        return value
+
+    def _land_suitability(self, species: Mapping[str, Any]) -> np.ndarray:
         s = species
         value = _band(self.temp_annual, *_bounds(s, "temp_annual"), _SOFT["temp_annual"])
         for key in ("temp_warmest", "temp_coldest", "elevation", "canopy"):
@@ -352,14 +641,33 @@ class Habitat:
             value *= 0.45 + 0.55 * self.drainage_quality
         if s.get("coast"):
             value *= self.coast
+        if s.get("requires"):
+            value = np.minimum(value, self.suitability(species_by_id(s["requires"])))
         value = np.where(self.land & ~self.barren, value, 0.0)
         return np.clip(value, 0.0, 1.0).astype(np.float32)
 
-    def shares(self, suitability: np.ndarray) -> Dict[str, float]:
-        land_area = float(self.area[self.land].sum()) or 1.0
+    def _sea_suitability(self, species: Mapping[str, Any]) -> np.ndarray:
+        s = species
+        sea = self.sea()
+        if sea is None:
+            return np.zeros(self.shape, dtype=np.float32)
+        value = _depth_band(sea["depth"], *_bounds(s, "depth"))
+        for key in ("sst", "sst_coldest", "productivity"):
+            if key in s:
+                value *= _band(sea[key], *_bounds(s, key), _SOFT[key])
+        if "ice_max" in s:
+            limit = float(s["ice_max"])
+            value *= np.clip(1.0 - (sea["ice"] - limit) / 0.25, 0.0, 1.0)
+        value = np.where(self.land, 0.0, value)
+        return np.clip(value, 0.0, 1.0).astype(np.float32)
+
+    def shares(self, suitability: np.ndarray, *, sea: bool = False) -> Dict[str, float]:
+        """Shares of the world's land (or, for a sea species, its sea)."""
+        home = ~self.land if sea else self.land
+        total = float(self.area[home].sum()) or 1.0
         return {
-            "thrives": float(self.area[suitability >= THRIVES].sum()) / land_area,
-            "lives": float(self.area[suitability >= LIVES].sum()) / land_area,
+            "thrives": float(self.area[home & (suitability >= THRIVES)].sum()) / total,
+            "lives": float(self.area[home & (suitability >= LIVES)].sum()) / total,
         }
 
 
@@ -375,6 +683,10 @@ def _bounds(species: Mapping[str, Any], key: str):
     return (None if low is None else float(low), None if high is None else float(high))
 
 
+def species_by_id(species_id: str) -> Mapping[str, Any]:
+    return SPECIES_BY_ID[str(species_id)]
+
+
 def species(species_id: Optional[str]) -> Mapping[str, Any]:
     """One species by id; the default for an empty id; ValueError otherwise."""
     key = str(species_id or DEFAULT_SPECIES)
@@ -388,56 +700,191 @@ def suitability_fields(fields: Mapping[str, Any], species_id: Optional[str]) -> 
     return {"species_suitability": Habitat(fields).suitability(species(species_id))}
 
 
+# ------------------------------------------------------------ plain words
+
+_SLOPE_WORDS = ((0.06, "Flat ground only"), (0.15, "Level or gently rolling ground"),
+                (0.3, "Up to hill country"), (0.45, "Hills and terraces"),
+                (None, "Steep, rocky ground as well"))
+
+
+def needs(row: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The measured bounds of an envelope, for the key to print in the
+    author's units: label, low, high (None when open) and a metric unit."""
+    if is_sea_species(row):
+        order = (("depth", "Water depth", "m"), ("sst", "Sea surface, year round", "°C"),
+                 ("sst_coldest", "Coldest month", "°C"),
+                 ("productivity", "Fisheries index", ""))
+    else:
+        order = (("temp_annual", "Yearly mean", "°C"), ("temp_coldest", "Coldest month", "°C"),
+                 ("temp_warmest", "Warmest month", "°C"), ("precip", "Rain a year", "mm"),
+                 ("elevation", "Altitude", "m"))
+    rows = []
+    for key, label, unit in order:
+        if key not in row:
+            continue
+        low, high = _bounds(row, key)
+        if key == "depth" and low is None:
+            low = 0.0
+        rows.append({"key": key, "label": label, "low": low, "high": high, "unit": unit})
+    return rows
+
+
+def habits(row: Mapping[str, Any]) -> List[str]:
+    """What the envelope asks beyond the measured bounds, in words."""
+    words: List[str] = []
+    water = row.get("water")
+    if water == "needs":
+        words.append("Beside a big river or lake")
+    elif water == "oasis":
+        words.append("Rain, or a big river to draw on")
+    elif water == "likes":
+        words.append("Best near rivers and lakes")
+    if row.get("coast"):
+        words.append("On the shore only")
+    low, high = _bounds(row, "canopy")
+    if high is not None and high <= 0.5:
+        words.append("Open country, little forest")
+    elif low is not None and low >= 0.2:
+        words.append("Needs woodland or forest cover")
+    if "slope_min" in row:
+        words.append("Steep mountain ground only")
+    elif "slope_max" in row:
+        slope = float(row["slope_max"])
+        words.append(next(text for limit, text in _SLOPE_WORDS
+                          if limit is None or slope <= limit))
+    fertility = float(row.get("fertility", 0.0))
+    if fertility >= 0.6:
+        words.append("Rich soil matters a great deal")
+    elif fertility >= 0.35:
+        words.append("Better on good soil")
+    elif not is_sea_species(row) and fertility <= 0.2:
+        words.append("Makes do with poor soil")
+    if row.get("drainage"):
+        words.append("Well-drained soil")
+    if row.get("requires"):
+        words.append("Only where " + species_by_id(row["requires"])["name"].lower() + " grows")
+    if "ice_max" in row:
+        limit = float(row["ice_max"])
+        words.append("Ice-free water" if limit <= 0.05 else "Tolerates some sea ice")
+    return words
+
+
+def key_rows() -> Dict[str, Any]:
+    """What each colour on a species map means, sampled from the painter,
+    for a land species and for a sea one.
+
+    Suitability is painted from YlGn over the plain map, blended in from
+    0.03 to full at 0.35 (world/upsample.py), so a low value is a faint tint
+    of the ground (or the sea) rather than the colormap's own pale cream.
+    The stops are that blend over the natural style's median lowland, and
+    over its shelf sea, so the key shows what the eye sees on the map."""
+    from matplotlib import colormaps
+    ramp = colormaps["YlGn"]
+    land, sea = "#918f85", "#21515f"
+    grounds = {"land": np.array([145.0, 144.0, 133.0]), "sea": np.array([84.0, 132.0, 146.0])}
+
+    def colour(value: float, ground: np.ndarray) -> str:
+        alpha = float(np.clip((value - 0.03) / (0.35 - 0.03), 0.0, 1.0))
+        rgb = ground * (1.0 - alpha) + np.asarray(ramp(float(value))[:3]) * 255.0 * alpha
+        return "#%02x%02x%02x" % tuple(int(round(channel)) for channel in rgb)
+
+    context = {
+        "land": [
+            {"color": land, "label": "Plain relief, no green: land it cannot live on "
+             "(too cold, hot, dry, wet, high or steep; ice caps and salt flats)"},
+            {"color": sea, "label": "Blue: the sea, darker where deeper; not mapped for a land species"},
+        ],
+        "sea": [
+            {"color": sea, "label": "Plain blue, no green: sea it cannot live in "
+             "(too deep, cold, warm, icy or poor); paler blue is shallow water"},
+            {"color": land, "label": "Plain relief: land; not mapped for a sea species"},
+        ],
+    }
+    result: Dict[str, Any] = {}
+    for domain, ground in grounds.items():
+        result[domain] = {
+            "stops": [
+                {"value": 0.0, "label": "Cannot live", "color": colour(0.0, ground)},
+                {"value": LIVES, "label": "Marginal", "color": colour(LIVES, ground)},
+                {"value": THRIVES, "label": "Thrives", "color": colour(THRIVES, ground)},
+                {"value": 1.0, "label": "Ideal", "color": colour(1.0, ground)},
+            ],
+            "gradient": [colour(value, ground) for value in (0.0, 0.25, 0.5, 0.75, 1.0)],
+            "context": context[domain],
+        }
+    return result
+
+
+# ----------------------------------------------------------- the picker
+
 @lru_cache(maxsize=8)
-def _world_summary(data_path: str, mtime_ns: int) -> tuple:
-    del mtime_ns  # cache key only
+def _world_summary(data_path: str, mtime_ns: int, schema: int) -> tuple:
+    del mtime_ns, schema  # cache keys only
     with np.load(data_path, allow_pickle=False) as data:
         missing = [name for name in REQUIRED_FIELDS if name not in data.files]
         if missing:
             return ()
-        habitat = Habitat({name: data[name] for name in REQUIRED_FIELDS})
+        habitat = Habitat(saved_fields(data))
     rows = []
     for row in SPECIES:
-        shares = habitat.shares(habitat.suitability(row))
+        sea = is_sea_species(row)
+        shares = habitat.shares(habitat.suitability(row), sea=sea)
         rows.append((row["id"], round(shares["thrives"], 4), round(shares["lives"], 4)))
     return tuple(rows)
 
 
 def world_summary(world_dir: str) -> Dict[str, Dict[str, float]]:
-    """Per species, the share of land where it thrives and where it can live.
-    Empty when the world has no saved climate to read."""
+    """Per species, the share of land (sea, for a sea species) where it
+    thrives and where it can live. Empty when the world has no saved climate
+    to read."""
     path = os.path.join(world_dir, "world_data.npz")
     try:
         stamp = os.stat(path).st_mtime_ns
     except OSError:
         return {}
     return {key: {"thrives": thrives, "lives": lives}
-            for key, thrives, lives in _world_summary(path, stamp)}
+            for key, thrives, lives in _world_summary(path, stamp, SCHEMA_VERSION)}
 
 
 def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
-    """The map's species picker, grouped, each with its note and its shares
-    of this world's land; None when the world cannot be read."""
+    """The map's species picker, grouped, each with its note, its needs and
+    its shares of this world's land (or sea); None when the world cannot be
+    read."""
     summary = world_summary(world_dir)
     if not summary:
         return None
     options: List[Dict[str, Any]] = []
+    counts: Dict[str, int] = {}
     for row in SPECIES:
         shares = summary.get(row["id"], {"thrives": 0.0, "lives": 0.0})
+        sea = is_sea_species(row)
+        unit = "% of sea" if sea else "% of land"
+        counts[row["group"]] = counts.get(row["group"], 0) + 1
         options.append({
             "key": row["id"], "label": row["name"],
             "group": GROUP_LABELS[row["group"]],
+            "group_key": row["group"],
+            "domain": "sea" if sea else "land",
             "note": row["note"],
+            "uses": list(row.get("uses") or ()),
+            "needs": needs(row),
+            "habits": habits(row),
             "metrics": [
                 {"label": "Thrives on", "value": round(100 * shares["thrives"], 1),
-                 "unit": "% of land"},
+                 "unit": unit},
                 {"label": "Can live on", "value": round(100 * shares["lives"], 1),
-                 "unit": "% of land"},
+                 "unit": unit},
             ],
         })
     return {
         "key": "species", "label": "Species", "default": DEFAULT_SPECIES,
         "note": "Where it would thrive from this world's climate, soil, relief and water; "
                 "whether anyone brought it here is yours to decide.",
+        # The map's key draws a browser for this picker: a search over names
+        # and uses, the groups as filters, and a key for the colours.
+        "browse": True,
+        "groups": [{"key": key, "label": label, "count": counts.get(key, 0)}
+                   for key, label in GROUPS],
+        "legend": key_rows(),
         "options": options,
     }

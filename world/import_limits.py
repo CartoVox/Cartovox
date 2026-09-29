@@ -13,6 +13,9 @@ MAX_SOURCE_BYTES = 256 * 1024 * 1024
 FREE_DISK_SHARE = 0.005
 JSON_OVERHEAD_BYTES = 2 * 1024 * 1024
 GUIDE_LAYERS = 2
+#: The map files a combined picture was made from (world/import_mosaic.py)
+#: travel with it, together no larger than one source.
+MOSAIC_SECTIONS = 1
 
 
 def import_limit(root: str | Path) -> Dict[str, Any]:
@@ -27,8 +30,10 @@ def import_limit(root: str | Path) -> Dict[str, Any]:
     proportional = int(usage.free * FREE_DISK_SHARE)
     source_bytes = max(MIN_SOURCE_BYTES, min(MAX_SOURCE_BYTES, proportional))
     # One main map plus up to two guide layers (world/import_guides.py),
-    # each base64 in the same JSON body.
-    request_bytes = (int(math.ceil(source_bytes * 4.0 / 3.0)) * (1 + GUIDE_LAYERS)
+    # and the sections a combined map was made from, each base64 in the
+    # same JSON body.
+    request_bytes = (int(math.ceil(source_bytes * 4.0 / 3.0))
+                     * (1 + GUIDE_LAYERS + MOSAIC_SECTIONS)
                      + JSON_OVERHEAD_BYTES)
     return {
         "schema_version": 1,

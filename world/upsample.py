@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 20
+SCALED_RENDER_VERSION = 21
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -396,17 +396,20 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "is_river", "lake", "drainage_km2", "biome_id"),
         "primary_field": "species_suitability", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "species_ranges",
-        "recipe_version": 1,
+        # 2: sea species paint the sea (no ocean mask: the species branch of
+        # the resampler zeroes the other side), river reach in km.
+        "recipe_version": 2,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",
                 "field": "species_suitability", "unit": "0 cannot live · 1 thrives",
-                # Land it cannot live on keeps the plain relief, so the range
+                # Ground it cannot live on keeps the plain relief, so the range
                 # reads as a shape on the world rather than a cream sheet.
                 "scalar": {"cmap": "YlGn", "vmin": 0.0, "vmax": 1.0,
-                           "mask_ocean": True,
                            "blend_start": 0.03, "blend_full": 0.35},
-                "gradient": ("#ffffe5", "#78c679", "#004529"),
+                # What the eye sees: the ramp blended over the plain relief
+                # (species_ranges.key_rows samples the same blend).
+                "gradient": ("#919085", "#c2d29a", "#77c679", "#228343", "#004529"),
             },
         ),
     },
@@ -1555,6 +1558,9 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     simulation_grid = Grid(width // scale, height // scale, grid.radius_km)
     hydro.river_reaches = saved_river_reaches(
         world_dir, simulation_grid, scale=scale)
+    # The deltas the build recorded, drawn where the build drew them.
+    from .deltas import attach_saved
+    attach_saved(hydro, summary, scale, (simulation_grid.h, simulation_grid.w))
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
 

@@ -82,8 +82,10 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # ``.regional-refinements`` holds a refined child map's arrays and sheets
 # (world/regional_refinement.py); the child map keeps the seeded record and
 # they are simulated again, identically, when missing.
+# ``.deposits-cache`` holds the placed mineral deposits (world/deposits.py),
+# placed again from the saved fields whenever it is missing or stale.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
-                        ".regional-refinements"})
+                        ".regional-refinements", ".deposits-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.

@@ -387,6 +387,50 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
     return JsonResponse(json_safe(result))
 
 
+def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
+                                context: Context) -> JsonResponse:
+    """Several map files of one world, combined (world/import_mosaic.py).
+
+    ``step`` "match" finds where the sections overlap and places each
+    connected group; "build" blends them, each at the transform the author
+    settled on, into the one picture the ordinary import then reads.
+    Nothing is kept here: the picture goes back to the workshop.
+    """
+    from world import import_mosaic
+    from world.import_limits import import_limit
+    step = str(body.get("step") or "")
+    if step not in ("match", "build"):
+        return JsonResponse({"error": "Ask to match the sections or to build the map"}, 400)
+    worlds_root = str(_context(context, "worlds_root")())
+    source_limit = int(import_limit(worlds_root)["source_bytes"])
+    trim = body.get("trim_margins") is not False
+    try:
+        sections = import_mosaic.decode_sections(
+            body.get("sections"), source_limit, need_transforms=step == "build")
+        if step == "match":
+            return JsonResponse(import_mosaic.match_sections(sections, trim=trim))
+        gaps = str(body.get("gaps") or "unknown")
+        blend = str(body.get("blend") or "feather")
+        pairs = body.get("pairs") if isinstance(body.get("pairs"), list) else None
+        extent = import_mosaic.normalise_bounds(body.get("extent"))
+        built = import_mosaic.build_mosaic(
+            sections, gaps=gaps, blend=blend, trim=trim, max_bytes=source_limit,
+            provenance={"pairs": [row for row in (pairs or []) if isinstance(row, dict)],
+                        "extent": extent})
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except MemoryError:
+        return JsonResponse({"error": "Not enough memory to combine these map files; "
+                                      "include fewer or smaller ones"}, 413)
+    return JsonResponse({
+        "name": "combined-map.png",
+        "size": len(built["png"]),
+        "data_url": import_mosaic.data_url(built["png"]),
+        "owners_data_url": built["owners_png"],
+        "arrangement": import_mosaic.arrangement_record(built),
+    })
+
+
 def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
                                 context: Context) -> JsonResponse:
     """Read the names written on an uploaded map picture, for review.
@@ -559,6 +603,7 @@ ACTION_ROUTES = (
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
     _exact("/api/import-workshop/labels", post_import_workshop_labels),
+    _exact("/api/import-workshop/mosaic", post_import_workshop_mosaic),
     _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),
     _exact("/api/world-canvas/detect-outline", post_outline_detect),

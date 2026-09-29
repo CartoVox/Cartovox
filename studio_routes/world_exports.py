@@ -210,6 +210,10 @@ def _features_document(world_dir: str) -> dict:
         features = [feature for feature in document.get("features", [])
                     if (feature.get("properties") or {}).get("type") != "Land"]
         document["features"] = [land_features(land), *features]
+    # Pinpointed mineral and gem deposits (world/deposits.py): one more
+    # GeoJSON type, so one more GeoPackage layer.
+    from world.deposits import geojson_features
+    document["features"].extend(geojson_features(world_dir))
     return document
 
 

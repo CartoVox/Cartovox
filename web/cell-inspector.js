@@ -171,6 +171,11 @@
           if (target) context.openCanon?.({ ...activeCoordinates, subject: target.subject });
           return;
         }
+        const deposit = event.target?.closest?.('[data-cell-deposit]');
+        if (deposit) {
+          context.openDeposit?.(deposit.dataset.cellDeposit);
+          return;
+        }
         const gazetteer = event.target?.closest?.('[data-cell-gazetteer]');
         if (gazetteer && activeCoordinates?.worldId === state.activeWorldId) {
           context.openGazetteer?.(gazetteer.dataset.cellGazetteer);
@@ -444,6 +449,7 @@
             return;
           }
           renderCell(data);
+          fillDeposits(lat, lon, version, worldId);
           if (options.selectionLabel) {
             if (elements.cellInspectorTitle) {
               elements.cellInspectorTitle.textContent =
@@ -471,6 +477,32 @@
                <button type="button" class="btn btn-ghost btn-sm" data-cell-retry>Try again</button>`;
           }
         }
+      }
+
+      /* Named deposits within reach of this cell (world/deposits.py), filled
+         in after the cell so a first placement never holds the inspector. */
+      async function fillDeposits(lat, lon, version, worldId) {
+        if (typeof context.depositsNear !== 'function') return;
+        let rows = null;
+        try {
+          rows = await context.depositsNear(lat, lon);
+        } catch (_) {
+          rows = null;
+        }
+        if (version !== inspectVersion || state.activeWorldId !== worldId) return;
+        const box = elements.cellInspectorBody?.querySelector?.('[data-cell-deposits]');
+        if (!box) return;
+        if (!rows) {
+          box.innerHTML = '<p class="cell-grid-note">Named deposits could not be read.</p>';
+          return;
+        }
+        box.innerHTML = rows.length
+          ? `<h5>Deposits nearby</h5><ul class="cell-deposit-list">${rows.map(row => `<li>
+              <button type="button" class="cell-deposit" data-cell-deposit="${escapeHtml(row.id)}">
+                <strong>${escapeHtml(row.label)}</strong>
+                <span>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.worked ? 'worked' : 'undiscovered')} · ${escapeHtml(displayUnit('distance-km', row.distance_km, 0))}</span>
+              </button></li>`).join('')}</ul>`
+          : '<p class="cell-grid-note">No named deposit within reach of this cell.</p>';
       }
 
       function renderCell(data) {
@@ -577,11 +609,11 @@
             ['Copper / base metals', cellValue(gr.potentials?.copper == null ? null : gr.potentials.copper * 100, '%', 0)],
             ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
             ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
-          ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p></section>
+          ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note">Looking for named deposits nearby…</p></div>' : ''}</section>
           <section id="cell-section-water" tabindex="-1"><h4>Water</h4>${cellRows([
             ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
             ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
-            ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
+            ['Feature', cellValue([h.river && 'River', h.delta && 'Delta plain', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
             ['River regime', cellValue(h.river ? h.river_regime : null)],
             ['Stream order', cellValue(h.river && h.stream_order ? h.stream_order : null)],
             ['Channel form', cellValue(h.river ? h.channel_morphology : null)],
@@ -592,7 +624,7 @@
             ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
             ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
             [tidalLabel, tidalValue],
-          ])}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
+          ])}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
           <section id="cell-section-runoff" tabindex="-1"><h4>Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],

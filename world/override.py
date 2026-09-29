@@ -1848,6 +1848,17 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if cfg.save_json:
         atomic_write_json(f"{o}/world_summary.json", stats)
     write_world_config(o, cfg, **(ctx.local_paths or {}))
+    # What each place makes is read from the finished world: the species
+    # ranges from its archive, the worked deposits from its archive, summary,
+    # roads and features. Only now are all of them written, so the markets
+    # are reckoned again here -- the same reading every later lore save makes
+    # -- and the Codex and the summary follow when the goods changed.
+    if cfg.save_json:
+        step("reckoning the markets' goods from the finished world")
+        if _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
+                         author_lore, float(cfg.radius_km)):
+            build_codex_vault(out_dir, lore_data, stats)
+            atomic_write_json(f"{o}/world_summary.json", stats)
     if places_before is not None and follow_pairs is not None:
         _follow_prose_links(ctx, places_before, follow_pairs, named)
 
@@ -2367,6 +2378,26 @@ def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
                      output_bytes=directory_size(o))
     except Exception as exc:                      # noqa: BLE001 - never fatal
         print(f"Warning: could not record build time: {exc}")
+
+
+def _reckon_goods(out_dir: str, lore_data: Dict[str, Any], stats: Dict[str, Any],
+                  realms: Mapping[str, List[str]], named: Mapping[str, Any],
+                  author_lore: Mapping[str, Any], radius_km: float) -> bool:
+    """The markets again, read from the saved world (world/goods.py) with the
+    author's changes in; True when they differ from the summary-word
+    reckoning the build began with. A world the reading fails on keeps that
+    reckoning."""
+    from .markets import apply as apply_markets, generated as generated_markets
+    before = json.dumps(lore_data.get("markets"), sort_keys=True, default=str)
+    try:
+        rows = generated_markets(lore_data, stats, realms, named, radius_km, world_dir=out_dir)
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+        print(f"Warning: the markets kept the summary's goods: {type(exc).__name__}: {exc}")
+        return False
+    lore_data["markets"] = rows
+    apply_markets(lore_data, author_lore.get("markets"), named)
+    stats["lore"] = lore_data
+    return json.dumps(lore_data["markets"], sort_keys=True, default=str) != before
 
 
 def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None:

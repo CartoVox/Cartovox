@@ -1,6 +1,7 @@
 /* The markets of the realm chosen in the lore editor (world/markets.py):
-   what each sells, what it is famous for, and notes. The world's goods come
-   from the ground around each market; an author adds or strikes goods, and
+   what each sells, what its towns are known for by name, what it is famous
+   for, and notes. The world's goods come from the ground around each market
+   (the species ranges and worked deposits); an author adds or strikes goods, and
    every market's prices are reckoned again from them when the edit is kept
    (a lore edit, markets.edits, so it survives rebuilds and undo). */
 (function attachAtlasMarketEditor(root, factory) {
@@ -11,45 +12,108 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function marketEditorModule() {
   'use strict';
 
-  /* world/markets.py GOODS, in the same order (a unit test compares them). */
+  /* world/markets.py GOODS, in the same order, each with its group (a unit
+     test compares them); the picker shows them under CATEGORIES. */
   const GOODS = [
-    ['grain', 'grain'],
-    ['rice', 'rice'],
-    ['fish', 'salt fish'],
-    ['fruit', 'orchard fruit'],
-    ['dates', 'dates'],
-    ['livestock', 'livestock'],
-    ['wool', 'wool'],
-    ['hides', 'hides and leather'],
-    ['dairy', 'cheese and preserved dairy'],
-    ['horses', 'horses'],
-    ['timber', 'timber'],
-    ['hardwoods', 'hardwoods'],
-    ['charcoal', 'charcoal'],
-    ['resin', 'resin and pitch pine'],
-    ['reeds', 'reeds and thatch'],
-    ['peat', 'cut peat for fuel'],
-    ['stone', 'building stone'],
-    ['flax', 'flax and linen'],
-    ['iron', 'iron and worked tools'],
-    ['copper', 'copper and bronze'],
-    ['bullion', 'silver and gold'],
-    ['salt', 'salt'],
-    ['coal', 'coal and coke'],
-    ['pitch', 'pitch and lamp oil'],
-    ['sulphur', 'sulphur'],
-    ['rare_minerals', 'rare minerals and glass flux'],
-    ['wine', 'wine'],
-    ['oil', 'olive oil'],
-    ['spices', 'spices'],
-    ['dyes', 'dyestuffs'],
-    ['furs', 'furs'],
-    ['herbs', 'herbs and simples'],
-    ['incense', 'incense and gums'],
-    ['shells', 'shell goods and pearls']
-
+    ['grain', 'grain', 'staples'],
+    ['rice', 'rice', 'staples'],
+    ['fruit', 'orchard fruit', 'staples'],
+    ['dates', 'dates', 'staples'],
+    ['dairy', 'cheese and preserved dairy', 'staples'],
+    ['livestock', 'livestock', 'staples'],
+    ['salt', 'salt', 'staples'],
+    ['honey', 'honey', 'staples'],
+    ['oil', 'olive oil', 'staples'],
+    ['beer', 'ale and beer', 'drinks'],
+    ['cider', 'cider', 'drinks'],
+    ['rice_wine', 'rice wine', 'drinks'],
+    ['mead', 'mead', 'drinks'],
+    ['wine', 'wine', 'drinks'],
+    ['spirits', 'spirits', 'drinks'],
+    ['tea', 'tea', 'drinks'],
+    ['coffee', 'coffee', 'drinks'],
+    ['cacao', 'cacao', 'drinks'],
+    ['wool', 'wool', 'textiles'],
+    ['flax', 'flax', 'textiles'],
+    ['hemp_rope', 'hemp and rope', 'textiles'],
+    ['cotton', 'cotton', 'textiles'],
+    ['linen', 'linen', 'textiles'],
+    ['textiles', 'woven cloth', 'textiles'],
+    ['dyed_cloth', 'dyed cloth', 'textiles'],
+    ['silk', 'silk', 'textiles'],
+    ['herbs', 'herbs and simples', 'spices'],
+    ['sugar', 'sugar', 'spices'],
+    ['spices', 'spices', 'spices'],
+    ['pepper', 'pepper', 'spices'],
+    ['cinnamon', 'cinnamon', 'spices'],
+    ['cardamom', 'cardamom', 'spices'],
+    ['vanilla', 'vanilla', 'spices'],
+    ['cloves', 'cloves', 'spices'],
+    ['nutmeg', 'nutmeg and mace', 'spices'],
+    ['saffron', 'saffron', 'spices'],
+    ['reeds', 'reeds and thatch', 'materials'],
+    ['peat', 'cut peat for fuel', 'materials'],
+    ['charcoal', 'charcoal', 'materials'],
+    ['timber', 'timber', 'materials'],
+    ['stone', 'building stone', 'materials'],
+    ['resin', 'resin and pitch pine', 'materials'],
+    ['coal', 'coal and coke', 'materials'],
+    ['lumber', 'sawn lumber', 'materials'],
+    ['hides', 'hides and leather', 'materials'],
+    ['pitch', 'pitch and lamp oil', 'materials'],
+    ['sulphur', 'sulphur', 'materials'],
+    ['obsidian', 'obsidian', 'materials'],
+    ['hardwoods', 'hardwoods', 'materials'],
+    ['alum', 'alum', 'materials'],
+    ['marble', 'marble', 'materials'],
+    ['saltpetre', 'saltpetre', 'materials'],
+    ['dyes', 'dyestuffs', 'materials'],
+    ['rare_minerals', 'rare minerals and glass flux', 'materials'],
+    ['lead', 'lead', 'metals'],
+    ['zinc', 'zinc', 'metals'],
+    ['iron', 'iron and worked tools', 'metals'],
+    ['copper', 'copper', 'metals'],
+    ['tin', 'tin', 'metals'],
+    ['bronze', 'bronze', 'metals'],
+    ['mercury', 'quicksilver', 'metals'],
+    ['silver', 'silver', 'metals'],
+    ['bullion', 'silver and gold', 'metals'],
+    ['gold', 'gold', 'metals'],
+    ['garnet', 'garnets', 'gems'],
+    ['amethyst', 'amethyst', 'gems'],
+    ['amber', 'amber', 'gems'],
+    ['turquoise', 'turquoise', 'gems'],
+    ['opal', 'opals', 'gems'],
+    ['jade', 'jade', 'gems'],
+    ['emerald', 'emeralds', 'gems'],
+    ['sapphire', 'sapphires', 'gems'],
+    ['ruby', 'rubies', 'gems'],
+    ['diamond', 'diamonds', 'gems'],
+    ['fish', 'salt fish', 'sea'],
+    ['shells', 'shells and shell goods', 'sea'],
+    ['whale_oil', 'whale oil', 'sea'],
+    ['coral', 'red coral', 'sea'],
+    ['purple_dye', 'murex purple', 'sea'],
+    ['pearls', 'pearls', 'sea'],
+    ['horses', 'horses', 'luxuries'],
+    ['tobacco', 'tobacco', 'luxuries'],
+    ['furs', 'furs', 'luxuries'],
+    ['incense', 'incense and gums', 'luxuries'],
+    ['ivory', 'ivory', 'luxuries']
   ];
-  const LABEL = new Map(GOODS);
+  const CATEGORIES = [
+    ['staples', 'Staples'],
+    ['drinks', 'Drinks'],
+    ['textiles', 'Textiles'],
+    ['spices', 'Spices'],
+    ['materials', 'Materials'],
+    ['metals', 'Metals'],
+    ['gems', 'Gems'],
+    ['sea', 'Sea goods'],
+    ['luxuries', 'Luxuries']
+  ];
+  const LABEL = new Map(GOODS.map(([good, label]) => [good, label]));
+  const CATEGORY = new Map(GOODS.map(([good, , category]) => [good, category]));
 
   /* The author's markets once these rows are kept as shown. */
   function nextOverrides(current, rows) {
@@ -115,7 +179,9 @@
         if (!strike) return;
         const item = strike.closest('.le-market'), good = strike.closest('[data-good]').dataset.good;
         strike.closest('[data-good]').remove();
-        item.querySelector('[data-market-add]').insertAdjacentHTML('beforeend',
+        const picker = item.querySelector('[data-market-add]');
+        const group = picker.querySelector(`optgroup[data-category="${CATEGORY.get(good) || ''}"]`) || picker;
+        group.insertAdjacentHTML('beforeend',
           `<option value="${escapeHtml(good)}">${escapeHtml(LABEL.get(good) || good)}</option>`);
         changed();
       });
@@ -131,6 +197,24 @@
     const chosen = () => {
       const value = node('le-realm-select')?.value;
       return (lore()?.realms || []).find(row => row.id === value || row.name === value) || null;
+    };
+    /* The picker's goods under their groups (drinks, textiles, spices ...). */
+    const picker = goods => CATEGORIES.map(([category, heading]) => {
+      const options = GOODS.filter(([good, , group]) => group === category && !goods.includes(good))
+        .map(([good, label]) => `<option value="${good}">${escapeHtml(label)}</option>`).join('');
+      return `<optgroup label="${escapeHtml(heading)}" data-category="${category}">${options}</optgroup>`;
+    }).join('');
+    /* What the market's towns are known for, by name (world/markets.py
+       specialties): read-only, drawn from the ground; striking the good
+       above takes its specialties with it when the edit is kept. */
+    const known = row => {
+      const items = (row.specialties || []).slice(0, 6);
+      if (!items.length) return '';
+      return `<ul class="le-market-known" aria-label="What the towns of ${escapeHtml(row.name)} are known for">${items
+        .map(item => `<li data-specialty="${escapeHtml(item.good)}"><strong>${escapeHtml(item.name || '')}</strong>${item.description
+          ? ` <span class="le-market-meta">— ${escapeHtml(item.description)}</span>` : ''}</li>`).join('')}${
+        (row.specialties || []).length > items.length
+          ? `<li class="le-market-meta">and ${(row.specialties || []).length - items.length} more</li>` : ''}</ul>`;
     };
     const marketsOf = realm => (lore()?.markets || []).filter(row => realm && row.realm_id === realm.id);
 
@@ -158,8 +242,8 @@
           <label class="le-market-famous">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
                  aria-label="What ${escapeHtml(row.name)} is famous for"></label>
           <div class="le-market-goods">${goods.map(chip).join('')}</div>
-          <select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good…</option>${GOODS
-            .filter(([good]) => !goods.includes(good)).map(([good, label]) => `<option value="${good}">${escapeHtml(label)}</option>`).join('')}</select>
+          ${known(row)}
+          <select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good…</option>${picker(goods)}</select>
           <textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
                     placeholder="Its fairs, its guilds, what is smuggled through it">${escapeHtml(row.notes || '')}</textarea>
         </div>`;
@@ -200,5 +284,5 @@
     return Object.freeze({mount, render});
   }
 
-  return {create, nextOverrides, withoutMarkets, GOODS};
+  return {create, nextOverrides, withoutMarkets, GOODS, CATEGORIES};
 }));

@@ -220,6 +220,13 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
                                 room=MAX_EMBEDDED_TERRAIN_BYTES - size)
     if guides:
         terrain["guides"] = guides
+    mosaic = _mosaic_from_world(world_dir, report, embed=embed,
+                                room=MAX_EMBEDDED_TERRAIN_BYTES - size - sum(
+                                    int(entry.get("size_bytes") or 0)
+                                    for entry in (guides or {}).values()
+                                    if isinstance(entry, Mapping)))
+    if mosaic:
+        terrain["mosaic"] = mosaic
     if not embed:
         terrain["data_url"] = ""
         terrain["file"] = os.path.basename(source)
@@ -237,6 +244,38 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
     if not terrain["data_url"]:
         terrain["available"] = False
     return terrain
+
+
+def _mosaic_from_world(world_dir: str, report: Mapping[str, Any], *,
+                       embed: bool, room: int) -> Optional[Dict[str, Any]]:
+    """A combined foundation's arrangement (world/import_mosaic.py), with the
+    files kept beside it embedded while they fit ``room``."""
+    record = report.get("mosaic")
+    if not isinstance(record, Mapping) or not isinstance(record.get("sections"), list):
+        return None
+    sections = []
+    for part in record["sections"]:
+        if not isinstance(part, Mapping):
+            continue
+        entry: Dict[str, Any] = {key: part[key] for key in
+                                 ("name", "width", "height", "transform", "bounds", "share")
+                                 if key in part}
+        filename = os.path.basename(str(part.get("file") or ""))
+        path = os.path.join(world_dir, filename) if filename.startswith("source_section_") else ""
+        if path and os.path.isfile(path):
+            size = os.path.getsize(path)
+            if not embed:
+                entry["file"] = filename
+            elif size <= room:
+                entry["data_url"] = _data_url(path) or ""
+                room -= size
+        sections.append(entry)
+    return {"sections": sections,
+            "options": {"gaps": record.get("gaps", "unknown"),
+                        "blend": record.get("blend", "feather"),
+                        "trim_margins": record.get("trim_margins", True) is not False},
+            **({"extent": dict(record["extent"])} if isinstance(record.get("extent"), Mapping) else {}),
+            **({"known_share": record["known_share"]} if "known_share" in record else {})}
 
 
 def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[str], *,
@@ -481,7 +520,66 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
     guides = _normalise_guides(raw.get("guides"), problems, max_bytes)
     if guides:
         terrain["guides"] = guides
+    # The files share what the foundation and its guides leave of the allowance.
+    mosaic = _normalise_mosaic(raw.get("mosaic"), notes, max_bytes - len(payload) - sum(
+        int(entry.get("size") or 0) for entry in (guides or {}).values()
+        if isinstance(entry, Mapping)))
+    if mosaic:
+        terrain["mosaic"] = mosaic
     return terrain
+
+
+def _normalise_mosaic(raw: Any, notes: List[str], max_bytes: int) -> Optional[Dict[str, Any]]:
+    """The arrangement of the files a combined foundation was made from
+    (world/import_mosaic.py): placements always, the files themselves while
+    they fit ``max_bytes`` together. The foundation is the combined picture
+    either way, so a rebuild never depends on them."""
+    from .import_mosaic import MAX_SECTIONS, normalise_bounds, normalise_transform
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("sections"), list):
+        return None
+    room = int(max_bytes)
+    sections: List[Dict[str, Any]] = []
+    dropped = False
+    for entry in raw["sections"][:MAX_SECTIONS]:
+        if not isinstance(entry, Mapping):
+            continue
+        part: Dict[str, Any] = {
+            "name": str(entry.get("name") or "section.png")[:160],
+            "transform": normalise_transform(entry.get("transform")),
+            "include": entry.get("include") is not False,
+        }
+        for key in ("width", "height"):
+            if isinstance(entry.get(key), (int, float)) and entry[key] > 0:
+                part[key] = int(entry[key])
+        bounds = normalise_bounds(entry.get("bounds"))
+        if bounds:
+            part["bounds"] = bounds
+        url = str(entry.get("data_url") or "")
+        header, _, encoded = url.partition(",")
+        if url and header.startswith("data:") and header.endswith(";base64"):
+            size = len(encoded) * 3 // 4
+            if size <= room:
+                part["data_url"] = url
+                part["size"] = size
+                room -= size
+            else:
+                dropped = True
+        sections.append(part)
+    if not sections:
+        return None
+    if dropped:
+        notes.append("Some of the map files the foundation was combined from are too large "
+                     "to carry; the combined map is kept, so the world rebuilds the same.")
+    options = raw.get("options") if isinstance(raw.get("options"), Mapping) else {}
+    return {
+        "sections": sections,
+        "options": {"gaps": "sea" if (options.get("gaps") or raw.get("gaps")) == "sea" else "unknown",
+                    "blend": "best" if (options.get("blend") or raw.get("blend")) == "best" else "feather",
+                    "trim_margins": (options.get("trim_margins", raw.get("trim_margins")) is not False)},
+        **({"extent": normalise_bounds(raw.get("extent"))} if normalise_bounds(raw.get("extent")) else {}),
+        **({"known_share": float(raw["known_share"])}
+           if isinstance(raw.get("known_share"), (int, float)) else {}),
+    }
 
 
 def _normalise_guides(raw: Any, problems: List[str], max_bytes: int

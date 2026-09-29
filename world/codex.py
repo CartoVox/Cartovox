@@ -762,8 +762,8 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
     # around it makes and how far the rest must come.
     if markets:
         lines.extend(["", "## Markets", "",
-                      "> What each market's towns make, and the dearest goods it brings in. "
-                      "Prices follow distance from where a good is made.", ""])
+                      "> What each market's towns make, what they are known for by name, and the "
+                      "dearest goods it brings in. Prices follow distance from where a good is made.", ""])
         for market in markets:
             sells = ", ".join(item["label"] for item in market.get("sells") or []) or "little of its own"
             buys = ", ".join(f"{item['label']} (from [[{item['from_name']}]])" for item in (market.get("buys") or [])[:4])
@@ -772,6 +772,12 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
                          + (f". Famous for {market['famous_for']}." if market.get("famous_for") else "."))
             if market.get("notes"):
                 lines.append(f"  - {market['notes']}")
+            # What its towns are known for, by name. Only markets have pages
+            # of their own, so a town is named, not linked.
+            for item in market.get("specialties") or []:
+                town = str(item.get("settlement_name") or "")
+                where = f"[[{town}]]" if item.get("settlement") == market.get("settlement") else town
+                lines.append(f"  - **{item.get('name')}** ({where}) — {item.get('description') or ''}".rstrip(" —"))
 
     with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -1253,6 +1259,13 @@ def _authored_settlement_block(lore: dict, fid: str) -> list:
     return []
 
 
+def _known_for_lines(lore: dict, fid: str) -> list:
+    """What a settlement is known for by name (world/markets.py), if anything."""
+    from .markets import specialty_line, specialty_of
+    item = specialty_of(lore, fid)
+    return [f"**Known for**: {specialty_line(item)}"] if item else []
+
+
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                       culture_pages: Dict[str, Any],
                       settlement_lands: Dict[str, list[str]] | None = None,
@@ -1316,6 +1329,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(cid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[cid])}")
+        lines.extend(_known_for_lines(lore, cid))
         lines.extend(_division_lines(lore, cid, chains))
         plan = city_plan_records.get(cid)
         if plan and cid in media:
@@ -1354,6 +1368,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(sid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[sid])}")
+        lines.extend(_known_for_lines(lore, sid))
         lines.extend(_division_lines(lore, sid, chains))
         if sid in media:
             lines.extend(["", f"![City plan](../{media[sid]})", ""])
@@ -1391,6 +1406,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(tid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[tid])}")
+        lines.extend(_known_for_lines(lore, tid))
         lines.extend(_division_lines(lore, tid, chains))
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
         lines.extend(_authored_settlement_block(lore, tid))

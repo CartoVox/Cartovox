@@ -149,34 +149,194 @@ def place_relief(land_shape: np.ndarray, land: np.ndarray, placement: str,
     return np.where(land, steered, shape), report
 
 
+#: How wide a stretch of the import's edge a cell outside it listens to, as a
+#: share of its distance from that edge. A boundary value spreads into the
+#: half-plane beyond it as a harmonic membrane does, and the Poisson kernel
+#: that describes that spread at distance d is half as tall d to either side;
+#: a Gaussian is half as tall 1.18 sigma out, so sigma = 0.85 d matches it.
+TRANSITION_SPREAD = 0.85
+#: Within this height of the waterline, ground the transition must keep on
+#: its own side of it approaches the waterline smoothly instead of crossing.
+TRANSITION_SHOAL_M = 250.0
+#: The belt keeps ground on its own side of the waterline where no more than
+#: this share of the edge in front of it stands on the other side. Between
+#: the two, near a coast that crosses the edge, the blended heights alone
+#: place the shore.
+TRANSITION_SIDE_SHARE = 0.4
+#: The finest spread the transition resolves, in cells.
+TRANSITION_MIN_SIGMA = 0.5
+#: Widths above this many cells are blurred on a grid reduced so that they
+#: span about this many of its cells: the average is smooth at that scale.
+TRANSITION_FULL_SIGMA = 4.0
+
+
+def _wrapped_blur(stack: np.ndarray, sigma: float) -> np.ndarray:
+    """Gaussian blur of an (h, w, channels) stack that wraps in longitude
+    and reflects at the poles; wide blurs run on a reduced grid."""
+    import cv2
+
+    h, w = stack.shape[:2]
+    factor = 1
+    while (sigma / (factor * 2) >= TRANSITION_FULL_SIGMA
+           and h // (factor * 2) >= 8 and w // (factor * 2) >= 8):
+        factor *= 2
+    field = stack
+    if factor > 1:
+        field = cv2.resize(stack, (max(1, w // factor), max(1, h // factor)),
+                           interpolation=cv2.INTER_AREA)
+        if field.ndim == 2:
+            field = field[..., None]
+    local = sigma / factor
+    pad = min(field.shape[1], int(np.ceil(4.0 * local)) + 1)
+    padded = np.pad(field, ((0, 0), (pad, pad), (0, 0)), mode="wrap")
+    blurred = cv2.GaussianBlur(padded, (0, 0), sigmaX=float(local),
+                               sigmaY=float(local),
+                               borderType=cv2.BORDER_REFLECT)
+    if blurred.ndim == 2:
+        blurred = blurred[..., None]
+    blurred = blurred[:, pad:pad + field.shape[1]]
+    if factor > 1:
+        blurred = cv2.resize(blurred, (w, h), interpolation=cv2.INTER_LINEAR)
+        if blurred.ndim == 2:
+            blurred = blurred[..., None]
+    return blurred
+
+
+def _edge_average(values, edge: np.ndarray, sigma: np.ndarray,
+                  outside: np.ndarray) -> list:
+    """At each outside cell, the average of each field in ``values`` along
+    ``edge`` seen through a Gaussian of that cell's own width ``sigma``.
+
+    The widths vary cell by cell, so the averages are taken at octave-spaced
+    widths and interpolated in log-width between the two that bracket each
+    cell's own.
+    """
+    weights = edge.astype(np.float64)
+    stack = np.stack([weights] + [np.where(edge, value, 0.0) for value in values],
+                     axis=-1).astype(np.float64)
+    top = float(sigma[outside].max()) if outside.any() else TRANSITION_MIN_SIGMA
+    levels = [TRANSITION_MIN_SIGMA]
+    while levels[-1] < top:
+        levels.append(levels[-1] * 2.0)
+    position = np.log2(np.clip(sigma, levels[0], levels[-1]) / levels[0])
+    lower = np.clip(np.floor(position).astype(int), 0, len(levels) - 1)
+    upper = np.minimum(lower + 1, len(levels) - 1)
+    share = position - lower
+    results = [np.zeros(edge.shape, dtype=np.float64) for _ in values]
+    for index, level in enumerate(levels):
+        take = ((lower == index) | (upper == index)) & outside
+        if not take.any():
+            continue
+        blurred = _wrapped_blur(stack, level)
+        den = blurred[..., 0]
+        part = (np.where(lower == index, 1.0 - share, 0.0)
+                + np.where(upper == index, share, 0.0))
+        part = np.where(take, part, 0.0)
+        for channel, result in enumerate(results, start=1):
+            average = np.where(den > 1e-12,
+                               blurred[..., channel] / np.maximum(den, 1e-12), 0.0)
+            result += average * part
+    return results
+
+
+def _joined_to(mask: np.ndarray, seeds: np.ndarray) -> np.ndarray:
+    """Cells of ``mask`` four-connected to a seed, wrapping in longitude."""
+    import cv2
+
+    width = mask.shape[1]
+    tiled = np.tile(mask, (1, 3)).astype(np.uint8)
+    _, labels = cv2.connectedComponents(tiled, connectivity=4)
+    seeded = np.unique(labels[np.tile(seeds & mask, (1, 3)).astype(bool)])
+    seeded = seeded[seeded > 0]
+    return np.isin(labels[:, width:2 * width], seeded)
+
+
 def complete_terrain(elevation: np.ndarray, coverage: np.ndarray,
-                     reference: np.ndarray) -> tuple[np.ndarray, dict]:
+                     reference: np.ndarray, sea_level_m: float = 0.0
+                     ) -> tuple[np.ndarray, dict]:
     """Match the imported boundary through an exterior transition belt.
 
-    Author cells are exact constraints. Extend their height difference from
-    the generated terrain outwards, fading smoothly to zero. Longitude wraps;
-    the latitude edges do not connect. No averaging crosses a protected coast.
+    Author cells are exact constraints. Their height difference from the
+    generated terrain is carried outwards and fades smoothly to zero.
+    Longitude wraps; the latitude edges do not connect. No averaging crosses
+    a protected coast.
+
+    The difference used to be copied from the *nearest* edge cell, which for
+    every cell beside a straight edge of the placed sheet is the edge cell in
+    the same row (or column): each row's difference was extruded unchanged,
+    so a peninsula that met the sheet's edge ran on into the generated ocean
+    as a flat-ended strip with ruled north and south shores, the generated
+    seamounts under it came up as round islands and hills, and an edge of
+    deep author sea against shallow generated ground dug a hard-edged pit.
+    Now a cell hears the whole stretch of edge in front of it, the wider the
+    farther it is (``TRANSITION_SPREAD``), the way a membrane pinned along the
+    edge would sag: next to the sheet it continues the author's coast, a few
+    cells out the edge's features have merged into one smooth offset.
+
+    Nor does the belt draw coasts of its own. Where the generated ground and
+    most of the edge in front of it are sea, it stays sea; both land, it
+    stays land (``TRANSITION_SIDE_SHARE``). Only near a coast that crosses
+    the edge does the blend place a shore, and land it lifts out of the sea
+    must join land that was there already.
     """
     import cv2
 
     coverage = np.asarray(coverage, dtype=bool)
     if not coverage.any() or coverage.all():
         raise ValueError("World completion needs both imported and surrounding cells")
+    elevation = np.asarray(elevation, dtype=np.float64)
+    reference = np.asarray(reference, dtype=np.float64)
     rows, cols = np.nonzero(coverage)
     radius = max(3, min(round(min(coverage.shape) * 0.12),
                         round(min(np.ptp(rows) + 1, np.ptp(cols) + 1) * 0.25)))
     padded = np.pad(coverage, ((0, 0), (radius, radius)), mode="wrap")
-    distance, labels = cv2.distanceTransformWithLabels(
-        (~padded).astype(np.uint8), cv2.DIST_L2, 5,
-        labelType=cv2.DIST_LABEL_PIXEL)
-    delta = np.pad(np.asarray(elevation) - reference,
-                   ((0, 0), (radius, radius)), mode="wrap")[padded]
-    correction = delta[labels[:, radius:-radius] - 1]
-    unit = np.clip(1 - distance[:, radius:-radius] / radius, 0, 1)
+    distance = cv2.distanceTransform(
+        (~padded).astype(np.uint8), cv2.DIST_L2, 5)[:, radius:-radius]
+    outside = ~coverage
+    # The author's cells that touch the world outside them.
+    edge = np.zeros_like(coverage)
+    edge |= coverage & ~np.roll(coverage, 1, axis=1)
+    edge |= coverage & ~np.roll(coverage, -1, axis=1)
+    edge[1:] |= coverage[1:] & outside[:-1]
+    edge[:-1] |= coverage[:-1] & outside[1:]
+    belt = outside & (distance < radius)
+    sigma = np.maximum(TRANSITION_MIN_SIGMA, TRANSITION_SPREAD * distance)
+    level = float(sea_level_m)
+    # The height difference along the edge, and which side of the waterline
+    # the stretch of edge in front of each cell stands on.
+    correction, edge_land_share = _edge_average(
+        [elevation - reference, (elevation > level).astype(np.float64)],
+        edge, sigma, belt)
+    edge_sea = edge_land_share <= TRANSITION_SIDE_SHARE
+    edge_land = edge_land_share >= 1.0 - TRANSITION_SIDE_SHARE
+    unit = np.clip(1 - distance / radius, 0, 1)
     weight = unit * unit * (3 - 2 * unit)
     combined = reference + correction * weight
+    generated_land = reference > level
+    # A smooth ceiling (floor), not a clamp: a seamount lifted toward the
+    # surface becomes a bank that shoals toward the waterline, not a flat top.
+    above = combined - level
+    knee = TRANSITION_SHOAL_M
+    ceiling = np.minimum(-knee * knee / np.maximum(above + 2.0 * knee, knee), -0.5)
+    floor = np.maximum(knee * knee / np.maximum(2.0 * knee - above, knee), 0.5)
+    combined = np.where(~generated_land & edge_sea & (above > -knee),
+                        level + ceiling, combined)
+    combined = np.where(generated_land & edge_land & (above < knee),
+                        level + floor, combined)
+    combined = np.where(belt, combined, reference)
+    # Ground the belt lifted out of the sea stays land only where it joins
+    # land that was already there, the author's or the generated world's:
+    # the belt continues coasts, it does not raise islands of its own.
+    raised = belt & ~generated_land & (combined > level)
+    if raised.any():
+        existing = (coverage & (elevation > level)) | (~coverage & generated_land)
+        stray = raised & ~_joined_to(raised | existing, existing)
+        above = combined - level
+        combined = np.where(stray, level + np.minimum(
+            -knee * knee / np.maximum(above + 2.0 * knee, knee), -0.5), combined)
     result = np.where(coverage, elevation, combined).astype(np.float32)
     return result, {"method": "exterior height matching", "width_cells": int(radius),
+                    "spread_per_cell": TRANSITION_SPREAD,
                     "protected_cells_unchanged": True}
 
 
@@ -544,7 +704,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             magnitude = np.abs(reference)
             depth = np.clip(magnitude / max(float(np.percentile(magnitude, 97)), 1.0), 0, 1)
             reference = -80.0 - depth * (float(cfg.terrain_ocean_depth_m) - 80.0)
-        elevation, transition = complete_terrain(elevation, coverage, reference)
+        elevation, transition = complete_terrain(
+            elevation, coverage, reference, float(cfg.sea_level_m))
         if fill == "ocean":
             elevation[~coverage] = np.clip(elevation[~coverage], -float(cfg.terrain_ocean_depth_m), -5.0)
         land = np.where(coverage, land, elevation > float(cfg.sea_level_m)).astype(bool)

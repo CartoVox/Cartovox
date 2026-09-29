@@ -81,6 +81,10 @@
           'click', handleLegendClick);
         elements.mapLayerLegend?.addEventListener?.(
           'change', handleLegendChange);
+        elements.mapLayerLegend?.addEventListener?.(
+          'input', handleLegendInput);
+        elements.mapLayerLegend?.addEventListener?.(
+          'keydown', handleLegendKey);
         return controller;
       }
 
@@ -110,6 +114,10 @@
           'click', handleLegendClick);
         elements.mapLayerLegend?.removeEventListener?.(
           'change', handleLegendChange);
+        elements.mapLayerLegend?.removeEventListener?.(
+          'input', handleLegendInput);
+        elements.mapLayerLegend?.removeEventListener?.(
+          'keydown', handleLegendKey);
       }
 
       function handleLayerClick(event) {
@@ -219,6 +227,11 @@
         if (input.matches?.('[data-map-variant]')) {
           filter.variant = input.dataset.mapVariant;
           refreshActiveDynamicMap();
+        } else if (input.matches?.('[data-map-parameter-group]')) {
+          // A group narrows the list; the map keeps what it shows until a
+          // species is chosen.
+          browseState(filter, input.dataset.mapParameterGroup).group = input.value;
+          context.renderMapLayerLegend?.(view);
         } else if (input.matches?.('[data-map-parameter]')) {
           if (!filter.parameters) filter.parameters = {};
           filter.parameters[input.dataset.mapParameter] = input.value;
@@ -230,6 +243,50 @@
         } else if (input.matches?.('[data-map-overlay]')) {
           filter.overlays[input.dataset.mapOverlay] = input.checked;
           refreshActiveDynamicMap();
+        }
+      }
+
+      /* Search and group of a browsable parameter (the species picker),
+         kept on the view's filter so they survive every redraw of the key. */
+      function browseState(filter, key) {
+        if (!filter.browse) filter.browse = {};
+        if (!filter.browse[key]) filter.browse[key] = { query: '', group: '' };
+        return filter.browse[key];
+      }
+
+      function handleLegendInput(event) {
+        const input = event.target;
+        if (!input?.matches?.('[data-map-parameter-search]')) return;
+        const view = state.mapCatalog.find(
+          item => item.id === state.activeLayer);
+        const filter = dynamicMapFilter(view);
+        if (!filter) return;
+        browseState(filter, input.dataset.mapParameterSearch).query = input.value;
+        context.renderMapLayerLegend?.(view);
+      }
+
+      /* Enter in the search shows its first match; Escape clears a search
+         before it closes anything else. */
+      function handleLegendKey(event) {
+        const input = event.target;
+        if (!input?.matches?.('[data-map-parameter-search]')) return;
+        const view = state.mapCatalog.find(
+          item => item.id === state.activeLayer);
+        const filter = dynamicMapFilter(view);
+        if (!filter) return;
+        const key = input.dataset.mapParameterSearch;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const first = input.dataset.firstMatch;
+          if (!first || filter.parameters?.[key] === first) return;
+          if (!filter.parameters) filter.parameters = {};
+          filter.parameters[key] = first;
+          refreshActiveDynamicMap();
+        } else if (event.key === 'Escape' && input.value) {
+          event.preventDefault();
+          event.stopPropagation();
+          browseState(filter, key).query = '';
+          context.renderMapLayerLegend?.(view);
         }
       }
 

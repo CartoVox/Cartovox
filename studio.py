@@ -733,7 +733,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_OUTLINE_JSON_BODY_BYTES
         if path.endswith(("/writing/import", "/codex/vault-sync")):
             json_limit = MAX_WRITING_IMPORT_BODY_BYTES
-        if path in ("/api/import-workshop/inspect", "/api/generate"):
+        if path in ("/api/import-workshop/inspect", "/api/import-workshop/mosaic",
+                    "/api/generate"):
             from world.import_limits import import_limit
             json_limit = max(
                 json_limit,

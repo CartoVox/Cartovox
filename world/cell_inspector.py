@@ -134,6 +134,23 @@ def _wetland_reading(data: Any, row: int, col: int, shape: tuple[int, int],
     return {"kind": key, "why": why}
 
 
+def _delta_reading(summary: Mapping[str, Any], row: int, col: int,
+                   width: int) -> Optional[dict[str, Any]]:
+    """Whose delta plain this cell is on, from the build's record of deltas."""
+    from .deltas import at_cell, describe
+    record = at_cell(summary, row, col, width)
+    if record is None:
+        return None
+    river_id = record.get("river_id")
+    current = ((summary.get("names") or {}).get("rivers") or {}).get(river_id) \
+        if river_id else None
+    if current:
+        record["river"] = current
+    return {"river_id": river_id, "river": record.get("river"),
+            "entity_id": f"rivers:{river_id}" if river_id else None,
+            "text": describe(record) + "."}
+
+
 def _coastal_land(land: np.ndarray, row: int, col: int) -> bool:
     """Match the tides model's eight-neighbour shoreline at one cell.
 
@@ -862,6 +879,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "drainage_basin_id": basin_id if basin_id > 0 else None,
                 "depression_id": depression_id if depression_id >= 0 else None,
                 "river": bool(_cell(data, "is_river", row, col, shape, False)),
+                "delta": _delta_reading(summary, row, col, width) if land else None,
                 "river_regime_id": (
                     channel_regime_id if channel_regime_id > 0 else None),
                 "river_regime": CHANNEL_REGIME_NAMES.get(

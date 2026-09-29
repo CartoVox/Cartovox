@@ -1,62 +1,159 @@
 """Goods and markets: what each place makes, where it is sold, and what it costs.
 
 A world does not simulate an economy, so this is a reckoning from what it
-does know. Each settlement makes the goods of its ground -- its biome, the way
-its people live (a river valley grows grain and flax, a steppe margin breeds
-horses), the rock beneath it where the prospect is good, and fish where it
-has a harbour. Capitals and regional centres are markets, and every town
-brings its goods to the nearest market of its own realm. A market sells what
-its towns make; everything else it must bring in, and the further away the
-nearest market that sells a good, the dearer it is (half as far by sea when
-both are ports). A market buys the dearest goods it can reach.
+does know. Each settlement makes the goods of its ground. Read from a saved
+world (world/goods.py), that is what the species ranges say thrives around
+the town -- the vines, the barley and hops, the hives, the mulberry groves,
+the flocks -- what the worked deposits beside it yield, and for a port what
+lives in the water within a day or two's sail. Some goods are made from
+others: grapes are pressed into wine, barley brewed into ale, cane boiled
+into sugar and distilled into rum, flax spun into linen; a market with fibre
+enough weaves cloth, dyes it where a dye reaches it, saws the timber its
+towns bring, and casts bronze where copper and tin both reach it. Without a
+saved world to read, a place makes the goods of the words its summary keeps:
+its biome, the way its people live (a river valley grows grain and flax, a
+steppe margin breeds horses), the rock beneath it where the prospect is good,
+and fish where it has a harbour.
+
+Capitals and regional centres are markets, and every town brings its goods to
+the nearest market of its own realm. A market sells what its towns make;
+everything else it must bring in, and the further away the nearest market
+that sells a good, the dearer it is (half as far by sea when both are ports).
+A market buys the dearest goods it can reach.
+
+A town whose ground makes a drink or a luxury is known for it by name: "Vaniath
+red", "Askdun black ale", "the saffron of the Dhur hills", a few in the realm's
+own tongue ("Aurvel, the heather mead of Askdun"), each with a line drawn from
+the ground it grows on. The names are composed when the lore is applied, from
+the town's name as it stands, so a renamed town's wine follows it.
 
 An author's changes are lore overrides (``markets``: by market id, goods
 ``added`` to or ``removed`` from what it sells, what it is ``famous_for``,
 and ``notes``). Because prices are reckoned from every market's goods when
 the lore is applied, a good an author adds to one market is cheaper at its
-neighbours too.
+neighbours too; a good struck from a market takes its towns' specialties of
+that good with it.
 """
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+import zlib
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-#: id -> (label, category, value: a relative price where it is made)
+#: The goods' groups, in the order the market editor's picker shows them.
+CATEGORIES: Tuple[Tuple[str, str], ...] = (
+    ("staples", "Staples"),
+    ("drinks", "Drinks"),
+    ("textiles", "Textiles"),
+    ("spices", "Spices"),
+    ("materials", "Materials"),
+    ("metals", "Metals"),
+    ("gems", "Gems"),
+    ("sea", "Sea goods"),
+    ("luxuries", "Luxuries"),
+)
+CATEGORY_LABELS = dict(CATEGORIES)
+
+#: id -> (label, category, value: a relative price where it is made). Grain
+#: is 1; a good's value is roughly what a cartload fetched at the gate where
+#: it was made, against a cartload of grain. The broad goods worlds had before
+#: (``spices``, ``bullion``, ``dyes``, ``flax``, ``shells``) stay, for the
+#: summary-only reckoning and for authors who chose them.
 GOODS: Dict[str, tuple] = {
+    # staples
     "grain": ("grain", "staples", 1.0),
     "rice": ("rice", "staples", 1.1),
-    "fish": ("salt fish", "staples", 1.2),
     "fruit": ("orchard fruit", "staples", 1.5),
     "dates": ("dates", "staples", 1.8),
-    "livestock": ("livestock", "pastoral", 2.0),
-    "wool": ("wool", "pastoral", 2.0),
-    "hides": ("hides and leather", "pastoral", 2.2),
-    "dairy": ("cheese and preserved dairy", "pastoral", 1.6),
-    "horses": ("horses", "pastoral", 4.5),
-    "timber": ("timber", "materials", 1.5),
-    "hardwoods": ("hardwoods", "materials", 3.5),
-    "charcoal": ("charcoal", "materials", 1.4),
-    "resin": ("resin and pitch pine", "materials", 2.0),
+    "dairy": ("cheese and preserved dairy", "staples", 1.6),
+    "livestock": ("livestock", "staples", 2.0),
+    "salt": ("salt", "staples", 2.2),
+    "honey": ("honey", "staples", 2.6),
+    "oil": ("olive oil", "staples", 3.2),
+    # drinks
+    "beer": ("ale and beer", "drinks", 1.8),
+    "cider": ("cider", "drinks", 2.0),
+    "rice_wine": ("rice wine", "drinks", 2.8),
+    "mead": ("mead", "drinks", 3.0),
+    "wine": ("wine", "drinks", 4.0),
+    "spirits": ("spirits", "drinks", 4.5),
+    "tea": ("tea", "drinks", 5.0),
+    "coffee": ("coffee", "drinks", 5.5),
+    "cacao": ("cacao", "drinks", 6.0),
+    # textiles
+    "wool": ("wool", "textiles", 2.0),
+    "flax": ("flax", "textiles", 2.0),
+    "hemp_rope": ("hemp and rope", "textiles", 2.2),
+    "cotton": ("cotton", "textiles", 2.8),
+    "linen": ("linen", "textiles", 3.2),
+    "textiles": ("woven cloth", "textiles", 4.0),
+    "dyed_cloth": ("dyed cloth", "textiles", 6.5),
+    "silk": ("silk", "textiles", 9.0),
+    # spices
+    "herbs": ("herbs and simples", "spices", 3.0),
+    "sugar": ("sugar", "spices", 4.5),
+    "spices": ("spices", "spices", 7.0),
+    "pepper": ("pepper", "spices", 7.0),
+    "cinnamon": ("cinnamon", "spices", 7.5),
+    "cardamom": ("cardamom", "spices", 7.5),
+    "vanilla": ("vanilla", "spices", 8.0),
+    "cloves": ("cloves", "spices", 8.5),
+    "nutmeg": ("nutmeg and mace", "spices", 9.0),
+    "saffron": ("saffron", "spices", 10.0),
+    # materials
     "reeds": ("reeds and thatch", "materials", 0.8),
     "peat": ("cut peat for fuel", "materials", 0.9),
+    "charcoal": ("charcoal", "materials", 1.4),
+    "timber": ("timber", "materials", 1.5),
     "stone": ("building stone", "materials", 1.6),
-    "flax": ("flax and linen", "crafts", 2.6),
+    "resin": ("resin and pitch pine", "materials", 2.0),
+    "coal": ("coal and coke", "materials", 2.0),
+    "lumber": ("sawn lumber", "materials", 2.2),
+    "hides": ("hides and leather", "materials", 2.2),
+    "pitch": ("pitch and lamp oil", "materials", 2.6),
+    "sulphur": ("sulphur", "materials", 3.0),
+    "obsidian": ("obsidian", "materials", 3.0),
+    "hardwoods": ("hardwoods", "materials", 3.5),
+    "alum": ("alum", "materials", 4.0),
+    "marble": ("marble", "materials", 4.0),
+    "saltpetre": ("saltpetre", "materials", 4.5),
+    "dyes": ("dyestuffs", "materials", 5.0),
+    "rare_minerals": ("rare minerals and glass flux", "materials", 6.0),
+    # metals
+    "lead": ("lead", "metals", 3.0),
+    "zinc": ("zinc", "metals", 3.2),
     "iron": ("iron and worked tools", "metals", 3.5),
-    "copper": ("copper and bronze", "metals", 3.8),
+    "copper": ("copper", "metals", 3.8),
+    "tin": ("tin", "metals", 5.0),
+    "bronze": ("bronze", "metals", 5.5),
+    "mercury": ("quicksilver", "metals", 7.0),
+    "silver": ("silver", "metals", 9.0),
     "bullion": ("silver and gold", "metals", 9.0),
-    "salt": ("salt", "minerals", 2.2),
-    "coal": ("coal and coke", "minerals", 2.0),
-    "pitch": ("pitch and lamp oil", "minerals", 2.6),
-    "sulphur": ("sulphur", "minerals", 3.0),
-    "rare_minerals": ("rare minerals and glass flux", "minerals", 6.0),
-    "wine": ("wine", "luxuries", 4.0),
-    "oil": ("olive oil", "luxuries", 3.2),
-    "spices": ("spices", "luxuries", 7.0),
-    "dyes": ("dyestuffs", "luxuries", 5.0),
+    "gold": ("gold", "metals", 12.0),
+    # gems
+    "garnet": ("garnets", "gems", 6.0),
+    "amethyst": ("amethyst", "gems", 7.0),
+    "amber": ("amber", "gems", 8.0),
+    "turquoise": ("turquoise", "gems", 8.0),
+    "opal": ("opals", "gems", 10.0),
+    "jade": ("jade", "gems", 11.0),
+    "emerald": ("emeralds", "gems", 14.0),
+    "sapphire": ("sapphires", "gems", 14.0),
+    "ruby": ("rubies", "gems", 15.0),
+    "diamond": ("diamonds", "gems", 18.0),
+    # sea goods
+    "fish": ("salt fish", "sea", 1.2),
+    "shells": ("shells and shell goods", "sea", 3.0),
+    "whale_oil": ("whale oil", "sea", 4.0),
+    "coral": ("red coral", "sea", 8.0),
+    "purple_dye": ("murex purple", "sea", 11.0),
+    "pearls": ("pearls", "sea", 12.0),
+    # luxuries
+    "horses": ("horses", "luxuries", 4.5),
+    "tobacco": ("tobacco", "luxuries", 4.5),
     "furs": ("furs", "luxuries", 5.5),
-    "herbs": ("herbs and simples", "luxuries", 3.0),
     "incense": ("incense and gums", "luxuries", 6.5),
-    "shells": ("shell goods and pearls", "luxuries", 5.0),
+    "ivory": ("ivory", "luxuries", 10.0),
 }
 
 _BIOME = {
@@ -102,34 +199,440 @@ TIER_WEIGHT = (3, 2, 1)    # a capital, a regional centre and a town bring this 
 SEA = 0.5                  # a sea passage between two ports counts half its length
 REACH_KM = 5000.0          # beyond this a good is not known here at all
 PRICE_WORDS = ((0.0, "cheap"), (600.0, "fair"), (1800.0, "dear"), (3200.0, "rare"))
-MAX_LIST = 8
+MAX_LIST = 10
 NOTES_LIMIT = 2000
 FAMOUS_LIMIT = 200
+
+# ---------------------------------------------------------------------------
+# What the ground makes, read from the species ranges and the deposits
+# ---------------------------------------------------------------------------
+
+#: A species "grows" at a town from this suitability up (the species maps'
+#: own "thrives" line).
+GROWS = 0.5
+#: Crops and hives beyond its staples a town gives itself to: the ones its
+#: ground suits best. Three keeps a vineyard town a vineyard town.
+CASH_CROPS = 3
+#: Copper and tin within this of one another (half by sea) make bronze.
+BRONZE_REACH_KM = 1500.0
+#: A market weaves cloth when its towns bring this much fibre (a capital's
+#: own flocks, or three towns').
+CLOTH_FIBRE = 3
+#: Goods a staple species gives wherever it grows, whatever else the town does.
+_STAPLE_SPECIES = (
+    ("wheat", "grain"), ("barley", "grain"), ("rye", "grain"), ("maize", "grain"),
+    ("sorghum", "grain"), ("millet", "grain"), ("rice", "rice"),
+    ("sheep", "wool"), ("alpaca", "wool"), ("yak", "wool"), ("llama", "wool"),
+    ("oak", "timber"), ("pine", "timber"),
+)
+#: A crop the ground suits: (good, species, weight). The weight ranks a crop
+#: against the town's other candidates -- a hive does well almost anywhere,
+#: so it seldom outranks the vines.
+_CROPS = (
+    ("wine", "grape", 1.0), ("oil", "olive", 0.9), ("tea", "tea", 1.0), ("coffee", "coffee", 1.0),
+    ("cacao", "cacao", 1.0), ("sugar", "sugarcane", 1.0), ("cotton", "cotton", 0.95),
+    ("linen", "flax", 0.9), ("hemp_rope", "hemp", 0.7), ("dates", "date_palm", 0.9),
+    ("tobacco", "tobacco", 0.85), ("dyes", "indigo", 0.9), ("saffron", "saffron", 1.0),
+    ("cinnamon", "cinnamon", 1.0), ("pepper", "black_pepper", 1.0), ("cloves", "clove", 1.0),
+    ("nutmeg", "nutmeg", 1.0), ("vanilla", "vanilla", 1.0), ("cardamom", "cardamom", 1.0),
+    ("silk", "silkworm", 1.0), ("ivory", "elephant", 0.6), ("rice_wine", "rice", 0.75),
+    ("honey", "honeybee", 0.5),
+)
+#: What a pastoral people will give itself to beyond its herds.
+_PASTORAL_CROPS = frozenset({"honey", "mead", "beer", "spirits"})
+_PASTORAL = "steppe margin / pastoral"
+#: Sea creatures near a port and what its boats bring in.
+_SEA_GOODS = (("pearl_oyster", ("pearls", "shells")), ("murex", ("purple_dye", "shells")),
+              ("coral", ("coral",)), ("cod", ("fish",)), ("whale", ("whale_oil",)))
+#: Summary-word goods the species ranges decide instead, once they can be read.
+_SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "flax"})
+#: Rock-province goods the worked deposits decide instead (pitch is oil and
+#: tar, which the deposits do not place).
+_DEPOSITS_DECIDE = frozenset({"iron", "copper", "bullion", "salt", "coal", "sulphur", "rare_minerals"})
+_FIBRES = ("wool", "cotton", "linen", "flax", "silk")
+_DYES = ("dyes", "purple_dye", "saffron")
+
+#: Goods a town is known for by name: drinks first, then luxuries of the
+#: ground and sea, then the stones and metals of a worked deposit.
+_SPECIALTY_RANK = {good: 0 for good in ("wine", "spirits", "mead", "cider", "beer", "rice_wine",
+                                        "tea", "coffee", "cacao")}
+_SPECIALTY_RANK.update({good: 1 for good in (
+    "silk", "saffron", "cinnamon", "pepper", "cloves", "nutmeg", "vanilla", "cardamom",
+    "purple_dye", "pearls", "coral", "tobacco", "ivory", "spices", "incense")})
+_SPECIALTY_RANK.update({good: 2 for good in (
+    "diamond", "ruby", "sapphire", "emerald", "jade", "opal", "turquoise", "amber",
+    "amethyst", "garnet", "gold", "silver", "marble")})
+#: Share of drinks named in the realm's own tongue (the rest after the town).
+NATIVE_SHARE = 3
+_HEATH_BIOMES = frozenset({"Tundra", "Boreal forest", "Alpine zone", "Bog and fen", "Cold steppe"})
+_FOREST_BIOMES = frozenset({"Temperate broadleaf forest", "Temperate rainforest", "Swamp forest"})
 
 
 def label(good: str) -> str:
     return GOODS[good][0] if good in GOODS else str(good)
 
 
-def made_at(place: Mapping[str, Any]) -> List[str]:
-    """The goods one settlement's ground and people make."""
-    goods: List[str] = []
-    for good in (_BIOME.get(str(place.get("biome") or ""), ())
-                 + _WAY_OF_LIFE.get(str(place.get("kind") or ""), ())
-                 + (("fish",) if place.get("port") else ())):
-        if good not in goods:
-            goods.append(good)
+def _value(good: str) -> float:
+    return float(GOODS.get(good, ("", "", 0.0))[2])
+
+
+def _ground_goods(place: Mapping[str, Any]) -> List[str]:
+    return list(_BIOME.get(str(place.get("biome") or ""), ())
+                + _WAY_OF_LIFE.get(str(place.get("kind") or ""), ())
+                + (("fish",) if place.get("port") else ()))
+
+
+def _rock_goods(place: Mapping[str, Any]) -> List[str]:
     try:
         prospect = float(place.get("resource_prospectivity") or 0.0)
         rock = int(place.get("primary_resource_id") or 0)
     except (TypeError, ValueError):
         prospect, rock = 0.0, 0
-    if prospect >= PROSPECT:
-        from .resources import RESOURCE_NAMES
-        for good in _ROCK.get(RESOURCE_NAMES[rock] if 0 <= rock < len(RESOURCE_NAMES) else "", ()):
-            if good not in goods:
+    if prospect < PROSPECT:
+        return []
+    from .resources import RESOURCE_NAMES
+    return list(_ROCK.get(RESOURCE_NAMES[rock] if 0 <= rock < len(RESOURCE_NAMES) else "", ()))
+
+
+def _unique(goods: Iterable[str]) -> List[str]:
+    out: List[str] = []
+    for good in goods:
+        if good not in out:
+            out.append(good)
+    return out
+
+
+def made_at(place: Mapping[str, Any]) -> List[str]:
+    """The goods one settlement's ground and people make, from its summary's
+    words alone (the reckoning for a world whose saved data cannot be read)."""
+    return _unique(_ground_goods(place) + _rock_goods(place))
+
+
+def _site(place: Mapping[str, Any], evidence: Mapping[str, Any]) -> Dict[str, Any]:
+    """The site as the species reading saw it, or as the summary keeps it."""
+    site = dict(evidence.get("site") or {})
+    for key, field in (("temp", "temp_annual_c"), ("warmest", "temp_warmest_c"),
+                       ("coldest", "temp_coldest_c"), ("precip", "precip_mm"),
+                       ("elevation", "elevation_m")):
+        if key not in site and place.get(field) is not None:
+            try:
+                site[key] = float(place[field])
+            except (TypeError, ValueError):
+                pass
+    return site
+
+
+def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_known: bool = True,
+             deposits_known: bool = True) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
+    """What one settlement makes from its ground, and why (for its specialty).
+
+    ``evidence`` is one place of world/goods.py's reading: ``species`` and
+    ``sea`` suitabilities, the ``site`` and the worked ``minerals``. Returns
+    the goods in a steady order and, for the goods the ground decided, what
+    decided them.
+    """
+    base = _ground_goods(place)
+    if species_known:
+        base = [good for good in base if good not in _SPECIES_DECIDE]
+    rock = _rock_goods(place)
+    if deposits_known:
+        rock = [good for good in rock if good not in _DEPOSITS_DECIDE]
+    goods = base + rock
+    why: Dict[str, Dict[str, Any]] = {}
+    suit = {str(key): float(value) for key, value in (evidence.get("species") or {}).items()}
+    site = _site(place, evidence)
+    grows = lambda species: suit.get(species, 0.0) >= GROWS  # noqa: E731
+
+    if species_known:
+        for species, good in _STAPLE_SPECIES:
+            if grows(species):
                 goods.append(good)
-    return goods
+        # A pastoral people keeps no vineyards, so its hives and barley are its drink.
+        wine_country = grows("grape") and str(place.get("kind") or "") != _PASTORAL
+        temp = float(site.get("temp", 12.0))
+        candidates: List[Tuple[float, str, Dict[str, Any]]] = []
+        for good, species, weight in _CROPS:
+            if grows(species):
+                candidates.append((suit[species] * weight, good, {"species": species}))
+        if not wine_country:
+            # Ale, cider and mead are what cool country makes of its grain,
+            # its orchards and its hives when the grape will not ripen.
+            if grows("barley"):
+                candidates.append((suit["barley"] * 0.85, "beer",
+                                   {"species": "barley", "hops": grows("hops")}))
+            else:
+                other = max(("sorghum", "millet"), key=lambda key: (suit.get(key, 0.0), key))
+                if grows(other):
+                    candidates.append((suit[other] * 0.8, "beer", {"species": other}))
+            if grows("apple"):
+                candidates.append((suit["apple"] * 0.8, "cider", {"species": "apple"}))
+            if grows("honeybee") and temp < 12.0:
+                candidates.append((suit["honeybee"] * 0.6, "mead", {"species": "honeybee"}))
+            if temp < 7.0 and (grows("rye") or grows("potato")):
+                base_crop = "rye" if suit.get("rye", 0.0) >= suit.get("potato", 0.0) else "potato"
+                candidates.append((suit[base_crop] * 0.7, "spirits", {"species": base_crop, "still": "grain"}))
+        if str(place.get("kind") or "") == _PASTORAL:
+            candidates = [row for row in candidates if row[1] in _PASTORAL_CROPS]
+        chosen: List[str] = []
+        for score, good, reason in sorted(candidates, key=lambda row: (-row[0], row[1])):
+            if good in chosen or len(chosen) >= CASH_CROPS:
+                continue
+            chosen.append(good)
+            why[good] = dict(reason, suitability=round(suit[reason["species"]], 3))
+        for good in chosen:
+            goods.append(good)
+            # What a crop is made into where it is grown.
+            if good == "sugar":
+                goods.append("spirits")
+                why.setdefault("spirits", {"species": "sugarcane", "still": "cane",
+                                           "suitability": why["sugar"]["suitability"]})
+            elif good == "mead":
+                goods.append("honey")
+            elif good == "cider":
+                goods.append("fruit")
+    if place.get("port"):
+        sea = {str(key): float(value) for key, value in (evidence.get("sea") or {}).items()}
+        for species, made in _SEA_GOODS:
+            if sea.get(species, 0.0) >= GROWS:
+                for good in made:
+                    goods.append(good)
+                    why.setdefault(good, {"species": species, "sea": True,
+                                          "suitability": round(sea[species], 3)})
+    for record in evidence.get("minerals") or []:
+        good = str(record.get("mineral") or "")
+        if good in GOODS:
+            goods.append(good)
+            held = why.get(good)
+            if not held or _grade(record) > _grade(held.get("deposit") or {}):
+                why[good] = {"deposit": {key: record.get(key) for key in (
+                    "name", "grade", "size", "reason", "mineral_name") if record.get(key)}}
+    return _unique(goods), why
+
+
+_GRADES = ("poor", "workable", "rich", "legendary")
+
+
+def _grade(record: Mapping[str, Any]) -> int:
+    grade = str(record.get("grade") or "")
+    return _GRADES.index(grade) if grade in _GRADES else -1
+
+
+# ---------------------------------------------------------------------------
+# Specialties: what a town is known for, by name
+# ---------------------------------------------------------------------------
+
+def _pick(key: str, good: str, lines: Tuple[str, ...]) -> str:
+    """One of several lines, steadily per town and good."""
+    return lines[zlib.crc32(f"{key}:{good}:line".encode()) % len(lines)]
+
+
+def _description(key: str, good: str, place: Mapping[str, Any], site: Mapping[str, Any],
+                 reason: Mapping[str, Any]) -> Tuple[str, str, str]:
+    """(noun, form, one line from the ground) for a town's specialty.
+
+    ``form`` is how the name is put together from the town's name: ``town``
+    ("Vaniath red"), ``of_town`` ("the saffron of Vaniath") or ``of_hills``
+    ("the saffron of the Vaniath hills"). The line reads the site -- volcanic
+    or limestone ground, height, warmth, rain, a harbour, a river -- and says
+    what that ground does to the good.
+    """
+    from .goods import site_words
+    words = site_words(site)
+    temp = float(site.get("temp", 12.0))
+    warmest = float(site.get("warmest", temp + 8.0))
+    precip = float(site.get("precip", 800.0))
+    biome = str(place.get("biome") or "")
+    port, river = bool(place.get("port")), bool(site.get("water"))
+    deposit = reason.get("deposit") or {}
+    if good == "wine":
+        colour = "red" if warmest >= 23.0 else "white"
+        if words["volcanic"]:
+            if colour == "red":
+                return "black", "town", "a dark, mineral red from the volcanic slopes above the town"
+            return "white", "town", "a smoky, mineral white from vines in the black volcanic soil"
+        if words["limestone"]:
+            return colour, "town", f"a pale, flinty {colour} from vines rooted in the limestone"
+        if words["high"]:
+            return colour, "town", f"a {colour} from terraced vineyards high above the town"
+        if precip < 550.0 and warmest >= 25.0:
+            return colour, "town", f"a heavy, sun-sweet {colour} from hot, dry hillsides"
+        if warmest < 20.0:
+            return "white", "town", "a thin, sharp white from vines at the very edge of ripening"
+        if river:
+            return colour, "town", f"a soft, easy {colour} from the vineyards along the river"
+        return colour, "town", _pick(key, good, (
+            f"a soft, fruity {colour} from the vineyards around the town",
+            f"a {colour} laid down in the town's cellars for a year before it is sold"))
+    if good == "beer":
+        grain = str(reason.get("species") or "barley")
+        if grain in ("sorghum", "millet"):
+            return f"{grain} beer", "town", f"a sour, cloudy {grain} beer brewed for feast days"
+        if temp < 6.0:
+            return "black ale", "town", "a strong black ale, brewed dark against the long winters"
+        if reason.get("hops"):
+            return "pale ale", "town", "a bitter pale ale brewed with the valley's own hops"
+        if river:
+            return "brown ale", "town", "a sweet, malty brown ale brewed with the river's soft water"
+        return "brown ale", "town", "a sweet, malty brown ale of barley country"
+    if good == "cider":
+        if temp < 7.0:
+            return "cider", "town", "a hard, dry cider from orchards that know deep frosts"
+        return "cider", "town", "a sharp, cloudy cider pressed from the orchards around the town"
+    if good == "mead":
+        if words["heath"] or biome in _HEATH_BIOMES:
+            return "heather mead", "town", "a dark heather mead from hives set out on the moors"
+        if biome in _FOREST_BIOMES:
+            return "forest mead", "town", "a mead of lime-blossom and wild forest honey"
+        return "mead", "town", "a golden mead from hives in the summer meadows"
+    if good == "rice_wine":
+        if words["high"]:
+            return "rice wine", "town", "a cloudy rice wine brewed in the terraced hills"
+        return "rice wine", "town", "a clear, dry rice wine from the paddies of the plain"
+    if good == "spirits":
+        still = reason.get("still")
+        if still == "cane":
+            if port:
+                return "rum", "town", "a dark rum, aged in casks in the warehouses by the harbour"
+            if words["high"]:
+                return "cane spirit", "town", "a fiery white cane spirit from the hill mills"
+            return "rum", "town", _pick(key, good, (
+                "a dark cane spirit distilled from the molasses of the sugar mills",
+                "a raw, sweet rum drunk young from the mill yards"))
+        if still == "grain" and reason.get("species") == "potato":
+            return "white spirit", "town", "a clear potato spirit, drunk ice-cold"
+        if still == "grain":
+            return "rye spirit", "town", "a fierce, clear spirit distilled from rye against the cold"
+        return "brandy", "town", "a brandy distilled from the town's own wine"
+    if good == "tea":
+        if words["high"]:
+            return "highland tea", "town", "a fragrant tea from misty hill gardens"
+        return "black tea", "town", "a dark, strong tea from the lowland gardens"
+    if good == "coffee":
+        if words["volcanic"]:
+            return "coffee", "town", "a bright coffee grown in the volcanic soil of the highlands"
+        if words["high"]:
+            return "coffee", "town", "a sharp, fragrant coffee from the high groves above the town"
+        return "coffee", "town", "a heavy, earthy coffee from shaded hillside groves"
+    if good == "cacao":
+        if river:
+            return "cacao", "town", "bitter cacao beans from the shaded forests along the river"
+        return "cacao", "town", "cacao beans fermented in banana leaves and dried in the town square"
+    if good == "silk":
+        if words["high"]:
+            return "silk", "town", "raw silk reeled from cocoons in the hill villages"
+        if port:
+            return "silk", "town", "a light, lustrous silk woven for the ships that call at the harbour"
+        return "silk", "town", _pick(key, good, (
+            "a fine, lustrous silk spun from worms fed on the mulberry groves",
+            "a heavy figured silk from the town's own looms"))
+    if good == "saffron":
+        return ("saffron", "of_hills" if words["high"] else "of_town",
+                "crimson threads picked by hand from autumn crocus fields")
+    if good in ("cinnamon", "pepper", "cloves", "nutmeg", "vanilla", "cardamom"):
+        return good, "town", {
+            "cinnamon": "sweet bark peeled from laurels on the wet coast",
+            "pepper": "black peppercorns from vines climbing the forest trees",
+            "cloves": "dried flower buds with a sharp, numbing heat",
+            "nutmeg": "nutmeg and mace from groves near the sea",
+            "vanilla": "cured pods of a forest orchid, pollinated by hand",
+            "cardamom": "green pods from the shade of the monsoon hills",
+        }[good]
+    if good == "tobacco":
+        return "leaf", "town", "a dark, heavy tobacco cured in the barns of the plain"
+    if good == "pearls":
+        return "pearls", "town", "pearls brought up by divers from the warm banks off the town"
+    if good == "purple_dye":
+        return ("purple", "town",
+                "the murex purple, boiled from sea snails in the dye works by the shore")
+    if good == "coral":
+        return "red coral", "town", "red coral cut from the reefs and polished for beads"
+    if good == "ivory":
+        return "ivory", "town", "ivory from the elephant herds of the plains"
+    if good == "spices":
+        return "spice", "town", "spices of the hot, wet forests around the town"
+    if good == "incense":
+        return "incense", "town", "frankincense and myrrh bled from the desert trees"
+    if deposit:
+        noun = label(good)
+        where = str(deposit.get("name") or "")
+        where = where[4:] if where.startswith("The ") else where
+        line = " ".join(part for part in (str(deposit.get("grade") or ""), noun) if part)
+        if where:
+            line += f" from the {where}"
+        if deposit.get("reason"):
+            line += f" ({deposit['reason']})"
+        return noun, "town", line
+    return label(good), "town", f"{label(good)} of the town's own making"
+
+
+def _strength(good: str, why: Mapping[str, Any]) -> float:
+    """How strongly the ground makes a good: its species' suitability, a
+    deposit's grade, or a middling 0.6 for a good of the summary's words."""
+    reason = why.get(good) or {}
+    if reason.get("deposit"):
+        return 0.4 + 0.2 * max(_grade(reason["deposit"]), 0)
+    if reason.get("suitability") is not None:
+        return float(reason["suitability"])
+    return 0.6
+
+
+def _specialty(key: str, place: Mapping[str, Any], goods: List[str], why: Mapping[str, Any],
+               evidence: Mapping[str, Any], namer: Any = None, family: Optional[str] = None,
+               makers: Optional[Mapping[str, int]] = None) -> Optional[Dict[str, Any]]:
+    """The one thing a town is known for, if its ground makes anything worth a name.
+
+    The best of its drinks and luxuries by how strongly its ground makes them,
+    drinks a little ahead, and a good few other towns make ahead of one every
+    town in the region makes (``makers``: how many settlements of the world
+    make each good) -- a world of a hundred rum towns still has its one
+    pearl harbour.
+    """
+    worthy = [good for good in goods if good in _SPECIALTY_RANK]
+    if not worthy:
+        return None
+    makers = makers or {}
+
+    def score(good: str) -> float:
+        drink = 1.25 if _SPECIALTY_RANK[good] == 0 else 1.0
+        return round(_strength(good, why) * drink / math.sqrt(makers.get(good, 1) + 2.0), 6)
+
+    good = min(worthy, key=lambda item: (-score(item), _SPECIALTY_RANK[item], -_value(item), item))
+    reason = dict(why.get(good) or {})
+    noun, form, line = _description(key, good, place, _site(place, evidence), reason)
+    record: Dict[str, Any] = {"settlement": key, "good": good, "noun": noun, "form": form,
+                              "description": line, "score": score(good)}
+    if (reason.get("deposit") or {}).get("name"):
+        record["source"] = reason["deposit"]["name"]
+    if namer is not None and _SPECIALTY_RANK[good] == 0 \
+            and zlib.crc32(f"{key}:{good}:native".encode()) % NATIVE_SHARE == 0:
+        word = namer.word(family, f"{key}:{good}")
+        if word:
+            record["native"] = word
+    return record
+
+
+def specialty_name(record: Mapping[str, Any], town: str) -> str:
+    """A specialty's name, from the town's name as it stands."""
+    noun = str(record.get("noun") or label(str(record.get("good") or "")))
+    native = record.get("native") or {}
+    if native.get("word"):
+        if record.get("good") == "wine":
+            noun = f"{noun} wine"
+        return f"{native['word']}, the {noun} of {town}"
+    form = record.get("form")
+    if form == "of_hills":
+        return f"the {noun} of the {town} hills"
+    if form == "of_town":
+        return f"the {noun} of {town}"
+    return f"{town} {noun}"
+
+
+def _capital_of(realm_id: str, members: Iterable[str]) -> Optional[str]:
+    """The realm's C-id, whose tongue its towns name things in."""
+    number = str(realm_id).rsplit("_", 1)[-1]
+    if number.isdigit():
+        return f"C{int(number)}"
+    return next((key for key in members if str(key).startswith("C")), None)
 
 
 def _km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float = 6100.0) -> float:
@@ -144,11 +647,17 @@ def _km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float = 6100.
 # ---------------------------------------------------------------------------
 
 def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
-              names: Optional[Mapping[str, Any]] = None, radius_km: float = 6100.0) -> List[Dict[str, Any]]:
-    """Every market: where it is, the towns that trade there, and what they make.
+              names: Optional[Mapping[str, Any]] = None, radius_km: float = 6100.0, *,
+              world_dir: Optional[str] = None, ground: Optional[Mapping[str, Any]] = None
+              ) -> List[Dict[str, Any]]:
+    """Every market: where it is, the towns that trade there, what they make
+    and what they are known for.
 
-    Prices are left to ``apply``, which reckons them from every market's
-    goods once the author's changes are in.
+    With ``world_dir`` (a finished world's folder) the goods are read from its
+    species ranges and worked deposits (world/goods.py); ``ground`` hands in
+    such a reading directly. Without either, from the summary's words alone.
+    Prices are left to ``apply``, which reckons them from every market's goods
+    once the author's changes are in.
     """
     from .provinces import settlements as all_settlements
     rows = {f"{prefix}{index}": row for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))
@@ -159,6 +668,12 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     markets = [place for place in places.values() if place["tier"] < 2]
     if not markets:
         return []
+    if ground is None and world_dir:
+        from .goods import read as read_ground
+        ground = read_ground(world_dir, {key: rows.get(key) or places[key] for key in places})
+    reading = (ground or {}).get("places") or {}
+    namer = (ground or {}).get("namer")
+    capital = {str(realm_id): _capital_of(str(realm_id), ids) for realm_id, ids in (realm_settlements or {}).items()}
     catchment: Dict[str, List[str]] = {place["id"]: [place["id"]] for place in markets}
     for place in places.values():
         if place["tier"] < 2:
@@ -167,18 +682,72 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
                and realm_of.get(place["id"])]
         nearest = min(own or markets, key=lambda market: (_km(place, market, radius_km), market["id"]))
         catchment[nearest["id"]].append(place["id"])
-    out = []
-    for market in sorted(markets, key=lambda row: (row["tier"], row["id"])):
+    ordered = sorted(markets, key=lambda row: (row["tier"], row["id"]))
+    # What every place makes first: a town's specialty is weighed against how
+    # many places in the whole world make the same good.
+    made_by: Dict[str, Tuple[List[str], Dict[str, Any]]] = {}
+    for key in places:
+        row = rows.get(key) or {}
+        if ground is not None:
+            made_by[key] = goods_at(row, reading.get(key) or {},
+                                    species_known=bool(ground.get("species_known")),
+                                    deposits_known=bool(ground.get("deposits_known")))
+        else:
+            made_by[key] = (made_at(row), {})
+    makers: Dict[str, int] = {}
+    for made, _why in made_by.values():
+        for good in made:
+            makers[good] = makers.get(good, 0) + 1
+    supplies: Dict[str, Dict[str, int]] = {}
+    specialties: Dict[str, List[Dict[str, Any]]] = {}
+    for market in ordered:
         supply: Dict[str, int] = {}
+        found: List[Dict[str, Any]] = []
         for key in catchment[market["id"]]:
-            for good in made_at(rows.get(key) or {}):
+            row = rows.get(key) or {}
+            made, why = made_by[key]
+            for good in made:
                 supply[good] = supply.get(good, 0) + TIER_WEIGHT[places[key]["tier"]]
+            family = namer.family(capital.get(realm_of.get(key, ""))) if namer is not None else None
+            record = _specialty(key, row, made, why, reading.get(key) or {}, namer, family, makers)
+            if record:
+                found.append(record)
+        # What the market makes of what its towns bring.
+        fibre = sum(supply.get(good, 0) for good in _FIBRES)
+        if fibre >= CLOTH_FIBRE:
+            supply["textiles"] = min(fibre, TIER_WEIGHT[0])
+            if any(good in supply for good in _DYES):
+                supply["dyed_cloth"] = 1
+        if "timber" in supply:
+            supply["lumber"] = min(supply["timber"], TIER_WEIGHT[0])
+        supplies[market["id"]] = supply
+        specialties[market["id"]] = sorted(
+            found, key=lambda item: (places[item["settlement"]]["tier"], -item["score"], item["settlement"]))
+    # Bronze is cast where copper and tin meet: a market with one of them and
+    # the other within reach (half the distance between two ports).
+    for market in ordered:
+        supply = supplies[market["id"]]
+        for have, want in (("copper", "tin"), ("tin", "copper")):
+            if have not in supply or "bronze" in supply:
+                continue
+            for other in ordered:
+                if want not in supplies[other["id"]]:
+                    continue
+                distance = 0.0 if other is market else _km(market, other, radius_km) * (
+                    SEA if market["port"] and other["port"] else 1.0)
+                if distance <= BRONZE_REACH_KM:
+                    supply["bronze"] = 1
+                    break
+    out = []
+    for market in ordered:
+        supply = supplies[market["id"]]
         out.append({"id": f"market_{market['id']}", "settlement": market["id"], "name": market["name"],
                     "radius_km": float(radius_km),
                     "realm_id": realm_of.get(market["id"], ""), "tier": "great market" if market["tier"] == 0 else "market",
                     "lat": round(market["lat"], 4), "lon": round(market["lon"], 4), "port": market["port"],
                     "towns": [key for key in catchment[market["id"]] if key != market["id"]],
-                    "supply": dict(sorted(supply.items(), key=lambda item: (-item[1], item[0])))})
+                    "supply": dict(sorted(supply.items(), key=lambda item: (-item[1], item[0]))),
+                    "specialties": specialties[market["id"]]})
     return out
 
 
@@ -225,7 +794,10 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
                         "from": prices[good]["from"], "from_name": prices[good]["from_name"],
                         "distance_km": prices[good]["distance_km"]} for good in wanted[:MAX_LIST]]
         valued = sorted(supply, key=lambda good: (-GOODS.get(good, ("", "", 0))[2], -supply[good], good))
-        row["generated_famous_for"] = label(valued[0]) if valued else ""
+        known = row.get("specialties") or []
+        own = next((item for item in known if item.get("settlement") == row.get("settlement")), None)
+        best = own or (known[0] if known else None)
+        row["generated_famous_for"] = (best["name"] if best else label(valued[0]) if valued else "")
 
 
 # ---------------------------------------------------------------------------
@@ -268,6 +840,20 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
         row["added"] = list(edit.get("added") or [])
         row["removed"] = list(edit.get("removed") or [])
         row["name"] = str(cities.get(row.get("settlement")) or row.get("name") or row.get("settlement"))
+        # The towns' specialties, named from the towns' names as they stand;
+        # a good the author struck from the market takes its specialties.
+        raw = row["generated_specialties"] if "generated_specialties" in row else row.get("specialties") or []
+        raw = [{key: item[key] for key in item if key not in ("name", "settlement_name")}
+               for item in raw if isinstance(item, Mapping)]
+        row["generated_specialties"] = raw
+        named = []
+        for item in raw:
+            if item.get("good") not in supply:
+                continue
+            town = str(cities.get(item.get("settlement")) or item.get("settlement_name")
+                       or (row["name"] if item.get("settlement") == row.get("settlement") else item.get("settlement")))
+            named.append({**item, "settlement_name": town, "name": specialty_name(item, town)})
+        row["specialties"] = named
         row["notes"] = edit.get("notes") or ""
         row["authored"] = bool(edit)
         row["_famous"] = edit.get("famous_for") or ""
@@ -287,6 +873,26 @@ def market_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[s
     return None
 
 
+def specialty_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[str, Any]]:
+    """What a settlement is known for, by name, if anything."""
+    market = market_of(lore, settlement_id)
+    for item in (market or {}).get("specialties") or []:
+        if isinstance(item, Mapping) and item.get("settlement") == settlement_id:
+            return item
+    return None
+
+
+def specialty_line(item: Mapping[str, Any]) -> str:
+    """"Vaniath red — a dark, mineral red from the volcanic slopes above the town"."""
+    line = str(item.get("name") or "")
+    if item.get("description"):
+        line += f" — {item['description']}"
+    native = item.get("native") or {}
+    if native.get("meaning"):
+        line += f" (its name means “{native['meaning']}”)"
+    return line
+
+
 def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, List[str]]:
     """What a realm's markets sell that is dear elsewhere, and what they all must buy."""
     mine = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") == realm_id]
@@ -299,8 +905,16 @@ def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, List[str]]:
     imports = sorted({item["good"] for row in mine for item in row.get("buys") or []} - made,
                      key=lambda good: (-GOODS.get(good, ("", "", 0))[2], good))
     return {"exports": [label(good) for good in exports[:MAX_LIST]],
-            "imports": [label(good) for good in imports[:MAX_LIST]]}
+            "imports": [label(good) for good in imports[:MAX_LIST]],
+            "specialties": [str(item.get("name")) for row in mine for item in row.get("specialties") or []
+                            if item.get("name")][:MAX_LIST]}
 
 
 def options() -> List[Dict[str, str]]:
-    return [{"id": key, "label": value[0], "category": value[1]} for key, value in GOODS.items()]
+    """Every good, in its group's order, for the market editor's picker."""
+    return [{"id": key, "label": value[0], "category": value[1],
+             "category_label": CATEGORY_LABELS[value[1]]} for key, value in GOODS.items()]
+
+
+def categories() -> List[Dict[str, str]]:
+    return [{"id": key, "label": value} for key, value in CATEGORIES]

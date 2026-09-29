@@ -113,6 +113,35 @@ by how much.
     no settlements of CartoVox's own invention beside them.
   Each is saved as ordinary settings, so rebuilds, reseeds and recipes keep
   it.
+- **Hand-drawn maps on paper are read by their lines.** A pencil or ink
+  map photographed on plain or ruled paper was read as one colour, or as
+  a heightmap. Its drawn coasts are now the coastline: land is what they
+  enclose, told apart by the names and borders drawn inside it. On test
+  photos like the ones testers sent, 97–99% of the land now comes out
+  right, where 22–36% did.
+- **A photo of a sheet is read as the sheet.** The paper is found and
+  squared up; the table, binder holes, ruled lines, glare and shadows are
+  no longer read as land or sea.
+- **Swap a region with one click.** Inspect the reading has Swap regions:
+  click any region the reader got wrong to turn it into land or sea, with
+  undo, instead of tracing the whole coast by hand.
+- **Combine several map files into one world.** A map scanned in
+  quarters, or a continent drawn across several sheets, now imports as
+  one: choose **Combine several map files…**, or pick or drop several
+  files at once, and they are laid on an arrangement canvas. Files that
+  overlap place themselves from the detail they share, and each pair
+  says whether it matched and how sure it is; on a test map cut in four,
+  one quarter turned 7° and shrunk, every quarter landed within a tenth
+  of a pixel. The rest you place as a grid, by the latitude and
+  longitude each covers, or by hand: drag, turn and resize, with edges
+  that snap and one-pixel nudges.
+- **One picture, read like any other.** The files are blended into one
+  map up to 8,192 px across, which then gets the usual coastline check,
+  questions and "what is this import for". Parts no file covers are
+  generated with the world around your map, or read as sea if you say
+  so. The import report names the file each part came from, the files
+  are kept with the world and travel in its recipe, and **Arrange
+  sections** opens the arrangement again to move a file and combine anew.
 - **More of an Azgaar map comes through.** Azgaar provinces become real
   provinces seated on the author's towns, and religions replace the
   generated faiths with their deity, form, culture and followers. Markers,
@@ -204,10 +233,70 @@ by how much.
   views used to be shown only at the size they were saved. They can now be
   drawn at two to four times that size from the saved world; the sheets
   that cannot say why.
+- **Several measurements on the map at once.** Finish a route or close a
+  shape and it stays on the map in its own colour, with its total on a
+  label, and the next click starts another. The Measure panel lists them
+  to select, hide, rename or delete, and they come back with the world.
+- **Measure works on a phone again.** The measure panel no longer
+  stretches over the whole map on narrow screens.
 - **Hotspots.** A hotspot can be an area as well as a point, on the world
   map and on regional maps, and can open a viewpoint, a Codex page or a kept
   file as well as a scene. A world holds up to 200. Hotspots also work in
   the offline interactive map.
+
+## Species, deposits and trade
+
+- **Wines, ales, meads and a great deal more.** Markets now trade 85
+  goods in nine groups: wine, ale, mead, cider, rice wine, rum and other
+  spirits, tea, coffee and cacao; wool, cotton, linen, silk, rope, woven
+  and dyed cloth; lumber; saffron, cinnamon, pepper and other spices;
+  pearls, coral, murex purple and whale oil; tin, silver, gold, bronze
+  and ten kinds of gem.
+- **What a town makes comes from its ground.** A settlement grows what
+  the species maps say thrives around it, works the deposits beside it
+  and fishes what lives off its harbour. Grapes become wine where they
+  ripen and barley becomes ale where they do not; cane becomes sugar and
+  rum; a market weaves its towns' wool and flax, dyes the cloth when a
+  dye reaches it, and casts bronze where copper and tin meet.
+- **Towns are known for something, by name.** "Vaniath red", "Nkaifelak
+  forest mead", "the saffron of Ixbrokk", a few in the realm's own
+  tongue, each with a line from the ground it grows on. The dossier says
+  what a place is known for, and so do the Codex and the exports.
+- **The market editor groups its goods.** The picker lists them under
+  Drinks, Textiles, Spices, Gems and the rest, and each market shows its
+  towns' specialties. A saved world gets the new goods the next time it
+  is rebuilt or its lore is saved.
+- **Pinpoint tin, silver, amethyst and 22 other minerals.** The new
+  Deposits layer (View → Map aids, key O) pins named mines and gem fields
+  where the world's own rock puts them: tin in collision granite, silver
+  in volcanic arcs, diamonds in the oldest cratons, salt in dry basins.
+- **Every deposit explains itself.** Click a pin for its grade, size, the
+  geology that made it, the nearest town and whether anyone works it;
+  worked sites are named in the tongue of the realm they lie in.
+- **Filter and search the deposits.** Tick minerals by group, show worked
+  or undiscovered sites, or type "tin" to list the tin mines, richest
+  first. The cell inspector lists the deposits beside any cell.
+- **Saved worlds get deposits without a rebuild.** They are placed from
+  the saved map the first time you ask, and travel with the GeoJSON and
+  GeoPackage exports.
+- **The Species map shows its picker and its key again.** In the World
+  view the key was folded into one thin line that hid the species list
+  and every word about the colours. It is a card again, on every map
+  with controls (sea level and ports too).
+- **Find a species by name or by use, and filter by group.** Type
+  saffron, wine, dye or wool; the groups (crops, livestock, bees and
+  silkworms, wild animals, wild plants, sea and shore) are chips with
+  counts. Enter shows the first match.
+- **A key beside the map says what each colour means.** Cannot live,
+  marginal, thrives and ideal; what plain relief and plain sea mean; and
+  the chosen species' needs in your units, its uses and its share.
+- **Spices, fibres, drinks and the sea: 69 species, up from 42.**
+  Saffron, cinnamon, pepper, clove, nutmeg, vanilla, cardamom, hops,
+  barley, flax, hemp, indigo, honeybees, silkworms, alpacas, and pearl
+  oysters, murex, coral, cod and whales in the sea.
+- **River-loving crops no longer cover Sketch worlds.** Reach to a river
+  is measured in kilometres, so rice and date palms follow the rivers
+  instead of a grid of stripes across half the land.
 
 ## Scenes
 
@@ -310,6 +399,17 @@ by how much.
   water gathering in, and peat needs a wet driest season. Poorly drained
   steppe is gone, and on the test world peat covers 1.5% of the land
   instead of 0.8%, none of it on dry ground.
+- **Rivers that build deltas show them.** The simulation has always
+  decided which mouths build a delta: a big river that reaches the sea
+  with almost no gradient left, over a shelf shallow enough to build on.
+  Until now only the illustrated atlas drew one. The World map and the
+  relief, biome, soil and resource sheets now draw its distributaries
+  fanning from the river across the delta to the coast, over a wash of
+  wet ground. A river that builds no delta still ends in an estuary.
+- **Deltas have names.** A river's gazetteer dossier says when it ends in
+  a delta, how large its plain is and which sea it fans into; the cell
+  inspector says "On the … delta" on that plain; and the world's summary
+  lists every delta, so the calibration report counts them at last.
 - **Stream order carries through lakes.** A river leaving a lake used to
   start again as the smallest stream. A lake now counts as a confluence,
   so its outlet carries the order of the rivers flowing in. No river's
@@ -443,6 +543,20 @@ by how much.
   art, structure and style libraries show Trash, or Restore and Delete,
   only when they apply; the reference-image tools wait until they are
   needed; and an empty gap in the Codex's vault sync panel is gone.
+- **The world switcher no longer offers worlds it cannot open.** A world
+  still generating, or a run that failed or was interrupted, is listed
+  greyed out with its state, where a click used to close the menu and do
+  nothing. If a world cannot be opened from anywhere, a message says why.
+- **The world switcher lists every world.** It stopped at twelve; now the
+  list scrolls, Open Library and Create a world stay in view below it, and
+  the arrow keys move through it.
+- **An imported map no longer grows a ruled strip into the sea.** When
+  "complete the world" placed your map on a generated planet, land that
+  met the edge of your sheet ran on into the ocean as a flat-ended
+  rectangle, generated seamounts beside it came up as round islands, and
+  deep sea at the edge left a hard-edged pit. The edge now blends into
+  the world around it: coasts carry on a little and taper, and the blend
+  never raises islands of its own. Worlds without an import are unchanged.
 - **Grimdark and Imhof rivers.** The first time a world was shown in the
   Grimdark or Imhof style, its rivers were drawn as blocks. They are lines
   from the start now.

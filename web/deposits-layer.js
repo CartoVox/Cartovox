@@ -1,0 +1,487 @@
+/*
+ * CartoVox deposits layer.
+ *
+ * A tester asked to "precisely pin point amethyst or tin or silver". The
+ * server places named mineral and gem deposits from the world's own geology
+ * (world/deposits.py, GET /api/worlds/<id>/deposits); this module draws them
+ * as pins over the world map, filters them by mineral, status and text, shows
+ * a card for the one clicked, and answers the cell inspector's "what lies
+ * near here".
+ */
+(function attachAtlasDeposits(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasDeposits = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function depositsModule() {
+  'use strict';
+
+  /* One shape per group so the key reads without colour: metals are
+     rounds, gems cut stones, other minerals triangles. */
+  const SHAPES = Object.freeze({
+    metals: 'M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z',
+    gems: 'M0-6 5.4 0 0 6-5.4 0Z',
+    other: 'M0-5.6 5.4 4.2H-5.4Z',
+  });
+  const GROUP_NOUN = Object.freeze({ metals: 'metal', gems: 'gem', other: 'mineral' });
+  const STORAGE_PREFIX = 'cartovox.depositsOverlay.';
+  const SEARCH_LIMIT = 12;
+
+  function shape(group) {
+    return SHAPES[group] || SHAPES.other;
+  }
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const storage = context.storage;
+    const request = context.fetch;
+    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const mapGeometry = context.mapGeometry || {};
+    const currentGeoFrame = context.currentGeoFrame || (() => null);
+    const currentMapView = context.currentMapView || (() => null);
+    const claimWorldPanel = context.claimWorldPanel || (() => {});
+    const displayDistance = context.displayDistance
+      || (km => `${Math.round(Number(km))} km`);
+    const listeners = [];
+    let initialized = false;
+    let enabled = false;
+    let data = null;
+    let loading = null;
+    let loadVersion = 0;
+    let hidden = new Set();
+    let status = '';
+    let query = '';
+    let activeId = null;
+
+    const node = id => doc.getElementById?.(id) || null;
+
+    function listen(target, type, handler, options) {
+      if (!target?.addEventListener) return;
+      target.addEventListener(type, handler, options);
+      listeners.push({ target, type, handler, options });
+    }
+
+    function storageKey() {
+      return `cartovox.depositsOverlay.${state.activeWorldId || 'none'}`;
+    }
+
+    function save() {
+      if (!state.activeWorldId) return;
+      try {
+        storage?.setItem(storageKey(), JSON.stringify({
+          enabled, hidden: Array.from(hidden), status,
+        }));
+      } catch (_) { /* local persistence may be unavailable */ }
+    }
+
+    function restore() {
+      let saved = null;
+      try { saved = JSON.parse(storage?.getItem(storageKey()) || 'null'); } catch (_) { saved = null; }
+      hidden = new Set(Array.isArray(saved?.hidden) ? saved.hidden.map(String) : []);
+      status = ['worked', 'undiscovered'].includes(saved?.status) ? saved.status : '';
+      enabled = Boolean(saved?.enabled);
+      query = '';
+      activeId = null;
+    }
+
+    async function fetchJson(params = '') {
+      const response = await request(
+        `/api/worlds/${encodeURIComponent(state.activeWorldId)}/deposits?${params}`);
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Could not read deposits');
+      return body;
+    }
+
+    function load(options = {}) {
+      if (!state.activeWorldId) return Promise.resolve(null);
+      if (data?.worldId === state.activeWorldId && !options.force) return Promise.resolve(data);
+      if (loading && !options.force) return loading;
+      const worldId = state.activeWorldId;
+      const version = ++loadVersion;
+      setStatusText('Placing deposits from this world’s rock, plates and rivers…');
+      loading = fetchJson().then(body => {
+        if (version !== loadVersion || state.activeWorldId !== worldId) return null;
+        data = { ...body, worldId };
+        render();
+        return data;
+      }).catch(error => {
+        if (version === loadVersion) {
+          setStatusText(`Could not place deposits: ${error.message}`);
+        }
+        return null;
+      }).finally(() => { if (version === loadVersion) loading = null; });
+      return loading;
+    }
+
+    function minerals() {
+      return data?.minerals || [];
+    }
+
+    function mineral(id) {
+      return minerals().find(row => row.id === id) || null;
+    }
+
+    function matches(row) {
+      if (hidden.has(row.mineral)) return false;
+      if (status && row.status !== status) return false;
+      if (!query) return true;
+      // Each word must begin a word of the deposit: "tin" finds tin and
+      // Tinworks, not the continental crust in a reason.
+      const words = [row.label, row.mineral, row.mineral_name, row.reason, row.grade,
+        row.status, row.nearest_settlement?.name].join(' ').toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      return query.toLowerCase().split(/\s+/).filter(Boolean)
+        .every(part => words.some(word => word.startsWith(part)));
+    }
+
+    const GRADE_RANK = { legendary: 0, rich: 1, workable: 2, poor: 3 };
+
+    function byInterest(a, b) {
+      return Number(b.worked) - Number(a.worked)
+        || (GRADE_RANK[a.grade] ?? 9) - (GRADE_RANK[b.grade] ?? 9)
+        || String(a.label).localeCompare(String(b.label));
+    }
+
+    function shown() {
+      return (data?.deposits || []).filter(matches);
+    }
+
+    function setStatusText(text) {
+      const note = node('deposits-summary');
+      if (note) note.textContent = text;
+    }
+
+    function canShow() {
+      const view = currentMapView();
+      return Boolean(enabled && data && view && view.layout === 'world-map'
+        && view.inspectable !== false);
+    }
+
+    function renderFilters() {
+      const box = node('deposits-minerals');
+      if (!box) return;
+      const groups = data?.groups || [];
+      box.innerHTML = groups.map(group => {
+        const rows = minerals().filter(row => row.group === group.id);
+        const on = rows.filter(row => !hidden.has(row.id)).length;
+        return `<fieldset class="deposits-group" data-deposit-group-box="${escapeHtml(group.id)}">
+          <legend><label><input type="checkbox" data-deposit-group="${escapeHtml(group.id)}"
+            ${on === rows.length ? 'checked' : ''}${on > 0 && on < rows.length ? ' data-mixed="true"' : ''}>
+            <svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="${shape(group.id)}"/></svg>
+            ${escapeHtml(group.label)}</label></legend>
+          ${rows.map(row => `<label class="deposits-mineral${row.total ? '' : ' is-empty'}">
+            <input type="checkbox" data-deposit-mineral="${escapeHtml(row.id)}"
+              ${hidden.has(row.id) ? '' : 'checked'}>
+            <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(row.colour)}"></span>
+            <span>${escapeHtml(row.name)}</span>
+            <small title="${escapeHtml(row.note)}">${row.total ? `${row.worked}/${row.total}` : 'none'}</small>
+          </label>`).join('')}
+        </fieldset>`;
+      }).join('');
+      box.querySelectorAll('[data-mixed]').forEach(input => { input.indeterminate = true; });
+    }
+
+    function renderList(rows) {
+      const list = node('deposits-results');
+      if (!list) return;
+      if (!query) {
+        list.innerHTML = '';
+        list.classList.add('hidden');
+        return;
+      }
+      list.classList.remove('hidden');
+      const ranked = rows.slice().sort(byInterest);
+      list.innerHTML = ranked.length
+        ? ranked.slice(0, SEARCH_LIMIT).map(row => `<li><button type="button" class="deposits-result"
+            data-deposit-open="${escapeHtml(row.id)}">
+            <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(mineral(row.mineral)?.colour || '#999')}"></span>
+            <strong>${escapeHtml(row.label)}</strong>
+            <small>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.status)}${row.nearest_settlement ? ` · ${escapeHtml(displayDistance(row.nearest_settlement.distance_km))} from ${escapeHtml(row.nearest_settlement.name)}` : ''}</small>
+          </button></li>`).join('')
+          + (rows.length > SEARCH_LIMIT ? `<li class="deposits-more">and ${rows.length - SEARCH_LIMIT} more on the map</li>` : '')
+        : '<li class="deposits-more">No deposit matches.</li>';
+    }
+
+    function renderPins(rows) {
+      const svg = node('deposit-map-overlay');
+      if (!svg) return;
+      svg.innerHTML = rows.map(row => {
+        const colour = mineral(row.mineral)?.colour || '#999';
+        const label = `${row.mineral_name}: ${row.label} (${row.grade}, ${row.status})`;
+        return `<g class="deposit-pin${row.worked ? ' is-worked' : ' is-undiscovered'}${row.id === activeId ? ' is-active' : ''}"
+            data-deposit-id="${escapeHtml(row.id)}" data-mineral="${escapeHtml(row.mineral)}"
+            data-lat="${Number(row.lat)}" data-lon="${Number(row.lon)}"
+            tabindex="0" role="button" aria-label="${escapeHtml(label)}"
+            style="--deposit-colour:${escapeHtml(colour)}">
+          <title>${escapeHtml(label)}</title>
+          <path class="deposit-pin-halo" d="${shape(row.group)}"/>
+          <path class="deposit-pin-shape" d="${shape(row.group)}"/>
+        </g>`;
+      }).join('');
+      sync();
+    }
+
+    function render() {
+      const button = node('btn-deposits');
+      button?.setAttribute('aria-pressed', String(enabled));
+      const statusSelect = node('deposits-status');
+      if (statusSelect && statusSelect.value !== status) statusSelect.value = status;
+      if (!data) {
+        renderPins([]);
+        return;
+      }
+      renderFilters();
+      const rows = shown();
+      const worked = rows.filter(row => row.worked).length;
+      setStatusText(data.total
+        ? `Showing ${rows.length} of ${data.total} deposits · ${worked} worked`
+        : 'This world’s rock holds no deposit rich enough to pin.');
+      renderList(rows);
+      renderPins(enabled ? rows : []);
+    }
+
+    function sync() {
+      const svg = node('deposit-map-overlay');
+      const image = node('active-map-img');
+      if (!svg) return;
+      const visible = canShow();
+      svg.classList.toggle('hidden', !visible);
+      if (!visible || !image) return;
+      const plate = mapGeometry.geoRectInLayout?.(image, currentGeoFrame());
+      if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
+      svg.style.left = `${plate.left}px`;
+      svg.style.top = `${plate.top}px`;
+      svg.style.width = `${plate.width}px`;
+      svg.style.height = `${plate.height}px`;
+      svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.querySelectorAll('.deposit-pin').forEach(pin => {
+        const fraction = mapGeometry.latLonToFraction?.(Number(pin.dataset.lat), Number(pin.dataset.lon));
+        if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) {
+          pin.setAttribute('visibility', 'hidden');
+          return;
+        }
+        pin.removeAttribute('visibility');
+        pin.setAttribute('transform',
+          `translate(${(fraction.x * plate.width).toFixed(2)} ${(fraction.y * plate.height).toFixed(2)})`);
+      });
+    }
+
+    function showPanel() {
+      const panel = node('deposits-panel');
+      if (!panel) return;
+      claimWorldPanel('deposits-panel');
+      panel.classList.remove('hidden');
+    }
+
+    function setEnabled(value) {
+      enabled = Boolean(value && state.activeWorldId);
+      if (enabled) {
+        showPanel();
+        load().then(render);
+      } else {
+        node('deposits-panel')?.classList.add('hidden');
+        closeCard();
+      }
+      render();
+      save();
+    }
+
+    function coordinates(row) {
+      const lat = Number(row.lat), lon = Number(row.lon);
+      return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+    }
+
+    function closeCard() {
+      activeId = null;
+      node('deposit-card')?.classList.add('hidden');
+      node('deposit-map-overlay')?.querySelectorAll('.deposit-pin.is-active')
+        .forEach(pin => pin.classList.remove('is-active'));
+    }
+
+    function open(id) {
+      const row = (data?.deposits || []).find(item => item.id === id);
+      const card = node('deposit-card');
+      if (!row || !card) return false;
+      activeId = row.id;
+      showPanel();
+      const spec = mineral(row.mineral) || {};
+      const town = row.nearest_settlement;
+      const reach = town
+        ? `${escapeHtml(displayDistance(town.distance_km))} from ${escapeHtml(town.name)}${town.tier ? ` (${escapeHtml(town.tier.toLowerCase())})` : ''}`
+        : 'No settlement on this world yet';
+      const meaning = row.name_meaning
+        ? `<p class="deposit-card-meaning">“${escapeHtml(row.name_meaning)}”${row.name_say ? `, said ${escapeHtml(row.name_say)}` : ''}</p>` : '';
+      card.innerHTML = `
+        <div class="deposit-card-head">
+          <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(spec.colour || '#999')}"></span>
+          <div><span class="eyebrow">${escapeHtml(row.mineral_name)} · ${escapeHtml(GROUP_NOUN[row.group] || 'deposit')}</span>
+            <strong id="deposit-card-name">${escapeHtml(row.label)}</strong></div>
+          <button type="button" class="icon-btn" data-deposit-action="close" aria-label="Close deposit card">×</button>
+        </div>
+        ${meaning}
+        <div class="deposit-card-chips">
+          <span class="deposit-chip grade-${escapeHtml(row.grade)}">${escapeHtml(row.grade)}</span>
+          <span class="deposit-chip">${escapeHtml(row.size)}</span>
+          <span class="deposit-chip status-${escapeHtml(row.status)}">${row.worked ? 'worked' : 'undiscovered'}</span>
+        </div>
+        <p class="deposit-card-reason">${escapeHtml(row.reason.charAt(0).toUpperCase() + row.reason.slice(1))}.</p>
+        <dl class="deposit-card-facts">
+          <dt>Nearest town</dt><dd>${reach}</dd>
+          <dt>Where</dt><dd>${escapeHtml(coordinates(row))}</dd>
+          <dt>Status</dt><dd>${row.worked
+            ? 'Worked: within reach of a town or road.'
+            : 'Undiscovered: too remote, unsettled or ice-bound to be worked yet.'}</dd>
+        </dl>
+        <div class="deposit-card-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-deposit-action="centre">Centre</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="measure">Measure from here</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="inspect">Inspect the ground</button>
+        </div>`;
+      card.classList.remove('hidden');
+      node('deposit-map-overlay')?.querySelectorAll('.deposit-pin').forEach(pin =>
+        pin.classList.toggle('is-active', pin.dataset.depositId === row.id));
+      return true;
+    }
+
+    function act(action) {
+      const row = (data?.deposits || []).find(item => item.id === activeId);
+      if (action === 'close') { closeCard(); return; }
+      if (!row) return;
+      if (action === 'centre') context.focusCoordinate?.(row.lat, row.lon);
+      if (action === 'measure') context.measureFrom?.(row.lat, row.lon);
+      if (action === 'inspect') context.inspectCell?.(row.lat, row.lon, row.label);
+    }
+
+    /* The cell inspector's "deposits near here": asked of the server so the
+       radius follows the world's own cells. */
+    async function near(lat, lon) {
+      if (!state.activeWorldId) return [];
+      const worldId = state.activeWorldId;
+      const body = await fetchJson(`lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+      return state.activeWorldId === worldId ? (body.deposits || []) : [];
+    }
+
+    /* Open one deposit from elsewhere (the cell inspector): the layer comes
+       on so its pin is there to see. */
+    async function reveal(id) {
+      if (!enabled) {
+        enabled = true;
+        save();
+      }
+      await load();
+      render();
+      return open(id);
+    }
+
+    function reset() {
+      loadVersion += 1;
+      data = null;
+      loading = null;
+      restore();
+      node('deposit-card')?.classList.add('hidden');
+      if (enabled && state.activeWorldId) load().then(render);
+      else {
+        node('deposits-panel')?.classList.add('hidden');
+        render();
+      }
+    }
+
+    function init() {
+      if (initialized) return controller;
+      initialized = true;
+      listen(node('btn-deposits'), 'click', () => {
+        const panel = node('deposits-panel');
+        const panelOpen = panel && !panel.classList.contains('hidden');
+        // A layer left on behind another panel brings its panel back first.
+        if (enabled && !panelOpen) showPanel();
+        else setEnabled(!enabled);
+        // The button sits in the View menu; the panel it opens is where the
+        // author works next, so the menu steps out of its way.
+        if (enabled) {
+          const menu = node('map-view-menu');
+          if (menu?.open) menu.open = false;
+        }
+      });
+      listen(node('btn-close-deposits'), 'click', () => setEnabled(false));
+      listen(node('deposits-search'), 'input', event => {
+        query = String(event.target.value || '').trim();
+        render();
+      });
+      listen(node('deposits-status'), 'change', event => {
+        status = String(event.target.value || '');
+        render();
+        save();
+      });
+      listen(node('deposits-minerals'), 'change', event => {
+        const group = event.target.closest?.('[data-deposit-group]')?.dataset.depositGroup;
+        const id = event.target.closest?.('[data-deposit-mineral]')?.dataset.depositMineral;
+        if (group) {
+          minerals().filter(row => row.group === group).forEach(row => {
+            if (event.target.checked) hidden.delete(row.id); else hidden.add(row.id);
+          });
+        } else if (id) {
+          if (event.target.checked) hidden.delete(id); else hidden.add(id);
+        } else return;
+        render();
+        save();
+      });
+      listen(node('btn-deposits-only-all'), 'click', () => {
+        hidden = new Set();
+        render();
+        save();
+      });
+      listen(node('deposits-results'), 'click', event => {
+        const id = event.target.closest?.('[data-deposit-open]')?.dataset.depositOpen;
+        if (!id || !open(id)) return;
+        const row = data.deposits.find(item => item.id === id);
+        context.focusCoordinate?.(row.lat, row.lon);
+      });
+      listen(node('deposit-card'), 'click', event => {
+        const action = event.target.closest?.('[data-deposit-action]')?.dataset.depositAction;
+        if (action) act(action);
+      });
+      const overlay = node('deposit-map-overlay');
+      listen(overlay, 'pointerdown', event => event.stopPropagation());
+      const activate = event => {
+        const pin = event.target.closest?.('[data-deposit-id]');
+        if (pin) open(pin.dataset.depositId);
+      };
+      listen(overlay, 'click', activate);
+      listen(overlay, 'keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          activate(event);
+        }
+      });
+      listen(doc, 'cartovox:projection-changed', sync);
+      listen(doc, 'cartovox:map-turned', sync);
+      return controller;
+    }
+
+    function dispose() {
+      for (const entry of listeners.splice(0).reverse()) {
+        entry.target.removeEventListener?.(entry.type, entry.handler, entry.options);
+      }
+      initialized = false;
+    }
+
+    const controller = {
+      init, dispose, load, reset, render, sync, near, open, reveal,
+      setEnabled,
+      isEnabled: () => enabled,
+      shown,
+      setQuery: value => { query = String(value || '').trim(); render(); },
+      only: ids => {
+        const keep = new Set(ids || []);
+        hidden = new Set(minerals().map(row => row.id).filter(id => !keep.has(id)));
+        render();
+        save();
+      },
+    };
+    return controller;
+  }
+
+  return { create, SHAPES, STORAGE_PREFIX };
+}));

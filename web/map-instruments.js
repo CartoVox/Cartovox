@@ -30,6 +30,7 @@
     { id: 'cell-inspector', label: 'Cell inspector' },
     { id: 'lore-feature-card', label: 'Place card' },
     { id: 'region-explorer', label: 'Regional lens' },
+    { id: 'deposits-panel', label: 'Deposits', control: 'btn-deposits' },
     { id: 'climate-lab-panel', label: 'Climate Lab', control: 'btn-climate-lab' },
     { id: 'weather-year-panel', label: 'Weather', control: 'btn-weather-year' },
     { id: 'director-audit-panel', label: 'Tectonics', control: 'btn-director-audit' },

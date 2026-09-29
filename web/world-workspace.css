@@ -326,6 +326,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   #cell-inspector,
   #lore-overlay-panel,
   #lore-feature-card,
+  #deposits-panel,
   #region-explorer,
   #climate-lab-panel,
   #weather-year-panel,
@@ -381,6 +382,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   #cell-inspector,
   #lore-overlay-panel,
   #lore-feature-card,
+  #deposits-panel,
   #region-explorer,
   #climate-lab-panel,
   #weather-year-panel,
@@ -545,8 +547,12 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
 /* A colour scale is one thin line, the same size as the coordinate line
    beneath it: the caption, the low figure, the ramp, the high figure. The
    sentence explaining the scale is dropped; the view's name says it. */
+/* A variant plate whose key carries controls (a species to choose, a port,
+   a sea level) is not a scale line: folded to 28px its controls were cut
+   off and the Species map had no way to choose a species. Only a bare
+   scale folds. */
 body.world-workspace-ready #app #tab-studio #map-viewport
-  #map-dock-readout > #map-layer-legend:has(> .map-property-scale) {
+  #map-dock-readout > #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls)) {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -560,7 +566,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport
   overflow: hidden;
 }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-head {
   display: block;
   flex: 0 0 auto;
@@ -570,10 +576,10 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
   border: 0;
 }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-head > span { display: none; }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-scale {
   display: flex;
   flex: 1 1 auto;
@@ -584,11 +590,45 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
   padding: 0;
 }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-scale > i {
   flex: 1 1 auto;
   min-width: 60px;
   height: 8px;
+}
+
+/* A key with controls is a card of one column in the 430px readout; the
+   species browser may stand taller than a class list, and still scrolls
+   inside itself before it would cover the map. */
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-variant {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 8px;
+}
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-variant
+  .map-scenario-evidence {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
+  max-height: min(64vh, 560px);
+}
+@media (max-width: 899px) {
+  body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
+    max-height: min(46vh, 420px);
+  }
+}
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse
+  :is(.map-browse-find label, .map-species-needs dt, .map-species-shares dt) {
+  color: var(--dock-ink-3);
+}
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse
+  :is(.map-species-title strong, .map-species-needs dd, .map-species-shares dd, .map-species-stops b) {
+  color: var(--dock-ink);
+}
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse
+  :is(.map-species-note, .map-species-uses, .map-species-habits li, .map-species-stops li,
+      .map-species-context li, .map-browse-find :is(input, select)) {
+  color: var(--dock-ink-2);
 }
 
 /* The legacy dock narrowed the readout beside a right-edge library. The
@@ -774,6 +814,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     #cell-inspector,
     #lore-overlay-panel,
     #lore-feature-card,
+    #deposits-panel,
     #region-explorer,
     #climate-lab-panel,
     #weather-year-panel,
@@ -891,11 +932,17 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     max-height: min(60dvh, 520px);
   }
 
+  /* `top: auto` because the phone shell's `top: 8px` (dashboard-shell.css)
+     would otherwise hold the panel's other edge and stretch it over the
+     whole map, where no point could be clicked. */
   body.world-workspace-ready #app #tab-studio #map-measure-panel {
+    top: auto;
     right: 8px;
     bottom: 124px;
     left: 8px;
     max-width: none;
+    max-height: 45%;
+    overflow-y: auto;
   }
 
 }

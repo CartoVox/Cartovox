@@ -138,3 +138,168 @@ def test_a_grouped_parameter_is_a_picker_with_optgroups_and_its_own_note():
     assert '<optgroup label="Crops">' in html and '<optgroup label="Livestock">' in html
     assert html.index("Coffee") < html.index("Livestock")
     assert "Frost-free highlands" in html, "the chosen species' own note"
+
+
+SPECIES_OPTIONS = """[
+  {key:'saffron',label:'Saffron',group:'Crops',group_key:'crops',domain:'land',
+   note:'Crocus of dry-summer uplands.',uses:['spice','dye'],
+   needs:[{key:'temp_coldest',label:'Coldest month',low:-12,high:8,unit:'°C'},
+          {key:'elevation',label:'Altitude',low:400,high:2600,unit:'m'}],
+   habits:['Well-drained soil'],
+   metrics:[{label:'Thrives on',value:2.6,unit:'% of land'}]},
+  {key:'cinnamon',label:'Cinnamon',group:'Crops',group_key:'crops',domain:'land',uses:['spice']},
+  {key:'grape',label:'Grape vine',group:'Crops',group_key:'crops',domain:'land',uses:['wine','fruit']},
+  {key:'sheep',label:'Sheep',group:'Livestock',group_key:'livestock',domain:'land',uses:['wool','textiles']},
+  {key:'cattle',label:'Cattle',group:'Livestock',group_key:'livestock',domain:'land',uses:['milk']},
+  {key:'murex',label:'Murex (purple dye)',group:'Sea and shore',group_key:'sea',domain:'sea',
+   uses:['dye','shell'],needs:[{key:'depth',label:'Water depth',low:0,high:60,unit:'m'}],
+   metrics:[{label:'Thrives on',value:2,unit:'% of sea'}]},
+  {key:'whale',label:'Whales',group:'Sea and shore',group_key:'sea',domain:'sea',uses:['oil'],
+   needs:[{key:'depth',label:'Water depth',low:150,high:null,unit:'m'}]}
+]"""
+
+SPECIES_VIEW = """
+  const legend={
+    land:{stops:[{value:0,label:'Cannot live',color:'#919085'},{value:0.15,label:'Marginal',color:'#b5b897'},
+                 {value:0.5,label:'Thrives',color:'#77c679'},{value:1,label:'Ideal',color:'#004529'}],
+          gradient:['#919085','#004529'],context:[{color:'#918f85',label:'Plain relief, no green: land it cannot live on'},
+                                                  {color:'#21515f',label:'Blue: the sea'}]},
+    sea:{stops:[{value:0,label:'Cannot live',color:'#548492'}],gradient:['#548492','#004529'],
+         context:[{color:'#21515f',label:'Plain blue, no green: sea it cannot live in'}]}};
+  const view={id:'species_ranges',title:'Species & varieties',dynamic:{mode:'variants',
+    variants:[{key:'suitability',label:'Habitat suitability',unit:'0 cannot live',minimum:0,maximum:1,gradient:['#fff','#040']}],
+    parameters:[{key:'species',label:'Species',default:'cattle',browse:true,legend,
+      groups:[{key:'crops',label:'Crops',count:3},{key:'livestock',label:'Livestock',count:2},
+              {key:'sea',label:'Sea and shore',count:2}],
+      options:%s}]}};
+""" % SPECIES_OPTIONS
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_species_filter_answers_names_uses_and_groups():
+    result = _run("""
+      const options=%s;
+      const keys=rows=>rows.map(row=>row.key);
+      const f=legendModule.filterParameterOptions;
+      process.stdout.write(JSON.stringify({
+        all:keys(f(options,{})),
+        saffron:keys(f(options,{query:'saffron'})),
+        upper:keys(f(options,{query:'  SAFF '})),
+        spice:keys(f(options,{query:'spice'})),
+        dye:keys(f(options,{query:'dye'})),
+        wine:keys(f(options,{query:'wine'})),
+        wool:keys(f(options,{query:'wool'})),
+        twoWords:keys(f(options,{query:'dye sea'})),
+        byId:keys(f(options,{query:'black pepper'})),
+        crops:keys(f(options,{group:'crops'})),
+        seaDye:keys(f(options,{query:'dye',group:'sea'})),
+        none:keys(f(options,{query:'dragon'})),
+        folded:legendModule.foldText('Ærin Açaí_berry'),
+      }));
+    """ % SPECIES_OPTIONS)
+    assert result["all"] == ["saffron", "cinnamon", "grape", "sheep", "cattle", "murex", "whale"]
+    assert result["saffron"] == result["upper"] == ["saffron"]
+    assert result["spice"] == ["saffron", "cinnamon"], "a use finds every species that gives it"
+    assert result["dye"] == ["saffron", "murex"]
+    assert result["wine"] == ["grape"] and result["wool"] == ["sheep"]
+    assert result["twoWords"] == ["murex"], "every word must match, in any order"
+    assert result["crops"] == ["saffron", "cinnamon", "grape"]
+    assert result["seaDye"] == ["murex"]
+    assert result["none"] == [] and result["byId"] == []
+    assert result["folded"] == "ærin acai berry"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_species_browser_draws_search_groups_card_and_key():
+    result = _run(SPECIES_VIEW + """
+      const controller=legendModule.create(base);
+      filters.set('species_ranges',{variant:'suitability',parameters:{species:'saffron'},
+        browse:{species:{query:'dye',group:''}}});
+      controller.render(view);
+      const land=target.innerHTML;
+      filters.set('species_ranges',{variant:'suitability',parameters:{species:'whale'},
+        browse:{species:{query:'saffron',group:''}}});
+      controller.render(view);
+      const sea=target.innerHTML;
+      filters.set('species_ranges',{variant:'suitability',parameters:{species:'saffron'},
+        browse:{species:{query:'',group:'livestock'}}});
+      controller.render(view);
+      const grouped=target.innerHTML;
+      process.stdout.write(JSON.stringify({land,sea,grouped,classes:[...classes].sort()}));
+    """)
+    land, sea, grouped = result["land"], result["sea"], result["grouped"]
+    assert result["classes"] == ["is-browse", "is-interactive", "is-variant"]
+    # Search, groups and the (filtered) picker.
+    assert 'type="search"' in land and 'data-map-parameter-search="species"' in land
+    assert 'value="dye"' in land
+    assert land.count('data-map-parameter-group="species"') == 4, "All plus three groups"
+    assert 'role="radiogroup"' in land
+    select = land[land.index('<select'):land.index('</select>')]
+    assert 'value="saffron"' in select and 'value="murex"' in select
+    assert 'value="cattle"' not in select, "the search narrows the picker"
+    assert "2 of 7 species match · Enter shows" not in land, "the first match is already shown"
+    assert "2 of 7 species match" in land
+    # The chosen species' card: group, note, needs in words, habits, uses, shares.
+    assert "Crocus of dry-summer uplands." in land and "Crops" in land
+    assert "−12 to 8 °C" in land or "-12 to 8 °C" in land, "a range across zero reads with 'to'"
+    assert "400–2,600 m" in land
+    assert "Well-drained soil" in land and "spice, dye" in land
+    assert "2.6 % of land" in land
+    # The key: the stops and what the plain map colours mean.
+    assert "Cannot live" in land and "Marginal" in land and "Thrives" in land and "Ideal" in land
+    assert "linear-gradient(90deg, #919085, #004529)" in land
+    assert "Plain relief, no green" in land and "Blue: the sea" in land
+    assert "map-property-scale" not in land, "the browser's own key replaces the bare ramp"
+    # A sea species gets the sea key, and stays listed when the search moved on.
+    assert "Plain blue, no green" in sea and "Plain relief, no green" not in sea
+    assert "#548492" in sea and "deeper than 150 m" in sea and "lives at sea" in sea
+    assert '<optgroup label="On the map now">' in sea
+    assert "Enter shows Saffron" in sea
+    # A group alone narrows the picker to that group.
+    select = grouped[grouped.index('<select'):grouped.index('</select>')]
+    assert 'value="sheep"' in select and 'value="cattle"' in select and 'value="murex"' not in select
+    assert 'value="livestock" checked' in grouped
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_redraw_keeps_the_keyboard_where_it_was():
+    result = _run(SPECIES_VIEW + """
+      // A minimal document: the legend knows which control had focus and
+      // finds it again after drawing the key anew.
+      let focused=null;
+      const made=[];
+      target.ownerDocument={get activeElement(){return focused;}};
+      target.contains=node=>made.includes(node);
+      target.querySelectorAll=selector=>{
+        const name=selector.slice(1,-1);
+        const pattern=new RegExp('<(input|select)[^>]*'+name+'="([^"]*)"[^>]*>','g');
+        const nodes=[];
+        for (const match of target.innerHTML.matchAll(pattern)) {
+          const tag=match[0];
+          const value=(tag.match(/ value="([^"]*)"/)||[])[1];
+          const node={tag,type:(tag.match(/type="([^"]*)"/)||[])[1],value,
+            getAttribute:attr=>attr===name?match[2]:null,
+            hasAttribute:attr=>attr===name,
+            focus(){focused=node;},
+            setSelectionRange(a,b){node.range=[a,b];}};
+          nodes.push(node); made.push(node);
+        }
+        return nodes;
+      };
+      const controller=legendModule.create(base);
+      filters.set('species_ranges',{variant:'suitability',parameters:{species:'saffron'},
+        browse:{species:{query:'sp',group:''}}});
+      controller.render(view);
+      const search=target.querySelectorAll('[data-map-parameter-search]')[0];
+      search.selectionStart=2; search.selectionEnd=2; focused=search;
+      filters.get('species_ranges').browse.species.query='spi';
+      controller.render(view);
+      const afterSearch={attr:focused.getAttribute('data-map-parameter-search'),
+        fresh:focused!==search,range:focused.range};
+      const chip=target.querySelectorAll('[data-map-parameter-group]').find(node=>node.value==='sea');
+      chip.selectionStart=undefined; focused=chip;
+      controller.render(view);
+      process.stdout.write(JSON.stringify({afterSearch,chip:focused.value}));
+    """)
+    assert result["afterSearch"] == {"attr": "species", "fresh": True, "range": [2, 2]}
+    assert result["chip"] == "sea"

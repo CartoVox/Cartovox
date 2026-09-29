@@ -51,6 +51,7 @@
       'cell-inspector': 'tools',
       'lore-overlay-panel': 'tools',
       'lore-feature-card': 'tools',
+      'deposits-panel': 'tools',
       'region-explorer': 'tools',
       'map-measure-panel': 'tools',
       'climate-lab-panel': 'tools',

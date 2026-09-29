@@ -547,6 +547,20 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             "nodes release water through one solved outlet.\n")
     s.append(_table(["#", "length", "basin", "mean discharge", "mouth"], rrows))
 
+    # The deltas the simulation built (Hydrology.find_deltas), recorded so the
+    # maps, the dossier, the inspector and the calibration all read one list.
+    from world.deltas import records as delta_records
+    stats["deltas"] = delta_records(grid, hyd, elev, land, names=names)
+    if stats["deltas"]:
+        named_deltas = [row["river"] for row in stats["deltas"] if row.get("river")]
+        s.append(
+            f"\n**Deltas.** {len(stats['deltas'])} rivers arrive at the sea with "
+            "almost no gradient left, over a shelf shallow enough to build on, "
+            "and spread into distributaries."
+            + (f" The largest belong to {', '.join(named_deltas[:5])}."
+               if named_deltas else "")
+            + " Every other river that reaches the sea ends in an estuary.\n")
+
     lake_area = float(area[hyd.lake].sum())
     pan_area = float(area[hyd.salt_pan].sum())
     _, lcomps = label_components(grid, hyd.lake, min_area_km2=4000.0)

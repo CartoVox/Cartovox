@@ -370,6 +370,10 @@ def read_source(data: bytes, filename: str = "", *,
                     "units": "0 to 1", "source_mode": original_mode,
                     "source_precision": "high-bit-depth grayscale",
                 }
+            # Several map files combined into one picture (world/import_mosaic.py):
+            # its transparency is "no section here", not a land silhouette.
+            from .import_mosaic import read_marker
+            mosaic = read_marker(image.info)
             image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
                             Image.Resampling.LANCZOS)
             working = ImageOps.exif_transpose(image).convert("RGBA")
@@ -389,6 +393,15 @@ def read_source(data: bytes, filename: str = "", *,
                 }
                 if crop_frame:
                     working = working.crop(bounds)
+            elif not bounds and np.asarray(working)[..., 3].min() == 255:
+                # A photograph of a sheet of paper: the sheet is squared up
+                # and the table around it left behind (world/drawn_outline.py).
+                from .drawn_outline import prepare_photo
+                photo = prepare_photo(np.asarray(working)[..., :3])
+                if photo is not None:
+                    frame = _sheet_frame(photo, shape, working.size, crop_frame)
+                    if crop_frame:
+                        working = Image.fromarray(photo["rgb"]).convert("RGBA")
             rgba = np.asarray(working, dtype=np.float32) / 255.0
             rgb = rgba[..., :3]
             alpha = rgba[..., 3]
@@ -401,7 +414,27 @@ def read_source(data: bytes, filename: str = "", *,
             "alpha": alpha, "shape": shape,
             "working_shape": [int(v) for v in luminance.shape],
             "units": "0 to 1", "source_mode": original_mode,
-            "frame": frame}
+            "frame": frame, **({"mosaic": mosaic} if mosaic else {})}
+
+
+def _sheet_frame(photo: Mapping[str, Any], shape, working_size,
+                 crop_frame: bool) -> Dict[str, Any]:
+    """The frame record of a photographed sheet, in the upload's own pixels.
+
+    ``homography`` maps an upload pixel to a fraction of the squared-up sheet,
+    so a point read on the photograph (a name, a town) lands where it was
+    written on the sheet generation receives.
+    """
+    sx, sy = shape[1] / working_size[0], shape[0] / working_size[1]
+    corners = [[round(float(x) * sx, 1), round(float(y) * sy, 1)] for x, y in photo["corners"]]
+    xs, ys = [c[0] for c in corners], [c[1] for c in corners]
+    out_w, out_h = photo["size"]
+    to_fraction = (np.diag([1.0 / out_w, 1.0 / out_h, 1.0]) @ np.asarray(photo["matrix"], float)
+                   @ np.diag([1.0 / sx, 1.0 / sy, 1.0]))
+    return {"bounds": [round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys))],
+            "applied": bool(crop_frame), "kind": "sheet", "corners": corners,
+            "homography": [[float(v) for v in row] for row in to_fraction],
+            "holes": int(photo.get("holes") or 0)}
 
 
 def _colour_complexity(rgb: np.ndarray) -> Tuple[float, int]:
@@ -453,9 +486,33 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
 
     rgb = source["rgb"]
     field = source["field"]
-    alpha = source.get("alpha")
+    # A combined picture's transparency is where no section reached; its
+    # kind comes from the sections' own colours.
+    alpha = None if source.get("mosaic") else source.get("alpha")
     transparent_share = float(np.mean(alpha < 0.5)) if alpha is not None else 0.0
     opaque_share = float(np.mean(alpha >= 0.5)) if alpha is not None else 1.0
+    if transparent_share < 0.01:
+        # Pencil or ink lines on one colour of paper: land and sea are the
+        # same colour, so the reading has to come from the drawn lines.
+        from .drawn_outline import drawn_evidence
+        sheet = source.get("frame") or {}
+        evidence = drawn_evidence(
+            np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8),
+            photographed=sheet.get("kind") == "sheet" and bool(sheet.get("applied")))
+        if evidence["drawn"]:
+            return {
+                "kind": "land-water",
+                "reading": "drawn-outline",
+                "reading_label": "Drawn outline map (pencil or ink lines on paper)",
+                "confidence": 0.7,
+                "reason": (
+                    "Lines drawn on plain paper: land and sea are the same paper, so "
+                    "the coast is the drawn line. Land is what the coasts enclose, "
+                    "judged by the names and borders drawn inside it. Zoom & inspect "
+                    "to swap any region between land and sea."),
+                "plain_paper_share": evidence["plain_share"],
+                "ink_share": evidence["ink_share"],
+            }
     if transparent_share >= 0.01 and opaque_share >= 0.01:
         return {
             "kind": "transparent-mask",
@@ -835,7 +892,8 @@ def apply_operations(source: Mapping[str, Any],
             rejected.append({"op": name, "reason": str(exc)})
 
     return {"field": field, "rgb": rgb, "alpha": alpha, "applied": applied,
-            "rejected": rejected}
+            "rejected": rejected,
+            **({"mosaic": source["mosaic"]} if source.get("mosaic") else {})}
 
 
 # ---------------------------------------------------------------------------
@@ -876,6 +934,14 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    sea_level: float, ocean_sensitivity: float,
                    operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
                    ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    if cleaned.get("mosaic") and cleaned.get("alpha") is not None:
+        # Several map files combined: the parts no file covers are read as
+        # neither land nor sea here -- not land -- and placed or generated
+        # later by `mosaic_known`. The readers see the sections' colours only.
+        land, details = _land_for_kind(
+            {**cleaned, "mosaic": None, "alpha": None}, kind, sea_level,
+            ocean_sensitivity, operations, auto_mask=auto_mask)
+        return land & mosaic_known(cleaned, land.shape), details
     if kind in ("colour-map", "hypsometric-map"):
         land, diagnostics = _colour_map_land(
             cleaned.get("rgb"), cleaned.get("alpha"), ocean_sensitivity)
@@ -887,7 +953,7 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
         return land, diagnostics
     rgb = cleaned.get("rgb")
     if rgb is not None and (kind == "contour-map" or kind == "land-water" and (
-            auto_mask or np.mean(np.ptp(rgb, axis=2)) > 0.06)):
+            auto_mask or np.mean(np.ptp(rgb, axis=2)) > 0.06 or _drawn_sheet(rgb))):
         from .outline_detection import segment_land
         pixels = np.clip(rgb * 255, 0, 255).astype(np.uint8)
         land, details = segment_land(pixels, options={"mode": "auto", "min_area": 1})
@@ -911,6 +977,64 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                       kind, sea_level), {
         "method": ("brightness above sea level" if kind == "heightfield"
                    else "explicit land and water mask")}
+
+
+def _drawn_sheet(rgb: np.ndarray) -> bool:
+    """Is this pencil or ink lines on plain paper? (world/drawn_outline.py)"""
+    from .drawn_outline import drawn_evidence
+    return bool(drawn_evidence(np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8))["drawn"])
+
+
+def reading_regions(cleaned: Mapping[str, Any], interpretation: Mapping[str, Any],
+                    land: np.ndarray) -> np.ndarray:
+    """The regions an author can swap between land and sea in the review.
+
+    A drawn outline map is read region by region, so those regions are the
+    ones offered; any other reading offers each landmass and each body of
+    water. Numbered from 1, at the land mask's size.
+    """
+    from .drawn_outline import regions_from_mask
+    land = np.asarray(land, dtype=bool)
+    rgb = cleaned.get("rgb")
+    if (interpretation or {}).get("method") == "drawn-outline" and rgb is not None \
+            and not cleaned.get("mosaic"):
+        from .outline_detection import segment_land
+        pixels = np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8)
+        _land, details = segment_land(pixels, options={"mode": "auto", "min_area": 1,
+                                                       "regions": True})
+        regions = details.get("_regions")
+        if regions is not None:
+            if regions.shape != land.shape:
+                regions = np.asarray(Image.fromarray(regions.astype(np.int32), mode="I").resize(
+                    (land.shape[1], land.shape[0]), Image.Resampling.NEAREST), dtype=np.int32)
+            return regions
+    return regions_from_mask(land)
+
+
+def render_regions_data_url(regions: np.ndarray) -> str:
+    """Region numbers as an RGB PNG (low byte red) the review decodes."""
+    from .drawn_outline import encode_regions
+    buffer = io.BytesIO()
+    Image.fromarray(encode_regions(regions), mode="RGB").save(buffer, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def mosaic_known(cleaned: Mapping[str, Any], shape) -> np.ndarray:
+    """Where a combined picture has a section, at ``shape``; all True for
+    any other picture (world/import_mosaic.py)."""
+    alpha = cleaned.get("alpha")
+    if not cleaned.get("mosaic") or alpha is None:
+        return np.ones(tuple(shape), dtype=bool)
+    known = np.asarray(alpha, dtype=float) >= 0.5
+    if known.shape != tuple(shape):
+        known = _resize(known.astype(float), int(shape[1]), int(shape[0])) >= 0.5
+    return known
+
+
+def mosaic_gaps_unknown(cleaned: Mapping[str, Any]) -> bool:
+    """A combined picture whose uncovered parts the author left unknown."""
+    marker = cleaned.get("mosaic") or {}
+    return bool(marker) and marker.get("gaps", "unknown") == "unknown"
 
 
 #: What to do with the rivers drawn on an imported map.
@@ -1494,6 +1618,13 @@ def inspect(data: bytes, filename: str = "",
     # The coastline as a plain mask, so the trace viewer can start from it.
     trace_land = result.pop("_trace_land")
     result["land_mask_data_url"] = render_mask_data_url(trace_land)
+    # The regions the review lets the author swap between land and sea with
+    # a click, and which reading made them.
+    interpretation = result.get("interpretation") or {}
+    result["regions_data_url"] = render_regions_data_url(reading_regions(
+        apply_operations(source, operations), interpretation, trace_land))
+    result["reading_label"] = str(interpretation.get("reading_label")
+                                  or str(interpretation.get("method") or "").capitalize())
     regional = (result["world_extent"]["suggested"] == "region"
                 if complete_world is None else bool(complete_world))
     if complete_world is None and result["world_extent"].get("coverage_fraction"):
@@ -1506,9 +1637,18 @@ def inspect(data: bytes, filename: str = "",
         # the other warnings are read.
         result.setdefault("interpretation", {}).setdefault("warnings", []).append(
             aspect["note"])
+    uncovered = None
+    if source.get("mosaic"):
+        # Several map files combined: what the picture says it is made of,
+        # and where no file reached, which the placement preview shows as
+        # generated when the author left it unknown.
+        known = mosaic_known(apply_operations(source, operations), trace_land.shape)
+        unknown_gaps = regional and mosaic_gaps_unknown(source) and not known.all()
+        result["mosaic"] = _mosaic_record(source, known, unknown_gaps, completion_fill)
+        uncovered = ~known if unknown_gaps else None
     result["placement"] = preview_world_placement(
         trace_land, regional, coverage_fraction, centre_latitude,
-        completion_fill, ocean_margin, target_land_fraction)
+        completion_fill, ocean_margin, target_land_fraction, unknown=uncovered)
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
@@ -1630,6 +1770,26 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         f"{landmasses} landmass{'' if landmasses == 1 else 'es'}, land "
         f"{float(after.get('land_share') or 0):.1%} of the sheet, protected "
         "through every later stage.")))
+    combined = result.get("mosaic") or {}
+    if combined.get("sections"):
+        parts = combined["sections"]
+        names = ", ".join(f"{part.get('name') or 'a file'} ({float(part.get('share') or 0):.0%})"
+                          for part in parts)
+        transformed.append(row("Combined picture", (
+            f"Combined from {len(parts)} map file{'' if len(parts) == 1 else 's'}, each "
+            f"placed where it belongs: {names} of the sheet.")))
+        uncovered = float(combined.get("uncovered_share", 1 - float(combined.get("known_share") or 1)))
+        if uncovered > 0.001:
+            where = combined.get("uncovered_read_as") or (
+                "sea" if combined.get("gaps") == "sea" else "unknown")
+            uncertain.append(row("Parts no map file covers", (
+                f"{uncovered:.0%} of the sheet. " + (
+                    "They are generated with the world around your map, as neither "
+                    "your land nor your sea." if where == "generated" else
+                    "They are ocean, like the world around your map." if where == "ocean" else
+                    "You chose to read them as sea." if combined.get("gaps") == "sea" else
+                    "They are read as sea while your map is the whole planet; place it "
+                    "within a larger world to have them generated instead."))))
     guides = result.get("guides") or {}
     layers = guides.get("layers") or {}
     for layer in layers.values():
@@ -1838,7 +1998,11 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if applied:
         transformed.append(row("Clean-up", "Applied: " + ", ".join(applied) + "."))
     frame = (result.get("source") or {}).get("frame") or {}
-    if frame.get("applied"):
+    if frame.get("applied") and frame.get("kind") == "sheet":
+        transformed.append(row("Sheet", (
+            "The sheet of paper was found in the photograph and squared up; the "
+            "table around it, and any binder holes, are not part of the map.")))
+    elif frame.get("applied"):
         transformed.append(row("Frame", "The border around the map area was cropped away."))
 
     detected = result.get("detected") or {}
@@ -1920,6 +2084,20 @@ def import_report_markdown(report: Mapping[str, Any], result: Mapping[str, Any])
              f"Source: {source.get('filename') or 'unnamed file'} "
              f"({shape[1]} × {shape[0]} px), read as "
              f"{KIND_LABELS.get(str(result.get('using_kind')), result.get('using_kind'))}.", ""]
+    combined = result.get("mosaic") or {}
+    if combined.get("sections"):
+        # Which map file each part of the combined picture came from.
+        lines += ["## Combined from these map files", ""]
+        for part in combined["sections"]:
+            left, top, right, bottom = (part.get("bounds_fraction") or [0, 0, 1, 1])[:4]
+            placed = part.get("transform") or {}
+            lines.append(
+                f"- **{part.get('name') or 'a file'}** ({part.get('width', '?')} × "
+                f"{part.get('height', '?')} px, sha256 {str(part.get('sha256') or '')[:12]}): "
+                f"{float(part.get('share') or 0):.1%} of the sheet, from {left:.0%}–{right:.0%} "
+                f"across and {top:.0%}–{bottom:.0%} down; scaled {float(placed.get('scale', 1)):.3f}, "
+                f"turned {float(placed.get('rotation', 0)):.2f}°.")
+        lines.append("")
     for key, title in (("preserved", "Preserved"), ("transformed", "Transformed"),
                        ("uncertain", "Uncertain: check these"),
                        ("not_carried", "Not carried")):
@@ -2223,7 +2401,8 @@ def solve_coverage_fraction(land, target_land_fraction: float,
 
 def preview_world_placement(land, regional, fraction, latitude, fill,
                             ocean_margin: float = DEFAULT_OCEAN_MARGIN,
-                            target_land_fraction: Optional[float] = None):
+                            target_land_fraction: Optional[float] = None,
+                            unknown: Optional[np.ndarray] = None):
     """Preview the same placed mask generation uses, with spherical area."""
     if fill not in {"generated", "ocean"}:
         raise ValueError("World surroundings must be generated terrain or ocean")
@@ -2240,6 +2419,10 @@ def preview_world_placement(land, regional, fraction, latitude, fill,
         mask, coverage, report = _place_on_world_canvas(
             land, fraction, categorical=True, centre_latitude=latitude,
             trim=trim)
+        if unknown is not None:
+            # A combined picture's uncovered parts join the surroundings.
+            coverage = _mosaic_coverage(coverage, ~np.asarray(unknown, dtype=bool), report,
+                                        fraction, latitude, trim)
     else:
         mask = np.asarray(Image.fromarray(np.asarray(land, np.uint8)).resize(
             (CANVAS_SHAPE[1], CANVAS_SHAPE[0]), Image.Resampling.NEAREST),
@@ -2423,6 +2606,11 @@ def prepare_generation(data: bytes, filename: str = "",
 
     output = io.BytesIO()
     completion = None
+    # A combined picture's uncovered parts (world/import_mosaic.py): already
+    # water in ``land``; left unknown, they join the world's generated
+    # surroundings wherever the map is placed within a larger world.
+    known = mosaic_known(cleaned, land.shape)
+    unknown_gaps = complete_world and mosaic_gaps_unknown(cleaned) and not known.all()
     # The sheet's own ocean margin, dropped before the map is sized against
     # the world, so the chosen width buys the author's land and not their sea.
     trim = ocean_trim_box(land, ocean_margin) if complete_world else None
@@ -2434,6 +2622,9 @@ def prepare_generation(data: bytes, filename: str = "",
             land, coverage, completion = _place_on_world_canvas(
                 land, coverage_fraction, categorical=True,
                 centre_latitude=centre_latitude, trim=trim)
+            if unknown_gaps:
+                coverage = _mosaic_coverage(coverage, known, completion, coverage_fraction,
+                                            centre_latitude, trim)
         pixels = np.empty((*land.shape, 3), dtype=np.uint8)
         pixels[~land] = (24, 72, 156)
         pixels[land] = (255, 255, 255)
@@ -2466,11 +2657,19 @@ def prepare_generation(data: bytes, filename: str = "",
         field = (_hypsometric_field(output_cleaned.get("rgb"), land)
                  if output_kind == "hypsometric-map" else
                  np.clip(np.asarray(output_cleaned["field"], dtype=float), 0.0, 1.0))
+        if not known.all() and field.shape == known.shape:
+            # Where no section reached is water in the surface too, so a
+            # smeared colour cannot rise above the water line there.
+            water = min(float(guided["sea_level"]) - 0.02, 0.45)
+            field = np.where(known, field, np.minimum(field, max(water, 0.0)))
         coverage = None
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
                 field, coverage_fraction, centre_latitude=centre_latitude,
                 trim=trim)
+            if unknown_gaps:
+                coverage = _mosaic_coverage(coverage, known, completion, coverage_fraction,
+                                            centre_latitude, trim)
         pixels = np.rint(field * 255.0).astype(np.uint8)
         if coverage is not None:
             pixels = np.dstack((pixels, pixels, pixels,
@@ -2554,6 +2753,9 @@ def prepare_generation(data: bytes, filename: str = "",
             "note": ("This prepared foundation is the exact mask or surface "
                      "used by generation. The untouched upload is archived "
                      "beside it for recovery."),
+            # Which map file each part of a combined picture came from.
+            **({"mosaic": _mosaic_record(cleaned, known, unknown_gaps, completion_fill)}
+               if cleaned.get("mosaic") else {}),
             # The same four lists the workshop showed, from what generation
             # actually received; saved with the world as import_report.md.
             "import_report": import_report(_report_inputs := {
@@ -2573,6 +2775,8 @@ def prepare_generation(data: bytes, filename: str = "",
                 "outcome": outcome_record,
                 "guides": {"layers": guided["reports"], "errors": {},
                            "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
+                **({"mosaic": _mosaic_record(cleaned, known, unknown_gaps, completion_fill)}
+                   if cleaned.get("mosaic") else {}),
             }),
         },
     }
@@ -2586,6 +2790,28 @@ def prepare_generation(data: bytes, filename: str = "",
             prepared["report"]["import_report"] = import_report({
                 **_report_inputs, "map_labels": names})
     return prepared
+
+
+def _mosaic_coverage(coverage: np.ndarray, known: np.ndarray, _completion: Mapping[str, Any],
+                     coverage_fraction: float, centre_latitude: float, trim) -> np.ndarray:
+    """The placed coverage less a combined picture's uncovered parts, placed
+    exactly as the land was, so the world generates them with its
+    surroundings instead of reading them as sea."""
+    placed_known, _coverage, _report = _place_on_world_canvas(
+        known, coverage_fraction, categorical=True,
+        centre_latitude=centre_latitude, trim=trim)
+    return np.asarray(coverage, dtype=bool) & np.asarray(placed_known, dtype=bool)
+
+
+def _mosaic_record(cleaned: Mapping[str, Any], known: np.ndarray,
+                   unknown_gaps: bool, fill: str = "generated") -> Dict[str, Any]:
+    """The combined picture's provenance, as the picture itself carries it,
+    and what became of the parts no section covers."""
+    marker = dict(cleaned.get("mosaic") or {})
+    marker["uncovered_share"] = round(float(1.0 - np.asarray(known, dtype=bool).mean()), 6)
+    marker["uncovered_read_as"] = ("sea" if not unknown_gaps else
+                                   "generated" if fill == "generated" else "ocean")
+    return marker
 
 
 def _placed_map_labels(accepted: Sequence[Mapping[str, Any]], source: Mapping[str, Any],

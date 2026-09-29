@@ -43,7 +43,8 @@ def random_seed(avoid: Optional[int] = None) -> int:
 
 
 def _guide_files(world_dir: str) -> List[Tuple[str, bytes]]:
-    """The guide layers' originals in a world folder, as (name, bytes)."""
+    """The guide layers' and combined-map sections' originals in a world
+    folder, as (name, bytes)."""
     from .import_guides import GUIDE_KINDS
     found = []
     for kind in GUIDE_KINDS:
@@ -51,6 +52,15 @@ def _guide_files(world_dir: str) -> List[Tuple[str, bytes]]:
         if path is not None:
             with open(path, "rb") as handle:
                 found.append((os.path.basename(path), handle.read()))
+    # The map files a combined picture was made from (world/import_mosaic.py).
+    try:
+        names = sorted(os.listdir(world_dir))
+    except OSError:
+        names = []
+    for name in names:
+        if name.startswith("source_section_"):
+            with open(os.path.join(world_dir, name), "rb") as handle:
+                found.append((name, handle.read()))
     return found
 
 

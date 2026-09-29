@@ -256,6 +256,78 @@
       };
     }
 
+    /* ---- swapping read regions between land and sea --------------------- */
+
+    /* Region numbers from an RGBA readback of the reading's regions PNG
+       (world/drawn_outline.encode_regions: low byte red). 0 is outside the
+       sheet: neither land nor sea, and not something to click. */
+    function regionIdsFromPixels(pixels, count) {
+      const ids = new Int32Array(count);
+      for (let i = 0; i < count; i += 1) {
+        ids[i] = pixels[i * 4] | (pixels[i * 4 + 1] << 8) | (pixels[i * 4 + 2] << 16);
+      }
+      return ids;
+    }
+
+    /* The reading's land mask with whole regions swapped, one click at a
+       time, and every swap undoable. A region is swapped to the opposite of
+       what most of it is, so a region the river repair nibbled still flips
+       as one piece. */
+    function createRegionFix(ids, mask) {
+      const current = Uint8Array.from(mask, value => (value ? 1 : 0));
+      const history = [];
+      let starts = null;
+      let members = null;
+      function index() {
+        if (members) return;
+        let top = 0;
+        for (let i = 0; i < ids.length; i += 1) if (ids[i] > top) top = ids[i];
+        const counts = new Uint32Array(top + 2);
+        for (let i = 0; i < ids.length; i += 1) counts[ids[i] + 1] += 1;
+        for (let i = 1; i < counts.length; i += 1) counts[i] += counts[i - 1];
+        starts = counts;
+        members = new Uint32Array(ids.length);
+        const fill = counts.slice();
+        for (let i = 0; i < ids.length; i += 1) members[fill[ids[i]]++] = i;
+      }
+      function pixelsOf(id) {
+        index();
+        return id > 0 && id + 1 < starts.length
+          ? members.subarray(starts[id], starts[id + 1]) : new Uint32Array(0);
+      }
+      function isLand(pixels) {
+        let land = 0;
+        for (let k = 0; k < pixels.length; k += 1) land += current[pixels[k]];
+        return land * 2 >= pixels.length;
+      }
+      function toggleAt(i) {
+        const id = ids[i];
+        const pixels = pixelsOf(id);
+        if (!pixels.length) return null;
+        const value = isLand(pixels) ? 0 : 1;
+        const previous = new Uint8Array(pixels.length);
+        for (let k = 0; k < pixels.length; k += 1) {
+          previous[k] = current[pixels[k]];
+          current[pixels[k]] = value;
+        }
+        history.push({ id, previous });
+        return { id, land: value === 1, pixels: pixels.length };
+      }
+      function undo() {
+        const step = history.pop();
+        if (!step) return null;
+        const pixels = pixelsOf(step.id);
+        for (let k = 0; k < pixels.length; k += 1) current[pixels[k]] = step.previous[k];
+        return { id: step.id, land: isLand(pixels), pixels: pixels.length };
+      }
+      return Object.freeze({
+        mask: current, ids, toggleAt, undo,
+        regionAt: i => ids[i] || 0,
+        get steps() { return history.length; },
+        get swapped() { return new Set(history.map(step => step.id)).size; },
+      });
+    }
+
     /* ---- names read off the map (world/map_text.py) --------------------- */
 
     /* What the review offers for each name, in the server's ids. */
@@ -570,6 +642,12 @@
         // Where the cursor last stood in a name's text, for Split.
         nameCaret: null,
         onLabels: null,
+        // Swapping regions of the reading between land and sea.
+        regionFix: null,
+        regionSize: null,
+        regionOverlay: null,
+        fixing: false,
+        readingLabel: '',
       };
       const removeListeners = [];
       let initialized = false;
@@ -671,6 +749,20 @@
             ? `Use traced coastline (${counts.land} land, ${counts.water} water)`
             : 'Draw at least one land outline';
         }
+        const canFix = state.mode === 'inspect' && Boolean(state.regionFix);
+        node('import-viewer-region-tools')?.classList.toggle('hidden', !canFix);
+        const fixButton = node('import-viewer-fix-regions');
+        if (fixButton) fixButton.setAttribute?.('aria-pressed', String(canFix && state.fixing));
+        const regionUndo = node('import-viewer-region-undo');
+        if (regionUndo) regionUndo.disabled = !canFix || !state.regionFix.steps;
+        const regionApply = node('import-viewer-region-apply');
+        if (regionApply) {
+          regionApply.classList.toggle('hidden', !canFix || !state.regionFix.steps);
+          const swapped = canFix ? state.regionFix.swapped : 0;
+          regionApply.textContent = `Use this coastline (${swapped} region${swapped === 1 ? '' : 's'} swapped)`;
+        }
+        const readingNote = node('import-viewer-reading');
+        if (readingNote) readingNote.textContent = state.readingLabel || '';
         const status = node('import-viewer-status');
         if (status && state.statusOverride) {
           // A message about what just happened stays until the next action.
@@ -681,8 +773,13 @@
           } else if (reviewing) {
             const counts = nameCounts(state.labels);
             status.textContent = `${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review · click a name to choose it, Shift-click to add to the choice · drag to pan`;
+          } else if (canFix && state.fixing) {
+            status.textContent = `Click a region to swap it between land and sea (green is land) · ${
+              state.regionFix.swapped} swapped · drag to pan · Ctrl/Cmd+Z undoes a swap`;
           } else if (!tracing) {
-            status.textContent = 'Scroll to zoom, drag to pan. Double-click resets the view.';
+            status.textContent = canFix
+              ? 'Scroll to zoom, drag to pan. Choose Swap regions to turn a wrongly read region into land or sea.'
+              : 'Scroll to zoom, drag to pan. Double-click resets the view.';
           } else if (state.active && state.tool === 'pan') {
             const kind = state.active.kind === 'water' ? 'Water' : 'Land';
             status.textContent = `${state.active.points.length} points so far · drag to move the map, then choose ${kind} to continue this outline · Close outline or Enter closes it, Esc cancels it`;
@@ -830,7 +927,16 @@
           ctx.globalAlpha = state.opacity;
           ctx.drawImage(state.source, ox, oy, drawWidth, drawHeight);
         }
-        if (state.preview && state.showPreview) {
+        const swapping = state.mode === 'inspect' && state.regionFix && state.regionOverlay
+          && (state.fixing || state.regionFix.steps);
+        if (swapping && state.showPreview) {
+          // The reading as it will be used, swaps included: the server's
+          // preview no longer says what the author has changed.
+          ctx.globalAlpha = 1;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(state.regionOverlay, ox, oy, drawWidth, drawHeight);
+          ctx.imageSmoothingEnabled = state.view.zoom < 2;
+        } else if (state.preview && state.showPreview) {
           ctx.globalAlpha = state.mode === 'trace' ? 0.35 : state.previewAlpha;
           ctx.drawImage(state.preview, ox, oy, drawWidth, drawHeight);
         }
@@ -1351,6 +1457,145 @@
         };
       }
 
+      /* ---- swapping regions -------------------------------------------------- */
+
+      function readPixels(image) {
+        const width = image?.naturalWidth || image?.width || 0;
+        const height = image?.naturalHeight || image?.height || 0;
+        const canvas = createCanvas();
+        const ctx = canvas?.getContext?.('2d', { willReadFrequently: true });
+        if (!width || !height || !ctx) return null;
+        canvas.width = width;
+        canvas.height = height;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, 0, 0);
+        return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+      }
+
+      async function loadRegions(options) {
+        state.regionFix = null; state.regionSize = null; state.regionOverlay = null;
+        state.fixing = false;
+        if (state.mode !== 'inspect' || !options.regionsDataUrl || !options.readingMaskDataUrl) return;
+        const [regionsImage, maskImage] = await Promise.all([
+          loadImage(options.regionsDataUrl), loadImage(options.readingMaskDataUrl)]);
+        const regions = readPixels(regionsImage);
+        const mask = readPixels(maskImage);
+        if (!regions || !mask || regions.width !== mask.width || regions.height !== mask.height) return;
+        const count = regions.width * regions.height;
+        const land = new Uint8Array(count);
+        for (let i = 0; i < count; i += 1) land[i] = mask.data[i * 4] >= 128 ? 1 : 0;
+        state.regionFix = createRegionFix(regionIdsFromPixels(regions.data, count), land);
+        state.regionSize = { width: regions.width, height: regions.height };
+        state.fixing = Boolean(options.startSwapping);
+        paintRegions();
+      }
+
+      /* Land green, sea a light blue wash, outside the sheet grey. */
+      function paintRegions() {
+        const fix = state.regionFix;
+        if (!fix) return;
+        const { width, height } = state.regionSize;
+        const canvas = state.regionOverlay || createCanvas();
+        const ctx = canvas?.getContext?.('2d');
+        if (!ctx) return;
+        canvas.width = width;
+        canvas.height = height;
+        const image = ctx.createImageData(width, height);
+        const data = image.data;
+        for (let i = 0; i < fix.mask.length; i += 1) {
+          const o = i * 4;
+          if (!fix.ids[i]) { data[o] = 96; data[o + 1] = 100; data[o + 2] = 108; data[o + 3] = 170; }
+          else if (fix.mask[i]) { data[o] = 74; data[o + 1] = 222; data[o + 2] = 128; data[o + 3] = 120; }
+          else { data[o] = 48; data[o + 1] = 118; data[o + 2] = 214; data[o + 3] = 60; }
+        }
+        ctx.putImageData(image, 0, 0);
+        state.regionOverlay = canvas;
+      }
+
+      function setSwapping(on) {
+        if (!state.regionFix) return false;
+        state.fixing = Boolean(on);
+        state.statusOverride = '';
+        // The regions are judged against the picture, so it has to be seen.
+        if (state.fixing && state.opacity < 0.6) state.opacity = 1;
+        const stage = node('import-viewer-stage');
+        if (stage?.style) stage.style.cursor = state.fixing ? 'pointer' : 'grab';
+        requestDraw();
+        return true;
+      }
+
+      /* Swap the region under an image point; returns what it became. */
+      function swapRegionAt(point) {
+        const fix = state.regionFix;
+        if (!fix || !state.sourceWidth || !state.sourceHeight) return null;
+        const { width, height } = state.regionSize;
+        const x = Math.floor(point[0] / state.sourceWidth * width);
+        const y = Math.floor(point[1] / state.sourceHeight * height);
+        if (x < 0 || y < 0 || x >= width || y >= height) return null;
+        const swapped = fix.toggleAt(y * width + x);
+        if (!swapped) {
+          setStatusOnce('That is outside the sheet: it is neither land nor sea.');
+          return null;
+        }
+        paintRegions();
+        requestDraw();
+        setStatusOnce(`Region swapped to ${swapped.land ? 'land' : 'sea'} · ${fix.swapped} swapped. `
+          + 'Undo swap reverses it; Use this coastline keeps the swaps.');
+        return swapped;
+      }
+
+      function undoSwap() {
+        const undone = state.regionFix?.undo();
+        if (!undone) return null;
+        paintRegions();
+        requestDraw();
+        setStatusOnce(`Swap undone: that region is ${undone.land ? 'land' : 'sea'} again.`);
+        return undone;
+      }
+
+      /* The reading with its swaps, in the shape a trace is applied in, so the
+         workshop takes it exactly as it takes a hand-traced coastline. */
+      function regionResult() {
+        const fix = state.regionFix;
+        if (!fix) return null;
+        const { width, height } = state.regionSize;
+        const values = new Uint8Array(fix.mask.length);
+        for (let i = 0; i < values.length; i += 1) values[i] = fix.mask[i] ? 255 : 0;
+        let summary = null;
+        const sx = state.sourceWidth / width;
+        const sy = state.sourceHeight / height;
+        const polygons = traceMask(fix.mask, width, height, {
+          tolerance: 0.75, minArea: 1, onSummary: (value) => { summary = value; },
+        }).map(polygon => ({ kind: polygon.kind,
+          points: polygon.points.map(point => [Math.round(point[0] * sx * 100) / 100,
+            Math.round(point[1] * sy * 100) / 100]) }));
+        return {
+          // Too many outlines to edit by hand still makes a coastline.
+          polygons: summary?.limited ? [] : polygons,
+          width, height,
+          source_width: state.sourceWidth, source_height: state.sourceHeight,
+          counts: polygonCounts(polygons),
+          swapped: fix.swapped,
+          source: 'regions',
+          ...maskSummary(fix.mask),
+          data_url: maskDataUrl(values, width, height),
+        };
+      }
+
+      function applyRegions() {
+        if (state.mode !== 'inspect' || !state.regionFix?.steps) return false;
+        const result = regionResult();
+        if (!result?.counts.land) {
+          setStatusOnce('Every region is sea now: swap at least one region back to land.');
+          return false;
+        }
+        const callback = state.onTrace;
+        if (typeof callback === 'function' && callback(result) === false) return false;
+        setStatusOnce(`Coastline applied with ${result.swapped} region${
+          result.swapped === 1 ? '' : 's'} swapped. Close this window to continue.`);
+        return true;
+      }
+
       function applyTrace() {
         if (state.mode !== 'trace' || !polygonCounts(state.polygons).land) return false;
         const result = traceResult();
@@ -1383,7 +1628,8 @@
             originX: state.view.x, originY: state.view.y,
             // A plain left click in Pan picks the outline under it, or in
             // the names review the name under it.
-            select: (state.mode === 'trace' || state.mode === 'labels')
+            select: ((state.mode === 'trace' || state.mode === 'labels')
+              || (state.mode === 'inspect' && state.fixing))
               && state.tool === 'pan' && event.button === 0
               && !state.spaceHeld && !state.active,
             additive: Boolean(event.shiftKey || event.metaKey || event.ctrlKey) };
@@ -1516,6 +1762,10 @@
           selectLabel(labelAt(state.labels, fx, fy), drag.additive);
           return;
         }
+        if (drag?.kind === 'pan' && drag.select && !drag.moved && state.mode === 'inspect') {
+          swapRegionAt(screenToImage(state.view, drag.startX, drag.startY));
+          return;
+        }
         if (drag?.kind === 'pan' && drag.select && !drag.moved) {
           selectPolygon(polygonAt(screenToImage(state.view, drag.startX, drag.startY)));
           return;
@@ -1576,7 +1826,8 @@
           closeActive();
           event.preventDefault?.();
         } else if ((event.key === 'z' || event.key === 'Z') && (event.metaKey || event.ctrlKey)) {
-          if (event.shiftKey) redo(); else undo();
+          if (state.mode === 'inspect' && state.regionFix) undoSwap();
+          else if (event.shiftKey) redo(); else undo();
           event.preventDefault?.();
         } else if ((event.key === 'y' || event.key === 'Y') && (event.metaKey || event.ctrlKey)) {
           redo();
@@ -1681,6 +1932,9 @@
         state.sourceHeight = source?.naturalHeight || source?.height || 0;
         if (!state.sourceWidth || !state.sourceHeight) return false;
         state.edges = state.mode === 'trace' ? imageEdges(source, createCanvas) : null;
+        state.readingLabel = state.mode === 'inspect' ? String(options.readingLabel || '') : '';
+        await loadRegions(options);
+        if (opening !== revision) return false;
         if (coast && state.mode === 'trace') {
           const working = createCanvas();
           const ratio = Math.min(1, 2048 / Math.max(state.sourceWidth, state.sourceHeight));
@@ -1705,8 +1959,13 @@
             : state.mode === 'labels'
               ? 'Every name CartoVox read on your map, drawn where it was written. Correct the spelling and the kind, then '
                 + '<strong>Accept</strong> the ones to keep: settlements become towns at their dots, the rest are lettered on the world.'
-              : 'The interpreted coastline is overlaid on your upload. If it is wrong, close this and choose '
-              + '<strong>Trace the coastline yourself</strong>.';
+              : state.regionFix
+                ? 'The interpreted coastline is overlaid on your upload. Where a region is read the wrong way, '
+                  + 'choose <strong>Swap regions</strong> and click it to turn it into land or sea, then '
+                  + '<strong>Use this coastline</strong>. To draw it instead, close this and choose '
+                  + '<strong>Trace the coastline yourself</strong>.'
+                : 'The interpreted coastline is overlaid on your upload. If it is wrong, close this and choose '
+                  + '<strong>Trace the coastline yourself</strong>.';
         }
         modal.classList.remove('hidden');
         state.open = true;
@@ -1834,6 +2093,9 @@
           }, clearTrace);
         });
         listen(node('import-viewer-apply'), 'click', applyTrace);
+        listen(node('import-viewer-fix-regions'), 'click', () => setSwapping(!state.fixing));
+        listen(node('import-viewer-region-undo'), 'click', undoSwap);
+        listen(node('import-viewer-region-apply'), 'click', applyRegions);
         TOOL_IDS.forEach((tool) => {
           listen(node(`import-viewer-tool-${tool}`), 'click', () => setTool(tool));
         });
@@ -1948,6 +2210,11 @@
         addName,
         setAddingName,
         acceptedNames: () => acceptedNames(state.labels),
+        setSwapping,
+        swapRegionAt,
+        undoSwap,
+        applyRegions,
+        regionResult,
         get state() { return state; },
       });
     }
@@ -1966,6 +2233,7 @@
       maskSummary,
       polygonCounts,
       labelAt, mergeLabels, splitLabel, addedLabel, acceptedNames, nameCounts, NAME_KINDS,
+      regionIdsFromPixels, createRegionFix,
       MAX_MASK_EDGE,
     };
   }));

@@ -2229,20 +2229,34 @@ def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str
     trade = realm_trade(world.lore, str(realm.get("id") or ""))
     return _section("trade", "Trade", [
         _fact("Exports", ", ".join(trade["exports"]), DERIVED, "made here and dear in other realms' markets"),
-        _fact("Imports", ", ".join(trade["imports"]), DERIVED, "dear or rare in every market of the realm")])
+        _fact("Imports", ", ".join(trade["imports"]), DERIVED, "dear or rare in every market of the realm"),
+        _fact("Known for", ", ".join(trade.get("specialties") or []), DERIVED,
+              "its towns' named drinks and luxuries")])
 
 
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     """The market a settlement is, or trades at (world/markets.py)."""
-    from .markets import market_of
+    from .markets import market_of, specialty_line
     market = market_of(world.lore, fid)
     if not market:
         return None
+    # What the place is known for by name, drawn from its ground (a town's
+    # wine, a port's pearls, the stones of a worked deposit).
+    specialties = [item for item in market.get("specialties") or [] if isinstance(item, Mapping)]
+    own = next((item for item in specialties if item.get("settlement") == fid), None)
+    known = ([_fact("Known for", specialty_line(own), DERIVED,
+                    "what its ground makes best; strike the good from its market to set it aside")]
+             if own else [])
     if market.get("settlement") != fid:
-        return _section("market", "Market", [_fact("Trades at", f"{market.get('name')}, its nearest market", DERIVED)])
+        return _section("market", "Market", [
+            _fact("Trades at", f"{market.get('name')}, its nearest market", DERIVED)] + known)
     status = AUTHORED if market.get("authored") else DERIVED
+    others = [str(item.get("name")) for item in specialties if item is not own and item.get("name")]
     facts = [_fact("Market", f"a {market.get('tier')} for {len(market.get('towns') or [])} towns", DERIVED),
+             *known,
              _fact("Famous for", str(market.get("famous_for") or ""), status, str(market.get("notes") or "")),
+             _fact("Its towns' specialties", ", ".join(others[:6]) + (f", and {len(others) - 6} more" if len(others) > 6 else ""),
+                   DERIVED, "each town's best drink or luxury, brought to this market"),
              _fact("Sells", ", ".join(item["label"] for item in market.get("sells") or []), status),
              _fact("Buys", "; ".join(f"{item['label']} ({item['word']}, from {item['from_name']})"
                                     for item in market.get("buys") or []), DERIVED,
@@ -2693,6 +2707,39 @@ def _desert_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+_COMPASS = ("north", "north-east", "east", "south-east",
+            "south", "south-west", "west", "north-west")
+
+
+def _river_delta_fact(world: _World, fid: str):
+    """The delta a river ends in, from the build's own record of its deltas.
+
+    Returns ``(fact, related sea or None)``, or None for a river whose mouth
+    built no delta (it ends in an estuary, or in a lake or a closed basin).
+    """
+    from .deltas import for_river
+    record = for_river(world.summary, fid)
+    if record is None:
+        return None
+    lat, lon = _num(record.get("lat")), _num(record.get("lon"))
+    sea = (_nearest_water(world, {"lat": lat, "lon": lon})
+           if lat is not None and lon is not None else None)
+    bearing = _num(record.get("bearing_deg"))
+    toward = (f" {_COMPASS[int(((bearing % 360.0) + 22.5) // 45.0) % 8]}"
+              if bearing is not None else "")
+    area = _num(record.get("plain_area_km2")) or 0.0
+    size = f" of about {_km2(area)}" if area >= 1.0 else ""
+    value = (f"The river ends in a delta{size}, fanning{toward} into "
+             f"{sea[1] if sea else 'the sea'}")
+    related = None
+    if sea:
+        related = {"id": sea[0], "name": sea[1], "kind": sea[0].split(":", 1)[0],
+                   "relation": "its delta fans into"}
+    return _fact("Delta", value, DERIVED,
+                 "decided by the simulation: a large river arriving with almost no "
+                 "gradient over a shallow shelf"), related
+
+
 def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name = (world.names.get("rivers") or {}).get(fid)
     index = int(fid[1:]) if fid[1:].isdigit() else 0
@@ -2714,6 +2761,11 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
     far = (world.names.get("rivers_far") or {}).get(fid)
     if far:
         facts.append(_fact("Called upstream", str(far), DERIVED))
+    delta = _river_delta_fact(world, fid)
+    if delta is not None:
+        facts.append(delta[0])
+        if delta[1] is not None:
+            dossier["related"].append(delta[1])
     dossier["sections"].append(_section("river", "The river", facts))
     dossier["related"].extend(_realms_listing(world, "rivers", str(name)))
     cell = _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=400.0, bucket="rivers", fid=fid)

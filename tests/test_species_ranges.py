@@ -160,3 +160,258 @@ def test_projected_exports_draw_the_chosen_species(tmp_path):
     refused = get_projection("w", root, {"projection": ["robinson"], "source": ["species_ranges"],
                                          "species": ["dragon"]}, {})
     assert refused.status == 400 and "species must be one of" in refused.body["error"]
+
+
+# ---------------------------------------------------------------------------
+# Delta V3: spices, fibres, drinks, bees and silkworms, and the sea.
+# Testers: "spices like cinnamon, saffron ... cotton, wool, and other traded
+# goods like lumber, shells, textiles" and "wines and beers". The goods of a
+# world's markets are traced to these ids, so they are pinned here.
+
+NEW_IDS = (
+    "barley", "hops", "apple", "rye", "sorghum", "millet", "flax", "hemp",
+    "tobacco", "indigo", "saffron", "cinnamon", "black_pepper", "clove",
+    "nutmeg", "vanilla", "cardamom", "mulberry", "honeybee", "silkworm",
+    "chicken", "duck", "donkey", "alpaca",
+    "pearl_oyster", "cod", "whale", "murex", "coral",
+)
+
+_LAND_KEYS = {"temp_annual", "temp_warmest", "temp_coldest", "precip", "elevation",
+              "canopy", "slope_max", "slope_min", "fertility", "drainage", "water",
+              "coast", "requires"}
+_SEA_KEYS = {"depth", "sst", "sst_coldest", "productivity", "ice_max"}
+_COMMON = {"id", "name", "group", "note", "uses"}
+_RANGES = {"temp_annual": (-40, 40), "temp_warmest": (-20, 45), "temp_coldest": (-50, 35),
+           "precip": (0, 6000), "elevation": (0, 6000), "canopy": (0, 1),
+           "depth": (0, 11000), "sst": (-3, 35), "sst_coldest": (-3, 35),
+           "productivity": (0, 1)}
+
+
+def test_every_envelope_is_sane():
+    ids = [row["id"] for row in sr.SPECIES]
+    assert len(ids) == len(set(ids))
+    for wanted in NEW_IDS:
+        assert wanted in sr.SPECIES_BY_ID, wanted
+    assert sr.SCHEMA_VERSION >= 2
+    for row in sr.SPECIES:
+        sea = sr.is_sea_species(row)
+        allowed = _COMMON | (_SEA_KEYS if sea else _LAND_KEYS)
+        assert set(row) <= allowed, (row["id"], set(row) - allowed)
+        assert row["group"] in sr.GROUP_LABELS
+        assert row["name"] and row["note"] and len(row["note"]) <= 140, row["id"]
+        assert row["uses"] and all(isinstance(word, str) and word == word.lower()
+                                   for word in row["uses"]), row["id"]
+        for key, (floor, ceiling) in _RANGES.items():
+            if key not in row:
+                continue
+            low, high = row[key]
+            assert low is not None or high is not None, (row["id"], key)
+            for bound in (low, high):
+                assert bound is None or floor <= bound <= ceiling, (row["id"], key, bound)
+            if low is not None and high is not None:
+                assert low < high, (row["id"], key)
+        if sea:
+            assert "depth" in row and "sst" in row, row["id"]
+        else:
+            assert "temp_annual" in row, row["id"]
+            # Warmest month above the coldest wherever both are bounded.
+            if "temp_warmest" in row and "temp_coldest" in row:
+                assert (row["temp_warmest"][1] or 99) > (row["temp_coldest"][0] or -99)
+        for key in ("slope_max", "slope_min"):
+            if key in row:
+                assert 0 < row[key] < 1
+        assert 0 <= row.get("fertility", 0) <= 1
+        assert row.get("water") in (None, "needs", "oasis", "likes")
+        if "requires" in row:
+            assert row["requires"] in sr.SPECIES_BY_ID
+        if "ice_max" in row:
+            assert 0 <= row["ice_max"] <= 1
+        # Every species can be described in words for the key.
+        assert sr.needs(row) and isinstance(sr.habits(row), list)
+
+
+GH, GW = 90, 180
+
+
+def _world():
+    """A continent from pole to pole across the middle of the map, wet in
+    the west and desert in the east, with a 1,000 m plateau, a desert river
+    and a shelf sea that deepens away from both coasts."""
+    rows, cols = np.indices((GH, GW))
+    lat = 90.0 - (rows + 0.5) * 180.0 / GH
+    land = (cols >= 20) & (cols < 140)
+    plateau = land & (cols >= 60) & (cols < 80)
+    elevation = np.where(plateau, 1000.0, 200.0)
+    off = np.minimum(np.abs(cols - 19), np.abs(cols - 140))
+    elevation = np.where(land, elevation, np.where(off <= 3, -30.0, np.where(off <= 6, -300.0, -4000.0)))
+    temp = 28.0 - 0.5 * np.abs(lat) - 0.0065 * np.maximum(elevation - 200.0, 0.0)
+    half = 2.0 + 0.25 * np.abs(lat)
+    precip = np.select([cols < 60, cols < 80, cols < 100, cols < 120, cols < 140],
+                       [2500.0, 450.0, 800.0, 1200.0, 200.0], 1000.0)
+    river = land & (cols == 130)
+    return {
+        "elevation": elevation.astype(np.float32), "land": land,
+        "temp_annual": temp.astype(np.float32),
+        "temp_warmest": (temp + half).astype(np.float32),
+        "temp_coldest": (temp - half).astype(np.float32),
+        "precip_annual": precip.astype(np.float32),
+        "canopy": np.where(precip > 1100, 0.8, 0.2).astype(np.float32),
+        "soil_fertility": np.full((GH, GW), 0.7, np.float32),
+        "soil_drainage": np.full((GH, GW), 0.7, np.float32),
+        "is_river": river, "lake": np.zeros((GH, GW), bool),
+        "drainage_km2": np.where(river, 300_000.0, 100.0).astype(np.float32),
+        "biome_id": np.where(land, BIOME_INDEX["temperate_forest"],
+                             BIOME_INDEX["ocean"]).astype(np.int16),
+        "ice_fraction": np.where(~land & (np.abs(lat) > 70), 0.9, 0.0).astype(np.float32),
+    }
+
+
+def _where(**spec):
+    rows, cols = np.indices((GH, GW))
+    lat = np.abs(90.0 - (rows + 0.5) * 180.0 / GH)
+    fields = _world()
+    mask = np.ones((GH, GW), bool)
+    if "cols" in spec:
+        mask &= (cols >= spec["cols"][0]) & (cols < spec["cols"][1])
+    if "lat" in spec:
+        mask &= (lat >= spec["lat"][0]) & (lat < spec["lat"][1])
+    if "depth" in spec:
+        depth = -fields["elevation"]
+        mask &= (depth >= spec["depth"][0]) & (depth < spec["depth"][1])
+    return mask
+
+
+WET_WEST, PLATEAU, MILD, TEMPERATE, DESERT = (20, 60), (60, 80), (80, 100), (100, 120), (120, 140)
+# Each new species: somewhere it plainly belongs, somewhere it plainly cannot.
+PLAUSIBLE = {
+    "barley": (dict(cols=MILD, lat=(35, 50)), dict(cols=WET_WEST, lat=(0, 15))),
+    "rye": (dict(cols=MILD, lat=(45, 60)), dict(cols=WET_WEST, lat=(0, 15))),
+    "hops": (dict(cols=MILD, lat=(38, 46)), dict(cols=DESERT, lat=(0, 30))),
+    "apple": (dict(cols=MILD, lat=(38, 50)), dict(cols=WET_WEST, lat=(0, 15))),
+    "sorghum": (dict(cols=MILD, lat=(0, 12)), dict(cols=MILD, lat=(45, 90))),
+    "millet": (dict(cols=MILD, lat=(0, 15)), dict(cols=WET_WEST, lat=(40, 90))),
+    "flax": (dict(cols=MILD, lat=(40, 55)), dict(cols=WET_WEST, lat=(0, 20))),
+    "hemp": (dict(cols=MILD, lat=(25, 45)), dict(cols=DESERT, lat=(0, 90))),
+    "tobacco": (dict(cols=MILD, lat=(15, 28)), dict(cols=MILD, lat=(50, 90))),
+    "indigo": (dict(cols=TEMPERATE, lat=(0, 12)), dict(cols=MILD, lat=(40, 90))),
+    "saffron": (dict(cols=PLATEAU, lat=(15, 25)), dict(cols=WET_WEST, lat=(0, 20))),
+    "cinnamon": (dict(cols=WET_WEST, lat=(0, 10)), dict(cols=DESERT, lat=(0, 90))),
+    "black_pepper": (dict(cols=WET_WEST, lat=(0, 10)), dict(cols=WET_WEST, lat=(35, 90))),
+    "clove": (dict(cols=WET_WEST, lat=(0, 8)), dict(cols=MILD, lat=(0, 90))),
+    "nutmeg": (dict(cols=WET_WEST, lat=(0, 6)), dict(cols=WET_WEST, lat=(25, 90))),
+    "vanilla": (dict(cols=WET_WEST, lat=(0, 10)), dict(cols=DESERT, lat=(0, 90))),
+    "mulberry": (dict(cols=TEMPERATE, lat=(20, 38)), dict(cols=WET_WEST, lat=(55, 90))),
+    "honeybee": (dict(cols=MILD, lat=(20, 45)), dict(cols=WET_WEST, lat=(60, 90))),
+    "silkworm": (dict(cols=TEMPERATE, lat=(20, 30)), dict(cols=DESERT, lat=(0, 90))),
+    "chicken": (dict(cols=MILD, lat=(0, 50)), dict(lat=(70, 90))),
+    "duck": (dict(cols=WET_WEST, lat=(0, 40)), dict(cols=DESERT, lat=(0, 90))),
+    "donkey": (dict(cols=DESERT, lat=(0, 30)), dict(cols=WET_WEST, lat=(0, 40))),
+    "pearl_oyster": (dict(depth=(0, 50), lat=(0, 10)), dict(depth=(1000, 9000))),
+    "coral": (dict(depth=(0, 50), lat=(0, 10)), dict(depth=(0, 50), lat=(35, 90))),
+    "murex": (dict(depth=(0, 50), lat=(20, 34)), dict(depth=(0, 50), lat=(55, 90))),
+    "cod": (dict(depth=(0, 50), lat=(50, 64)), dict(depth=(0, 50), lat=(0, 25))),
+    "whale": (dict(depth=(200, 400), lat=(50, 68)), dict(depth=(0, 9000), lat=(0, 15))),
+}
+
+
+def test_each_new_species_lives_where_it_belongs_and_not_where_it_cannot():
+    habitat = sr.Habitat(_world())
+    for key, (good, bad) in PLAUSIBLE.items():
+        fit = habitat.suitability(sr.SPECIES_BY_ID[key])
+        assert fit[_where(**good)].max() > 0.5, (key, "plausible", float(fit[_where(**good)].max()))
+        assert fit[_where(**bad)].max() == 0, (key, "implausible", float(fit[_where(**bad)].max()))
+        if sr.is_sea_species(sr.SPECIES_BY_ID[key]):
+            assert not fit[habitat.land].any(), key
+        else:
+            assert not fit[~habitat.land].any(), key
+
+
+def test_alpaca_is_the_high_wet_puna_and_the_silkworm_stays_with_its_mulberry():
+    fields = _world()
+    rows, cols = np.indices((GH, GW))
+    lat = np.abs(90.0 - (rows + 0.5) * 180.0 / GH)
+    puna = (cols >= 100) & (cols < 110) & (lat < 20)
+    fields["elevation"] = np.where(puna, 4000.0, fields["elevation"]).astype(np.float32)
+    temp = 28.0 - 0.5 * lat - 0.0065 * np.maximum(fields["elevation"] - 200.0, 0.0)
+    for key, shift in (("temp_annual", 0.0), ("temp_warmest", 3.0), ("temp_coldest", -3.0)):
+        fields[key] = np.where(puna, temp + shift, fields[key]).astype(np.float32)
+    fields["canopy"] = np.where(puna, 0.1, fields["canopy"]).astype(np.float32)
+    habitat = sr.Habitat(fields)
+    alpaca = habitat.suitability(sr.SPECIES_BY_ID["alpaca"])
+    assert alpaca[puna].max() > 0.5 and alpaca[~puna].max() == 0
+    silk = habitat.suitability(sr.SPECIES_BY_ID["silkworm"])
+    mulberry = habitat.suitability(sr.SPECIES_BY_ID["mulberry"])
+    assert np.all(silk <= mulberry + 1e-6) and silk.max() > 0.5
+
+
+def test_sea_species_have_no_range_without_saved_sea_ice():
+    fields = _world()
+    del fields["ice_fraction"]
+    habitat = sr.Habitat(fields)
+    assert not habitat.suitability(sr.SPECIES_BY_ID["coral"]).any()
+    assert habitat.suitability(sr.SPECIES_BY_ID["cinnamon"]).any()
+
+
+def test_river_reach_is_measured_in_kilometres_not_cells():
+    """On a Sketch grid a cell is over 100 km wide; counting reach in cells
+    painted a lattice of paddy and date palm over half the land."""
+    def reach(width):
+        height = width // 2
+        river = np.zeros((height, width), bool)
+        river[:, width // 2] = True
+        fields = {"elevation": np.full((height, width), 100.0, np.float32),
+                  "land": np.ones((height, width), bool),
+                  "temp_annual": np.full((height, width), 25.0, np.float32),
+                  "temp_warmest": np.full((height, width), 30.0, np.float32),
+                  "temp_coldest": np.full((height, width), 20.0, np.float32),
+                  "precip_annual": np.full((height, width), 100.0, np.float32),
+                  "is_river": river, "drainage_km2": np.where(river, 1e6, 0.0)}
+        habitat = sr.Habitat(fields)
+        row = habitat.water[height // 2]
+        cell_km = 40_030.0 / width
+        wet = np.nonzero(row > 0)[0]
+        return (wet.max() - wet.min()) * cell_km / 2.0
+    for width in (360, 720, 1440, 2880):
+        assert reach(width) <= sr.WATER_REACH_KM[1] + 1, width
+
+
+def test_the_picker_carries_groups_uses_needs_and_a_key_for_both_domains(tmp_path):
+    world = tmp_path / "world"
+    world.mkdir()
+    np.savez_compressed(world / "world_data.npz", **_world())
+    parameter = sr.species_parameter(str(world))
+    assert parameter["browse"] is True
+    assert [row["key"] for row in parameter["groups"]] == [key for key, _ in sr.GROUPS]
+    assert sum(row["count"] for row in parameter["groups"]) == len(sr.SPECIES)
+    options = {row["key"]: row for row in parameter["options"]}
+    saffron, coral = options["saffron"], options["coral"]
+    assert saffron["group_key"] == "crops" and saffron["domain"] == "land"
+    assert "spice" in saffron["uses"]
+    assert {row["label"] for row in saffron["needs"]} >= {"Yearly mean", "Rain a year", "Altitude"}
+    assert coral["domain"] == "sea" and coral["group"] == "Sea and shore"
+    assert coral["metrics"][0]["unit"] == "% of sea" and coral["metrics"][0]["value"] > 0
+    assert any(row["label"] == "Water depth" for row in coral["needs"])
+    for domain in ("land", "sea"):
+        key = parameter["legend"][domain]
+        assert [stop["value"] for stop in key["stops"]] == [0.0, sr.LIVES, sr.THRIVES, 1.0]
+        assert len(key["gradient"]) == 5 and len(key["context"]) == 2
+    # The land ramp is the map's own: the painter's variant gradient.
+    from world.upsample import SCALED_VIEW_REGISTRY
+    variant = SCALED_VIEW_REGISTRY["species_ranges"]["variants"][0]
+    assert list(variant["gradient"]) == parameter["legend"]["land"]["gradient"]
+
+
+def test_a_sea_species_is_drawn_at_sea_and_a_land_one_on_land(tmp_path):
+    world = tmp_path / "world"
+    world.mkdir()
+    fields = _world()
+    np.savez_compressed(world / "world_data.npz", **fields)
+    land = fields["land"]
+    plain = {}
+    for key in ("coral", "cinnamon", "cod"):
+        plain[key] = np.asarray(Image.open(io.BytesIO(
+            render_dynamic_map(str(world), "species_ranges", species=key))).convert("RGB"), dtype=int)
+    # Coral and cod differ only at sea; cinnamon and cod differ on both.
+    assert not np.any(plain["coral"][land] != plain["cod"][land])
+    assert np.any(plain["coral"][~land] != plain["cod"][~land])
+    assert np.any(plain["cinnamon"][land] != plain["cod"][land])

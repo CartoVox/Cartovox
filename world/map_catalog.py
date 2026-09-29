@@ -287,7 +287,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "landmarks_routes": "Generated routes and author landmarks do not imply observed traffic or historical fact.",
     "domestication": "Modelled crop packages and spread ancestry are not a historical reconstruction.",
     "agricultural_calendar": "Four seasonal samples are not a monthly calendar, crop yield, or farm forecast.",
-    "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers; not a census of where a species lives, nor a yield or herd-size forecast.",
+    "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers (sea species: depth, sea temperature and the fisheries index); not a census of where a species lives, nor a yield or herd-size forecast.",
 }
 
 
@@ -566,7 +566,7 @@ STATIC_MAP_VIEWS = (
         "title": "Species & varieties",
         "filename": "__dynamic_species_ranges.png",
         "inspectable": True,
-        "description": "Where each crop, herd animal, wild animal and plant would thrive — coffee, tea, cattle, reindeer, oak, crocodiles and more — from this world's temperature, rain, altitude, forest, slope, soil and rivers. Habitat, not history: whether anyone brought it here is yours to decide.",
+        "description": "Where each crop, spice, herd animal, wild animal, plant and sea creature would thrive — coffee, saffron, cattle, honeybees, oak, pearl oysters and more — from this world's temperature, rain, altitude, forest, slope, soil, rivers and seas. Search by name or use (wine, dye, wool) and filter by group. Habitat, not history: whether anyone brought it here is yours to decide.",
     },
 )
 

@@ -153,7 +153,7 @@ SURFACE_TOKENS = ["--bg", "--bg-sunken", "--bg-raised", "--bg-panel",
 
 #: Fixed pixel type that belongs to rendered output, not to dashboard chrome,
 #: and must therefore not move with the reader's text-size preference.
-TYPE_EXEMPTIONS = ("director-map-label", "measure-leg-label")
+TYPE_EXEMPTIONS = ("director-map-label", "measure-leg-label", "measure-tag-text")
 
 #: The one custom property that is legitimately allowed a literal fallback: it
 #: is not a theme token but an author-chosen pin colour, written as an inline

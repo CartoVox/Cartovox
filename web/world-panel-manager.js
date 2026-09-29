@@ -23,6 +23,7 @@
         'render-studio',
         'cell-inspector',
         'lore-feature-card',
+        'deposits-panel',
         'region-explorer',
         'climate-lab-panel',
         'weather-year-panel',

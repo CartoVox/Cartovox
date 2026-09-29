@@ -116,9 +116,11 @@ const after=m.nextOverrides({{edits:{{market_s9:{{notes:'x'}}}}}},[
   {{id:'market_C1',world:['wine','oil'],goods:['wine','spices'],famous:'wine',generatedFamous:'wine',notes:''}},
   {{id:'market_s1',world:['fish'],goods:['fish'],famous:'Salt fish of the quay',generatedFamous:'salt fish',notes:' n '}},
   {{id:'market_s2',world:['grain'],goods:['grain'],famous:'grain',generatedFamous:'grain',notes:''}}]);
-process.stdout.write(JSON.stringify([m.GOODS,after,m.withoutMarkets(after,['market_C1'])]));"""
-    goods, after, back = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-    assert goods == [[key, value[0]] for key, value in markets.GOODS.items()]
+process.stdout.write(JSON.stringify([m.GOODS,after,m.withoutMarkets(after,['market_C1']),m.CATEGORIES]));"""
+    goods, after, back, groups = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True,
+                                                           check=True).stdout)
+    assert goods == [[key, value[0], value[1]] for key, value in markets.GOODS.items()]
+    assert groups == [list(row) for row in markets.CATEGORIES]
     assert after == {"edits": {"market_s9": {"notes": "x"}, "market_C1": {"added": ["spices"], "removed": ["oil"]},
                                "market_s1": {"famous_for": "Salt fish of the quay", "notes": "n"}}}
     assert back == {"edits": {"market_s9": {"notes": "x"}, "market_s1": {"famous_for": "Salt fish of the quay", "notes": "n"}}}

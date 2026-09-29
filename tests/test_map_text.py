@@ -582,12 +582,19 @@ def test_windows_ocr_reads_even_when_the_caller_runs_an_event_loop(monkeypatch):
     import asyncio
     _fake_winrt(monkeypatch)
 
+    import threading
+
     async def caller():
         # A synchronous read from inside a running loop: run_until_complete
         # on this thread would refuse ("another loop is running").
         return map_text.WindowsEngine().read(Image.new("RGB", (80, 40), "white"))
-    words = asyncio.run(caller())
-    assert [word.text for word in words] == ["Aldmere"]
+    # The caller's loop runs on a thread of its own, so the test does not
+    # depend on whether an earlier test left this thread's loop marked running.
+    found = {}
+    worker = threading.Thread(target=lambda: found.update(words=asyncio.run(caller())))
+    worker.start()
+    worker.join()
+    assert [word.text for word in found["words"]] == ["Aldmere"]
 
 def test_tesseract_installed_just_for_this_user_is_found(monkeypatch, tmp_path):
     program = tmp_path / "Programs" / "Tesseract-OCR" / "tesseract.exe"

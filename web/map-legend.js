@@ -38,6 +38,41 @@
       ['#1775d1', 10005, null],
     ]);
 
+    /* Lower case without accents or doubled spaces, as the searchable
+       picker folds (select-picker.js), so "Açaí" answers "acai". */
+    function foldText(text) {
+      return String(text ?? '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[_-]+/g, ' ')
+        .toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    /* The options of a browsable parameter (the species picker) that answer
+       a search and a group. Every word typed must appear in the option's
+       name, id, group or uses, in any order, so "spice" finds cinnamon and
+       saffron and "wine" finds the grape; the options keep their order. */
+    function filterParameterOptions(options, { query = '', group = '' } = {}) {
+      const words = foldText(query).split(' ').filter(Boolean);
+      const wanted = String(group || '');
+      return (options || []).filter(row => {
+        if (wanted && String(row.group_key || row.group || '') !== wanted) return false;
+        if (!words.length) return true;
+        const haystack = foldText([
+          row.label, row.key, row.group, ...(row.uses || []),
+        ].join(' '));
+        return words.every(word => haystack.includes(word));
+      });
+    }
+
+    /* The attributes that identify a legend control across a re-render, so
+       a keyboard user typing in the search or stepping through the groups
+       keeps their place when the key is drawn again. */
+    const FOCUS_ATTRIBUTES = Object.freeze([
+      'data-map-parameter-search', 'data-map-parameter-group',
+      'data-map-parameter', 'data-map-variant', 'data-map-class',
+      'data-map-overlay', 'data-map-filter-action',
+    ]);
+
     function create(context = {}) {
       const target = context.element || null;
       const units = context.units || {};
@@ -75,6 +110,7 @@
       }
 
       function hide() {
+        target?.classList?.remove('is-browse');
         target?.classList?.add('hidden');
         if (target) target.innerHTML = '';
       }
@@ -99,7 +135,208 @@
           group.rows.map(option).join('')}</optgroup>`).join('');
       }
 
+      function focusMark() {
+        const active = target?.ownerDocument?.activeElement;
+        if (!active || active === target || !target.contains?.(active)) return null;
+        const name = FOCUS_ATTRIBUTES.find(attribute => active.hasAttribute?.(attribute));
+        if (!name) return null;
+        return {
+          name,
+          value: active.getAttribute(name),
+          radio: active.type === 'radio' ? active.value : null,
+          start: typeof active.selectionStart === 'number' ? active.selectionStart : null,
+          end: typeof active.selectionEnd === 'number' ? active.selectionEnd : null,
+        };
+      }
+
+      function restoreFocus(mark) {
+        if (!mark || !target?.querySelectorAll) return;
+        const match = [...target.querySelectorAll(`[${mark.name}]`)].find(node =>
+          node.getAttribute(mark.name) === mark.value
+          && (mark.radio == null || node.value === mark.radio));
+        if (!match) return;
+        match.focus?.({ preventScroll: true });
+        if (mark.start != null && typeof match.setSelectionRange === 'function') {
+          try { match.setSelectionRange(mark.start, mark.end ?? mark.start); } catch (_error) { /* not a text field */ }
+        }
+      }
+
+      /* A measured bound in the author's units: "16–25 °C", "above 22 °C",
+         "below 1,800 m"; depth reads "0–40 m" or "deeper than 150 m". */
+      function needText(row) {
+        const kind = units.kindForMetricUnit?.(row.unit);
+        const shown = value => (kind
+          ? context.displayUnitNumber?.(kind, value, 0)
+          : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 }))
+          ?? String(value);
+        const suffix = kind ? (units.unit?.(kind) || row.unit) : (row.unit || '');
+        const tail = suffix ? ` ${suffix}` : '';
+        const low = row.low == null ? null : Number(row.low);
+        const high = row.high == null ? null : Number(row.high);
+        // "−12 to 8 °C", not "-12–8 °C", which reads as one number.
+        if (low != null && high != null) {
+          return `${shown(low)}${low < 0 || high < 0 ? ' to ' : '–'}${shown(high)}${tail}`;
+        }
+        if (low != null) return `${row.key === 'depth' ? 'deeper than' : 'above'} ${shown(low)}${tail}`;
+        if (high != null) return `${row.key === 'depth' ? 'shallower than' : 'below'} ${shown(high)}${tail}`;
+        return 'any';
+      }
+
+      function browseGroups(parameter) {
+        if (parameter.groups?.length) return parameter.groups;
+        const groups = [];
+        (parameter.options || []).forEach(row => {
+          const key = String(row.group_key || row.group || '');
+          if (!key) return;
+          const known = groups.find(group => group.key === key);
+          if (known) known.count += 1;
+          else groups.push({ key, label: String(row.group || key), count: 1 });
+        });
+        return groups;
+      }
+
+      /* The browser a parameter with many grouped options gets (the species
+         picker): a search over names and uses, the groups as filter chips,
+         the filtered picker itself, a card for the chosen option and a key
+         saying what every colour on the map means. */
+      function browseParameter(parameter, filter, view) {
+        const key = String(parameter.key);
+        const state = filter.browse?.[key] || {};
+        const query = String(state.query || '');
+        const group = String(state.group || '');
+        const options = parameter.options || [];
+        const chosenKey = filter.parameters?.[key] || parameter.default || options[0]?.key;
+        const chosen = options.find(row => row.key === chosenKey) || options[0];
+        const answered = filterParameterOptions(options, { query });
+        const matches = filterParameterOptions(answered, { group });
+        const groups = browseGroups(parameter);
+        const collapsed = Boolean(context.mapClassesAreCollapsed?.());
+        const noun = String(parameter.label || 'option').toLowerCase();
+        const id = `map-browse-${escape(key)}`;
+        const option = row => `
+          <option value="${escape(row.key)}" ${row.key === chosen?.key ? 'selected' : ''}>${
+            escape(row.label)}</option>`;
+        const grouped = [];
+        matches.forEach(row => {
+          const name = String(row.group || 'Other');
+          let entry = grouped.find(item => item.name === name);
+          if (!entry) { entry = { name, rows: [] }; grouped.push(entry); }
+          entry.rows.push(row);
+        });
+        // The picker always holds what the map shows, even when the search
+        // has moved on, so it never claims a species the map is not drawing.
+        const shown = chosen && !matches.includes(chosen)
+          ? `<optgroup label="On the map now">${option(chosen)}</optgroup>` : '';
+        const choices = shown + grouped.map(entry => `<optgroup label="${escape(entry.name)}">${
+          entry.rows.map(option).join('')}</optgroup>`).join('');
+        const first = matches[0];
+        const count = query || group
+          ? (matches.length
+            ? `${matches.length} of ${options.length} ${noun} match${
+              first && first.key !== chosen?.key ? ` · Enter shows ${first.label}` : ''}`
+            : `No ${noun} matches${query ? ` “${query}”` : ''}${group ? ' in this group' : ''}`)
+          : `${options.length} ${noun} · type a name or a use (spice, wine, dye, wool)`;
+        const domain = chosen?.domain === 'sea' ? 'sea' : 'land';
+        const legend = parameter.legend?.[domain] || {};
+        const stops = legend.stops || [];
+        const gradient = `linear-gradient(90deg, ${(legend.gradient || []).join(', ')})`;
+        const contextRows = legend.context || [];
+        const shares = chosen?.metrics || [];
+        return `
+          <section class="map-browse" data-map-browse="${escape(key)}"
+                   aria-label="Choose a ${escape(noun)}">
+            <div class="map-browse-find">
+              <label class="map-browse-search">
+                <span>Find</span>
+                <input type="search" id="${id}-search"
+                       data-map-parameter-search="${escape(key)}"
+                       value="${escape(query)}"
+                       placeholder="Name or use (wine, dye…)"
+                       data-first-match="${escape(first?.key || '')}"
+                       aria-describedby="${id}-count"
+                       autocomplete="off" spellcheck="false">
+              </label>
+              <label class="map-browse-pick">
+                <span>${escape(parameter.label)}</span>
+                <select id="${id}-select" data-map-parameter="${escape(key)}"
+                        aria-label="${escape(parameter.label)}">${choices}</select>
+              </label>
+            </div>
+            <div class="map-browse-groups" role="radiogroup"
+                 aria-label="${escape(parameter.label)} groups">
+              ${[{ key: '', label: 'All', count: answered.length }, ...groups.map(entry => ({
+                ...entry,
+                count: answered.filter(row =>
+                  String(row.group_key || row.group || '') === entry.key).length,
+              }))].map(entry => `
+                <label class="map-filter-chip map-browse-group">
+                  <input type="radio" name="map-browse-group-${escape(key)}"
+                         data-map-parameter-group="${escape(key)}"
+                         value="${escape(entry.key)}" ${entry.key === group ? 'checked' : ''}>
+                  <span>${escape(entry.label)}</span>
+                  <small>${escape(entry.count)}</small>
+                </label>`).join('')}
+            </div>
+            <p class="map-browse-count" id="${id}-count" role="status" aria-live="polite">${
+              escape(count)}</p>
+          </section>
+          <section class="map-species-key" aria-label="What the colours mean">
+            <div class="map-species-key-head">
+              <strong>Key</strong>
+              <span>Habitat suitability, 0 to 1</span>
+              <button type="button" data-map-filter-action="collapse"
+                      aria-expanded="${!collapsed}"
+                      aria-label="${collapsed ? 'Show' : 'Hide'} what it needs and the plain colours">${
+                        collapsed ? 'More' : 'Less'}</button>
+            </div>
+            <i class="map-species-ramp" style="--map-property-gradient:${escape(gradient)}"></i>
+            <ol class="map-species-stops">
+              ${stops.map(stop => `
+                <li><i style="--swatch:${escape(stop.color)}"></i><b>${escape(
+                  Number(stop.value).toLocaleString(undefined, { maximumFractionDigits: 2 }))}</b>${
+                  escape(stop.label)}</li>`).join('')}
+            </ol>
+            ${collapsed ? '' : `
+              <ul class="map-species-context">
+                ${contextRows.map(row => `
+                  <li><i style="--swatch:${escape(row.color)}"></i>${escape(row.label)}</li>`).join('')}
+              </ul>`}
+          </section>
+          ${chosen ? `
+            <section class="map-species-card" aria-label="About ${escape(chosen.label)}">
+              <div class="map-species-title">
+                <strong>${escape(chosen.label)}</strong>
+                <span>${escape(chosen.group || '')}${domain === 'sea' ? ' · lives at sea' : ''}</span>
+              </div>
+              ${chosen.note ? `<p class="map-species-note">${escape(chosen.note)}</p>` : ''}
+              ${collapsed ? '' : `
+                ${(chosen.needs || []).length ? `
+                  <dl class="map-species-needs" aria-label="What it needs">
+                    ${chosen.needs.map(row => `
+                      <div><dt>${escape(row.label)}</dt><dd>${escape(needText(row))}</dd></div>`).join('')}
+                  </dl>` : ''}
+                ${(chosen.habits || []).length ? `
+                  <ul class="map-species-habits" aria-label="And also">
+                    ${chosen.habits.map(text => `<li>${escape(text)}</li>`).join('')}
+                  </ul>` : ''}
+                ${(chosen.uses || []).length ? `
+                  <p class="map-species-uses"><b>Uses</b> ${escape(chosen.uses.join(', '))}</p>` : ''}`}
+              ${shares.length ? `
+                <dl class="map-species-shares">
+                  ${shares.map(metric => `
+                    <div><dt>${escape(metric.label)}</dt><dd>${escape(Number(metric.value).toLocaleString(undefined, {
+                      maximumFractionDigits: 1 }))} ${escape(metric.unit || '')}</dd></div>`).join('')}
+                </dl>` : ''}
+            </section>` : ''}`;
+      }
+
       function render(view) {
+        const mark = focusMark();
+        paint(view);
+        restoreFocus(mark);
+      }
+
+      function paint(view) {
         if (!target) return;
         if (view?.dynamic?.mode === 'variants') {
           const filter = context.dynamicMapFilter?.(view) || {};
@@ -116,6 +353,31 @@
           const range = `${number(active.minimum)}–${number(active.maximum)}`;
           const gradient = `linear-gradient(90deg, ${
             (active.gradient || []).join(', ')})`;
+          const browsing = parameters.filter(parameter => parameter.browse);
+          if (browsing.length) {
+            // A browsable picker brings its own key; the generic ramp and a
+            // one-choice property radio would only repeat it.
+            target.innerHTML = `
+              <div class="map-property-head">
+                <strong>${escape(view.title || 'Map')}</strong>
+                <span>${escape(active.label)} · ${escape(active.unit || '')}</span>
+              </div>
+              ${browsing.map(parameter => browseParameter(parameter, filter, view)).join('')}
+              ${variants.length > 1 ? `
+                <div class="map-property-options" role="radiogroup"
+                     aria-label="${escape(view.title)} property shown">
+                  ${variants.map(variant => `
+                    <label class="map-filter-chip map-property-chip">
+                      <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
+                             ${variant.key === active.key ? 'checked' : ''}>
+                      <span>${escape(variant.label)}</span>
+                    </label>`).join('')}
+                </div>` : ''}`;
+            target.classList.add('is-interactive', 'is-variant', 'is-browse');
+            target.classList.remove('hidden');
+            return;
+          }
+          target.classList.remove('is-browse');
           const parameterEvidence = parameters.map(parameter => {
             const selected = (parameter.options || []).find(option =>
               option.key === filter.parameters?.[parameter.key])
@@ -185,6 +447,7 @@
 
         // Scalar and durable relief plates have no classes to toggle, but
         // their colours still need a measured, unit-aware scale.
+        target.classList.remove('is-browse');
         const continuousScale = view?.dynamic
           ? (view.dynamic.mode === 'scalar' ? view.dynamic.value_scale : null)
           : view?.value_scale;
@@ -220,6 +483,7 @@
           return;
         }
 
+        target.classList.remove('is-browse');
         if (view?.dynamic && view.dynamic.mode !== 'scalar') {
           const filter = context.dynamicMapFilter?.(view) || {
             selected: new Set(), overlays: {}, expanded: false,
@@ -299,5 +563,5 @@
       });
     }
 
-    return { create };
+    return { create, filterParameterOptions, foldText };
   }));

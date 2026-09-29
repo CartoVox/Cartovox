@@ -3818,6 +3818,9 @@
                 <svg id="lore-map-overlay" class="lore-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
+                <svg id="deposit-map-overlay" class="deposit-map-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     role="group" aria-label="Mineral and gem deposits"></svg>
                 <svg id="sculpt-landmark-overlay" class="sculpt-landmark-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="img" aria-label="Staged settlement and landmark edits"></svg>
@@ -4053,6 +4056,41 @@
                 </div>
                 <div id="lore-feature-body" class="lore-feature-body"></div>
               </aside>
+              <section id="deposits-panel" class="deposits-panel lore-feature-card hidden"
+                       aria-label="Mineral and gem deposits">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Map layer</span><strong>Deposits</strong></div>
+                  <button id="btn-close-deposits" class="icon-btn" type="button"
+                          aria-label="Hide the deposits layer">×</button>
+                </div>
+                <div class="deposits-body">
+                <aside id="deposit-card" class="deposit-card hidden" aria-live="polite"></aside>
+                <div class="deposits-controls">
+                  <input id="deposits-search" type="search" autocomplete="off"
+                         placeholder="Search tin, silver, a town…"
+                         aria-label="Search deposits by mineral, name, town or grade">
+                  <select id="deposits-status" aria-label="Show worked or undiscovered deposits">
+                    <option value="">Worked and undiscovered</option>
+                    <option value="worked">Worked only</option>
+                    <option value="undiscovered">Undiscovered only</option>
+                  </select>
+                </div>
+                <ul id="deposits-results" class="deposits-results hidden" aria-label="Matching deposits"></ul>
+                <p id="deposits-summary" class="deposits-summary" role="status" aria-live="polite"></p>
+                <div class="deposits-key" aria-label="Deposits key">
+                  <span><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z"/></svg>Metal</span>
+                  <span><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-6 5.4 0 0 6-5.4 0Z"/></svg>Gem</span>
+                  <span><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5.6 5.4 4.2H-5.4Z"/></svg>Other</span>
+                  <span><svg class="deposits-key-shape is-worked" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z"/></svg>Worked</span>
+                  <span><svg class="deposits-key-shape is-undiscovered" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z"/></svg>Undiscovered</span>
+                </div>
+                <div class="deposits-filter-head">
+                  <span>Minerals <small>worked / all</small></span>
+                  <button id="btn-deposits-only-all" class="btn btn-ghost btn-sm" type="button">Show all</button>
+                </div>
+                <div id="deposits-minerals" class="deposits-minerals"></div>
+                </div>
+              </section>
               <aside id="place-canon-drawer" class="place-canon-drawer hidden" aria-label="Write about this place" aria-live="polite"></aside>
               <aside id="region-explorer" class="region-explorer hidden" aria-live="polite">
                 <div class="explorer-panel-head">
@@ -4102,6 +4140,18 @@
                           type="button" disabled>Clear</button>
                   <button id="btn-measure-done" class="btn btn-ghost btn-sm"
                           type="button" title="Put the measuring tool away">Done</button>
+                </div>
+                <!-- Finished measurements stay on the map, each in its own
+                     colour, until they are deleted (map-measurement.js). -->
+                <div id="map-measure-saved" class="map-measure-saved" hidden>
+                  <div class="map-measure-saved-head">
+                    <span id="map-measure-saved-count">Measurements on this map</span>
+                    <button id="btn-measure-clear-all" class="btn btn-ghost btn-sm"
+                            type="button" disabled
+                            title="Remove every finished measurement from this map">Clear all</button>
+                  </div>
+                  <ol id="map-measure-list" class="map-measure-list"
+                      aria-label="Measurements on this map"></ol>
                 </div>
               </section>
               <div id="map-editor-feedback" class="map-editor-feedback"
@@ -4215,6 +4265,9 @@
                   <button id="btn-lore-overlay" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="lore-overlay-panel"
                           title="Show roads, sea lanes, settlements, passes, places of power, and author landmarks">Landmarks</button>
+                  <button id="btn-deposits" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="deposits-panel"
+                          title="Pinpoint mineral and gem deposits: tin, silver, amethyst and more, placed from this world's own rock">Deposits</button>
                   <button id="btn-climate-explain" class="hud-action" type="button"
                           aria-pressed="false"
                           title="Choose a map cell and explain its measured climate causes">Explain climate</button>
@@ -4897,9 +4950,17 @@
               <label class="btn btn-ghost btn-sm heightfield-file-label"
                      id="heightfield-drop" tabindex="0" role="button">
                 Choose an image, GeoTIFF, terrain grid, GeoJSON, shapefile, Azgaar .json, STL or OBJ — or drop one here
-                <input id="terrain-heightfield-file" type="file"
+                <input id="terrain-heightfield-file" type="file" multiple
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.stl,.obj,.shp,.zip" hidden>
               </label>
+              <!-- Several files of one map (scanned quarters, a continent drawn
+                   across sheets): arranged and combined into one picture that
+                   this same import then reads (import-mosaic.js). -->
+              <button type="button" class="btn btn-ghost btn-sm heightfield-mosaic-btn" id="btn-import-mosaic"
+                      title="Choose several map files that are parts of one world. Files that overlap place themselves; the rest you arrange as a grid, by latitude and longitude, or by hand.">Combine several map files…</button>
+              <input id="terrain-mosaic-files" type="file" multiple hidden
+                     accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
+                     aria-label="Choose the map files to combine">
               <div id="terrain-heightfield-status" class="heightfield-status">Generated terrain will be used.</div>
               <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
               <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing or load a draft file</button>
@@ -6207,6 +6268,10 @@
     <!-- Zoom into an uploaded map, or trace its coastline by hand when the
          automatic reading is wrong. Everything drawn here becomes a plain
          land/water mask before the normal import path runs. -->
+    <!-- Several map files of one world, arranged and combined; filled by
+         import-mosaic.js. -->
+    <div id="import-mosaic" class="modal import-mosaic hidden" role="dialog" aria-modal="true"
+         data-modal-escape="own" aria-labelledby="import-mosaic-title"></div>
     <div id="import-viewer" class="modal import-viewer hidden" role="dialog" aria-modal="true" data-modal-escape="own"
          aria-labelledby="import-viewer-title">
       <div class="modal-content import-viewer-content">
@@ -6232,6 +6297,11 @@
             <input type="checkbox" id="import-viewer-show-preview" checked>
             <span class="switch-text"><strong>Interpreted coastline</strong></span>
           </label>
+          <div class="import-viewer-group hidden" id="import-viewer-region-tools" role="group" aria-label="Swap regions">
+            <span id="import-viewer-reading" class="side-note" data-keep-note></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-fix-regions" aria-pressed="false" title="Click a region of the map to swap it between land and sea">Swap regions</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-region-undo" disabled title="Undo the last swap (Ctrl/Cmd+Z)">Undo swap</button>
+          </div>
           <div class="import-viewer-group hidden" id="import-viewer-trace-tools" role="group" aria-label="Tracing tools">
             <button type="button" class="btn btn-ghost btn-sm" id="import-coast-run">Detect coastline</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-auto-trace" disabled title="Start from the coastline CartoVox read: every land and water outline it found, ready to edit. Replaces what is drawn; Undo brings it back.">Auto trace</button>
@@ -6265,7 +6335,7 @@
             <p class="side-note">Green follows detected land. Review the islands and coast before applying.</p>
             <label>Map reading <select id="import-coast-mode">
               <option value="auto">Auto</option><option value="colour">Colour map</option>
-              <option value="line-art">Line drawing</option><option value="light-land">Light land / dark water</option>
+              <option value="line-art">Line drawing</option><option value="drawn-outline">Drawn outlines on paper</option><option value="light-land">Light land / dark water</option>
               <option value="dark-land">Dark land / light water</option><option value="alpha">Transparent water</option>
             </select></label>
             <details>
@@ -6322,6 +6392,7 @@
           <p id="import-viewer-help" class="side-note"></p>
           <p id="import-viewer-status" class="import-viewer-status"></p>
           <button type="button" class="btn btn-primary hidden" id="import-viewer-apply">Use traced coastline</button>
+          <button type="button" class="btn btn-primary hidden" id="import-viewer-region-apply">Use this coastline</button>
         </div>
       </div>
     </div>
@@ -6514,7 +6585,7 @@
             <p class="side-note">Green follows detected land. Review the islands and coast before applying.</p>
             <label>Map reading <select id="coast-detect-mode">
               <option value="auto">Auto</option><option value="colour">Colour map</option>
-              <option value="line-art">Line drawing</option><option value="light-land">Light land / dark water</option>
+              <option value="line-art">Line drawing</option><option value="drawn-outline">Drawn outlines on paper</option><option value="light-land">Light land / dark water</option>
               <option value="dark-land">Dark land / light water</option><option value="alpha">Transparent water</option>
             </select></label>
             <details>
@@ -7243,6 +7314,7 @@
   <script src="vault-sync.js" defer></script>
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer></script>
+  <script src="deposits-layer.js" defer></script>
   <script src="map-political-layers.js" defer></script>
   <script src="world-hotspots.js" defer></script>
   <script src="atlas-browser.js" defer></script>
@@ -7269,6 +7341,7 @@
   <script src="world-canvas.js" defer></script>
   <script src="import-interview.js" defer></script>
   <script src="import-workshop.js" defer></script>
+  <script src="import-mosaic.js" defer></script>
   <script src="generation-recipes.js" defer></script>
   <script src="world-recipe.js" defer></script>
   <script src="create-workflow.js" defer></script>

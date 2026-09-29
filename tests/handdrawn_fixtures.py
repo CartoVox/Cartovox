@@ -1,0 +1,288 @@
+"""Photographed hand-drawn maps with a known coastline.
+
+Two sheets, modelled on tester photos: (a) pencil outlines on ruled, punched
+notebook paper lying on a dark table, rotated and unevenly lit; (b) an ink
+outline map on cream paper with red borders, pasted label strips, a glare
+band and a continent that runs off the sheet, on a blue cloth. Each returns
+the photo (RGB uint8), the true land mask in photo pixels, and the sheet mask
+in photo pixels, so a reader is scored by IoU rather than by eye.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+
+import cv2
+import numpy as np
+from PIL import Image
+
+
+def _blob(rng, cx, cy, radius, points=72, wobble=0.22):
+    angles = np.linspace(0, 2 * np.pi, points, endpoint=False)
+    shape = np.ones(points)
+    for harmonic in (2, 3, 5, 7):
+        shape += (wobble / harmonic ** 0.6) * rng.uniform(-1, 1) * np.cos(
+            harmonic * angles + rng.uniform(0, 2 * np.pi))
+    return np.stack([cx + radius * shape * np.cos(angles),
+                     cy + radius * shape * 0.85 * np.sin(angles)], axis=1)
+
+
+def _fill(shape, polygon, scale):
+    mask = np.zeros(shape, np.uint8)
+    cv2.fillPoly(mask, [np.round(polygon * scale).astype(np.int32)], 1)
+    return mask.astype(bool)
+
+
+def _polyline(layer, points, width, scale, value=1.0, gaps=(), rng=None):
+    """Draw a closed or open stroke; `gaps` are (index, length) breaks."""
+    pts = np.round(np.asarray(points) * scale).astype(np.int32)
+    skip = set()
+    for start, length in gaps:
+        skip.update(range(start, start + length))
+    for i in range(len(pts) - 1):
+        if i in skip:
+            continue
+        w = width
+        if rng is not None:
+            w = max(1, int(round(width * rng.uniform(0.75, 1.25))))
+        cv2.line(layer, tuple(int(v) for v in pts[i]), tuple(int(v) for v in pts[i + 1]),
+                 value, max(1, int(round(w * scale))), cv2.LINE_AA)
+
+
+def _densify(polygon, step=4.0, closed=True):
+    pts = np.asarray(polygon, float)
+    if closed:
+        pts = np.vstack([pts, pts[:1]])
+    out = [pts[0]]
+    for a, b in zip(pts[:-1], pts[1:]):
+        n = max(1, int(np.hypot(*(b - a)) / step))
+        for t in np.linspace(0, 1, n + 1)[1:]:
+            out.append(a + (b - a) * t)
+    return np.array(out)
+
+
+def _jitter(points, rng, amount=1.2):
+    return points + rng.normal(0, amount, points.shape)
+
+
+def _word(layer, rng, x, y, length, height, width, scale, value=1.0):
+    """Cursive-looking handwriting: loops along a baseline."""
+    pts = []
+    steps = max(6, int(length / (height * 0.35)))
+    for i in range(steps + 1):
+        t = i / steps
+        px = x + t * length + rng.uniform(-1, 1)
+        py = y - height * abs(math.sin(i * 1.7 + rng.uniform(0, 0.8))) * rng.uniform(0.5, 1)
+        pts.append((px, py))
+    _polyline(layer, pts, width, scale, value)
+    # A capital to start the name.
+    _polyline(layer, [(x - 2, y), (x + 2, y - height * 1.4), (x + 5, y)], width, scale, value)
+
+
+def _wavy_line(rng, start, end, amplitude, points=40):
+    start, end = np.asarray(start, float), np.asarray(end, float)
+    t = np.linspace(0, 1, points)[:, None]
+    line = start + (end - start) * t
+    normal = np.array([-(end - start)[1], (end - start)[0]])
+    normal /= max(np.hypot(*normal), 1e-9)
+    offset = amplitude * np.sin(t * np.pi * rng.uniform(1.5, 3) + rng.uniform(0, 3))
+    return line + normal * offset
+
+
+def _composite(paper, layer, colour, strength):
+    """Multiply ink of `colour` into paper where `layer` (0..1) is set."""
+    colour = np.asarray(colour, np.float32) / 255.0
+    alpha = np.clip(layer, 0, 1)[..., None] * strength
+    return paper * (1 - alpha) + paper * colour * alpha
+
+
+def _photo(sheet_rgb, sheet_land, backdrop, corners, rng, lighting, jpeg_quality):
+    height, width = backdrop.shape[:2]
+    sh, sw = sheet_rgb.shape[:2]
+    source = np.float32([[0, 0], [sw - 1, 0], [sw - 1, sh - 1], [0, sh - 1]])
+    matrix = cv2.getPerspectiveTransform(source, np.float32(corners))
+    warped = cv2.warpPerspective(sheet_rgb, matrix, (width, height), flags=cv2.INTER_AREA)
+    alpha = cv2.warpPerspective(np.ones((sh, sw), np.float32), matrix, (width, height),
+                                flags=cv2.INTER_LINEAR)
+    # A soft shadow of the sheet on the table.
+    shadow = cv2.GaussianBlur(cv2.warpPerspective(
+        np.ones((sh, sw), np.float32), matrix @ np.array([[1, 0, 6], [0, 1, 9], [0, 0, 1]]),
+        (width, height)), (0, 0), 9)
+    base = backdrop.astype(np.float32) * (1 - 0.45 * shadow[..., None])
+    photo = warped * alpha[..., None] + base * (1 - alpha[..., None])
+    photo = photo * lighting[..., None]
+    photo = cv2.GaussianBlur(photo, (0, 0), 0.7)
+    photo += rng.normal(0, 2.5, photo.shape)
+    photo = np.clip(photo, 0, 255).astype(np.uint8)
+    stream = io.BytesIO()
+    Image.fromarray(photo).save(stream, format="JPEG", quality=jpeg_quality)
+    photo = np.asarray(Image.open(io.BytesIO(stream.getvalue())).convert("RGB"))
+    land = cv2.warpPerspective(sheet_land.astype(np.uint8), matrix, (width, height),
+                               flags=cv2.INTER_NEAREST).astype(bool)
+    sheet = alpha > 0.5
+    return photo, land & sheet, sheet, stream.getvalue()
+
+
+def _corners(rng, centre, size, degrees, keystone):
+    cx, cy = centre
+    w, h = size
+    theta = math.radians(degrees)
+    rot = np.array([[math.cos(theta), -math.sin(theta)], [math.sin(theta), math.cos(theta)]])
+    corners = np.array([[-w / 2 * (1 - keystone), -h / 2], [w / 2 * (1 - keystone), -h / 2],
+                        [w / 2, h / 2], [-w / 2, h / 2]])
+    return (corners @ rot.T) + [cx, cy]
+
+
+def pencil_notebook_photo(seed=7):
+    """(a) Pencil countries on ruled, hole-punched notebook paper, on a dark table."""
+    rng = np.random.default_rng(seed)
+    scale = 2  # drawn at twice the sheet size, then reduced: antialiased pencil
+    W, H = 850, 1100
+    shape = (H * scale, W * scale)
+    paper = np.ones((*shape, 3), np.float32) * np.float32([246, 246, 241])
+    # Crumpled paper: slow shading and a few creases.
+    field = cv2.GaussianBlur(rng.normal(0, 1, (H // 10, W // 10)).astype(np.float32), (0, 0), 3)
+    field = cv2.resize(field / max(1e-6, np.abs(field).max()), (shape[1], shape[0]))
+    paper *= (1 + 0.05 * field)[..., None]
+    for _ in range(4):
+        crease = np.zeros(shape, np.float32)
+        a = (rng.uniform(0, W), 0)
+        b = (rng.uniform(0, W), H)
+        _polyline(crease, _wavy_line(rng, a, b, 8), 2, scale)
+        crease = cv2.GaussianBlur(crease, (0, 0), 2)
+        paper *= (1 - 0.05 * crease)[..., None]
+    # Ruled lines and the red margin.
+    ruling = np.zeros(shape, np.float32)
+    for y in range(95, H - 20, 30):
+        _polyline(ruling, [(0, y), (W, y)], 1.6, scale)
+    paper = _composite(paper, ruling, (135, 172, 228), 0.75)
+    margin = np.zeros(shape, np.float32)
+    _polyline(margin, [(112, 0), (112, H)], 1.8, scale)
+    paper = _composite(paper, margin, (226, 104, 118), 0.8)
+
+    land = np.zeros(shape, bool)
+    pencil = np.zeros(shape, np.float32)
+    continent = _blob(rng, 470, 610, 250, wobble=0.25)
+    islands = [_blob(rng, 690, 215, 85), _blob(rng, 245, 205, 70), _blob(rng, 700, 985, 38)]
+    lake = _blob(rng, 520, 720, 34, wobble=0.1)
+    for polygon in [continent, *islands]:
+        land |= _fill(shape, polygon, scale)
+    land &= ~_fill(shape, lake, scale)
+    # Coasts, with a few small breaks the pencil skipped.
+    for polygon in [continent, *islands]:
+        dense = _jitter(_densify(polygon, 3.0), rng, 0.6)
+        gaps = [(int(rng.integers(5, len(dense) - 10)), int(rng.integers(1, 2)))
+                for _ in range(2)]
+        _polyline(pencil, dense, 2.2, scale, gaps=gaps, rng=rng)
+    _polyline(pencil, _jitter(_densify(lake, 3.0), rng, 0.4), 2.0, scale)
+    # Country borders across the continent, drawn in the same pencil.
+    inside = _fill(shape, continent, scale)
+    borders = np.zeros(shape, np.float32)
+    for start, end in [((300, 330), (420, 900)), ((420, 560), (760, 640))]:
+        _polyline(borders, _wavy_line(rng, start, end, 25), 2.0, scale)
+    grown = cv2.dilate(inside.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    pencil = np.maximum(pencil, borders * grown)
+    # Names in every country and island, one in the sea.
+    for x, y, length in [(245, 560, 70), (560, 520, 120), (590, 705, 90), (240, 690, 70),
+                         (640, 215, 80), (205, 205, 70)]:
+        _word(pencil, rng, x, y, length, 16, 1.6, scale)
+    _word(pencil, rng, 190, 960, 120, 16, 1.6, scale)       # sea names
+    _word(pencil, rng, 555, 360, 60, 14, 1.6, scale)
+    paper = _composite(paper, pencil, (70, 70, 76), 0.85)
+
+    sheet = cv2.resize(np.clip(paper, 0, 255), (W, H), interpolation=cv2.INTER_AREA).astype(np.uint8)
+    sheet_land = cv2.resize(land.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool)
+    # Punch holes show the table through the sheet.
+    holes = np.zeros((H, W), np.uint8)
+    for fy in (0.18, 0.5, 0.82):
+        cv2.circle(holes, (40, int(H * fy)), 14, 1, -1)
+
+    width, height = 1600, 1200
+    table = np.zeros((height, width, 3), np.float32) + np.float32([62, 49, 40])
+    grain = cv2.GaussianBlur(rng.normal(0, 1, (height, width)).astype(np.float32), (0, 0), sigmaX=40, sigmaY=2)
+    table += (grain / max(1e-6, np.abs(grain).max()) * 14)[..., None]
+    corners = _corners(rng, (820, 610), (W * 0.9, H * 0.9), 5.0, 0.02)
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    lighting = 0.72 + 0.33 * (xx / width) * 0.6 + 0.33 * (1 - yy / height) * 0.4
+    # Holes: composite the table into the sheet before it is placed.
+    sheet_with_holes = sheet.astype(np.float32)
+    hole_colour = np.float32([40, 32, 27])
+    sheet_with_holes[holes.astype(bool)] = hole_colour
+    photo, land_photo, sheet_photo, jpeg = _photo(
+        sheet_with_holes, sheet_land, table, corners, rng, lighting, 72)
+    return {"photo": photo, "land": land_photo, "sheet": sheet_photo, "jpeg": jpeg,
+            "corners": corners, "sheet_size": (W, H), "sheet_land": sheet_land}
+
+
+def ink_cream_photo(seed=11):
+    """(b) Ink coasts on cream paper, red borders, pasted labels, glare, blue cloth."""
+    rng = np.random.default_rng(seed)
+    scale = 2
+    W, H = 1200, 850
+    shape = (H * scale, W * scale)
+    paper = np.ones((*shape, 3), np.float32) * np.float32([236, 226, 198])
+    field = cv2.GaussianBlur(rng.normal(0, 1, (H // 10, W // 10)).astype(np.float32), (0, 0), 3)
+    field = cv2.resize(field / max(1e-6, np.abs(field).max()), (shape[1], shape[0]))
+    paper *= (1 + 0.03 * field)[..., None]
+
+    continent = _blob(rng, 230, 690, 400, wobble=0.18)     # runs off the left and bottom
+    island = _blob(rng, 850, 300, 170, wobble=0.2)
+    islet = _blob(rng, 1060, 680, 42)
+    land = np.zeros(shape, bool)
+    for polygon in (continent, island, islet):
+        land |= _fill(shape, polygon, scale)
+    ink = np.zeros(shape, np.float32)
+    for polygon in (continent, island, islet):
+        _polyline(ink, _jitter(_densify(polygon, 3.0), rng, 0.3), 3.0, scale, rng=rng)
+    # A river from the coast inland.
+    river = np.zeros(shape, np.float32)
+    _polyline(river, _wavy_line(rng, (560, 520), (330, 420), 18), 1.8, scale)
+    borders = np.zeros(shape, np.float32)
+    for start, end in [((120, 330), (360, 850)), ((330, 520), (700, 700)), ((760, 140), (930, 470))]:
+        _polyline(borders, _wavy_line(rng, start, end, 20), 2.2, scale)
+    grown = cv2.dilate(land.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    borders *= grown
+    river *= land
+    paper = _composite(paper, borders, (205, 40, 38), 0.9)
+    paper = _composite(paper, river, (60, 72, 120), 0.8)
+    paper = _composite(paper, ink, (22, 20, 26), 0.95)
+    # Pasted label strips: whiter paper, a faint shadow edge, typed names.
+    for x, y, w in [(90, 560, 170), (330, 690, 150), (480, 560, 130), (800, 260, 150),
+                    (620, 110, 190)]:
+        x0, y0, x1, y1 = [v * scale for v in (x, y, x + w, y + 34)]
+        paper[y0 - 2 * scale:y1 + 2 * scale, x0 - 2 * scale:x1 + 2 * scale] *= 0.95
+        paper[y0:y1, x0:x1] = np.float32([250, 247, 238])
+        text = np.zeros(shape, np.float32)
+        _word(text, rng, x + 12, y + 24, w - 30, 13, 1.8, scale)
+        paper = _composite(paper, text, (30, 28, 30), 0.9)
+
+    sheet = cv2.resize(np.clip(paper, 0, 255), (W, H), interpolation=cv2.INTER_AREA).astype(np.uint8)
+    sheet_land = cv2.resize(land.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool)
+
+    width, height = 1600, 1200
+    cloth = np.zeros((height, width, 3), np.float32) + np.float32([44, 86, 168])
+    weave = cv2.GaussianBlur(rng.normal(0, 1, (height, width)).astype(np.float32), (0, 0), 1.2)
+    cloth += (weave * 10)[..., None]
+    corners = _corners(rng, (800, 600), (W * 1.12, H * 1.12), -2.0, 0.015)
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    lighting = 0.95 - 0.28 * np.clip((yy / height - 0.55) * 1.6, 0, 1) * np.clip(1 - xx / width, 0, 1)
+    lighting *= 1 - 0.12 * np.clip(1 - yy / (height * 0.25), 0, 1)
+    photo, land_photo, sheet_photo, _ = _photo(sheet, sheet_land, cloth, corners, rng, lighting, 95)
+    # Glare: a bright band down the middle, washing out the paper's colour.
+    band = np.exp(-((xx - width * 0.52) / (width * 0.07)) ** 2)
+    glare = photo.astype(np.float32)
+    glare += (255 - glare) * (0.6 * band)[..., None]
+    glare += rng.normal(0, 2, glare.shape)
+    photo = np.clip(glare, 0, 255).astype(np.uint8)
+    stream = io.BytesIO()
+    Image.fromarray(photo).save(stream, format="JPEG", quality=78)
+    photo = np.asarray(Image.open(io.BytesIO(stream.getvalue())).convert("RGB"))
+    return {"photo": photo, "land": land_photo, "sheet": sheet_photo, "jpeg": stream.getvalue(),
+            "corners": corners, "sheet_size": (W, H), "sheet_land": sheet_land}
+
+
+def iou(actual, expected):
+    actual, expected = np.asarray(actual, bool), np.asarray(expected, bool)
+    union = np.count_nonzero(actual | expected)
+    return np.count_nonzero(actual & expected) / union if union else 1.0

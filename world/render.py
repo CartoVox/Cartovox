@@ -15,7 +15,7 @@ import os
 import shutil
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import matplotlib
 matplotlib.use("Agg")
@@ -203,7 +203,7 @@ def _split_wrapped_geometry(points, width, excluded=None):
 
 
 def _river_overlay(grid, hydro, cfg, supersample=3,
-                   color=(70, 143, 204, 255), target=None):
+                   color=(70, 143, 204, 255), target=None, land=None):
     """A seam-safe, cased river network with preserved tributaries.
 
     The narrow blue-on-blue semi-transparent stroke used to dissolve into the
@@ -245,6 +245,36 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 draw.line([tuple(p) for p in points], fill=fill,
                           width=max(1, int(round(width_px * scale))), joint="curve")
 
+    def draw_deltas():
+        """Distributaries where the simulation built a delta (world/deltas.py).
+
+        Drawn after the rivers so each arm leaves the trunk at its apex, and
+        cased like a trunk so it reads as the same water, only thinner. They
+        run over the delta plain and stop at the coast: no ground is added.
+        """
+        ground = land if land is not None else getattr(hydro, "land", None)
+        if ground is None:
+            return
+        from .deltas import distributaries, drawing_sites, trunk_width
+        ground = np.asarray(ground, dtype=bool)
+        if ground.shape != (grid.h, grid.w):
+            return
+        for site in drawing_sites(grid, hydro):
+            trunk = trunk_width(site["drainage_km2"], cfg.river_threshold_km2)
+            for arm in distributaries(grid, ground, site, blocked=excluded):
+                points = np.asarray(arm) * scale
+                # Tapered in three runs, as a reach is: narrower toward the sea.
+                bounds = np.linspace(0, len(points) - 1, 4).astype(int)
+                for extra, fill in ((0.45, (20, 49, 78, 150)), (0.0, color)):
+                    for index in range(3):
+                        part = points[bounds[index]:bounds[index + 1] + 1]
+                        if len(part) < 2:
+                            continue
+                        core = max(0.8, trunk * (0.66 - 0.24 * (index + 0.5) / 3))
+                        draw.line([tuple(p) for p in part], fill=fill,
+                                  width=max(1, int(round((core + extra) * scale))),
+                                  joint="curve")
+
     reaches = _visible_river_reaches(
         getattr(hydro, "river_reaches", None) or [], grid.w)
     if reaches:
@@ -284,6 +314,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 reaches, key=lambda item: float(item.get("mean_discharge_m3s", 0.0))):
             draw_tapered(reach, 0.66, (20, 49, 78, 190))
             draw_tapered(reach, 0.0, color)
+        draw_deltas()
         if (grid.w * scale, grid.h * scale) != target:
             overlay = overlay.resize(target, Image.Resampling.LANCZOS)
             pixels = np.asarray(overlay).copy()
@@ -307,6 +338,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
         width_px = float(np.clip(0.85 + 0.42 * np.log10(ratio), 0.9, 2.6))
         draw_paths([system], width_px + 0.72, (20, 49, 78, 205))
         draw_paths([system], width_px, color)
+    draw_deltas()
     if (grid.w * scale, grid.h * scale) != target:
         overlay = overlay.resize(target, Image.Resampling.LANCZOS)
         # Lanczos creates a good one-pixel antialias, but its faint outer lobes
@@ -339,9 +371,10 @@ def _visible_river_reaches(reaches, grid_width):
     ]
 
 
-def _composite_rivers(img, grid, hydro, cfg, color=(70, 143, 204, 255)):
+def _composite_rivers(img, grid, hydro, cfg, color=(70, 143, 204, 255), land=None):
     base = img.convert("RGBA")
-    overlay = _river_overlay(grid, hydro, cfg, target=img.size, color=color)
+    overlay = _river_overlay(grid, hydro, cfg, target=img.size, color=color,
+                             land=land)
     return Image.alpha_composite(base, overlay).convert("RGB")
 
 
@@ -539,6 +572,32 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     rgb = np.where(displayed.lake[..., None], lake_color, rgb)
     rgb = np.where(displayed.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
 
+    # A delta reads as damp, reedy ground: a cool green wash over the lowland
+    # colour, keeping its relief shading, over the ground its distributaries
+    # spread across and the measured delta plain -- only where the simulation
+    # built a delta (world/deltas.py).
+    from .deltas import fan_coverage, plain_mask
+    ground = land & ~displayed.lake & ~displayed.salt_pan
+    fan = fan_coverage(grid, hydro, ground,
+                       plain=plain_mask(grid, hydro, land, elev) & ground,
+                       blocked=displayed.lake | displayed.salt_pan)
+    if fan.any():
+        # Soft-edged, so the delta reads as one stretch of wet ground rather
+        # than the cells it was measured on.
+        detail = max(1, int(getattr(hydro, "delta_detail_scale", 1)))
+        soft = np.asarray(Image.fromarray((fan * 255).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(0.5 * detail)), dtype=float) / 255.0
+        soft = np.where(ground, soft, 0.0)[..., None]
+        wash = np.array([74, 120, 116] if map_style != "classic" else [84, 128, 122], float)
+        rgb = rgb * (1.0 - 0.5 * soft) + wash * (0.66 + 0.45 * sh[..., None]) * (0.5 * soft)
+        # On a sheet drawn finer than the simulation there is room for the
+        # marsh sign: short water-coloured dashes across the delta.
+        if detail >= 2:
+            yy, xx = np.indices(fan.shape)
+            dash = (soft[..., 0] > 0.5) & (yy % 4 == 1) & ((xx + 3 * (yy // 4)) % 6 < 3)
+            reed = ramp(np.array(-120.0), sea_stops) * 0.8
+            rgb = np.where(dash[..., None], rgb * 0.5 + reed * 0.5, rgb)
+
     # Graphical relief carries the reference's luminous shelf edge. It is
     # derived from the saved land mask and bathymetry, not a painted coastline
     # displaced from the simulation.
@@ -564,7 +623,8 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
     img = _composite_rivers(img, grid, hydro, cfg,
-                            color=(70, 143, 204, 255) if map_style == "classic" else water)
+                            color=(70, 143, 204, 255) if map_style == "classic" else water,
+                            land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     # Caption a copy, and hand back the clean sheet. The globe renderer
@@ -599,7 +659,7 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=0.45)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     img = _composite_rivers(
-        img, grid, hydro, cfg,)
+        img, grid, hydro, cfg, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
@@ -639,7 +699,7 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
     rgb = np.where(coast[..., None], rgb * 0.46, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img = _composite_rivers(img, grid, hydro, cfg)
+    img = _composite_rivers(img, grid, hydro, cfg, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
@@ -677,7 +737,7 @@ def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
     rgb = np.where(coast[..., None], rgb * 0.48, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img = _composite_rivers(img, grid, hydro, cfg)
+    img = _composite_rivers(img, grid, hydro, cfg, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
