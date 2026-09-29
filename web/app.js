@@ -1426,7 +1426,7 @@ const worldRecipeDomain = window.AtlasWorldRecipe.create({
 const worldDashboardDomain = window.AtlasWorldDashboard.create({
   document,
   state,
-  renderRealms: () => window.AtlasRealms?.render(),
+  renderRealms: () => realmsApi.render(),
   elements: {
     worldStatsStrip: elements.worldStatsStrip,
     headerPresetSelect: elements.headerPresetSelect,
@@ -1485,7 +1485,8 @@ const realmsControl = window.AtlasRealmsControl.create({
   announce: announceInteraction,
   reveal: () => revealRealmsControl(),
 }).init();
-window.AtlasRealms = Object.freeze({
+/* Published on AtlasEditorBridge as `realms`, never as a global of its own. */
+const realmsApi = Object.freeze({
   reveal: () => revealRealmsControl(),
   clear: () => realmsControl.clear(),
   keep: () => realmsControl.keep(),
@@ -3827,6 +3828,9 @@ window.AtlasEditorBridge = Object.freeze({
   // A rebuilt draft adopted in place (or put back) changes the open world's
   // files under it; the draft panel reopens it from disk.
   reloadWorld: worldId => loadWorldIntoStudio(worldId),
+  // Realms & settlements (realms-control.js), for the Sculptor, the Lore
+  // editor and the command palette.
+  realms: realmsApi,
 });
 
 // ==========================================================================

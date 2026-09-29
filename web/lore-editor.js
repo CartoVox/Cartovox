@@ -218,7 +218,7 @@ function populateLoreEditor() {
   syncGeneratedLore();
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
-  globalThis.AtlasRealms?.render?.();
+  globalThis.AtlasEditorBridge?.realms?.render?.();
 }
 
 /* Generated lore: off for an author who brings their own. The switch is a

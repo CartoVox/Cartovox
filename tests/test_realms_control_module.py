@@ -95,7 +95,7 @@ def test_every_door_is_a_host_of_the_one_control():
         hint = re.search(r"id: 'act:world-realms'.*?hint: '([^']*)'", command, re.S).group(1)
         assert word in hint.lower(), word
     editor = (WEB / "editor.js").read_text(encoding="utf-8")
-    assert "window.AtlasRealms?.clear()" in editor
+    assert "window.AtlasEditorBridge?.realms?.clear()" in editor
     assert 'id="feature-selection-clear-realms"' in INDEX
 
 

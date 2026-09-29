@@ -604,7 +604,7 @@ class MapEditor {
        generated realms" (realms-control.js), asked from the realm itself. */
     document.getElementById('feature-selection-clear-realms')?.addEventListener(
       'click', async () => {
-        const started = await window.AtlasRealms?.clear();
+        const started = await window.AtlasEditorBridge?.realms?.clear();
         if (started) this.flashFeedback(`${started.label}: the peoples are rebuilt, the terrain stays as it is`);
         this.renderFeatureSelection();
       });
@@ -690,7 +690,7 @@ class MapEditor {
     this.activeTool = tool;
     if (tool !== 'realm' && this.realmAwaitingCapital) this.finishRealmCapital(null);
     // Whose realms the world has heads the Realm tool (realms-control.js).
-    if (tool === 'realm') window.AtlasRealms?.render?.();
+    if (tool === 'realm') window.AtlasEditorBridge?.realms?.render?.();
     this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
     this.recallTool(tool);
@@ -2956,7 +2956,7 @@ class MapEditor {
               : `Remove ${this.selectedFeature.name}`);
     }
     if (clearRealms) {
-      const realms = window.AtlasRealms?.current?.();
+      const realms = window.AtlasEditorBridge?.realms?.current?.();
       clearRealms.hidden = this.selectedFeature.type !== 'realm' || !realms;
       clearRealms.disabled = !realms || Boolean(realms.rebuilding)
         || realms.realm_source === 'authored';
