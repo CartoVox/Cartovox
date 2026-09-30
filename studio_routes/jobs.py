@@ -1250,7 +1250,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     rules = naming_rules(world_dir)
     known = [row["id"] for row in rules["catalog"]]
 
-    def families(name: str):
+    def families(name: str) -> list[str]:
         value = body.get(name, rules[name])
         if not isinstance(value, list):
             raise ValueError(f"{name} must be a list of language families")
