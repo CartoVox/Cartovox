@@ -1,6 +1,6 @@
-CartoVox Delta V4 — 29 September 2026
+CartoVox Delta V4 — 30 September 2026
 
-Delta V4 is the fourth Delta release, shared with invited testers on 29
+Delta V4 is the fourth Delta release, shared with invited testers on 30
 September 2026. Your Delta access code keeps working; the licence is now
 version 2.2, so the first start shows it once more with your code filled
 in. Everything below is new or fixed since Delta V3. Settlements from a
