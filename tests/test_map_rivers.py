@@ -369,7 +369,8 @@ def test_a_rebuild_cuts_the_authors_rivers_as_the_first_build_did():
     # river reports, because only the first build cut the channels.
     import inspect
     from world import override
-    source = inspect.getsource(override._simulate_world)
+    # The ground half of the simulation since Delta V4 split it from the peoples.
+    source = inspect.getsource(override._simulate_terrain)
     assert "force_channels(" in source and "evaluate_from_recipe(" in source
     assert source.index("force_channels(") < source.index("hyd = Hydrology(")
     # Preserved ground keeps the channel it was saved with.

@@ -38,8 +38,8 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # 21, then the GeoPackage and the textured glTF terrain; 24 with a
     # campaign's player vault; 25 with the reader's companion; 26 with a
     # campaign's player atlas; 27 with its token sheet; 29 with the layered
-    # vector map as SVG and as PDF.
-    assert len(patterns) == len(set(patterns)) == 29
+    # vector map as SVG and as PDF; 30 with the Lexicon as CSV or Markdown.
+    assert len(patterns) == len(set(patterns)) == 30
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
