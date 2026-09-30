@@ -100,7 +100,7 @@ come out differently; *Rebuilds* says how to keep what you have.
 ## Realms and peoples
 
 - **Take a saved world's generated realms away and keep its towns.**
-  The world dashboard has a **Realms & settlements** row that says whose
+  The world panel (Active world) has a **Realms & settlements** row that says whose
   realms these are ("Generated realms · 67 realms"). **Clear generated
   realms** keeps every town, road and port and grows only the realms you
   draw or describe; with none drawn, all the land is unclaimed, and the
@@ -133,16 +133,16 @@ come out differently; *Rebuilds* says how to keep what you have.
   no capitals and no realms (it used to invent one); a realm you describe
   by name alone still gets a capital, and a capital you place with the
   Sculptor is the realm, with no invented one beside it.
-- **A world with towns and no realms reads properly.** The codex,
+- **A world with towns and no realms reads properly.** The Compendium,
   handbooks, gazetteer, worldbook and GeoJSON say plainly that there are
   no realms yet, instead of printing empty headings.
 - **Easier to find on Create.** The brief's "Civilisation" is now
   **Realms & settlements**, under Nations, cultures and tongues, where
   realms are decided; searching for realms, nations, kingdoms or
-  civilization finds it, it offers **Only the realms I draw**
+  civilization finds it, and it offers **Only the realms I draw**
   (generated towns, your realms) beside **Only the realms and places I
-  make**, and **No realm borders**. Choosing to bring your own lore no longer throws away a
-  Sparse or Dense choice.
+  make**. Choosing to bring your own lore no longer throws away a Sparse
+  or Dense choice.
 
 ## Exports
 
@@ -159,9 +159,10 @@ come out differently; *Rebuilds* says how to keep what you have.
   the file and the dialog both say so. The PDF keeps everything as
   vectors but has no layers, and names that follow a river or range in
   the SVG sit straight in the PDF.
-- **Scalable vector (SVG) gives you the layered map straight away,**
-  with the usual layers, in the map's own projection. The flat
-  whole-world sheet is still in the Vector bundle and the Map Library.
+- **Vector map, usual layers** (the old Scalable vector (SVG) item)
+  gives you the layered map straight away, in the map's own projection.
+  The flat whole-world sheet is still in the Vector bundle and the Map
+  Library.
 - **The Export menu is sorted.** Its twenty-odd formats sat in one long
   list in no order, with nothing to say more were hidden below. They are
   now in labelled sections — Pictures, Vector and print, Games and
@@ -171,6 +172,15 @@ come out differently; *Rebuilds* says how to keep what you have.
   below" whenever something is out of sight. It works from the keyboard,
   and it is readable in Parchment Light, where it used to be pale text on
   pale paper.
+- **Some exports have new names in the sorted menu.** The seven
+  "Current map — … PNG" items are one row, **Current map as a picture**,
+  with a projection to pick; Tectonic, Orbit & tides and Simulation
+  health are one row, **How this world was made**; the three terrain
+  files are **Terrain surface** (STL, OBJ, glTF). **Bound atlas, quick A4
+  with labels** and **Set up the bound atlas…** are the two atlas PDFs,
+  **Coastlines and GIS features** is the GeoJSON, **Scientific rasters and
+  metadata** the science zip, and **Complete project backup** the
+  .cartovox file.
 - **The flat SVG sheet no longer breaks on a name with "&" or "<",** and
   a redrawn sheet keeps its capitals, roads and places of power.
 
