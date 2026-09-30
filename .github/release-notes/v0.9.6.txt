@@ -1,0 +1,5 @@
+CartoVox Delta V5 — in development
+
+Delta V5 is the fifth Delta release. Everything below is new or fixed
+since Delta V4, which was shared with invited testers on 29 September
+2026. This note grows as the work lands.
