@@ -1,8 +1,15 @@
-CartoVox Delta V4 — in development
+CartoVox Delta V4 — 29 September 2026
 
-Delta V4 is the fourth Delta release. Everything below is new or fixed
-since Delta V3, which was shared with invited testers on 29 September
-2026. This note grows as the work lands.
+Delta V4 is the fourth Delta release, shared with invited testers on 29
+September 2026. Your Delta access code keeps working; the licence is now
+version 2.2, so the first start shows it once more with your code filled
+in. Everything below is new or fixed since Delta V3. Settlements from a
+saved world come out differently: the town is planned around its water,
+coast and roads now, so generate a saved settlement again to get the new
+plan (scenes you already saved keep what they have). A world made by an
+earlier Delta build now says so before an edit rebuilds it, because the
+rebuild simulates the planet with the newer generator and its continents
+come out differently; *Rebuilds* says how to keep what you have.
 
 ## Delta
 
