@@ -129,6 +129,15 @@ since Delta V4, which was shared with invited testers on 30 September
   search, Create's results panel shows six empty slots, each with room
   for a map and its fit to your brief. They are placeholders, not
   sample worlds.
+- **Parchment Light is warm all the way through.** About 150 interface
+  colours were written for the dark theme only: tinted notes and
+  warnings, highlighted rows, verdict and health badges, focus rings in
+  Render Studio, dialog backdrops, and the shadows under menus, dialogs,
+  pickers and the brief. Daylight drew them as night-time colours on
+  paper. They now follow the theme, and shadows on paper are a shallow
+  warm brown instead of black. The dark theme looks the same. Map
+  overlays, brush colours, legends and artwork keep their own colours, as
+  before.
 - **The Create brief is easier to read.** Setup and Advanced settings
   now sit on one quiet line, and Preview and Create have the button row
   to themselves, so the next step is the one bright button. A step you

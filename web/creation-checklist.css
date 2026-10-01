@@ -110,9 +110,9 @@
   margin-top: 1px;
 }
 .checklist-step.is-done .checklist-mark {
-  border-color: rgba(116, 185, 138, .5);
+  border-color: color-mix(in srgb, var(--ok) 50%, transparent);
   color: var(--ok);
-  background: rgba(116, 185, 138, .10);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 .checklist-step.is-blocking .checklist-mark {
   border-color: var(--accent-line);
@@ -186,7 +186,7 @@
   position: relative;
 }
 .checklist-field:hover { background: var(--bg-raised); }
-.checklist-field.dirty { background: rgba(216, 177, 99, .05); }
+.checklist-field.dirty { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .checklist-field.dirty::before {
   content: '';
   position: absolute;

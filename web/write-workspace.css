@@ -159,7 +159,7 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-body {
   border: 1px solid var(--line-strong, var(--line));
   border-radius: var(--r-sm, 0);
   background: var(--bg-panel);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--shadow-ink) 34%, transparent);
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-more .write-menu-body {

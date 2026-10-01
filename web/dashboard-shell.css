@@ -200,7 +200,7 @@ body.layout-drawer-open .layout-recovery-launcher { display: none !important; }
   height: 100%;
   padding: 0;
   border: 0;
-  background: rgba(7, 8, 10, .48);
+  background: var(--overlay-scrim);
   cursor: default;
 }
 .layout-drawer {
@@ -534,7 +534,7 @@ body[data-world-state="empty"] #tab-studio .workspace-empty-state {
   min-height: 0;
   padding: clamp(28px, 7vw, 88px);
   background:
-    radial-gradient(circle at 50% 35%, rgba(216, 177, 99, .08), transparent 34%),
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 34%),
     var(--bg);
   text-align: center;
 }
@@ -884,9 +884,9 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   gap: var(--space-2);
   min-height: 34px;
   padding: 6px var(--space-2);
-  border: 1px solid rgba(255,255,255,.18);
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
   border-radius: var(--r-sm);
-  background: rgba(10,11,13,.82);
+  background: var(--map-scrim-strong);
   color: var(--ink-2);
   font: 600 var(--text-xs)/1 var(--sans);
   cursor: pointer;
@@ -944,7 +944,7 @@ body.has-map-surface-fallback { overflow: hidden; }
   position: sticky;
   z-index: 5;
   top: 0;
-  background: rgba(18,20,24,.98);
+  background: var(--dock-bg);
 }
 
 /* Advanced settings groups are collapsed by default; dirty groups stay open. */
@@ -1161,7 +1161,7 @@ body.has-map-surface-fallback { overflow: hidden; }
     overflow: visible;
     padding: var(--space-1);
     border-radius: var(--r-sm);
-    background: rgba(25, 27, 31, .88);
+    background: var(--dock-surface);
     box-shadow: 0 1px 8px rgba(0, 0, 0, .28);
   }
   .map-hud-tools > * {

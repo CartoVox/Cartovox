@@ -88,8 +88,8 @@
 }
 .setting-cost-none {
   color: var(--danger);
-  border-color: rgba(217, 112, 102, .45);
-  background: rgba(217, 112, 102, .10);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .setting-help-body {
@@ -134,7 +134,7 @@
 /* Kind is what the item is really about: whether the thing being touched is
    the planet or the story told about it. */
 .affect-chip.kind-physical  { border-color: var(--accent-line); color: var(--accent-hi); }
-.affect-chip.kind-biosphere { border-color: rgba(116, 185, 138, .40); color: var(--ok); }
+.affect-chip.kind-biosphere { border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok); }
 .affect-chip.kind-society   { border-color: var(--line-strong); color: var(--ink); }
 .affect-chip.kind-narrative,
 .affect-chip.kind-presentation,

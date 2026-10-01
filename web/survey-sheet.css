@@ -292,7 +292,7 @@ body {
   .context-nav-row .tab-btn.active {
     color: var(--ink);
     background: var(--bg-panel);
-    box-shadow: 0 1px 2px rgba(0,0,0,.35), inset 0 0 0 1px var(--line-strong);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 35%, transparent), inset 0 0 0 1px var(--line-strong);
   }
   .context-nav-row .tab-btn.active::after { display: none; }
   .context-nav-row .tab-btn .icon { width: 15px; height: 15px; }
@@ -325,7 +325,7 @@ body {
   font: 400 var(--text-base)/1.4 var(--sans);
   letter-spacing: 0;
   text-transform: none;
-  box-shadow: inset 0 1px 0 rgba(0,0,0,.2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shadow-ink) 20%, transparent);
   transition: border-color .12s, box-shadow .12s;
 }
 #app select[multiple] {
@@ -447,7 +447,7 @@ body {
   font: 450 var(--text-sm)/1.45 var(--sans);
   letter-spacing: 0;
   text-transform: none;
-  box-shadow: 0 10px 30px -8px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.25);
+  box-shadow: 0 10px 30px -8px color-mix(in srgb, var(--shadow-ink) 55%, transparent), 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
@@ -459,7 +459,7 @@ body {
   font: 600 var(--text-xs)/1 var(--mono);
   padding: 1px var(--space-1);
   border-radius: 0;
-  background: rgba(0,0,0,.12);
+  background: color-mix(in srgb, var(--shadow-ink) 12%, transparent);
 }
 
 /* ================================================================ create == */
@@ -581,7 +581,7 @@ body {
   border-radius: var(--r);
   border: 1px solid var(--line-strong);
   background: var(--bg-sunken);
-  box-shadow: inset 0 1px 0 rgba(0,0,0,.2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shadow-ink) 20%, transparent);
 }
 #app .composer-field { padding: 0 6px 0 var(--space-3); gap: var(--space-2); }
 #app .composer-field > span { color: var(--ink-3); font-size: var(--text-sm); font-weight: 500; }
@@ -1527,7 +1527,7 @@ body {
 #app .custom-theme-hex:focus { border-style: solid; }
 #app .custom-theme-picker {
   position: absolute; z-index: 5; width: 264px; padding: 10px; border: 1px solid var(--accent-line); border-radius: var(--r-md);
-  background: var(--bg-panel); box-shadow: 0 14px 34px rgba(0,0,0,.45); display: grid; gap: var(--space-2);
+  background: var(--bg-panel); box-shadow: 0 14px 34px color-mix(in srgb, var(--shadow-ink) 45%, transparent); display: grid; gap: var(--space-2);
 }
 #app .custom-theme-picker-head { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink-2); }
 #app .custom-theme-picker-head b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
@@ -2232,9 +2232,9 @@ body.cmdk-open .ui-tip { display: none; }
   border: 1px solid var(--dock-line); background: var(--dock-bg-sunken);
 }
 #app .advisor-verdict p { margin: 0; font: 450 var(--text-base)/1.45 var(--sans); color: var(--dock-ink); }
-#app .advisor-verdict.is-healthy { border-color: color-mix(in srgb, #7fc48a 55%, transparent); }
+#app .advisor-verdict.is-healthy { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
 #app .advisor-verdict.is-review { border-color: color-mix(in srgb, var(--dock-accent) 65%, transparent); }
-#app .advisor-verdict.is-attention { border-color: color-mix(in srgb, #e06c6c 65%, transparent); }
+#app .advisor-verdict.is-attention { border-color: color-mix(in srgb, var(--danger) 65%, transparent); }
 #app .advisor-score { display: flex; align-items: baseline; gap: 2px; font-family: var(--display); }
 #app .advisor-score strong { font-size: var(--text-5xl); line-height: 1; font-weight: 600; color: var(--dock-accent-hi); }
 #app .advisor-score small { font-size: var(--text-xs); color: var(--dock-ink-3); }
@@ -2246,11 +2246,11 @@ body.cmdk-open .ui-tip { display: none; }
 #app .advisor-system-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
 #app .advisor-system-head strong { font: 600 var(--text-base)/1.2 var(--sans); }
 #app .advisor-system-head span { font: 500 var(--text-xs)/1.2 var(--sans); color: var(--dock-ink-3); }
-#app .advisor-system.is-clear .advisor-system-head span::before { content: '✓ '; color: #7fc48a; }
+#app .advisor-system.is-clear .advisor-system-head span::before { content: '✓ '; color: var(--ok); }
 #app .advisor-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 #app .advisor-finding { display: grid; grid-template-columns: 18px 1fr; gap: 6px var(--space-2); align-items: start; }
 #app .advisor-finding-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 700 var(--text-xs)/1 var(--sans); background: color-mix(in srgb, var(--dock-accent) 25%, transparent); color: var(--dock-accent-hi); }
-#app .advisor-finding.is-error .advisor-finding-icon { background: color-mix(in srgb, #e06c6c 30%, transparent); color: #ffb3b3; }
+#app .advisor-finding.is-error .advisor-finding-icon { background: color-mix(in srgb, var(--danger) 30%, transparent); color: var(--danger); }
 #app .advisor-finding-text { display: grid; gap: 2px; }
 #app .advisor-finding-text strong { font: 600 var(--text-sm)/1.25 var(--sans); }
 #app .advisor-finding-text small { font: 450 var(--text-xs)/1.4 var(--sans); color: var(--dock-ink-2); }
@@ -2434,7 +2434,7 @@ body.cmdk-open .ui-tip { display: none; }
 #app .import-range::-webkit-slider-thumb {
   width: 16px; height: 16px; margin-top: -6px;
   background: var(--accent-hi);
-  box-shadow: 0 0 0 1px var(--line-strong), 0 1px 3px rgba(0, 0, 0, .45);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 1px 3px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
 }
 #app .import-range::-moz-range-thumb {
   width: 14px; height: 14px; background: var(--accent-hi);
@@ -2456,7 +2456,7 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .import-share-target .import-share-unit { color: var(--ink-3); font-size: var(--text-xs); }
 #app .import-share-reach { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
-#app .import-share-reach.is-clamped { color: #e8a87c; }
+#app .import-share-reach.is-clamped { color: var(--warning); }
 /* Import interview: what the map cannot say, one question per fieldset,
    the chosen answer pressed. Each answer is a plain setting on the sheet. */
 #app .import-interview { margin: 10px 0 var(--space-1); padding: var(--space-2) 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); }
@@ -3194,7 +3194,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 .ui-tip {
   border-radius: 0;
   border-left: 2px solid var(--brass);
-  box-shadow: var(--shadow-instrument), 0 0 0 1px rgba(0, 0, 0, .18);
+  box-shadow: var(--shadow-instrument), 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
   font-weight: 400;
 }
 .ui-tip kbd { border-radius: 0; font-weight: 500; }
@@ -3310,20 +3310,20 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
    blends into the app colors behind it" (tester, 2026-09-23): lift the panel
    a step, give it an edge and a real shadow, and dim what it covers. */
 #app .modal:not(.hidden), .modal:not(.hidden) {
-  background: rgba(3, 5, 9, .74);
+  background: var(--overlay-scrim);
   backdrop-filter: blur(2px) saturate(.8);
 }
 #app .modal-content, .modal-content {
   background: var(--sheet-2);
   border-color: var(--rule-2);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 28px 70px -18px rgba(0, 0, 0, .9);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 50%, transparent), 0 28px 70px -18px color-mix(in srgb, var(--shadow-ink) 90%, transparent);
 }
 /* The first thing a new author sees gets the strongest frame. */
 #app #tour-modal .modal-content, #tour-modal .modal-content {
   background: var(--sheet-3);
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 5px rgba(228, 184, 95, .08),
-    0 32px 90px -16px rgba(0, 0, 0, .95);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 60%, transparent), 0 0 0 5px color-mix(in srgb, var(--accent) 8%, transparent),
+    0 32px 90px -16px color-mix(in srgb, var(--shadow-ink) 95%, transparent);
 }
 #app .modal-head h2, .modal-head h2 { font-family: var(--serif); font-weight: 500; font-size: var(--text-xl); letter-spacing: 0; }
 #app .modal-foot, .modal-foot { border-top: 1px solid var(--rule); }
@@ -3455,7 +3455,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio .map-head .title-group .btn:hover,
 #app #tab-studio .hud-action:hover,
 #app #tab-studio .map-hud-view #btn-export-dropdown:hover,
-#app #tab-studio .map-hud-view .map-detail-control:hover { background: rgba(255, 255, 255, .05); color: var(--dock-ink); }
+#app #tab-studio .map-hud-view .map-detail-control:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--dock-ink); }
 #app #tab-studio .hud-action[aria-pressed="true"],
 #app #tab-studio .hud-action[aria-expanded="true"],
 #app #tab-studio .map-head .btn-row .btn[aria-expanded="true"],
@@ -3468,7 +3468,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio .map-hud-view .map-detail-control > select { color: var(--dock-ink); font: 500 var(--text-sm)/1 var(--sans); }
 #app #tab-studio .zoom-controls { margin: 0; border-left: 0; }
 #app #tab-studio .zoom-controls button { min-width: 32px; height: 34px; border-radius: 0; color: var(--dock-ink-2); font: 500 var(--text-base)/1 var(--mono); }
-#app #tab-studio .zoom-controls button:hover { background: rgba(255, 255, 255, .05); color: var(--dock-ink); }
+#app #tab-studio .zoom-controls button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--dock-ink); }
 #app #tab-studio .zoom-controls button + button { border-left: 1px solid var(--dock-line); }
 
 /* the sheet-title strip: serif title and a compact saved-state badge */
@@ -3711,9 +3711,9 @@ body { --graticule: none; }
     position: absolute;
     left: 10px; top: 8px;
     padding: 2px 6px;
-    border: 1px solid rgba(255, 255, 255, .22);
-    background: rgba(10, 12, 17, .72);
-    color: #e9ecf1;
+    border: 1px solid color-mix(in srgb, var(--dock-ink) 22%, transparent);
+    background: var(--map-scrim-thin);
+    color: var(--dock-ink);
     font: 400 var(--text-xs)/1 var(--mono);
   }
   #app .create-choice[data-route-choice="generate"]::before { background-image: url("start-generate.jpg"); }
@@ -4050,7 +4050,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
             mask: none;
     opacity: 1;
   }
-  #app .create-choice::after { content: counter(ways, decimal-leading-zero); position: absolute; left: 6px; top: 6px; padding: 2px var(--space-1); border: 1px solid rgba(255, 255, 255, .22); background: rgba(10, 12, 17, .72); color: #e9ecf1; font: 400 var(--text-2xs)/1 var(--mono); }
+  #app .create-choice::after { content: counter(ways, decimal-leading-zero); position: absolute; left: 6px; top: 6px; padding: 2px var(--space-1); border: 1px solid color-mix(in srgb, var(--dock-ink) 22%, transparent); background: var(--map-scrim-thin); color: var(--dock-ink); font: 400 var(--text-2xs)/1 var(--mono); }
   #app .create-choice[data-route-choice="generate"]::before { background-image: url("start-generate.jpg"); }
   #app .create-choice[data-route-choice="import"]::before { background-image: url("start-import.jpg"); }
   #app .create-choice[data-route-choice="draw"]::before { background-image: url("start-draw.jpg"); }
@@ -4100,7 +4100,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 /* Frames off. A rule separates entries; a border marks something you can
    press or type into; nothing else draws a rectangle. */
 .main-content::before, .main-content::after { display: none; }
-#app .tab-view.active { box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+#app .tab-view.active { box-shadow: 0 1px 0 color-mix(in srgb, var(--shadow-ink) 25%, transparent); }
 @media (min-width: 821px) {
   #app .workspace-context-label { border-right: 0; padding-right: var(--space-2); }
   #app .context-nav-row .nav-tabs { border-right: 0; }

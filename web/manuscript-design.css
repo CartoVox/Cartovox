@@ -9,7 +9,7 @@
 .ms-cover .ms-cover-type h1 { font: 600 var(--cover-title-size)/1.18 var(--ms-heading-font, Georgia, serif); font-size: var(--cover-title-ratio); color: inherit; margin: 0; letter-spacing: .01em; }
 .ms-cover-type p { color: inherit; margin: 1em 0 0; font-size: 2.4cqw; line-height: 1.5; }
 .ms-cover-type .ms-cover-author { margin-top: 3em; letter-spacing: .09em; text-transform: uppercase; font-size: 2cqw; }
-#manuscript-cover-preview { width: 180px; aspect-ratio: 2 / 3; margin: 10px auto; box-shadow: 0 8px 20px #0005; }
+#manuscript-cover-preview { width: 180px; aspect-ratio: 2 / 3; margin: 10px auto; box-shadow: 0 8px 20px color-mix(in srgb, var(--shadow-ink) 33.3%, transparent); }
 #manuscript-read-pages .manuscript-page-title { display: block; padding: 0; min-height: 0; }
 .manuscript-page-title > .ms-cover { position: absolute; inset: 0; }
 .manuscript-page-body, .manuscript-prose { text-align: var(--ms-align, left); }
@@ -31,7 +31,7 @@
 .ms-layout-menu button { text-align: left; border: 0; padding: var(--space-2); color: var(--ink); background: none; cursor: pointer; }
 .ms-layout-menu button:hover { background: var(--bg-hover); }
 .ms-insert-dialog { width: min(460px, calc(100vw - 24px)); max-height: 85vh; overflow: auto; box-sizing: border-box; padding: var(--space-5); color: var(--ink); background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 0; box-shadow: var(--shadow-3); }
-.ms-insert-dialog::backdrop { background: #0008; }
+.ms-insert-dialog::backdrop { background: var(--overlay-scrim); }
 .ms-insert-dialog label { display: grid; gap: 6px; margin: 14px 0; font: var(--text-base)/1.4 var(--sans); }
 .ms-insert-dialog input, .ms-insert-dialog textarea, .ms-insert-dialog select { width: 100%; box-sizing: border-box; }
 .ms-insert-dialog img { display: block; width: 100%; max-height: 160px; object-fit: contain; }
@@ -41,7 +41,7 @@
 .manuscript-read-bar { flex-wrap: wrap; }
 .card-media.has-book-cover { container-type: size; background: radial-gradient(ellipse at center, var(--bg-hover), var(--bg-sunken)); }
 .card-media.has-book-cover .card-media-open { display: grid; place-items: center; padding: 18px; }
-.card-media.has-book-cover .ms-cover { width: auto; height: min(176px, calc(100cqh - 36px)); aspect-ratio: 2 / 3; transform: perspective(800px) rotateY(-12deg); border-radius: 2px 0 0 2px; box-shadow: -7px 4px 0 #26333b, 6px 9px 18px #0007; }
+.card-media.has-book-cover .ms-cover { width: auto; height: min(176px, calc(100cqh - 36px)); aspect-ratio: 2 / 3; transform: perspective(800px) rotateY(-12deg); border-radius: 2px 0 0 2px; box-shadow: -7px 4px 0 #26333b, 6px 9px 18px color-mix(in srgb, var(--shadow-ink) 46.7%, transparent); }
 .card-media.has-book-cover .ms-cover::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 7px; background: linear-gradient(90deg, #0005, transparent); z-index: 2; }
 .card-media.has-book-cover .ms-cover-image { width: 100%; height: 100%; object-fit: cover; }
 @media print {

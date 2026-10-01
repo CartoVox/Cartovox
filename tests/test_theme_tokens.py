@@ -281,24 +281,65 @@ class TokenCompletenessTests(unittest.TestCase):
 
 
 #: Colour literals each sheet may hold outside its custom-property
-#: declarations. Most are deliberate: map legends, terrain swatches, the
-#: settlement map's paper, scrim shadows. The number is a ratchet, not an
-#: allowance: a new chrome colour belongs in a token, and a sheet that loses
-#: literals lowers its own line here so they cannot quietly come back.
+#: declarations. The number is a ratchet, not an allowance: a new chrome
+#: colour belongs in a token, and a sheet that loses literals lowers its own
+#: line here so they cannot quietly come back. Audited 2026-10-01: 536
+#: literals became 373, and every one left is named by CONTENT_SELECTORS.
 COLOUR_LITERAL_BUDGET = {
-    "app-settings.css": 7, "create-workspace.css": 4,
-    "creation-checklist.css": 3, "dashboard-shell.css": 7,
-    "interaction-state.css": 1, "manuscript-design.css": 6,
-    "map-dock.css": 4, "scene-player.css": 4, "scene-studio.css": 8,
-    "select-picker.css": 1, "settings-help.css": 3,
-    "settlement-import.css": 7, "styles.css": 352, "survey-sheet.css": 106,
-    "voxels.css": 13, "world-workspace.css": 9, "write-workspace.css": 1,
+    "app-settings.css": 6, "dashboard-shell.css": 1,
+    "manuscript-design.css": 3, "map-dock.css": 4, "scene-player.css": 4,
+    "scene-studio.css": 6, "settlement-import.css": 7, "styles.css": 244,
+    "survey-sheet.css": 76, "voxels.css": 13, "world-workspace.css": 9,
 }
+
+#: What a colour literal is allowed to paint. The audit kept literals only
+#: where the colour is the content rather than the interface: the map and
+#: everything drawn on it (SVG overlays, brush and tool colours that match
+#: the strokes they paint, canvases and their legends), artwork and book
+#: covers, the theme previews that depict a theme, the map dock (dark in
+#: every theme because it sits on the map, so its shadows stay black), the
+#: 3D viewer and the scene player, and the daylight overrides themselves.
+#: Everything else -- tints, washes, status colours, focus rings, backdrops,
+#: chrome shadows -- is a token or a color-mix() of one.
+CONTENT_SELECTORS = re.compile(
+    r"map|canvas|svg|sculpt|measure|travel|campaign|regional|chronicle|"
+    r"director|lore|deposit|history|globe|planet|hotspot|swatch|legend|"
+    r"import-viewer|import-preview|tab-studio|dock|hud|cell-inspector|"
+    r"region-explorer|climate-lab|weather-year|erosion-lab|place-canon|"
+    r"render|structure-library|artwork-library|continuity|wc-|"
+    r"theme-preview|theme-picker-hue|ms-cover|book-cover|world-chip-cover|"
+    r"card-media|card-fav|progress-bar|brand-mark|home-hero|"
+    r"settlement-preview|water-map-key|voxel|player|parchment-light|"
+    r"feature-selection|transform-handle")
+
+#: Sheets that are a viewer of their own rather than the app's chrome.
+CONTENT_SHEETS = ("scene-player.css", "voxels.css")
+
+#: Single rules kept on purpose: the brass button's lit top edge is a
+#: highlight on the accent, not a surface a theme should recolour.
+CONTENT_RULES = (".btn-primary",)
 
 
 def _colour_literals(source):
     body = re.sub(r"--[\w-]+\s*:[^;{}]*;", "", _without_comments(source))
     return len(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", body))
+
+
+def _chrome_literals(source):
+    """`line selector` for each rule that paints chrome with a literal."""
+    source = _without_comments(source)
+    found = []
+    for match in re.finditer(r"([^{}]*)\{([^{}]*)\}", source):
+        selector, body = " ".join(match.group(1).split()), match.group(2)
+        # A token's value may hold a quoted data URI with ';' in it.
+        body = re.sub(r'--[\w-]+\s*:(?:[^;{}"]|"[^"]*")*;?', "", body)
+        if not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", body):
+            continue
+        if selector in CONTENT_RULES or CONTENT_SELECTORS.search(selector):
+            continue
+        line = source[:match.start(2)].count("\n") + 1
+        found.append(f"{line} {selector[-60:]}")
+    return found
 
 
 class ColourLiteralTests(unittest.TestCase):
@@ -321,6 +362,30 @@ class ColourLiteralTests(unittest.TestCase):
                  if counts.get(name, 0) < budget}
         self.assertEqual(slack, {}, "(found, budget): literals were removed; "
                          "lower the budget so they cannot return")
+
+    def test_every_colour_literal_paints_content_not_chrome(self):
+        """The budget alone would let a sheet swap one literal for another.
+
+        This names what a literal may colour, so a new chrome colour fails
+        here even when the count stays the same.
+        """
+        offenders = [f"{path.name}:{found}"
+                     for path in sorted(WEB.glob("*.css"))
+                     if path.name not in CONTENT_SHEETS
+                     for found in _chrome_literals(
+                         path.read_text(encoding="utf-8"))]
+        self.assertEqual(offenders, [], "a chrome colour written as a literal: "
+                         "use a token, or color-mix() of one")
+
+    def test_the_content_scan_would_notice_a_chrome_literal(self):
+        sample = """
+          :root { --desk-tile: url("data:image/svg+xml;utf8,<svg stroke='rgba(1,2,3,.1)'/>"); }
+          .map-measure-panel { border-color: rgba(217, 177, 91, .28); }
+          .candidate-note { background: rgba(216, 177, 91, .07); }
+          .btn-primary { box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
+        """
+        self.assertEqual([found.split(" ", 1)[1] for found in _chrome_literals(sample)],
+                         [".candidate-note"])
 
     def test_the_printed_page_is_paper_in_every_theme(self):
         # The running head was flagged as unthemed. It is page furniture on
@@ -532,10 +597,13 @@ class MapDockContrastTests(unittest.TestCase):
     theme. This holds the other half of that sentence.
     """
 
-    #: The opaque surfaces the dock's text actually lands on, once the panel's
-    #: own translucency is flattened onto the map canvas beneath it.
-    SURFACES = ("rgba(18, 20, 24, .94)", "rgba(18, 20, 24, .95)",
-                "rgba(18, 20, 24, .98)")
+    #: The translucent surfaces the dock's text lands on, flattened onto the
+    #: map canvas beneath them. They were three literals (.94, .95, .98)
+    #: until the colour audit named them: the inspector, lore and region
+    #: panels are --dock-panel, and their sticky heads are the opaque
+    #: --dock-bg, which the fill test below measures.
+    SURFACE_TOKENS = ("--dock-panel", "--dock-surface", "--map-scrim",
+                      "--map-scrim-strong")
 
     def test_the_dock_palette_exists(self):
         tokens = _tokens()
@@ -558,8 +626,7 @@ class MapDockContrastTests(unittest.TestCase):
         tokens = _tokens()
         canvas = _rgb(tokens["--map-canvas"], tokens)
         failures = []
-        surfaces = list(self.SURFACES) + [tokens["--map-scrim"]]
-        for surface in surfaces:
+        for surface in (tokens[name] for name in self.SURFACE_TOKENS):
             under = _composite(surface, canvas)
             for token in DOCK_INKS:
                 ink = _rgb(tokens[token], tokens)

@@ -120,7 +120,7 @@ body.create-workspace-ready #app #tab-explorer .create-strip-route > #create-rou
   padding: 10px var(--space-3);
   border: 1px solid var(--rule-2, var(--line-strong));
   background: var(--sheet, var(--bg-panel));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--shadow-ink) 28%, transparent);
   color: var(--ink-2);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -304,7 +304,7 @@ body.create-workspace-ready #app #tab-explorer > .create-start {
   overscroll-behavior: contain;
   border: 1px solid var(--rule-2, var(--line-strong));
   background: var(--sheet, var(--bg-panel));
-  box-shadow: 0 18px 44px rgba(0, 0, 0, .38);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--shadow-ink) 38%, transparent);
   align-self: auto;
   place-self: auto;
 }
@@ -359,7 +359,7 @@ body.create-workspace-ready #app #tab-explorer .brief-panel > .brief-actions.cre
   padding: var(--space-3) 22px 14px;
   background: var(--sheet, var(--bg-raised));
   border-top: 1px solid var(--rule, var(--line));
-  box-shadow: 0 -10px 18px -14px rgba(0, 0, 0, .45);
+  box-shadow: 0 -10px 18px -14px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
 }
 
 body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions {
@@ -718,7 +718,7 @@ body.create-workspace-ready #app #tab-explorer > #creation-checklist {
   overscroll-behavior: contain;
   border: 1px solid var(--rule-2, var(--line-strong));
   background: var(--sheet, var(--bg-panel));
-  box-shadow: 0 18px 44px rgba(0, 0, 0, .38);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--shadow-ink) 38%, transparent);
 }
 
 body.create-workspace-ready #app #tab-explorer > #creation-checklist.hidden { display: none; }

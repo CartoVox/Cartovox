@@ -98,7 +98,7 @@
 .map-loading-state.interaction-state {
   border: 0;
   border-radius: 0;
-  background: rgba(15, 17, 20, .84);
+  background: var(--map-scrim-strong);
 }
 
 @media (max-width: 820px) {
