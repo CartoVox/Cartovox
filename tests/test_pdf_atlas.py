@@ -395,18 +395,23 @@ def test_a_window_holds_its_places_round_the_date_line_and_clear_of_its_frame():
 
 def test_each_place_is_cited_on_the_closest_plates_that_hold_it(tmp_path):
     from world.pdf_atlas import _plan
-    plan, gazetteer = _plan(_atlas_world(tmp_path), page="a4", labelled=True,
-                            edges="margins", plates_dir=None, facts=None,
-                            places=None, plate_regions=None)
-    cited = {(row["name"], row["kind"]): row["pages"] for row in gazetteer["entries"]}
-    # Plates: world p3, Karesato p4, Empire of Tonoshima p5.
-    assert cited[("Tonoshima", "capital")] == [4, 5]
-    assert cited[("Dul'Gund", "city")] == [4, 5]
-    assert cited[("Xal'Ulhu, The", "river")] == [4, 5]
+    plan, typeset = _plan(_atlas_world(tmp_path), page="a4", labelled=True,
+                          edges="margins", plates_dir=None, facts=None,
+                          places=None, plate_regions=None)
+    gazetteer = typeset["gazetteer"]
+    cited = {(row["name"], row["kind"]): row["plates"] for row in gazetteer["entries"]}
+    pages = {(row["name"], row["kind"]): row["pages"] for row in gazetteer["entries"]}
+    # Plates: I the world (page 4, after the legend), II Karesato (5), III
+    # Empire of Tonoshima (6).
+    assert cited[("Tonoshima", "capital")] == [2, 3]
+    assert pages[("Tonoshima", "capital")] == [5, 6]
+    assert cited[("Dul'Gund", "city")] == [2, 3]
+    assert cited[("Xal'Ulhu, The", "river")] == [2, 3]
     # Only the world plate holds these, so only it is cited.
-    assert cited[("Ærendal", "capital")] == [3]
-    assert cited[("Karesport", "town")] == [3]
-    assert cited[("Edgewater", "town")] == [4]
+    assert cited[("Ærendal", "capital")] == [1]
+    assert pages[("Ærendal", "capital")] == [4]
+    assert cited[("Karesport", "town")] == [1]
+    assert cited[("Edgewater", "town")] == [2]
     # An ocean named below the band the world plate was cropped to is on no
     # plate, so it is left out rather than sent to a page that lacks it.
     assert not any(name.startswith("Cold Deep") for name, _kind in cited)
@@ -419,9 +424,10 @@ def test_entries_are_alphabetical_folded_and_grouped_under_their_letter(tmp_path
     assert _index_name("The Xal'Ulhu") == ("Xal'Ulhu, The", "xalulhu the")
     assert _index_name("Theodmark")[0] == "Theodmark"
     assert _fold("Ærendal") == "aerendal" and _fold("Ébrel-Ôst") == "ebrel ost"
-    _plan_record, gazetteer = _plan(_atlas_world(tmp_path), page="a4", labelled=True,
-                                    edges="margins", plates_dir=None, facts=None,
-                                    places=None, plate_regions=None)
+    _plan_record, typeset = _plan(_atlas_world(tmp_path), page="a4", labelled=True,
+                                  edges="margins", plates_dir=None, facts=None,
+                                  places=None, plate_regions=None)
+    gazetteer = typeset["gazetteer"]
     names = [row["name"] for row in gazetteer["entries"]]
     # Ærendal files as Aerendal, before the Ds; the river under X, not T.
     assert names == ["Ærendal", "Dul'Gund", "Edgewater",
@@ -453,13 +459,15 @@ def test_the_gazetteer_is_bound_between_the_plates_and_the_colophon(tmp_path, pa
     reader = pypdf.PdfReader(target)
     record = result["gazetteer"]
     assert record == plan["gazetteer"]
-    assert record["pages"] == 1 and record["first_page"] == 6
-    assert len(reader.pages) == plan["pages"] == result["pages"] == 3 + 3 + 1
+    # Cover, contents, legend, three plates, the gazetteer, the colophon.
+    assert record["pages"] == 1 and record["first_page"] == 7
+    assert len(reader.pages) == plan["pages"] == result["pages"] == 3 + 1 + 3 + 1
     text = _gazetteer_text(reader, record)
     assert "Gazetteer" in text and "Tonoshima" in text and "Xal'Ulhu, The" in text
     assert "Cold Deep" not in text
     # The contents page names it, at its page, after the plates.
-    assert result["contents"][-1] == {"title": "Gazetteer", "kind": "gazetteer", "page": 6}
+    assert result["contents"][-1] == {"title": "Gazetteer", "kind": "gazetteer",
+                                      "numeral": "", "page": 7}
     assert "Gazetteer" in reader.pages[1].extract_text()
     assert "Colophon" in reader.pages[-1].extract_text()
     assert "gazetteer indexes 6 named places" in " ".join(
@@ -478,7 +486,7 @@ def test_a_long_gazetteer_runs_on_numbered_pages_and_the_plan_counts_them(tmp_pa
         reader = pypdf.PdfReader(target)
         record = result["gazetteer"]
         assert record["pages"] > 1 and record["entries"] == 600
-        assert len(reader.pages) == plan["pages"] == 3 + 3 + record["pages"]
+        assert len(reader.pages) == plan["pages"] == 3 + 1 + 3 + record["pages"]
         for offset in range(record["pages"]):
             number = record["first_page"] + offset
             lines = reader.pages[number - 1].extract_text().split("\n")
@@ -543,7 +551,9 @@ def test_an_unlabelled_book_has_no_gazetteer_because_its_plates_name_nothing(tmp
     world = _atlas_world(tmp_path)
     plan = atlas_plan(world, labelled=False)
     assert plan["gazetteer"]["pages"] == 0 and "no names" in plan["gazetteer"]["reason"]
-    assert plan["pages"] == 4
+    # Cover, contents, the legend (its scales hold unlettered), plates, colophon.
+    assert plan["legend"]["pages"] == 1
+    assert plan["pages"] == 4 + 1
 
 
 def test_plates_without_saved_windows_are_bound_without_an_index(tmp_path):

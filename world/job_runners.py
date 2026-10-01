@@ -240,11 +240,25 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
             brief=current.get("brief"),
             extra={"atlas_render": result.get("atlas_render")},
         )
+        # A build that asked for the Atlas Edition and stopped before its
+        # last plate is bound here, when the last plate is drawn.
+        edition = {"state": "none", "books": []}
+        if not remaining:
+            from .atlas_edition import bind, requested_edition
+            from .manifest import read_json
+            wanted = requested_edition(world_dir)
+            if wanted != "none":
+                recipe = read_json(os.path.join(world_dir, "world_recipe.json"), {}) or {}
+                handle.update(current_step="Binding the Atlas Edition")
+                edition = bind(world_dir, wanted,
+                               (recipe.get("atlas_options") or {}).get("label_output"),
+                               log=handle.log)
         handle.complete(
             f"CartoVox paused with {remaining} plates remaining"
             if remaining else "All requested atlas plates are ready",
             outputs={"atlas_requested": True,
-                     "atlas_render": result.get("atlas_render") or {}})
+                     "atlas_render": result.get("atlas_render") or {},
+                     "atlas_edition": edition})
     except Exception as exc:
         handle.fail(exc, f"Deferred atlas failed: {exc}",
                     clear_atlas_phase=True)
@@ -535,10 +549,23 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         except (OSError, ValueError, TypeError) as exc:
             handle.log(f"[recipe] could not write world_recipe.json: {exc}")
         rebuild_index()
+        # The Atlas Edition: the bound book, asked for in Create, made once
+        # the plates it binds are drawn. The world is already saved, so a
+        # book that cannot be bound is logged, never a failed build.
+        edition = {"state": "none", "books": []}
+        if atlas:
+            from .atlas_edition import after_plates, normalise_edition
+            if normalise_edition(atlas_options.get("edition")) != "none":
+                handle.update(current_step="Binding the Atlas Edition")
+                edition = after_plates(
+                    out_dir, atlas_options.get("edition"),
+                    atlas_options.get("label_output"), stats.get("atlas_render"),
+                    log=handle.log)
         handle.complete(
             f"Finished in {time.time() - t0:.1f}s",
             outputs={"atlas_requested": atlas,
-                     "atlas_render": stats.get("atlas_render") or {}})
+                     "atlas_render": stats.get("atlas_render") or {},
+                     "atlas_edition": edition})
     except GenerationCancelled as exc:
         _discard_live_fields(out_dir)
         # A new world is built in its own opaque folder. Move the incomplete

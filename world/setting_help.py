@@ -187,6 +187,10 @@ MODULE_SYSTEM: Dict[str, str] = {
     "author_plates": "atlas",
     # A campaign's player copy draws the same plates again.
     "player_atlas": "atlas",
+    # The bound atlas and its legend read the plates' own drawing settings
+    # (the brushes, the palette, whether ley lines are drawn) to key them.
+    "pdf_atlas": "atlas",
+    "atlas_legend": "atlas",
     "performance": "atlas",
     "generation_quality": "atlas",
     "cartographer_packs": "atlas",
@@ -734,6 +738,9 @@ GATE_EXEMPTIONS.update({
     ("build_roads", "road_coarsen", "atlas_stages"):
         "Only sets the blur radius of the realm frontier overlay, and with "
         "roads off the realm solve is not coarsened.",
+    ("fantasy_enabled", "draw_leylines", "atlas_legend"):
+        "The legend keys a ley line only when the saved fantasy layer holds "
+        "one inside a plate, and with the flag off it holds none.",
 })
 
 

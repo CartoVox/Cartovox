@@ -139,8 +139,10 @@ def machine_label() -> str:
 
 def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     raw = options if isinstance(options, Mapping) else {}
+    from world.atlas_edition import normalise_edition
     from world.plates import normalise_label_output
     return {
+        "edition": normalise_edition(raw.get("edition")),
         "quality": "draft" if raw.get("quality") == "draft" else "publication",
         "include_world": bool(raw.get("include_world", True)),
         "include_continents": bool(raw.get("include_continents", True)),
@@ -212,6 +214,9 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
         "atlas_source": (not atlas) if atlas_source is None else bool(atlas_source),
         "quality": options["quality"] if atlas else "none",
         "label_output": options["label_output"] if atlas else "none",
+        # The bound book asked for with the plates; it binds after the build
+        # and is not in a build's recorded time or size (see `edition_cost`).
+        "edition": options["edition"] if atlas else "none",
         "supersample": supersample,
         "sheet_types": types,
         "plate_count": {
@@ -401,6 +406,35 @@ def _plate_output_pixels(cfg: Any, shape: Mapping[str, Any]) -> float:
     return authored_pixels * variants
 
 
+def edition_cost(cfg: Any, shape: Mapping[str, Any]) -> Dict[str, Any]:
+    """What binding the Atlas Edition adds after the build, as ranges.
+
+    Recorded build times and sizes end when the world is saved, before the
+    book is bound, so this is stated on its own rather than folded into a
+    range measured from builds that did not bind one.
+    """
+    from world.atlas_edition import estimate
+    if not shape.get("atlas"):
+        return estimate(pixels=0, edition="none", label_output="both")
+    variants = 2 if shape.get("label_output") == "both" else 1
+    one_lettering = _plate_output_pixels(cfg, shape) / variants
+    cost = estimate(pixels=one_lettering,
+                    plate_bytes=[int(one_lettering * .6), int(one_lettering * 2.0)],
+                    edition=shape.get("edition") or "none",
+                    label_output=shape.get("label_output"))
+    if cost["books"]:
+        low, high = cost["range_seconds"]
+        # Seconds, not the build's quarter-minute steps: a 13-second
+        # binding rounded to 15-second quanta read as "1 sec".
+        seconds = (f"{low}–{high} sec" if high < 90
+                   else f"{_duration(low)}–{_duration(high)}")
+        cost["time_text"] = seconds
+        cost["range_text"] = f"{seconds}, {_range_text(cost['range_bytes'], _format_bytes)}"
+        verb = "add" if cost["books"] == 2 else "adds"
+        cost["text"] = f"The {cost['text']} {verb} {cost['range_text']} after the plates."
+    return cost
+
+
 def _format_bytes(value: float) -> str:
     value = max(0.0, float(value))
     if value >= GIB:
@@ -565,6 +599,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "shape": shape,
         "time": timing,
         "storage": storage,
+        "edition": edition_cost(effective_cfg, shape),
         "memory": memory,
         "warnings": warnings,
         "controls": {

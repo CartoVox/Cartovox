@@ -14,6 +14,9 @@
     const LABEL_OUTPUT_VALUES = Object.freeze(['named', 'unlabelled', 'both']);
     const LABEL_PROFILE_VALUES = Object.freeze(['quiet', 'balanced', 'reference']);
     const LAKE_PROFILE_VALUES = Object.freeze(['scientific', 'balanced', 'major']);
+    /* The Atlas Edition: a paper to bind the plates into once they are
+       drawn (world/atlas_edition.py), or none. */
+    const EDITION_VALUES = Object.freeze(['none', 'a4', 'a3', 'letter']);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -58,10 +61,16 @@
         listeners.push([target, type, handler]);
       }
 
+      function editionValue() {
+        const value = node('header-atlas-edition')?.value;
+        return EDITION_VALUES.includes(value) ? value : 'none';
+      }
+
       function actionModel() {
         const atlas = Boolean(node('header-atlas')?.checked);
         const tier = tierValue();
-        return workflow?.actionModel?.({ atlas, tier }) || {
+        const edition = editionValue();
+        return workflow?.actionModel?.({ atlas, tier, edition }) || {
           id: atlas ? 'publication-atlas' : `${tier}-world`,
           label: atlas ? 'Generate publication atlas'
             : tier === 'sketch' ? 'Create Sketch world'
@@ -283,6 +292,7 @@
           label_profile: node('header-atlas-label-profile')?.value || 'balanced',
           lake_profile: node('header-lake-display-profile')?.value || 'balanced',
           projection: node('header-map-projection')?.value || 'equal-earth',
+          edition: editionValue(),
         };
       }
 
@@ -303,6 +313,7 @@
             atlasContinents: Boolean(node('header-atlas-continents')?.checked),
             atlasRegions: Boolean(node('header-atlas-regions')?.checked),
             atlasFollowRegions: Boolean(node('header-atlas-follow-regions')?.checked),
+            atlasEdition: editionValue(),
           }));
           return true;
         } catch (_) {
@@ -359,6 +370,10 @@
             saved.lakeDisplayProfile)) {
             lakeProfile.value = saved.lakeDisplayProfile;
           }
+          const edition = node('header-atlas-edition');
+          if (edition && EDITION_VALUES.includes(saved.atlasEdition)) {
+            edition.value = saved.atlasEdition;
+          }
           const projection = node('header-map-projection');
           if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide',
             'mercator', 'gott', 'cahill', 'waterman']
@@ -409,6 +424,9 @@
         if (LAKE_PROFILE_VALUES.includes(atlas.lake_profile)) {
           assign('header-lake-display-profile', 'value', atlas.lake_profile);
         }
+        if (EDITION_VALUES.includes(atlas.edition)) {
+          assign('header-atlas-edition', 'value', atlas.edition);
+        }
         for (const [id, key] of [
           ['header-atlas-world', 'include_world'],
           ['header-atlas-continents', 'include_continents'],
@@ -439,6 +457,7 @@
         assign('header-atlas-continents', 'checked', true);
         assign('header-atlas-regions', 'checked', true);
         assign('header-atlas-follow-regions', 'checked', false);
+        assign('header-atlas-edition', 'value', 'none');
         syncAtlasOptions();
         return atlasOptions();
       }
@@ -505,6 +524,7 @@
           }));
         listen(node('header-atlas'), 'change', syncAtlasOptions);
         listen(node('header-atlas-label-output'), 'change', syncAtlasOptions);
+        listen(node('header-atlas-edition'), 'change', syncAtlasOptions);
         doc.querySelectorAll?.(
           '#header-map-options select, #header-atlas-options input, '
             + '#header-atlas-options select')?.forEach(control =>

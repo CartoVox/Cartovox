@@ -76,6 +76,45 @@ since Delta V4, which was shared with invited testers on 30 September
   and what the book holds at the foot, inside a double ruled frame on
   parchment. Every page number the contents and the gazetteer cite stays
   as it was.
+- **Plates are numbered.** Every plate in the bound atlas is Plate I, II,
+  III… in the order it is bound. The numeral is in its caption
+  (**PLATE IV** before the title), in a running head across the top of
+  the page (the world's name on the left, *Continents · Plate IV* on the
+  right, set on the same line as the gazetteer's own head), and in the
+  contents beside its page. The gazetteer cites places by those same
+  numerals, so a name in the index points at the plate whose head you
+  thumb to. A plate gives up 7 mm at its top for the head rather than
+  running under it.
+- **A legend page after the contents**, measured from the plates in the
+  book rather than printed from a list. It keys only what those plates
+  draw at their scale: towns, ports, forts and the stamped mountains,
+  forests, dunes and ice only where the closer plates show them, tracks
+  never on the world plate, ley lines only on regional plates, each place
+  of power's ground and stamp, the ground colours with the share of the
+  land shown each one covers, and the sea's depth ramp. A mark not on
+  every plate says which plates it is on. The swatches are the plates'
+  own stamps, drawn by the same brushes at your world's seed, on the
+  plates' paper.
+- **The legend states each plate's scale and projection.** Each plate's
+  scale is the ground it shows over the width it prints at on the paper
+  you chose (*1 : 9,600,000 · 1 cm to 96 km along the meridians*), the
+  basis its own scale bar uses; the projection is the one the world plate
+  was drawn in and the plate carrée every closer sheet is cut from, with
+  its graticule interval. A world plate in a butterfly or double-disk
+  projection says its scale varies rather than printing one number.
+- **The player atlas has a player's legend.** It is measured from the
+  same filtered fields the players' plates are drawn from: a place of
+  power the party has not found has no row, a road or sea lane is keyed
+  only when the campaign shows roads or sea lanes, and a fogged copy keys
+  the veil.
+- **Ask for the book in Create.** *Atlas edition (bound PDF)*, beside
+  Atlas lettering, binds the plates into an A4, A3 or Letter book as soon
+  as the last plate is drawn, into the world's exports folder, with a
+  no-label twin when you draw both letterings. A build stopped early
+  binds it when the deferred plates are finished. The Output line names
+  the book and the Cost line says what it adds: binding is seconds, not
+  minutes (twelve Draft plates bound in 4.1 s, six full publication
+  plates in 7–8 s), and the book is about the size of its plates.
 
 ## Writing and the Compendium
 

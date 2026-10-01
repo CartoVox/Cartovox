@@ -38,6 +38,22 @@ Neither is a claim of CMYK separation or ICC colour management: CartoVox works
 in sRGB throughout and says so in the colophon rather than implying a
 press-ready file it has not produced.
 
+Plate numerals, running heads and the legend
+--------------------------------------------
+
+Plates are numbered I onwards in printing order. The numeral is in each
+plate's caption (``PLATE IV``) and its running head (the world's name on
+the left, the section and plate on the right, set where the gazetteer's
+head is set), in the contents beside the page, and it is what the gazetteer
+cites. The plate gives up 7 mm at its top for the head rather than running
+under it.
+
+The legend follows the contents and is measured, not printed from a list
+(world/atlas_legend.py): only the marks the bound plates draw, with their
+plates, each plate's scale at the size it prints on this paper, and the
+projection it was drawn in. It moves every later page by its own page count
+and nothing else.
+
 The gazetteer
 -------------
 
@@ -45,7 +61,7 @@ A printed atlas is read from the back as often as the front: a reader with a
 name in mind wants the page, not a hunt across eleven plates. So the book ends
 with an index of every named place the plates letter -- settlements, realms,
 continents, oceans and seas, lakes, rivers, ranges and places of power -- each
-with what it is and the pages of the plates that show it. Deserts and natural
+with what it is and the numerals of the plates that show it. Deserts and natural
 regions have names and positions too, but no plate letters them
 (``atlas._draw_labels``): listed, they sent a reader to a page that does not
 name them, and at six hundred to nine hundred a world they were most of the
@@ -71,6 +87,8 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .atlas_legend import numeral_list, record as legend_record, roman
+
 #: Paper, in millimetres, long edge second. Chosen because they are the sizes a
 #: print shop quotes without a conversation.
 PAGE_SIZES_MM: Dict[str, Tuple[float, float]] = {
@@ -91,6 +109,15 @@ MM_PER_INCH = 25.4
 #: How a page ends. See the module docstring.
 EDGES = ("margins", "bleed")
 DEFAULT_EDGES = "margins"
+
+#: The running head's baseline, below the top of the trim: where the
+#: gazetteer's has always stood, so every headed page in the book agrees.
+RUNNING_HEAD_MM = 14.0
+#: The head's rule sits this far under its baseline.
+RUNNING_RULE_MM = 2.5
+#: What a plate gives up at its top for the head: it starts 2.5 mm under
+#: the rule rather than at the 12 mm margin.
+HEAD_BAND_MM = RUNNING_HEAD_MM + RUNNING_RULE_MM + 2.5 - MARGIN_MM
 
 #: Printed colour past the trim, the usual print-shop request.
 BLEED_MM = 3.0
@@ -203,6 +230,12 @@ def plate_sequence(world_dir: str, *, labelled: bool = True,
     # World first, then continents, then regions; the filename order already
     # encodes that, and sorting on it keeps a hand-added plate in its place.
     sequence.sort(key=lambda row: row["slug"])
+    # Plates are numbered in that order, I onwards: the numeral a plate is
+    # captioned with, headed with, and cited by in the contents, the legend
+    # and the gazetteer.
+    for number, row in enumerate(sequence, 1):
+        row["number"] = number
+        row["numeral"] = roman(number)
     return sequence
 
 
@@ -242,30 +275,37 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
                plates_dir: Optional[str] = None,
                facts: Optional[Dict[str, Any]] = None,
                places: Optional[Sequence[Mapping[str, Any]]] = None,
-               plate_regions: Optional[Mapping[str, Sequence[float]]] = None
+               plate_regions: Optional[Mapping[str, Sequence[float]]] = None,
+               legend: Optional[Mapping[str, Any]] = None
                ) -> Dict[str, Any]:
     """What binding this world would produce, before anyone waits for it.
 
     ``facts`` replaces what the title page and colophon say of the world.
     ``places`` and ``plate_regions`` replace what the gazetteer indexes and
     where each plate lies (see `_gazetteer`); an empty ``places`` binds the
-    book without one.
+    book without one. ``legend`` replaces what the legend measures (see
+    `_legend`).
     """
     return _plan(world_dir, page=page, labelled=labelled, edges=edges,
                  plates_dir=plates_dir, facts=facts, places=places,
-                 plate_regions=plate_regions)[0]
+                 plate_regions=plate_regions, legend=legend)[0]
+
+
+#: The front matter before the legend: the cover and the contents.
+FRONT_PAGES = 2
 
 
 def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
           plates_dir: Optional[str], facts: Optional[Dict[str, Any]],
           places: Optional[Sequence[Mapping[str, Any]]],
-          plate_regions: Optional[Mapping[str, Sequence[float]]]
+          plate_regions: Optional[Mapping[str, Sequence[float]]],
+          legend: Optional[Mapping[str, Any]] = None
           ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """The plan, and the gazetteer typeset for it.
+    """The plan, and the legend and gazetteer typeset for it.
 
-    The gazetteer's page count is part of the plan, and the only way to know
-    it is to set the type, so the binding reuses the setting rather than
-    measuring a thousand names twice.
+    Their page counts are part of the plan, and the only way to know them is
+    to set the type, so the binding reuses the setting rather than measuring
+    a thousand names twice.
     """
     if page not in PAGE_SIZES_MM:
         raise ValueError(
@@ -275,6 +315,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
     facts = {**_world_facts(world_dir), **(facts or {})}
     source_bytes = 0
     density = []
+    printed_width: Dict[str, float] = {}
     from PIL import Image
     for plate in plates:
         try:
@@ -283,6 +324,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
                 pixel_width, pixel_height = image.size
             placement = _plate_placement(
                 page, pixel_width, pixel_height)
+            printed_width[plate["file"]] = placement["printed_inches"][0]
             density.append({
                 "file": plate["file"],
                 "title": plate["title"],
@@ -293,11 +335,18 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
             })
         except OSError:
             continue
+    key = _legend(world_dir, page, plates, plates_dir=plates_dir,
+                  plate_regions=plate_regions, printed_width=printed_width,
+                  legend=legend)
+    first_plate = FRONT_PAGES + 1 + len(key["layout"]["pages"])
+    for plate in plates:
+        plate["page"] = first_plate + plate["number"] - 1
     gazetteer = _gazetteer(world_dir, page, plates, labelled=labelled,
                            plates_dir=plates_dir, places=places,
                            plate_regions=plate_regions)
-    # Title, contents and colophon, plus one page a plate and the gazetteer's.
-    pages = len(plates) + 3 + len(gazetteer["pages"]) if plates else 0
+    # Cover, contents, legend, one page a plate, the gazetteer and the colophon.
+    pages = (first_plate - 1 + len(plates) + len(gazetteer["pages"]) + 1
+             if plates else 0)
     bleed = edges == "bleed"
     short_mm, long_mm = PAGE_SIZES_MM[page]
     plan = {
@@ -335,10 +384,80 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
             if bleed else
             "The document is sRGB and does not add CMYK separation, bleed, or crop marks.",
         ],
-        "gazetteer": _gazetteer_record(gazetteer, len(plates) + 3),
+        "plate_numerals": [{"file": plate["file"], "numeral": plate["numeral"],
+                            "page": plate["page"], "title": plate["title"]}
+                           for plate in plates],
+        "first_plate_page": first_plate if plates else None,
+        "legend": legend_record(key["facts"], key["layout"], FRONT_PAGES + 1),
+        "gazetteer": _gazetteer_record(gazetteer, first_plate + len(plates)),
         "ready": bool(plates),
     }
-    return plan, gazetteer
+    return plan, {"gazetteer": gazetteer, "legend": key, "plates": plates}
+
+
+def _saved_plate_modes(world_dir: str, plates: Sequence[Mapping[str, Any]],
+                       plates_dir: Optional[str]) -> Dict[str, str]:
+    """The drawing language each author plate was rendered in, by file.
+
+    Read from ``atlas_plates`` (the renderer chooses it by scale); a plate
+    with no saved record, or one bound from elsewhere, falls back to its kind.
+    """
+    saved: Dict[str, str] = {}
+    if plates_dir is None:
+        try:
+            with open(os.path.join(world_dir, "world_summary.json"),
+                      encoding="utf-8") as handle:
+                summary = json.load(handle)
+            saved = {str(row.get("file")): str(row.get("mode") or "")
+                     for row in (summary.get("atlas_plates") or [])
+                     if isinstance(row, Mapping)}
+        except (OSError, ValueError):
+            saved = {}
+    return {plate["file"]: saved.get(plate["slug"]) or plate["kind"] for plate in plates}
+
+
+def _legend(world_dir: str, page: str, plates: Sequence[Mapping[str, Any]], *,
+            plates_dir: Optional[str],
+            plate_regions: Optional[Mapping[str, Sequence[float]]],
+            printed_width: Mapping[str, float],
+            legend: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The legend this book would carry, measured and set for its paper.
+
+    ``legend`` may carry ``inputs`` (the saved fields to measure, already
+    filtered for a player's copy), ``modes`` (each plate's drawing language
+    by file), ``fogged`` and ``player``. Without ``inputs`` the author's own
+    saved fields are read; a book bound from other plates without them keys
+    only its scales and projections.
+    """
+    from . import atlas_legend
+
+    empty = {"facts": {"rows": [], "scales": [], "projections": [], "source": "none"},
+             "layout": {"pages": []}, "seed": 0, "variants": 6, "palette": "atlas"}
+    if not plates:
+        return empty
+    options = dict(legend or {})
+    if "inputs" in options:
+        inputs = options["inputs"]
+    else:
+        inputs = atlas_legend.legend_inputs(world_dir) if plates_dir is None else None
+    regions = _plate_windows(world_dir, plates, plates_dir, plate_regions)
+    modes = dict(options.get("modes") or _saved_plate_modes(world_dir, plates, plates_dir))
+    keyed = [{**plate, "mode": modes.get(plate["file"]) or plate["kind"]} for plate in plates]
+    try:
+        from .presentation import load_presentation
+        projection = load_presentation(world_dir)["projection"]
+    except (OSError, ValueError, KeyError, TypeError):
+        projection = "equirectangular"
+    facts = atlas_legend.measure(world_dir, keyed, regions, printed_width,
+                                 inputs=inputs, projection=projection,
+                                 fogged=bool(options.get("fogged")))
+    layout = atlas_legend.typeset(facts, page, _font_properties(),
+                                  player=bool(options.get("player")))
+    cfg = (inputs or {}).get("cfg")
+    return {"facts": facts, "layout": layout,
+            "seed": int(getattr(cfg, "seed", 0) or 0),
+            "variants": int(getattr(cfg, "brush_variants", 6) or 6),
+            "palette": str(getattr(cfg, "palette", "atlas") or "atlas")}
 
 
 def _page_inches(page: str, landscape: bool) -> Tuple[float, float]:
@@ -432,7 +551,8 @@ def _plate_placement(page: str, pixel_width: int,
     caption = 0.32
     margin = _mm_to_inch(MARGIN_MM)
     frame_w = width - margin * 2
-    frame_h = height - margin * 2 - caption
+    # The running head stands above the plate, so the plate starts below it.
+    frame_h = height - margin * 2 - caption - _mm_to_inch(HEAD_BAND_MM)
     scale = min(frame_w / pixel_width, frame_h / pixel_height)
     drawn_w, drawn_h = pixel_width * scale, pixel_height * scale
     native_dpi = pixel_width / max(drawn_w, 1e-6)
@@ -474,11 +594,12 @@ def _font_properties():
 
 
 def _text_page(pdf, page: str, draw, edges: str = DEFAULT_EDGES,
-               sheets: Optional[List[Dict[str, float]]] = None) -> None:
+               sheets: Optional[List[Dict[str, float]]] = None,
+               dpi: Optional[float] = None) -> None:
     import matplotlib.pyplot as plt
 
     sheet = _sheet(page, False, edges)
-    figure, trim = _new_sheet(sheet)
+    figure, trim = _new_sheet(sheet, dpi=dpi)
     try:
         axes = figure.add_axes(trim)
         axes.set_axis_off()
@@ -499,13 +620,14 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                     progress=None, plates_dir: Optional[str] = None,
                     facts: Optional[Dict[str, Any]] = None,
                     places: Optional[Sequence[Mapping[str, Any]]] = None,
-                    plate_regions: Optional[Mapping[str, Sequence[float]]] = None
+                    plate_regions: Optional[Mapping[str, Sequence[float]]] = None,
+                    legend: Optional[Mapping[str, Any]] = None
                     ) -> Dict[str, Any]:
     """Bind the rendered plates into ``out_path`` and describe the result.
 
     ``plates_dir`` and ``facts`` bind other plates under another title page,
-    and ``places`` and ``plate_regions`` index them, as a campaign's player
-    copy does (world/player_atlas.py).
+    ``places`` and ``plate_regions`` index them and ``legend`` keys them, as
+    a campaign's player copy does (world/player_atlas.py).
     """
     import matplotlib
     matplotlib.use("Agg", force=False)
@@ -513,15 +635,17 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     from matplotlib.backends.backend_pdf import PdfPages
     from PIL import Image
 
-    plan, gazetteer = _plan(world_dir, page=page, labelled=labelled,
-                            edges=edges, plates_dir=plates_dir, facts=facts,
-                            places=places, plate_regions=plate_regions)
+    plan, typeset = _plan(world_dir, page=page, labelled=labelled,
+                          edges=edges, plates_dir=plates_dir, facts=facts,
+                          places=places, plate_regions=plate_regions,
+                          legend=legend)
+    gazetteer, key = typeset["gazetteer"], typeset["legend"]
     if not plan["ready"]:
         raise FileNotFoundError(
             "This world has no illustrated plates to bind. Draw the atlas "
             "first, then export the book.")
 
-    plates = plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)
+    plates = typeset["plates"]
     facts = {**_world_facts(world_dir), **(facts or {})}
     faces = _font_properties()
     margin = _mm_to_inch(MARGIN_MM)
@@ -534,7 +658,13 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
             _title_page(pdf, page, facts, faces, plates, margin, edges, sheets,
                         plan.get("gazetteer"))
             contents = _contents_page(pdf, page, facts, faces, plates, margin,
-                                      edges, sheets, plan["gazetteer"])
+                                      edges, sheets, plan["gazetteer"],
+                                      plan["legend"])
+            if key["layout"]["pages"]:
+                from .atlas_legend import draw_pages as draw_legend
+                draw_legend(pdf, page, faces, key["layout"], FRONT_PAGES + 1,
+                            facts["name"], edges, sheets, seed=key["seed"],
+                            variants=key["variants"], palette=key["palette"])
             effective = []
             for index, plate in enumerate(plates):
                 if progress is not None:
@@ -542,13 +672,13 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                              f"Binding {plate['title']}")
                 effective.append(
                     _plate_page(pdf, page, plate, faces, margin, Image,
-                                index + 3, edges, sheets))
+                                plate["page"], edges, sheets, world=facts["name"]))
             if gazetteer["pages"]:
                 if progress is not None:
                     progress((len(plates) + 1) / (len(plates) + 2),
                              "Setting the gazetteer")
                 _gazetteer_pages(pdf, page, faces, gazetteer,
-                                 len(plates) + 3, edges, sheets)
+                                 plan["gazetteer"]["first_page"], edges, sheets)
             _colophon_page(pdf, page, facts, faces, plan, effective, margin,
                            edges, sheets)
             info = pdf.infodict()
@@ -725,12 +855,20 @@ def _title_page(pdf, page, facts, faces, plates, margin,
 
 def _contents_page(pdf, page, facts, faces, plates, margin,
                    edges=DEFAULT_EDGES, sheets=None,
-                   gazetteer: Optional[Mapping[str, Any]] = None
+                   gazetteer: Optional[Mapping[str, Any]] = None,
+                   legend: Optional[Mapping[str, Any]] = None
                    ) -> List[Dict[str, Any]]:
-    entries = [{"title": plate["title"], "kind": plate["kind"],
-                "page": index + 3} for index, plate in enumerate(plates)]
+    """The contents: the legend, each plate by its numeral, the gazetteer."""
+    entries = []
+    if legend and legend.get("pages"):
+        entries.append({"title": "Legend", "kind": "legend", "numeral": "",
+                        "page": legend["first_page"]})
+    entries += [{"title": plate["title"], "kind": plate["kind"],
+                 "numeral": plate.get("numeral") or roman(index + 1),
+                 "page": plate.get("page") or index + FRONT_PAGES + 1}
+                for index, plate in enumerate(plates)]
     if gazetteer and gazetteer.get("pages"):
-        entries.append({"title": "Gazetteer", "kind": "gazetteer",
+        entries.append({"title": "Gazetteer", "kind": "gazetteer", "numeral": "",
                         "page": gazetteer["first_page"]})
 
     def draw(_figure, axes, width, height):
@@ -745,7 +883,13 @@ def _contents_page(pdf, page, facts, faces, plates, margin,
             label = entry["title"]
             if entry["kind"] == "world":
                 label = f"{label} — the known world"
-            axes.text(0.12, y, label, ha="left", va="center",
+            if entry["numeral"]:
+                # The plate's numeral in its own column, set flush right so
+                # the titles start on one line whatever the numeral's width.
+                axes.text(0.17, y, entry["numeral"], ha="right", va="center",
+                          fontproperties=faces["display"], fontsize=9,
+                          color="#6d5a45")
+            axes.text(0.19, y, label, ha="left", va="center",
                       fontproperties=faces["body"], fontsize=10.5,
                       color="#31281f")
             axes.text(0.88, y, str(entry["page"]), ha="right", va="center",
@@ -759,7 +903,7 @@ def _contents_page(pdf, page, facts, faces, plates, margin,
 
 
 def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
-                edges=DEFAULT_EDGES, sheets=None) -> Dict[str, Any]:
+                edges=DEFAULT_EDGES, sheets=None, world: str = "") -> Dict[str, Any]:
     """One plate, placed as large as the paper allows without distortion."""
     import matplotlib.pyplot as plt
 
@@ -779,8 +923,9 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
         # Laid out in the trim exactly as the margins edition is, so a plate
         # prints at the same size and density whichever edges are chosen.
         sw, sh, off = sheet["sheet_w"], sheet["sheet_h"], sheet["offset"]
+        head = _mm_to_inch(HEAD_BAND_MM)
         left = (off + (width - drawn_w) / 2) / sw
-        bottom = (off + (height - drawn_h + caption) / 2) / sh
+        bottom = (off + (height - drawn_h + caption - head) / 2) / sh
         axes = figure.add_axes([left, bottom, drawn_w / sw, drawn_h / sh])
         # No smoothing: the plate is already drawn at the size it is placed at.
         axes.imshow(image, interpolation="none", resample=False)
@@ -791,10 +936,11 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
         label.set_xlim(0, 1)
         label.set_ylim(0, 1)
         label.patch.set_alpha(0)
+        _running_head(label, faces, width, height, margin, world,
+                      f"{PLATE_SECTIONS.get(plate['kind'], 'Plates')} · "
+                      f"Plate {plate['numeral']}")
         foot = (margin * 0.45) / height
-        label.text(0.5, foot + 0.018, plate["title"], ha="center", va="bottom",
-                   fontproperties=faces["display"], fontsize=13,
-                   color="#241c14")
+        _plate_caption(label, faces, width, foot + 0.018, plate, margin)
         label.text(0.5, foot, str(page_number), ha="center", va="top",
                    fontproperties=faces["body"], fontsize=8, color="#8a7355")
         pdf.savefig(figure)
@@ -811,6 +957,52 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
             "dpi": placement["dpi"],
             "native_dpi": placement["native_dpi"],
             "reduced": placement["reduced"]}
+
+
+#: What a plate's running head calls the part of the book it is in.
+PLATE_SECTIONS = {"world": "The world", "continent": "Continents", "region": "Regions"}
+CAPTION_TITLE_PT = 13.0
+CAPTION_NUMERAL_PT = 9.0
+
+
+def _running_head(axes, faces, width, height, side, left_text, right_text) -> None:
+    """The world on the left, where the reader is on the right, ruled beneath.
+
+    Set where the gazetteer's running head is set, so the headed pages of the
+    book share one line.
+    """
+    y = 1.0 - _mm_to_inch(RUNNING_HEAD_MM) / height
+    for x, text, ha in ((side / width, left_text, "left"),
+                        (1.0 - side / width, right_text, "right")):
+        axes.text(x, y, text, ha=ha, va="baseline", fontproperties=faces["display"],
+                  fontsize=8.5, color=_QUIET_INK)
+    rule = y - _mm_to_inch(RUNNING_RULE_MM) / height
+    axes.plot([side / width, 1.0 - side / width], [rule, rule], color=_RULE,
+              linewidth=0.6)
+
+
+def plate_caption(plate: Mapping[str, Any]) -> Tuple[str, str]:
+    """A plate's caption as printed: its numeral, then its title."""
+    return f"PLATE {plate['numeral']}", str(plate["title"])
+
+
+def _plate_caption(axes, faces, width, y, plate, side) -> None:
+    """``PLATE IV`` in small capitals, then the title, centred as one line."""
+    measure = _measurer(faces)
+    numeral, title = plate_caption(plate)
+    gap = 9.0
+    room = (width - 2 * side) * 72.0
+    numeral_w = measure(numeral, "display", CAPTION_NUMERAL_PT)
+    title_pt = _fit_size(title, "display", room - numeral_w - gap, measure,
+                         CAPTION_TITLE_PT, 8.0)
+    title_w = measure(title, "display", title_pt)
+    start = 0.5 - (numeral_w + gap + title_w) / 72.0 / width / 2
+    axes.text(start, y, numeral, ha="left", va="baseline",
+              fontproperties=faces["display"], fontsize=CAPTION_NUMERAL_PT,
+              color=_QUIET_INK)
+    axes.text(start + (numeral_w + gap) / 72.0 / width, y, title, ha="left",
+              va="baseline", fontproperties=faces["display"], fontsize=title_pt,
+              color="#241c14")
 
 
 def colophon_lines(facts: Mapping[str, Any], plan: Mapping[str, Any],
@@ -1059,38 +1251,43 @@ def gazetteer_entries(places: Sequence[Mapping[str, Any]],
                       windows: Mapping[str, Sequence[float]],
                       cap: Optional[int] = None
                       ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Each place with the pages of the plates that show it, in index order.
+    """Each place with the plates that show it, in index order.
 
-    Plates are numbered as the book numbers them (the first plate is page
-    3). A place is cited on every continental and regional plate holding it,
-    and on the world plate only when none does; a place on no plate is left
-    out. ``places`` arrive in the cap's order, so the cap keeps the first
-    ``cap`` that are on a plate. Two rows with the same name, kind and pages
-    are one place listed twice by its sources, and print once.
+    A place is cited by the numerals of the plates that hold it, as the
+    captions and the contents name them, with their pages kept beside them
+    for a reader of the record: on every continental and regional plate
+    holding it, and on the world plate only when none does; a place on no
+    plate is left out. ``places`` arrive in the cap's order, so the cap
+    keeps the first ``cap`` that are on a plate. Two rows with the same
+    name, kind and plates are one place listed twice by its sources, and
+    print once.
     """
     cap = max(0, int(GAZETTEER_CAP if cap is None else cap))
-    numbered = [(index + 3, plate) for index, plate in enumerate(plates)
-                if plate["file"] in windows]
+    numbered = [(int(plate.get("number") or index + 1),
+                 int(plate.get("page") or index + FRONT_PAGES + 1), plate)
+                for index, plate in enumerate(plates) if plate["file"] in windows]
     placed, unplotted = [], 0
     for place in places:
-        holding = [(number, plate["kind"]) for number, plate in numbered
+        holding = [(number, page, plate["kind"]) for number, page, plate in numbered
                    if place_on_plate(place["lat"], place["lon"], windows[plate["file"]])]
-        closer = [number for number, kind in holding if kind != "world"]
-        pages = closer or [number for number, _kind in holding]
-        if not pages:
+        closer = [(number, page) for number, page, kind in holding if kind != "world"]
+        cited = closer or [(number, page) for number, page, _kind in holding]
+        if not cited:
             unplotted += 1
             continue
-        placed.append((place, pages))
+        placed.append((place, cited))
     kept, left_out = placed[:cap], placed[cap:]
     rows: Dict[Tuple[str, str, Tuple[int, ...]], Dict[str, Any]] = {}
-    for place, pages in kept:
+    for place, cited in kept:
         display, key = _index_name(str(place["name"]))
-        rows.setdefault((display, str(place["kind"]), tuple(pages)), {
-            "name": display, "kind": str(place["kind"]), "pages": pages,
+        numbers = [number for number, _page in cited]
+        rows.setdefault((display, str(place["kind"]), tuple(numbers)), {
+            "name": display, "kind": str(place["kind"]), "plates": numbers,
+            "pages": [page for _number, page in cited],
             "key": key, "letter": _letter(key), "source": place.get("source"),
         })
     entries = sorted(rows.values(),
-                     key=lambda row: (row["key"], row["kind"], row["name"], row["pages"]))
+                     key=lambda row: (row["key"], row["kind"], row["name"], row["plates"]))
     return entries, {
         "places": len(placed), "listed": len(entries), "omitted": len(left_out),
         "omitted_kinds": sorted({str(place.get("source")) for place, _pages in left_out}),
@@ -1184,10 +1381,10 @@ def _set_entries(entries: Sequence[Mapping[str, Any]], style: Mapping[str, float
                  measure) -> List[Dict[str, Any]]:
     """Letter headings and entries as blocks a column can stack.
 
-    An entry is its name, then its kind in italic, then its page numbers set
-    flush right on its last line. The numbers' own width is kept clear on
-    every line, so a long name wraps under itself rather than running into
-    them.
+    An entry is its name, then its kind in italic, then the numerals of its
+    plates set flush right on its last line. The numerals' own width is kept
+    clear on every line, so a long name wraps under itself rather than
+    running into them.
     """
     line = style["line"]
     size, small = style["size"], style["kind_size"]
@@ -1198,7 +1395,7 @@ def _set_entries(entries: Sequence[Mapping[str, Any]], style: Mapping[str, float
         if entry["letter"] != letter:
             letter = entry["letter"]
             blocks.append({"type": "head", "letter": letter, "height": 2.1 * line})
-        pages = ", ".join(str(number) for number in entry["pages"])
+        pages = numeral_list(entry["plates"])
         room = col_pt - measure(pages, "body", size) - style["pages_gap"]
         words = ([(word, "body", size) for word in entry["name"].split()]
                  + [(word, "italic", small) for word in entry["kind"].split()])
@@ -1265,9 +1462,10 @@ def _paginate(blocks: Sequence[Mapping[str, Any]], columns: int,
 
 
 def _intro(stats: Mapping[str, Any]) -> str:
-    text = ("Every named place on the plates, with what it is and the pages of "
-            "the plates that show it. A place is cited on the closest plates "
-            "that hold it, and on the world plate only when no other does.")
+    text = ("Every named place on the plates, with what it is and the plates "
+            "that show it, by the numeral each plate carries at its head and in "
+            "the contents. A place is cited on the closest plates that hold it, "
+            "and on the world plate only when no other does.")
     if stats.get("omitted"):
         text += (f" The index stops at {int(stats.get('cap') or GAZETTEER_CAP):,} places; "
                  f"{_omitted_words(stats)} are left out.")

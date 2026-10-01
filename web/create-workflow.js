@@ -136,19 +136,29 @@
     };
   }
 
+  /* The Atlas Edition's paper, as the consequence line names it. */
+  const EDITION_PAPERS = Object.freeze({ a4: 'A4', a3: 'A3', letter: 'Letter' });
+
   function actionModel(options = {}) {
     const atlas = Boolean(options.atlas);
     const tier = ['sketch', 'quick', 'full'].includes(options.tier)
       ? options.tier : 'full';
     if (atlas) {
+      const paper = EDITION_PAPERS[options.edition] || '';
       return {
         id: 'publication-atlas',
         label: 'Generate publication atlas',
         settingsLabel: 'Generate publication atlas with these',
-        consequence: 'Saved world + selected illustrated plates',
+        consequence: paper
+          ? `Saved world + selected illustrated plates + bound ${paper} atlas`
+          : 'Saved world + selected illustrated plates',
         note: 'Builds and saves the world, then draws the plates you picked. '
           + 'The plates alone often take 20–25+ minutes on a fast Apple '
-          + 'Silicon Mac and 50–55 minutes on a fast Windows PC.',
+          + 'Silicon Mac and 50–55 minutes on a fast Windows PC.'
+          + (paper ? ` Once the last plate is drawn they are bound into `
+            + `${paper === 'Letter' ? 'a' : 'an'} ${paper} book in the world's exports folder, which takes `
+            + 'seconds, not minutes; a run stopped early binds it when the '
+            + 'remaining plates are finished.' : ''),
       };
     }
     if (tier === 'sketch') {

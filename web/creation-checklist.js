@@ -341,13 +341,21 @@
         const all = preflight.warnings || [];
         const standing = all.filter(
           warning => !TRANSIENT_PREFLIGHT_WARNINGS.has(warning.id));
+        /* The bound book is made after the build, so its seconds are said
+           on their own rather than folded into a range measured from builds
+           that did not bind one. */
+        const edition = preflight.edition || {};
+        const editionText = edition.books
+          ? ` · bound ${edition.page === 'letter' ? 'Letter'
+            : String(edition.page || '').toUpperCase()} atlas +${
+            edition.time_text || ''}` : '';
         if (summary) {
-          summary.textContent = standing.length
+          summary.textContent = (standing.length
             ? `${standing[0].title || 'Check this run'} · ${
               timing.range_text || 'time unknown'} · ${
               storageInfo.range_text || 'output unknown'}`
             : `${timing.range_text || 'Time unknown'} · ${
-              storageInfo.range_text || 'Output unknown'}`;
+              storageInfo.range_text || 'Output unknown'}`) + editionText;
           summary.classList.toggle('is-warning', Boolean(standing.length));
         }
         if (details) {
@@ -383,7 +391,8 @@
               escapeHtml(shape.bundle_text || '')}</strong></span>
           </div>
           <p class="preflight-source">${escapeHtml(timing.text || '')}
-            Storage: ${escapeHtml(storageInfo.source || '')}.</p>
+            Storage: ${escapeHtml(storageInfo.source || '')}.${
+              edition.books ? ` ${escapeHtml(edition.text || '')}` : ''}</p>
           ${warnings}`;
         host.classList.remove('hidden');
         const draft = host.querySelector?.('[data-preflight-draft]');
@@ -688,7 +697,7 @@
           'header-tier-choice', 'header-atlas', 'header-preset-select',
           'header-atlas-quality', 'header-atlas-label-output',
           'header-atlas-world', 'header-atlas-continents',
-          'header-atlas-regions',
+          'header-atlas-regions', 'header-atlas-edition',
         ].forEach(id => listen(
           node(id), 'change', scheduleChecklistRefresh));
         loadCreationChecklist();

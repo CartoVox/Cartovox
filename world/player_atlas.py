@@ -279,6 +279,29 @@ def player_plate_regions(world_dir: str, record: Mapping[str, Any]) -> Dict[str,
             for row in record.get("plates") or [] if row.get("file")}
 
 
+def player_legend(world_dir: str, campaign: Mapping[str, Any], record: Mapping[str, Any],
+                  shown: List[Mapping[str, Any]]) -> Dict[str, Any]:
+    """What the players' legend measures: the saved fields under the same rules.
+
+    The fields are filtered exactly as the plates were drawn from them
+    (`player_inputs`), so a place of power the party has not found has no
+    row, and a road or sea lane is keyed only when its category is shown.
+    Each plate keeps its author plate's drawing language, and a fogged copy
+    keys the veil.
+    """
+    from .atlas_legend import legend_inputs
+    from .manifest import read_json
+
+    inputs = legend_inputs(world_dir)
+    filtered = player_inputs(inputs, campaign, shown)[0] if inputs is not None else None
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    modes = {str(row.get("file")): str(row.get("mode") or row.get("kind") or "")
+             for row in summary.get("atlas_plates") or [] if isinstance(row, Mapping)}
+    return {"inputs": filtered, "player": True, "fogged": bool(record.get("fogged")),
+            "modes": {str(row["file"]): modes.get(str(row.get("source"))) or str(row.get("kind") or "")
+                      for row in record.get("plates") or [] if row.get("file")}}
+
+
 def fog_raster(campaign: Mapping[str, Any], radius_km: float) -> Optional[np.ndarray]:
     """Where the party can see, 1.0, on a whole-world lat/lon raster; None with fog off."""
     fog = campaign_fog.clean(campaign.get("fog") or campaign_fog.empty())
@@ -511,6 +534,7 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
     # rules have not changed since.
     shown, radius_km = shown_features(world_dir, campaign)
     places = player_places(world_dir, campaign, shown, radius_km)
+    legend = player_legend(world_dir, campaign, record, shown)
     directory = os.path.join(world_dir, "exports")
     target = os.path.join(directory, f"player-atlas-{campaign['id']}-{page}{atlas_file_suffix(True, edges)}.pdf")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
@@ -519,7 +543,8 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
         result = build_pdf_atlas(world_dir, temporary, page=page, edges=edges,
                                  plates_dir=record["plates_dir"], facts=facts,
                                  places=places,
-                                 plate_regions=player_plate_regions(world_dir, record))
+                                 plate_regions=player_plate_regions(world_dir, record),
+                                 legend=legend)
         os.replace(temporary, target)
     finally:
         if os.path.exists(temporary):

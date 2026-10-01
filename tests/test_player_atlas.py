@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from world import atlas, deferred_atlas, player_atlas
+from world import atlas, atlas_legend, deferred_atlas, player_atlas
 from world.config import CONFIG
 from world.labels import LabelPlacer
 from world.sphere import Grid
@@ -127,6 +127,7 @@ def world(tmp_path, monkeypatch):
     (tmp_path / "world_config.json").write_text(json.dumps({"width": WIDTH, "height": HEIGHT, "seed": 17}))
     (tmp_path / "world_summary.json").write_text(json.dumps({"names": {"world": "Variant World"}}))
     monkeypatch.setattr(deferred_atlas, "_saved_atlas_inputs", lambda _w, _q="": _inputs())
+    monkeypatch.setattr(atlas_legend, "legend_inputs", lambda _w: _inputs())
     monkeypatch.setattr(player_atlas, "build_lore_overlay", lambda _w: OVERLAY)
     offered = []
     for method in ("point", "area", "curve"):
@@ -411,14 +412,15 @@ def test_the_players_gazetteer_lists_only_what_their_plates_letter(world):
     player_atlas.render_plates(str(tmp_path), "c1")
     result = player_atlas.export(str(tmp_path), "c1")
     record = result["gazetteer"]
-    assert record["pages"] == 1 and record["first_page"] == 5
+    # Cover, contents, legend, two plates, the gazetteer, the colophon.
+    assert record["pages"] == 1 and record["first_page"] == 6
     reader = pypdf.PdfReader(result["path"])
-    assert len(reader.pages) == result["pages"] == 3 + 2 + 1
+    assert len(reader.pages) == result["pages"] == 3 + 1 + 2 + 1
     text = reader.pages[record["first_page"] - 1].extract_text()
     flat = " ".join(text.split())
-    # The shown capital on the renamed regional plate (page 4), the revealed
+    # The shown capital on the renamed regional plate (Plate II), the revealed
     # place of power, and public geography the fog has lifted from.
-    assert "Anchor capital 4" in flat
+    assert "Anchor capital II" in flat
     assert "Glass Wood, The" in flat and "Mirrorwater" in flat
     # Nothing hidden, nothing under the fog, nothing the plates do not letter.
     assert _leaks(text) == [] and "Sunken Crown" not in text
@@ -436,8 +438,40 @@ def test_the_authors_book_indexes_what_the_players_book_leaves_out(world, monkey
     (tmp_path / "plates").mkdir()
     for row in _inputs()["summary"]["atlas_plates"]:
         Image.new("RGB", (60, 30)).save(tmp_path / "plates" / f"{row['file']}.png")
-    _plan_record, gazetteer = _plan(str(tmp_path), page="a4", labelled=True, edges="margins",
-                                    plates_dir=None, facts=None, places=None, plate_regions=None)
+    _plan_record, typeset = _plan(str(tmp_path), page="a4", labelled=True, edges="margins",
+                                  plates_dir=None, facts=None, places=None, plate_regions=None)
+    gazetteer = typeset["gazetteer"]
     names = {row["name"] for row in gazetteer["entries"]}
     assert {"Hollowmere", "Gloomhaven", "Brinewick", "Sunken Crown, The", "Farmere",
             "Anchor", "Glass Wood, The", "Mirrorwater"} <= names
+
+
+def test_the_players_legend_keys_only_what_their_plates_show(world):
+    """The legend is measured from the fields the players' plates were drawn
+    from: the revealed place of power is keyed, the hidden one's kind is
+    not, and a fogged copy keys its veil. The author's legend, bound from
+    the same world, keys both places, so the absence is the rules."""
+    from world.pdf_atlas import _plan
+    tmp_path, _offered = world
+    (tmp_path / "world_summary.json").write_text(json.dumps(_summary_with_places()))
+    _write(tmp_path, _campaign())
+    player_atlas.render_plates(str(tmp_path), "c1")
+    result = player_atlas.export(str(tmp_path), "c1")
+    legend = result["legend"]
+    assert legend["pages"] == 1 and legend["first_page"] == 3
+    assert legend["source"] == "measured"
+    assert "power_feywood" in legend["keyed"] and "power_fungal" not in legend["keyed"]
+    assert "veil" in legend["keyed"]
+    reader = pypdf.PdfReader(result["path"])
+    text = " ".join(reader.pages[2].extract_text().split())
+    assert "Legend" in text and "Silverwood" in text and "Fungal forest" not in text
+    assert "Only what the party has been shown is keyed" in text
+    assert _leaks(text) == []
+
+    (tmp_path / "plates").mkdir()
+    for row in _inputs()["summary"]["atlas_plates"]:
+        Image.new("RGB", (60, 30)).save(tmp_path / "plates" / f"{row['file']}.png")
+    author, _typeset = _plan(str(tmp_path), page="a4", labelled=True, edges="margins",
+                             plates_dir=None, facts=None, places=None, plate_regions=None)
+    assert {"power_feywood", "power_fungal"} <= set(author["legend"]["keyed"])
+    assert "veil" not in author["legend"]["keyed"]

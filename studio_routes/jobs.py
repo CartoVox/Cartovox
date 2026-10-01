@@ -345,6 +345,12 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         return None, JsonResponse({
             "error": "Lake detail must be scientific, balanced, or major"
         }, 400)
+    from world.atlas_edition import EDITION_PAGES, NO_EDITION, normalise_edition
+    raw_edition = str(raw_atlas_options.get("edition") or NO_EDITION).strip().lower()
+    edition = normalise_edition(raw_edition)
+    if raw_edition != edition:
+        return None, JsonResponse({
+            "error": "Atlas edition must be none or one of: " + ", ".join(EDITION_PAGES)}, 400)
     from world.lake_display import normalise_lake_display_profile
     from world.presentation import PROJECTIONS, normalise_projection
     raw_projection = str(raw_atlas_options.get("projection") or "equal-earth")
@@ -368,6 +374,9 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         "label_profile": label_profile,
         "lake_profile": normalise_lake_display_profile(raw_lake_profile),
         "village_label_density": village_label_density,
+        # The Atlas Edition: a paper to bind the plates into once they are
+        # drawn (world/atlas_edition.py), or none.
+        "edition": edition,
     }, None
 
 

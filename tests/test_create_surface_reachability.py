@@ -175,6 +175,8 @@ BRIEF = {
     "header-atlas-continents": "NESTED:composer-options",
     "header-atlas-regions": "NESTED:composer-options",
     "header-atlas-follow-regions": "NESTED:composer-options",
+    # The Atlas Edition: bind the plates into a book once they are drawn.
+    "header-atlas-edition": "NESTED:composer-options",
     "header-atlas-quality": "NESTED:composer-options",
     # Arrived in main's atlas-output work. Classified here on the way in,
     # which is the test doing its job on someone else's change.
@@ -439,7 +441,7 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 146, (
+    assert controls <= 147, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the vocabulary "
         "disclosure beside the thesis, the Deep Time look-ahead and the "
@@ -483,7 +485,9 @@ def test_brief_is_still_the_biggest_surface_in_create():
         "Plates follow my regions beside Regional plates answers a "
         "tester's 'preferentially create regions in the atlas': one "
         "checkbox, off by default, so the atlas can frame a plate on each "
-        "realm the author drew. "
+        "realm the author drew. Atlas edition beside Atlas lettering "
+        "makes the bound book an output of the build rather than only an "
+        "Export afterwards: one select, Plates only by default. "
         "Re-measure before "
         "continuing.")
 

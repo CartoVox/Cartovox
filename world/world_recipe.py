@@ -627,6 +627,7 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
     label_output = str(source.get("label_output") or "both")
     label_profile = str(source.get("label_profile") or "balanced")
     lake_profile = str(source.get("lake_profile") or "balanced")
+    from .atlas_edition import normalise_edition
     from .presentation import normalise_projection
     return {
         "projection": normalise_projection(source.get("projection")),
@@ -642,6 +643,7 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
                           else "balanced"),
         "lake_profile": (lake_profile if lake_profile in LAKE_PROFILES
                          else "balanced"),
+        "edition": normalise_edition(source.get("edition")),
     }
 
 
