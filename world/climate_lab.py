@@ -613,8 +613,48 @@ SEASONAL_LAYERS = {
     "pressure": {"label": "Surface pressure anomaly", "unit": "rel"},
     "wind_u": {"label": "Wind, eastward", "unit": "m/s"},
     "wind_v": {"label": "Wind, northward", "unit": "m/s"},
-    "precip_raw": {"label": "Rainfall", "unit": "rel"},
+    # Saved as the solver's relative rainfall; read out as mm a year at
+    # that season's rate (``_seasonal_rain_rates``), as Koppen reads it.
+    "precip_raw": {"label": "Rainfall, yearly rate", "unit": "mm"},
 }
+
+
+def _block_mean(values: np.ndarray, shape) -> np.ndarray:
+    """``values`` reduced to a stored frame's grid, the way the frames were
+    (``climate.seasonal_frames``: a block mean over whole blocks)."""
+    values = np.asarray(values, dtype=float)
+    rows, columns = (int(value) for value in shape)
+    if values.shape == (rows, columns):
+        return values
+    down = max(1, values.shape[0] // rows)
+    across = max(1, values.shape[1] // columns)
+    return values[:rows * down, :columns * across].reshape(
+        rows, down, columns, across).mean(axis=(1, 3))
+
+
+def _seasonal_rain_rates(world_dir: str, data, season_names):
+    """The saved seasonal rainfall as mm/year rates, by season.
+
+    ``season_*_precip_raw`` is relative rainfall from before the solver
+    calibrated it, a few units where the annual map says hundreds of
+    millimetres. Each frame cell is scaled so its four samples average,
+    season-weighted, to that cell's saved annual precipitation. Without all
+    four samples and the annual field there is nothing to scale against.
+
+    Returns the rates by season, the full-grid annual field and that field
+    at the frames' grid, or None.
+    """
+    from .decision_maps import (SEASONS, season_weights_for,
+                                seasonal_precip_rates)
+    names = [f"season_{name}_precip_raw" for name in SEASONS]
+    if (list(season_names) != list(SEASONS)
+            or not set(names + ["precip_annual"]).issubset(data.files)):
+        return None
+    raw = np.stack([np.asarray(data[name], dtype=float) for name in names])
+    annual = _block_mean(data["precip_annual"], raw.shape[1:])
+    rates = seasonal_precip_rates(raw, annual, season_weights_for(world_dir))
+    return ({season: rates[index] for index, season in enumerate(SEASONS)},
+            np.asarray(data["precip_annual"], dtype=float), annual)
 
 
 def _frame_resolution_note(shape) -> str:
@@ -653,11 +693,16 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
     point_series = []
     with np.load(path, allow_pickle=False) as data:
         available = set(data.files)
+        rain_rates = (_seasonal_rain_rates(world_dir, data, season_names)
+                      if layer == "precip_raw" else None)
         for name in season_names:
             key = f"season_{name}_{layer}"
             if key not in available:
                 continue
-            values = np.asarray(data[key], dtype=float)
+            if layer == "precip_raw" and rain_rates is None:
+                continue
+            values = (rain_rates[0][name] if rain_rates is not None
+                      else np.asarray(data[key], dtype=float))
             finite = values[np.isfinite(values)]
             frames.append({
                 "season": name,
@@ -671,9 +716,21 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                 row, column = _grid_position(
                     float(at.get("lat", 0.0)), float(at.get("lon", 0.0)),
                     values.shape)
+                value = float(values[row, column])
+                if rain_rates is not None:
+                    # A point is quoted against its own cell's annual
+                    # rainfall, the figure the cell inspector shows, not
+                    # the frame block's average of it.
+                    _rates, annual, frame_annual = rain_rates
+                    cell = _grid_position(
+                        float(at.get("lat", 0.0)), float(at.get("lon", 0.0)),
+                        annual.shape)
+                    block = float(frame_annual[row, column])
+                    value = (value * float(annual[cell]) / block
+                             if block > 0 else 0.0)
                 point_series.append({
                     "season": name,
-                    "value": round(float(values[row, column]), 3),
+                    "value": round(value, 3),
                 })
 
     if not frames:

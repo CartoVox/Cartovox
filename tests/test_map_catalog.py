@@ -482,6 +482,18 @@ class MapCatalogTests(unittest.TestCase):
             self.assertEqual(unavailable["resolution"]["reason"],
                              "required_saved_fields_missing")
 
+    def test_seasonal_rainfall_samples_are_not_declared_in_mm(self):
+        # season_*_precip_raw is the solver's rainfall before calibration: a
+        # town with 933 mm a year saves samples like 0.04 / 4.7 / 0.43 / 4.7.
+        # Declaring them mm/year put that unit on every map contract and
+        # export manifest that names them as a source.
+        from world.map_catalog import MAP_FIELD_UNITS
+        for season in ("midwinter", "spring", "midsummer", "autumn"):
+            unit = MAP_FIELD_UNITS[f"season_{season}_precip_raw"]
+            self.assertNotIn("mm", unit)
+            self.assertIn("relative", unit)
+        self.assertEqual(MAP_FIELD_UNITS["precip_annual"], "mm/year")
+
     def test_catalog_exposes_sea_ice_on_legacy_saved_climate_fields(self):
         with tempfile.TemporaryDirectory() as world_dir:
             shape = (4, 8)

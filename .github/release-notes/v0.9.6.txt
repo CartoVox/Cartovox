@@ -353,6 +353,14 @@ since Delta V4, which was shared with invited testers on 30 September
   which the maps scale by each place's annual rain before drawing. The
   pictures were right; the stated units were not. They now say relative
   rainfall.
+- **The Climate Lab reads seasonal rainfall in millimetres.** Its year
+  scrubber showed rainfall as bare relative numbers ("0.00 rel to 28.06
+  rel"). It now reads Rainfall, yearly rate, in millimetres like the annual
+  rainfall map: each season is scaled so the four average to that place's
+  annual rain, as the Köppen map reads them. A town with 933 mm a year reads
+  about 16, 1,777, 163 and 1,777 mm through the year instead of 0.04, 4.7,
+  0.43 and 4.7, and a point's four seasons average to the figure the cell
+  inspector shows. Imperial units show inches.
 - **The atlas colophon stays inside its margins.** On A4 its paragraph about
   colour ran to the right edge of the page, and every line sat a fixed,
   wide step below the last however long it was. Its paragraphs now break

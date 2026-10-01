@@ -292,6 +292,39 @@ class SeasonalTests(Fixture):
         out = lab.seasonal_frames(self.world, "temperature")
         self.assertIn("half", out["resolution_note"])
 
+    def test_rainfall_reads_in_millimetres_against_the_annual_map(self):
+        # The saved samples are relative (1.0 to 1.3 here); the scrubber
+        # quotes them as yearly rates whose average is the annual rainfall
+        # the map and the cell inspector show (700 mm in this fixture).
+        out = lab.seasonal_frames(self.world, "precip_raw",
+                                  at={"lat": 20.0, "lon": 0.0})
+        self.assertEqual(out["unit"], "mm")
+        values = [row["value"] for row in out["at_point"]]
+        self.assertAlmostEqual(sum(values) / 4.0, 700.0, places=1)
+        # The seasonal shape survives the rescaling.
+        self.assertLess(values[0], values[3])
+        self.assertAlmostEqual(values[3] / values[0], 1.3, places=2)
+        for frame in out["frames"]:
+            self.assertGreater(frame["mean"], 500.0)
+
+    def test_a_point_quotes_its_own_cells_annual_rainfall(self):
+        # Frames are a block mean of two-by-two cells; a point is scaled to
+        # the full-grid cell, so a wet cell beside a dry one is not halved.
+        with tempfile.TemporaryDirectory() as directory:
+            world = build_world(directory)
+            path = os.path.join(world, "world_data.npz")
+            with np.load(path) as data:
+                fields = dict(data)
+            annual = np.full(fields["precip_annual"].shape, 100.0)
+            row, column = lab._grid_position(20.0, 0.0, annual.shape)
+            annual[row, column] = 1700.0
+            fields["precip_annual"] = annual
+            np.savez_compressed(path, **fields)
+            out = lab.seasonal_frames(world, "precip_raw",
+                                      at={"lat": 20.0, "lon": 0.0})
+        values = [row["value"] for row in out["at_point"]]
+        self.assertAlmostEqual(sum(values) / 4.0, 1700.0, places=1)
+
 
 class CompareTests(Fixture):
     def test_only_parameters_the_model_reads_may_be_changed(self):
