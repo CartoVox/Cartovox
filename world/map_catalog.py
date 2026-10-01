@@ -758,7 +758,11 @@ for _season in ("midwinter", "spring", "midsummer", "autumn"):
     MAP_FIELD_UNITS[f"season_{_season}_pressure"] = "hPa anomaly"
     MAP_FIELD_UNITS[f"season_{_season}_wind_u"] = "m/s"
     MAP_FIELD_UNITS[f"season_{_season}_wind_v"] = "m/s"
-    MAP_FIELD_UNITS[f"season_{_season}_precip_raw"] = "mm/year"
+    # The saved seasonal rainfall is the climate solver's relative sample
+    # (a few units), not millimetres: precip_mm is these scaled so the
+    # season-weighted mean is the cell's annual rainfall, which is how the
+    # rendered panel, Koppen and the growing window read them.
+    MAP_FIELD_UNITS[f"season_{_season}_precip_raw"] = "relative rainfall"
 
 
 VIEW_INVALIDATION_STAGES = {

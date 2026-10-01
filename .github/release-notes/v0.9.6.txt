@@ -347,6 +347,12 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **Seasonal rainfall says what it is.** The Seasonal precipitation map
+  and the water-security map listed their source as rainfall in
+  millimetres a year, but the saved seasonal values are relative rainfall,
+  which the maps scale by each place's annual rain before drawing. The
+  pictures were right; the stated units were not. They now say relative
+  rainfall.
 - **The atlas colophon stays inside its margins.** On A4 its paragraph about
   colour ran to the right edge of the page, and every line sat a fixed,
   wide step below the last however long it was. Its paragraphs now break
