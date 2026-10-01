@@ -4,7 +4,8 @@
    tab except World, which manuscript-world.js draws. Plan edits save on
    their own debounce and are flushed before any navigation; Style writes
    the book style and the local editor zoom; Checks runs the continuity
-   report; Find searches the book and replaces within the open chapter. */
+   report and acts on its findings (show a route, add travel days, accept);
+   Find searches the book and replaces within the open chapter. */
 (function attachAtlasManuscriptPanels(root, factory) {
   const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
   const design = typeof module === 'object' && module.exports ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
@@ -443,12 +444,19 @@
     // Checks
     // ------------------------------------------------------------------
 
-    async function runChecks() {
+    /* Every finding has one shape (world/manuscript/continuity_checks.py):
+       kind and kind_label, the scene and its label, the words quoted and the
+       sentence they sit in, what the world says, high or low confidence, and
+       the actions the panel offers. Low-confidence findings stay folded
+       until asked for; settled (by the Continuity Log) and accepted ones are
+       listed at the end so nothing leaves the list silently. */
+
+    async function runChecks({ quiet = false } = {}) {
       const book = currentBook();
       if (!book || view.checksBusy) return null;
       if (!await flush()) return null;
       view.checksBusy = true;
-      renderChecks();
+      if (!quiet) renderChecks();
       let result;
       try {
         result = await api(manuscriptUrl(view.worldId, '/continuity', { book: book.id }));
@@ -466,6 +474,60 @@
       return view.checks;
     }
 
+    function plural(count, word, many = `${word}s`) {
+      return `${count} ${count === 1 ? word : many}`;
+    }
+
+    function findingById(id) {
+      for (const chapter of view.checks?.chapters || []) {
+        for (const key of ['scene_issues', 'accepted', 'settled']) {
+          const issue = (chapter[key] || []).find(row => row.id === id);
+          if (issue) return { chapter, issue, key };
+        }
+      }
+      return null;
+    }
+
+    function excerptHtml(issue) {
+      const sentence = String(issue.excerpt || '');
+      if (!sentence) return '';
+      const quote = String(issue.quote || '');
+      const at = quote ? sentence.toLowerCase().indexOf(quote.toLowerCase()) : -1;
+      const body = at < 0 ? escapeHtml(sentence)
+        : `${escapeHtml(sentence.slice(0, at))}<strong>${escapeHtml(sentence.slice(at, at + quote.length))}</strong>${escapeHtml(sentence.slice(at + quote.length))}`;
+      return `<p class="ms-check-excerpt">${body}</p>`;
+    }
+
+    function actionButtons(issue) {
+      const buttons = [];
+      for (const action of issue.actions || []) {
+        if (action.kind === 'route' && typeof deps.showRoute === 'function') {
+          buttons.push(`<button type="button" class="ms-check-action" data-check-route="${escapeHtml(issue.id)}" title="Open Travel with the journey from ${escapeHtml(action.from_name || '')} to ${escapeHtml(action.to_name || '')}">Show the route</button>`);
+        } else if (action.kind === 'add_days') {
+          buttons.push(`<button type="button" class="ms-check-action" data-check-days="${escapeHtml(issue.id)}" title="Move this scene ${plural(action.days, 'day')} later so the journey fits">Add ${plural(action.days, 'travel day')}</button>`);
+        } else if (action.kind === 'accept') {
+          buttons.push(`<button type="button" class="ms-check-action" data-check-accept="${escapeHtml(issue.id)}" title="This is how the book means it: keep it out of Checks">Accept</button>`);
+        }
+      }
+      return buttons.length ? `<p class="ms-check-actions">${buttons.join('')}</p>` : '';
+    }
+
+    function sceneLabel(chapter, issue) {
+      // The label opens the scene itself, not just its chapter.
+      return Number.isInteger(issue.scene_index)
+        ? `<button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}" data-scene-jump="${issue.scene_index}" title="Open this scene">${escapeHtml(issue.label)}</button>`
+        : `<strong>${escapeHtml(issue.label)}</strong>`;
+    }
+
+    function findingHtml(chapter, issue) {
+      const low = issue.confidence === 'low';
+      return `<div class="manuscript-checks-item ms-check-${escapeHtml(issue.kind)}${low ? ' ms-check-low' : ''}" data-finding="${escapeHtml(issue.id)}">
+          <p class="ms-check-head"><span class="ms-check-type">${escapeHtml(issue.kind_label || issue.kind)}</span>${low ? '<span class="ms-check-confidence">low confidence</span>' : ''}</p>
+          <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
+          ${excerptHtml(issue)}${actionButtons(issue)}
+        </div>`;
+    }
+
     function renderChecks() {
       const body = el(ids.checksBody);
       const run = el(ids.checksRun);
@@ -478,20 +540,34 @@
       const report = view.checks;
       if (!report || report.book !== book?.id) {
         body.innerHTML = `<p class="manuscript-checks-note">${book
-          ? 'Checks wiki links, names against the world’s spelling, journey times against the map and scenes against the world, with chapter word-target progress.'
+          ? 'Checks wiki links, names, journeys, distances, seasons, realms and scenes against the world, with chapter word-target progress. A line in your Continuity Log that names a place and says what the book says settles a finding.'
           : 'Open a book to check it.'}</p>`;
         return;
       }
+      const showLow = Boolean(view.checksShowLow);
       const totals = report.totals || {};
+      const open = (report.chapters || []).flatMap(chapter => chapter.scene_issues || []);
+      const low = open.filter(issue => issue.confidence === 'low').length;
+      const shown = showLow ? open.length : open.length - low;
       const parts = [];
-      parts.push(`<p class="manuscript-checks-summary">${totals.unresolved_links || 0} unresolved reference${totals.unresolved_links === 1 ? '' : 's'} · `
-        + `${totals.below_target || 0} chapter${totals.below_target === 1 ? '' : 's'} below target · `
-        + `${totals.scene_issues || 0} scene${totals.scene_issues === 1 ? '' : 's'} at odds with the world</p>`);
+      parts.push(`<p class="manuscript-checks-summary">${plural(shown, 'finding')} · `
+        + `${plural(totals.unresolved_links || 0, 'unresolved reference')} · `
+        + `${plural(totals.below_target || 0, 'chapter')} below target</p>`);
+      if (low) {
+        parts.push(`<label class="manuscript-checks-low"><input type="checkbox" data-checks-low${showLow ? ' checked' : ''}> Show ${plural(low, 'low-confidence finding')}</label>`);
+      }
+      const undo = view.checksUndo;
+      if (undo && undo.book === book.id) {
+        parts.push(`<p class="manuscript-checks-status" role="status">${escapeHtml(undo.text)} <button type="button" class="ms-check-action" data-check-undo>Undo</button></p>`);
+      }
       for (const chapter of report.chapters || []) {
-        const issues = (chapter.unresolved_links?.length || 0) + (chapter.scene_issues?.length || 0);
+        const visible = (chapter.scene_issues || []).filter(issue => showLow || issue.confidence !== 'low');
+        const folded = (chapter.scene_issues || []).length - visible.length;
+        const count = (chapter.unresolved_links?.length || 0) + visible.length;
+        const state = count ? `${count} to look at` : folded ? `${plural(folded, 'low-confidence finding')}` : 'clear';
         parts.push(`<section class="manuscript-checks-chapter">
           <h4><button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}">${escapeHtml(chapter.title)}</button>
-            <span>${issues ? `${issues} to look at` : 'clear'}</span></h4>`);
+            <span>${state}</span></h4>`);
         if (chapter.below_target) {
           parts.push(`<p class="manuscript-checks-item">${formatWords(chapter.words)} of a ${Number(chapter.target_words).toLocaleString()}-word target.</p>`);
         }
@@ -499,16 +575,111 @@
           const meant = (link.suggestions || []).map(title => `<span class="manuscript-wikilink">${escapeHtml(title)}</span>`);
           parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}${meant.length ? ` Did you mean ${meant.join(' or ')}?` : ''}</p>`);
         }
-        for (const issue of chapter.scene_issues || []) {
-          // The label opens the scene itself, not just its chapter.
-          const label = Number.isInteger(issue.scene_index)
-            ? `<button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}" data-scene-jump="${issue.scene_index}" title="Open this scene">${escapeHtml(issue.label)}</button>`
-            : `<strong>${escapeHtml(issue.label)}</strong>`;
-          parts.push(`<p class="manuscript-checks-item ms-check-${escapeHtml(issue.kind)}">${label} ${escapeHtml(issue.message)}</p>`);
-        }
+        for (const issue of visible) parts.push(findingHtml(chapter, issue));
         parts.push('</section>');
       }
+      const settled = (report.chapters || []).flatMap(chapter =>
+        (chapter.settled || []).map(issue => ({ chapter, issue })));
+      if (settled.length) {
+        parts.push(`<details class="manuscript-checks-kept"><summary>${plural(settled.length, 'finding')} settled by your log</summary>`
+          + settled.map(({ chapter, issue }) => `<div class="manuscript-checks-item ms-check-settled" data-finding="${escapeHtml(issue.id)}">
+              <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
+              <p class="ms-check-excerpt">${issue.settled?.by === 'overrides' ? 'Your lore edits' : 'Continuity Log'}: “${escapeHtml(issue.settled?.line || '')}”</p>
+            </div>`).join('')
+          + '</details>');
+      }
+      const accepted = (report.chapters || []).flatMap(chapter =>
+        (chapter.accepted || []).map(issue => ({ chapter, issue })));
+      if (accepted.length) {
+        parts.push(`<details class="manuscript-checks-kept"><summary>${plural(accepted.length, 'finding')} you accepted</summary>`
+          + accepted.map(({ chapter, issue }) => `<div class="manuscript-checks-item ms-check-accepted" data-finding="${escapeHtml(issue.id)}">
+              <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
+              <p class="ms-check-actions"><button type="button" class="ms-check-action" data-check-restore="${escapeHtml(issue.id)}" title="Report this finding again">Restore</button></p>
+            </div>`).join('')
+          + '</details>');
+      }
       body.innerHTML = parts.join('');
+    }
+
+    /* Accept and Restore move one finding between the lists here and on
+       disk; the report is not rebuilt, so nothing else in the list moves. */
+    async function acceptFinding(id, accept = true) {
+      const found = findingById(id);
+      const book = currentBook();
+      if (!found || !book) return null;
+      const { chapter, issue } = found;
+      const result = await runCommand(accept
+        ? { action: 'accept_finding', book: book.id,
+            finding: { id, kind: issue.kind, chapter: chapter.file, label: issue.label, message: issue.message } }
+        : { action: 'restore_finding', book: book.id, id });
+      if (!result || view.checks?.book !== book.id) return null;
+      const from = accept ? 'scene_issues' : 'accepted';
+      const to = accept ? 'accepted' : 'scene_issues';
+      chapter[from] = (chapter[from] || []).filter(row => row.id !== id);
+      chapter[to] = [...(chapter[to] || []), issue]
+        .sort((a, b) => (a.scene_index ?? 0) - (b.scene_index ?? 0));
+      const totals = view.checks.totals || {};
+      totals.scene_issues = Math.max(0, (totals.scene_issues || 0) + (accept ? -1 : 1));
+      totals.accepted = Math.max(0, (totals.accepted || 0) + (accept ? 1 : -1));
+      if (issue.confidence === 'low') totals.low_confidence = Math.max(0, (totals.low_confidence || 0) + (accept ? -1 : 1));
+      renderChecks();
+      return result;
+    }
+
+    async function addTravelDays(id) {
+      const found = findingById(id);
+      const book = currentBook();
+      const action = found?.issue.actions?.find(row => row.kind === 'add_days');
+      if (!action || !book) return null;
+      const result = await runCommand({ action: 'add_travel_days', book: book.id, chapter: action.chapter,
+                                        scene: action.scene, days: action.days });
+      const moved = result?.travel_days;
+      if (!moved) return null;
+      const when = row => `day ${row.day}${row.year !== null && row.year !== undefined ? `, year ${row.year}` : ''}`;
+      view.checksUndo = { book: book.id, chapter: moved.chapter, scene: moved.scene, before: moved.before,
+                          text: `${found.issue.label} of ${found.chapter.title} moved from ${when(moved.before)} to ${when(moved.after)}.` };
+      announceInteraction('saved', 'Travel days added', view.checksUndo.text);
+      await runChecks({ quiet: true });
+      return moved;
+    }
+
+    async function undoTravelDays() {
+      const undo = view.checksUndo;
+      const book = currentBook();
+      if (!undo || !book || undo.book !== book.id) return null;
+      const result = await runCommand({ action: 'set_scene', book: book.id, chapter: undo.chapter, scene: undo.scene,
+                                        details: { day: undo.before.day, year: undo.before.year } });
+      if (!result) return null;
+      view.checksUndo = null;
+      announceInteraction('saved', 'Travel days taken back', 'The scene is back on its own day.');
+      await runChecks({ quiet: true });
+      return result;
+    }
+
+    async function onChecksClick(event) {
+      const target = event?.target;
+      const route = target?.closest?.('[data-check-route]');
+      if (route) {
+        const action = findingById(route.dataset.checkRoute)?.issue.actions?.find(row => row.kind === 'route');
+        if (action && typeof deps.showRoute === 'function') await deps.showRoute(action);
+        return;
+      }
+      const days = target?.closest?.('[data-check-days]');
+      if (days) { await addTravelDays(days.dataset.checkDays); return; }
+      const accept = target?.closest?.('[data-check-accept]');
+      if (accept) { await acceptFinding(accept.dataset.checkAccept, true); return; }
+      const restore = target?.closest?.('[data-check-restore]');
+      if (restore) { await acceptFinding(restore.dataset.checkRestore, false); return; }
+      if (target?.closest?.('[data-check-undo]')) { await undoTravelDays(); return; }
+      const button = target?.closest?.('[data-open-chapter]');
+      if (!button || !view.bookId) return;
+      const file = button.dataset.openChapter;
+      if (button.dataset.sceneJump === undefined) {
+        openChapter(view.bookId, file);
+        return;
+      }
+      if (view.chapter?.chapter !== file && !await openChapter(view.bookId, file)) return;
+      hub.jumpToScene?.(Number(button.dataset.sceneJump));
     }
 
     // ------------------------------------------------------------------
@@ -568,16 +739,11 @@
         if (sizeValue) sizeValue.textContent = `${control.value}px`;
       });
       listen(el(ids.checksRun), 'click', () => { runChecks(); });
-      listen(el(ids.checksBody), 'click', async event => {
-        const button = event?.target?.closest?.('[data-open-chapter]');
-        if (!button || !view.bookId) return;
-        const file = button.dataset.openChapter;
-        if (button.dataset.sceneJump === undefined) {
-          openChapter(view.bookId, file);
-          return;
-        }
-        if (view.chapter?.chapter !== file && !await openChapter(view.bookId, file)) return;
-        hub.jumpToScene?.(Number(button.dataset.sceneJump));
+      listen(el(ids.checksBody), 'click', onChecksClick);
+      listen(el(ids.checksBody), 'change', event => {
+        if (event?.target?.dataset?.checksLow === undefined) return;
+        view.checksShowLow = Boolean(event.target.checked);
+        renderChecks();
       });
       listen(el(ids.bookSearch), 'input', event => {
         scheduleBookSearch(event?.target?.value);
@@ -600,7 +766,7 @@
       saveChapterDetails, flushChapterDetails, detailsPending, cancelDetails, scheduleDetailsSave,
       renderSearch, searchBook, scheduleBookSearch, replaceAllInChapter,
       applyStyle, setBookStyle, renderStyleForm, setEditorZoom, stepEditorZoom,
-      runChecks, renderChecks,
+      runChecks, renderChecks, acceptFinding, addTravelDays, undoTravelDays,
       bindPanels: bind, disposePanels: dispose,
     };
     Object.assign(hub, panels);

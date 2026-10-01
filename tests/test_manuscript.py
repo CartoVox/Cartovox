@@ -702,7 +702,8 @@ def test_continuity_checks_explicit_references_and_reports_target_progress(tmp_p
     set_chapter_target(str(world), "Book", "One", 5000)
     create_chapter(str(world), "Book", "Two", markdown="Nothing here but Beorrik.")
     report = continuity_report(str(world), "Book")
-    assert report["totals"] == {"unresolved_links": 2, "below_target": 1, "scene_issues": 0}
+    assert report["totals"] == {"unresolved_links": 2, "below_target": 1, "scene_issues": 0,
+                                "low_confidence": 0, "settled": 0, "accepted": 0}
     one = report["chapters"][0]
     assert one["unresolved_links"] == [
         {"target": "Nowhere", "kind": "link", "suggestions": []},
@@ -821,7 +822,8 @@ def test_continuity_detects_missing_map_files_without_guessing_character_names(t
     create_chapter(str(world), "Book", "One", markdown=(
         "Winter came early. Winter settled. Mara waited. Mara sang.\n\n![[02_biomes.png]]"))
     report = continuity_report(str(world), "Book")
-    assert report["totals"] == {"unresolved_links": 1, "below_target": 0, "scene_issues": 0}
+    assert report["totals"] == {"unresolved_links": 1, "below_target": 0, "scene_issues": 0,
+                                "low_confidence": 0, "settled": 0, "accepted": 0}
     assert report["chapters"][0]["unresolved_links"] == [{"target": "02_biomes.png", "kind": "figure"}]
 
 

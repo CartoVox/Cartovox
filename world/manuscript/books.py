@@ -851,6 +851,43 @@ def set_scene_details(world_dir: str, book: Any, chapter: Any, scene: Any,
     return _book_summary(book_dir)
 
 
+def add_travel_days(world_dir: str, book: Any, chapter: Any, scene: Any, days: Any) -> dict[str, Any]:
+    """Move one scene later by ``days`` so the journey into it fits.
+
+    The scene must already carry a day. A day past the end of the year
+    turns the year over when the scene states one. Returns the day and year
+    before and after, so the panel can put them back (``set_scene``)."""
+    from .. import gazetteer as gz
+    from .scenes import clean_scene_id, with_scene_details
+    try:
+        days = int(days)
+    except (TypeError, ValueError) as exc:
+        raise ManuscriptError("Days must be a whole number") from exc
+    if not 1 <= days <= 3650:
+        raise ManuscriptError("Days must be between 1 and 3650")
+    scene_id = clean_scene_id(scene)
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    current = next((item for item in row.get("scenes") or [] if item["id"] == scene_id), None)
+    if current is None or current.get("day") is None:
+        raise ManuscriptError("That scene has no day to move")
+    world = gz._World(world_dir)
+    year_days = (gz._num(((world.calendar or {}).get("year") or {}).get("days"))
+                 or gz._num(world.config.get("year_length_days")) or 365.0)
+    day, year = float(current["day"]) + days, current.get("year")
+    if year is not None:
+        while day > year_days:
+            day -= year_days
+            year += 1
+    day = int(day) if day == int(day) else round(day, 2)
+    row["scenes"] = with_scene_details(row.get("scenes"), scene_id, {"day": day, "year": year})
+    _save_manifest(book_dir, manifest)
+    return {"chapter": row["file"], "scene": scene_id, "days": days,
+            "before": {"day": current["day"], "year": current.get("year")},
+            "after": {"day": day, "year": year}}
+
+
 def move_scene(world_dir: str, book: Any, chapter: Any, scene: Any, direction: Any, *,
                base_version: Any = None) -> dict[str, Any]:
     """Swap a scene with its neighbour by rewriting the chapter text.
@@ -957,6 +994,16 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"saved": save_chapter(
             world_dir, book, chapter, command.get("markdown"),
             base_version=command.get("base_version"))}
+    elif action == "add_travel_days":
+        result = {"travel_days": add_travel_days(
+            world_dir, book, chapter, command.get("scene"), command.get("days"))}
+    elif action == "accept_finding":
+        # A finding the author has decided stays out of Checks (canon.py).
+        from .canon import accept_finding
+        result = {"accepted": accept_finding(world_dir, book, command.get("finding") or {})}
+    elif action == "restore_finding":
+        from .canon import restore_finding
+        result = {"restored": restore_finding(world_dir, book, command.get("id"))}
     elif action == "impact_review":
         # Where the books still use a name the world has changed (impact.py).
         from .impact import review

@@ -999,3 +999,54 @@ def test_a_misspelt_world_name_is_found_and_its_scene_opens(atlas_page):
                                                                   timeout=20_000)
     finally:
         _remove_manuscript_fixture(atlas_page, book)
+
+
+def test_a_finding_can_be_accepted_and_low_confidence_waits_to_be_asked_for(atlas_page):
+    """A place put in the wrong realm is reported with the sentence it is
+    in; Accept keeps it out (and Restore brings it back) without rebuilding
+    the list; a regional centre called a village is low confidence, folded
+    behind a count until the author asks for it."""
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Canon book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'Borders',
+             'markdown': 'Eastmere belongs to Westreach. The village of Eastmere slept.\n'})
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('.manuscript-prose').wait_for(state='visible')
+        open_panel(page, 'insights')
+        page.locator('#manuscript-checks-run').click()
+        body = page.locator('#manuscript-checks-body')
+        realm = body.locator('.ms-check-realm')
+        expect(realm).to_have_count(1, timeout=20_000)
+        expect(realm).to_contain_text('puts Eastmere in Westreach, but Eastmere is in Eastmark.')
+        expect(realm.locator('.ms-check-excerpt')).to_contain_text('Eastmere belongs to Westreach.')
+        expect(body.locator('.ms-check-kind')).to_have_count(0)
+        body.locator('[data-checks-low]').check()
+        expect(body.locator('.ms-check-kind.ms-check-low')).to_have_count(1)
+        expect(body.locator('.ms-check-kind')).to_contain_text('calls Eastmere a village')
+
+        realm.locator('[data-check-accept]').click()
+        expect(body.locator('.ms-check-realm')).to_have_count(0, timeout=20_000)
+        kept = body.locator('details.manuscript-checks-kept', has_text='you accepted')
+        expect(kept).to_have_count(1)
+        kept.locator('summary').click()
+        kept.locator('[data-check-restore]').click()
+        expect(body.locator('.ms-check-realm')).to_have_count(1, timeout=20_000)
+        expect(body.locator('details.manuscript-checks-kept')).to_have_count(0)
+    finally:
+        _remove_manuscript_fixture(atlas_page, book)

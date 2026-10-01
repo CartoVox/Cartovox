@@ -759,11 +759,14 @@ def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def get_travel_places(_world_id: str, world_dir: str, _query: Query,
+def get_travel_places(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     try:
         from world.travel import travel_places
-        return JsonResponse(travel_places(world_dir))
+        # ``include``: settlement ids to list even outside the busiest towns,
+        # so the Manuscript's "Show the route" can open any journey.
+        include = [part.strip() for part in query_value(query, "include", "").split(",") if part.strip()][:8]
+        return JsonResponse(travel_places(world_dir, include=include) if include else travel_places(world_dir))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:

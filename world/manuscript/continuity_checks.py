@@ -1,5 +1,5 @@
 """The prose against the world: names as the world spells them, and the
-journeys a book says it takes.
+journeys a book says it takes; and the one shape every finding takes.
 
 The scene checks in ``links.py`` read what a scene card states -- its place,
 day, hour and year. These read the prose itself, so a book whose scenes carry
@@ -21,6 +21,16 @@ and the one named, else -- near a scene's opening -- the previous scene's
 place and this one's. Only a claim far too short is reported: the distance
 is a straight line with the gazetteer's overland detour, so a longer stated
 time may be a slow road and is not an error.
+
+The farming year, years between scenes, stated distances, whose a place is
+and what it is, and the world's renamed names are in ``prose_claims.py``.
+
+One finding shape. Every check here and in ``links.py`` returns
+:func:`finding` rows: kind and its label, the scene, the words quoted and the
+sentence they are in, what the world says, high or low confidence, and the
+places or people it is about with the words a line of canon would use about
+it (``canon.py``). Low confidence is for a reading that can be right: a
+claim whose places were inferred from the scene card, a town called a city.
 """
 
 from __future__ import annotations
@@ -56,6 +66,79 @@ MIN_NAME_LETTERS = 5
 #: 41-chapter book: at 2, a historical figure named twice, one letter from a
 #: city, was reported beside the one real slip.
 MAX_SLIP_USES = 1
+
+
+#: What each kind of finding is called in the panel.
+KIND_LABELS = {
+    "order": "Out of order", "travel": "Impossible travel", "year": "Unstated year change",
+    "climate": "Weather", "season": "Farming season", "daylight": "Daylight", "moon": "Moon",
+    "name": "Name and tongue", "birth": "Before a birth", "death": "After a death",
+    "gone": "After its end", "later-name": "Name before its time", "spelling": "Spelling",
+    "distance": "Journey time", "distance-claim": "Distance", "realm": "Wrong realm",
+    "kind": "Wrong kind", "renamed": "Old name",
+}
+#: The words a line of canon uses about a kind of finding (see ``canon.py``);
+#: kinds not listed are settled by a line saying the words the book quotes.
+TRAVEL_WORDS = ("day", "week", "month", "fortnight", "mile", "league", "km", "kilomet",
+                "ride", "road", "journey", "march", "sail", "travel", "far", "near", "close",
+                "distance", "route", "short cut", "shortcut", "hour")
+CLAIM_WORDS = {
+    "travel": TRAVEL_WORDS, "distance": TRAVEL_WORDS, "distance-claim": TRAVEL_WORDS,
+    "order": ("flashback", "flash-back", "earlier", "before", "order", "out of sequence"),
+    "year": ("flashback", "flash-back", "year", "gap", "later", "earlier", "time"),
+    "birth": ("born", "birth", "year", "age", "older", "younger"),
+    "death": ("died", "death", "dead", "alive", "ghost", "survive", "year"),
+    "gone": ("ruin", "destroy", "rebuilt", "survive", "still", "year", "fall", "fell", "end"),
+    "name": ("name", "tongue", "spell", "spelt", "apostrophe"),
+    "later-name": ("name", "called", "year"),
+}
+_BOUNDARY = re.compile(r"[.!?…][\"'”’)]*\s+|\n")
+MAX_EXCERPT = 220
+
+
+def finding(scene: str, label: str, kind: str, message: str, *, quote: str = "",
+            excerpt: str = "", world: str = "", confidence: str = "high",
+            subjects: Iterable[str] = (), claims: Iterable[str] | None = None,
+            route: Mapping[str, Any] | None = None,
+            add_days: int | None = None) -> dict[str, Any]:
+    """The one shape every check reports in."""
+    if claims is None:
+        claims = CLAIM_WORDS.get(kind, (quote,) if quote else ())
+    row: dict[str, Any] = {
+        "scene": scene, "label": label, "kind": kind, "kind_label": KIND_LABELS.get(kind, kind.title()),
+        "message": message, "quote": quote, "excerpt": excerpt, "world": world,
+        "confidence": "low" if confidence == "low" else "high",
+        "subjects": [str(name) for name in subjects if str(name or "").strip()],
+        "claims": [str(word) for word in claims if str(word or "").strip()],
+    }
+    if route:
+        row["route"] = dict(route)
+    if add_days:
+        row["add_days"] = int(add_days)
+    return row
+
+
+def excerpt(text: str, start: int, end: int, limit: int = MAX_EXCERPT) -> str:
+    """The sentence holding ``text[start:end]``, trimmed around it."""
+    text = str(text or "")
+    left = 0
+    for match in _BOUNDARY.finditer(text, 0, max(0, start)):
+        left = match.end()
+    after = _BOUNDARY.search(text, end)
+    right = (after.start() + 1 if text[after.start()] != "\n" else after.start()) if after else len(text)
+    if right - left > limit:
+        half = max(0, (limit - (end - start)) // 2)
+        lo, hi = max(left, start - half), min(right, end + half)
+        return ("…" if lo > left else "") + " ".join(text[lo:hi].split()) + ("…" if hi < right else "")
+    return " ".join(text[left:right].split())
+
+
+def route_between(a: Mapping[str, Any], b: Mapping[str, Any], mode: str = "horse") -> dict[str, Any] | None:
+    """A Travel route for two settlements; other places have no route."""
+    if a.get("kind") != "cities" or b.get("kind") != "cities" or a.get("id") == b.get("id"):
+        return None
+    return {"from": str(a["id"]).split(":", 1)[-1], "to": str(b["id"]).split(":", 1)[-1],
+            "from_name": a.get("name"), "to_name": b.get("name"), "mode": mode}
 
 
 def _clean(markdown: str) -> str:
@@ -169,7 +252,8 @@ def spelling_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
     issues: list[dict[str, Any]] = []
     said: set[str] = set()
     for segment in segments:
-        for match in _WORD.finditer(_clean(segment["text"])):
+        text = _clean(segment["text"])
+        for match in _WORD.finditer(text):
             word = _bare(match.group(0))
             folded = word.casefold()
             if (len(folded) < MIN_NAME_LETTERS or not word[:1].isupper() or folded in said
@@ -180,9 +264,11 @@ def spelling_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
             if not meant:
                 continue
             said.add(folded)
-            issues.append({"scene": segment["id"], "label": labels.get(segment["id"], ""),
-                           "kind": "spelling",
-                           "message": f"writes “{word}”; this world spells it {meant}."})
+            issues.append(finding(
+                segment["id"], labels.get(segment["id"], ""), "spelling",
+                f"writes “{word}”; this world spells it {meant}.",
+                quote=word, excerpt=excerpt(text, match.start(), match.end()),
+                world=f"This world spells it {meant}.", subjects=[word], claims=()))
     return issues
 
 
@@ -320,12 +406,18 @@ def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                 if claimed <= 0 or claimed >= needed * TOO_SHORT or needed - claimed < 1:
                     continue
                 how = _PACE_WORDS[pace]
-                issues.append({
-                    "scene": scene["id"], "label": labels.get(scene["id"], ""), "kind": "distance",
-                    "message": (f"says “{match.group(0).strip()}”, but {pair[0]['name']} to "
-                                f"{pair[1]['name']} is about {round(distance):,} km: some "
-                                f"{round(needed):,} days {how}."),
-                })
+                said = match.group(0).strip()
+                world = (f"{pair[0]['name']} to {pair[1]['name']} is about {round(distance):,} km: "
+                         f"some {round(needed):,} days {how}.")
+                issues.append(finding(
+                    scene["id"], labels.get(scene["id"], ""), "distance",
+                    f"says “{said}”, but {world}", quote=said,
+                    excerpt=excerpt(sentence, match.start(), match.end()), world=world,
+                    # Places the sentence names are the journey; places read
+                    # from the scene cards may be another one.
+                    confidence="high" if len(named) >= 2 else "low",
+                    subjects=[pair[0]["name"], pair[1]["name"]],
+                    route=route_between(pair[0], pair[1], pace if pace in ("horse", "foot") else "horse")))
         if here is not None:
             previous_place = here
     return issues, previous_place

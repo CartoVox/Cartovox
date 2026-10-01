@@ -100,6 +100,57 @@ since Delta V4, which was shared with invited testers on 30 September
   scene's opening, and reports a time far too short for the distance. A
   broken `[[link]]` now names the page it was probably meant for, and each
   finding's scene label opens that scene.
+- **Checks never contradict your canon.** Write › Insights › Continuity now
+  reads your Continuity Log (`codex/Continuity_Log.md`) and your lore edits
+  before it reports anything. A line that names what a finding is about and
+  says what your book says settles it: "Highport is a city in the books",
+  "Eastwatch lies forty miles from Highport by the old road". There is no
+  syntax to learn, and a line that only names the place ("Highport and
+  Eastwatch are at war") settles nothing, so the log never hides a finding
+  by accident. Settled findings are listed at the end with the line that
+  settled them, never as contradictions. New worlds' logs explain this in
+  their first lines; your existing log is not touched.
+- **Accept a finding, for good.** Each finding has **Accept**: this is how
+  the book means it. It stays out of Checks from then on, kept with the
+  book (`continuity_accepted.json` beside its chapters), and listed under
+  "findings you accepted" with **Restore**. Rewriting the sentence brings it
+  back to be read again; rewording the check does not.
+- **Every finding says the same things.** What kind it is, the scene (its
+  label opens it), the sentence it quotes with the words in bold, what the
+  world says, and what you can do. Readings that can be right — snow on a
+  summer's day, a town called a city, a journey whose places came from the
+  scene cards — are marked low confidence and folded behind a count until
+  you ask for them.
+- **Show the route.** A journey that is too short for the map opens Travel
+  with the route already solved between the two settlements, on horseback
+  or on foot as the prose says — any town, not only the ninety busiest the
+  pickers list.
+- **Add travel days, with Undo.** When two scene cards put too few days
+  between two places, **Add N travel days** moves the later scene so the
+  journey fits (turning the year when it has one), and Undo puts it back.
+  Nothing else in the book moves, and the prose is never edited.
+- **Five new checks**, each quiet unless it is sure of the world's side:
+  - **Distances** the prose states — "forty miles", "200 km", "three
+    leagues" — between two places a sentence names, too short for the
+    straight line or far too long for any road.
+  - **Wrong realm**: "Eastwatch, a port of the Kingdom of the Vale" where
+    the world puts Eastwatch in another realm (a vassal belongs to its
+    overlord too).
+  - **Wrong kind**: "the village of Highport" for a capital, "the capital,
+    Vale's End" for a town no realm is ruled from, "Lake Long Water" for a
+    river.
+  - **Farming season**: harvest, sowing, lambing and haymaking against the
+    season at the scene's place on its day — not in the tropics, and not
+    "the next harvest" or "a harvest of years".
+  - **Unstated year change**: a scene in another year than the one before
+    it, across chapters, whose card, opening and chapter title say nothing
+    of the time between. A year turning over by a few weeks is just the
+    calendar.
+  Only names the world has are read, as the world writes them, so a place
+  of your own is never reported.
+- **Old names join Checks.** A name the world has since renamed, still in a
+  chapter, is a finding there too (the Compendium's "Old names in your
+  books" still changes them all at once).
 
 ## Terrain
 

@@ -9380,6 +9380,22 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .manuscript-checks-open { padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .manuscript-checks-open:hover { color: var(--accent); }
 .manuscript-checks-item { margin: 0 0 6px; color: var(--ink-2); }
+/* One finding: what kind, the scene and the sentence, the words in the
+   prose, and what can be done about it -- quiet text, no frames. */
+div.manuscript-checks-item { margin: 0 0 var(--space-3); }
+div.manuscript-checks-item p { margin: 0; }
+.ms-check-head { display: flex; gap: var(--space-2); align-items: baseline; color: var(--ink-3); font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase; }
+.ms-check-confidence { font-style: italic; letter-spacing: 0; text-transform: none; }
+.ms-check-excerpt { margin-top: 2px; color: var(--ink-3); font-style: italic; }
+.ms-check-excerpt strong { color: var(--ink-2); font-style: normal; font-weight: 600; }
+.ms-check-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
+.ms-check-action { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.ms-check-action:hover { text-decoration: underline; }
+.ms-check-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.manuscript-checks-low { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 10px; color: var(--ink-3); font-size: var(--text-xs); cursor: pointer; }
+.manuscript-checks-status { margin: 0 0 10px; color: var(--ink-2); font-size: var(--text-xs); }
+.manuscript-checks-kept { border-top: 1px solid var(--line); padding: 10px 0 0; }
+.manuscript-checks-kept summary { margin-bottom: var(--space-2); color: var(--ink-3); font-size: var(--text-xs); cursor: pointer; }
 .manuscript-figure, .manuscript-export { max-width: 200px; }
 .manuscript-read { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .manuscript-read-bar {

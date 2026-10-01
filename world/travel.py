@@ -103,8 +103,13 @@ def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
                 yield f"{prefix}{index}", tier, dict(row)
 
 
-def travel_places(world_dir: str, town_limit: int = 90) -> Dict[str, Any]:
-    """List named route endpoints and the modes each can support."""
+def travel_places(world_dir: str, town_limit: int = 90,
+                  include: Iterable[str] = ()) -> Dict[str, Any]:
+    """List named route endpoints and the modes each can support.
+
+    Towns beyond the ``town_limit`` most suitable are listed only when
+    ``include`` names them: a journey a book makes to a small town can
+    still be shown without every town crowding the pickers."""
     summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
     if not summary:
         raise FileNotFoundError("This world has no saved summary")
@@ -117,7 +122,10 @@ def travel_places(world_dir: str, town_limit: int = 90) -> Dict[str, Any]:
     towns = sorted(
         (item for item in rows if item[0].startswith("t")),
         key=lambda item: float(item[2].get("suitability") or 0.0),
-        reverse=True)[:max(0, int(town_limit))]
+        reverse=True)
+    wanted = {str(place_id) for place_id in include or ()}
+    towns = towns[:max(0, int(town_limit))] + [
+        item for item in towns[max(0, int(town_limit)):] if item[0] in wanted]
 
     places = []
     for place_id, tier, row in fixed + towns:
@@ -741,7 +749,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if profile not in PROFILES:
         raise ValueError("Unknown travel objective")
     party_size = max(1, min(50, int(party_size)))
-    catalog = travel_places(world_dir)
+    catalog = travel_places(world_dir, include=(start_id, end_id))
     by_id = {row["id"]: row for row in catalog["places"]}
     if start_id == end_id:
         raise ValueError("Choose two different places")

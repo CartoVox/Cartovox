@@ -593,20 +593,47 @@
       if (el.solve) el.solve.disabled = !start || !end || start.id === end.id || !el.mode.value;
     }
 
+    /* One catalog load at a time per world and set of included places: a
+       journey opened from the Manuscript asks for its two towns while the
+       tab switch asks for the catalog, and both must get the same one. */
+    let catalogLoad = null;
+
+    function catalogKey() {
+      const include = [...new Set((state.travelInclude || []).filter(Boolean).map(String))].sort();
+      return { include, key: `${state.activeWorldId}|${include.join(',')}` };
+    }
+
     async function loadTravelLab(options = {}) {
       if (!doc.getElementById('tab-travel')) return;
       if (!state.activeWorldId) {
         resetTravelLab();
         return;
       }
-      if (state.travelCatalog?.worldId === state.activeWorldId && !options.force) return;
+      const { include, key } = catalogKey();
+      if (state.travelCatalog?.worldId === state.activeWorldId
+        && (state.travelCatalog.includeKey || `${state.activeWorldId}|`) === key && !options.force) return;
+      if (catalogLoad?.key === key) return catalogLoad.promise;
+      const promise = readTravelCatalog(include, key);
+      catalogLoad = { key, promise };
+      try {
+        await promise;
+      } finally {
+        if (catalogLoad?.promise === promise) catalogLoad = null;
+      }
+    }
+
+    async function readTravelCatalog(include, key) {
       const el = travelElements();
       if (el.note) el.note.textContent = 'Reading named places and route surfaces…';
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/places`);
+        const query = include.length ? `?include=${encodeURIComponent(include.join(','))}` : '';
+        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/places${query}`);
         const catalog = await response.json();
         if (!response.ok) throw new Error(catalog.error || 'Could not load travel places');
+        // A newer load (another world, other places) has the last word.
+        if (catalogLoad && catalogLoad.key !== key) return;
         catalog.worldId = state.activeWorldId;
+        catalog.includeKey = key;
         state.travelCatalog = catalog;
         state.travelResult = null;
         [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap]
@@ -690,6 +717,29 @@
         <polyline points="${points}"></polyline>
         <text x="4" y="14">${escapeHtml(displayUnit('length-m', high, 0))}</text><text x="4" y="136">${escapeHtml(displayUnit('length-m', low, 0))}</text>
       </svg>`;
+    }
+
+    /* A journey another workspace asks to see -- the Manuscript's "Show the
+       route" -- solved between two settlements by their ids. */
+    async function showTravelJourney(route = {}) {
+      const from = String(route.from || '');
+      const to = String(route.to || '');
+      if (!from || !to || from === to || !state.activeWorldId) return false;
+      state.travelInclude = [from, to];
+      await loadTravelLab();
+      const el = travelElements();
+      const places = state.travelCatalog?.places || [];
+      if (!el.start || !el.end || !places.some(place => place.id === from) || !places.some(place => place.id === to)) {
+        if (el.note) el.note.textContent = 'These two places are not travel endpoints in this world.';
+        return false;
+      }
+      el.start.value = from;
+      el.end.value = to;
+      refreshTravelModes();
+      const wanted = [...(el.mode?.options || [])].find(option => option.value === route.mode && !option.disabled);
+      if (wanted) el.mode.value = wanted.value;
+      await solveTravelRoute();
+      return true;
     }
 
     async function showTravelRouteChoice(index) {
@@ -974,6 +1024,7 @@
       mapViews: TRAVEL_MAP_VIEWS,
       elevationChart: travelElevationChart,
       showRouteChoice: showTravelRouteChoice,
+      showJourney: showTravelJourney,
       solve: solveTravelRoute,
       loadWeather: loadRouteWeather,
       renderWeather: renderRouteWeather,

@@ -1714,6 +1714,10 @@ def _ensure_continuity_log(codex_dir: str) -> None:
         "- Record every canon decision here with a date. A rename, a ruler or a "
         "timeline event also belongs in CartoVox, where it is kept in "
         "`lore_overrides.json` and survives re-simulation.",
+        "- The Manuscript's Checks read this page. A line that names what a "
+        "finding is about and says what your book says settles it: \"Highport "
+        "is a city in the books\", \"Eastwatch lies forty miles from Highport "
+        "by the old road\". Checks list it as settled, never as a contradiction.",
         "",
     ])
     try:

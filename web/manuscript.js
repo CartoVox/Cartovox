@@ -76,6 +76,7 @@
       openExternal: context.openExternal || (() => {}),
       switchTab: context.switchTab || (() => {}),
       focusMap: context.focusMap || null,
+      showRoute: context.showRoute || null,
       copyText: context.copyText || null,
       FileReaderClass: context.FileReader
         || (typeof globalThis !== 'undefined' ? globalThis.FileReader : null),
@@ -119,6 +120,10 @@
       gazetteerWorld: null,
       checks: null,
       checksBusy: false,
+      // Low-confidence findings stay folded until asked for; the last
+      // "Add travel days" can be taken back.
+      checksShowLow: false,
+      checksUndo: null,
       reading: false,
       sessionStartWords: 0,
       zoom: 100,

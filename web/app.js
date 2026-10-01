@@ -461,6 +461,14 @@ const manuscriptDomain = window.AtlasManuscript.create({
   print: () => window.print(),
   switchTab,
   focusMap: (latitude, longitude) => focusWorldMapCoordinate(latitude, longitude, 'relief', true),
+  // Checks' "Show the route": the Travel tool solves the journey between
+  // two scenes' settlements. Its places are asked for before the tab opens,
+  // so the tab's own catalog load already lists them.
+  showRoute: route => {
+    state.travelInclude = [route?.from, route?.to];
+    switchTab('travel');
+    return travelDomain.showJourney(route);
+  },
   copyText: text => navigator.clipboard.writeText(text),
   FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
