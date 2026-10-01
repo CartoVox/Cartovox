@@ -23,5 +23,24 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Roads you draw are roads everywhere**: on the map, in journeys, in
   the approach roads of a settlement planned from the world, in the
   GeoJSON export (marked as yours, with name and rank) and in the vector
-  map. Roads drawn on the blank canvas or imported from a map are still
-  shown as drawn, as before.
+  map.
+- **Every road is a road.** Roads you draw on *Draw your world*, and the
+  roads in an imported GeoJSON or Azgaar map, used to be only a drawing
+  on the map. They are now real roads, built where you drew them, joined
+  to the towns at their ends, carrying travellers, and selectable,
+  removable and redrawable in the Sculptor like any road you draw there.
+  Imported roads keep their names and ranks. Worlds you already made from
+  a drawing or an imported map get their roads as real roads on their
+  next build or rebuild; only the peoples are rebuilt, the terrain stays
+  as it is. When you import a map's own places, or keep only the places
+  you made, the world starts with only your roads.
+- **The Road tool joins towns you have just placed**, before you apply
+  them. A town you draw on the blank canvas without a realm around it
+  keeps the name you gave it.
+
+## Exports
+
+- **KML carries roads.** The KML export (now *Places and roads for globe
+  tools*) has your roads, the generated roads and the sea lanes as lines,
+  each in its own folder with names and ranks, crossing the date line
+  correctly in Google Earth.
