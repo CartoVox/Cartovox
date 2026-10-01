@@ -94,3 +94,10 @@ since Delta V4, which was shared with invited testers on 30 September
 - **The globe holds still when you reduce motion.** It no longer starts
   turning when Reduce motion is on, in CartoVox or in your system settings;
   the spin button still turns it.
+
+## Fixes
+
+- **Watching a build no longer fails partway.** The progress panel read
+  the running job while the build was still adding to it, so a status
+  check could fail with "dictionary changed size during iteration". It now
+  reads a complete copy.

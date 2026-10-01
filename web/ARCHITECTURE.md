@@ -25,9 +25,18 @@ downloads, `clamp` -- live once in `shared-helpers.js` (`AtlasHelpers`), which
 each page loads before its users. Text escaping belongs to `formatting.js`.
 Reach for these rather than pasting a local copy.
 
-ES modules are not mixed into this phase: doing so would introduce a second
-loading lifecycle and different local-file/package behavior. A future build
-system can replace this contract only as an intentional compatibility change.
+The dashboard pages (`index.html`, `scene-studio.html`, `scene-player.html`)
+load classic scripts only. The settlement generator is the one exception: the
+`cartovox-settlement-*.js` family, `settlement-generator.js`,
+`settlement-editor.js`, `settlement-world.js`, `settlement-asset-picker.js` and
+`settlement-worker.js` are native ES modules. They load only on
+`settlement-import.html` (one `<script type="module">` after that page's
+classic scripts), `cartovox-settlement-artwork.html`, and in the settlement
+worker, and talk to the classic side through the page globals those classic
+scripts publish. Do not import them from a dashboard page, and do not add ES
+modules elsewhere: a second loading lifecycle on the main pages would bring
+different local-file and package behavior. A future build system can replace
+this contract only as an intentional compatibility change.
 
 ## Startup recovery
 

@@ -629,6 +629,15 @@ class MemoryGate:
 MEMORY_GATE = MemoryGate()
 
 
+def _detached(value: Any) -> Any:
+    """A copy of nested dicts and lists that shares no container with ``value``."""
+    if isinstance(value, Mapping):
+        return {key: _detached(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_detached(item) for item in value]
+    return value
+
+
 class JobRegistry:
     """The job records one Studio process reports into."""
 
@@ -705,8 +714,12 @@ class JobRegistry:
                 )
             else:
                 job = idle
-            snapshot = dict(job)
-            logs = snapshot.pop("logs", [])
+            # Copied all the way down while the lock is held: the response is
+            # serialised after it is released, and a worker that grows a
+            # nested record (outputs, memory, failure) meanwhile would tear
+            # the read or fail it with "dictionary changed size".
+            snapshot = _detached({key: value for key, value in job.items() if key != "logs"})
+            logs = list(job.get("logs") or [])
             snapshot["log_total"] = len(logs)
             snapshot["logs"] = logs[since:] if since <= len(logs) else logs
             snapshot["log_from"] = since if since <= len(logs) else 0

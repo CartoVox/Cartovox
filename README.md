@@ -46,7 +46,7 @@ what it costs you in time and disk, which most pages bury.
 Published builds are shared on the
 [CartoVox Discord](https://discord.gg/Y5aRPkk8g2), where each release is
 announced with its supported operating systems and processor architecture.
-The current release is **Delta V2** (version 0.9.3), an invite-only programme:
+Releases are currently **Delta** builds, an invite-only programme:
 the installer asks for a Delta access code on first launch (it looks like
 `CVD-XXXX-XXXX-XXXX`), the project owner sends one to each invited tester, and
 the code is personal to you. Beta keys ended with the Delta release.
