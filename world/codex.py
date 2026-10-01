@@ -157,8 +157,10 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     _write_author_notes(generated_dir, lore.get("author_notes") or {},
                         lore.get("author_questions") or [])
 
-    # 13. Novel scaffold — a starting point for the book series.
+    # 13. Novel scaffold — a starting point for the book series — and the
+    #     author's own continuity log beside the generated namespace.
     _write_novel_scaffold(novels_dir, world_name, lore)
+    _ensure_continuity_log(codex_dir)
 
     # 14. Edits the author made to these pages in Obsidian and brought back
     #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
@@ -1689,6 +1691,38 @@ def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = No
         f.write("\n".join(lines))
 
 
+#: The author's page for the series premise and canon decisions. It lives in
+#: ``codex/`` itself, outside the generated namespace that every rebuild
+#: deletes, and is written once: an existing page is never touched.
+CONTINUITY_LOG = "Continuity_Log"
+
+
+def _ensure_continuity_log(codex_dir: str) -> None:
+    page = "\n".join([
+        "# Continuity Log",
+        "",
+        "> Your page. CartoVox wrote it once and never rewrites it. Pages under "
+        "`_generated/` are redrawn on every rebuild, so keep what you write here "
+        "or anywhere else outside that folder.",
+        "",
+        "## Series premise",
+        "",
+        "> *Logline — one sentence. Who wants what, what stands in the way.*",
+        "",
+        "## Continuity log",
+        "",
+        "- Record every canon decision here with a date. A rename, a ruler or a "
+        "timeline event also belongs in CartoVox, where it is kept in "
+        "`lore_overrides.json` and survives re-simulation.",
+        "",
+    ])
+    try:
+        with open(os.path.join(codex_dir, CONTINUITY_LOG + ".md"), "x", encoding="utf-8") as f:
+            f.write(page)
+    except FileExistsError:
+        pass
+
+
 def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
     """A series bible plus a per-book template, so the novels start from the canon."""
     realm_links = "\n".join(
@@ -1713,9 +1747,10 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "- The physical world obeys its own physics: rain shadows, wind belts, "
         "rivers and realms are consistent. Let the map answer before inventing.",
         "",
-        "## Series premise",
-        "",
-        "> *Logline — one sentence. Who wants what, what stands in the way.*",
+        "## Your premise and continuity log",
+        f"- Write them in [[{CONTINUITY_LOG}]]. This page sits in `_generated/` "
+        "and is redrawn on every rebuild, so anything written here is lost; "
+        f"[[{CONTINUITY_LOG}]] is yours and CartoVox never rewrites it.",
         "",
         "## The stage",
         # "Generated yet" read as if a later step would fill these in; a world
@@ -1728,11 +1763,8 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
                        "- No story seeds are recorded for this world."),
         "",
         "## Books",
-        "- [ ] Book 1 — copy `novels/_template/` and start there.",
-        "",
-        "## Continuity log",
-        "- Record every canon decision here with a date, and keep the corresponding "
-        "override in `lore_overrides.json`.",
+        "- [ ] Book 1 — copy `_generated/novels/_template/` to a folder of your "
+        "own outside `_generated/` and start there.",
         "",
     ]
     codex_root = os.path.dirname(novels_dir)
@@ -1764,7 +1796,7 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "- [ ] Distances and travel times match the atlas",
         "- [ ] Climate/biome matches the map for every scene",
         "- [ ] Names come from the correct language family",
-        "- [ ] New canon decisions recorded in [[Novel_Series_Bible]] and `lore_overrides.json`",
+        f"- [ ] New canon decisions recorded in [[{CONTINUITY_LOG}]] and `lore_overrides.json`",
     ]
     with open(os.path.join(template_dir, "Novel_Plan.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(plan))

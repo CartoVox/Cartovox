@@ -60,3 +60,12 @@ since Delta V4, which was shared with invited testers on 30 September
   tools*) has your roads, the generated roads and the sea lanes as lines,
   each in its own folder with names and ranks, crossing the date line
   correctly in Google Earth.
+
+## Writing and the Compendium
+
+- **Your continuity log is kept.** The Series Bible told you to record
+  every canon decision on it, but the Bible is a generated page, and a
+  rename redraws generated pages from scratch, so the log was lost on the
+  next rename. The premise and the log now live on their own page,
+  `codex/Continuity_Log.md` beside `_generated/`. CartoVox writes it once and
+  never rewrites it, and the Bible and the book template point there.
