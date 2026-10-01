@@ -171,7 +171,8 @@ since Delta V4, which was shared with invited testers on 30 September
   gave its name to whatever town now held its number, often thousands of
   kilometres away. The finer world now keeps the frame of the one it came
   from, and each name you gave follows its place when the place is still
-  there. A name whose place moved too far, and a renamed capital that is no
+  there; a minor realm keeps its number, and what you wrote for it, while
+  its seat does. A name whose place moved too far, and a renamed capital that is no
   longer a capital, waits in the name review for you to place instead of
   landing somewhere wrong. Measured on three Sketch worlds upgraded to
   Quick: 70 of 111 renamed settlements kept their names on the same ground,

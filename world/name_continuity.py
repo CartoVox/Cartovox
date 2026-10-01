@@ -825,13 +825,16 @@ def _slots(count: int, wanted: Mapping[int, int]) -> List[int]:
 
 
 def seat_order(seats: List[Mapping[str, Any]], cradles: int, previous: Optional[Mapping[str, Any]],
-               grid: Any, radius_km: float = EARTH_KM) -> Optional[List[int]]:
+               grid: Any, radius_km: float = EARTH_KM, *,
+               previous_rows: Optional[int] = None) -> Optional[List[int]]:
     """The order that gives each minor realm whose seat is still the same place its old number.
 
     ``seats`` is the realm builder's seat list (capitals first, which keep
     their order); ``previous`` the saved ``realm_seats`` sites. Returns the
     current index (0-based) for each final position, or None to keep the
-    order as it is.
+    order as it is. ``previous_rows`` is the grid the seats were placed on,
+    so an upgrade matches them within the coarser grid's reach, as it does
+    settlements (:func:`settlement_reach_km`).
     """
     old = {key: point for key, point in (previous or {}).items()
            if str(key)[:1] == "C" and str(key)[1:].isdigit() and int(str(key)[1:]) > cradles}
@@ -839,7 +842,8 @@ def seat_order(seats: List[Mapping[str, Any]], cradles: int, previous: Optional[
         return None
     now = {f"C{index}": point for index, seat in enumerate(seats[cradles:], cradles + 1)
            for point in [_cell(grid, seat.get("row"), seat.get("col"))] if point}
-    pairs = pair_settlements(old, now, settlement_reach_km(grid, radius_km), radius_km)
+    pairs = pair_settlements(old, now, settlement_reach_km(grid, radius_km, {"grid_rows": previous_rows}),
+                             radius_km)
     minors = len(seats) - cradles
     wanted = {int(new[1:]) - cradles: int(old_id[1:]) - cradles for new, old_id in pairs.items()}
     order = list(range(cradles)) + [cradles + slot - 1 for slot in _slots(minors, wanted)]

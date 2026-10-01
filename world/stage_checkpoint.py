@@ -179,7 +179,8 @@ KEYS_ONLY = {("Climate", "seasons")}
 
 #: Never kept: inputs from the world's last output that a later rebuild reads
 #: afresh (see :func:`_fixed_point`).
-NEVER = {("Settlements", "previous_seats"), ("Settlements", "seat_renumbering")}
+NEVER = {("Settlements", "previous_seats"), ("Settlements", "previous_seat_rows"),
+         ("Settlements", "seat_renumbering")}
 
 #: Top-level values of the simulated world the second half reads.
 WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "nation_brief",
@@ -825,7 +826,8 @@ def _fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> T
         if renumbering is not None:
             seats = ((names_after or {}).get("sites") or {}).get("realm_seats") or {}
             again = continuity.seat_order(renumbering["natural"], len(sim.civ.cradles), seats,
-                                          ctx.grid, float(ctx.grid.radius_km))
+                                          ctx.grid, float(ctx.grid.radius_km),
+                                          previous_rows=continuity.previous_grid_rows(names_after))
             if again != renumbering["order"]:
                 return None, {}, "realm seats would be numbered differently"
     return after, decided, ""

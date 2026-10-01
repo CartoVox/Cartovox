@@ -205,6 +205,7 @@ class Settlements:
         # realm that is still the same place keeps its number (and with it the
         # name and canon keyed to it). Set by the re-simulation only.
         self.previous_seats = None
+        self.previous_seat_rows = None
         self.seat_renumbering = None
         # Route edit id -> the two roles its line's ends resolved to in this
         # rebuild (see _place_route_changes); read by the rebuild's report.
@@ -1165,7 +1166,8 @@ class Settlements:
         from .name_continuity import seat_order
         natural = [seat for seat, _ in seeds]
         order = seat_order(natural, cradles,
-                           self.previous_seats, self.g, float(self.g.radius_km))
+                           self.previous_seats, self.g, float(self.g.radius_km),
+                           previous_rows=getattr(self, "previous_seat_rows", None))
         # Kept so a finished rebuild can ask whether the next one, reading the
         # seats this one saves, would number them the same way
         # (world.stage_checkpoint).

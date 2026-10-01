@@ -1374,6 +1374,8 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     configure_author_roads(settle, feature_removals)
     if continuing:
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
+        # The grid they were placed on: an upgrade matches on the coarser one.
+        settle.previous_seat_rows = _continuity.previous_grid_rows(names_before)
     settle.run()
     feature_edit_report["settlement"] = (
         report_route_feature_changes(settle, feature_removals)

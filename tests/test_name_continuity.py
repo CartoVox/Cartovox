@@ -370,3 +370,17 @@ def test_saved_sites_say_which_grid_they_were_placed_on(tmp_path):
     write_sites(str(tmp_path), {"cities": {"C1": [1.0, 2.0]}}, 7, grid_rows=360)
     before = previous(str(tmp_path))
     assert before["grid_rows"] == 360 and before["sites"]["cities"]["C1"] == [1.0, 2.0]
+
+
+def test_on_an_upgrade_a_minor_realm_seat_is_matched_on_the_coarser_grid():
+    # Two minor-realm seats, each 1 degree (about 111 km) from where the
+    # other realm's seat stood: further than two cells of a 720-row grid
+    # (56 km), within two cells of the 180-row grid they were placed on.
+    from world.name_continuity import seat_order
+    grid = Grid(1440, 720, 6371.0)
+    seats = [{"row": 0, "col": 0},            # the capital, which keeps its order
+             {"row": 359, "col": 720},        # 0.125 N, 0.125 E
+             {"row": 359, "col": 760}]        # 0.125 N, 10.125 E
+    previous = {"C2": [0.125, 9.125], "C3": [0.125, 1.125]}
+    assert seat_order(seats, 1, previous, grid, 6371.0) is None
+    assert seat_order(seats, 1, previous, grid, 6371.0, previous_rows=180) == [0, 2, 1]
