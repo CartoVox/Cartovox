@@ -37,6 +37,22 @@ since Delta V4, which was shared with invited testers on 30 September
 - **The Road tool joins towns you have just placed**, before you apply
   them. A town you draw on the blank canvas without a realm around it
   keeps the name you gave it.
+- **A road joins the town you drew it to, and no other.** An end joins a
+  town within 30 km, or one map cell on a coarse world (111 km at
+  Sketch), and the Road tool shows exactly that before you apply; a
+  rebuild used to take an end to a town up to about 660 km away.
+- **Name and rank roads on Draw your world.** The canvas Road tool asks
+  for a name and a rank (trunk, road, track or sea lane), like the
+  Sculptor's, and an end drawn on a city joins it.
+- **Sea lanes from your map.** An Azgaar map's sea routes and GeoJSON sea
+  routes become your own sea lanes, which you can select, remove and
+  redraw in the Sculptor, and the Sculptor's Road tool can draw one.
+  **Sea lanes** has the same three choices as Roads: between ports, only
+  mine, or none.
+- **The World panel says whose roads they are**, for example "3 you drew
+  · 12 from your map", and a replicated GeoJSON or Azgaar world reads its
+  file again in full, keeping its roads' origin and its provinces,
+  cultures and realm details.
 
 ## Exports
 
