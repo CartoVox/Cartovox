@@ -681,11 +681,13 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
             "reduced": placement["reduced"]}
 
 
-def _colophon_page(pdf, page, facts, faces, plan, effective, margin,
-                   edges=DEFAULT_EDGES, sheets=None) -> None:
+def colophon_lines(facts: Mapping[str, Any], plan: Mapping[str, Any],
+                   effective: Sequence[Mapping[str, Any]],
+                   edges: str = DEFAULT_EDGES) -> List[str]:
+    """The colophon's paragraphs; an empty one is a space between them."""
     lowest = min((row["dpi"] for row in effective), default=0)
     width, height = plan["page_mm"]
-    lines = [
+    return [
         f"Simulated and drawn by CartoVox from seed {facts['seed']}"
         + (f", preset {facts['preset']}" if facts["preset"] else "") + ".",
         f"Grid {facts['grid'][0]} x {facts['grid'][1]} cells."
@@ -709,19 +711,63 @@ def _colophon_page(pdf, page, facts, faces, plan, effective, margin,
         "of the simulation, not a decoration placed by hand.",
     ]
 
-    def draw(_figure, axes, _width, _height):
+
+def _colophon_page(pdf, page, facts, faces, plan, effective, margin,
+                   edges=DEFAULT_EDGES, sheets=None) -> None:
+    lines = colophon_lines(facts, plan, effective, edges)
+
+    def draw(_figure, axes, width, height):
         axes.text(0.5, 0.9, "Colophon", ha="center", va="center",
                   fontproperties=faces["display"], fontsize=18,
                   color="#241c14")
         y = 0.78
-        for line in lines:
-            if line:
-                axes.text(0.12, y, line, ha="left", va="top",
-                          fontproperties=faces["body"], fontsize=9.5,
-                          color="#31281f", wrap=True)
-            y -= 0.045 if line else 0.022
+        for row in colophon_layout(lines, faces, width, height):
+            if row is None:
+                y -= COLOPHON_GAP * COLOPHON_SIZE / 72.0 / height
+                continue
+            axes.text(COLOPHON_SIDE, y, row, ha="left", va="top",
+                      fontproperties=faces["body"], fontsize=COLOPHON_SIZE,
+                      color="#31281f")
+            y -= COLOPHON_LEADING * COLOPHON_SIZE / 72.0 / height
 
     _text_page(pdf, page, draw, edges, sheets)
+
+
+#: The colophon's type and measure. Its text runs between the same side
+#: margins at every paper size; matplotlib's own ``wrap`` wraps to the edge
+#: of the figure, not the margin, so a long paragraph ran off an A4 page and
+#: each paragraph took one fixed step down however many lines it filled.
+COLOPHON_SIZE = 9.5
+COLOPHON_SIDE = 0.12
+COLOPHON_LEADING = 1.45
+COLOPHON_GAP = 0.8
+
+
+def colophon_layout(paragraphs: Sequence[str], faces: Mapping[str, Any],
+                    width_in: float, height_in: float) -> List[Optional[str]]:
+    """The colophon as printed lines; ``None`` is the space between paragraphs.
+
+    Each paragraph is broken by measuring its words in the font the page
+    embeds, to the width between the side margins.
+    """
+    measure = _measurer(faces)
+    room = (1.0 - 2 * COLOPHON_SIDE) * width_in * 72.0
+    rows: List[Optional[str]] = []
+    for paragraph in paragraphs:
+        if not paragraph:
+            rows.append(None)
+            continue
+        line = ""
+        for word in paragraph.split():
+            trial = f"{line} {word}" if line else word
+            if line and measure(trial, "body", COLOPHON_SIZE) > room:
+                rows.append(line)
+                line = word
+            else:
+                line = trial
+        if line:
+            rows.append(line)
+    return rows
 
 
 # --------------------------------------------------------------------------

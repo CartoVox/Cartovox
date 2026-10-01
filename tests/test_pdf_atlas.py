@@ -551,3 +551,30 @@ def test_plates_without_saved_windows_are_bound_without_an_index(tmp_path):
     plan = atlas_plan(_world(tmp_path))
     assert plan["gazetteer"]["pages"] == 0 and plan["pages"] == 6
     assert plan["gazetteer"]["reason"]
+
+
+@pytest.mark.parametrize("edges", ["margins", "bleed"])
+@pytest.mark.parametrize("page", sorted(PAGE_SIZES_MM))
+def test_the_colophon_stays_between_its_margins(page, edges):
+    # Matplotlib's own wrap broke lines at the figure's edge, not the margin,
+    # so the colour paragraph ran to the edge of an A4 page.
+    from world.pdf_atlas import (COLOPHON_GAP, COLOPHON_LEADING, COLOPHON_SIDE,
+                                 COLOPHON_SIZE, _font_properties, _measurer,
+                                 colophon_layout, colophon_lines)
+    faces = _font_properties()
+    measure = _measurer(faces)
+    width_mm, height_mm = PAGE_SIZES_MM[page]
+    width_in, height_in = width_mm / 25.4, height_mm / 25.4
+    facts = {"seed": 60613, "preset": "balanced", "grid": (2880, 1440)}
+    plan = {"page_mm": [width_mm, height_mm], "page": page, "plates": 12,
+            "gazetteer": {"pages": 3, "first_page": 15, "entries": 564, "places": 564,
+                          "cap": 2000, "capped": False, "omitted": 0, "unplotted": 0}}
+    rows = colophon_layout(colophon_lines(facts, plan, [{"dpi": 300}], edges),
+                           faces, width_in, height_in)
+    room = (1 - 2 * COLOPHON_SIDE) * width_in * 72
+    printed = [row for row in rows if row]
+    assert all(measure(row, "body", COLOPHON_SIZE) <= room for row in printed), page
+    assert "sRGB" in " ".join(printed) and "Colour" in " ".join(printed)
+    drop = sum(COLOPHON_GAP if row is None else COLOPHON_LEADING for row in rows)
+    bottom = 0.78 - drop * COLOPHON_SIZE / 72 / height_in
+    assert bottom >= MARGIN_MM / height_mm, (page, bottom)

@@ -165,6 +165,11 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **The atlas colophon stays inside its margins.** On A4 its paragraph about
+  colour ran to the right edge of the page, and every line sat a fixed,
+  wide step below the last however long it was. Its paragraphs now break
+  at the page's margins and sit at an even line spacing on every paper size.
+
 - **Upgrading a world's resolution keeps your names on their places.** A
   Sketch or Quick world rebuilt at a finer tier came out turned by anything
   from a few degrees to half the globe, and every settlement you had renamed
