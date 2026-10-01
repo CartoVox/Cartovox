@@ -145,6 +145,11 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Safety
 
+- **The usage report sends only what the agreement lists.** A Delta session
+  start also sent the computer's free memory and the version of Python inside
+  CartoVox, neither of which the agreement names (section 6.3(a)). It no
+  longer sends either; installed memory, which the agreement does name,
+  stays.
 - **Another website cannot drive CartoVox.** A web page open in your
   browser could ask the local CartoVox server to write exports and previews
   into your worlds. CartoVox now refuses any request that another site
