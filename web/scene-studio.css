@@ -94,7 +94,7 @@
 .scene-field-help { align-self:center; max-width:28rem; font-size:var(--text-md); }
 .scene-field-help > summary { cursor:pointer; text-decoration:underline; padding:6px; }
 .scene-field-help p { margin:var(--space-1) 0 var(--space-3); }
-.scene-page summary:focus-visible, .scene-page button:focus-visible { outline:3px solid var(--accent, #548acc); outline-offset:3px; }
+.scene-page summary:focus-visible, .scene-page button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 .scene-page .render-row { flex-wrap:wrap; }
 .scene-page .render-row > label { min-width:0; }
 .scene-page .render-studio-body, .scene-page #render-composition-controls { min-width:0; }

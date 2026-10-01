@@ -257,7 +257,10 @@ class TokenCompletenessTests(unittest.TestCase):
         # inside var() is exactly that trap, so none are allowed.
         self.assertIn("--success", _tokens())
         offenders = []
-        for name in CHROME_SHEETS:
+        # Every sheet, not only the chrome: `var(--danger, #c8553d)` in
+        # write-workspace.css satisfied the declared-token scan while its
+        # literal did nothing, which is the trap from the other side.
+        for name in sorted(path.name for path in WEB.glob("*.css")):
             source = _without_comments((WEB / name).read_text(encoding="utf-8"))
             for line_number, line in enumerate(source.splitlines(), 1):
                 if any(exempt in line for exempt in FALLBACK_EXEMPTIONS):
@@ -275,6 +278,81 @@ class TokenCompletenessTests(unittest.TestCase):
             self.assertIn(scrim, tokens)
         self.assertNotIn("--map-scrim", REQUIRED_TOKENS["surfaces"],
                          "a scrim is not a themeable surface")
+
+
+#: Colour literals each sheet may hold outside its custom-property
+#: declarations. Most are deliberate: map legends, terrain swatches, the
+#: settlement map's paper, scrim shadows. The number is a ratchet, not an
+#: allowance: a new chrome colour belongs in a token, and a sheet that loses
+#: literals lowers its own line here so they cannot quietly come back.
+COLOUR_LITERAL_BUDGET = {
+    "app-settings.css": 7, "create-workspace.css": 4,
+    "creation-checklist.css": 3, "dashboard-shell.css": 7,
+    "interaction-state.css": 1, "manuscript-design.css": 6,
+    "map-dock.css": 4, "scene-player.css": 4, "scene-studio.css": 8,
+    "select-picker.css": 1, "settings-help.css": 3,
+    "settlement-import.css": 7, "styles.css": 352, "survey-sheet.css": 106,
+    "voxels.css": 13, "world-workspace.css": 9, "write-workspace.css": 1,
+}
+
+
+def _colour_literals(source):
+    body = re.sub(r"--[\w-]+\s*:[^;{}]*;", "", _without_comments(source))
+    return len(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", body))
+
+
+class ColourLiteralTests(unittest.TestCase):
+    """A theme can only reach a colour it is given a name for.
+
+    Settlement Studio was a whole page of dark literals that Parchment Light
+    never touched (DESIGN-REVIEW.md finding 4), and nothing counted them.
+    """
+
+    def test_no_sheet_gains_a_colour_literal(self):
+        counts = {path.name: _colour_literals(path.read_text(encoding="utf-8"))
+                  for path in sorted(WEB.glob("*.css"))}
+        over = {name: (count, COLOUR_LITERAL_BUDGET.get(name, 0))
+                for name, count in counts.items()
+                if count > COLOUR_LITERAL_BUDGET.get(name, 0)}
+        self.assertEqual(over, {}, "(found, budget): name the colour as a "
+                         "token, or say why it is map content and raise it")
+        slack = {name: (counts.get(name, 0), budget)
+                 for name, budget in COLOUR_LITERAL_BUDGET.items()
+                 if counts.get(name, 0) < budget}
+        self.assertEqual(slack, {}, "(found, budget): literals were removed; "
+                         "lower the budget so they cannot return")
+
+    def test_the_printed_page_is_paper_in_every_theme(self):
+        # The running head was flagged as unthemed. It is page furniture on
+        # a page that is paper in both themes, so it reads from page tokens
+        # that no theme may redefine -- --ink-3 there would be pale grey on
+        # paper at night.
+        tokens = _tokens()
+        for theme, marker in THEME_SELECTORS.items():
+            if theme == "cartovox-dark":
+                continue
+            start = STYLES.index(marker)
+            block = STYLES[start:STYLES.index("\n}", start)]
+            self.assertNotIn("--page-", block)
+        paper = _rgb(tokens["--page-paper"], tokens)
+        for ink in ("--page-ink", "--page-ink-3"):
+            self.assertGreaterEqual(
+                _contrast(_rgb(tokens[ink], tokens), paper), 4.5, ink)
+        design = (WEB / "manuscript-design.css").read_text(encoding="utf-8")
+        running = design[design.index(".ms-running-preview"):]
+        running = running[:running.index(".manuscript-page-break")]
+        self.assertNotRegex(running, r"#[0-9a-fA-F]{3,6}\b")
+        self.assertIn("var(--page-ink-3)", running)
+
+    def test_every_page_that_loads_the_tokens_follows_the_theme(self):
+        # Settlement Studio and its guide loaded styles.css but never set
+        # data-app-theme, so they stayed dark whatever the author chose.
+        for path in sorted(WEB.glob("*.html")):
+            source = path.read_text(encoding="utf-8")
+            if 'href="styles.css"' not in source:
+                continue
+            self.assertIn("<script data-atlas-theme-bootstrap>", source,
+                          f"{path.name} never applies the chosen theme")
 
 
 class ContrastTests(unittest.TestCase):

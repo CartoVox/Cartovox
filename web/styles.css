@@ -228,6 +228,18 @@
   --map-canvas:     #0a0d13;
   --surface-veil:   rgba(255, 255, 255, .02);
 
+  /* --- the printed page: paper in every theme --------------------------
+     The Read view and print show the author's book as it will print, so
+     its page is paper under both themes, like the map is the map. The
+     running head and figure captions are page furniture and read from
+     here, never from the chrome's inks (an --ink-3 there would be pale
+     grey on paper at night). */
+  --page-paper:       #fbf8f2;
+  --page-ink:         #1c1a17;
+  --page-ink-3:       #6b655b;
+  --page-rule:        #d9d0c1;
+  --page-rule-strong: #b7ae9f;
+
   /* --- map dock: the palette of the panels that sit on the scrims -------
      The instruments do not follow the theme, so their text must not either.
      These carry the night values as their own literals and are aliased over
@@ -9386,7 +9398,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   position: relative; flex: none; box-sizing: border-box;
   width: min(100%, var(--ms-page-width, 816px)); overflow-wrap: anywhere;
   padding: clamp(20px, 5vw, var(--ms-page-margin, 72px));
-  background: #fbf8f2; color: #1c1a17; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  background: var(--page-paper); color: var(--page-ink); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   font-family: var(--ms-font, Georgia, serif); font-size: var(--ms-size, 17px); line-height: var(--ms-line, 1.65);
 }
 .manuscript-page-body p { margin: 0; }
@@ -9397,11 +9409,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .manuscript-page-chapter { font-size: 1.5em; text-align: center; margin: 2.2em 0 1.6em !important; }
 .manuscript-page-body blockquote { margin: 0 1.5em 1em; font-style: italic; }
-.manuscript-page-body hr { width: 120px; margin: 1.5em auto; border: 0; border-top: 1px solid #b7ae9f; }
+.manuscript-page-body hr { width: 120px; margin: 1.5em auto; border: 0; border-top: 1px solid var(--page-rule-strong); }
 .manuscript-page-body a, .manuscript-page-body .wikilink { color: inherit; text-decoration: none; }
 .manuscript-page-figure { margin: 1em 0; text-align: center; }
 .manuscript-page-figure img { max-width: 100%; max-height: calc(var(--ms-page-height, 1056px) * 0.45); }
-.manuscript-page-figure figcaption { font-size: 0.8em; color: #6b655b; margin-top: 0.4em; }
+.manuscript-page-figure figcaption { font-size: 0.8em; color: var(--page-ink-3); margin-top: 0.4em; }
 .manuscript-page-title { display: flex; flex-direction: column; min-height: 20em; align-items: center; justify-content: center; text-align: center; }
 .manuscript-page-title h1 { font-family: var(--ms-heading-font, var(--display)); font-size: 2.2em; margin: 0 0 0.4em; line-height: 1.2; }
 .manuscript-page-subtitle { font-style: italic; margin: 0; }

@@ -113,8 +113,51 @@ def one_world_in_the_library(atlas_server):
     return None
 
 
+#: Parchment Light is a shipped, selectable theme, and until Delta V5 no
+#: journey ever rendered it: every baseline was dark, so the light theme
+#: drifted unwatched while the dark one was held (DESIGN-REVIEW.md finding
+#: 4). These screens are photographed again in it -- one per workspace, plus
+#: the settings dialog and Scene Studio, which loads the tokens on its own.
+LIGHT_SCREENS = ("home-library", "create-sheet", "app-settings", "world-map",
+                 "world-atlas", "write-manuscript", "scene-studio")
+
+
 @pytest.mark.parametrize("screen", SCREENS, ids=[row[0] for row in SCREENS])
 def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
+    _photograph_and_compare(atlas_page, screen)
+
+
+@pytest.mark.parametrize(
+    "screen", [row for row in SCREENS if row[0] in LIGHT_SCREENS],
+    ids=[row[0] for row in SCREENS if row[0] in LIGHT_SCREENS])
+def test_screens_match_their_recorded_baselines_in_parchment_light(
+        atlas_page, screen):
+    _photograph_and_compare(atlas_page, screen, theme="parchment-light")
+
+
+def test_every_light_screen_is_a_screen():
+    names = {row[0] for row in SCREENS}
+    assert set(LIGHT_SCREENS) <= names, set(LIGHT_SCREENS) - names
+
+
+def _apply_theme(page, theme):
+    """Switch the theme the way the settings dialog's live preview does.
+
+    The attribute is the whole contract (app-settings.js resolves a choice to
+    it, and every token block keys on it), so this photographs what an
+    author who picked the theme sees, without a reload between screens.
+    """
+    page.evaluate("""theme => {
+      const root = document.documentElement;
+      root.setAttribute('data-app-theme', theme);
+      root.style.colorScheme = theme === 'parchment-light' ? 'light' : 'dark';
+    }""", theme)
+    page.wait_for_function(
+        "theme => document.documentElement.getAttribute('data-app-theme') === theme",
+        arg=theme)
+
+
+def _photograph_and_compare(atlas_page, screen, theme=None):
     name, surface, needs = screen
     workspace, tab = surface or (None, None)
     if needs in NEEDS_WORLD:
@@ -184,6 +227,9 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
         page.wait_for_function("""() => [...document.querySelectorAll(
           '#archive-grid .card-media img')].every(img => img.complete && img.naturalWidth)
         """)
+    if theme:
+        _apply_theme(page, theme)
+        name = f"{name}-{theme.split('-')[0]}"
     # The stylesheets must have applied: under load a screenshot can land on
     # the unstyled document, which is a race, not a regression.
     page.wait_for_function(

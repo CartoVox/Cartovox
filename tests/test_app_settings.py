@@ -479,6 +479,23 @@ class FirstPaintBootstrapTests(unittest.TestCase):
         self.assertIn('<meta name="theme-color"', self.scene)
         self.assertIn('href="survey-sheet.css"', self.scene)
 
+    def test_every_standalone_page_carries_the_same_bootstrap(self):
+        # Settlement Studio and its guide joined in Delta V5; before that
+        # they stayed dark whatever theme the author had chosen.
+        def body(source):
+            start = source.index("<script data-atlas-theme-bootstrap>")
+            block = source[start:source.index("</script>", start)]
+            return textwrap.dedent(block[block.index(">") + 1:]).strip()
+
+        expected = body(self.index)
+        for name in ("scene-studio.html", "settlement-import.html",
+                     "cartovox-settlement-guide.html"):
+            source = (WEB / name).read_text(encoding="utf-8")
+            self.assertEqual(body(source), expected, name)
+            self.assertLess(source.index("<script data-atlas-theme-bootstrap>"),
+                            source.index('<link rel="stylesheet"'), name)
+            self.assertIn('<meta name="theme-color"', source, name)
+
     def test_the_bootstrap_is_inline_rather_than_a_blocking_request(self):
         self.assertNotIn("theme-bootstrap.js", self.index)
         self.assertNotIn("src=", self.bootstrap.split(">", 1)[0])
