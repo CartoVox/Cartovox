@@ -165,6 +165,12 @@ since Delta V4, which was shared with invited testers on 30 September
   browser could ask the local CartoVox server to write exports and previews
   into your worlds. CartoVox now refuses any request that another site
   makes.
+- **Run from source, CartoVox listens only to this computer.** `studio.py
+  --host` now accepts only a loopback address. Another interface served no
+  one, since every request must name this computer, but a client on the
+  network could forge that and reach the session. A world route that may
+  name a folder the library does not list yet is held inside the library
+  like every other.
 - **Files inside a world cannot act as CartoVox.** An HTML or SVG file that
   arrived in a shared project used to open as a live page with CartoVox's
   own rights. World files now open sandboxed, and web pages download

@@ -77,3 +77,20 @@ def test_world_files_are_sandboxed_and_web_pages_are_downloads(server):
     assert status == 200
     assert headers.get("Content-Security-Policy") == "sandbox"
     assert "Content-Disposition" not in headers
+
+
+def test_a_route_for_an_unlisted_world_still_stays_inside_the_library(tmp_path):
+    # /migrate may name a folder the library does not list yet, so it skips
+    # the existence check, but never the containment check.
+    from studio_routes.world_actions import dispatch_world_action_route
+    response = dispatch_world_action_route(
+        "/api/worlds/../migrate", body={}, worlds_root=str(tmp_path / "worlds"))
+    assert response is not None and response.status == 400
+
+
+def test_the_server_binds_only_a_loopback_interface(monkeypatch):
+    import sys
+    monkeypatch.setattr(sys, "argv", ["studio.py", "--host", "0.0.0.0"])
+    with pytest.raises(SystemExit):
+        import runpy
+        runpy.run_path(studio.__file__, run_name="__main__")

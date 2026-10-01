@@ -942,6 +942,10 @@ def dispatch_world_action_route(
                 return JsonResponse(error.body, error.status)
             assert world_dir is not None
         else:
-            world_dir = os.path.join(worlds_root, world_id)
+            # A route that may name a folder the library does not list yet
+            # (a legacy world to migrate) still names one inside it.
+            world_dir, error = resolve_world_directory(worlds_root, world_id, must_exist=False)
+            if error:
+                return JsonResponse(error.body, error.status)
         return route.adapter(world_id, world_dir, body or {}, context or {})
     return None

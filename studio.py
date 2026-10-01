@@ -45,6 +45,7 @@ from studio_routes.request import (
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
+    LOOPBACK_HOSTS,
     SESSION_HEADER,
     content_length as parse_content_length,
     cross_site_read,
@@ -886,7 +887,10 @@ def run_server(port=8080, host="127.0.0.1"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Launch CartoVox")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="Interface to bind (default: local computer only)")
+    # Loopback only. The request policy accepts only a loopback Host header,
+    # so another interface served no legitimate client, while a remote one
+    # could forge that header, read the session token from the page and write.
+    parser.add_argument("--host", default="127.0.0.1", choices=sorted(LOOPBACK_HOSTS),
+                        help="Loopback interface to bind (default: 127.0.0.1)")
     args = parser.parse_args()
     run_server(args.port, args.host)
