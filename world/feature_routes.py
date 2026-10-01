@@ -60,21 +60,30 @@ def _endpoint_roles(paths, saved_roles, roles, places, width):
 
 #: A road the author drew is known by the edit that drew it, not by its ends:
 #: it may end in open country, and two drawn roads may join the same towns.
+#: A sea lane the author drew or imported is known the same way.
 DRAWN_ROAD_PREFIX = "settlement:road:drawn:"
+DRAWN_SEA_LANE_PREFIX = "settlement:sea_lane:drawn:"
+#: The saved settlement's per-route lists for each kind: paths, ends, the
+#: author edit each came from, and the author's names.
+ROUTE_LISTS = (("road", "roads", "road_ends", "road_drawn", "road_names"),
+               ("sea_lane", "sea_lanes", "sea_lane_roles", "sea_lane_drawn", "sea_lane_names"))
 
 
-def drawn_road_name(name: Any, ends: Any, cities: Any, number: int) -> str:
-    """What a drawn road is called: its own name, else the towns it joins."""
+def drawn_road_name(name: Any, ends: Any, cities: Any, number: int,
+                    kind: str = "road") -> str:
+    """What a drawn road or sea lane is called: its own name, else the towns
+    it joins."""
     text = str(name or "").strip()
     if text:
         return text
+    noun = "sea lane" if kind == "sea_lane" else "road"
     cities = cities if isinstance(cities, Mapping) else {}
     joined = [str(cities.get(str(role), role)) for role in (ends or []) if role]
     if len(joined) == 2:
-        return f"{joined[0]}–{joined[1]} road"
+        return f"{joined[0]}–{joined[1]} {noun}"
     if len(joined) == 1:
-        return f"Road from {joined[0]}"
-    return f"Drawn road {number}"
+        return f"{noun.capitalize()} from {joined[0]}"
+    return f"Drawn {noun} {number}"
 
 
 def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
@@ -93,32 +102,29 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
             shape = tuple(saved["elevation"].shape)
     roles, places = _roles(source)
     result = []
-    drawn = list(settlement.get("road_drawn") or [])
-    given = list(settlement.get("road_names") or [])
-    for kind, path_key, role_key in (
-            ("road", "roads", "road_ends"),
-            ("sea_lane", "sea_lanes", "sea_lane_roles")):
+    for kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
         paths = list(settlement.get(path_key) or [])
         saved_roles = list(settlement.get(role_key) or [])
-        if kind == "road":
-            for index, path in enumerate(paths):
-                edit_id = drawn[index] if index < len(drawn) else None
-                if not edit_id:
-                    continue
-                ends = saved_roles[index] if index < len(saved_roles) else []
-                result.append({
-                    "id": f"{DRAWN_ROAD_PREFIX}{edit_id}",
-                    "kind": "road",
-                    "roles": [str(role) for role in ends or [] if role],
-                    "path": np.asarray(path, dtype=int),
-                    "drawn": str(edit_id),
-                    "name": (given[index] if index < len(given) else None) or None,
-                    "number": sum(1 for key in drawn[:index + 1] if key),
-                })
-            keep = [index for index in range(len(paths))
-                    if not (index < len(drawn) and drawn[index])]
-            paths = [paths[index] for index in keep]
-            saved_roles = [saved_roles[index] for index in keep if index < len(saved_roles)]
+        drawn = list(settlement.get(drawn_key) or [])
+        given = list(settlement.get(name_key) or [])
+        for index, path in enumerate(paths):
+            edit_id = drawn[index] if index < len(drawn) else None
+            if not edit_id:
+                continue
+            ends = saved_roles[index] if index < len(saved_roles) else []
+            result.append({
+                "id": f"settlement:{kind}:drawn:{edit_id}",
+                "kind": kind,
+                "roles": [str(role) for role in ends or [] if role],
+                "path": np.asarray(path, dtype=int),
+                "drawn": str(edit_id),
+                "name": (given[index] if index < len(given) else None) or None,
+                "number": sum(1 for key in drawn[:index + 1] if key),
+            })
+        keep = [index for index in range(len(paths))
+                if not (index < len(drawn) and drawn[index])]
+        paths = [paths[index] for index in keep]
+        saved_roles = [saved_roles[index] for index in keep if index < len(saved_roles)]
         endpoints = _endpoint_roles(
             paths, saved_roles, roles, places,
             shape[1])
@@ -193,7 +199,7 @@ def route_name(world_dir: str, route: Mapping[str, Any], *,
     names = (summary.get("names") or {}).get("cities") or {}
     if route.get("drawn"):
         return drawn_road_name(route.get("name"), route.get("roles"), names,
-                               int(route.get("number") or 1))
+                               int(route.get("number") or 1), str(route.get("kind") or "road"))
     first, second = route["roles"]
     joined = f"{names.get(first, first)}–{names.get(second, second)}"
     return f"{joined} {'road' if route['kind'] == 'road' else 'sea lane'}"
@@ -246,7 +252,8 @@ def build_route_feature_operation(
         shape = tuple(saved["elevation"].shape)
     route = route_reference(world_dir, feature_id, shape)
     if route.get("drawn"):
-        raise ValueError("A road you drew runs where you drew it: redraw it with "
+        noun = "sea lane" if route.get("kind") == "sea_lane" else "road"
+        raise ValueError(f"A {noun} you drew runs where you drew it: redraw it with "
                          "the Road tool rather than rerouting it")
     latitude, longitude = float(latitude), float(longitude)
     if not np.isfinite(latitude) or not -90 <= latitude <= 90:

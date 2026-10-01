@@ -592,9 +592,9 @@ class InspectTests(unittest.TestCase):
             "rivers_mode": "author",
             "labels": [{"text": "Ashford", "kind": "place",
                         "lon": -30.25, "lat": 12.5}],
-            "realms": [], "cities": [], "roads": [], "cover": None,
+            "realms": [], "cities": [], "roads": [], "sea_lanes": [], "cover": None,
             "river_count": 1, "label_count": 1,
-            "realm_count": 0, "city_count": 0, "road_count": 0})
+            "realm_count": 0, "city_count": 0, "road_count": 0, "sea_lane_count": 0})
         self.assertEqual(report["using_kind"], "heightfield")
         self.assertEqual(prepared["preparation"]["terrain_image_mode"],
                          "heightfield")

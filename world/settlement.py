@@ -55,6 +55,33 @@ DRAWN_BORDER_SNAP_KM = 60.0
 #: the author chose.
 ROAD_CLASSES = ROAD_RANKS
 
+#: Where a road or sea lane the author drew joins a town: within this ground
+#: distance of the town, or within one grid cell where a cell is larger (a
+#: town is a whole cell, and an end drawn anywhere on it means the town). The
+#: Sculptor's Road tool shows an end joined by the same rule
+#: (web/sculpt-landmarks.js roadJoinKm), so the town it shows is the town the
+#: rebuild reaches. An end the author joined to a town follows that town
+#: ``AUTHOR_ROUTE_FOLLOW`` times as far, so a sculpt that moves the town a
+#: cell does not cut the road off it.
+AUTHOR_ROUTE_JOIN_KM = 30.0
+AUTHOR_ROUTE_JOIN_CELLS = 1.0
+AUTHOR_ROUTE_FOLLOW = 2.0
+
+
+def author_route_join_km(cell_km: float, *, joined: bool = False) -> float:
+    """How far from a drawn route's end a town still takes the end, in km."""
+    reach = max(AUTHOR_ROUTE_JOIN_KM, AUTHOR_ROUTE_JOIN_CELLS * float(cell_km))
+    return reach * (AUTHOR_ROUTE_FOLLOW if joined else 1.0)
+
+
+def ground_km(lon1, lat1, lon2, lat2, radius_km: float):
+    """Great-circle distance in km (haversine); any argument may be an array."""
+    phi1, phi2 = np.deg2rad(lat1), np.deg2rad(lat2)
+    dphi = phi2 - phi1
+    dlmb = np.deg2rad(np.asarray(lon2) - np.asarray(lon1))
+    a = np.sin(dphi / 2.0) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlmb / 2.0) ** 2
+    return 2.0 * float(radius_km) * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
+
 
 def _window_sum(values, radius):
     """Sum over a (2r+1) square window; longitude wraps, latitude does not."""
@@ -183,7 +210,8 @@ class Settlements:
         # rebuild (see _place_route_changes); read by the rebuild's report.
         self.route_change_ends = {}
         # Roads the author drew on the saved world (the Sculptor's Road
-        # tool): `{"id", "points": [[lon, lat], ...], "name", "road_class"}`,
+        # tool, the blank canvas, an imported map): `{"id", "points":
+        # [[lon, lat], ...], "name", "road_class", "joined": [bool, bool]}`,
         # set by world/feature_edits.configure_author_roads. They are built
         # as drawn, after the generated network, whether or not the world
         # generates roads; `drawn_roads` off ("No roads") builds none.
@@ -192,7 +220,13 @@ class Settlements:
         # from (None for a generated one), and the name the author gave it.
         self.road_drawn = []
         self.road_names = []
-        # Drawn road edit id -> how it was built, for the rebuild's report.
+        # Sea lanes the author drew or imported, the same records with
+        # `feature_type: sea_lane`: laid as drawn after the generated lanes;
+        # `drawn_sea_lanes` off ("No sea lanes") lays none.
+        self.author_sea_lanes = []
+        self.sea_lane_drawn = []
+        self.sea_lane_names = []
+        # Drawn route edit id -> how it was built, for the rebuild's report.
         self.author_road_results = {}
 
     @staticmethod
@@ -369,14 +403,11 @@ class Settlements:
         self.build_author_roads()
         return self.roads
 
-    #: How far from a drawn road's end a settlement still takes the end: a
-    #: click beside a town meant the town. Cells of the coarse road grid, with
-    #: a kilometre floor, as a drawn city's snap.
-    AUTHOR_ROAD_SNAP_CELLS = 1.5
-    AUTHOR_ROAD_SNAP_KM = 60.0
-
     def _author_road_places(self):
-        """Every settlement a drawn road may end at, keyed as the names are."""
+        """Every settlement a drawn road may end at, keyed as the names are:
+        ``(role, row, col, record)``, where ``record`` is the hearth's row for a
+        founding hearth or a secondary seat (the sea-lane network's nodes) and
+        None for a town."""
         civ = self.civ
         places = []
         for prefix, rows in (("C", getattr(civ, "cradles", None) or []),
@@ -384,21 +415,85 @@ class Settlements:
                              ("t", getattr(civ, "towns", None) or [])):
             for index, row in enumerate(rows, 1):
                 try:
-                    places.append((f"{prefix}{index}", int(row["row"]), int(row["col"])))
+                    places.append((f"{prefix}{index}", int(row["row"]), int(row["col"]),
+                                   row if prefix != "t" else None))
                 except (KeyError, TypeError, ValueError):
                     continue
         return places
 
-    def build_author_roads(self):
-        """The roads the author drew, built as drawn: author canon.
+    def _lay_author_routes(self, routes, kind):
+        """Lay the author's roads or sea lanes as drawn: author canon.
 
-        A drawn road is not solved. It runs where the author's line runs,
-        cell by cell, and an end drawn beside a settlement is taken to that
-        settlement where this rebuild placed it, so a road drawn to a town
-        still reaches it after a sculpt moves the town a cell or two.
+        A drawn route is not solved. It runs where the author's line runs,
+        cell by cell. Each end joins the nearest settlement within
+        :func:`author_route_join_km` of where it was drawn -- the rule the
+        Sculptor's preview uses, so the town an end is shown joined to is the
+        town it reaches. An end the author joined to a town (``joined``)
+        follows that town a little further, so a road drawn to a town still
+        reaches it after a sculpt moves the town a cell.
+
+        Returns ``(key, path, ends, places, distance_km, route)`` per route
+        laid; ``places`` are the hearth records the ends joined (None for a
+        town or open country).
         """
         from .drawn_rivers import river_cells
-        self.author_road_results = {}
+        height, width = self.land.shape
+        k = max(1, int(getattr(self.cfg, "road_coarsen", 4)))
+        radius_km = float(getattr(self.g, "radius_km", 6371.0))
+        cell_km = np.pi * radius_km / height
+        places = self._author_road_places()
+        place_lon = np.array([-180.0 + (col + 0.5) * 360.0 / width for _r, _y, col, _p in places])
+        place_lat = np.array([90.0 - (row + 0.5) * 180.0 / height for _r, row, _x, _p in places])
+        laid = []
+        for route in routes:
+            key = str(route.get("id") or "")
+            points = [[float(lon), float(lat)] for lon, lat in route.get("points") or []]
+            if len(points) < 2:
+                self.author_road_results[key] = {"status": "invalid"}
+                continue
+            joined = list(route.get("joined") or [False, False])
+            ends, records = [], []
+            for slot, which in enumerate((0, -1)):
+                lon, lat = points[which]
+                best = None
+                if places:
+                    distance = ground_km(lon, lat, place_lon, place_lat, radius_km)
+                    nearest = int(np.argmin(distance))
+                    reach = author_route_join_km(
+                        cell_km, joined=bool(joined[slot]) if slot < len(joined) else False)
+                    if float(distance[nearest]) <= reach:
+                        best = nearest
+                if best is None:
+                    ends.append("")
+                    records.append(None)
+                    continue
+                ends.append(places[best][0])
+                records.append(places[best][3])
+                points[which] = [float(place_lon[best]), float(place_lat[best])]
+            cells = river_cells(points, width, height)
+            if len(cells) < 2:
+                self.author_road_results[key] = {"status": "invalid"}
+                continue
+            # Saved a coarse step apart, as a generated route is, so the two
+            # are drawn and measured alike.
+            kept = cells[::k]
+            if kept[-1] != cells[-1]:
+                kept.append(cells[-1])
+            rows, cols = np.asarray(cells).T
+            on_land = float(np.mean(self.land[rows, cols]))
+            self.author_road_results[key] = {
+                "status": "applied", "kind": kind, "ends": ends, "cells": len(cells),
+                "land_share": round(on_land, 3)}
+            span = float(ground_km(points[0][0], points[0][1], points[-1][0], points[-1][1],
+                                   radius_km))
+            laid.append((key, np.asarray(kept, dtype=int), ends, records, span, route))
+        return laid
+
+    def build_author_roads(self):
+        """The roads the author drew, built as drawn (see _lay_author_routes)."""
+        self.author_road_results = {
+            key: row for key, row in (getattr(self, "author_road_results", None) or {}).items()
+            if row.get("kind") == "sea_lane"}
         roads = list(getattr(self, "author_roads", None) or [])
         if not roads:
             return []
@@ -406,56 +501,38 @@ class Settlements:
             for road in roads:
                 self.author_road_results[str(road.get("id"))] = {"status": "roads_off"}
             return []
-        height, width = self.land.shape
-        k = max(1, int(getattr(self.cfg, "road_coarsen", 4)))
-        cell_km = max(float(self.g.dlat_km), 1e-6)
-        reach = max(self.AUTHOR_ROAD_SNAP_CELLS * k, self.AUTHOR_ROAD_SNAP_KM / cell_km)
-        places = self._author_road_places()
         built = []
-        for road in roads:
-            key = str(road.get("id") or "")
-            points = [[float(lon), float(lat)] for lon, lat in road.get("points") or []]
-            if len(points) < 2:
-                self.author_road_results[key] = {"status": "invalid"}
-                continue
-            ends = []
-            for which in (0, -1):
-                lon, lat = points[which]
-                row = min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))
-                col = int(((lon + 180.0) % 360.0) / 360.0 * width) % width
-                squeeze = max(0.15, float(np.cos(np.deg2rad(lat))))
-                best = None
-                for role, place_row, place_col in places:
-                    dx = abs(place_col - col)
-                    distance = float(np.hypot(place_row - row, min(dx, width - dx) * squeeze))
-                    if distance <= reach and (best is None or distance < best[0]):
-                        best = (distance, role, place_row, place_col)
-                if best is None:
-                    ends.append("")
-                    continue
-                ends.append(best[1])
-                points[which] = [-180.0 + (best[3] + 0.5) * 360.0 / width,
-                                 90.0 - (best[2] + 0.5) * 180.0 / height]
-            cells = river_cells(points, width, height)
-            if len(cells) < 2:
-                self.author_road_results[key] = {"status": "invalid"}
-                continue
-            # Saved a coarse step apart, as a generated road is, so the two
-            # are drawn and measured alike.
-            kept = cells[::k]
-            if kept[-1] != cells[-1]:
-                kept.append(cells[-1])
-            path = np.asarray(kept, dtype=int)
+        for key, path, ends, _records, _span, road in self._lay_author_routes(roads, "road"):
             cls = str(road.get("road_class") or "spur")
             self.roads.append(path)
             self.road_class.append(cls if cls in ROAD_CLASSES else "spur")
             self.road_ends.append(ends)
             self.road_drawn.append(key)
             self.road_names.append(str(road.get("name") or "").strip() or None)
-            rows, cols = np.asarray(cells).T
-            self.author_road_results[key] = {
-                "status": "applied", "ends": ends, "cells": len(cells),
-                "land_share": round(float(np.mean(self.land[rows, cols])), 3)}
+            built.append(path)
+        return built
+
+    def build_author_sea_lanes(self):
+        """The sea lanes the author drew or imported, laid as drawn, after the
+        generated lanes; ``drawn_sea_lanes`` off ("No sea lanes") lays none."""
+        lanes = list(getattr(self, "author_sea_lanes", None) or [])
+        if not lanes:
+            return []
+        if not bool(getattr(self.cfg, "drawn_sea_lanes", True)):
+            for lane in lanes:
+                self.author_road_results[str(lane.get("id"))] = {
+                    "status": "lanes_off", "kind": "sea_lane"}
+            return []
+        built = []
+        for key, path, ends, records, span, lane in self._lay_author_routes(lanes, "sea_lane"):
+            self.sea_lanes.append(path)
+            self.sea_lane_roles.append(ends)
+            # The harbours it joins, as a generated lane records them, so the
+            # plates can name it and travel can take it; a town or open water
+            # is not a node of that network.
+            self.sea_lane_ends.append((records[0], records[1], span))
+            self.sea_lane_drawn.append(key)
+            self.sea_lane_names.append(str(lane.get("name") or "").strip() or None)
             built.append(path)
         return built
 
@@ -1115,13 +1192,22 @@ class Settlements:
         cheap, the open ocean slightly less cheap than the coast, and land is a
         wall -- the mirror of the road problem.
         """
-        cfg, g = self.cfg, self.g
         self.sea_lanes = []
         self.sea_lane_ends = []
         self.sea_lane_roles = []
-        if not cfg.build_sea_lanes:
-            return self.sea_lanes
+        self.ports = []
+        if self.cfg.build_sea_lanes:
+            self._build_generated_sea_lanes()
+        # Per lane, parallel to `sea_lanes`: the author edit a drawn or
+        # imported lane came from (None for a generated one), and its name.
+        self.sea_lane_drawn = [None] * len(self.sea_lanes)
+        self.sea_lane_names = [None] * len(self.sea_lanes)
+        self.build_author_sea_lanes()
+        return self.sea_lanes
 
+    def _build_generated_sea_lanes(self):
+        """The least-cost lanes between the world's harbours."""
+        cfg, g = self.cfg, self.g
         k = max(1, int(cfg.road_coarsen))
         elev_c = self._coarse(self.elev, k)
         land_c = self._coarse(self.land.astype(float), k) > 0.4

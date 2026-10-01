@@ -3169,6 +3169,10 @@ input[type=range]::-moz-range-thumb {
 }
 .sculpt-road.is-prospective .sculpt-road-line { stroke-dasharray: none; stroke: #f3cf9d; }
 .sculpt-road.is-disabled { opacity: .4; }
+/* A sea lane: the maps' sea-lane blue, dashed wider. */
+.sculpt-road.is-sea-lane .sculpt-road-line { stroke: #7fc4dc; stroke-dasharray: 3 4; }
+.sculpt-road.is-sea-lane.is-prospective .sculpt-road-line { stroke: #a9dcec; stroke-dasharray: none; }
+.sculpt-road.is-sea-lane .sculpt-road-node { stroke: #7fc4dc; }
 .sculpt-road-node {
   fill: rgba(12, 14, 18, .88); stroke: #e2b07a; stroke-width: 1.6;
   vector-effect: non-scaling-stroke;

@@ -881,11 +881,12 @@ class _Builder:
                     continue
                 ends = " – ".join(str(cities.get(role, role)) for role in route.get("roles", []))
                 if route.get("drawn"):
-                    # A road the author drew, under the name it goes by.
+                    # A road or sea lane the author drew or imported, under
+                    # the name it goes by.
                     from .feature_routes import drawn_road_name
                     name = f"{label}: " + drawn_road_name(
                         route.get("name"), route.get("roles"), cities,
-                        int(route.get("number") or 1))
+                        int(route.get("number") or 1), kind)
                 else:
                     name = f"{label}: {ends}" if ends else label
                 scaled = None if dash is None else (dash[0] * self.scale, dash[1] * self.scale)

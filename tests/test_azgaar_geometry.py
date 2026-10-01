@@ -100,7 +100,8 @@ def fmg_document():
                                   "cells": [row * CELLS_X + 12 for row in range(4, 20)]}],
             "routes": [{"i": 0},
                        {"i": 1, "group": "roads", "points": [[100, 100, 0], [200, 110, 0], [300, 120, 0]]},
-                       {"i": 2, "group": "searoutes", "points": [[10, 10, 0], [390, 10, 0]]}],
+                       {"i": 2, "group": "searoutes", "points": [[10, 10, 0], [390, 10, 0]],
+                        "name": "Pearl Run"}],
         },
     }
 
@@ -126,13 +127,16 @@ def test_towns_realms_rivers_and_roads_come_through():
     assert len(geometry["rivers"]) == 1 and len(geometry["rivers"][0]["points"]) == 16
     assert {row["text"] for row in geometry["labels"]} == {"Long River"}
     assert len(geometry["roads"]) == 1                             # the sea route is not a road
+    # It is the author's own sea lane, under FMG's name for it.
+    assert [(row.get("name"), len(row["points"])) for row in geometry["sea_lanes"]] == [
+        ("Pearl Run", 2)]
     realms = {row["name"]: row for row in geometry["realms"]}
     assert set(realms) == {"Ardenne", "Brask"} and realms["Ardenne"]["colour"] == "#aa3322"
     # Each border lies over its own half of the land.
     west = [lon for lon, _lat in realms["Ardenne"]["points"]]
     east = [lon for lon, _lat in realms["Brask"]["points"]]
     assert max(west) < min(east) + 20 and np.mean(west) < 0 < np.mean(east)
-    assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 1, "states": 0,
+    assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 0, "states": 0,
                                    "provinces": 0, "markers": 0}
 
 

@@ -683,16 +683,18 @@ def inspect_world_cell(world_dir: str, latitude: float,
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
                 if route.get("drawn"):
-                    # A road the author drew: withdrawn as the applied edit it
-                    # is, or redrawn with the Road tool.
+                    # A road or sea lane the author drew or imported:
+                    # withdrawn as the applied edit it is, or redrawn with the
+                    # Road tool.
+                    noun = "sea lane" if route["kind"] == "sea_lane" else "road"
                     editable_features.append({
                         "id": route["id"],
                         "domain": "settlement",
-                        "type": "road",
+                        "type": route["kind"],
                         "name": route_name(world_dir, route, summary=summary),
-                        "detail": (f"A road from {where_from(route['drawn'])} · author canon"
+                        "detail": (f"A {noun} from {where_from(route['drawn'])} · author canon"
                                    if where_from(route["drawn"])
-                                   else "A road you drew · author canon"),
+                                   else f"A {noun} you drew · author canon"),
                         "anchor": anchor,
                         "actions": _feature_actions("drawn_road"),
                         "roles": route["roles"],

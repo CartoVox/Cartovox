@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import hashlib
 import io
+import math
 import os
 import re
 from typing import Any
@@ -495,7 +496,12 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 as_geometry(preparation["report"]["map_rivers"]))},
             preparation)["rivers"]
     drawn = terrain_upload.get("drawn")
-    if not isinstance(drawn, dict) and supplied_name.lower().endswith((".geojson", ".json")):
+    # A replicated world brings its import's geometry back as `drawn`, saying
+    # which file it came from (world/world_recipe.py); the file itself is the
+    # truer record, so it is read again, whole, as the import read it.
+    reread = isinstance(drawn, dict) and drawn.get("source") in ("geojson", "azgaar")
+    if ((not isinstance(drawn, dict) or reread)
+            and supplied_name.lower().endswith((".geojson", ".json"))):
         # A GeoJSON file's rivers, roads, towns, labels and realm borders take
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
@@ -508,8 +514,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             geometry = azgaar_geometry.read_bytes(source_bytes)
             origin = "azgaar"
         if geometry and any(carried(geometry).values()):
-            source_geometry = {key: geometry[key] for key in
-                               ("rivers", "labels", "realms", "cities", "roads")}
+            source_geometry = {key: geometry.get(key) or [] for key in
+                               ("rivers", "labels", "realms", "cities", "roads", "sea_lanes")}
             placed = _place_drawn_geometry(source_geometry, preparation)
             counts = carried(placed)
             preparation["report"]["drawn_canvas"] = {
@@ -518,10 +524,12 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 "source": origin,
                 "rivers": placed["rivers"], "rivers_mode": "author",
                 "labels": placed["labels"], "realms": placed["realms"],
-                "cities": placed["cities"], "roads": placed["roads"], "cover": None,
+                "cities": placed["cities"], "roads": placed["roads"],
+                # An Azgaar map's sea routes: the author's own sea lanes.
+                "sea_lanes": placed["sea_lanes"], "cover": None,
                 "river_count": counts["rivers"], "label_count": counts["labels"],
                 "realm_count": counts["realms"], "city_count": counts["cities"],
-                "road_count": counts["roads"],
+                "road_count": counts["roads"], "sea_lane_count": counts["sea_lanes"],
                 "skipped_features": geometry["skipped"],
                 # An Azgaar state's culture, naming language, way of life and
                 # relations, for the brief its border becomes.
@@ -543,6 +551,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 "canvas_width": 0, "canvas_height": 0, "strokes": 0, "tools_used": [],
                 "starter_seed": None, "land_share": 0.0,
             }
+            drawn = None
     if isinstance(drawn, dict):
         from world.drawn_rivers import (normalise_cities, normalise_labels,
                                         normalise_realms, normalise_rivers,
@@ -556,11 +565,13 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         realms = normalise_realms(drawn.get("realms"))
         cities = normalise_cities(drawn.get("cities"))
         roads = normalise_roads(drawn.get("roads"))
+        sea_lanes = normalise_roads(drawn.get("sea_lanes"))
         source_geometry = {"rivers": rivers, "labels": labels, "realms": realms,
-                           "cities": cities, "roads": roads}
+                           "cities": cities, "roads": roads, "sea_lanes": sea_lanes}
         geometry = _place_drawn_geometry(source_geometry, preparation)
-        rivers, labels, realms, cities, roads = (geometry[key] for key in
-                                                ("rivers", "labels", "realms", "cities", "roads"))
+        rivers, labels, realms, cities, roads, sea_lanes = (
+            geometry[key] for key in
+            ("rivers", "labels", "realms", "cities", "roads", "sea_lanes"))
         cover = _drawn_cover(drawn.get("cover"), preparation) or None
         preparation["report"]["drawn_canvas"] = {
             **({"source_geometry": source_geometry}
@@ -576,12 +587,19 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "realms": realms,
             "cities": cities,
             "roads": roads,
+            "sea_lanes": sea_lanes,
+            # Where the geometry came from: a drawing, or (a replicated
+            # world's) the GeoJSON or Azgaar map it was imported from, so its
+            # roads still say so (world/recipe_roads.py).
+            **({"source": str(drawn["source"])}
+               if drawn.get("source") in ("geojson", "azgaar") else {}),
             "cover": cover,
             "river_count": len(rivers),
             "label_count": len(labels),
             "realm_count": len(realms),
             "city_count": len(cities),
             "road_count": len(roads),
+            "sea_lane_count": len(sea_lanes),
             "canvas_width": int(drawn.get("width") or 0),
             "canvas_height": int(drawn.get("height") or 0),
             "strokes": int(drawn.get("strokes") or 0),
@@ -1088,11 +1106,28 @@ ROAD_SETTINGS = {"generated": {"build_roads": True, "drawn_roads": True},
                  "none": {"build_roads": False, "drawn_roads": False}}
 
 
+#: Which sea lanes, asked the same way: build_sea_lanes (lanes routed
+#: between the harbours) and drawn_sea_lanes (the lanes the author drew with
+#: the Road tool or brought with an imported map).
+LANE_LABELS = {"generated": "Sea lanes between ports", "authored": "Only my sea lanes",
+               "none": "No sea lanes"}
+LANE_SETTINGS = {"generated": {"build_sea_lanes": True, "drawn_sea_lanes": True},
+                 "authored": {"build_sea_lanes": False, "drawn_sea_lanes": True},
+                 "none": {"build_sea_lanes": False, "drawn_sea_lanes": False}}
+
+
 def roads_of(saved: Mapping[str, Any]) -> str:
     """Which of the three road answers a saved setting is."""
     if bool(saved.get("build_roads", True)):
         return "generated"
     return "authored" if bool(saved.get("drawn_roads", True)) else "none"
+
+
+def lanes_of(saved: Mapping[str, Any]) -> str:
+    """Which of the three sea-lane answers a saved setting is."""
+    if bool(saved.get("build_sea_lanes", True)):
+        return "generated"
+    return "authored" if bool(saved.get("drawn_sea_lanes", True)) else "none"
 
 
 def _realms_choice(saved: Mapping[str, Any]) -> dict:
@@ -1101,20 +1136,37 @@ def _realms_choice(saved: Mapping[str, Any]) -> dict:
             "build_realms": bool(saved.get("build_realms", True)),
             "build_roads": bool(saved.get("build_roads", True)),
             "drawn_roads": bool(saved.get("drawn_roads", True)),
-            "build_sea_lanes": bool(saved.get("build_sea_lanes", True))}
+            "build_sea_lanes": bool(saved.get("build_sea_lanes", True)),
+            "drawn_sea_lanes": bool(saved.get("drawn_sea_lanes", True))}
 
 
-def _drawn_road_count(world_dir: str) -> int:
-    """How many of the author's roads this world has (applied, switched on):
-    drawn with the Road tool, or brought by the canvas or an imported map
-    (counted before the next rebuild hands them over, world/recipe_roads.py)."""
-    from world.feature_edits import is_author_road
-    from world.recipe_roads import pending
+def _author_route_counts(world_dir: str) -> dict:
+    """How many of the author's roads and sea lanes this world has (applied,
+    switched on), by who made them: ``roads_drawn`` (the Road tool or the
+    blank canvas), ``roads_imported`` (an imported GeoJSON or Azgaar map), and
+    the same for sea lanes. Routes a drawing or a map brought are counted
+    before the next rebuild hands them over (world/recipe_roads.py)."""
+    from world.recipe_roads import counts, pending
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
     rows = overrides.get("feature_removals") if isinstance(overrides, Mapping) else None
-    present = {str(row.get("id")) for row in rows or [] if isinstance(row, Mapping)}
-    return (sum(1 for row in rows or [] if is_author_road(row) and row.get("enabled", True))
-            + sum(1 for row in pending(world_dir) if row["id"] not in present))
+    rows = [row for row in rows or [] if isinstance(row, Mapping)]
+    present = {str(row.get("id")) for row in rows}
+    return counts(rows + [row for row in pending(world_dir) if row["id"] not in present])
+
+
+def road_join_km(saved: Mapping[str, Any]) -> float:
+    """How far from a town the Road tool joins an end, on this world's grid
+    (world/settlement.author_route_join_km): the same number the rebuild
+    uses, so the preview and the build agree."""
+    from world.settlement import author_route_join_km
+    try:
+        height = max(1, int(saved.get("height") or 0))
+        radius = float(saved.get("radius_km") or 6371.0)
+    except (TypeError, ValueError):
+        height, radius = 0, 6371.0
+    if height <= 1:
+        return author_route_join_km(0.0)
+    return round(author_route_join_km(math.pi * radius / height), 3)
 
 
 def realms_setting(world_dir: str) -> dict:
@@ -1129,6 +1181,7 @@ def realms_setting(world_dir: str) -> dict:
         return {"available": False}
     choice = _realms_choice(saved)
     return {"available": True, **choice, "roads": roads_of(choice),
+            "sea_lanes": lanes_of(choice), "road_join_km": road_join_km(saved),
             "counts": _realm_counts(world_dir)}
 
 
@@ -1144,7 +1197,7 @@ def _realm_counts(world_dir: str) -> dict:
         "realms": len(realms) if isinstance(realms, Mapping) else 0,
         "briefed": len(briefed),
         "drawn": sum(1 for realm in briefed if realm.get("border")),
-        "roads_drawn": _drawn_road_count(world_dir),
+        **_author_route_counts(world_dir),
     }
 
 
@@ -1166,12 +1219,12 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
 
     ``build_realms`` switches realm borders off altogether ("No realm
     borders"). ``roads`` is ``generated`` (the least-cost network, and the
-    roads the author drew), ``authored`` (only the roads drawn with the
-    Sculptor's Road tool) or ``none`` (build_roads and drawn_roads), and
-    ``sea_lanes`` switches the shipping lanes (build_sea_lanes): a world
-    built without roads gets them back here. All of them are saved in the
-    world's config, so every later
-    rebuild keeps to them, and the rebuild starts at the peoples when the
+    roads the author drew), ``authored`` (only the author's roads: drawn
+    with the Road tool, on the blank canvas, or imported) or ``none``
+    (build_roads and drawn_roads), and ``sea_lanes`` asks the same of the
+    shipping lanes (build_sea_lanes and drawn_sea_lanes): a world built
+    without roads gets them back here. All of them are saved in the world's
+    config, so every later rebuild keeps to them, and the rebuild starts at the peoples when the
     saved ground answers it: none of them is read by tectonics, climate or
     hydrology (world/stage_checkpoint.CIVILISATION_FIELDS), so the terrain is
     the one the world already had.
@@ -1208,9 +1261,12 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
                 {"error": "roads must be " + ", ".join(ROAD_LABELS)}, 400)
         wanted.update(ROAD_SETTINGS[roads])
     if "sea_lanes" in body:
-        if not isinstance(body.get("sea_lanes"), bool):
-            return JsonResponse({"error": "sea_lanes must be true or false"}, 400)
-        wanted["build_sea_lanes"] = body["sea_lanes"]
+        lanes = body.get("sea_lanes")
+        lanes = str(lanes).strip().lower() if isinstance(lanes, str) else None
+        if lanes not in LANE_LABELS:
+            return JsonResponse(
+                {"error": "sea_lanes must be " + ", ".join(LANE_LABELS)}, 400)
+        wanted.update(LANE_SETTINGS[lanes])
     if body.get("clear") and body.get("keep"):
         return JsonResponse({"error": "clear and keep ask for opposite things"}, 400)
     if body.get("clear"):
@@ -1221,7 +1277,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         wanted.update(realm_source="generated", build_realms=True)
     counts = _realm_counts(world_dir)
     labels = {"civilisation": CIVILISATION_LABELS, "realm_source": REALM_SOURCE_LABELS,
-              "roads": ROAD_LABELS}
+              "roads": ROAD_LABELS, "sea_lanes": LANE_LABELS}
     if body.get("preview"):
         price = peoples_price(world_dir, settings=wanted)
         return JsonResponse({"current": current, "wanted": wanted, "price": price,
@@ -1253,8 +1309,8 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         label = f"Towns and settlements: {CIVILISATION_LABELS[wanted['civilisation']]}"
     elif roads_of(wanted) != roads_of(current):
         label = f"Roads: {ROAD_LABELS[roads_of(wanted)]}"
-    elif wanted["build_sea_lanes"] != current["build_sea_lanes"]:
-        label = f"Sea lanes switched {'on' if wanted['build_sea_lanes'] else 'off'}"
+    elif lanes_of(wanted) != lanes_of(current):
+        label = f"Sea lanes: {LANE_LABELS[lanes_of(wanted)]}"
     elif wanted["build_realms"] != current["build_realms"] and not wanted["build_realms"]:
         label = "Realm borders switched off"
     elif wanted["realm_source"] != current["realm_source"]:
@@ -1278,7 +1334,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
                           "realm_source": wanted["realm_source"],
                           "build_realms": wanted["build_realms"],
                           "roads": roads_of(wanted),
-                          "sea_lanes": wanted["build_sea_lanes"], "price": price,
+                          "sea_lanes": lanes_of(wanted), "price": price,
                           "counts": counts}))
 
 

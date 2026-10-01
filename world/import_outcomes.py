@@ -51,7 +51,7 @@ LABELS = {
 def _structure(geometry: Optional[Mapping[str, Any]]) -> Dict[str, int]:
     carried = (geometry or {}).get("carried") or {}
     return {key: int(carried.get(key) or 0)
-            for key in ("realms", "cities", "rivers", "roads", "labels")}
+            for key in ("realms", "cities", "rivers", "roads", "sea_lanes", "labels")}
 
 
 def options(result: Mapping[str, Any], *, filename: str = "", drawn: bool = False
@@ -153,12 +153,14 @@ def config_fields(report: Mapping[str, Any]) -> Dict[str, Any]:
     return fields
 
 
-def brought_roads(report: Mapping[str, Any]) -> int:
-    """How many roads a drawing or a map file brought to the world."""
+def brought_roads(report: Mapping[str, Any], kind: str = "road") -> int:
+    """How many roads (or, with ``kind="sea_lane"``, sea lanes) a drawing or
+    a map file brought to the world."""
     drawn = report.get("drawn_canvas") if isinstance(report, Mapping) else None
     if not isinstance(drawn, Mapping):
         return 0
-    return int(drawn.get("road_count") or len(drawn.get("roads") or []))
+    key = "sea_lanes" if kind == "sea_lane" else "roads"
+    return int(drawn.get(f"{kind}_count") or len(drawn.get(key) or []))
 
 
 def road_fields(report: Mapping[str, Any], cfg: Any) -> Dict[str, Any]:
@@ -171,12 +173,18 @@ def road_fields(report: Mapping[str, Any], cfg: Any) -> Dict[str, Any]:
     and the generated network runs beside the author's own. Where only the
     author's places are settled -- the project's own places, or "Only the
     realms and places I make" -- an author who drew their roads has drawn
-    the network, so it is "Only the roads I draw". Either is one switch
-    under Realms & settlements afterwards.
+    the network, so it is "Only the roads I draw". Sea lanes the file
+    brought (an Azgaar map's sea routes) are decided the same way: "Only my
+    sea lanes". Either is one switch under Realms & settlements afterwards.
     """
-    if brought_roads(report) and str(cfg.civilisation) == "authored":
-        return {"build_roads": False}
-    return {}
+    if str(cfg.civilisation) != "authored":
+        return {}
+    fields: Dict[str, Any] = {}
+    if brought_roads(report):
+        fields["build_roads"] = False
+    if brought_roads(report, "sea_lane"):
+        fields["build_sea_lanes"] = False
+    return fields
 
 
 def presentation_fields(report: Mapping[str, Any]) -> Dict[str, Any]:

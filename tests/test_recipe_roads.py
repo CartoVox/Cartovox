@@ -165,17 +165,201 @@ def test_a_reseed_lays_the_recipes_roads_again(tmp_path, monkeypatch):
 
 
 def test_the_dashboard_counts_roads_still_to_be_handed_over(tmp_path):
-    from studio_routes.jobs import _drawn_road_count
+    from studio_routes.jobs import _author_route_counts
+
+    def drawn():
+        return _author_route_counts(str(tmp_path))["roads_drawn"]
     (tmp_path / "terrain_import_recipe.json").write_text(json.dumps({"drawn_canvas": {
         "roads": [{"points": [[0, 0], [5, 5]]}, {"points": [[1, 1], [6, 6]]}]}}))
-    assert _drawn_road_count(str(tmp_path)) == 2
+    assert drawn() == 2
     edits, _added = recipe_roads.adopt(str(tmp_path), {})
     (tmp_path / "overrides.json").write_text(json.dumps(edits))
-    assert _drawn_road_count(str(tmp_path)) == 2  # not twice
+    assert drawn() == 2  # not twice
     recipe_roads.mark_adopted(str(tmp_path))
     edits["feature_removals"] = edits["feature_removals"][:1]
     (tmp_path / "overrides.json").write_text(json.dumps(edits))
-    assert _drawn_road_count(str(tmp_path)) == 1
+    assert drawn() == 1
+
+
+# ---------------------------------------------------------------------------
+# Sea lanes, canvas names and ranks, where roads came from
+# ---------------------------------------------------------------------------
+
+def test_an_imported_maps_sea_routes_are_its_own_sea_lanes():
+    drawn = {"source": "azgaar",
+             "cities": [{"name": "Pearl", "kind": "town", "lon": 10.0, "lat": 5.0},
+                        {"name": "Ash", "kind": "town", "lon": 30.0, "lat": 5.0}],
+             "roads": [{"points": [[10.0, 5.0], [20.0, 9.0]], "road_class": "trunk"}],
+             "sea_lanes": [{"points": [[10.05, 5.05], [20.0, 0.0], [30.0, 5.0]],
+                            "name": "Pearl Run"},
+                           {"points": [[50.0, 0.0], [55.0, 2.0]]}]}
+    rows = recipe_roads.road_operations(drawn)
+    assert [(row["id"], row["feature_type"]) for row in rows] == [
+        ("edit_azgaar_road_001", "road"), ("edit_azgaar_lane_001", "sea_lane"),
+        ("edit_azgaar_lane_002", "sea_lane")]
+    road, lane, open_water = rows
+    assert lane["origin"] == "azgaar" and lane["name"] == "Pearl Run"
+    assert "road_class" not in lane and road["road_class"] == "trunk"
+    # Ends drawn on the file's towns are joined to them, as the Road tool joins one.
+    assert lane["ends"] == ["Pearl", "Ash"] and road["ends"] == ["Pearl", ""]
+    assert open_water["ends"] == ["", ""] and open_water["feature_name"] == (
+        "Sea lane 2 from your imported Azgaar map")
+    from world.feature_edits import author_road, is_author_road, is_author_route
+    assert is_author_route(lane) and not is_author_road(lane)
+    assert author_road(lane)["joined"] == [True, True]
+    assert recipe_roads.is_recipe_road(lane)
+    assert recipe_roads.where_from("edit_azgaar_lane_002") == "your imported Azgaar map"
+    assert recipe_roads.describe(rows) == (
+        "  1 road and 2 sea lanes from your imported Azgaar map are now yours to "
+        "select, remove or redraw in the Sculptor")
+    assert recipe_roads.counts(rows) == {"roads_drawn": 0, "roads_imported": 1,
+                                         "sea_lanes_drawn": 0, "sea_lanes_imported": 2}
+    # Lanes brought with only the author's places: only the author's lanes.
+    from world.import_outcomes import road_fields
+    report = {"drawn_canvas": {"roads": [], "sea_lanes": drawn["sea_lanes"]}}
+    assert road_fields(report, SimpleNamespace(civilisation="authored")) == {
+        "build_sea_lanes": False}
+    assert road_fields(report, SimpleNamespace(civilisation="full")) == {}
+
+
+def test_a_geojson_sea_route_is_a_sea_lane_not_a_road():
+    from world import geojson_geometry
+    document = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"type": "Sea Lane", "name": "The Grey Passage"},
+         "geometry": {"type": "LineString", "coordinates": [[0, 0], [10, 0]]}},
+        {"type": "Feature", "properties": {"kind": "sea route"},
+         "geometry": {"type": "LineString", "coordinates": [[0, 0], [5, 5]]}},
+        {"type": "Feature", "properties": {"kind": "route"},
+         "geometry": {"type": "LineString", "coordinates": [[0, 0], [5, 5]]}}]}
+    geometry = geojson_geometry.read(document)
+    assert [row.get("name") for row in geometry["sea_lanes"]] == ["The Grey Passage", None]
+    assert len(geometry["roads"]) == 1
+    assert geojson_geometry.carried(geometry)["sea_lanes"] == 2
+
+
+def _lane_world(**settings):
+    from world.settlement import Settlements
+    from world.sphere import Grid
+    import numpy as np
+    shape = (8, 24)
+    grid = Grid(shape[1], shape[0], 1000.0)
+    config = dataclasses.replace(CONFIG, road_coarsen=1, build_roads=False,
+                                 build_sea_lanes=False, **settings)
+    civilization = SimpleNamespace(
+        cradles=[{"row": 3, "col": 2, "coast_distance_km": 9999.0}],
+        secondary=[{"row": 3, "col": 11, "coast_distance_km": 9999.0}],
+        towns=[{"row": 6, "col": 20}])
+    hydrology = SimpleNamespace(max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    land = np.zeros(shape, dtype=bool)
+    land[:, :4] = True
+    settlement = Settlements(grid, config, np.full(shape, -500.0), land, hydrology,
+                             np.zeros(shape, dtype=np.int16), civilization)
+    lane = {"id": "edit_azgaar_lane_001", "domain": "settlement", "action": "draw",
+            "feature_type": "sea_lane", "origin": "azgaar", "name": "Pearl Run",
+            "points": [[float(grid.lon_deg[col]), float(grid.lat_deg[row])]
+                       for row, col in ((3, 2), (1, 7), (3, 11))]}
+    return settlement, lane
+
+
+def test_a_sea_lane_is_laid_as_drawn_and_its_switch_is_respected():
+    from world.feature_edits import configure_author_roads, report_author_roads
+    settlement, lane = _lane_world()
+    configure_author_roads(settlement, [lane])
+    settlement.build_routes()
+    settlement.build_sea_lanes()
+    # Generated lanes off ("Only my sea lanes"): the author's lane alone.
+    assert len(settlement.sea_lanes) == 1 and settlement.roads == []
+    assert settlement.sea_lane_drawn == ["edit_azgaar_lane_001"]
+    assert settlement.sea_lane_names == ["Pearl Run"]
+    assert settlement.sea_lane_roles == [["C1", "s1"]]
+    first, second, span = settlement.sea_lane_ends[0]
+    assert (first["row"], second["col"]) == (3, 11) and span > 0
+    assert (1, 7) in {tuple(cell) for cell in settlement.sea_lanes[0]}
+    (row,) = report_author_roads(settlement, [lane])
+    assert row["status"] == "applied" and row["ends"] == ["C1", "s1"]
+
+    settlement, lane = _lane_world(drawn_sea_lanes=False)
+    configure_author_roads(settlement, [lane])
+    settlement.build_routes()
+    settlement.build_sea_lanes()
+    assert settlement.sea_lanes == []
+    assert report_author_roads(settlement, [lane])[0]["status"] == "lanes_off"
+
+
+def test_a_drawn_sea_lane_is_its_own_route_named_and_exported_as_yours(tmp_path):
+    import numpy as np
+    from world.feature_routes import route_name, saved_routes
+    shape = (6, 12)
+    np.savez_compressed(tmp_path / "world_data.npz", elevation=np.zeros(shape))
+    (tmp_path / "world_summary.json").write_text(json.dumps({
+        "names": {"cities": {"C1": "Namar", "s1": "Orda"}}}))
+    (tmp_path / "atlas_source.json").write_text(json.dumps({
+        "civilization": {"cradles": [{"row": 1, "col": 1}], "secondary": [{"row": 4, "col": 8}]},
+        "settlement": {"roads": [], "sea_lanes": [[[1, 1], [2, 4], [4, 8]], [[1, 1], [4, 8]]],
+                       "sea_lane_roles": [["C1", "s1"], ["C1", "s1"]],
+                       "sea_lane_drawn": ["edit_azgaar_lane_001", None],
+                       "sea_lane_names": [None, None]}}))
+    routes = saved_routes(str(tmp_path), shape)
+    assert [route["id"] for route in routes] == [
+        "settlement:sea_lane:drawn:edit_azgaar_lane_001", "settlement:sea_lane:C1~s1"]
+    assert route_name(str(tmp_path), routes[0]) == "Namar–Orda sea lane"
+    from world.cell_inspector import FEATURE_EDIT_ACTIONS
+    assert FEATURE_EDIT_ACTIONS["drawn_road"] == ("select", "remove", "reshape")
+
+
+def test_a_canvas_roads_name_and_rank_reach_the_worlds_road(tmp_path):
+    """The canvas Road tool's Name and Rank, and its sea lanes, through the upload."""
+    import base64
+    import io
+    import numpy as np
+    from PIL import Image
+    from studio_routes.jobs import _terrain_upload
+    grey = np.full((64, 128), 77, dtype=np.uint8)
+    grey[12:52, 20:100] = 148
+    buffer = io.BytesIO()
+    Image.fromarray(grey, mode="L").save(buffer, "PNG")
+    upload = {"name": "drawn-world.png",
+              "data_url": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode(),
+              "drawn": {"width": 128, "height": 64, "strokes": 1, "tools": ["land", "road"],
+                        "roads": [{"points": [[-20.0, 10.0], [0.0, 12.0]],
+                                   "name": "The Salt Road", "road_class": "trunk"}],
+                        "sea_lanes": [{"points": [[-60.0, 0.0], [-40.0, 2.0]],
+                                       "name": "Grey Passage"}]},
+              "interpretation": {"confirmed": True, "kind": "heightfield",
+                                 "operations": [], "sea_level": 0.5}}
+    prepared = _terrain_upload(upload, str(tmp_path))
+    drawn = prepared["preparation"]["report"]["drawn_canvas"]
+    assert "source" not in drawn and drawn["sea_lane_count"] == 1
+    road, lane = recipe_roads.road_operations(drawn)
+    assert (road["id"], road["name"], road["road_class"], road["origin"]) == (
+        "edit_canvas_road_001", "The Salt Road", "trunk", "blank_canvas")
+    assert (lane["id"], lane["name"], lane["feature_type"]) == (
+        "edit_canvas_lane_001", "Grey Passage", "sea_lane")
+
+    # Replicated from an imported Azgaar world (the recipe's drawing says
+    # where it came from, and the foundation is a picture): still Azgaar's.
+    upload["drawn"]["source"] = "azgaar"
+    replicated = _terrain_upload(upload, str(tmp_path))
+    drawn = replicated["preparation"]["report"]["drawn_canvas"]
+    assert drawn["source"] == "azgaar"
+    assert [row["id"] for row in recipe_roads.road_operations(drawn)] == [
+        "edit_azgaar_road_001", "edit_azgaar_lane_001"]
+    assert recipe_roads.where_from("edit_azgaar_road_001") == "your imported Azgaar map"
+
+
+def test_a_world_recipe_keeps_where_its_roads_came_from(tmp_path):
+    from world.world_recipe import _terrain_from_world
+    (tmp_path / "terrain_import_recipe.json").write_text(json.dumps({
+        "using_kind": "heightfield", "source_filename": "realm.json",
+        "drawn_canvas": {"source": "azgaar", "roads_adopted": True,
+                         "roads": [{"points": [[0, 0], [5, 5]], "name": "Kings Highway"}],
+                         "sea_lanes": [{"points": [[10, 0], [15, 5]]}]}}))
+    (tmp_path / "source_heightfield.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    notes = []
+    terrain = _terrain_from_world(str(tmp_path), {}, notes, embed=False)
+    assert terrain["drawn"]["source"] == "azgaar"
+    assert terrain["drawn"]["roads"][0]["name"] == "Kings Highway"
+    assert len(terrain["drawn"]["sea_lanes"]) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +433,7 @@ ROUTE = f"settlement:road:drawn:{ROAD}"
 
 def test_a_canvas_road_is_a_road_from_the_first_build(canvas):
     world = canvas.built
-    assert "1 road from your drawing is now a road you can select" in canvas.log
+    assert "1 road from your drawing is now yours to select" in canvas.log
     (edit,) = _edits(world)
     assert (edit["id"], edit["origin"], edit["action"]) == (ROAD, "blank_canvas", "draw")
     recipe = json.loads((world / "terrain_import_recipe.json").read_text())["drawn_canvas"]
@@ -266,7 +450,7 @@ def test_a_canvas_road_is_a_road_from_the_first_build(canvas):
 
     # Its first rebuild finds it among the world's edits and hands nothing over.
     world = canvas.first
-    assert "is now a road you can select" not in canvas.first_log
+    assert "is now yours to select" not in canvas.first_log
     assert [edit["id"] for edit in _edits(world)] == [ROAD]
     settlement = _settlement(world)
     assert settlement["road_drawn"].count(ROAD) == 1
@@ -296,7 +480,7 @@ def test_a_canvas_road_is_a_road_from_the_first_build(canvas):
 
 def test_a_rebuild_keeps_it_and_does_not_hand_it_over_twice(canvas):
     again, log = canvas.rebuild(canvas.first, "again")
-    assert "is now a road you can select" not in log
+    assert "is now yours to select" not in log
     # Nothing the simulation reads changed: generation and its first rebuild agree.
     assert "starts at the names" in log, log
     assert [edit["id"] for edit in _edits(again)] == [ROAD]
@@ -307,7 +491,7 @@ def test_removing_it_in_the_sculptor_removes_it_for_good(canvas):
     # Remove withdraws the applied edit: the Sculptor sends the whole list without it.
     removed, log = canvas.rebuild(canvas.first, "removed",
                                   edits={"feature_removals": []}, merge=False)
-    assert "is now a road you can select" not in log
+    assert "is now yours to select" not in log
     assert _edits(removed) == []
     assert ROAD not in _settlement(removed)["road_drawn"]
     later, _log = canvas.rebuild(removed, "removed-later")
@@ -327,12 +511,30 @@ def test_a_world_made_before_gets_its_roads_on_its_next_rebuild(canvas):
     drawn["roads"] = [{"points": [[first["lon"], first["lat"]], middle,
                                   [second["lon"], second["lat"]]],
                        "name": "The Salt Road", "road_class": "trunk"}]
+    # And a sea lane from the second town to the third, as an Azgaar map's
+    # sea route comes through.
+    third = summary["cradles"][2]
+    drawn["sea_lanes"] = [{"points": [[second["lon"], second["lat"]],
+                                       [third["lon"], third["lat"]]], "name": "Pearl Run"}]
     rebuilt, log = canvas.rebuild(canvas.first, "made-before", recipe=recipe, forget=True)
-    assert "1 road from your drawing is now a road you can select" in log
+    assert "1 road and 1 sea lane from your drawing are now yours to select" in log
     # Neither the ground nor anything but the peoples reads the recipe's roads.
     assert "starts at the peoples" in log, log
-    (edit,) = _edits(rebuilt)
+    edit, lane = _edits(rebuilt)
     assert (edit["id"], edit["name"], edit["road_class"]) == (ROAD, "The Salt Road", "trunk")
+    assert (lane["id"], lane["feature_type"], lane["ends"]) == (
+        "edit_canvas_lane_001", "sea_lane", ["", ""])
+    lanes = _settlement(rebuilt)
+    at = lanes["sea_lane_drawn"].index("edit_canvas_lane_001")
+    assert lanes["sea_lane_names"][at] == "Pearl Run"
+    assert lanes["sea_lane_roles"][at] == ["C2", "C3"]  # joined to the towns
+    exported = [row["properties"] for row in json.loads(
+        (rebuilt / "world_features.geojson").read_text())["features"]
+        if row["properties"].get("type") == "Sea Lane"
+        and row["properties"].get("source") == "author"]
+    assert [(row["name"], row["origin"]) for row in exported] == [("Pearl Run", "blank_canvas")]
+    from world.kml_export import places_kml
+    assert places_kml(str(rebuilt))["routes"]["your_sea_lanes"] == 1
     assert json.loads((rebuilt / "terrain_import_recipe.json").read_text())[
         "drawn_canvas"]["roads_adopted"] is True
     settlement = _settlement(rebuilt)

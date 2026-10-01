@@ -622,6 +622,11 @@ class PlanetConfig:
     pass_min_separation_km: float = 700.0
 
     build_sea_lanes: bool = True
+    # Whether the sea lanes the author drew or imported (an Azgaar map's sea
+    # routes, the Road tool's Sea lane rank) are laid. They are laid with
+    # generated lanes off too ("Only my sea lanes"); off as well is "No sea
+    # lanes".
+    drawn_sea_lanes: bool = True
     port_max_coast_km: float = 160.0           # a settlement this near the sea can be a port
     port_share: float = 0.5                    # of those, the better-sheltered share
     sea_lane_max_km: float = 3200.0
@@ -1281,7 +1286,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    "authored" grows only the author's realms and keeps the towns).
 #: 25 adds drawn_roads (on builds the roads the author drew with the
 #:    Sculptor's Road tool, with generated roads or without them).
-CONFIG_SCHEMA_VERSION = 25
+#: 26 adds drawn_sea_lanes (on lays the sea lanes the author drew or
+#:    imported, with generated lanes or without them).
+CONFIG_SCHEMA_VERSION = 26
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

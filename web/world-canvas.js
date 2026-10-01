@@ -1314,9 +1314,23 @@
       return a && b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
     }
 
+    /* A road's rank, as the Sculptor's Road tool offers it
+       (world/drawn_rivers.ROAD_RANKS), and a sea lane between harbours. */
+    const ROAD_RANKS = Object.freeze(['trunk', 'spur', 'track', 'sea_lane']);
+
     function normaliseRoads(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
-      return normaliseRivers(raw, width, height).slice(0, MAX_ROADS)
-        .map(road => ({ points: decimatePoints(road.points, MAX_ROAD_POINTS) }));
+      const roads = [];
+      for (const entry of Array.isArray(raw) ? raw : []) {
+        // A road's line is read as a river's is; its name and rank ride along.
+        const [line] = normaliseRivers([entry], width, height);
+        if (!line) continue;
+        const name = String(entry.name || '').trim().slice(0, MAX_LABEL_CHARS);
+        roads.push({ points: decimatePoints(line.points, MAX_ROAD_POINTS),
+          ...(name ? { name } : {}),
+          road_class: ROAD_RANKS.includes(entry.road_class) ? entry.road_class : 'spur' });
+        if (roads.length >= MAX_ROADS) break;
+      }
+      return roads;
     }
 
     /* Ray casting in canvas space; the polygon's longitudes are unwrapped
@@ -2732,7 +2746,10 @@
         ctx.strokeStyle = 'rgba(6, 14, 28, 0.6)';
         ctx.lineWidth = width + 2;
         ctx.stroke();
-        ctx.strokeStyle = options.selected ? '#ffd27a' : options.active ? '#f3dcc0' : '#c9a27a';
+        const sea = road.road_class === 'sea_lane'
+          || (options.active && state.lastRoadClass === 'sea_lane');
+        ctx.strokeStyle = options.selected ? '#ffd27a' : options.active
+          ? (sea ? '#a9dcec' : '#f3dcc0') : (sea ? '#7fc4dc' : '#c9a27a');
         ctx.lineWidth = width;
         ctx.setLineDash(options.active ? [4, 4] : [8, 5]);
         ctx.stroke();
@@ -2814,11 +2831,22 @@
           return false;
         }
         pushHistory();
-        state.roads.push({ points: decimatePoints(road.points, MAX_ROAD_POINTS) });
+        const points = decimatePoints(road.points, MAX_ROAD_POINTS).map(point => [point[0], point[1]]);
+        // An end drawn on a city is the city: it is put on the dot, so the
+        // build joins the road to the town the city seats (world/recipe_roads.py).
+        [0, points.length - 1].forEach(at => {
+          const [sx, sy] = canvasToScreen(state.view, points[at][0], points[at][1]);
+          const hit = cityAt(sx, sy);
+          if (hit >= 0) points[at] = [state.cities[hit].x, state.cities[hit].y];
+        });
+        state.roads.push({ points, road_class: ROAD_RANKS.includes(state.lastRoadClass)
+          ? state.lastRoadClass : 'spur' });
         state.tools.add('road');
         state.selected = { kind: 'road', index: state.roads.length - 1 };
         requestDraw();
         scheduleDraft();
+        // Name it and give it a rank, as the Sculptor's Road tool asks.
+        openEditor({ kind: 'road', index: state.roads.length - 1 });
         return true;
       }
 
@@ -4146,13 +4174,17 @@
         node('world-canvas-label-colour')?.classList?.toggle('hidden', kind !== 'realm');
         node('world-canvas-city-kind')?.classList?.toggle('hidden', kind !== 'city');
         node('world-canvas-city-realm')?.classList?.toggle('hidden', kind !== 'city');
+        node('world-canvas-road-class')?.classList?.toggle('hidden', kind !== 'road');
         const eyebrow = node('world-canvas-label-eyebrow');
-        if (eyebrow) eyebrow.textContent = kind === 'realm' ? 'Realm' : kind === 'city' ? 'City' : 'Label';
+        if (eyebrow) {
+          eyebrow.textContent = { realm: 'Realm', city: 'City', road: 'Road' }[kind] || 'Label';
+        }
       }
 
       function openEditor(target) {
         if (target.kind === 'realm') return openRealmEditor(target);
         if (target.kind === 'city') return openCityEditor(target);
+        if (target.kind === 'road') return openRoadEditor(target);
         return openLabelEditor(target);
       }
 
@@ -4211,6 +4243,42 @@
         }
         node('world-canvas-label-delete')?.classList?.toggle('hidden', !city);
         placeEditor(city ? city.x : target.x, city ? city.y : target.y);
+        return true;
+      }
+
+      /* A road's name and rank: the same two fields as the Sculptor's Road
+         tool, carried into the world's own road (world/recipe_roads.py). A
+         road keeps going without a name; the build names it after the towns
+         it joins. */
+      function openRoadEditor(target) {
+        const road = state.roads[target.index];
+        if (!road || !node('world-canvas-label-editor')) return false;
+        state.labelEditor = { kind: 'road', index: target.index };
+        showEditorFields('road');
+        const text = node('world-canvas-label-text');
+        if (text) { text.value = road.name || ''; text.placeholder = 'Named after the towns it joins'; }
+        const rank = node('world-canvas-road-class');
+        if (rank) rank.value = ROAD_RANKS.includes(road.road_class) ? road.road_class : 'spur';
+        node('world-canvas-label-delete')?.classList?.remove('hidden');
+        const middle = road.points[Math.floor((road.points.length - 1) / 2)];
+        placeEditor(middle[0], middle[1]);
+        return true;
+      }
+
+      function saveRoad(pending) {
+        const road = state.roads[pending.index];
+        if (!road) return false;
+        const name = String(node('world-canvas-label-text')?.value ?? '').trim().slice(0, MAX_LABEL_CHARS);
+        const rawRank = String(node('world-canvas-road-class')?.value ?? '');
+        const rank = ROAD_RANKS.includes(rawRank) ? rawRank : 'spur';
+        pushHistory();
+        if (name) road.name = name; else delete road.name;
+        road.road_class = rank;
+        state.lastRoadClass = rank;
+        state.selected = { kind: 'road', index: pending.index };
+        closeLabelEditor();
+        requestDraw();
+        scheduleDraft();
         return true;
       }
 
@@ -4301,6 +4369,7 @@
         if (!pending) return false;
         if (pending.kind === 'realm') return saveRealm(pending);
         if (pending.kind === 'city') return saveCity(pending);
+        if (pending.kind === 'road') return saveRoad(pending);
         const text = String(node('world-canvas-label-text')?.value ?? '')
           .trim().slice(0, MAX_LABEL_CHARS);
         const rawKind = String(node('world-canvas-label-kind')?.value ?? '');
@@ -4496,6 +4565,7 @@
             const hit = roadAt(sx, sy);
             if (hit >= 0) {
               state.selected = { kind: 'road', index: hit };
+              openEditor({ kind: 'road', index: hit });
               requestDraw();
               return;
             }
@@ -5150,10 +5220,15 @@
             const [lon, lat] = canvasToGeo(city.x, city.y, state.width, state.height);
             return { name: city.name, kind: city.kind, realm: city.realm, x: city.x, y: city.y, lon, lat };
           }),
-          roads: state.roads.map(road => ({
-            points: road.points.map(point => [point[0], point[1]]),
-            geo: road.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
-          })),
+          // Roads and sea lanes drawn with the Road tool, each with the name
+          // and rank the author gave it (a sea lane has no road rank).
+          ...Object.fromEntries([['roads', false], ['sea_lanes', true]].map(([key, sea]) => [key,
+            state.roads.filter(road => (road.road_class === 'sea_lane') === sea).map(road => ({
+              points: road.points.map(point => [point[0], point[1]]),
+              geo: road.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+              ...(road.name ? { name: road.name } : {}),
+              ...(sea ? {} : { road_class: ROAD_RANKS.includes(road.road_class) ? road.road_class : 'spur' }),
+            }))])),
           cover: coverForExport() ? {
             data_url: coverDataUrl(coverForExport(), state.width, state.height, createCanvas),
             classes: [...COVER_TOOLS],
@@ -5444,12 +5519,14 @@
         listen(node('world-canvas-label-delete'), 'click', () => {
           if (state.labelEditor?.index === undefined) return;
           const kind = state.labelEditor.kind || 'label';
-          const rows = kind === 'city' ? state.cities : kind === 'realm' ? state.realms : state.labels;
+          const rows = kind === 'city' ? state.cities : kind === 'realm' ? state.realms
+            : kind === 'road' ? state.roads : state.labels;
           const row = rows[state.labelEditor.index];
           const name = row?.text || row?.name || '';
+          const what = { city: 'this city', realm: 'this realm', road: 'this road' }[kind] || 'this label';
           confirmThen({
             eyebrow: 'Draw your world',
-            title: `Delete ${kind === 'city' ? 'this city' : kind === 'realm' ? 'this realm' : 'this label'}${name ? ` “${name}”` : ''}?`,
+            title: `Delete ${what}${name ? ` “${name}”` : ''}?`,
             description: 'Undo brings it back.',
             confirmLabel: 'Delete',
           }, () => {

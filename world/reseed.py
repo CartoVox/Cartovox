@@ -147,7 +147,7 @@ def _keeps(recipe: Mapping[str, Any], terrain: Optional[Mapping[str, Any]],
         drawn_parts = [label for key, label in (
             ("river_count", "rivers"), ("label_count", "labels"),
             ("realm_count", "borders"), ("city_count", "cities"),
-            ("road_count", "roads")) if drawn.get(key)]
+            ("road_count", "roads"), ("sea_lane_count", "sea lanes")) if drawn.get(key)]
         if drawn_parts:
             keeps.append("your drawn " + ", ".join(drawn_parts))
         if terrain["completed"]:

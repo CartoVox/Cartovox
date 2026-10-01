@@ -34,7 +34,8 @@ DOCUMENT = {"type": "FeatureCollection", "features": [
 
 def test_features_are_read_by_what_their_properties_say():
     geometry = gg.read(DOCUMENT)
-    assert gg.carried(geometry) == {"rivers": 1, "roads": 1, "cities": 2, "labels": 2, "realms": 1}
+    assert gg.carried(geometry) == {"rivers": 1, "roads": 1, "sea_lanes": 0, "cities": 2,
+                                    "labels": 2, "realms": 1}
     cities = {row["name"]: row for row in geometry["cities"]}
     assert cities["Anchor"]["kind"] == "capital" and cities["Millbrook"]["kind"] == "town"
     labels = {row["text"]: row["kind"] for row in geometry["labels"]}
@@ -69,3 +70,21 @@ def test_generation_files_the_geometry_where_a_drawing_goes_and_says_where_it_ca
             drawn["road_count"], drawn["label_count"]) == (1, 2, 1, 1, 2)
     assert drawn["skipped_features"] == {"lines": 1, "points": 1}
     assert prepared["preparation"]["report"]["import_report"]["preserved"][1]["what"] == "Features in the file"
+
+
+def test_a_replicated_worlds_file_is_read_again_and_its_roads_stay_its_own(tmp_path):
+    """Replicate brings the import's geometry back as `drawn`, saying it came
+    from a GeoJSON file; the file is read again, whole, so the replicated
+    world's roads still say where they came from."""
+    from world import recipe_roads
+    upload = {"name": "source_map_original.geojson",
+              "data_url": "data:application/geo+json;base64,"
+                          + base64.b64encode(json.dumps(DOCUMENT).encode()).decode(),
+              "drawn": {"source": "geojson", "restored": True,
+                        "roads": [{"points": [[0, 0], [1, 1]]}]},
+              "interpretation": {"confirmed": True}}
+    prepared = _terrain_upload(upload, str(tmp_path))
+    drawn = prepared["preparation"]["report"]["drawn_canvas"]
+    assert drawn["source"] == "geojson"
+    assert drawn["skipped_features"] == {"lines": 1, "points": 1}  # the file's own reading
+    assert [row["id"] for row in recipe_roads.road_operations(drawn)] == ["edit_geojson_road_001"]

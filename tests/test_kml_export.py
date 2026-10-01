@@ -74,9 +74,18 @@ def test_roads_and_sea_lanes_are_lines_in_their_own_folders(tmp_path):
         "geometry": {"type": "MultiLineString", "coordinates": [
             [[176.0, 10.0], [178.0, 11.0], [179.5, 12.0]],
             [[-179.5, 13.0], [-178.0, 14.0]]]}})
+    # A sea lane an imported Azgaar map brought: the author's, apart likewise.
+    features["features"].append({
+        "type": "Feature",
+        "properties": {"id": "sea_lane_2", "name": "The Salt Crossing", "type": "Sea Lane",
+                       "route_class": "sea_lane", "source": "author",
+                       "edit_id": "edit_azgaar_lane_001", "origin": "azgaar",
+                       "endpoints": [], "length_km": 90.0},
+        "geometry": {"type": "LineString", "coordinates": [[10.0, 0.0], [11.0, 0.5]]}})
     path.write_text(json.dumps(features))
     result = places_kml(str(world_path))
-    assert result["routes"] == {"roads": 2, "your_roads": 1, "sea_lanes": 1}
+    assert result["routes"] == {"roads": 2, "your_roads": 1, "sea_lanes": 2,
+                                "your_sea_lanes": 1}
     root = ET.fromstring(result["kml"].encode("utf-8"))
     document = root.find("k:Document", NS)
     roads = next(folder for folder in document.findall("k:Folder", NS)
@@ -108,7 +117,15 @@ def test_roads_and_sea_lanes_are_lines_in_their_own_folders(tmp_path):
 
     lanes = next(folder for folder in document.findall("k:Folder", NS)
                  if folder.find("k:name", NS).text == "Sea lanes")
-    (lane,) = lanes.findall("k:Placemark", NS)
+    groups = {folder.find("k:name", NS).text: folder.findall("k:Placemark", NS)
+              for folder in lanes.findall("k:Folder", NS)}
+    assert set(groups) == {"Your sea lanes", "Generated sea lanes"}
+    (lane,), (own,) = groups["Generated sea lanes"], groups["Your sea lanes"]
+    assert own.find("k:name", NS).text == "The Salt Crossing"
+    assert own.find("k:description", NS).text == "Sea lane · yours · 90 km"
+    data = {row.get("name"): row.find("k:value", NS).text
+            for row in own.findall("k:ExtendedData/k:Data", NS)}
+    assert (data["source"], data["origin"]) == ("author", "azgaar")
     assert lane.find("k:name", NS).text == "The Grey Passage"
     assert lane.find("k:styleUrl", NS).text == "#sea-lane"
     assert len(_lines(lane)[0]) == 3

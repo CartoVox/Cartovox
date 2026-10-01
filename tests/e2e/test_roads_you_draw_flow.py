@@ -115,11 +115,11 @@ def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     atlas_page.open_world_panel()
     row.wait_for(state="visible")
     row.locator("[data-realms-roads]").filter(
-        has_text="Roads: only the roads you draw · none drawn yet · no sea lanes").wait_for()
+        has_text="Roads: only your own · none drawn yet · only your own sea lanes · none yet").wait_for()
     row.locator('[data-realms-action="change"]').click()
     row.locator(".realms-form").wait_for(state="visible")
     assert row.locator('[data-realms-field="roads"]').input_value() == "authored"
-    assert row.locator('[data-realms-field="lanes"]').input_value() == "off"
+    assert row.locator('[data-realms-field="lanes"]').input_value() == "authored"
     row.locator('[data-realms-field="roads"]').select_option("generated")
     row.locator("[data-realms-cost]").filter(has_text="Rebuilds from the peoples onward").wait_for()
     with page.expect_response("**/civilisation") as started:
@@ -134,7 +134,7 @@ def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     assert config["build_roads"] is True and config["build_sea_lanes"] is False
     assert _ground(world_dir) == ground
     page.locator("#world-realms [data-realms-roads]").filter(
-        has_text="Roads: generated · no sea lanes").wait_for(state="attached")
+        has_text="Roads: generated · only your own sea lanes").wait_for(state="attached")
 
     # 2. The Sculptor's Road tool: whose roads head it, then a road is drawn
     #    from one town to another, named, and waits on the map.
@@ -186,6 +186,37 @@ def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     staged = page.evaluate("""() => window.mapEditor.pendingEdits.feature_removals
       .find(row => row.action === 'draw')""")
     assert staged["road_class"] == "trunk" and len(staged["points"]) == 3
+    # Both ends were shown joined to their towns, and put on them.
+    assert all(staged["ends"]), staged["ends"]
+
+    # The rule the tool shows a join by is the rebuild's: an end a cell and a
+    # half from a town, aimed nowhere near its dot, joins nothing; half a
+    # cell off, it joins the town (studio_routes/jobs.road_join_km).
+    join_km = page.evaluate("() => window.mapEditor.roadJoinKm()")
+    saved = json.loads((world_dir / "world_config.json").read_text())
+    radius = float(saved["radius_km"])
+    cell_km = 3.141592653589793 * radius / saved["height"]
+    assert join_km == pytest.approx(max(30.0, cell_km), rel=1e-3)
+    probe = page.evaluate("""([lat, lon, km, radius]) => {
+      const editor = window.mapEditor;
+      const api = window.AtlasSculptLandmarks;
+      const far = {clientX: -9999, clientY: -9999};
+      const towns = api.targets(state.loreMapData, ['capitals', 'settlements', 'ports', 'drawn_cities']);
+      const degree = Math.PI * radius / 180;
+      const at = (distance, bearing) => ({
+        lat: lat + distance / degree * Math.cos(bearing),
+        lon: lon + distance / degree * Math.sin(bearing) / Math.cos(lat * Math.PI / 180)});
+      // A bearing on which no town stands within the join distance of the
+      // point a join and a half out, so only the rule decides.
+      const clear = [...Array(16).keys()].map(i => i * Math.PI / 8).find(bearing => towns.every(
+        town => api.groundKm(at(km * 1.5, bearing).lon, at(km * 1.5, bearing).lat,
+                             town.lon, town.lat, radius) > km * 1.05));
+      if (clear === undefined) return null;
+      return [editor.roadTown(far, at(km * 0.5, clear))?.name || null,
+              editor.roadTown(far, at(km * 1.5, clear))?.name || null];
+    }""", [first["lat"], first["lon"], join_km, radius])
+    if probe is not None:
+        assert probe[0] is not None and probe[1] is None, probe
     page.locator("#sculpt-map-overlay .sculpt-road").first.wait_for(state="attached")
     assert "The Salt Road" in page.locator("#sculpt-map-overlay").inner_html()
     page.locator("#btn-minimize-sculptor").click()
@@ -214,4 +245,4 @@ def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     assert [row["name"] for row in overrides["feature_removals"]
             if row.get("action") == "draw"] == ["The Salt Road"]
     page.locator("#world-realms [data-realms-roads]").filter(
-        has_text="Roads: generated and 1 you drew").wait_for(state="attached")
+        has_text="Roads: generated · 1 you drew").wait_for(state="attached")

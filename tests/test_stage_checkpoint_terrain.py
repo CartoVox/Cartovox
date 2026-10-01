@@ -429,7 +429,7 @@ def test_a_drawn_road_with_generated_roads_off_matches_a_full_rebuild(library, r
     road = _drawn_road(library)
     resumed, log = _roads_pair(library, roadless, "drawn",
                                edits={"feature_removals": [road]})
-    assert "1 of them drawn by you" in log
+    assert "1 of them yours" in log
     source = json.loads((resumed / "atlas_source.json").read_text())["settlement"]
     assert source["road_drawn"] == ["edit_road_kingsway"]
     assert source["road_names"] == ["The King's Way"]
@@ -463,7 +463,7 @@ def test_a_drawn_road_with_generated_roads_off_matches_a_full_rebuild(library, r
     # "No roads" leaves it out, and says so.
     none, log = library.rebuild(resumed, "drawn-none",
                                 settings={"build_roads": False, "drawn_roads": False})
-    assert "the 1 road you drew were left out" in log
+    assert "Roads is set to no roads, so your 1 road was left out" in log
     assert json.loads((none / "atlas_source.json").read_text())["settlement"]["roads"] == []
 
 
@@ -507,8 +507,10 @@ def test_the_realms_and_settlements_route(tmp_path):
     assert preview.status == 200 and not launcher.launches
     assert preview.body["current"] == {"civilisation": "full", "realm_source": "generated",
                                        "build_realms": True, "build_roads": True,
-                                       "drawn_roads": True, "build_sea_lanes": True}
-    assert preview.body["counts"] == {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0}
+                                       "drawn_roads": True, "build_sea_lanes": True,
+                                       "drawn_sea_lanes": True}
+    assert preview.body["counts"] == {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0,
+                  "roads_imported": 0, "sea_lanes_drawn": 0, "sea_lanes_imported": 0}
     assert preview.body["labels"]["realm_source"] == {
         "generated": "Generated realms", "authored": "Only the realms I draw"}
     assert preview.body["price"]["starts_at"] == "tectonics"  # this world kept no ground
@@ -539,8 +541,10 @@ def test_the_realms_and_settlements_route(tmp_path):
     assert realms_setting(str(world)) == {
         "available": True, "civilisation": "full", "realm_source": "authored",
         "build_realms": True, "build_roads": True, "drawn_roads": True,
-        "build_sea_lanes": True, "roads": "generated",
-        "counts": {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0}}
+        "build_sea_lanes": True, "drawn_sea_lanes": True, "roads": "generated",
+        "sea_lanes": "generated", "road_join_km": 30.0,
+        "counts": {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0,
+                  "roads_imported": 0, "sea_lanes_drawn": 0, "sea_lanes_imported": 0}}
 
 
 def test_roads_and_sea_lanes_on_a_saved_world(tmp_path):
@@ -560,10 +564,12 @@ def test_roads_and_sea_lanes_on_a_saved_world(tmp_path):
 
     # A world built with roads off reads as "only the roads I draw": none drawn yet.
     assert realms_setting(str(world))["roads"] == "authored"
-    for bad_body in ({"roads": "some"}, {"roads": True}, {"sea_lanes": "on"}, {"sea_lanes": 1}):
+    for bad_body in ({"roads": "some"}, {"roads": True}, {"sea_lanes": "on"}, {"sea_lanes": 1},
+                     {"sea_lanes": True}):
         bad, launcher = post(bad_body)
         assert bad.status == 400 and not launcher.launches, bad_body
-    same, launcher = post({"roads": "authored", "sea_lanes": False})
+    assert realms_setting(str(world))["sea_lanes"] == "authored"
+    same, launcher = post({"roads": "authored", "sea_lanes": "authored"})
     assert same.status == 409 and same.body["reason"] == "unchanged" and not launcher.launches
     preview, launcher = post({"preview": True, "roads": "generated"})
     assert preview.status == 200 and not launcher.launches
@@ -572,20 +578,38 @@ def test_roads_and_sea_lanes_on_a_saved_world(tmp_path):
     assert (preview.body["wanted"]["build_roads"], preview.body["wanted"]["drawn_roads"]) == (True, True)
     on, launcher = post({"roads": "generated"})
     assert on.status == 200 and on.body["label"] == "Roads: Generated roads"
-    assert on.body["roads"] == "generated" and on.body["sea_lanes"] is False
+    assert on.body["roads"] == "generated" and on.body["sea_lanes"] == "authored"
     spec = launcher.launches[0]
     assert spec.kind == "civilisation" and "rebuilding the peoples" in spec.first_line
     off, launcher = post({"roads": "none"})
     assert off.body["label"] == "Roads: No roads"
-    lanes, launcher = post({"sea_lanes": True})
-    assert lanes.body["label"] == "Sea lanes switched on" and lanes.body["sea_lanes"] is True
+    assert preview.body["labels"]["sea_lanes"] == {
+        "generated": "Sea lanes between ports", "authored": "Only my sea lanes",
+        "none": "No sea lanes"}
+    lanes, launcher = post({"sea_lanes": "generated"})
+    assert lanes.body["label"] == "Sea lanes: Sea lanes between ports"
+    assert lanes.body["sea_lanes"] == "generated"
+    preview, _launcher = post({"preview": True, "sea_lanes": "none"})
+    assert (preview.body["wanted"]["build_sea_lanes"],
+            preview.body["wanted"]["drawn_sea_lanes"]) == (False, False)
+    lanes, launcher = post({"sea_lanes": "none"})
+    assert lanes.body["label"] == "Sea lanes: No sea lanes"
     # Drawn roads are counted from the applied edits, for the row's summary.
     (world / "overrides.json").write_text(json.dumps({"feature_removals": [
         {"id": "edit_road_aaaaaaaa", "domain": "settlement", "action": "draw",
          "feature_type": "road", "points": [[0, 0], [5, 5]]},
         {"id": "edit_road_bbbbbbbb", "domain": "settlement", "action": "draw",
-         "feature_type": "road", "points": [[0, 0], [5, 5]], "enabled": False}]}))
-    assert realms_setting(str(world))["counts"]["roads_drawn"] == 1
+         "feature_type": "road", "points": [[0, 0], [5, 5]], "enabled": False},
+        # An imported map's road and sea lane count as "from your map".
+        {"id": "edit_azgaar_road_001", "domain": "settlement", "action": "draw",
+         "feature_type": "road", "origin": "azgaar", "points": [[0, 0], [5, 5]]},
+        {"id": "edit_azgaar_lane_001", "domain": "settlement", "action": "draw",
+         "feature_type": "sea_lane", "origin": "azgaar", "points": [[0, 0], [5, 5]]},
+        {"id": "edit_canvas_road_001", "domain": "settlement", "action": "draw",
+         "feature_type": "road", "origin": "blank_canvas", "points": [[0, 0], [5, 5]]}]}))
+    counts = realms_setting(str(world))["counts"]
+    assert (counts["roads_drawn"], counts["roads_imported"]) == (2, 1)
+    assert (counts["sea_lanes_drawn"], counts["sea_lanes_imported"]) == (0, 1)
 
 
 def test_bringing_your_own_lore_keeps_the_density(tmp_path):

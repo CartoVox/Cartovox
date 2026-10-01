@@ -5,7 +5,8 @@ realms at their seat, ranges, rivers, lakes, seas and the rest at the point
 the gazetteer already uses for them. Every road and sea lane becomes a line,
 in a Roads folder (the author's roads -- drawn in the Sculptor, on the blank
 canvas or brought by an imported map -- apart from the generated ones) and a
-Sea lanes folder, named and ranked as the GeoJSON export names them, and cut
+Sea lanes folder (the author's drawn or imported lanes apart likewise), named
+and ranked as the GeoJSON export names them, and cut
 at the date line so a globe draws it the short way round. The file is for
 globe and GIS tools (Google Earth, QGIS, Marble), which read longitude and
 latitude on Earth's ellipsoid; the coordinates are this world's own degrees,
@@ -97,7 +98,8 @@ def _route_placemark(properties: Mapping[str, Any], pieces: List[List[List[float
     if isinstance(length, (int, float)) and math.isfinite(length):
         words.append(f"{length:,.0f} km")
     data = {"cartovox_id": properties.get("id"), "rank": rank,
-            "source": "author" if author else "generated"}
+            "source": "author" if author else "generated",
+            "origin": properties.get("origin")}
     if isinstance(length, (int, float)):
         data["length_km"] = length
     extended = "".join(f'<Data name="{key}"><value>{_text(value)}</value></Data>'
@@ -118,7 +120,8 @@ def _route_placemark(properties: Mapping[str, Any], pieces: List[List[List[float
 
 def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Dict[str, int]]:
     """The Roads and Sea lanes folders, and how many lines each holds."""
-    groups: Dict[str, List[str]] = {"author": [], "generated": [], "sea": []}
+    groups: Dict[str, List[str]] = {"author": [], "generated": [],
+                                    "sea_author": [], "sea": []}
     for feature in features:
         properties = feature.get("properties") or {}
         kind = properties.get("type")
@@ -128,24 +131,27 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
         if not pieces:
             continue
         sea = kind == "Sea Lane"
-        author = not sea and properties.get("source") == "author"
-        groups["sea" if sea else "author" if author else "generated"].append(
-            _route_placemark(properties, pieces, sea=sea, author=author))
+        author = properties.get("source") == "author"
+        group = ("sea_author" if author else "sea") if sea else (
+            "author" if author else "generated")
+        groups[group].append(_route_placemark(properties, pieces, sea=sea, author=author))
     parts: List[str] = []
-    if groups["author"] or groups["generated"]:
-        parts.append("    <Folder>\n      <name>Roads</name>\n")
-        for key, label in (("author", "Your roads"), ("generated", "Generated roads")):
+    for title, kinds in (("Roads", (("author", "Your roads"), ("generated", "Generated roads"))),
+                         ("Sea lanes", (("sea_author", "Your sea lanes"),
+                                        ("sea", "Generated sea lanes")))):
+        if not any(groups[key] for key, _label in kinds):
+            continue
+        parts.append(f"    <Folder>\n      <name>{title}</name>\n")
+        for key, label in kinds:
             if groups[key]:
                 parts.append(f"      <Folder>\n        <name>{label}</name>\n")
                 parts.extend(groups[key])
                 parts.append("      </Folder>\n")
         parts.append("    </Folder>\n")
-    if groups["sea"]:
-        parts.append("    <Folder>\n      <name>Sea lanes</name>\n")
-        parts.extend(groups["sea"])
-        parts.append("    </Folder>\n")
     counts = {"roads": len(groups["author"]) + len(groups["generated"]),
-              "your_roads": len(groups["author"]), "sea_lanes": len(groups["sea"])}
+              "your_roads": len(groups["author"]),
+              "sea_lanes": len(groups["sea_author"]) + len(groups["sea"]),
+              "your_sea_lanes": len(groups["sea_author"])}
     return parts, counts
 
 

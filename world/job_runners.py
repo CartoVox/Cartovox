@@ -351,10 +351,12 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         # settings it stands for; a reconstructed import sets none.
         from .import_outcomes import config_fields as outcome_config, road_fields
         cfg = dataclasses.replace(cfg, **outcome_config(terrain_preparation["report"]))
-        if not spec.resolved_config and "build_roads" not in user_overrides:
-            # Whose roads, when the drawing or the file brought some and the
-            # author did not say (a reseed keeps what its world had).
-            cfg = dataclasses.replace(cfg, **road_fields(terrain_preparation["report"], cfg))
+        if not spec.resolved_config:
+            # Whose roads and sea lanes, when the drawing or the file brought
+            # some and the author did not say (a reseed keeps what its world had).
+            cfg = dataclasses.replace(cfg, **{
+                key: value for key, value in road_fields(terrain_preparation["report"], cfg).items()
+                if key not in user_overrides})
     # Reseeds already carry the effective grid and solver budgets. Applying
     # Quick again would shrink the saved grid a second time.
     quality_adjustments = {}

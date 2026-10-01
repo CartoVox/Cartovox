@@ -1316,7 +1316,13 @@ DEFINITIONS: Dict[str, str] = {
     "pass_min_climb_m": "How much a road must climb before its summit counts "
                         "as a pass.",
     "pass_min_separation_km": "How far apart keeps on passes must be.",
-    "build_sea_lanes": "Whether shipping lanes are routed between ports.",
+    "build_sea_lanes": "Whether shipping lanes are routed between ports. Off "
+                       "still lays the sea lanes you drew or imported (Only my "
+                       "sea lanes under Sea lanes).",
+    "drawn_sea_lanes": "Whether the sea lanes you drew with the Road tool, or "
+                       "brought with an imported map, are laid. They are laid "
+                       "with generated lanes off too; off as well is No sea "
+                       "lanes under Sea lanes.",
     "sea_lane_max_km": "The longest single open-water crossing a sea lane may "
                        "make.",
 
@@ -1591,6 +1597,7 @@ LABEL_OVERRIDES = {
     "realm_source": "Realms",
     "build_realms": "Generate realm borders",
     "drawn_roads": "Build the roads you draw",
+    "drawn_sea_lanes": "Lay the sea lanes you draw",
     "generated_lore": "Generated lore",
     "forest_cover": "Forest cover",
     "wetland_cover": "Wetland cover",
@@ -1664,6 +1671,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "civilisation": 18,
     "realm_source": 24,
     "drawn_roads": 25,
+    "drawn_sea_lanes": 26,
     "generated_lore": 21,
     "forest_cover": 21,
     "wetland_cover": 23,

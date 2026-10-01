@@ -1384,10 +1384,17 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
 
     drawn_count = sum(1 for key in getattr(settle, "road_drawn", []) or [] if key)
     step(f"  {len(settle.roads)} roads"
-         + (f", {drawn_count} of them drawn by you" if drawn_count else ""))
-    if settle.author_roads and not getattr(cfg, "drawn_roads", True):
-        step(f"  Roads is set to no roads, so the {len(settle.author_roads)} "
-             f"road{'s' if len(settle.author_roads) != 1 else ''} you drew were left out")
+         + (f", {drawn_count} of them yours" if drawn_count else ""))
+    drawn_lanes = sum(1 for key in getattr(settle, "sea_lane_drawn", []) or [] if key)
+    if drawn_lanes:
+        step(f"  {len(settle.sea_lanes)} sea lanes, {drawn_lanes} of them yours")
+    for kept, switch, setting, noun in (
+            (settle.author_roads, "drawn_roads", "Roads is set to no roads", "road"),
+            (getattr(settle, "author_sea_lanes", []), "drawn_sea_lanes",
+             "Sea lanes is set to no sea lanes", "sea lane")):
+        if kept and not getattr(cfg, switch, True):
+            step(f"  {setting}, so your {len(kept)} {noun}{'s' if len(kept) != 1 else ''} "
+                 f"{'were' if len(kept) != 1 else 'was'} left out")
     from .domestication import summarise as _summarise_domestication
     published: Dict[str, Any] = {
         "domestication": {key: value for key, value in dict(

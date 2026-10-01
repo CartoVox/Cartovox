@@ -349,7 +349,7 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
     assert upload["drawn"] == {
         "width": 1024, "height": 512, "strokes": 4, "tools": ["land", "raise"],
         "starter_seed": 77, "land_share": 0.31, "rivers": [], "labels": [],
-        "realms": [], "cities": [], "roads": [], "cover": None}
+        "realms": [], "cities": [], "roads": [], "sea_lanes": [], "cover": None}
     assert upload["interpretation"]["kind"] == "heightfield"
     assert upload["interpretation"]["sea_level"] == 0.5
     assert upload["interpretation"]["confirmed"] is False
@@ -570,15 +570,33 @@ def test_realms_cities_roads_and_cover_are_drawn_named_persisted_and_exported():
       stage.listeners.pointermove({clientX:500,clientY:200});stage.listeners.pointerup({});flush();
       stage.listeners.pointerdown({button:0,clientX:400,clientY:30,preventDefault(){}});stage.listeners.pointerup({});flush();
       const cover=m.coverSummary(controller.state.cover,controller.state.field);
-      // A road, finished by Enter.
+      // A road, finished by Enter, from beside Aurum: its end is put on the
+      // city, and the form asks for its name and rank.
       controller.setTool('road');
-      for(const [x,y] of [[300,200],[400,220],[500,200]]){
+      for(const [x,y] of [[404,203],[450,240],[500,200]]){
         stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});stage.listeners.pointerup({});}
       document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
       const roads=controller.state.roads.length;
-      // Undo removes the road; the draft round trip keeps everything else.
+      const roadForm={open:!editor.classList.contains('hidden'),eyebrow:nodes['world-canvas-label-eyebrow'].textContent,
+        rankShown:!nodes['world-canvas-road-class'].classList.contains('hidden'),
+        rank:nodes['world-canvas-road-class'].value,
+        cityKindHidden:nodes['world-canvas-city-kind'].classList.contains('hidden')};
+      nodes['world-canvas-label-text'].value=' The Salt Road ';nodes['world-canvas-road-class'].value='trunk';
+      editor.listeners.submit({preventDefault(){}});flush();
+      const named=JSON.parse(JSON.stringify(controller.state.roads[0]));
+      const aurum=controller.state.cities.find(c=>c.name==='Aurum');
+      const onAurum=named.points[0][0]===aurum.x&&named.points[0][1]===aurum.y;
+      // Undo takes back the name, then the road; the draft round trip keeps everything else.
+      controller.undo();flush();
+      const unnamed=controller.state.roads[0]&&!controller.state.roads[0].name;
       controller.undo();flush();
       const undone=controller.state.roads.length;
+      // A sea lane: the same tool, ranked Sea lane, exported apart from the roads.
+      for(const [x,y] of [[200,60],[300,40],[420,60]]){
+        stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});stage.listeners.pointerup({});}
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
+      nodes['world-canvas-label-text'].value='Grey Passage';nodes['world-canvas-road-class'].value='sea_lane';
+      editor.listeners.submit({preventDefault(){}});flush();
       runTimers();
       const again=m.create({...base,onApply:()=>{}});again.open();flush();
       const persisted={realms:again.state.realms.map(r=>[r.name,r.colour,r.points.length]),
@@ -594,11 +612,13 @@ def test_realms_cities_roads_and_cover_are_drawn_named_persisted_and_exported():
       controller.apply();flush();
       const out=applied[0];
       process.stdout.write(JSON.stringify({groupAfterTool,drawing,realmForm,realm,cityForm,outsideRealm,cities,
-        reopened,renamed,brushShown,cover,roads,undone,persisted,backToTerritory,backToCover,worldKeepsTool,
+        reopened,renamed,brushShown,cover,roads,roadForm,named,onAurum,unnamed,undone,persisted,
+        backToTerritory,backToCover,worldKeepsTool,
         railActive,stripActive,
         exported:{realms:out.realms.map(r=>[r.name,r.colour,r.points.length,r.geo.length]),
           cities:out.cities.map(c=>[c.name,c.kind,c.realm,Math.round(c.lon),Math.round(c.lat)]),
-          roads:out.roads.length,cover:out.cover&&{classes:out.cover.classes,summary:out.cover.summary,
+          roads:out.roads.length,lanes:out.sea_lanes.map(r=>[r.name,r.road_class||null,r.geo.length]),
+          cover:out.cover&&{classes:out.cover.classes,summary:out.cover.summary,
             url:String(out.cover.data_url).slice(0,14)},tools:out.tools}}));
     """)
     assert result["groupAfterTool"] == "territory"
@@ -619,6 +639,11 @@ def test_realms_cities_roads_and_cover_are_drawn_named_persisted_and_exported():
     assert result["cover"]["counts"]["forest"] > 0
     assert 0 < result["cover"]["painted_share"] < 0.2, "cover stays on land and off the sea"
     assert result["roads"] == 1 and result["undone"] == 0
+    assert result["roadForm"] == {"open": True, "eyebrow": "Road", "rankShown": True,
+                                  "rank": "spur", "cityKindHidden": True}
+    assert (result["named"]["name"], result["named"]["road_class"]) == ("The Salt Road", "trunk")
+    assert result["onAurum"] is True, "an end drawn on a city is put on the city"
+    assert result["unnamed"] is True
     assert result["persisted"]["realms"] == [["Vael", "#123456", 4]]
     assert result["persisted"]["cities"] == [["Aurum", "capital", "Vael"], ["Brack", "town", ""]]
     assert result["persisted"]["cover"] == result["cover"]["counts"]
@@ -631,6 +656,7 @@ def test_realms_cities_roads_and_cover_are_drawn_named_persisted_and_exported():
     assert exported["cities"][0][:3] == ["Aurum", "capital", "Vael"]
     assert exported["cities"][0][3:] == [0, 0], "the capital at the stage centre is at 0°, 0°"
     assert exported["roads"] == 0
+    assert exported["lanes"] == [["Grey Passage", None, 3]]
     assert exported["cover"]["classes"] == ["forest", "grassland", "desert", "wetland", "tundra", "ice"]
     assert exported["cover"]["summary"]["counts"] == result["cover"]["counts"]
     assert exported["cover"]["url"] == "data:image/png"

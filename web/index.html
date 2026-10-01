@@ -2655,8 +2655,9 @@
                           <option value="trunk">Trunk road · between capitals</option>
                           <option value="spur" selected>Road</option>
                           <option value="track">Track</option>
+                          <option value="sea_lane">Sea lane · between harbours</option>
                         </select>
-                        <small id="editor-road-hint" role="status" aria-live="polite">Click each point of the road; an end beside a town joins the town. Enter or a double-click finishes, Backspace takes back a point.</small>
+                        <small id="editor-road-hint" role="status" aria-live="polite">Click each point of the road; an end on or beside a town joins the town, by the same rule the rebuild uses. Enter or a double-click finishes, Backspace takes back a point. Rank Sea lane draws a sea lane between harbours.</small>
                       </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>
@@ -6938,6 +6939,13 @@
             </select>
             <select id="world-canvas-city-realm" class="hidden" aria-label="Realm this city belongs to">
               <option value="">No realm</option>
+            </select>
+            <select id="world-canvas-road-class" class="hidden" aria-label="Road rank"
+                    title="How the maps draw it: a trunk road as a highway, a road, a track as a path; a sea lane across the water.">
+              <option value="trunk">Trunk road · between capitals</option>
+              <option value="spur" selected>Road</option>
+              <option value="track">Track</option>
+              <option value="sea_lane">Sea lane · between harbours</option>
             </select>
             <div class="world-canvas-label-actions">
               <button type="submit" class="btn btn-primary btn-sm" id="world-canvas-label-save">Save</button>

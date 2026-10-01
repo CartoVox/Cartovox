@@ -1290,13 +1290,19 @@
                 lat: Number(city.lat), lon: Number(city.lon),
               }))
               .filter(city => city.name && Number.isFinite(city.lat) && Number.isFinite(city.lon)),
-            roads: (Array.isArray(result.roads) ? result.roads : []).slice(0, 64)
-              .map(road => ({
-                points: (road.geo || []).slice(0, 500)
-                  .map(point => [Number(point[0]), Number(point[1])])
-                  .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
-              }))
-              .filter(road => road.points.length >= 2),
+            // Roads and sea lanes keep the name and rank the author gave
+            // them; the first build makes them the world's own
+            // (world/recipe_roads.py).
+            ...Object.fromEntries(['roads', 'sea_lanes'].map(key => [key,
+              (Array.isArray(result[key]) ? result[key] : []).slice(0, 64)
+                .map(road => ({
+                  points: (road.geo || []).slice(0, 500)
+                    .map(point => [Number(point[0]), Number(point[1])])
+                    .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
+                  ...(String(road.name || '').trim() ? { name: String(road.name).trim().slice(0, 120) } : {}),
+                  ...(['trunk', 'spur', 'track'].includes(road.road_class) ? { road_class: road.road_class } : {}),
+                }))
+                .filter(road => road.points.length >= 2)])),
             cover: result.cover && typeof result.cover.data_url === 'string'
               ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
           },

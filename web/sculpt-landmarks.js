@@ -348,8 +348,69 @@
     return parts.join('');
   }
 
+  /* Where the Road tool joins an end to a town. The rebuild's rule
+     (world/settlement.author_route_join_km): an end joins the nearest town
+     within `km` of it on the ground, or within one grid cell where a cell is
+     larger, since a town is a whole cell. The tool shows an end joined by that
+     same rule, so the town it names is the town the rebuild reaches. A town's
+     dot within `px` on screen is aimed at too, as a hand aims at a dot at any
+     zoom; the end is then put on the town, which the rebuild joins as well.
+     An end joined to a town follows it `follow` times as far on a rebuild, so
+     a sculpt that moves the town a cell does not cut the road off it. */
+  const ROAD_JOIN = Object.freeze({ km: 30, cells: 1, follow: 2, px: 14 });
+
+  function roadJoinKm(cellKm, joined = false) {
+    const cell = Number(cellKm);
+    const reach = Math.max(ROAD_JOIN.km, ROAD_JOIN.cells * (Number.isFinite(cell) ? cell : 0));
+    return reach * (joined ? ROAD_JOIN.follow : 1);
+  }
+
+  /** Great-circle distance in km (haversine), as world/settlement.ground_km. */
+  function groundKm(lon1, lat1, lon2, lat2, radiusKm) {
+    const rad = Math.PI / 180;
+    const phi1 = lat1 * rad;
+    const phi2 = lat2 * rad;
+    const dphi = phi2 - phi1;
+    const dlmb = (lon2 - lon1) * rad;
+    const a = Math.sin(dphi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dlmb / 2) ** 2;
+    return 2 * Number(radiusKm) * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+  }
+
+  /** The town a road's end joins, if any: `places` are `{name, lat, lon}`,
+      `point` the clicked `{lat, lon}`; `options.joinKm` is the world's join
+      distance (roadJoinKm of its cell), `options.radiusKm` its planet, and
+      `options.screenPx(place)` how far the town's dot is from the pointer on
+      screen (null when it is not drawn). Returns `{place, km, by}` with `by`
+      'ground' (the rebuild's rule) or 'screen' (aimed at), or null. */
+  function roadJoin(places, point, options = {}) {
+    const lat = finite(point?.lat);
+    const lon = finite(point?.lon);
+    if (lat === null || lon === null) return null;
+    const radiusKm = Number(options.radiusKm) > 0 ? Number(options.radiusKm) : 6371;
+    const joinKm = Number(options.joinKm) > 0 ? Number(options.joinKm) : roadJoinKm(0);
+    let ground = null;
+    let screen = null;
+    for (const place of places || []) {
+      const placeLat = finite(place?.lat);
+      const placeLon = finite(place?.lon);
+      if (placeLat === null || placeLon === null) continue;
+      const km = groundKm(lon, lat, placeLon, placeLat, radiusKm);
+      if (km <= joinKm && (!ground || km < ground.km)) ground = { place, km, by: 'ground' };
+      const px = typeof options.screenPx === 'function' ? options.screenPx(place) : null;
+      if (Number.isFinite(px) && px <= ROAD_JOIN.px && (!screen || px < screen.px)) {
+        screen = { place, km, px, by: 'screen' };
+      }
+    }
+    if (ground) return ground;
+    return screen ? { place: screen.place, km: screen.km, by: 'screen' } : null;
+  }
+
   return {
     TARGET_CATEGORIES,
+    ROAD_JOIN,
+    roadJoinKm,
+    groundKm,
+    roadJoin,
     targets,
     settlementFeatureId,
     matchCandidate,

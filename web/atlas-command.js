@@ -267,7 +267,7 @@
            Realms & settlements switches the generated ones and the sea
            lanes back on for a world built without them. */
         { id: 'act:draw-road', group: 'Action', label: 'Draw a road',
-          hint: 'The Sculptor\'s Road tool: click its points, an end beside a town joins it (route, path, highway, track)',
+          hint: 'The Sculptor\'s Road tool: click its points, an end beside a town joins it (route, path, highway, track, sea lane)',
           needsWorld: true,
           run: () => {
             go('studio');
@@ -277,7 +277,7 @@
             }, 80);
           } },
         { id: 'act:world-roads', group: 'Action', label: 'Roads and sea lanes for this world',
-          hint: 'Generated roads, only the roads you draw, or none; sea lanes on or off. Rebuilds the peoples only',
+          hint: 'Generated roads, only your own, or none; the same for sea lanes. Rebuilds the peoples only',
           needsWorld: true,
           run: () => win.AtlasEditorBridge?.realms?.reveal() },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',

@@ -43,9 +43,13 @@
       Object.freeze({ value: 'authored', label: 'Only the roads I draw' }),
       Object.freeze({ value: 'none', label: 'No roads' }),
     ]);
+    /* Which sea lanes, asked the same way: build_sea_lanes (lanes routed
+       between the harbours) and drawn_sea_lanes (the lanes drawn with the
+       Road tool or brought by an imported map) (studio_routes/jobs.LANE_LABELS). */
     const LANES = Object.freeze([
-      Object.freeze({ value: 'on', label: 'Sea lanes between ports' }),
-      Object.freeze({ value: 'off', label: 'No sea lanes' }),
+      Object.freeze({ value: 'generated', label: 'Sea lanes between ports' }),
+      Object.freeze({ value: 'authored', label: 'Only my sea lanes' }),
+      Object.freeze({ value: 'none', label: 'No sea lanes' }),
     ]);
 
     function escape(value) {
@@ -84,29 +88,44 @@
       return setting.drawn_roads === false ? 'none' : 'authored';
     }
 
+    /** Which of the three sea-lane answers a saved setting is. */
     function lanesOf(setting) {
-      return setting?.build_sea_lanes === false ? 'off' : 'on';
+      if (!setting) return 'generated';
+      if (LANES.some(row => row.value === setting.sea_lanes)) return setting.sea_lanes;
+      if (setting.build_sea_lanes !== false) return 'generated';
+      return setting.drawn_sea_lanes === false ? 'none' : 'authored';
     }
 
     /** The request a road and sea-lane answer stands for. */
     function roadsRequest(roads, lanes) {
       return {
         roads: ROADS.some(row => row.value === roads) ? roads : 'generated',
-        sea_lanes: lanes !== 'off',
+        sea_lanes: LANES.some(row => row.value === lanes) ? lanes : 'generated',
       };
     }
 
-    /** The world's roads in words: "Roads: only the roads you draw · 2 drawn". */
+    /** The author's own roads or sea lanes by who made them: "3 you drew ·
+        12 from your map" (the Road tool and the blank canvas are drawn; an
+        imported GeoJSON or Azgaar map is the author's map). */
+    function ownRoutes(setting, kind) {
+      const count = key => Math.max(0, Number(setting.counts?.[`${kind}_${key}`]) || 0);
+      return [count('drawn') ? `${count('drawn')} you drew` : '',
+        count('imported') ? `${count('imported')} from your map` : ''].filter(Boolean);
+    }
+
+    /** The world's roads in words:
+        "Roads: generated · 3 you drew · 12 from your map · sea lanes between ports". */
     function roadsLine(setting) {
       if (!setting || setting.available === false) return '';
-      const drawn = Math.max(0, Number(setting.counts?.roads_drawn) || 0);
-      const roads = roadsOf(setting);
-      const lanes = lanesOf(setting) === 'on' ? 'sea lanes on' : 'no sea lanes';
-      if (roads === 'none') return `Roads: none · ${lanes}`;
-      if (roads === 'authored') {
-        return `Roads: only the roads you draw · ${drawn ? `${drawn} drawn` : 'none drawn yet'} · ${lanes}`;
-      }
-      return `Roads: generated${drawn ? ` and ${drawn} you drew` : ''} · ${lanes}`;
+      const own = ownRoutes(setting, 'roads');
+      const ownLanes = ownRoutes(setting, 'sea_lanes');
+      const lanes = { generated: ['sea lanes between ports', ...ownLanes],
+        authored: ['only your own sea lanes', ...(ownLanes.length ? ownLanes : ['none yet'])],
+        none: ['no sea lanes'] }[lanesOf(setting)];
+      const roads = { generated: ['Roads: generated', ...own],
+        authored: ['Roads: only your own', ...(own.length ? own : ['none drawn yet'])],
+        none: ['Roads: none'] }[roadsOf(setting)];
+      return [...roads, ...lanes].join(' · ');
     }
 
     /** The world's realms in words: "Generated realms · 9 realms". */
@@ -172,8 +191,8 @@
           const done = ['civilisation', 'realm_source', 'build_realms']
             .every(key => saved[key] === applied.setting[key])
             && (applied.setting.roads === undefined || roadsOf(saved) === applied.setting.roads)
-            && (applied.setting.build_sea_lanes === undefined
-              || (saved.build_sea_lanes !== false) === applied.setting.build_sea_lanes);
+            && (applied.setting.sea_lanes === undefined
+              || lanesOf(saved) === applied.setting.sea_lanes);
           if (!done) return { ...saved, ...applied.setting, counts: saved.counts, rebuilding: true };
           state.applied = null;
         }
@@ -212,11 +231,12 @@
         return ['civilisation', 'realm_source', 'build_realms']
           .some(key => wanted[key] !== setting[key])
           || wanted.roads !== roadsOf(setting)
-          || wanted.sea_lanes !== (lanesOf(setting) === 'on');
+          || wanted.sea_lanes !== lanesOf(setting);
       }
 
       function roadsChanged(setting) {
-        return Boolean(setting) && draft(setting).roads !== roadsOf(setting);
+        return Boolean(setting) && (draft(setting).roads !== roadsOf(setting)
+          || draft(setting).lanes !== lanesOf(setting));
       }
 
       function rowMarkup(setting) {
@@ -240,9 +260,9 @@
               <select data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
             <label>Towns and settlements
               <select data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
-            <label title="Generated roads join the towns by the cheapest ground. Roads you draw with the Sculptor's Road tool are built with either of the first two.">Roads
+            <label title="Generated roads join the towns by the cheapest ground. Your own roads (drawn with the Sculptor's Road tool or on the blank canvas, or brought by an imported map) are built with either of the first two.">Roads
               <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
-            <label title="Shipping lanes between the world's ports.">Sea lanes
+            <label title="Shipping lanes between the world's ports. Sea lanes you draw with the Road tool, or that an imported map brought, are laid with either of the first two.">Sea lanes
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost>${escape(costText(state.price))}</p>
             <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'}>Rebuild the peoples</button>
@@ -282,6 +302,8 @@
           <p class="realms-line" data-realms-line>${escape(setting.rebuilding ? 'Rebuilding the peoples…' : roadsLine(setting))}</p>
           <label>Roads on this world
             <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
+          <label>Sea lanes on this world
+            <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="apply-roads"${roadsChanged(setting) && !busy ? '' : ' disabled'}
               title="Rebuilds from the peoples onward; terrain, climate and rivers stay identical.">Rebuild the roads</button>
@@ -358,7 +380,7 @@
             world: id,
             setting: { civilisation: data.civilisation, realm_source: data.realm_source,
               build_realms: data.build_realms, roads: data.roads,
-              ...(typeof data.sea_lanes === 'boolean' ? { build_sea_lanes: data.sea_lanes } : {}) },
+              ...(typeof data.sea_lanes === 'string' ? { sea_lanes: data.sea_lanes } : {}) },
           };
           state.draft = null;
           state.open = false;
@@ -385,12 +407,12 @@
         return apply(wantedBody(setting), 'Realms & settlements');
       }
 
-      /* The Road tool's switch: only the roads change. */
-      function applyRoads(roads) {
+      /* The Road tool's switches: only the roads and sea lanes change. */
+      function applyRoads(roads, lanes) {
         const setting = current();
         if (!setting) return null;
-        const wanted = roads || draft(setting).roads;
-        return apply({ roads: roadsRequest(wanted).roads }, 'Roads');
+        const choice = draft(setting);
+        return apply(roadsRequest(roads || choice.roads, lanes || choice.lanes), 'Roads');
       }
 
       function open(show = true) {
@@ -443,7 +465,8 @@
         init, dispose, render, open, clear, keep, apply: applyDraft, applyRoads,
         current: () => {
           const setting = current();
-          return setting ? { ...setting, roads: roadsOf(setting) } : setting;
+          return setting
+            ? { ...setting, roads: roadsOf(setting), sea_lanes: lanesOf(setting) } : setting;
         },
         summary: () => summary(current(), { rebuilding: current()?.rebuilding }),
       };

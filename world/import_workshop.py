@@ -1886,6 +1886,7 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         return f"{count} {one if count == 1 else many}"
     carried_rows = [(key, one, many) for key, one, many in (
         ("rivers", "river", "rivers"), ("roads", "road", "roads"),
+        ("sea_lanes", "sea lane", "sea lanes"),
         ("cities", "settlement", "settlements"), ("labels", "named place", "named places"),
         ("realms", "realm border", "realm borders")) if (geo.get("carried") or {}).get(key)]
     if carried_rows:
@@ -1894,7 +1895,7 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             + (". Rivers are kept as a record over your heights, which are not cut"
                if ground_kept else ". Rivers are cut into the ground")
             + ", settlements are seated where they "
-              "stand, realms are seeded inside their borders, roads are laid as drawn "
+              "stand, realms are seeded inside their borders, roads and sea lanes are laid as drawn "
               "(your roads, to edit in the Sculptor like any you draw there), and names "
               "are lettered."))
     skipped = geo.get("skipped") or {}
@@ -1944,7 +1945,7 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                 + ". A world keeps its capitals, province seats and largest towns, "
                   "longest rivers, roads before trails and the states holding the "
                   "most ground; a province comes through only on a seat town that "
-                  "did; sea routes are left to the world's own shipping."))
+                  "did; and the longest sea routes, as your own sea lanes."))
     if skipped.get("lines") or skipped.get("points"):
         lines, points = int(skipped.get("lines") or 0), int(skipped.get("points") or 0)
         parts = ([counted(lines, "line that says", "lines that say") + " neither river nor road"]

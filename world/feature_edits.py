@@ -567,18 +567,33 @@ def report_route_feature_changes(
     return reports
 
 
-def is_author_road(operation: Any) -> bool:
-    """A road the author drew on a saved world (the Sculptor's Road tool)."""
+#: The routes an author draws: a road, or a sea lane between harbours. One
+#: record (``domain: settlement, action: draw``) and one builder for both.
+AUTHOR_ROUTE_TYPES = ("road", "sea_lane")
+
+
+def is_author_route(operation: Any) -> bool:
+    """A road or sea lane the author drew on a saved world (the Sculptor's
+    Road tool), or one a drawing or an imported map brought (world/recipe_roads.py)."""
     return (isinstance(operation, Mapping) and operation.get("domain") == "settlement"
-            and operation.get("action") == "draw" and operation.get("feature_type") == "road")
+            and operation.get("action") == "draw"
+            and operation.get("feature_type") in AUTHOR_ROUTE_TYPES)
+
+
+def is_author_road(operation: Any) -> bool:
+    """A road the author drew (not a sea lane)."""
+    return is_author_route(operation) and operation.get("feature_type") == "road"
 
 
 def author_road(operation: Mapping[str, Any]) -> dict | None:
-    """One drawn road as the settlements build it, or None when it has no line.
+    """One drawn road or sea lane as the settlements build it, or None when it
+    has no line.
 
     The line is the blank canvas's road record (`{"points": [[lon, lat],
     ...]}`, world/drawn_rivers.normalise_roads), so the two are bounded and
-    read alike; the name and rank are the author's.
+    read alike; the name and rank are the author's. ``joined`` says which
+    ends the author joined to a town (the Road tool's ``ends``), which follow
+    that town a little further on a rebuild (world/settlement.AUTHOR_ROUTE_FOLLOW).
     """
     from .drawn_rivers import normalise_roads
     from .settlement import ROAD_CLASSES
@@ -586,32 +601,38 @@ def author_road(operation: Mapping[str, Any]) -> dict | None:
     if not rows:
         return None
     road_class = str(operation.get("road_class") or "spur")
+    ends = operation.get("ends")
+    ends = list(ends) if isinstance(ends, (list, tuple)) else []
     return {"id": str(operation.get("id") or ""), "points": rows[0]["points"],
             "name": str(operation.get("name") or "").strip()[:120],
-            "road_class": road_class if road_class in ROAD_CLASSES else "spur"}
+            "road_class": road_class if road_class in ROAD_CLASSES else "spur",
+            "joined": [bool(ends[index]) if index < len(ends) else False for index in (0, 1)]}
 
 
 def configure_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> None:
-    """Hand the settlements every enabled road the author drew, in drawing order."""
-    roads, invalid = [], []
+    """Hand the settlements every enabled road and sea lane the author drew,
+    in drawing order."""
+    roads, lanes, invalid = [], [], []
     for operation in enabled_operations(operations):
-        if not is_author_road(operation):
+        if not is_author_route(operation):
             continue
         road = author_road(operation)
         if road is None:
             invalid.append(str(operation.get("id")))
             continue
-        roads.append(road)
+        (lanes if operation.get("feature_type") == "sea_lane" else roads).append(road)
     settlement.author_roads = roads
+    settlement.author_sea_lanes = lanes
     settlement.author_road_invalid = invalid
 
 
 def report_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> list[dict]:
-    """Say, road by road, whether each drawn road was built and where it ends."""
+    """Say, route by route, whether each drawn road or sea lane was built and
+    where it ends."""
     results = getattr(settlement, "author_road_results", {}) or {}
     reports = []
     for operation in enabled_operations(operations):
-        if not is_author_road(operation):
+        if not is_author_route(operation):
             continue
         row = results.get(str(operation.get("id"))) or {"status": "invalid"}
         status = row.get("status", "invalid")

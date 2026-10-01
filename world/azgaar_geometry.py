@@ -38,8 +38,10 @@ from .drawn_rivers import (MAX_CITIES, MAX_LABELS, MAX_REALM_POINTS, MAX_REALMS,
                            MAX_RIVERS, MAX_ROADS, normalise_cities, normalise_labels,
                            normalise_realms, normalise_rivers, normalise_roads)
 
-#: FMG route groups that are ways over land. Sea routes are lanes, not roads.
+#: FMG route groups that are ways over land. Sea routes are lanes, not roads:
+#: they come through as the author's own sea lanes (SEA_ROUTE_GROUPS).
 LAND_ROUTE_GROUPS = ("roads", "trails")
+SEA_ROUTE_GROUPS = ("searoutes",)
 #: The rank each FMG route group is drawn at (world/settlement.ROAD_CLASSES).
 LAND_ROUTE_RANKS = {"roads": "trunk", "trails": "track"}
 
@@ -276,7 +278,7 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
     pack = document.get("pack") if isinstance(document.get("pack"), Mapping) else {}
     skipped = {"burgs": 0, "rivers": 0, "routes": 0, "states": 0}
     if width <= 0 or height <= 0:
-        return {"rivers": [], "roads": [], "cities": [], "labels": [], "realms": [],
+        return {"rivers": [], "roads": [], "sea_lanes": [], "cities": [], "labels": [], "realms": [],
                 "skipped": skipped, "world_name": world_name(document),
                 "check": check(document)}
 
@@ -343,7 +345,23 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
             if isinstance(name, str) and name.strip():
                 road["name"] = name.strip()
             roads.append(road)
-    skipped["routes"] = max(0, len(_live(pack.get("routes"))) - len(roads))
+    # Sea routes: the author's own sea lanes, the longest first, under the
+    # name FMG gave them (world/recipe_roads.py lays them as drawn).
+    sea_routes = [route for route in _live(pack.get("routes"))
+                  if str(route.get("group") or "") in SEA_ROUTE_GROUPS]
+    sea_routes.sort(key=lambda route: -len(route.get("points") or []))
+    sea_lanes = []
+    for route in sea_routes[:MAX_ROADS]:
+        line = [point for point in (_lonlat(p[0], p[1], width, height)
+                                    for p in (route.get("points") or [])
+                                    if isinstance(p, (list, tuple)) and len(p) >= 2) if point]
+        if len(line) >= 2:
+            lane = {"points": line}
+            name = route.get("name")
+            if isinstance(name, str) and name.strip():
+                lane["name"] = name.strip()
+            sea_lanes.append(lane)
+    skipped["routes"] = max(0, len(_live(pack.get("routes"))) - len(roads) - len(sea_lanes))
 
     # Realms: the states holding the most ground, inside their own borders.
     rings = _state_rings(document, states, width, height)
@@ -362,6 +380,7 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
     geometry_details = _realm_details(document, pack, [realm["name"] for realm in realms],
                                       states, state_names)
     geometry = {"rivers": normalise_rivers(rivers), "roads": normalise_roads(roads),
+                "sea_lanes": normalise_roads(sea_lanes),
                 "cities": normalise_cities(cities),
                 "labels": normalise_labels(labels[:MAX_LABELS]),
                 "realms": normalise_realms(realms)}

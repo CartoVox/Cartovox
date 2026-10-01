@@ -167,3 +167,41 @@ def test_clear_from_any_door_is_one_request_and_every_door_follows_it():
     assert result["posts"][1]["body"]["preview"] is True
     assert "Rebuilds from the peoples onward, about 12 s" in result["open"]
     assert result["listeners"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_roads_line_says_whose_roads_and_sea_lanes():
+    """Roads by who made them: drawn (Road tool, blank canvas) or from the
+    author's imported map; and sea lanes asked the same three ways as roads."""
+    result = _run("""
+      const line = (setting) => Realms.roadsLine({available: true, ...setting});
+      const counts = {roads_drawn: 3, roads_imported: 12, sea_lanes_drawn: 0,
+                      sea_lanes_imported: 4};
+      process.stdout.write(JSON.stringify({
+        generated: line({build_roads: true, build_sea_lanes: true, counts}),
+        own: line({build_roads: false, drawn_roads: true, build_sea_lanes: false,
+                   drawn_sea_lanes: true, counts}),
+        none: line({build_roads: false, drawn_roads: false, build_sea_lanes: false,
+                    drawn_sea_lanes: false, counts: {}}),
+        empty: line({build_roads: false, build_sea_lanes: false, counts: {}}),
+        lanes: [Realms.lanesOf({build_sea_lanes: true}), Realms.lanesOf({build_sea_lanes: false}),
+                Realms.lanesOf({build_sea_lanes: false, drawn_sea_lanes: false}),
+                Realms.lanesOf({sea_lanes: 'authored', build_sea_lanes: true})],
+        request: Realms.roadsRequest('authored', 'none'),
+        labels: Realms.LANES.map(row => [row.value, row.label]),
+      }));
+    """)
+    assert result["generated"] == (
+        "Roads: generated · 3 you drew · 12 from your map · sea lanes between ports · "
+        "4 from your map")
+    assert result["own"] == (
+        "Roads: only your own · 3 you drew · 12 from your map · only your own sea lanes · "
+        "4 from your map")
+    assert result["none"] == "Roads: none · no sea lanes"
+    assert result["empty"] == (
+        "Roads: only your own · none drawn yet · only your own sea lanes · none yet")
+    assert result["lanes"] == ["generated", "authored", "none", "authored"]
+    assert result["request"] == {"roads": "authored", "sea_lanes": "none"}
+    # The same words as the server's (studio_routes/jobs.LANE_LABELS).
+    from studio_routes.jobs import LANE_LABELS
+    assert dict(result["labels"]) == LANE_LABELS

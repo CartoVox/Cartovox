@@ -468,9 +468,12 @@ def _road_operation(grid, cells, **extra):
 def test_a_drawn_road_is_built_as_drawn_with_generated_roads_off():
     from world.feature_edits import configure_author_roads, report_author_roads
     grid, settlement = _drawn_road_world(build_roads=False)
-    # Drawn from beside C1 to the town at (6, 20), through a bend.
+    # Drawn from beside C1 to the town at (6, 20), through a bend. The Road
+    # tool joined both ends to their towns (ends), so the end a cell off C1
+    # still follows it.
     operation = _road_operation(grid, [(4, 2), (1, 14), (6, 20)],
-                                name="Salt Road", road_class="track")
+                                name="Salt Road", road_class="track",
+                                ends=["Namar", "Ashford"])
     configure_author_roads(settlement, [operation])
     settlement.build_routes()
     assert len(settlement.roads) == 1

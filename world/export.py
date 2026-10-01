@@ -33,6 +33,14 @@ def _reach_geojson_geometry(grid: Grid, points: np.ndarray) -> dict:
     return {"type": "MultiLineString", "coordinates": segments}
 
 
+def _route_origin(edit_id) -> dict:
+    """``{"origin": ...}`` for a road or sea lane a drawing or an imported map
+    brought (blank_canvas, geojson, azgaar); empty for the Road tool's own."""
+    from world.recipe_roads import origin_of_edit
+    origin = origin_of_edit({"id": edit_id})
+    return {"origin": origin} if origin else {}
+
+
 def _route_length_km(grid: Grid, points: np.ndarray) -> float:
     points = np.asarray(points)
     if len(points) < 2:
@@ -180,8 +188,11 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                     "length_km": round(_route_length_km(grid, pts), 1),
                 }
                 if edit_id:
-                    # Drawn by the author with the Sculptor's Road tool.
-                    properties.update(source="author", edit_id=str(edit_id))
+                    # The author's own: drawn with the Sculptor's Road tool or
+                    # on the blank canvas, or brought by an imported map
+                    # (origin, world/recipe_roads.py).
+                    properties.update(source="author", edit_id=str(edit_id),
+                                      **_route_origin(edit_id))
                 features.append({
                     "type": "Feature",
                     "geometry": _reach_geojson_geometry(
@@ -192,25 +203,41 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # 4. Sea lanes are authored by exactly the same route solver and belong in
     # vector exports rather than existing only as dotted pixels on two maps.
     if settle and hasattr(settle, "sea_lanes"):
+        from world.feature_routes import drawn_road_name
         roles = list(getattr(settle, "sea_lane_roles", []) or [])
+        drawn = list(getattr(settle, "sea_lane_drawn", []) or [])
+        given = list(getattr(settle, "sea_lane_names", []) or [])
+        drawn_number = 0
         for i, lane in enumerate(settle.sea_lanes, 1):
             pts = np.asarray(lane)
+            edit_id = drawn[i - 1] if i <= len(drawn) else None
+            if edit_id:
+                drawn_number += 1
             if len(pts) < 2:
                 continue
             endpoints = roles[i - 1] if i <= len(roles) else []
+            properties = {
+                "id": f"sea_lane_{i}",
+                "name": (drawn_road_name(given[i - 1] if i <= len(given) else None,
+                                         endpoints, named_cities, drawn_number, "sea_lane")
+                         if edit_id else route_name(
+                             endpoints, "passage", f"Sea lane {i}")),
+                "type": "Sea Lane",
+                "route_class": "sea_lane",
+                "endpoints": ([role for role in endpoints if role] if edit_id
+                              else list(endpoints)),
+                "length_km": round(_route_length_km(grid, pts), 1),
+            }
+            if edit_id:
+                # The author's own: drawn with the Road tool, or brought by
+                # an imported map (world/recipe_roads.py).
+                properties.update(source="author", edit_id=str(edit_id),
+                                  **_route_origin(edit_id))
             features.append({
                 "type": "Feature",
                 "geometry": _reach_geojson_geometry(
                     grid, np.column_stack((pts[:, 1], pts[:, 0]))),
-                "properties": {
-                    "id": f"sea_lane_{i}",
-                    "name": route_name(
-                        endpoints, "passage", f"Sea lane {i}"),
-                    "type": "Sea Lane",
-                    "route_class": "sea_lane",
-                    "endpoints": list(endpoints),
-                    "length_km": round(_route_length_km(grid, pts), 1),
-                },
+                "properties": properties,
             })
 
     # 5. Canonical river reaches. These are the same directed graph and

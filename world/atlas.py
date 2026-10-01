@@ -1893,17 +1893,22 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             by_cell[(c["row"], c["col"])] = city_names.get(f"s{i}")
         lanes = list(zip(getattr(settle, "sea_lanes", []) or [],
                          getattr(settle, "sea_lane_ends", []) or []))
+        given = list(getattr(settle, "sea_lane_names", []) or [])
+        lanes = [(lane, ends, given[index] if index < len(given) else None)
+                 for index, (lane, ends) in enumerate(lanes)]
         lanes.sort(key=lambda t: -t[1][2])          # the longest hauls first
-        for lane, (pa, pb, _dist) in lanes:
-            na = by_cell.get((pa["row"], pa["col"]))
-            nb = by_cell.get((pb["row"], pb["col"]))
-            if not na or not nb:
+        for lane, (pa, pb, _dist), own in lanes:
+            # A lane the author drew or imported may end at a town or in open
+            # water (no harbour record), and goes by its own name if it has one.
+            na = by_cell.get((pa["row"], pa["col"])) if isinstance(pa, dict) else None
+            nb = by_cell.get((pb["row"], pb["col"])) if isinstance(pb, dict) else None
+            if not own and (not na or not nb):
                 continue
             run = [xy(y, x) for y, x in lane if inside(y, x)]
             if len(run) < 12:
                 continue
-            key = f"lane {na}-{nb}"
-            label = f"the {na}\u2013{nb} passage"
+            key = f"lane {own}" if own else f"lane {na}-{nb}"
+            label = own or f"the {na}\u2013{nb} passage"
             set_label("lane", key,
                       lambda run=run, label=label, key=key: lp.curve(
                           run, label, L_LANE, fill=(96, 78, 46),

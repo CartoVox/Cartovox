@@ -32,6 +32,11 @@ NAME_KEYS = ("name", "title", "label", "Name", "NAME", "Title")
 COLOUR_KEYS = ("colour", "color", "fill", "stroke")
 
 RIVER_WORDS = ("river", "stream", "creek", "brook", "waterway", "canal", "tributary", "rill", "burn")
+#: A line that is a way over the water: read before the road words, so a
+#: "sea route" is a lane and not a road (CartoVox's own GeoJSON export calls
+#: its lanes "Sea Lane").
+SEA_LANE_WORDS = ("sea lane", "sea route", "searoute", "searoutes", "shipping lane",
+                  "shipping route", "ferry", "sea road", "sailing route")
 ROAD_WORDS = ("road", "route", "highway", "path", "track", "trail", "street", "causeway",
               "motorway", "trunk", "primary", "secondary", "tertiary")
 CAPITAL_WORDS = ("capital",)
@@ -158,13 +163,15 @@ def _outer_ring(geometry: Mapping[str, Any]) -> List[Any]:
 
 def read(document: Any) -> Dict[str, Any]:
     """Drawn-canvas geometry from a parsed GeoJSON document, with counts."""
-    rivers, roads, cities, labels, realms = [], [], [], [], []
+    rivers, roads, sea_lanes, cities, labels, realms = [], [], [], [], [], []
     skipped = {"lines": 0, "points": 0}
     for properties, geometry in _features(document):
         kind, name = _kind(properties), _name(properties)
         lines = _lines(geometry)
         if lines:
-            target = (rivers if _has(kind, RIVER_WORDS) else roads if _has(kind, ROAD_WORDS) else None)
+            target = (rivers if _has(kind, RIVER_WORDS)
+                      else sea_lanes if _has(kind, SEA_LANE_WORDS)
+                      else roads if _has(kind, ROAD_WORDS) else None)
             if target is None:
                 skipped["lines"] += 1
                 continue
@@ -175,6 +182,11 @@ def read(document: Any) -> Dict[str, Any]:
                 if name:
                     extra["name"] = name
                 roads.extend({"points": line, **extra} for line in lines)
+                continue
+            if target is sea_lanes:
+                # The author's own sea lane, under its name.
+                sea_lanes.extend({"points": line, **({"name": name} if name else {})}
+                                 for line in lines)
                 continue
             target.extend({"points": line} for line in lines)
             if target is rivers and name:
@@ -205,6 +217,7 @@ def read(document: Any) -> Dict[str, Any]:
             if ring:
                 realms.append({"name": name, "colour": _colour(properties), "points": ring})
     geometry = {"rivers": normalise_rivers(rivers), "roads": normalise_roads(roads),
+                "sea_lanes": normalise_roads(sea_lanes),
                 "cities": normalise_cities(cities), "labels": normalise_labels(labels),
                 "realms": normalise_realms(realms)}
     geometry["skipped"] = skipped
@@ -225,4 +238,5 @@ def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
 
 def carried(geometry: Mapping[str, Any]) -> Dict[str, int]:
     """How many of each record the file gives the world."""
-    return {key: len(geometry.get(key) or []) for key in ("rivers", "roads", "cities", "labels", "realms")}
+    return {key: len(geometry.get(key) or [])
+            for key in ("rivers", "roads", "sea_lanes", "cities", "labels", "realms")}

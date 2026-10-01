@@ -59,6 +59,14 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
         click_canvas(page, x, y)
     page.keyboard.press("Enter")
     page.wait_for_function("worldCanvasDomain.state.roads.length === 1")
+    # The canvas Road tool asks for a name and a rank, as the Sculptor's does.
+    page.locator("#world-canvas-label-editor").wait_for(state="visible")
+    assert page.locator("#world-canvas-label-eyebrow").text_content() == "Road"
+    page.locator("#world-canvas-label-text").fill("The Salt Road")
+    page.locator("#world-canvas-road-class").select_option("trunk")
+    page.locator("#world-canvas-label-save").click()
+    road = page.evaluate("worldCanvasDomain.state.roads[0]")
+    assert (road["name"], road["road_class"]) == ("The Salt Road", "trunk")
     page.locator("#world-canvas-apply").click()
     page.locator("[data-confirm-import]").wait_for()
     page.locator("[data-confirm-import]").click()
@@ -78,6 +86,7 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     world_id = started.value.json()["world_id"]
     (drawn,) = payload["terrain_import"]["drawn"]["roads"]
     assert len(drawn["points"]) == 3
+    assert (drawn["name"], drawn["road_class"]) == ("The Salt Road", "trunk")
     page.locator("#btn-view-generated-world").wait_for(state="visible", timeout=300_000)
 
     # The road is one of the world's applied edits, as the Road tool's is.
@@ -86,6 +95,9 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     (edit,) = [row for row in overrides["feature_removals"] if row.get("action") == "draw"]
     assert (edit["id"], edit["origin"], edit["feature_type"]) == (
         "edit_canvas_road_001", "blank_canvas", "road")
+    assert (edit["name"], edit["road_class"]) == ("The Salt Road", "trunk")
+    # Its ends were drawn on the two towns, so they are joined to them.
+    assert edit["ends"] == ["Westhold", "Eastgate"]
 
     # Built between the two towns it was drawn between, and on the map's road
     # layer as the author's -- no separate "drawn roads" picture any more.
@@ -94,7 +106,7 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     ours = [row for row in lore["routes"] if row["category"] == "roads"
             and row.get("source") == "author"]
     assert len(ours) == 1, [row["name"] for row in lore["routes"]]
-    assert ours[0]["name"] == "Westhold–Eastgate road"
+    assert ours[0]["name"] == "The Salt Road"
     assert sorted(ours[0]["endpoints"]) and len(ours[0]["endpoints"]) == 2
 
     # The Sculptor selects it, with Remove and Redraw, as a road the author drew.
@@ -106,7 +118,7 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     (road,) = drawn_here
     assert road["applied_edit_id"] == "edit_canvas_road_001"
     assert road["detail"] == "A road from your drawing · author canon"
-    assert road["name"] == "Westhold–Eastgate road"
+    assert road["name"] == "The Salt Road"
     assert {"remove", "reshape"} <= set(road["actions"])
 
     # On the open world, the Sculptor's Road tool takes a town placed in this
@@ -121,7 +133,7 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
       editor.pendingEdits.feature_removals.push(staged);
       try {
         const point = AtlasMapGeometry.latLonToPoint(editor.sheetRect(), lat, lon);
-        return editor.roadTown({clientX: point.x, clientY: point.y})?.name || null;
+        return editor.roadTown({clientX: point.x, clientY: point.y}, {lat, lon})?.name || null;
       } finally {
         editor.pendingEdits.feature_removals.pop();
       }

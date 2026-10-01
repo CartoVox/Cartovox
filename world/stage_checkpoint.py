@@ -1304,7 +1304,7 @@ CIVILISATION_FIELDS = frozenset({
     "build_roads", "drawn_roads", "road_coarsen", "road_max_link_km", "road_wall_elev_m",
     "build_realms", "realm_reach_km", "wilderness_share", "n_minor_realms",
     "drawn_realm_hold", "pass_min_elev_m", "pass_min_climb_m", "pass_min_separation_km",
-    "build_sea_lanes", "port_max_coast_km", "port_share", "sea_lane_max_km",
+    "build_sea_lanes", "drawn_sea_lanes", "port_max_coast_km", "port_share", "sea_lane_max_km",
 })
 
 #: Feature edits the peoples replay: settlements, roads, sea lanes and realms,
@@ -1321,7 +1321,8 @@ CIVILISATION_RECIPE_PARTS = (("drawn_canvas", "cities"), ("drawn_canvas", "realm
 #: file brought are the world's applied edits from its first build
 #: (world/recipe_roads.py), which every key already holds, and the mark that
 #: says so. Handing them over must not read as the recipe changing.
-RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "roads_adopted"))
+RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
+                     ("drawn_canvas", "roads_adopted"))
 
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:

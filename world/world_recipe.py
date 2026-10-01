@@ -203,7 +203,12 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
                             if str(drawn.get("rivers_mode")) == "generated"
                             else "author"),
             **{key: list(geometry.get(key) or []) for key in
-               ("rivers", "labels", "realms", "cities", "roads")},
+               ("rivers", "labels", "realms", "cities", "roads", "sea_lanes")},
+            # Where the geometry came from: the author's drawing, or the
+            # GeoJSON or Azgaar map it was imported from, so a replicated
+            # world's roads still say where they came from.
+            **({"source": str(drawn["source"])}
+               if drawn.get("source") in ("geojson", "azgaar") else {}),
         }
     traced = report.get("traced_outline")
     if isinstance(traced, Mapping):
