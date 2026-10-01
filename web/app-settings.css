@@ -365,7 +365,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   scroll-behavior: auto !important;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   /* A phone gets a full sheet, and the workspace bar steps out of its way. */
   .app-settings {
     top: 0;

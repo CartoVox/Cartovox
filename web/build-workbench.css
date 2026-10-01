@@ -24,7 +24,7 @@
   gap: var(--space-4);
   align-items: start;
 }
-@media (max-width: 860px) {
+@media (max-width: 899px) {
   .build-workbench-layout { grid-template-columns: minmax(0, 1fr); }
 }
 

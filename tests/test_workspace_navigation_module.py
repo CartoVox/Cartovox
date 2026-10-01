@@ -272,13 +272,13 @@ def test_advanced_settings_panels_never_share_the_workspace_column():
     # panel as well -- which took the previews it explains off the screen.
     bounded = styles[styles.index(
         "#tab-settings > .import-workshop { display: flex;"):]
-    bounded = bounded[:bounded.index("@media (max-width: 600px) {")]
+    bounded = bounded[:bounded.index("@media (max-width: 620px) {")]
     assert "flex: 1 1 auto; min-height: 18rem; align-items: stretch;" in bounded
     assert "100dvh" not in bounded
     # The stacked fallback gives the height back to the panel, and says so at
     # the same depth: a bare `.import-controls` could not outrank the scoped
     # rule that made the column a scroller.
-    stacked = bounded[bounded.index("@media (max-width: 1000px) {"):]
+    stacked = bounded[bounded.index("@media (max-width: 1099px) {"):]
     assert "#tab-settings > .import-workshop { display: block; }" in stacked
     assert stacked.count("#tab-settings > .import-workshop .import-visuals") == 1
     # A map arriving shows its review; losing the map gives the sheet the

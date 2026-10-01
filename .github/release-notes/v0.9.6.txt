@@ -93,6 +93,12 @@ since Delta V4, which was shared with invited testers on 30 September
   arrows, the tour's step numbers, card captions and the sheet folio.
   These now use the next ink up, which clears AA on every surface in both
   themes.
+- **Window widths behave the same everywhere.** Panels used to rearrange
+  at about thirty different window widths. At exactly 900px and 1100px
+  wide, two layouts applied at once. There are now ten widths, each with
+  one layout on either side. Narrow-window adjustments now start at the
+  same width across the app, a little earlier than some did before, so
+  nothing wraps in the gaps between them.
 - **Settlement Studio follows your theme.** It and its recipe guide
   stayed dark whatever theme you chose. They now open in Parchment Light
   when you have picked it, and their panels, fields and notes use the

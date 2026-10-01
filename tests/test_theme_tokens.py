@@ -754,6 +754,32 @@ class TypeAndSpaceScaleTests(unittest.TestCase):
         self.assertEqual(offenders, [], "snap to the grid; 4/8/12/16/24px "
                          "are var(--space-1..5)")
 
+    def test_breakpoints_come_from_one_set_and_never_overlap(self):
+        """About 29 widths became ten (DESIGN-REVIEW.md, minor findings).
+
+        `max-width: 900px` and `min-width: 900px` were both live, so at
+        exactly 900px two layouts applied at once, and 1100 did the same.
+        Each band is now `max-width: N` paired with `min-width: N + 1`.
+        Every snap widened its squeeze rule rather than narrowing it: a rule
+        that compacts a strip below 1180px is still needed at 1190px (the
+        manuscript's Save button wrapped when one was narrowed instead).
+        """
+        allowed = {420, 620, 760, 820, 899, 1099, 1200, 1280, 1400, 1520}
+        found = {"max": set(), "min": set()}
+        for path in sorted(WEB.glob("*.css")):
+            source = _without_comments(path.read_text(encoding="utf-8"))
+            for query in re.findall(r"@media[^{]*", source):
+                for edge, width in re.findall(r"(max|min)-width:\s*(\d+)px",
+                                              query):
+                    found[edge].add(int(width))
+        self.assertEqual(found["max"] - allowed, set(),
+                         "a max-width outside the breakpoint set")
+        self.assertEqual({w - 1 for w in found["min"]} - allowed, set(),
+                         "a min-width that does not start the band above one")
+        self.assertEqual(found["max"] & found["min"], set(),
+                         "a width that is both a max and a min applies two "
+                         "layouts at once")
+
     def test_the_scale_is_twelve_rising_steps_in_rem(self):
         tokens = _tokens()
         names = ["--text-2xs", "--text-xs", "--text-sm", "--text-base",

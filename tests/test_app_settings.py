@@ -674,7 +674,7 @@ class SettingsSurfaceTests(unittest.TestCase):
         # in at 34px and the small buttons at 40, against the 44 section 9 asks
         # for. Raised inside the settings surface only — `--control-h-sm` is
         # correct at a pointer and is shared by the whole dashboard.
-        phone = self.css[self.css.index("@media (max-width: 720px)"):]
+        phone = self.css[self.css.index("@media (max-width: 760px)"):]
         self.assertIn("min-height: 44px", phone)
         for selector in (".app-settings-tab", ".app-settings .settings-option",
                          ".app-settings .btn", ".app-settings .icon-btn"):

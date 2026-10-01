@@ -1433,7 +1433,7 @@ body {
 :root[data-app-theme="parchment-light"] .brand-mark img {
   content: url("app-icon-light-192.png");
 }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   #app .home-hero { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
   #app .home-hero-logo { display: none; }
 }
@@ -4468,7 +4468,7 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-rules { margin: 6px 0 14px; padding: 10px var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); }
 #app .lexicon-rules summary { cursor: pointer; color: var(--ink); }
 #app .lexicon-rules .brief-actions { margin-top: var(--space-2); }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   #app .lexicon-layout { grid-template-columns: minmax(0, 1fr); }
   #app .lexicon-detail { position: static; }
 }

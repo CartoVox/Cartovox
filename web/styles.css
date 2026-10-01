@@ -2536,7 +2536,7 @@ a { color: inherit; text-decoration: none; }
    toggle looked as though it had darkened the map itself. */
 #active-map-img.is-filtering { opacity: 1; cursor: progress; }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .map-browser-summary { align-items: flex-start; flex-direction: column; gap: var(--space-2); }
   .map-view-copy { width: 100%; }
   .map-view-copy p { white-space: normal; }
@@ -2835,7 +2835,7 @@ a { color: inherit; text-decoration: none; }
   padding-left: 0;
 }
 .local-regeneration-review > .btn { margin-top: var(--space-1); margin-bottom: 10px; }
-@media (max-width: 600px) {
+@media (max-width: 620px) {
   .local-regeneration-review .local-regeneration-systems { grid-template-columns: 1fr; }
 }
 .sculptor-body > .sculpt-preview-toggle { justify-self: start; }
@@ -3874,7 +3874,7 @@ input[type=range]::-moz-range-thumb {
 .cell-loading, .cell-error { margin: var(--space-3) 0 2px; color: var(--ink-2); font-size: var(--text-sm); }
 .cell-error { color: var(--danger); }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .cell-inspector { top: auto; bottom: 54px; }
   .cell-inspector-body { max-height: 42vh; }
 }
@@ -5436,7 +5436,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .preflight-warning strong { color: var(--accent-hi); margin-right: var(--space-1); }
 .preflight-warning .btn { flex: 0 0 auto; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1099px) {
   .preflight-facts { grid-template-columns: repeat(3, auto); }
   .preflight-shape { grid-column: 1 / -1; }
 }
@@ -7068,7 +7068,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 }
 
 /* Collapse decorative header chrome before any action can be clipped. */
-@media (max-width: 940px) and (min-width: 761px) {
+@media (max-width: 1099px) and (min-width: 761px) {
   .app-header { padding-inline: var(--space-3); }
   .brand-text { display: none; }
   .tab-btn { padding-inline: var(--space-2); }
@@ -7076,7 +7076,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   #btn-generate-full { padding-inline: var(--space-3); }
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1099px) {
   .app-header { grid-template-columns: auto 1fr auto; gap: var(--space-3); }
   .create-toolbar { padding-inline: var(--space-4); }
   .studio-layout, .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .settings-layout, .dossier-layout {
@@ -7127,7 +7127,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .history-stage { padding-inline: 22px; }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 620px) {
   .campaign-profile-row { grid-template-columns: minmax(0, 1fr); }
   .campaign-create-btn { width: 100%; }
   .campaign-head .btn-row { width: 100%; }
@@ -7350,7 +7350,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .btn, .icon-btn, .select { min-height: 40px; }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   /* No room to share the bar: the measurement takes its own line under the
      Render Studio label rather than squeezing the title to nothing. */
   .map-resolution-badge {
@@ -7772,7 +7772,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 /* One column below the two-column breakpoint, and one scroller with it: the
    panel scrolls, the columns do not. Scoped to the same depth as the rules
    above, which a bare class selector could not outrank. */
-@media (max-width: 1000px) {
+@media (max-width: 1099px) {
   .import-review-layout { grid-template-columns: minmax(0, 1fr); }
   #tab-settings > .import-workshop { display: block; }
   #tab-settings > .import-workshop .import-visuals,
@@ -7782,7 +7782,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     scrollbar-gutter: auto; padding-right: 0;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 620px) {
   #tab-settings > .import-workshop { padding: var(--space-3); }
   #tab-settings > .import-workshop .import-preview-pair { grid-template-columns: minmax(0, 1fr); }
 }
@@ -8562,7 +8562,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .celestial-limits ul { margin: 6px 0 0; padding-left: 18px; }
 .celestial-actions { padding: 0 10px 10px; }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .celestial-field-grid { grid-template-columns: 1fr; }
   .celestial-designer > summary { align-items: flex-start; flex-direction: column; }
   .celestial-designer > summary .side-note { text-align: left; white-space: normal; }
@@ -9265,7 +9265,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   position: sticky; right: 0; z-index: 1; background: var(--bg-panel);
   box-shadow: -10px 0 10px -8px rgba(0, 0, 0, .35);
 }
-@media (max-width: 1360px) { .wc-strip-title { display: none; } }
+@media (max-width: 1400px) { .wc-strip-title { display: none; } }
 .wc-desk .world-canvas-stage { flex: 1 1 auto; }
 .coast-detect-panel { position: absolute; right: 12px; top: 12px; z-index: 5; width: min(310px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-panel); box-shadow: var(--shadow-2); }
 .coast-detect-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -9279,7 +9279,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .coast-detect-panel.is-marking:not(.is-painting) > :not(.coast-detect-heading):not(.coast-detect-actions):not(#coast-detect-status):not(#import-coast-status) { display: none; }
 .coast-detect-panel.is-painting > :not(.coast-detect-heading):not(details):not([role="status"]) { display: none; }
 .coast-detect-panel.is-painting > details:not(:has([id$="paint-land"])) { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .coast-detect-panel { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 42%; padding: 10px; }
 }
 /* The names review: wider than the coast panel, one row per reading. */
@@ -9310,12 +9310,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .world-canvas-tool-road.active { color: #f3dcc0; border-color: #c9a27a; background: rgba(201,162,122,.18); }
 .world-canvas-tool-cover.active { color: #d8f0c4; border-color: #8fd66a; background: rgba(112,196,96,.18); }
 .world-canvas-label-editor .eyebrow { margin: 0; }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   /* Narrow desks: the strip wraps rather than hiding its end off-screen. */
   .wc-strip { flex-wrap: wrap; row-gap: var(--space-1); }
   .wc-strip-title { display: none; }
 }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .wc-rail { width: 46px; }
   .wc-rail-section { display: none; }
 }
@@ -9437,7 +9437,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #manuscript-print-content figure { break-inside: avoid; }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1099px) {
   .manuscript-layout { grid-template-columns: 250px minmax(0, 1fr); }
   .manuscript-main.side-open .manuscript-editor-pane { display: flex; }
   .manuscript-toolbar { padding-inline: var(--space-3); }
@@ -10030,7 +10030,7 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .import-mosaic-choice label { display: inline-flex; gap: 6px; align-items: center; }
 .import-mosaic-foot-actions { display: inline-flex; gap: var(--space-2); margin-left: auto; }
 .import-mosaic-side > * { flex-shrink: 0; }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .import-mosaic-body { flex-direction: column; }
   .import-mosaic-stage { min-height: 260px; }
   .import-mosaic-hint { display: none; }
@@ -10429,7 +10429,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-progress > span { display: block; height: 100%; background: var(--accent); }
 .manuscript-main.manuscript-panel-only .manuscript-format,
 .manuscript-main.manuscript-panel-only .manuscript-tools { display: none; }
-@media (max-width: 1100px) {
+@media (max-width: 1099px) {
   .manuscript-layout { grid-template-columns: 250px minmax(0, 1fr); }
   .manuscript-main.side-open .manuscript-editor-pane { display: flex; }
   .manuscript-toolbar { padding-inline: var(--space-3); }
@@ -10497,7 +10497,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-art-list { width:100%; }
 .render-caption-path { grid-column:1 / -1; }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .import-viewer-content { height: 94dvh; }
   .import-viewer-foot #import-viewer-help { display: none; }
   .import-viewer-stage { min-height: 220px; }
@@ -10638,7 +10638,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .rebuild-draft-images { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); }
 .rebuild-draft-images figure { margin:0; min-width:0; }
 .rebuild-draft-images img { width:100%; }
-@media(max-width:600px) { .rebuild-draft-images { grid-template-columns:1fr; } }
+@media(max-width:620px) { .rebuild-draft-images { grid-template-columns:1fr; } }
 
 .rebuild-change-maps { margin:var(--space-3) 0; }
 .rebuild-change-maps label { display:block; margin:10px 0; }
@@ -10754,7 +10754,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .art-star  { fill: var(--accent); }
 .art-chosen { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-dim); }
 
-@media (max-width: 560px) {
+@media (max-width: 620px) {
   .tour-foot { justify-content: center; }
 }
 

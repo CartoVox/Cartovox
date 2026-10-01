@@ -596,7 +596,7 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   padding-right: var(--space-2);
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1099px) {
   /* One scroller here: the page. The workshop must not be an overflow box
      of its own, or its sticky generation row is trapped inside a box that
      never scrolls and stops following the reader down the options. */

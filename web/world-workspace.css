@@ -991,7 +991,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
 
 }
 
-@media (max-width: 520px) {
+@media (max-width: 620px) {
   body.world-workspace-ready #app #tab-studio .world-task-button span {
     font-size: var(--text-2xs);
   }

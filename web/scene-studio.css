@@ -20,7 +20,7 @@
 .scene-page #render-object-viewport { max-height: 65vh; }
 .scene-page #scene-output { display: block; max-width: 100%; max-height: 80vh; margin: 20px auto; object-fit: contain; }
 .scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: var(--space-5); }
-@media (max-width: 600px) { .scene-page main { padding: var(--space-3); border-inline: 0; } .scene-create label { width: 100%; } }
+@media (max-width: 620px) { .scene-page main { padding: var(--space-3); border-inline: 0; } .scene-create label { width: 100%; } }
 
 /* Once a scene is open, keep its title and canvas ahead of page-level chrome.
    Connections and backups remain in the existing contextual task panels. */
@@ -99,7 +99,7 @@
 .scene-page .render-row > label { min-width:0; }
 .scene-page .render-studio-body, .scene-page #render-composition-controls { min-width:0; }
 .scene-page .scene-task p { overflow-wrap:anywhere; }
-@media(max-width:600px) {
+@media(max-width:620px) {
   .scene-page .render-row > label { width:100%; }
   .scene-field-help { width:100%; }
   .scene-task { padding:10px; }
@@ -107,7 +107,7 @@
 
 .scene-help-field { display:grid; align-content:start; flex:1 1 160px; min-width:0; }
 .scene-help-field label { display:grid; gap:6px; }
-@media(max-width:600px) { .scene-help-field { flex-basis:100%; } }
+@media(max-width:620px) { .scene-help-field { flex-basis:100%; } }
 
 .scene-page .btn-row { flex-wrap:wrap; }
 .scene-page .btn { white-space:normal; max-width:100%; }
@@ -115,7 +115,7 @@
 .scene-page #scene-canvas-settings > .render-row > label { display:grid; gap:6px; }
 .scene-page .map-document-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
 .scene-page .map-document-controls > .btn-row, .scene-page .map-document-controls > p, .scene-page .map-document-controls > details, .scene-page .map-document-controls > .render-command-history { grid-column:1 / -1; }
-@media(max-width:600px) {
+@media(max-width:620px) {
   .scene-page #scene-canvas-settings > .render-row, .scene-page .map-document-controls { grid-template-columns:1fr; }
 }
 
@@ -167,14 +167,14 @@
 .scene-inspector-panel .btn-row { gap:6px; }
 .scene-inspector-panel .btn, .scene-inspector-panel .text-btn, .scene-inspector-panel summary, .scene-tool-rail button { cursor:pointer; }
 
-@media(max-width:980px) {
+@media(max-width:1099px) {
   .scene-authoring-workspace { grid-template-columns:1fr; }
   .scene-contextual-inspector { position:static; max-height:none; }
   .scene-inspector-panel { max-height:58vh; }
   .scene-canvas-column { position:static; max-height:none; }
   .scene-canvas-column #render-object-viewport { flex:none; min-height:260px; max-height:65vh; }
 }
-@media(max-width:600px) {
+@media(max-width:620px) {
   .scene-tool-rail { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .scene-canvas-column > .render-row { grid-template-columns:1fr; }
   .scene-inspector-tabs { display:flex; overflow-x:auto; padding-bottom:1px; }
