@@ -31,12 +31,24 @@ from .process_memory import peak_rss_mb as _peak_rss_mb
 
 @dataclass(frozen=True)
 class PlateWindow:
-    """The cell window one plate crops to."""
+    """The cell window one plate crops to.
+
+    Columns run ``c0 <= c < c1``. A window across the date line keeps going
+    past the grid's last column: ``c1`` is then greater than ``grid_w`` and
+    the columns from ``grid_w`` on are the grid's first ``c1 - grid_w``
+    columns again. Everything a stage draws is placed by its *unwrapped*
+    column (:meth:`col`), which is the column itself on every window that
+    does not cross the line -- so those plates are drawn exactly as before.
+    """
 
     r0: int
     r1: int
     c0: int
     c1: int
+    grid_w: int = 0
+
+    def __iter__(self) -> Iterator[int]:
+        return iter((self.r0, self.r1, self.c0, self.c1))
 
     @property
     def nrow(self) -> int:
@@ -45,6 +57,36 @@ class PlateWindow:
     @property
     def ncol(self) -> int:
         return self.c1 - self.c0
+
+    @property
+    def wraps(self) -> bool:
+        """Whether the window runs over the date line."""
+        return 0 < self.grid_w < self.c1
+
+    def col(self, c: Any) -> Any:
+        """A grid column (int, float or array) as this window counts it."""
+        if not self.wraps:
+            return c
+        if isinstance(c, np.ndarray):
+            return np.where(c < self.c0, c + self.grid_w, c)
+        return c + self.grid_w if c < self.c0 else c
+
+    def contains(self, row: Any, col: Any) -> bool:
+        return self.r0 <= row < self.r1 and self.c0 <= self.col(col) < self.c1
+
+    def crop(self, a: np.ndarray) -> np.ndarray:
+        """``a[r0:r1, c0:c1]``, continued from column 0 past the date line."""
+        if not self.wraps:
+            return a[self.r0:self.r1, self.c0:self.c1]
+        rows = a[self.r0:self.r1]
+        return np.concatenate(
+            (rows[:, self.c0:], rows[:, :self.c1 - self.grid_w]), axis=1)
+
+
+def window_of(grid: Any, window: Any) -> PlateWindow:
+    """``(r0, r1, c0, c1)`` from :func:`world.atlas.plate_window` on ``grid``."""
+    r0, r1, c0, c1 = window
+    return PlateWindow(int(r0), int(r1), int(c0), int(c1), int(grid.w))
 
 
 @dataclass(frozen=True)
@@ -83,8 +125,7 @@ class Resampler:
         self.Hp = int(Hp)
 
     def crop(self, a: np.ndarray) -> np.ndarray:
-        w = self.window
-        return a[w.r0:w.r1, w.c0:w.c1]
+        return self.window.crop(a)
 
     def up(self, a: np.ndarray, mode: int = Image.BICUBIC) -> np.ndarray:
         arr = np.asarray(a, dtype=np.float32)
@@ -698,7 +739,10 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
                 pts, widths = [], []
                 prev_col = None
                 continue
-            if not (r0 <= ry < r1 and c0 <= rx < c1):
+            # On a sheet across the date line the columns past it count on
+            # from the last one, so a channel crossing the line runs on.
+            ux = window.col(rx)
+            if not (r0 <= ry < r1 and c0 <= ux < c1):
                 flush()
                 pts, widths = [], []
                 prev_col = None
@@ -706,16 +750,17 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
             # Flow routing wraps in longitude, so a channel can leave one edge
             # of the sheet and arrive at the other. Drawn as one polyline that
             # is a straight line across the whole map.
-            if prev_col is not None and abs(int(rx) - prev_col) > ncol // 2:
+            if prev_col is not None and abs(int(ux) - prev_col) > ncol // 2:
                 flush()
                 pts, widths = [], []
-            prev_col = int(rx)
+            prev_col = int(ux)
             if riv.get("geometry_xy") is not None:
-                pts.append(((rxf - c0) * px_per_cell, (ryf - r0) * px_per_cell))
+                pts.append(((rxf + (ux - rx) - c0) * px_per_cell,
+                            (ryf - r0) * px_per_cell))
                 lv = np.log10(max(mean_q, 0.01)) - np.log10(max(
                     float(cfg.river_min_mean_discharge_m3s), 0.01))
             else:
-                pts.append(((rx - c0 + 0.5) * px_per_cell,
+                pts.append(((ux - c0 + 0.5) * px_per_cell,
                             (ry - r0 + 0.5) * px_per_cell))
                 lv = np.log10(max(drain_full[ry, rx], 1.0)) - np.log10(
                     max(cfg.river_threshold_km2, 1.0))
@@ -727,9 +772,9 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # there, which is what a delta looks like on a plate and costs the map no
     # invented geography.
     for dl in getattr(hydro, "deltas", []) or []:
-        if not (r0 <= dl["row"] < r1 and c0 <= dl["col"] < c1):
+        if not window.contains(dl["row"], dl["col"]):
             continue
-        x0 = (dl["col"] - c0 + 0.5) * px_per_cell
+        x0 = (window.col(dl["col"]) - c0 + 0.5) * px_per_cell
         y0 = (dl["row"] - r0 + 0.5) * px_per_cell
         reach_px = dl["reach_km"] / max(km_per_px, 1e-6) * SS
         base = float(np.arctan2(dl["dy"], dl["dx"]))
@@ -830,6 +875,9 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
         """
         out, cur, prev_col = [], [], None
         for ry, rx in path:
+            # Counted on past the date line on a sheet that crosses it, so
+            # a road over the line is one road there.
+            rx = window.col(rx)
             if not (r0 <= ry < r1 and c0 <= rx < c1):
                 if cur:
                     out.append(cur)
@@ -1133,9 +1181,9 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             rows += [(c, 1) for c in getattr(civ, "towns", [])]
         for rec, tier in rows:
             ry, rx = rec["row"], rec["col"]
-            if not (r0 <= ry < r1 and c0 <= rx < c1):
+            if not window.contains(ry, rx):
                 continue
-            X = (rx - c0 + 0.5) * px_per_cell
+            X = (window.col(rx) - c0 + 0.5) * px_per_cell
             Y = (ry - r0 + 0.5) * px_per_cell
             town_marks.append((X, Y, tier, rec))
             if stamped:
@@ -1146,10 +1194,10 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
 
     if stamped and settle is not None:
         for f in getattr(settle, "forts", []) or []:
-            if not (r0 <= f["row"] < r1 and c0 <= f["col"] < c1):
+            if not window.contains(f["row"], f["col"]):
                 continue
             stamps.append((int((f["row"] - r0 + 0.5) * px_per_cell),
-                           int((f["col"] - c0 + 0.5) * px_per_cell),
+                           int((window.col(f["col"]) - c0 + 0.5) * px_per_cell),
                            "fort", (), unit * 2.4,
                            int(rng.integers(0, 999)), False))
 
@@ -1194,7 +1242,7 @@ def stage_leylines(img: Image.Image, geometry: PlateGeometry,
     for line in getattr(fantasy, "leylines", []):
         runs, pts, prev_x = [], [], None
         for lat, lon in line:
-            x = (lon + 180) / 360 * grid.w
+            x = window.col((lon + 180) / 360 * grid.w)
             y = (90 - lat) / 180 * grid.h
             if not (c0 <= x < c1 and r0 <= y < r1):
                 if pts:

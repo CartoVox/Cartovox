@@ -73,32 +73,6 @@ def author_regions(world_dir: str) -> List[Dict[str, Any]]:
     return regions[:MAX_AUTHOR_PLATES]
 
 
-def _one_side_of_the_seam(grid, cells: np.ndarray) -> tuple[np.ndarray, bool]:
-    """The cells a realm's sheet can frame, and whether the date line cut it.
-
-    A sheet is a run of columns inside -180..180 (the renderer never wraps),
-    so a realm whose smallest covering arc crosses the date line would be
-    framed from its westmost to its eastmost cell: the whole width of the
-    world. Such a realm is framed on the side of the line holding most of
-    it. A realm whose smallest arc stays inside the map is returned as it
-    came, so its sheet is exactly what it always was.
-    """
-    lon = np.asarray(grid.lon2d_deg[cells[:, 0], cells[:, 1]], dtype=float)
-    ordered = np.unique(lon)
-    if len(ordered) < 2:
-        return cells, False
-    gaps = np.diff(ordered)
-    # The gap across the seam, from the eastmost cell round to the westmost.
-    seam_gap = ordered[0] + 360.0 - ordered[-1]
-    widest = int(np.argmax(gaps))
-    if seam_gap >= gaps[widest]:
-        return cells, False
-    # The smallest arc runs east from the widest gap, over the date line.
-    east = lon > ordered[widest]
-    keep = east if int(east.sum()) >= int((~east).sum()) else ~east
-    return cells[keep], True
-
-
 def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]]
                   ) -> List[Dict[str, Any]]:
     """One regional plate per author region, framed on the region itself."""
@@ -117,17 +91,16 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]]
                 cells = np.argwhere(mask)
             if not len(cells):
                 continue
-            cells, cut = _one_side_of_the_seam(grid, cells)
+            # A realm across the date line is framed across it, whole.
             window = _bbox_window(grid, cells, margin=0.12,
                                   min_height_km=float(cfg.plate_region_km) * 0.6,
                                   aspect=1.35)
             why = f"your realm {region['title']}, framed on the border you drew"
-            if cut:
-                why += ", on the side of the date line that holds most of it"
         else:
             centre = region["centre"]
+            # The child map's own window, over the date line if it runs over it.
             window = _window_from_km(grid, float(centre["lat"]), float(centre["lon"]),
-                                     2.0 * float(region["radius_km"]))
+                                     2.0 * float(region["radius_km"]), wrap=True)
             why = f"your child map {region['title']}, framed on its own window"
         index = len(plates) + 1
         plates.append({

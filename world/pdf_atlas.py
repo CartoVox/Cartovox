@@ -1177,12 +1177,12 @@ def place_on_plate(lat: float, lon: float, region: Sequence[float],
                    inset: float = GAZETTEER_EDGE_INSET) -> bool:
     """Whether a point lies inside a plate's window, clear of its frame.
 
-    Windows are ``(lat_min, lat_max, lon_min, lon_max)``. The renderer clips
-    them to -180..180 (`world.atlas.plate_window`), so a saved one never
-    crosses the date line; but a window whose western edge lies east of its
-    eastern one is read as crossing it rather than as empty, and longitude is
-    compared round the circle, so a place at 179.5 degrees and a window
-    running from 170 to -170 agree. A pole, or a window that goes all the way
+    Windows are ``(lat_min, lat_max, lon_min, lon_max)``. A plate across the
+    date line is saved with its eastern edge past 180 degrees
+    (`world.atlas.plate_window`), and a window whose western edge lies east
+    of its eastern one is read as crossing it too rather than as empty;
+    longitude is compared round the circle, so a place at -179.5 degrees and
+    a window running from 170 to 190 agree. A pole, or a window that goes all the way
     round, is not an edge the frame cuts, so it takes no inset.
     """
     lat_min, lat_max, lon_min, lon_max = (float(value) for value in region)

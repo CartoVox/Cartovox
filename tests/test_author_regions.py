@@ -322,7 +322,8 @@ def test_polygon_fixture_is_narrow_enough_to_mean_what_it_says():
     assert 0 < mask.mean() < 0.1
 
 
-def test_a_realm_across_the_date_line_is_framed_on_its_larger_side_not_the_whole_width():
+def test_a_realm_across_the_date_line_is_framed_whole_across_it():
+    from world.atlas import plate_window
     from world.author_plates import region_plates
     from world.plates import _bbox_window
     grid = Grid(W, H, 6371.0)
@@ -331,10 +332,14 @@ def test_a_realm_across_the_date_line_is_framed_on_its_larger_side_not_the_whole
     straddling = {"kind": "realm", "title": "Tidewrack", "points": box(160, 20, -170, -10)}
     plate, = region_plates(grid, _cfg(), land, [straddling])
     lat0, lat1, lon0, lon1 = plate["region"]
-    assert lon1 - lon0 < 60, plate["region"]           # was -180..180, a sliver of the world
-    assert 150 <= lon0 <= 160 and lon1 == 180.0
+    # Not -180..180 (the whole world), and not the larger side alone: both
+    # sides, the eastern edge counted on past the line.
+    assert lon1 - lon0 < 60, plate["region"]
+    assert 150 <= lon0 <= 160 and 190 <= lon1 <= 200, plate["region"]
     assert lat0 <= -10 + 3 and lat1 >= 20 - 3
-    assert "date line" in plate["why"]
+    assert plate["why"] == "your realm Tidewrack, framed on the border you drew"
+    r0, r1, c0, c1 = plate_window(grid, plate["region"])
+    assert c0 < W < c1 <= c0 + W
     # A realm that does not cross the line is framed exactly as before.
     for realm in DRAWN:
         cells = np.argwhere(polygon_mask(realm["points"], grid.w, grid.h) & land)

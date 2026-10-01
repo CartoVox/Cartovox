@@ -967,15 +967,40 @@ def plate_window(grid, region):
 
     Shared with the memory preflight so the announcement made before the atlas
     stage describes the same plates the renderer will actually build.
+
+    A window across the date line has its eastern edge past 180 degrees (or
+    east of its western one), and its columns run on past ``grid.w``: ``c1``
+    is then up to ``c0 + grid.w``, and column ``grid.w + k`` is column ``k``
+    again (``world.atlas_stages.PlateWindow``). Every other window is the
+    run of columns it always was.
     """
     if region is None:
         return 0, grid.h, 0, grid.w
     lat_min, lat_max, lon_min, lon_max = region
     r0 = int(np.clip((90 - lat_max) / 180 * grid.h, 0, grid.h - 2))
     r1 = int(np.clip((90 - lat_min) / 180 * grid.h, r0 + 2, grid.h))
+    if lon_max < lon_min:
+        lon_max += 360.0
+    if lon_min < -180.0:
+        lon_min, lon_max = lon_min + 360.0, lon_max + 360.0
+    elif lon_min >= 180.0:
+        lon_min, lon_max = lon_min - 360.0, lon_max - 360.0
+    if lon_max > 180.0 and lon_min > -180.0:
+        # Across the date line: the window runs on east from its western
+        # edge, at most once round.
+        c0 = int(np.clip((lon_min + 180) / 360 * grid.w, 0, grid.w - 1))
+        c1 = int(np.clip((lon_max + 180) / 360 * grid.w, c0 + 2, c0 + grid.w))
+        if c1 > grid.w:
+            return r0, r1, c0, c1
     c0 = int(np.clip((lon_min + 180) / 360 * grid.w, 0, grid.w - 2))
     c1 = int(np.clip((lon_max + 180) / 360 * grid.w, c0 + 2, grid.w))
     return r0, r1, c0, c1
+
+
+def _plate_window_on(grid, r0, r1, c0, c1):
+    """The window ``plate_window`` returned, able to count past the date line."""
+    from .atlas_stages import PlateWindow
+    return PlateWindow(int(r0), int(r1), int(c0), int(c1), int(grid.w))
 
 
 def plan_plates(grid, cfg, plates, budget_bytes=None):
@@ -1123,7 +1148,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     veil: called as ``veil(img, (r0, r1, c0, c1), grid)`` on the finished,
     lettered map before the paper, projection and frame, returning the image
     to carry on with. A player's copy lays its campaign's fog here, so the
-    fog is projected and framed with the map it covers.
+    fog is projected and framed with the map it covers. The window unpacks
+    as ``(r0, r1, c0, c1)``; on a plate across the date line ``c1`` is past
+    ``grid.w`` (see :func:`plate_window`).
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1160,7 +1187,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         SS = plan.supersample
         Wp, Hp = W * SS, H * SS
 
-    window = PlateWindow(r0, r1, c0, c1)
+    window = PlateWindow(r0, r1, c0, c1, grid.w)
     resampler = Resampler(window, Wp, Hp)
     px_per_cell = Wp / ncol
     # Nominal symbol size, in *final* pixels. It has to be derived from the
@@ -1296,7 +1323,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             }
 
         if veil is not None:
-            img = veil(img, (r0, r1, c0, c1), grid)
+            img = veil(img, window, grid)
 
         # ---- aged paper vignette ---------------------------------------
         arr = np.asarray(img).astype(np.float32)
@@ -1349,7 +1376,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         if has_names and band and (title or (names or {}).get("world")):
             cap0 = band
             ftm = _font(max(16, int(min(W * 0.024, cap0 * 0.34))), "display")
-            head0 = _plate_heading(title, names, mode, civ, r0, r1, c0, c1)
+            head0 = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
+                                   grid.w)
             try:
                 tw = d.textlength(head0.upper(), font=ftm)
             except Exception:
@@ -1386,7 +1414,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             cap = band if band else int(sheet_height * 0.10)
             ft = _font(max(16, int(min(W * 0.024, cap * 0.34))), "display")
             fs = _font(max(10, int(min(W * 0.0105, cap * 0.15))), "italic")
-            head = _plate_heading(title, names, mode, civ, r0, r1, c0, c1)
+            head = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
+                                  grid.w)
             sub = {"world": "the known world",
                    "continent": "a continent of " + str(world_name),
                    "region": "a region of " + str(world_name)}.get(mode, "")
@@ -1427,6 +1456,9 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
     Parallels are labelled at the left edge and meridians along the bottom,
     inside the neatline with a paper halo, so the sheet carries its own
     coordinates without stealing margin from the cartouche.
+
+    On a sheet across the date line the meridians count on past 180 degrees
+    and are lettered as the longitudes they are: 170°E, 180°, 170°W.
     """
     lat_top = 90.0 - r0 * 180.0 / grid.h
     lat_bot = 90.0 - r1 * 180.0 / grid.h
@@ -1450,6 +1482,15 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         text = f"{abs(value):g}°"
         return text + (positive if value > 0 else negative if value < 0 else "")
 
+    def fmt_lon(value):
+        # Past the date line a meridian is the longitude it lands on west of
+        # it; the line itself is neither east nor west.
+        if value > 180.0 + 1e-9:
+            value -= 360.0
+        elif abs(value - 180.0) <= 1e-9:
+            return "180°"
+        return fmt(value, "E", "W")
+
     lat = np.ceil(lat_bot / step) * step
     while lat < lat_top - 1e-9:
         y = (lat_top - lat) / lat_span * H
@@ -1463,7 +1504,7 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         x = (lon - lon_left) / lon_span * W
         d.line([(x, 0), (x, H)], fill=line, width=width)
         if 0.05 * W < x < 0.95 * W:
-            d.text((x, H - inset), fmt(lon, "E", "W"), font=font, fill=INK,
+            d.text((x, H - inset), fmt_lon(lon), font=font, fill=INK,
                    anchor="mb", stroke_width=2, stroke_fill=halo)
         lon += step
 
@@ -1488,11 +1529,26 @@ def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1):
     fx1 = x0 + c1 / grid.w * iw
     fy0 = y0 + r0 / grid.h * ih
     fy1 = y0 + r1 / grid.h * ih
-    d.rectangle([fx0, fy0, max(fx0 + 2, fx1), max(fy0 + 2, fy1)],
-                outline=(168, 44, 36, 230), width=max(1, int(W / 900)))
+    frame = (168, 44, 36, 230)
+    weight = max(1, int(W / 900))
+    if c1 <= grid.w:
+        d.rectangle([fx0, fy0, max(fx0 + 2, fx1), max(fy0 + 2, fy1)],
+                    outline=frame, width=weight)
+        return
+    # A sheet across the date line is framed where it lies: open at the
+    # inset's east edge and carried on from its west edge, the way the sheet
+    # itself runs on.
+    fy1 = max(fy0 + 2, fy1)
+    east = x0 + iw - 1
+    west = x0 + (c1 - grid.w) / grid.w * iw
+    for xa, xb, open_side in ((fx0, east, "east"), (x0, west, "west")):
+        d.line([(xa, fy0), (xb, fy0)], fill=frame, width=weight)
+        d.line([(xa, fy1), (xb, fy1)], fill=frame, width=weight)
+        edge = xa if open_side == "east" else xb
+        d.line([(edge, fy0), (edge, fy1)], fill=frame, width=weight)
 
 
-def _plate_heading(title, names, mode, civ, r0, r1, c0, c1):
+def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):
     """
     A regional plate is titled for the country it shows, not for the planet:
     "a region of X" under the heading "X" says nothing.
@@ -1502,12 +1558,14 @@ def _plate_heading(title, names, mode, civ, r0, r1, c0, c1):
     world_name = (names or {}).get("world") if names else None
     if mode == "world" or civ is None or not names:
         return world_name or "the world"
+    from .atlas_stages import PlateWindow
+    window = PlateWindow(r0, r1, c0, c1, int(grid_w))
     best = None
     for i, c in enumerate(civ.cradles, 1):
-        if not (r0 <= c["row"] < r1 and c0 <= c["col"] < c1):
+        if not window.contains(c["row"], c["col"]):
             continue
         dy = c["row"] - (r0 + r1) / 2
-        dx = c["col"] - (c0 + c1) / 2
+        dx = window.col(c["col"]) - (c0 + c1) / 2
         dd = dy * dy + dx * dx
         if best is None or dd < best[0]:
             best = (dd, names.get("realms", {}).get(f"C{i}"))
@@ -1530,15 +1588,17 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                          interior_points, label_budget_contract, spine)
 
     ppc = W / ncol                      # output pixels per grid cell
+    # Columns are counted on past the date line on a sheet that crosses it,
+    # so a name is set where its place lies on the sheet.
+    window = _plate_window_on(grid, r0, r1, c0, c1)
 
     def xy(row, col):
-        return ((col - c0 + 0.5) * ppc, (row - r0 + 0.5) * ppc)
+        return ((window.col(col) - c0 + 0.5) * ppc, (row - r0 + 0.5) * ppc)
 
     def inside(row, col):
-        return r0 <= row < r1 and c0 <= col < c1
+        return window.contains(row, col)
 
-    def crop(a):
-        return a[r0:r1, c0:c1]
+    crop = window.crop
 
     LANDC = crop(land)
     # Water as the reader sees it: sea, lake and salt pan. Rivers are left out
@@ -1606,10 +1666,11 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     def sub_mask(cells):
         m = np.zeros((nrow, ncol), bool)
         cells = np.asarray(cells)
+        cols = window.col(cells[:, 1])
         sel = ((cells[:, 0] >= r0) & (cells[:, 0] < r1)
-               & (cells[:, 1] >= c0) & (cells[:, 1] < c1))
+               & (cols >= c0) & (cols < c1))
         if sel.any():
-            m[cells[sel, 0] - r0, cells[sel, 1] - c0] = True
+            m[cells[sel, 0] - r0, cols[sel] - c0] = True
         return m
 
     # --- 1. open water -------------------------------------------------
@@ -1715,7 +1776,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         from .analysis import label_components
         _, rcomps = label_components(grid, land & (elev > 1800.0),
                                      min_area_km2=25000.0)
-        skeleton_crop = (np.asarray(ridge_skeleton, dtype=bool)[r0:r1, c0:c1]
+        skeleton_crop = (crop(np.asarray(ridge_skeleton, dtype=bool))
                          if ridge_skeleton is not None else None)
         # Every visible named range is audited. The profile budget, rather than
         # an unrelated hard-coded cap, decides how many reach the placer.
@@ -1941,13 +2002,14 @@ def _legend_entries(fantasy, names, FID, grid, r0, r1, c0, c1):
     present = sorted(set(int(v) for v in np.unique(FID) if v > 0))
     if not present:
         return []
+    window = _plate_window_on(grid, r0, r1, c0, c1)
     entries, claimed = [], set()
     powers = (names or {}).get("powers", {}) if names else {}
     for i, r in enumerate(getattr(fantasy, "regions", []) or [], 1):
         fid = int(r.get("fantasy_id", r.get("id", 0)) or 0)
         ry = int(np.clip((90 - r["lat"]) / 180 * grid.h, 0, grid.h - 1))
         rx = int(np.clip((r["lon"] + 180) / 360 * grid.w, 0, grid.w - 1))
-        if fid not in present or not (r0 <= ry < r1 and c0 <= rx < c1):
+        if fid not in present or not window.contains(ry, rx):
             continue
         nm = powers.get(f"P{i}") or r.get("name") or FANTASY_NAME.get(fid, "")
         if nm:

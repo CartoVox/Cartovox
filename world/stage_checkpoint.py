@@ -1628,12 +1628,14 @@ def plate_fingerprint(plate: Mapping[str, Any], grid: Any, names: Mapping[str, A
                       fantasy: Any) -> str:
     """Everything story-side one plate is drawn from, as a digest."""
     from . import atlas
-    r0, r1, c0, c1 = atlas.plate_window(grid, plate.get("region"))
+    from .atlas_stages import window_of
+    # Counted on past the date line, as the plate itself is drawn.
+    window = window_of(grid, atlas.plate_window(grid, plate.get("region")))
     powers = (names or {}).get("powers") or {}
     inside = []
     for index, region in enumerate(getattr(fantasy, "regions", None) or [], 1):
         cell = _power_cell(grid, region) if isinstance(region, Mapping) else None
-        if cell is None or not (r0 <= cell[0] < r1 and c0 <= cell[1] < c1):
+        if cell is None or not window.contains(cell[0], cell[1]):
             continue
         # The world sheet letters only large places of power, and a place
         # enters any sheet's key only with a magical class; a small story pin

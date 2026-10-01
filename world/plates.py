@@ -185,8 +185,15 @@ def _km_per_deg_lat(grid):
     return np.pi * grid.radius_km / 180.0
 
 
-def _window_from_km(grid, lat_c, lon_c, height_km, aspect=1.35):
-    """A window of a given physical size, centred on a point."""
+def _window_from_km(grid, lat_c, lon_c, height_km, aspect=1.35, wrap=False):
+    """A window of a given physical size, centred on a point.
+
+    A window that would run over the date line is slid back inside the map,
+    which keeps its centre on the sheet. With ``wrap`` -- a subject that
+    itself lies across the line -- it is left where it is instead, its
+    eastern edge past 180 degrees, and the renderer carries the sheet on
+    over the line (``world.atlas.plate_window``).
+    """
     kpd = _km_per_deg_lat(grid)
     lat_span = height_km / kpd
     coslat = max(0.22, np.cos(np.deg2rad(lat_c)))
@@ -201,8 +208,11 @@ def _window_from_km(grid, lat_c, lon_c, height_km, aspect=1.35):
         lat0, lat1 = -86.0, -86.0 + lat_span
     lon0 = lon_c - lon_span / 2
     lon1 = lon_c + lon_span / 2
-    # The renderer indexes columns directly, so a window may not straddle the
-    # map seam. center_continents already put that seam in open water.
+    if wrap:
+        return (lat0, lat1) + _across_the_line(lon0, lon1)
+    # A window whose subject does not cross the seam is kept off it, which is
+    # the sheet it has always been; center_continents usually put the seam in
+    # open water anyway.
     if lon0 < -180.0:
         lon0, lon1 = -180.0, -180.0 + lon_span
     if lon1 > 180.0:
@@ -210,13 +220,50 @@ def _window_from_km(grid, lat_c, lon_c, height_km, aspect=1.35):
     return (lat0, lat1, lon0, lon1)
 
 
+def _across_the_line(lon0, lon1):
+    """A window's longitudes with its western edge inside the map.
+
+    The eastern edge is then past 180 degrees exactly when the window crosses
+    the date line, and the window is never more than once round.
+    """
+    lon1 = min(lon1, lon0 + 360.0)
+    shift = 360.0 * np.floor((lon0 + 180.0) / 360.0)
+    return (float(lon0 - shift), float(lon1 - shift))
+
+
+def _smallest_arc(lon):
+    """The narrowest run of longitude holding every value, as ``(west, east)``.
+
+    Longitude is a circle, so a set of cells either side of the date line is
+    held by a short arc over the line rather than by the whole map between
+    its westmost and eastmost cells. ``east`` is past 180 exactly when that
+    arc crosses the line; otherwise this is ``(min, max)``.
+    """
+    ordered = np.unique(np.asarray(lon, dtype=float))
+    if len(ordered) < 2:
+        return float(ordered[0]), float(ordered[0])
+    gaps = np.diff(ordered)
+    seam_gap = ordered[0] + 360.0 - ordered[-1]
+    widest = int(np.argmax(gaps))
+    # A tie (a world-girdling landmass, every gap one cell) stays unturned.
+    if seam_gap >= gaps[widest] - 1e-6:
+        return float(ordered[0]), float(ordered[-1])
+    return float(ordered[widest + 1]), float(ordered[widest] + 360.0)
+
+
 def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
                  max_expand=0.20):
-    """A window around a set of cells, padded and forced to a sane aspect."""
+    """A window around a set of cells, padded and forced to a sane aspect.
+
+    Cells either side of the date line are framed across it (the eastern
+    edge past 180 degrees), not from the westmost to the eastmost cell --
+    which was the whole width of the world.
+    """
     lat = grid.lat2d_deg[cells[:, 0], cells[:, 1]]
     lon = grid.lon2d_deg[cells[:, 0], cells[:, 1]]
     lat0, lat1 = float(lat.min()), float(lat.max())
-    lon0, lon1 = float(lon.min()), float(lon.max())
+    lon0, lon1 = _smallest_arc(lon)
+    across = lon1 > 180.0
 
     dh = (lat1 - lat0) * margin
     dw = (lon1 - lon0) * margin
@@ -229,7 +276,8 @@ def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
     h_km = (lat1 - lat0) * kpd
     w_km = (lon1 - lon0) * kpd * coslat
     if h_km < min_height_km:
-        return _window_from_km(grid, lat_c, (lon0 + lon1) / 2, min_height_km, aspect)
+        return _window_from_km(grid, lat_c, (lon0 + lon1) / 2, min_height_km, aspect,
+                               wrap=across)
 
     # Widen or heighten so the sheet is never a sliver — but not so far that
     # the next continent walks onto the plate.
@@ -246,6 +294,8 @@ def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
         lat0, lat1 = lat0 - extra, lat1 + extra
 
     lat0, lat1 = max(-86.0, lat0), min(86.0, lat1)
+    if across:
+        return (lat0, lat1) + _across_the_line(lon0, lon1)
     if lon0 < -180.0:
         lon1 += (-180.0 - lon0)
         lon0 = -180.0

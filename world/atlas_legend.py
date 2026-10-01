@@ -34,6 +34,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .atlas_stages import PlateWindow, window_of
+
 #: Swatch size on the page, and the density its picture is drawn at.
 CHIP_W_IN = 0.44
 CHIP_H_IN = 0.22
@@ -236,45 +238,43 @@ def _grid_shape(world_dir: str, inputs: Optional[Mapping[str, Any]]
     return width, height, float(radius)
 
 
-def _window(shape: Tuple[int, int, float], region: Sequence[float]
-            ) -> Tuple[int, int, int, int]:
+def _window(shape: Tuple[int, int, float], region: Sequence[float]) -> PlateWindow:
+    """The plate's cell window, counting on past the date line if it crosses it."""
     from .atlas import plate_window
     width, height, _radius = shape
-    return plate_window(SimpleNamespace(w=width, h=height), tuple(region))
+    grid = SimpleNamespace(w=width, h=height)
+    return window_of(grid, plate_window(grid, tuple(region)))
 
 
-def _in(rec: Mapping[str, Any], window: Tuple[int, int, int, int]) -> bool:
-    r0, r1, c0, c1 = window
+def _in(rec: Mapping[str, Any], window: PlateWindow) -> bool:
     try:
-        return r0 <= int(rec["row"]) < r1 and c0 <= int(rec["col"]) < c1
+        return window.contains(int(rec["row"]), int(rec["col"]))
     except (KeyError, TypeError, ValueError):
         return False
 
 
-def _path_in(path: Any, window: Tuple[int, int, int, int]) -> bool:
+def _path_in(path: Any, window: PlateWindow) -> bool:
     """Whether a route runs through a window far enough to be drawn (3 points)."""
-    r0, r1, c0, c1 = window
     inside = 0
     for point in path:
         try:
             ry, rx = int(point[0]), int(point[1])
         except (TypeError, ValueError, IndexError):
             continue
-        if r0 <= ry < r1 and c0 <= rx < c1:
+        if window.contains(ry, rx):
             inside += 1
             if inside >= 3:
                 return True
     return False
 
 
-def _line_in(line: Any, window: Tuple[int, int, int, int], shape) -> bool:
+def _line_in(line: Any, window: PlateWindow, shape) -> bool:
     width, height, _radius = shape
-    r0, r1, c0, c1 = window
     inside = 0
     for lat, lon in line or []:
         x = (float(lon) + 180.0) / 360.0 * width
         y = (90.0 - float(lat)) / 180.0 * height
-        if c0 <= x < c1 and r0 <= y < r1:
+        if window.contains(y, x):
             inside += 1
             if inside >= 3:
                 return True
@@ -374,13 +374,13 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
         window = windows.get(plate["file"])
         if window is None:
             continue
-        r0, r1, c0, c1 = window
+        crop = window.crop
         mode = plate_mode(plate)
         stamped = mode in ("continent", "region")
-        L = land[r0:r1, c0:c1]
-        E = elevation[r0:r1, c0:c1]
-        B = biome[r0:r1, c0:c1]
-        FID = np.asarray(fantasy.id_map)[r0:r1, c0:c1]
+        L = crop(land)
+        E = crop(elevation)
+        B = crop(biome)
+        FID = crop(np.asarray(fantasy.id_map))
 
         # -- settlements and works
         tiers = [("capital", "Seat of a realm", 3, getattr(civ, "cradles", []) or []),
@@ -404,9 +404,9 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
                  [{"type": "sprite", "kind": "fort", "args": ()}])
 
         # -- lines
-        if np.asarray(hydro.is_river)[r0:r1, c0:c1].any():
+        if crop(np.asarray(hydro.is_river)).any():
             mark("lines", "river", "River", plate, [{"type": "river"}])
-        realm = np.asarray(settle.realm)[r0:r1, c0:c1]
+        realm = crop(np.asarray(settle.realm))
         if ((realm >= 0) & L).any():
             mark("lines", "frontier", "Realm frontier; a realm's land is washed in its colour",
                  plate, [{"type": "frontier"}])
@@ -440,7 +440,7 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
                     mark("terrain", "hill", "Hills", plate,
                          [{"type": "sprite", "kind": "hill", "args": ()}])
             if btype is not None:
-                volcanic = np.isin(np.asarray(btype)[r0:r1, c0:c1], (ARC, SUBDUCT))
+                volcanic = np.isin(crop(np.asarray(btype)), (ARC, SUBDUCT))
                 if (plain & volcanic & (E > 900.0)).any():
                     mark("terrain", "volcano", "Volcanoes", plate,
                          [{"type": "sprite", "kind": "volcano", "args": ()}])
@@ -485,7 +485,7 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
         if (~L).any():
             mark("water", "sea", "Sea: shallows to 100 m, open sea from 520 m, "
                  "deep from 4,000 m", plate, [{"type": "sea"}])
-        if np.asarray(hydro.lake)[r0:r1, c0:c1].any():
+        if crop(np.asarray(hydro.lake)).any():
             mark("water", "lake", "Lake", plate, [{"type": "lake"}])
     return land_total
 

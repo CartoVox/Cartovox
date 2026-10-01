@@ -322,7 +322,10 @@ def fog_veil(mask: np.ndarray) -> Callable:
         r0, r1, c0, c1 = window
         height, width = mask.shape
         box = (c0 / grid.w * width, r0 / grid.h * height, c1 / grid.w * width, r1 / grid.h * height)
-        seen = Image.fromarray((mask * 255).astype(np.uint8), "L").resize(
+        # A sheet across the date line runs on past the raster's east edge,
+        # so the fog is read from the raster laid twice side by side.
+        whole = mask if c1 <= grid.w else np.concatenate((mask, mask), axis=1)
+        seen = Image.fromarray((whole * 255).astype(np.uint8), "L").resize(
             img.size, Image.Resampling.BILINEAR, box=box)
         seen = seen.filter(ImageFilter.GaussianBlur(float(max(1.0, img.width / 400))))
         clear = np.asarray(seen, dtype=np.float32)[..., None] / 255.0
