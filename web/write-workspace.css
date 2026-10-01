@@ -618,3 +618,69 @@ body.write-workspace-ready #app #tab-manuscript .write-desk.is-split {
     grid-row: 3;
   }
 }
+
+/* The empty desk: the page the writing will be set on, beside the one step
+   that fills it. The sample takes the book's own face (--ms-font is set on
+   the manuscript main by the book style), so changing the style changes the
+   promise. No frame: the page is the only shape on the desk. */
+#app #manuscript-empty.manuscript-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 300px);
+  gap: 48px;
+  place-items: center start;
+  justify-content: center;
+  align-content: center;
+  padding: var(--space-5);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  text-align: left;
+}
+#app #manuscript-empty.hidden { display: none; }
+.manuscript-empty-sample {
+  margin: 0;
+  width: 100%;
+  -webkit-mask-image: linear-gradient(to bottom, black 62%, transparent 98%);
+  mask-image: linear-gradient(to bottom, black 62%, transparent 98%);
+}
+.manuscript-empty-sample .manuscript-empty-page {
+  width: 100%;
+  aspect-ratio: 8.5 / 11;
+  padding: 40px 36px;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  user-select: none;
+}
+.manuscript-empty-page .ms-running-header {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-2xs);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.manuscript-empty-page .manuscript-page-chapter {
+  margin: var(--space-5) 0 var(--space-4) !important;
+  font-size: var(--text-xl);
+}
+.manuscript-empty-page .manuscript-page-body p + p { text-indent: 1.5em; }
+/* The page keeps the page's ink: the empty-state rules above colour their
+   headings and prose from the chrome, which is pale on paper at night. */
+#app #manuscript-empty .manuscript-empty-page .manuscript-page-chapter,
+#app #manuscript-empty .manuscript-empty-page .manuscript-page-body p {
+  color: var(--page-ink);
+  font-family: inherit;
+}
+#app #manuscript-empty .manuscript-empty-page .manuscript-page-chapter {
+  font-family: var(--ms-heading-font, var(--display));
+  font-weight: 500;
+  text-align: center;
+}
+#app .manuscript-empty-copy { display: grid; justify-items: start; gap: var(--space-2); }
+#app .manuscript-empty-copy .manuscript-empty-title { margin: 0; font-size: var(--text-3xl); }
+#app .manuscript-empty-copy .manuscript-empty-message { margin: 0 0 var(--space-2); max-width: 36ch; }
+@media (max-width: 899px) {
+  #app #manuscript-empty.manuscript-empty { grid-template-columns: minmax(0, 300px); gap: var(--space-5); }
+  .manuscript-empty-sample { max-width: 240px; }
+}

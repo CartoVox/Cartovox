@@ -2265,7 +2265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
        above. It never said why the space was empty, what filling it costs, or
        that the answer is kept. The action is not repeated here: one action,
        one button, so this points at the real one the way the route bar does. */
-    renderProductState(elements.seedGrid, {
+    const emptyGrid = renderProductState(elements.seedGrid, {
       kind: 'empty',
       title: 'No worlds yet',
       detail: 'CartoVox builds real worlds and checks each one against your brief, so the first set takes a moment to make.',
@@ -2276,6 +2276,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         dataset: { routeStep: 'explorer', routeElement: 'btn-roll-batch' },
       },
     });
+    /* The shape of what a search returns -- six worlds, each with a map and
+       a fit against the brief -- drawn as empty slots rather than sample
+       pictures, which would be candidates that are not candidates. */
+    emptyGrid?.insertAdjacentHTML?.('afterbegin',
+      '<div class="candidate-ghosts" aria-hidden="true">'
+      + [1, 2, 3, 4, 5, 6].map(n => '<span class="candidate-ghost">'
+        + `<span class="candidate-ghost-map"><b>0${n}</b></span>`
+        + '<span class="candidate-ghost-fit"></span></span>').join('')
+      + '</div>');
   }
 
   const sceneNavigation = new URLSearchParams(location.search);

@@ -5460,8 +5460,27 @@
           </aside>
 
           <div class="manuscript-main" id="manuscript-main">
-            <div class="empty-state" id="manuscript-empty">
-              <p>Open a world from the library to write in its vault.</p>
+            <!-- The empty desk shows the page the writing will be set on --
+                 the book's own face, measure and chapter opening -- instead
+                 of describing it, and offers the one action that fills it. -->
+            <div class="empty-state manuscript-empty" id="manuscript-empty">
+              <figure class="manuscript-empty-sample" aria-hidden="true">
+                <div class="manuscript-page manuscript-empty-page">
+                  <div class="ms-running-preview ms-running-header">The Salt Road</div>
+                  <h2 class="manuscript-page-chapter">One</h2>
+                  <div class="manuscript-page-body">
+                    <p>The ferry had stopped running the year the river moved. Nobody on the eastern bank could say exactly when it happened; only that the reeds came first, and then the gulls, and then one morning the landing stood a mile from the water.</p>
+                    <p>Ama walked the old towpath anyway. Her mother's map still showed it running beside the current, and her mother had never drawn a line she had not walked.</p>
+                  </div>
+                </div>
+              </figure>
+              <div class="manuscript-empty-copy">
+                <span class="eyebrow">Manuscript</span>
+                <h3 class="manuscript-empty-title">Write inside your world</h3>
+                <p class="manuscript-empty-message">Open a world from the library to write in its vault.</p>
+                <button type="button" class="btn btn-primary manuscript-empty-action"
+                        data-manuscript-empty-action="library">Open the Library</button>
+              </div>
             </div>
             <div class="manuscript-workspace hidden" id="manuscript-workspace">
               <header class="manuscript-toolbar">

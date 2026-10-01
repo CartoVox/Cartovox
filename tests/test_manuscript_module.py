@@ -319,6 +319,58 @@ def test_no_world_renders_the_empty_state_and_nothing_is_fetched():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_empty_desk_names_the_missing_step_and_presses_the_real_button():
+    """Delta V5: the empty Manuscript shows a sample page beside one action.
+
+    The action is never a second implementation: with no world it opens the
+    Library, with no book it presses the column's own New book button, and
+    with a book it presses Add chapter.
+    """
+    result = _run(HARNESS.replace(
+        "const controller", "let confirmAnswer = false; const announcements = []; "
+        "const state = { activeWorldId: null }; const tabs = []; const controller").replace(
+        "now: () => 1000,", "now: () => 1000, switchTab: tab => tabs.push(tab),") + """
+        const parts = {};
+        const empty = control('manuscript-empty');
+        empty.querySelector = selector => parts[selector] ||= {
+          textContent: '', attrs: {},
+          setAttribute(name, value) { this.attrs[name] = value; },
+          getAttribute(name) { return this.attrs[name]; },
+          closest() { return this; },
+        };
+        const pressed = [];
+        control('manuscript-new-book').click = () => pressed.push('new-book');
+        control('manuscript-new-chapter').click = () => pressed.push('new-chapter');
+        controller.init();
+        await controller.load();
+        const action = () => parts['[data-manuscript-empty-action]'];
+        const seen = [];
+        const look = () => seen.push({
+          title: parts['.manuscript-empty-title'].textContent,
+          label: action().textContent,
+          action: action().getAttribute('data-manuscript-empty-action'),
+        });
+        look();
+        handlers.get('manuscript-empty:click')({ target: action() });
+        state.activeWorldId = 'w1';
+        server.books = [];
+        await controller.load();
+        look();
+        handlers.get('manuscript-empty:click')({ target: action() });
+        return { seen, tabs, pressed };
+    """)
+    assert result["seen"][0] == {"title": "Write inside your world",
+                                 "label": "Open the Library", "action": "library"}
+    assert result["tabs"] == ["archive"]
+    assert result["seen"][1]["action"] in ("new-book", "new-chapter")
+    assert result["pressed"] == [result["seen"][1]["action"]]
+    markup = INDEX[INDEX.index('id="manuscript-empty"'):]
+    markup = markup[:markup.index('id="manuscript-workspace"')]
+    assert 'class="manuscript-empty-sample" aria-hidden="true"' in markup
+    assert "data-manuscript-empty-action" in markup
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_empty_manuscript_can_import_a_whole_book_without_setup():
     result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
         server.books = [];

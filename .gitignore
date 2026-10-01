@@ -153,10 +153,13 @@ node_modules/
 /*.html
 /tools/name_scan*.py
 .Rhistory
-# Design-language plan and mockups (2026-09-16); the app does not load these.
-!/docs/design/*.md
-!/docs/design/mockups/*.png
-!/docs/design/before/*.jpg
+# The 2026-09-16 Survey Sheet mockups and before-captures, archived with
+# their plan in docs/stale/; the app does not load these.
+!/docs/stale/survey-sheet/mockups/*.png
+!/docs/stale/survey-sheet/mockups/*.html
+!/docs/stale/survey-sheet/mockups/*.css
+!/docs/stale/survey-sheet/mockups/*.svg
+!/docs/stale/survey-sheet/before/*.jpg
 !web/start-generate.jpg
 !web/start-import.jpg
 !web/start-draw.jpg

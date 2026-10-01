@@ -93,6 +93,16 @@ since Delta V4, which was shared with invited testers on 30 September
   arrows, the tour's step numbers, card captions and the sheet folio.
   These now use the next ink up, which clears AA on every surface in both
   themes.
+- **The Manuscript shows the page before you write on it.** With no world,
+  no book or no chapter open, the Manuscript used to show one line of
+  text on an empty desk. It now shows a sample page in your book's own
+  typeface, with its running head and chapter opening, next to the one
+  step that gets you writing: **Open the Library**, **New book** or
+  **Add chapter**.
+- **An unsearched brief shows what a search brings.** Before your first
+  search, Create's results panel shows six empty slots, each with room
+  for a map and its fit to your brief. They are placeholders, not
+  sample worlds.
 - **Window widths behave the same everywhere.** Panels used to rearrange
   at about thirty different window widths. At exactly 900px and 1100px
   wide, two layouts applied at once. There are now ten widths, each with

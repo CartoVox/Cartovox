@@ -432,6 +432,33 @@
       }
     }
 
+    /* The empty desk says what is missing and offers the one step that
+       fills it; that step is the same button the column already carries,
+       pressed for the author, so it cannot behave differently. */
+    function emptyStep() {
+      if (!view.worldId) {
+        return { title: 'Write inside your world', action: 'library',
+          label: 'Open the Library',
+          message: 'Open a world from the library to write in its vault.' };
+      }
+      if (!store.currentBook()) {
+        return { title: 'Start a book', action: 'new-book', label: 'New book',
+          message: 'Create a book to start writing. Each chapter is a Markdown file in the Compendium vault.' };
+      }
+      return { title: 'Choose a chapter', action: 'new-chapter',
+        label: 'Add chapter',
+        message: 'Add a chapter, or choose one from the list.' };
+    }
+
+    function onEmptyAction(event) {
+      const button = event?.target?.closest?.('[data-manuscript-empty-action]');
+      if (!button) return;
+      const action = button.getAttribute?.('data-manuscript-empty-action');
+      if (action === 'library') deps.switchTab('archive');
+      else if (action === 'new-book') el(ids.newBook)?.click?.();
+      else if (action === 'new-chapter') el(ids.newChapter)?.click?.();
+    }
+
     function renderEditor() {
       const empty = el(ids.empty);
       const workspace = el(ids.workspace);
@@ -444,13 +471,16 @@
       el(ids.main)?.classList?.toggle?.('manuscript-panel-only', panelOnly);
       if (empty) {
         empty.classList.toggle('hidden', workspaceVisible);
-        const message = empty.querySelector?.('p');
-        if (message) {
-          message.textContent = !view.worldId
-            ? 'Open a world from the library to write in its vault.'
-            : !store.currentBook()
-              ? 'Create a book to start writing. Each chapter is a Markdown file in the Compendium vault.'
-              : 'Add a chapter, or choose one from the list.';
+        const step = emptyStep();
+        const title = empty.querySelector?.('.manuscript-empty-title');
+        if (title) title.textContent = step.title;
+        const message = empty.querySelector?.('.manuscript-empty-message')
+          || empty.querySelector?.('p');
+        if (message) message.textContent = step.message;
+        const action = empty.querySelector?.('[data-manuscript-empty-action]');
+        if (action) {
+          action.textContent = step.label;
+          action.setAttribute?.('data-manuscript-empty-action', step.action);
         }
       }
       if (workspace) workspace.classList.toggle('hidden', !workspaceVisible);
@@ -583,6 +613,7 @@
       view.screenFont = store.recallScreenFont();
       surface.bindSurface();
       listen(el(ids.save), 'click', () => { store.flush(); });
+      listen(el(ids.empty), 'click', onEmptyAction);
       binder.bindBinder();
       panels.bindPanels();
       listen(el(ids.keepMine), 'click', () => { store.keepMine(panes.main.slot); });

@@ -786,3 +786,39 @@ body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-rou
     margin: var(--space-3);
   }
 }
+
+/* An unsearched brief: six empty slots in the shape a search fills -- a map
+   and a fit against the brief for each -- so the panel shows what is coming
+   instead of only saying it. Tone, no frames; the bars vary so the row does
+   not read as one repeated tile. */
+#app .candidate-ghosts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+  width: min(100%, 720px);
+  margin: 0 auto var(--space-5);
+}
+#app .candidate-ghost { display: grid; gap: var(--space-2); }
+#app .candidate-ghost-map {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  background: var(--sheet-3);
+}
+#app .candidate-ghost-map b {
+  position: absolute; top: var(--space-1); left: 6px;
+  color: var(--ink-3);
+  font: 400 var(--text-2xs)/1 var(--mono);
+  letter-spacing: .06em;
+}
+#app .candidate-ghost-fit {
+  height: 2px;
+  background: linear-gradient(to right, var(--rule-2) var(--fit, 70%), var(--rule) 0);
+}
+#app .candidate-ghost:nth-child(2) .candidate-ghost-fit { --fit: 84%; }
+#app .candidate-ghost:nth-child(3) .candidate-ghost-fit { --fit: 58%; }
+#app .candidate-ghost:nth-child(4) .candidate-ghost-fit { --fit: 77%; }
+#app .candidate-ghost:nth-child(5) .candidate-ghost-fit { --fit: 46%; }
+#app .candidate-ghost:nth-child(6) .candidate-ghost-fit { --fit: 63%; }
+@media (max-width: 760px) {
+  #app .candidate-ghosts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
