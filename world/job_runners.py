@@ -349,8 +349,12 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 terrain_preparation["report"]["world_completion"].get("fill", "generated")))
         # The outcome the author chose at the import door, as the ordinary
         # settings it stands for; a reconstructed import sets none.
-        from .import_outcomes import config_fields as outcome_config
+        from .import_outcomes import config_fields as outcome_config, road_fields
         cfg = dataclasses.replace(cfg, **outcome_config(terrain_preparation["report"]))
+        if not spec.resolved_config and "build_roads" not in user_overrides:
+            # Whose roads, when the drawing or the file brought some and the
+            # author did not say (a reseed keeps what its world had).
+            cfg = dataclasses.replace(cfg, **road_fields(terrain_preparation["report"], cfg))
     # Reseeds already carry the effective grid and solver budgets. Applying
     # Quick again would shrink the saved grid a second time.
     quality_adjustments = {}

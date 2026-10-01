@@ -39,6 +39,10 @@ MAX_REALM_POINTS = 400
 MAX_CITIES = 160
 MAX_ROADS = 64
 MAX_ROAD_POINTS = 500
+MAX_ROAD_NAME_CHARS = 120
+#: A road's rank, as the maps draw it (world/settlement.ROAD_CLASSES): a
+#: trunk road, a spur off one, a track.
+ROAD_RANKS = ("trunk", "spur", "track")
 #: A drawn realm counts as honoured when this share of the *ruled* ground
 #: inside its border belongs to the realm of that name — that is, when it holds
 #: its border against its neighbours.
@@ -334,7 +338,12 @@ def normalise_cities(raw: Any) -> List[Dict[str, Any]]:
 
 
 def normalise_roads(raw: Any) -> List[Dict[str, Any]]:
-    """Bounded `{"points": [[lon, lat], ...]}` roads, drawn as author canon."""
+    """Bounded `{"points": [[lon, lat], ...]}` roads, drawn as author canon.
+
+    A road may carry the ``name`` it goes by and its ``road_class`` (one of
+    :data:`ROAD_RANKS`), as an imported map's roads do; a road drawn on the
+    blank canvas has neither, and none is invented for it.
+    """
     roads: List[Dict[str, Any]] = []
     if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
         return roads
@@ -348,7 +357,13 @@ def normalise_roads(raw: Any) -> List[Dict[str, Any]]:
                   (_coordinate(entry) for entry in source) if point]
         if len(points) < 2:
             continue
-        roads.append({"points": _decimate(points, MAX_ROAD_POINTS)})
+        row: Dict[str, Any] = {"points": _decimate(points, MAX_ROAD_POINTS)}
+        name = str(road.get("name") or "").strip()[:MAX_ROAD_NAME_CHARS]
+        if name:
+            row["name"] = name
+        if road.get("road_class") in ROAD_RANKS:
+            row["road_class"] = road["road_class"]
+        roads.append(row)
         if len(roads) >= MAX_ROADS:
             break
     return roads

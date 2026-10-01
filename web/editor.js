@@ -3179,7 +3179,7 @@ class MapEditor {
       } else if (this.selectedFeature.type === 'magical_region') {
         next.textContent = 'Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.';
       } else if (this.selectedFeature.drawn) {
-        next.textContent = 'A road you drew is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.';
+        next.textContent = 'A road you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.';
       } else if (canReshapeRoute) {
         next.textContent = 'Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.';
       } else if (this.selectedFeature.type === 'island') {
@@ -4591,7 +4591,9 @@ class MapEditor {
         : operation.domain === 'civilization'
           ? 'settlement change · roads, realms, names and maps rebuild'
         : operation.action === 'draw' && operation.feature_type === 'road'
-          ? `${operation.points?.length || 0} points · ${({ trunk: 'trunk road', track: 'track' })[operation.road_class] || 'road'} · author canon, the peoples rebuild`
+          ? `${operation.points?.length || 0} points · ${({ trunk: 'trunk road', track: 'track' })[operation.road_class] || 'road'}`
+            + `${({ blank_canvas: ' · from your drawing', geojson: ' · from your imported GeoJSON', azgaar: ' · from your imported Azgaar map' })[operation.origin] || ''}`
+            + ' · author canon, the peoples rebuild'
         : `${operation.domain || 'world'} · applied during re-simulation`;
       item.append(description, detail);
       actions(item, index, 'feature_removals', true);
@@ -5545,9 +5547,19 @@ class MapEditor {
     const geometry = window.AtlasMapGeometry;
     const rect = this.sheetRect();
     const lore = editorAppBridge().state?.loreMapData;
-    if (!api || !geometry || !rect || !lore || !event) return null;
+    if (!geometry || !rect || !event) return null;
+    // A town placed or moved in this session is a town to the road too: the
+    // same Apply seats it, and the rebuild takes the road's end to it.
+    const staged = (this.pendingEdits.feature_removals || [])
+      .filter(operation => operation.domain === 'civilization'
+        && ['add', 'move'].includes(operation.action)
+        && Number.isFinite(Number(operation.target_lat))
+        && Number.isFinite(Number(operation.target_lon)))
+      .map(operation => ({ name: String(operation.feature_name || 'New town'),
+        lat: Number(operation.target_lat), lon: Number(operation.target_lon) }));
+    const places = [...(api && lore ? api.targets(lore, ROAD_SNAP_CATEGORIES) : []), ...staged];
     let best = null;
-    for (const place of api.targets(lore, ROAD_SNAP_CATEGORIES)) {
+    for (const place of places) {
       const at = geometry.latLonToPoint(rect, place.lat, place.lon);
       if (!at) continue;
       const distance = Math.hypot(at.x - event.clientX, at.y - event.clientY);

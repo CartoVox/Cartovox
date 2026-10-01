@@ -515,14 +515,24 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     from .generation_policy import story_config
     from .live_preview import emitter as _preview_emitter
+    # The roads drawn on the blank canvas or carried by an imported map are
+    # the world's first edits: the Road tool's records, laid as drawn.
+    from . import recipe_roads
+    overrides_data, adopted_roads = recipe_roads.adopt(out_dir, {})
+
+    def _write_author_edits() -> None:
+        if adopted_roads:
+            save_world_overrides(out_dir, overrides_data)
+            recipe_roads.mark_adopted(out_dir)
+
     ctx = SimpleNamespace(
         generation=True, world_id=os.path.basename(os.path.realpath(out_dir)),
         seed=int(cfg.seed), preset=None, out_dir=out_dir, cfg=cfg, grid=grid,
-        overrides_data=normalise_overrides({}), terrain_protection=None,
+        overrides_data=overrides_data, terrain_protection=None,
         previous_summary={}, previous_health={}, names_before=None,
         name_continuity=False, repair_attempts=[], register=False,
         t_start=t_start, cancel_callback=cancel_callback, commit_callback=None,
-        precommit_hold=None, write_author_edits=lambda: None,
+        precommit_hold=None, write_author_edits=_write_author_edits,
         atlas_request=_generation_atlas_request(
             atlas_enabled, atlas_region, atlas_plan, atlas_stop_callback,
             prepare_deferred_atlas),
@@ -543,6 +553,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
          f"({cfg.width * cfg.height / 1e6:.2f}M cells)")
     if ctx.story_seed != int(cfg.seed):
         step(f"  story seed {ctx.story_seed} for places of power, names and lore")
+    if adopted_roads:
+        step(recipe_roads.describe(adopted_roads))
     return _publish_world(ctx, _simulate_world(ctx))
 
 
@@ -670,6 +682,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # before the worker starts and opts into replacement explicitly.
     overrides_data = _resolve_override_submission(
         out_dir, overrides_data, merge_existing=merge_existing)
+    # A world made before roads from a drawing or an imported map were real
+    # roads gets them now, once: they join its edits as the Road tool's records.
+    from . import recipe_roads
+    overrides_data, adopted_roads = recipe_roads.adopt(out_dir, overrides_data)
     migration: Dict[str, Any] = {}
     cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
     # Read before this rebuild restamps the world: which build made the
@@ -699,6 +715,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             if os.path.isfile(snapshot):
                 os.unlink(snapshot)
         save_world_overrides(out_dir, overrides_data)
+        if adopted_roads:
+            recipe_roads.mark_adopted(out_dir)
 
     ctx = SimpleNamespace(
         generation=False, atlas_request=_rebuild_atlas_request(out_dir, previous_summary),
@@ -736,6 +754,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     note = describe_config_migration(migration)
     if note:
         step(note)
+    if adopted_roads:
+        step(recipe_roads.describe(adopted_roads))
     if generator_line and resumed is None and terrain is None:
         step(generator_line)
 
@@ -1581,7 +1601,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # one to its region's number (or released it with the region).
     rename_regions(physiography["regions"],
                    (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
-    if nation_brief.get("realms"):
+    # A town drawn on the canvas keeps its own name whether or not a realm was
+    # drawn round it: with no realms the brief is empty, and the drawn towns
+    # used to be named by the world like any other.
+    pinned_towns = any(record.get("pinned_name") for record in
+                       list(civ.secondary) + list(getattr(civ, "towns", [])))
+    if nation_brief.get("realms") or pinned_towns:
         try:
             from .nation_brief import resolve_name_locks
             from .drawn_rivers import city_sites_from_recipe

@@ -61,8 +61,6 @@ CATEGORIES = (
      "default": True, "geometry": "line"},
     {"id": "drawn_cities", "label": "Placed cities", "colour": "#ffd8a8",
      "default": True, "geometry": "point"},
-    {"id": "drawn_roads", "label": "Drawn roads", "colour": "#c9a27a",
-     "default": True, "geometry": "line"},
 )
 
 
@@ -282,7 +280,9 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "segments": segments,
                 "length_km": properties.get("length_km"),
                 "endpoints": list(properties.get("endpoints") or []),
-                "source": "world_features",
+                # A road the author drew or imported says so.
+                "source": ("author" if properties.get("source") == "author"
+                           else "world_features"),
             })
             continue
         if geometry.get("type") != "Point" or len(coordinates) < 2:
@@ -415,12 +415,13 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "followed_share": verdict.get("followed_share"),
                 "followed": verdict.get("followed"),
             })
-        # Borders, cities and roads drawn on the canvas. A border seeded its
-        # realm through the nation brief and the terrain report says how much
-        # of it the solved realm holds; cities went into the brief as its
-        # capital and towns; roads are the author's and were never solved.
-        from .drawn_rivers import (CITY_KINDS, normalise_cities, normalise_realms,
-                                   normalise_roads)
+        # Borders and cities drawn on the canvas. A border seeded its realm
+        # through the nation brief and the terrain report says how much of it
+        # the solved realm holds; cities went into the brief as its capital
+        # and towns. Its roads are the world's own roads now, laid by the
+        # build as the author's edits (world/recipe_roads.py), so they come
+        # with the rest of the roads above.
+        from .drawn_rivers import CITY_KINDS, normalise_cities, normalise_realms
         realm_verdicts = {}
         if isinstance(terrain_report, Mapping):
             for row in ((terrain_report.get("drawn_realms") or {})
@@ -516,19 +517,6 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 if order is not None:
                     label["gazetteer_id"] = f"{category}:{prefix}_imported_{order}"
                 features.append(label)
-        for index, item in enumerate(normalise_roads(drawn.get("roads")), 1):
-            segments = _route_segments(
-                {"type": "LineString", "coordinates": item["points"]})
-            if not segments:
-                continue
-            routes.append({
-                "id": f"drawn_road_{index}",
-                "name": f"{'Road' if from_file else 'Drawn road'} {index}",
-                "category": "drawn_roads",
-                "kind": "hand-drawn road",
-                "segments": segments,
-                "source": origin,
-            })
 
     # Names read off the author's own map picture and accepted in the review
     # (world/map_text.py): lettered and seated like a drawing's, and said to

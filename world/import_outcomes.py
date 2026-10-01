@@ -153,6 +153,32 @@ def config_fields(report: Mapping[str, Any]) -> Dict[str, Any]:
     return fields
 
 
+def brought_roads(report: Mapping[str, Any]) -> int:
+    """How many roads a drawing or a map file brought to the world."""
+    drawn = report.get("drawn_canvas") if isinstance(report, Mapping) else None
+    if not isinstance(drawn, Mapping):
+        return 0
+    return int(drawn.get("road_count") or len(drawn.get("roads") or []))
+
+
+def road_fields(report: Mapping[str, Any], cfg: Any) -> Dict[str, Any]:
+    """Which roads a world built from this import gets, when nobody said.
+
+    The roads the drawing or the file brought are always the world's: they
+    become its applied edits on the first build (world/recipe_roads.py) and
+    are laid as drawn. Generated roads follow who invents the places. Where
+    CartoVox invents towns (the full peoples), they need roads between them,
+    and the generated network runs beside the author's own. Where only the
+    author's places are settled -- the project's own places, or "Only the
+    realms and places I make" -- an author who drew their roads has drawn
+    the network, so it is "Only the roads I draw". Either is one switch
+    under Realms & settlements afterwards.
+    """
+    if brought_roads(report) and str(cfg.civilisation) == "authored":
+        return {"build_roads": False}
+    return {}
+
+
 def presentation_fields(report: Mapping[str, Any]) -> Dict[str, Any]:
     """The presentation an import's recorded outcome sets; empty unless chosen."""
     record = report.get("outcome") if isinstance(report, Mapping) else None
@@ -178,5 +204,6 @@ def report_rows(record: Optional[Mapping[str, Any]]) -> List[Dict[str, str]]:
     if record.get("civilisation") == "authored":
         rows.append({"what": "The project's own places", "detail": (
             "Only the towns, capitals and realms in the file are settled; CartoVox "
-            "invents none beside them.")})
+            "invents none beside them. If the file has roads, they are the world's "
+            "roads and CartoVox routes none of its own.")})
     return rows

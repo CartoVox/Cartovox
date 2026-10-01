@@ -19,6 +19,7 @@ import numpy as np
 from .progress import checkpoint
 from .sphere import smoothstep
 from .biomes import BIOME_INDEX
+from .drawn_rivers import ROAD_RANKS
 
 
 #: What share of a disc of its own reach a realm actually ends up holding.
@@ -52,7 +53,7 @@ DRAWN_BORDER_SNAP_KM = 60.0
 #: A road's rank, as the maps draw it: a trunk between founding hearths, a
 #: spur off one, a track between lesser places. A drawn road takes the one
 #: the author chose.
-ROAD_CLASSES = ("trunk", "spur", "track")
+ROAD_CLASSES = ROAD_RANKS
 
 
 def _window_sum(values, radius):

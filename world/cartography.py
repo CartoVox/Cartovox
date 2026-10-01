@@ -739,7 +739,7 @@ def lore_overlay(source):
 def lore_records(source, layer):
     data = lore_overlay(source)
     if layer in ("roads", "sea_lanes"):
-        categories = ("roads", "drawn_roads") if layer == "roads" else ("sea_lanes",)
+        categories = (layer,)
         records = []
         for record in data["routes"]:
             if record["category"] not in categories:

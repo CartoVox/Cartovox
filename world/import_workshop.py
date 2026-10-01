@@ -112,7 +112,8 @@ INTENTS = {
     "routes": {"label": "Roads and routes",
                "from_image": False,
                "note": "CartoVox routes roads over the terrain it ends up with. "
-                       "Imported routes need a data export."},
+                       "Roads in a data export (GeoJSON, Azgaar) come in as "
+                       "yours; the Sculptor's Road tool draws more."},
 }
 
 #: Every layer CartoVox rebuilds on top of an imported surface, in pipeline
@@ -1893,7 +1894,9 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             + (". Rivers are kept as a record over your heights, which are not cut"
                if ground_kept else ". Rivers are cut into the ground")
             + ", settlements are seated where they "
-              "stand, realms are seeded inside their borders, and names are lettered."))
+              "stand, realms are seeded inside their borders, roads are laid as drawn "
+              "(your roads, to edit in the Sculptor like any you draw there), and names "
+              "are lettered."))
     skipped = geo.get("skipped") or {}
     if geo.get("source") == "azgaar":
         structure = geo.get("structure") or {}

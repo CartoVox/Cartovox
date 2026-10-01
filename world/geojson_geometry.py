@@ -23,7 +23,7 @@ import json
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from .drawn_rivers import (normalise_cities, normalise_labels, normalise_realms,
+from .drawn_rivers import (ROAD_RANKS, normalise_cities, normalise_labels, normalise_realms,
                            normalise_rivers, normalise_roads)
 
 KIND_KEYS = ("kind", "type", "category", "class", "feature", "waterway", "highway",
@@ -50,6 +50,17 @@ LABEL_WORDS = {
 }
 MAX_FEATURES = 20_000
 
+#: How a road's kind words rank it, the way OpenStreetMap's highway classes
+#: and a GIS author's own words say it; the first rank whose words match.
+ROAD_RANK_WORDS = (
+    ("trunk", ("motorway", "trunk", "primary", "highway", "main", "king's road",
+               "kings road", "royal road", "causeway")),
+    ("track", ("track", "trail", "path", "footpath", "bridleway", "pass", "lane")),
+    ("spur", ("secondary", "tertiary", "road", "route", "street", "residential")),
+)
+#: Properties that may state a road's rank outright.
+RANK_KEYS = ("road_class", "rank", "route_class")
+
 
 def _words(value: Any) -> str:
     return re.sub(r"[_\-]+", " ", str(value or "")).strip().lower()
@@ -73,6 +84,19 @@ def _name(properties: Mapping[str, Any]) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
+
+
+def road_rank(properties: Mapping[str, Any], kind: str = "") -> str:
+    """A road's rank from what its properties say; a spur when they say nothing."""
+    for key in RANK_KEYS:
+        value = _words(properties.get(key))
+        if value in ROAD_RANKS:
+            return value
+    kind = kind or _kind(properties)
+    for rank, words in ROAD_RANK_WORDS:
+        if _has(kind, words):
+            return rank
+    return "spur"
 
 
 def _colour(properties: Mapping[str, Any]) -> Optional[str]:
@@ -143,6 +167,14 @@ def read(document: Any) -> Dict[str, Any]:
             target = (rivers if _has(kind, RIVER_WORDS) else roads if _has(kind, ROAD_WORDS) else None)
             if target is None:
                 skipped["lines"] += 1
+                continue
+            if target is roads:
+                # A road keeps its name and its rank: a trunk road, a spur
+                # off one, a track (world/settlement.ROAD_CLASSES).
+                extra = {"road_class": road_rank(properties, kind)}
+                if name:
+                    extra["name"] = name
+                roads.extend({"points": line, **extra} for line in lines)
                 continue
             target.extend({"points": line} for line in lines)
             if target is rivers and name:

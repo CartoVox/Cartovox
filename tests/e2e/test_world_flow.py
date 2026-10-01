@@ -200,7 +200,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         # Renamed with the export itself: its polygons now enclose land rather
         # than tracing the line between land and sea.
         ("btn-dl-geojson", "Coastlines and GIS features", "GeoJSON"),
-        ("btn-dl-kml", "Named places for globe tools", "KML"),
+        ("btn-dl-kml", "Places and roads for globe tools", "KML"),
         ("btn-dl-print-stl", "Printable terrain or globe…", "STL"),
         ("btn-dl-vector-zip", "Vector bundle", "ZIP"),
         ("btn-dl-scientific-zip", "Scientific rasters and metadata", "ZIP"),

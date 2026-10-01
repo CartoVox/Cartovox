@@ -40,6 +40,8 @@ from .drawn_rivers import (MAX_CITIES, MAX_LABELS, MAX_REALM_POINTS, MAX_REALMS,
 
 #: FMG route groups that are ways over land. Sea routes are lanes, not roads.
 LAND_ROUTE_GROUPS = ("roads", "trails")
+#: The rank each FMG route group is drawn at (world/settlement.ROAD_CLASSES).
+LAND_ROUTE_RANKS = {"roads": "trunk", "trails": "track"}
 
 #: FMG's name bases (a culture's naming language), read to the built-in family
 #: whose sound is nearest, so a realm's places are named in a tongue that fits
@@ -334,7 +336,13 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
                                     for p in (route.get("points") or [])
                                     if isinstance(p, (list, tuple)) and len(p) >= 2) if point]
         if len(line) >= 2:
-            roads.append({"points": line})
+            # FMG's roads join its burgs and its trails are the lesser ways:
+            # a trunk road and a track, under the name FMG gave the route.
+            road = {"points": line, "road_class": LAND_ROUTE_RANKS[str(route.get("group"))]}
+            name = route.get("name")
+            if isinstance(name, str) and name.strip():
+                road["name"] = name.strip()
+            roads.append(road)
     skipped["routes"] = max(0, len(_live(pack.get("routes"))) - len(roads))
 
     # Realms: the states holding the most ground, inside their own borders.

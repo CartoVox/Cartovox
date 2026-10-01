@@ -135,7 +135,7 @@
       }),
       road: Object.freeze({
         label: 'Road', key: 'r',
-        hint: 'Draw a road: click or drag, Enter or double-click finishes. Roads are yours: they return on the map as author canon and are not solved.',
+        hint: 'Draw a road: click or drag, Enter or double-click finishes. Roads are yours: each is built as drawn, not solved, and joins the towns at its ends. The Sculptor can remove or redraw it later.',
       }),
       region: Object.freeze({
         label: 'Region', key: 'b',

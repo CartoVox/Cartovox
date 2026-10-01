@@ -1105,11 +1105,16 @@ def _realms_choice(saved: Mapping[str, Any]) -> dict:
 
 
 def _drawn_road_count(world_dir: str) -> int:
-    """How many roads the author drew on this world (applied, switched on)."""
+    """How many of the author's roads this world has (applied, switched on):
+    drawn with the Road tool, or brought by the canvas or an imported map
+    (counted before the next rebuild hands them over, world/recipe_roads.py)."""
     from world.feature_edits import is_author_road
+    from world.recipe_roads import pending
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
     rows = overrides.get("feature_removals") if isinstance(overrides, Mapping) else None
-    return sum(1 for row in rows or [] if is_author_road(row) and row.get("enabled", True))
+    present = {str(row.get("id")) for row in rows or [] if isinstance(row, Mapping)}
+    return (sum(1 for row in rows or [] if is_author_road(row) and row.get("enabled", True))
+            + sum(1 for row in pending(world_dir) if row["id"] not in present))
 
 
 def realms_setting(world_dir: str) -> dict:

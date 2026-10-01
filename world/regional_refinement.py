@@ -2030,8 +2030,9 @@ def _settlements_in(world_dir: str, bounds, overlay=None):
 
 
 #: World roads the refinement routes again: the generated roads between
-#: capitals and seats, and roads the author drew or imported.
-ROAD_CATEGORIES = ("roads", "drawn_roads")
+#: capitals and seats, and roads the author drew or imported, which are the
+#: world's roads like any other (world/recipe_roads.py).
+ROAD_CATEGORIES = ("roads",)
 
 
 def roads_near(overlay, bounds, margin_deg: float = 0.0) -> list:

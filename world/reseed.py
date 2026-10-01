@@ -97,6 +97,12 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             "note": "Prepared foundation reused without a workshop report.",
         }
     report = dict(report)
+    if isinstance(report.get("drawn_canvas"), Mapping):
+        # The new world hands the drawing's roads to its own edits again
+        # (world/recipe_roads.py); they were this world's, not that one's.
+        from .recipe_roads import ADOPTED
+        report["drawn_canvas"] = {key: value for key, value in report["drawn_canvas"].items()
+                                  if key != ADOPTED}
     completion = dict(report.get("world_completion") or {})
     completion.setdefault("enabled", bool(saved.get("terrain_complete_world")))
     completion.setdefault("fill", str(saved.get("terrain_completion_fill", "generated")))
@@ -205,7 +211,14 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
     saved = recipe.get("resolved_config") or {}
     if not saved:
         raise ValueError("This world has no saved simulation settings. Replicate it instead.")
-    edits = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    edits = read_json(os.path.join(world_dir, "overrides.json"), {})
+    edits = dict(edits) if isinstance(edits, Mapping) else {}
+    # The roads the drawing or the imported map brought are edits only
+    # because the build put them there; the reseeded world lays them again
+    # from the same recipe.
+    from .recipe_roads import is_recipe_road
+    edits["feature_removals"] = [operation for operation in edits.get("feature_removals") or []
+                                 if not is_recipe_road(operation)]
     if any(edits.get(key) for key in ("elevation_nudges", "feature_removals", "custom_pois")):
         raise ValueError(
             "This world has sculpt or feature edits that reseeding cannot replay. "

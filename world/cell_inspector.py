@@ -678,6 +678,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             feature for _km, feature in sorted(towns + landmarks, key=lambda item: item[0]))
         try:
             from .feature_routes import route_ends, route_name, routes_at_cell
+            from .recipe_roads import where_from
             routes = (scope.routes_at(row, col, shape) if scope is not None
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
@@ -689,7 +690,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         "domain": "settlement",
                         "type": "road",
                         "name": route_name(world_dir, route, summary=summary),
-                        "detail": "A road you drew · author canon",
+                        "detail": (f"A road from {where_from(route['drawn'])} · author canon"
+                                   if where_from(route["drawn"])
+                                   else "A road you drew · author canon"),
                         "anchor": anchor,
                         "actions": _feature_actions("drawn_road"),
                         "roles": route["roles"],

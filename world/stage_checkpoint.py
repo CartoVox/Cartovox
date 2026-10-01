@@ -399,6 +399,8 @@ def _brief_digest(out_dir: str) -> Optional[str]:
 def _author_digest(out_dir: str, name: str) -> Optional[str]:
     if name == "world_brief.json":
         return _brief_digest(out_dir)
+    if name == "terrain_import_recipe.json":
+        return _recipe_digest(out_dir, RECIPE_ROAD_PARTS)
     return _file_digest(os.path.join(out_dir, name))
 
 
@@ -1315,6 +1317,12 @@ CIVILISATION_EDIT_DOMAINS = frozenset({"civilization", "settlement", "fantasy"})
 CIVILISATION_RECIPE_PARTS = (("drawn_canvas", "cities"), ("drawn_canvas", "realms"),
                              ("map_labels", "cities"))
 
+#: Parts of the import recipe no build reads: the roads a drawing or a map
+#: file brought are the world's applied edits from its first build
+#: (world/recipe_roads.py), which every key already holds, and the mark that
+#: says so. Handing them over must not read as the recipe changing.
+RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "roads_adopted"))
+
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
     return {key: value for key, value in dataclasses.asdict(cfg).items()
@@ -1332,8 +1340,11 @@ def terrain_edits(overrides: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     return edits
 
 
-def _recipe_digest(world_dir: str) -> Optional[str]:
-    """The import recipe as the ground reads it: without the drawn towns and borders."""
+def _recipe_digest(world_dir: str,
+                   parts: Tuple[Tuple[str, str], ...] = CIVILISATION_RECIPE_PARTS
+                   + RECIPE_ROAD_PARTS) -> Optional[str]:
+    """The import recipe as the ground reads it: without the drawn towns and
+    borders (``parts``), and without its roads, which the world's edits hold."""
     path = os.path.join(world_dir, "terrain_import_recipe.json")
     try:
         with open(path, "rb") as handle:
@@ -1345,7 +1356,7 @@ def _recipe_digest(world_dir: str) -> Optional[str]:
     except ValueError:
         return _digest_bytes(raw)
     if isinstance(recipe, dict):
-        for part, key in CIVILISATION_RECIPE_PARTS:
+        for part, key in parts:
             section = recipe.get(part)
             if isinstance(section, dict) and key in section:
                 recipe[part] = {name: value for name, value in section.items() if name != key}

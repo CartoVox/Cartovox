@@ -384,7 +384,7 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual(counts["author_labels"], 2)
         self.assertEqual(counts["drawn_rivers"], 1)
 
-    def test_borders_cities_and_roads_return_as_overlays_with_their_verdicts(self):
+    def test_borders_and_cities_return_as_overlays_and_roads_are_the_worlds(self):
         with tempfile.TemporaryDirectory() as world_dir:
             with open(os.path.join(world_dir, "world_summary.json"), "w",
                       encoding="utf-8") as handle:
@@ -418,11 +418,13 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in cities], ["Aurum", "Brack"])
         self.assertEqual(cities[0]["canon_status"], "author_canon")
         self.assertIn("capital of Vael", cities[0]["summary"])
-        roads = [row for row in overlay["routes"] if row["category"] == "drawn_roads"]
-        self.assertEqual(roads[0]["segments"], [[[1.0, 2.0], [3.0, 3.0], [5.0, 5.0]]])
+        # A drawn road is not a picture laid over the map any more: the build
+        # made it one of the world's roads (world/recipe_roads.py), and it
+        # comes with them, from world_features.geojson.
+        self.assertEqual([row["category"] for row in overlay["routes"]], ["drawn_realms"])
         counts = {row["id"]: row["count"] for row in overlay["categories"]}
-        self.assertEqual((counts["drawn_realms"], counts["drawn_cities"], counts["drawn_roads"]),
-                         (1, 2, 1))
+        self.assertNotIn("drawn_roads", counts)
+        self.assertEqual((counts["drawn_realms"], counts["drawn_cities"]), (1, 2))
 
 
 if __name__ == "__main__":

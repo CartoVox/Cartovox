@@ -1,18 +1,22 @@
-"""The world's named places as KML, one folder per kind.
+"""The world's named places, roads and sea lanes as KML, one folder per kind.
 
 Every gazetteer entry that has a position becomes a placemark: settlements,
 realms at their seat, ranges, rivers, lakes, seas and the rest at the point
-the gazetteer already uses for them. The file is for globe and GIS tools
-(Google Earth, QGIS, Marble), which read longitude and latitude on Earth's
-ellipsoid; the coordinates are this world's own degrees, so positions are
-right and any distance such a tool measures is scaled by Earth's radius over
-this world's. The document says so.
+the gazetteer already uses for them. Every road and sea lane becomes a line,
+in a Roads folder (the author's roads -- drawn in the Sculptor, on the blank
+canvas or brought by an imported map -- apart from the generated ones) and a
+Sea lanes folder, named and ranked as the GeoJSON export names them, and cut
+at the date line so a globe draws it the short way round. The file is for
+globe and GIS tools (Google Earth, QGIS, Marble), which read longitude and
+latitude on Earth's ellipsoid; the coordinates are this world's own degrees,
+so positions are right and any distance such a tool measures is scaled by
+Earth's radius over this world's. The document says so.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping, Sequence
 from xml.sax.saxutils import escape
 
 from . import gazetteer as gz
@@ -24,6 +28,125 @@ def _text(value: Any) -> str:
     # XML 1.0 has no place for most control characters; a name never needs them.
     cleaned = "".join(ch for ch in str(value or "") if ch in "\t\n\r" or ord(ch) >= 32)
     return escape(cleaned)
+
+
+#: Line styles, as KML colours (aabbggrr): the map's road brown, its sea blue.
+ROUTE_STYLES = {
+    "road-trunk": ("ff41628b", 3.0),
+    "road-spur": ("ff41628b", 2.0),
+    "road-track": ("cc41628b", 1.2),
+    "sea-lane": ("ff9b7d54", 1.5),
+}
+RANKS = {"trunk": "Trunk road", "spur": "Road", "track": "Track"}
+
+
+def split_at_antimeridian(points: Sequence[Sequence[float]]) -> List[List[List[float]]]:
+    """A line of [lon, lat] points, cut where it crosses the date line.
+
+    Each piece ends exactly on the meridian (at +180 or -180, the latitude
+    found along the step that crossed), so the pieces meet there and no
+    globe joins them the long way round.
+    """
+    pieces: List[List[List[float]]] = [[]]
+    previous = None
+    for point in points:
+        lon, lat = float(point[0]), float(point[1])
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            continue
+        lon = ((lon + 180.0) % 360.0) - 180.0 if abs(lon) > 180.0 else lon
+        if previous is not None and abs(lon - previous[0]) > 180.0:
+            edge = 180.0 if previous[0] > 0 else -180.0
+            across = lon + (360.0 if edge > 0 else -360.0)
+            share = (edge - previous[0]) / (across - previous[0]) if across != previous[0] else 0.5
+            middle = previous[1] + share * (lat - previous[1])
+            pieces[-1].append([edge, middle])
+            pieces.append([[-edge, middle]])
+        pieces[-1].append([lon, lat])
+        previous = (lon, lat)
+    return [piece for piece in pieces if len(piece) >= 2]
+
+
+def _route_points(geometry: Mapping[str, Any]) -> List[List[float]]:
+    """A route's points in order: a seam-split MultiLineString joined again."""
+    kind = geometry.get("type")
+    coordinates = geometry.get("coordinates") or []
+    lines = ([coordinates] if kind == "LineString"
+             else list(coordinates) if kind == "MultiLineString" else [])
+    points: List[List[float]] = []
+    for line in lines:
+        for point in line or []:
+            try:
+                points.append([float(point[0]), float(point[1])])
+            except (TypeError, ValueError, IndexError):
+                continue
+    return points
+
+
+def _coordinates(piece: Sequence[Sequence[float]]) -> str:
+    return " ".join(f"{lon:.5f},{lat:.5f},0" for lon, lat in piece)
+
+
+def _route_placemark(properties: Mapping[str, Any], pieces: List[List[List[float]]],
+                     *, sea: bool, author: bool) -> str:
+    rank = str(properties.get("route_class") or ("sea_lane" if sea else "spur"))
+    style = "sea-lane" if sea else f"road-{rank if rank in RANKS else 'spur'}"
+    words = ["Sea lane" if sea else RANKS.get(rank, "Road")]
+    if author:
+        words.append("yours")
+    length = properties.get("length_km")
+    if isinstance(length, (int, float)) and math.isfinite(length):
+        words.append(f"{length:,.0f} km")
+    data = {"cartovox_id": properties.get("id"), "rank": rank,
+            "source": "author" if author else "generated"}
+    if isinstance(length, (int, float)):
+        data["length_km"] = length
+    extended = "".join(f'<Data name="{key}"><value>{_text(value)}</value></Data>'
+                       for key, value in data.items() if value is not None)
+    lines = "".join(
+        "<LineString><tessellate>1</tessellate>"
+        f"<coordinates>{_coordinates(piece)}</coordinates></LineString>"
+        for piece in pieces)
+    geometry = lines if len(pieces) == 1 else f"<MultiGeometry>{lines}</MultiGeometry>"
+    return ("        <Placemark>\n"
+            f"          <name>{_text(properties.get('name') or properties.get('id'))}</name>\n"
+            f"          <description>{_text(' · '.join(words))}</description>\n"
+            f"          <styleUrl>#{style}</styleUrl>\n"
+            f"          <ExtendedData>{extended}</ExtendedData>\n"
+            f"          {geometry}\n"
+            "        </Placemark>\n")
+
+
+def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Dict[str, int]]:
+    """The Roads and Sea lanes folders, and how many lines each holds."""
+    groups: Dict[str, List[str]] = {"author": [], "generated": [], "sea": []}
+    for feature in features:
+        properties = feature.get("properties") or {}
+        kind = properties.get("type")
+        if kind not in ("Road", "Sea Lane"):
+            continue
+        pieces = split_at_antimeridian(_route_points(feature.get("geometry") or {}))
+        if not pieces:
+            continue
+        sea = kind == "Sea Lane"
+        author = not sea and properties.get("source") == "author"
+        groups["sea" if sea else "author" if author else "generated"].append(
+            _route_placemark(properties, pieces, sea=sea, author=author))
+    parts: List[str] = []
+    if groups["author"] or groups["generated"]:
+        parts.append("    <Folder>\n      <name>Roads</name>\n")
+        for key, label in (("author", "Your roads"), ("generated", "Generated roads")):
+            if groups[key]:
+                parts.append(f"      <Folder>\n        <name>{label}</name>\n")
+                parts.extend(groups[key])
+                parts.append("      </Folder>\n")
+        parts.append("    </Folder>\n")
+    if groups["sea"]:
+        parts.append("    <Folder>\n      <name>Sea lanes</name>\n")
+        parts.extend(groups["sea"])
+        parts.append("    </Folder>\n")
+    counts = {"roads": len(groups["author"]) + len(groups["generated"]),
+              "your_roads": len(groups["author"]), "sea_lanes": len(groups["sea"])}
+    return parts, counts
 
 
 def places_kml(world_dir: str) -> Dict[str, Any]:
@@ -50,7 +173,8 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
             f"        <Point><coordinates>{lon:.5f},{lat:.5f},0</coordinates></Point>\n"
             "      </Placemark>\n")
     radius = float(world.radius_km or 6371.0)
-    note = (f"Named places of {title}, exported by CartoVox. Coordinates are this world's own "
+    note = (f"Named places, roads and sea lanes of {title}, exported by CartoVox. "
+            "Coordinates are this world's own "
             f"degrees of latitude and longitude; its radius is {radius:,.0f} km, so a distance "
             "measured by a tool that assumes Earth is off by the ratio of the two radii.")
     parts = ['<?xml version="1.0" encoding="UTF-8"?>\n',
@@ -58,6 +182,9 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
              "  <Document>\n",
              f"    <name>{_text(title)}</name>\n",
              f"    <description>{_text(note)}</description>\n"]
+    for style, (colour, width) in ROUTE_STYLES.items():
+        parts.append(f'    <Style id="{style}"><LineStyle><color>{colour}</color>'
+                     f"<width>{width}</width></LineStyle></Style>\n")
     counts: Dict[str, int] = {}
     for kind in sorted(folders, key=lambda value: (order.index(value) if value in order else len(order), value)):
         label = labels.get(kind, kind.title())
@@ -65,5 +192,7 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
         parts.append(f"    <Folder>\n      <name>{_text(label)}</name>\n")
         parts.extend(folders[kind])
         parts.append("    </Folder>\n")
+    route_parts, routes = _route_folders(world.features)
+    parts.extend(route_parts)
     parts.append("  </Document>\n</kml>\n")
-    return {"kml": "".join(parts), "counts": counts, "world": title}
+    return {"kml": "".join(parts), "counts": counts, "routes": routes, "world": title}
