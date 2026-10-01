@@ -209,15 +209,19 @@ defend. The differences that matter, in the order they matter:
   the rain shadows; the rain shadows set the biomes; the rivers run downhill to
   real basins. Ask any cell why it is wet and it will tell you which mountain
   stopped the moisture.
-- **Names, maps, and prose share one source.** Rename a settlement once and it
-  changes in the atlas, the dossier, the routes, the Compendium, and the exports
-  together, because there is only one record.
+- **Names, maps, and prose stay in step.** Rename a settlement once and the
+  dossier, the routes, the Compendium, and the exports follow it. Maps that
+  print names into the picture, such as the illustrated atlas plates, are
+  marked out of date until you redraw them, and your manuscript is never
+  rewritten: Write lists every chapter that still uses the old name.
 - **Your work is a file, not an account.** Worlds live on your disk in an open,
   documented layout, with an Obsidian-compatible vault, GeoJSON, SVG, OBJ/STL,
   and a full scientific archive you can read with NumPy.
 - **No generative AI.** Every place, name, and event is derived from the
   simulation and the naming system. It is reproducible: the same seed and the
-  same settings give you the same world, every time, on every machine.
+  same settings give you the same world, every time, in the same version of
+  CartoVox. A different version, or running from source with other library
+  versions, can draw the same world with small differences in the pictures.
 
 ## Known limits
 
