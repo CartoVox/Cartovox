@@ -20,7 +20,8 @@ import numpy as np
 from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
                      describe_config_migration,
                      write_world_config)
-from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
+from .sphere import (Grid, Noise3D, best_seam_shift, ground_offsets_km,
+                     recenter_fields)
 from .tectonics import Tectonics, isolated_zones
 from .climate import Climate, seasonal_frames as _seasonal_climate_frames
 from .glaciation import Glaciation
@@ -339,14 +340,11 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         target_v = np.array([tx, ty, tz])
 
         if aspect > 1.0 or irregularity > 0.0:
-            # A local tangent-plane distance is appropriate for author brushes
-            # (capped at 800 km in Studio) and lets one click describe an
-            # elongated ridge or river course with a repeatable bearing.
-            target_lat = math.radians(lat)
-            target_lon = math.radians(lon)
-            dlon = (grid.lon2d - target_lon + math.pi) % (2.0 * math.pi) - math.pi
-            east = dlon * r_km * np.cos((grid.lat2d + target_lat) * 0.5)
-            north = (grid.lat2d - target_lat) * r_km
+            # Offsets on the ground around the click let one click describe
+            # an elongated ridge or river course with a repeatable bearing,
+            # the same shape at a pole as at the equator.
+            east, north = ground_offsets_km(
+                grid, math.radians(lat), math.radians(lon))
             along = north * math.cos(bearing) + east * math.sin(bearing)
             across = -north * math.sin(bearing) + east * math.cos(bearing)
             shaped_along = along / aspect

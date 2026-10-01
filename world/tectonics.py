@@ -15,7 +15,8 @@ Pipeline
 
 import numpy as np
 
-from .sphere import Grid, Noise3D, jump_flood_distance, smoothstep
+from .sphere import (Grid, Noise3D, ground_offsets_km, jump_flood_distance,
+                     smoothstep)
 
 # Boundary classes
 NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)
@@ -2241,12 +2242,10 @@ class Tectonics:
             major = radius * np.sqrt(aspect)
             minor = radius / np.sqrt(aspect)
 
-            target_lat = g.lat2d[ys[k], xs[k]]
-            target_lon = g.lon2d[ys[k], xs[k]]
-            dlon = (g.lon2d - target_lon + np.pi) % (2.0 * np.pi) - np.pi
-            east = dlon * g.radius_km * np.cos(
-                (g.lat2d + target_lat) * 0.5)
-            north = (g.lat2d - target_lat) * g.radius_km
+            # Laid out on the ground, not in degrees: offsets in longitude
+            # bent a basin near a pole into an arc along its parallel.
+            east, north = ground_offsets_km(
+                g, float(g.lat2d[ys[k], xs[k]]), float(g.lon2d[ys[k], xs[k]]))
             along = north * np.cos(bearing) + east * np.sin(bearing)
             across = -north * np.sin(bearing) + east * np.cos(bearing)
 

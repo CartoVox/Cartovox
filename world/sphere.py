@@ -197,6 +197,42 @@ class Grid:
         return np.arccos(dot) * self.radius_km
 
 
+def ground_offsets_km(grid, lat: float, lon: float):
+    """Every cell's (east, north) offset in km on the ground from a point.
+
+    ``lat``/``lon`` in radians. The offsets are an azimuthal equidistant map
+    centred on the point: each cell sits at its true great-circle distance,
+    in its true compass direction. A shape laid out in these offsets keeps
+    its size and outline wherever it is put, the pole included.
+
+    Longitude differences scaled by the cosine of latitude are the same thing
+    only near the point and away from the poles. Further out they bend a
+    shape along its parallel: a long basin at 75 degrees came out as an arc
+    overlapping barely half of the ellipse it was meant to be, and one that
+    reached the pole lost the cells beyond it.
+    """
+    sin_lat, cos_lat = np.sin(lat), np.cos(lat)
+    sin_lon, cos_lon = np.sin(lon), np.cos(lon)
+    xyz = grid.xyz
+    x = xyz[..., 0]
+    y = xyz[..., 1]
+    z = xyz[..., 2]
+    east = y * cos_lon - x * sin_lon
+    north = z * cos_lat - (x * cos_lon + y * sin_lon) * sin_lat
+    toward = (x * cos_lon + y * sin_lon) * cos_lat + z * sin_lat
+    across = np.hypot(east, north)
+    # Ground distance over the length of the in-plane component; the
+    # antipode, which has no direction, is put due east at its distance.
+    distance = np.arctan2(across, toward) * float(grid.radius_km)
+    flat = across <= 0.0
+    if flat.any():
+        across = np.where(flat, 1.0, across)
+        east = np.where(flat, 1.0, east)
+        north = np.where(flat, 0.0, north)
+    scale = distance / across
+    return east * scale, north * scale
+
+
 # ---------------------------------------------------------------------------
 # Coherent 3D noise (gradient / Perlin style), fully vectorised.
 # Sampling it on the sphere's unit vectors gives seamless noise with no polar

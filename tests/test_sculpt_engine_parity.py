@@ -168,6 +168,18 @@ def test_every_shaped_brush_agrees(mode):
     _assert_same([dict({"lat": 20.0, "lon": 10.0, "radius_km": 600}, **mode)])
 
 
+def test_shaped_brushes_over_a_pole_and_the_seam_agree():
+    """Laid out on the ground, a long brush near a pole reaches over it and
+    round onto the far meridians; the browser must visit those cells too."""
+    _assert_same([
+        {"mode": "delta", "lat": 78.0, "lon": 175.0, "radius_km": 600,
+         "delta_m": -1500, "aspect": 4.0, "bearing_deg": 10},
+        {"mode": "island", "lat": -84.0, "lon": -60.0, "radius_km": 500,
+         "delta_m": 1200, "aspect": 2.5, "bearing_deg": 95,
+         "irregularity": 0.7},
+    ])
+
+
 def test_ranges_combine_by_their_highest_crest_in_both_engines():
     first = {"mode": "range", "radius_km": 250, "delta_m": 2200,
              "roughness": 0.5,

@@ -192,9 +192,12 @@ class NeutralityTests(unittest.TestCase):
         # number alone. Re-measured again (2026-09-28, A-29) when continent
         # cores stopped being squeezed towards the equator: moving land
         # poleward changes this share because it counts cells, not area.
+        # And again (Delta V5) when interior basins were laid out in ground
+        # distances instead of longitude offsets: 3,971 -> 3,974 land cells
+        # of 16,200.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.245123456790, delta=2.0 / (180 * 90))
+                               3974 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 

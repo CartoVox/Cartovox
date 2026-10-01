@@ -34,7 +34,11 @@ from typing import Any, Dict, Mapping, Optional
 #: one of them.
 #:
 #: 1 -- Delta V4 (0.9.5), the first build to stamp its worlds.
-GENERATOR_EPOCH = 1
+#: 2 -- Delta V5 (0.9.6): interior basins (and shaped Sculptor brushes) are
+#:      laid out in true ground distances, so a basin near a pole keeps its
+#:      ellipse instead of bending along its parallel; every basin moves a
+#:      little, polar ones a lot.
+GENERATOR_EPOCH = 2
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"

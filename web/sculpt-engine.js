@@ -891,32 +891,39 @@
     const targetLon = lon * DEG;
     if (aspect > 1.0 || irregularity > 0.0) {
       const seed = brushDetailSeed(lat, lon, op.detail_seed);
+      // No cell of the shape lies further over the ground than this, so the
+      // cap around the click holds every cell it can reach.
       const bound = limit * 1.34 * (aspect + 1);
-      const north = Math.min(Math.PI / 2, targetLat + bound / r);
-      const south = Math.max(-Math.PI / 2, targetLat - bound / r);
-      const [r0, r1] = rowSpan(grid, north, south);
       const cosB = Math.cos(bearing);
       const sinB = Math.sin(bearing);
-      for (let row = r0; row <= r1; row += 1) {
-        const scale = r * Math.cos((grid.lat[row] + targetLat) * 0.5);
-        const reachLon = Math.abs(scale) > 1e-9 ? bound / Math.abs(scale) : Infinity;
-        const intervals = reachLon + Math.PI / grid.w >= Math.PI ? 'all'
-          : [[targetLon - reachLon - TWO_PI / grid.w, targetLon + reachLon + TWO_PI / grid.w]];
-        visitRow(grid, row, intervals, (index, rr, column) => {
-          const dlon = ((grid.lon[column] - targetLon + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI;
-          const east = dlon * r * Math.cos((grid.lat[rr] + targetLat) * 0.5);
-          const northKm = (grid.lat[rr] - targetLat) * r;
-          const along = northKm * cosB + east * sinB;
-          const across = -northKm * sinB + east * cosB;
-          const shapedAlong = along / aspect;
-          let distance = Math.sqrt(shapedAlong ** 2 + across ** 2);
-          if (irregularity > 0.0) {
-            const angle = Math.atan2(across, shapedAlong);
-            distance = distance / irregularBoundaryFactor(angle, irregularity, seed);
-          }
-          if (distance < limit) { cells.push(index); distances.push(distance); }
-        });
-      }
+      const sinT = Math.sin(targetLat);
+      const cosT = Math.cos(targetLat);
+      const sinL = Math.sin(targetLon);
+      const cosL = Math.cos(targetLon);
+      visitCaps(grid, [[targetLat, targetLon]], Math.min(Math.PI, bound / r), (index, row, column) => {
+        // world.sphere.ground_offsets_km: true distance, true direction.
+        const cl = grid.cosLat[row];
+        const x = cl * grid.cosLon[column];
+        const y = cl * grid.sinLon[column];
+        const z = grid.sinLat[row];
+        let east = y * cosL - x * sinL;
+        let northKm = z * cosT - (x * cosL + y * sinL) * sinT;
+        const toward = (x * cosL + y * sinL) * cosT + z * sinT;
+        let span = Math.hypot(east, northKm);
+        const ground = Math.atan2(span, toward) * r;
+        if (span <= 0.0) { span = 1.0; east = 1.0; northKm = 0.0; }
+        east *= ground / span;
+        northKm *= ground / span;
+        const along = northKm * cosB + east * sinB;
+        const across = -northKm * sinB + east * cosB;
+        const shapedAlong = along / aspect;
+        let distance = Math.sqrt(shapedAlong ** 2 + across ** 2);
+        if (irregularity > 0.0) {
+          const angle = Math.atan2(across, shapedAlong);
+          distance = distance / irregularBoundaryFactor(angle, irregularity, seed);
+        }
+        if (distance < limit) { cells.push(index); distances.push(distance); }
+      });
     } else {
       const target = unit(lat, lon);
       visitCaps(grid, [[targetLat, targetLon]], limit / r, (index, row, column) => {

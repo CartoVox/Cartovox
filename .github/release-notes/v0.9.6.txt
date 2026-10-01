@@ -101,6 +101,25 @@ since Delta V4, which was shared with invited testers on 30 September
   broken `[[link]]` now names the page it was probably meant for, and each
   finding's scene label opens that scene.
 
+## Terrain
+
+- **Inland basins near the poles keep their shape.** The broad sags that
+  become a continent's lowlands, gulfs and inland seas were laid out in
+  degrees of longitude, so one placed far north or south bent into an arc
+  along its line of latitude, came out about a third less elongated than
+  it should, and one that reached the pole was cut off along a straight
+  north–south line. They are now laid out in real distances on the ground,
+  so a basin at 80° is the same shape as one at the equator, and one that
+  crosses the pole carries on over it. Every world's basins move a little;
+  a world with a basin within about 20° of a pole can change noticeably
+  there, so worlds made with Delta V4 rebuild with different ground
+  (the app says so before an edit is applied).
+- **Long Sculptor brushes near a pole are the shape the outline shows.**
+  A stretched raise, lower, island, plateau or basin brush applied near a
+  pole bent along its line of latitude, though the outline drawn under the
+  pointer showed the true shape. The brush now lands on the outline, both
+  in the live preview and in the rebuild.
+
 ## Look and feel
 
 - **One type scale.** The interface used 98 different text sizes, twelve
