@@ -467,3 +467,38 @@ def test_workspace_assets_load_after_the_controllers_they_rehome():
     assert "window.atlasSetCreateRoute" not in app
     shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
     assert "win.AtlasEditorBridge?.answerCreateRoute" in shell
+
+
+def test_the_secondary_actions_are_one_quiet_line_above_the_two_that_commit(page):
+    """Four equal buttons gave the brief no primary (DESIGN-REVIEW.md
+    finding 5). The guide and Advanced settings are ways around the sheet:
+    one line, no fill. Preview and Create are the sheet's purpose, beneath."""
+    guide = _rect(page, "#btn-open-checklist")
+    advanced = _rect(page, "#btn-advanced-settings")
+    preview = _rect(page, "#btn-quick-preview")
+    assert abs(guide["y"] - advanced["y"]) < 2, "one line"
+    assert advanced["x"] > guide["x"] + guide["width"], "side by side"
+    assert preview["y"] >= guide["y"] + guide["height"], "the commit row is beneath"
+    assert advanced["height"] < preview["height"], "quieter than what commits"
+    fill = page.locator("#btn-advanced-settings").evaluate(
+        "el => getComputedStyle(el).backgroundColor")
+    assert fill in ("rgba(0, 0, 0, 0)", "transparent"), fill
+
+
+def test_a_folded_step_says_what_it_holds(page):
+    """Folding a finished step must not hide its decisions: its summary
+    carries them, read from the step's own controls."""
+    digest = page.locator('.brief-fold[data-brief-fold="step-4"] .brief-fold-digest')
+    assert digest.count() == 1
+    assert not digest.is_visible(), "an open step shows its controls, not a digest"
+    page.locator("#brief-must-have").fill("a long inland sea")
+    page.evaluate("""() => { const fold = document.querySelector(
+      '.brief-fold[data-brief-fold="step-4"]'); fold.open = false; }""")
+    page.wait_for_function("""() => document.querySelector(
+      '.brief-fold[data-brief-fold="step-4"] .brief-fold-digest')
+      .textContent.includes('a long inland sea')""")
+    assert digest.is_visible()
+    assert digest.inner_text().startswith("Must have a long inland sea")
+    # Every step has one, so any of them can fold without losing its state.
+    assert page.locator(".brief-fold .brief-fold-digest").count() == \
+        page.locator(".brief-fold").count()

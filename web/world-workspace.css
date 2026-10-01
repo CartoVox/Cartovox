@@ -448,6 +448,24 @@ body.world-workspace-ready #app #tab-studio #world-planet:has(.globe-viewport.tw
   width: min(512px, calc(100% - 24px));
 }
 
+/* A previewed candidate's strip carries the only way out of the preview
+   (Back to shortlist, Generate this world), and it ran under the planet:
+   the planet sits one layer up and, at 1280 x 720, reaches down past the
+   strip's top edge, so the two commit buttons were half covered. Clicks
+   landed on the planet whenever a few pixels of type moved it. The strip
+   now stops short of the planet's column whenever the planet is out. */
+@media (min-width: 761px) {
+  body.world-workspace-ready #app #tab-studio
+    .studio-layout:has(#world-planet:not(.is-put-away)) #candidate-preview-context {
+    right: calc(var(--world-workspace-inset) * 2 + min(268px, calc(100% - 24px)));
+  }
+  body.world-workspace-ready #app #tab-studio
+    .studio-layout:has(#world-planet:not(.is-put-away) .globe-viewport.two-disks)
+    #candidate-preview-context {
+    right: calc(var(--world-workspace-inset) * 2 + min(512px, calc(100% - 24px)));
+  }
+}
+
 body.world-workspace-ready #app #tab-studio #world-planet.is-put-away { display: none; }
 body.world-workspace-ready #app #tab-studio #world-planet .globe-viewport {
   width: 100%;

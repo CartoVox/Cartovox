@@ -5550,7 +5550,6 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .brief-thesis-tools .text-btn { padding: 0; }
 .thesis-reading { margin-bottom: var(--space-3); font-size: var(--text-sm); line-height: 1.45; color: var(--ink-3); }
 .thesis-reading:empty { display: none; }
-.thesis-reading-empty { margin: 0; }
 .thesis-search-contract { margin-top: var(--space-3); padding: 10px; border: 1px solid var(--line); border-radius: 0; font-size: var(--text-base); color: var(--ink-2); }
 .thesis-search-contract summary { cursor: pointer; }
 .thesis-search-contract ul { margin: 10px 0; padding-left: 18px; }

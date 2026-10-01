@@ -1296,12 +1296,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # the thesis feels like "a mass of connected feelings" rather than
         # word-to-map. That is true of the thesis and false of the checks
         # beneath it, so the panel has to say which is which.
-        "note": ("Your description only makes suggestions: nothing changes "
-                 "until you press Apply beside one. When something must be "
-                 "exact, write it in Must have or Avoid instead. Every world "
-                 "the search finds is checked against those, so “exactly 3 "
-                 "major continents” is counted, not guessed. Your whole "
-                 "description is saved with the world either way."),
+        "note": ("Your description only suggests: nothing changes until "
+                 "you press Apply. Anything that must be exact, like “exactly "
+                 "3 major continents”, goes in Must have or Avoid, where the "
+                 "search counts it."),
     }
 
 

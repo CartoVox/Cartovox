@@ -582,11 +582,12 @@
           ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
             `<li class="${echo.same ? 'agrees' : 'differs'}">${
               escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
+        /* An empty thesis says nothing here. The field's own placeholder
+           already says what to write, and "Use an example thesis" sits
+           directly above: this box repeated both, 47px of the column, before
+           the author had typed a word. */
         if (data.strength === 'empty') {
-          paint(host, '<p class="thesis-reading-empty">Two or three sentences: '
-            + 'what the world is, what is scarce or contested, and what the map '
-            + 'must show. <button type="button" class="text-btn" data-thesis-example>'
-            + 'Use an example</button></p>' + searchContract);
+          paint(host, searchContract.trim());
           return;
         }
         const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
@@ -968,7 +969,6 @@
           trackWork(() => applyAllCues(), { control: applyAll, notice: false });
           return;
         }
-        if (target?.closest?.('[data-thesis-example]')) useExample();
       }
 
       function onDomesticationChange() {

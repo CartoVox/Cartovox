@@ -129,6 +129,18 @@ since Delta V4, which was shared with invited testers on 30 September
   search, Create's results panel shows six empty slots, each with room
   for a map and its fit to your brief. They are placeholders, not
   sample worlds.
+- **The Create brief is easier to read.** Setup and Advanced settings
+  now sit on one quiet line, and Preview and Create have the button row
+  to themselves, so the next step is the one bright button. A step you
+  fold now shows what it holds (your thesis and story frame, planet and
+  shape, realms, must-haves and avoids, pinned tectonics), so you can
+  fold the steps you have finished and the brief fits on one screen. The
+  "Two or three sentences" box that repeated the thesis field's own hint
+  is gone, and four long explanations are shorter.
+- **A preview's buttons are no longer under the planet.** On a laptop-sized
+  window, the Planet card reached down over the strip under a previewed
+  world and half covered **Back to shortlist** and **Create world**. The
+  strip now stops beside the Planet card.
 - **Atlas plates fill the stage.** **Fit** used to stop at a plate's own
   size, so a small plate (from a quick or half-resolution world) sat in
   the middle of a dark stage. Fit now fills the stage, enlarging a plate

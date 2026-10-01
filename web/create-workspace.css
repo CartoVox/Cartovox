@@ -348,8 +348,8 @@ body.create-workspace-ready #app #tab-explorer #composer-options > summary {
 
 /* Drawer and stage ------------------------------------------------------ */
 /* The sheet's actions follow its five steps (Delta V1 feedback): the setup
-   guide and Advanced settings on one row, Preview and Create beneath them,
-   pinned to the foot of the brief so they never scroll out of reach. */
+   guide and Advanced settings on one quiet line, Preview and Create beneath
+   them, pinned to the foot of the brief so they never scroll out of reach. */
 body.create-workspace-ready #app #tab-explorer .brief-panel > .brief-actions.create-brief-dock {
   position: sticky;
   bottom: -40px; /* the brief's own bottom padding */
@@ -369,12 +369,41 @@ body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-
   margin-left: 0;
 }
 
+/* Two tiers, not four equal buttons (DESIGN-REVIEW.md finding 5): the
+   setup guide and Advanced settings are ways around the sheet, so they are
+   one quiet line; Preview and Create are what the sheet is for, and only the
+   one the primary-action model picks turns brass. */
 body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-open-checklist,
 body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-advanced-settings {
-  flex: 1 1 40%;
-  justify-content: center;
-  min-height: 34px;
+  flex: 0 1 auto;
+  width: auto;
+  height: auto;
+  min-height: 24px;
   margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-size: var(--text-base);
+}
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-advanced-settings {
+  margin: 0 0 0 auto;
+}
+@media (max-width: 760px) {
+  /* Quiet, not small: a finger still needs the full target. */
+  body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-open-checklist,
+  body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-advanced-settings {
+    min-height: 44px;
+  }
+}
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-open-checklist:hover,
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-advanced-settings:hover,
+body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions > #btn-open-checklist[aria-expanded="true"] {
+  background: transparent;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 body.create-workspace-ready #app #tab-explorer .create-brief-dock .create-strip-actions .create-primary-actions {
@@ -477,6 +506,26 @@ body.create-workspace-ready #app #tab-explorer .brief-fold[open] > .brief-fold-s
 }
 
 body.create-workspace-ready #app #tab-explorer .brief-fold-body { padding: 0 0 var(--space-2); }
+
+/* What a folded step holds, on its own line under the step's name. */
+body.create-workspace-ready #app #tab-explorer .brief-fold-summary > .brief-section-head {
+  flex-wrap: wrap;
+}
+body.create-workspace-ready #app #tab-explorer .brief-fold-digest {
+  display: none;
+  flex: 1 0 100%;
+  overflow: hidden;
+  /* under the step's name: the 20px step number and the head's gap */
+  padding-left: calc(20px + var(--space-2));
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body.create-workspace-ready #app #tab-explorer .brief-fold:not([open]) .brief-fold-digest {
+  display: block;
+}
 
 /* Doors: the existing-map and blank-canvas cards, and the import workshop,
    on this sheet. A route that hides the candidate search keeps the stage

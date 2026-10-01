@@ -73,6 +73,7 @@
       let doorsSummoned = null;
       let observer = null;
       let stripObserver = null;
+      let digestObserver = null;
       let workshopObserver = null;
       let pendingPath = null;
 
@@ -578,6 +579,58 @@
         catch (_error) { /* private browsing: folds still work this session */ }
       }
 
+      /* A folded step says what is chosen inside it, so folding a finished
+         step costs the author nothing: the column shrinks to five lines and
+         every decision is still on screen. Read from the step's own
+         controls on every change, so it cannot drift from them. */
+      function chosen(scope, selector) {
+        return [...(scope?.querySelectorAll?.(selector) || [])]
+          .map(item => String(item.textContent || '').replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
+      }
+
+      function picked(id) {
+        const select = node(id);
+        const option = select?.selectedOptions?.[0]
+          || select?.options?.[select.selectedIndex];
+        return String(option?.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+
+      function typed(id, limit = 48) {
+        const text = String(node(id)?.value || '').replace(/\s+/g, ' ').trim();
+        return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+      }
+
+      function foldDigest(key, fold) {
+        const parts = {
+          'step-1': () => [typed('brief-thesis') ? `“${typed('brief-thesis')}”` : 'No thesis yet',
+            picked('brief-story-frame')],
+          'step-2': () => chosen(fold, '.pill-btn.active').slice(0, 2),
+          'step-3': () => {
+            const realms = String(node('nation-brief-count')?.textContent || '').trim();
+            return [picked('brief-density'),
+              /^none\b/i.test(realms) ? 'no realms named yet' : realms];
+          },
+          'step-4': () => [typed('brief-must-have', 28) && `Must have ${typed('brief-must-have', 28)}`,
+            typed('brief-avoid', 28) && `Avoid ${typed('brief-avoid', 28)}`],
+          'step-5': () => [String(node('director-count')?.textContent || '').trim()],
+        }[key];
+        const text = (parts ? parts() : []).filter(Boolean).join(' · ');
+        const fallback = { 'step-4': 'No must-haves or avoids' }[key] || 'Nothing set';
+        return text ? text.charAt(0).toUpperCase() + text.slice(1) : fallback;
+      }
+
+      function syncDigests() {
+        for (const fold of doc.querySelectorAll?.('#tab-explorer .brief-fold') || []) {
+          const digest = fold.querySelector?.(':scope > .brief-fold-summary .brief-fold-digest');
+          if (!digest || fold.open) continue;
+          const text = foldDigest(fold.dataset.briefFold, fold);
+          // Unchanged text is not rewritten, or the observer below would
+          // hear its own write and never settle.
+          if (digest.textContent !== text) digest.textContent = text;
+        }
+      }
+
       /* Each numbered step becomes a fold whose summary is the step's own
          head. Everything between one head and the next moves inside. A
          fold's state is remembered; all open is the default, so nothing an
@@ -607,6 +660,7 @@
           }
           panel.insertBefore(fold, head);
           summary.appendChild(head);
+          head.appendChild(element('span', 'brief-fold-digest'));
           fold.appendChild(summary);
           const body = element('div', 'brief-fold-body');
           for (const member of members) body.appendChild(member);
@@ -615,8 +669,29 @@
             const state = readFolds();
             state[key] = fold.open;
             writeFolds(state);
+            syncDigests();
           });
         });
+        // Chips are buttons, so clicks count as changes too; the digest
+        // reads after the control's own handler has run. A brief restored
+        // after load sets values without events, but it redraws the
+        // column's chips and readouts, which the observer hears.
+        let queued = false;
+        const queue = () => {
+          if (queued) return;
+          queued = true;
+          const run = () => { queued = false; syncDigests(); };
+          if (win.requestAnimationFrame) win.requestAnimationFrame(run); else run();
+        };
+        for (const type of ['input', 'change', 'click']) listen(panel, type, queue);
+        if (win.MutationObserver) {
+          digestObserver = new win.MutationObserver(queue);
+          digestObserver.observe(panel, {
+            subtree: true, childList: true, characterData: true,
+            attributes: true, attributeFilter: ['class'],
+          });
+        }
+        syncDigests();
       }
 
       function init() {
@@ -659,6 +734,8 @@
         observer = null;
         stripObserver?.disconnect?.();
         stripObserver = null;
+        digestObserver?.disconnect?.();
+        digestObserver = null;
         workshopObserver?.disconnect?.();
         workshopObserver = null;
         doc.body?.classList.remove('create-workspace-ready');
