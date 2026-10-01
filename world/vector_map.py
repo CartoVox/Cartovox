@@ -880,7 +880,14 @@ class _Builder:
                 if not sheet:
                     continue
                 ends = " – ".join(str(cities.get(role, role)) for role in route.get("roles", []))
-                name = f"{label}: {ends}" if ends else label
+                if route.get("drawn"):
+                    # A road the author drew, under the name it goes by.
+                    from .feature_routes import drawn_road_name
+                    name = f"{label}: " + drawn_road_name(
+                        route.get("name"), route.get("roles"), cities,
+                        int(route.get("number") or 1))
+                else:
+                    name = f"{label}: {ends}" if ends else label
                 scaled = None if dash is None else (dash[0] * self.scale, dash[1] * self.scale)
                 layer.items.append(Lines(self.ids(name), name, sheet, ink,
                                          self.width_of(0.55 if kind == "road" else 0.45),

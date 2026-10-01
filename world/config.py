@@ -604,6 +604,10 @@ class PlanetConfig:
     w_resources: float = 0.055                # mining/trade bonus; subordinate to food and water
     # Roads and realms
     build_roads: bool = True
+    # Whether the roads the author drew on a saved world (the Sculptor's
+    # Road tool) are built. They are built with generated roads off too
+    # ("Only the roads I draw"); off as well is "No roads".
+    drawn_roads: bool = True
     road_coarsen: int = 4                      # solve routes on a coarser grid
     road_max_link_km: float = 2600.0           # longest single road drawn
     road_wall_elev_m: float = 4000.0           # above this a road detours to a pass
@@ -1275,7 +1279,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 23 adds wetland_cover (1 keeps the wetlands biome model 3 draws).
 #: 24 adds realm_source ("generated" grows realms as every world did;
 #:    "authored" grows only the author's realms and keeps the towns).
-CONFIG_SCHEMA_VERSION = 24
+#: 25 adds drawn_roads (on builds the roads the author drew with the
+#:    Sculptor's Road tool, with generated roads or without them).
+CONFIG_SCHEMA_VERSION = 25
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

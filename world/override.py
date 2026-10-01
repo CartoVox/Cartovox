@@ -69,9 +69,11 @@ from .feature_edits import (apply_biome_feature_removals,
                             apply_realm_feature_changes,
                             apply_realm_removals,
                             apply_realm_source,
+                            configure_author_roads,
                             configure_route_feature_changes,
                             configure_hydrology_feature_removals,
                             apply_hydrology_feature_removals,
+                            report_author_roads,
                             report_route_feature_changes)
 from .terrain_footprint import decode_mask
 from worldbook import write_worldbook, measure_only
@@ -1347,16 +1349,25 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                          drawn_realms=drawn_realms,
                          zones=isolated_zones(tec))
     configure_route_feature_changes(grid, settle, feature_removals)
+    # The roads the author drew with the Sculptor's Road tool: author canon,
+    # built as drawn on every rebuild, with generated roads or without.
+    configure_author_roads(settle, feature_removals)
     if continuing:
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
     settle.run()
     feature_edit_report["settlement"] = (
         report_route_feature_changes(settle, feature_removals)
+        + report_author_roads(settle, feature_removals)
         + realm_removals
         + apply_realm_feature_changes(
             grid, land, settle, feature_removals))
 
-    step(f"  {len(settle.roads)} roads")
+    drawn_count = sum(1 for key in getattr(settle, "road_drawn", []) or [] if key)
+    step(f"  {len(settle.roads)} roads"
+         + (f", {drawn_count} of them drawn by you" if drawn_count else ""))
+    if settle.author_roads and not getattr(cfg, "drawn_roads", True):
+        step(f"  Roads is set to no roads, so the {len(settle.author_roads)} "
+             f"road{'s' if len(settle.author_roads) != 1 else ''} you drew were left out")
     from .domestication import summarise as _summarise_domestication
     published: Dict[str, Any] = {
         "domestication": {key: value for key, value in dict(

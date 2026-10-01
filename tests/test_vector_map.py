@@ -293,3 +293,30 @@ def test_the_pdf_embeds_only_a_font_that_ships_with_cartovox(world):
             pass
     names = {name.split(b"+", 1)[-1] for name in fonts}
     assert names and all(name.startswith(b"DejaVu") for name in names), names
+
+
+def test_a_road_the_author_drew_is_on_the_vector_map_under_its_name(world, tmp_path):
+    """The Sculptor's Road tool: a drawn road is a route like any other."""
+    import shutil
+    copy = tmp_path / "drawn_world"
+    shutil.copytree(world, copy)
+    (copy / "atlas_source.json").write_text(json.dumps({
+        "schema_version": 2,
+        "civilization": {"cradles": [{"row": 30, "col": 70}, {"row": 34, "col": 4}],
+                         "secondary": [{"row": 26, "col": 100}]},
+        "settlement": {
+            "roads": [[[30, 70], [28, 85], [26, 100]], [[30, 70], [31, 80], [30, 90]]],
+            "road_class": ["spur", "trunk"], "road_ends": [["C1", "s1"], ["C1", ""]],
+            "road_drawn": [None, "edit_road_kingsway"], "road_names": [None, None],
+            "sea_lanes": []}}))
+    document, text, _root = _svg(str(copy), layers=["routes"])
+
+    def labels(layer):
+        return [item.label for item in layer.items] + [
+            label for sub in layer.sublayers for label in labels(sub)]
+
+    routes = [label for layer in document.layers for label in labels(layer)]
+    assert "Road: Harrow & Moot – Quill\"s End" in routes
+    # Unnamed, it is called after the town it leaves.
+    assert "Road: Road from Harrow & Moot" in routes
+    assert "Road from Harrow &amp; Moot" in text

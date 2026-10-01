@@ -368,6 +368,106 @@ def test_a_terrain_edit_still_sends_the_rebuild_to_tectonics(library):
 
 
 # ---------------------------------------------------------------------------
+# Roads on a saved world: switched on, and drawn by the author
+# ---------------------------------------------------------------------------
+
+def _roads_pair(library, source, name, **change):
+    """A rebuild that starts at the peoples, and a full one, from one world."""
+    import time
+    started = time.perf_counter()
+    resumed, resumed_log = library.rebuild(source, f"{name}-resumed", **change)
+    resumed_seconds = time.perf_counter() - started
+    started = time.perf_counter()
+    full, full_log = library.rebuild(source, f"{name}-full", keep=False, **change)
+    full_seconds = time.perf_counter() - started
+    assert "starts at the peoples" in resumed_log, resumed_log
+    assert "did not hold" not in resumed_log
+    assert "simulating the whole world" in full_log
+    assert _differences(full, resumed) == []
+    print(f"{name}: resumed {resumed_seconds:.1f} s, full {full_seconds:.1f} s")
+    return resumed, resumed_log
+
+
+@pytest.fixture(scope="module")
+def roadless(library):
+    """The world built again with roads off, as a tester's world was."""
+    world, log = library.rebuild(library.first, "roadless",
+                                 settings={"build_roads": False, "build_sea_lanes": False})
+    assert "starts at the peoples" in log
+    source = json.loads((world / "atlas_source.json").read_text())
+    assert source["settlement"]["roads"] == [] and source["settlement"]["sea_lanes"] == []
+    return world
+
+
+def test_roads_switched_on_start_at_the_peoples_and_match_a_full_rebuild(library, roadless):
+    resumed, _log = _roads_pair(library, roadless, "roads-on",
+                                settings={"build_roads": True, "build_sea_lanes": True})
+    source = json.loads((resumed / "atlas_source.json").read_text())
+    assert source["settlement"]["roads"], "generated roads are back"
+    assert set(source["settlement"]["road_drawn"]) == {None}
+    # The ground is the one the roadless world had.
+    with np.load(roadless / "world_data.npz") as before, \
+            np.load(resumed / "world_data.npz") as after:
+        assert before["elevation"].tobytes() == after["elevation"].tobytes()
+
+
+def _drawn_road(library, ends=("C1", "C2")):
+    summary = json.loads((library.first / "world_summary.json").read_text())
+    places = {f"C{index}": row for index, row in enumerate(summary["cradles"], 1)}
+    first, second = (places[role] for role in ends)
+    # Drawn a little off each town, through a bend, as a click beside a town is.
+    middle = [(first["lon"] + second["lon"]) / 2 + 1.5, (first["lat"] + second["lat"]) / 2]
+    return {"id": "edit_road_kingsway", "domain": "settlement", "action": "draw",
+            "feature_type": "road", "name": "The King's Way", "road_class": "trunk",
+            "points": [[first["lon"] + 0.4, first["lat"]], middle,
+                       [second["lon"], second["lat"] - 0.4]],
+            "lat": middle[1], "lon": middle[0]}
+
+
+def test_a_drawn_road_with_generated_roads_off_matches_a_full_rebuild(library, roadless):
+    from world.feature_routes import saved_routes
+    road = _drawn_road(library)
+    resumed, log = _roads_pair(library, roadless, "drawn",
+                               edits={"feature_removals": [road]})
+    assert "1 of them drawn by you" in log
+    source = json.loads((resumed / "atlas_source.json").read_text())["settlement"]
+    assert source["road_drawn"] == ["edit_road_kingsway"]
+    assert source["road_names"] == ["The King's Way"]
+    assert source["road_class"] == ["trunk"]
+    assert source["road_ends"] == [["C1", "C2"]]  # both ends taken to their towns
+    summary = json.loads((resumed / "world_summary.json").read_text())
+    report = [row for row in summary["feature_edits"]["settlement"]
+              if row.get("action") == "draw"]
+    assert [row["status"] for row in report] == ["applied"]
+    # Every reader of the world's roads sees it.
+    routes = saved_routes(str(resumed))
+    assert [route["id"] for route in routes] == ["settlement:road:drawn:edit_road_kingsway"]
+    features = json.loads((resumed / "world_features.geojson").read_text())["features"]
+    drawn = [row["properties"] for row in features
+             if row["properties"].get("type") == "Road"]
+    assert [(row["name"], row["source"], row["route_class"]) for row in drawn] == [
+        ("The King's Way", "author", "trunk")]
+
+    # A later rebuild with nothing new keeps it: it is in the world's own edits.
+    again, log = library.rebuild(resumed, "drawn-again")
+    assert "starts at the" in log
+    kept = json.loads((again / "atlas_source.json").read_text())["settlement"]
+    assert kept["road_drawn"] == ["edit_road_kingsway"]
+
+    # With generated roads on, the drawn road joins the network.
+    both, _log = library.rebuild(resumed, "drawn-generated", settings={"build_roads": True})
+    joined = json.loads((both / "atlas_source.json").read_text())["settlement"]
+    assert joined["road_drawn"].count("edit_road_kingsway") == 1
+    assert len(joined["roads"]) > 1
+
+    # "No roads" leaves it out, and says so.
+    none, log = library.rebuild(resumed, "drawn-none",
+                                settings={"build_roads": False, "drawn_roads": False})
+    assert "the 1 road you drew were left out" in log
+    assert json.loads((none / "atlas_source.json").read_text())["settlement"]["roads"] == []
+
+
+# ---------------------------------------------------------------------------
 # The saved-world control
 # ---------------------------------------------------------------------------
 
@@ -406,8 +506,9 @@ def test_the_realms_and_settlements_route(tmp_path):
     preview, launcher = post({"preview": True})
     assert preview.status == 200 and not launcher.launches
     assert preview.body["current"] == {"civilisation": "full", "realm_source": "generated",
-                                       "build_realms": True}
-    assert preview.body["counts"] == {"realms": 0, "briefed": 0, "drawn": 0}
+                                       "build_realms": True, "build_roads": True,
+                                       "drawn_roads": True, "build_sea_lanes": True}
+    assert preview.body["counts"] == {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0}
     assert preview.body["labels"]["realm_source"] == {
         "generated": "Generated realms", "authored": "Only the realms I draw"}
     assert preview.body["price"]["starts_at"] == "tectonics"  # this world kept no ground
@@ -437,7 +538,54 @@ def test_the_realms_and_settlements_route(tmp_path):
     from studio_routes.jobs import realms_setting
     assert realms_setting(str(world)) == {
         "available": True, "civilisation": "full", "realm_source": "authored",
-        "build_realms": True, "counts": {"realms": 0, "briefed": 0, "drawn": 0}}
+        "build_realms": True, "build_roads": True, "drawn_roads": True,
+        "build_sea_lanes": True, "roads": "generated",
+        "counts": {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0}}
+
+
+def test_roads_and_sea_lanes_on_a_saved_world(tmp_path):
+    """A world built without roads gets them back from Realms & settlements."""
+    from studio_routes.jobs import dispatch_job_route, realms_setting
+    world = tmp_path / "world_r"
+    world.mkdir()
+    (world / "world_config.json").write_text(json.dumps(
+        {"seed": 7, "civilisation": "full", "build_roads": False, "build_sea_lanes": False}))
+
+    def post(body):
+        launcher = _Launcher()
+        response = dispatch_job_route(
+            "/api/worlds/world_r/civilisation", body=body, worlds_root=str(tmp_path),
+            context={"worlds_root": lambda: str(tmp_path), "launch": launcher})
+        return response, launcher
+
+    # A world built with roads off reads as "only the roads I draw": none drawn yet.
+    assert realms_setting(str(world))["roads"] == "authored"
+    for bad_body in ({"roads": "some"}, {"roads": True}, {"sea_lanes": "on"}, {"sea_lanes": 1}):
+        bad, launcher = post(bad_body)
+        assert bad.status == 400 and not launcher.launches, bad_body
+    same, launcher = post({"roads": "authored", "sea_lanes": False})
+    assert same.status == 409 and same.body["reason"] == "unchanged" and not launcher.launches
+    preview, launcher = post({"preview": True, "roads": "generated"})
+    assert preview.status == 200 and not launcher.launches
+    assert preview.body["labels"]["roads"] == {
+        "generated": "Generated roads", "authored": "Only the roads I draw", "none": "No roads"}
+    assert (preview.body["wanted"]["build_roads"], preview.body["wanted"]["drawn_roads"]) == (True, True)
+    on, launcher = post({"roads": "generated"})
+    assert on.status == 200 and on.body["label"] == "Roads: Generated roads"
+    assert on.body["roads"] == "generated" and on.body["sea_lanes"] is False
+    spec = launcher.launches[0]
+    assert spec.kind == "civilisation" and "rebuilding the peoples" in spec.first_line
+    off, launcher = post({"roads": "none"})
+    assert off.body["label"] == "Roads: No roads"
+    lanes, launcher = post({"sea_lanes": True})
+    assert lanes.body["label"] == "Sea lanes switched on" and lanes.body["sea_lanes"] is True
+    # Drawn roads are counted from the applied edits, for the row's summary.
+    (world / "overrides.json").write_text(json.dumps({"feature_removals": [
+        {"id": "edit_road_aaaaaaaa", "domain": "settlement", "action": "draw",
+         "feature_type": "road", "points": [[0, 0], [5, 5]]},
+        {"id": "edit_road_bbbbbbbb", "domain": "settlement", "action": "draw",
+         "feature_type": "road", "points": [[0, 0], [5, 5]], "enabled": False}]}))
+    assert realms_setting(str(world))["counts"]["roads_drawn"] == 1
 
 
 def test_bringing_your_own_lore_keeps_the_density(tmp_path):

@@ -305,6 +305,16 @@
         + 'closes it). Name the realm, then click inside the border where its capital '
         + 'stands, or press Enter to let CartoVox choose the best ground.',
     },
+    road: {
+      name: 'Draw a road', kind: 'road', controls: ['road'],
+      description: 'Draw a road where you want one. It is author canon: it runs where you '
+        + 'drew it, every rebuild keeps it, and it is built even on a world whose '
+        + 'generated roads are off. Applying it rebuilds only the peoples, so the terrain '
+        + 'stays exactly as it is.',
+      instruction: 'Click each point of the road. A point beside a town joins the road to '
+        + 'the town. Enter or a double-click finishes, Backspace takes back a point, '
+        + 'Escape abandons it.',
+    },
     settlement: {
       name: 'Place settlement', kind: 'place', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',

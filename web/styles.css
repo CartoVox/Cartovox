@@ -3157,6 +3157,24 @@ input[type=range]::-moz-range-thumb {
   stroke-width: 2.2; fill: rgba(228, 184, 95, .14); stroke-dasharray: none;
 }
 .sculpt-region-label { font-size: 0.625rem; }
+/* A road drawn with the Road tool, waiting to be applied: road ink on a dark
+   casing, so it reads on any map style and projection. */
+.sculpt-road .sculpt-road-casing {
+  fill: none; stroke: rgba(12, 14, 18, .82); stroke-width: 5;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.sculpt-road .sculpt-road-line {
+  fill: none; stroke: #e2b07a; stroke-width: 2.4; stroke-dasharray: 7 4;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.sculpt-road.is-prospective .sculpt-road-line { stroke-dasharray: none; stroke: #f3cf9d; }
+.sculpt-road.is-disabled { opacity: .4; }
+.sculpt-road-node {
+  fill: rgba(12, 14, 18, .88); stroke: #e2b07a; stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.sculpt-road-label { font-size: 0.625rem; }
+.road-authoring-control { display: grid; gap: 6px; }
 .sculpt-map-overlay .sculpt-crest {
   fill: none; stroke: currentColor; stroke-width: 1.6;
   stroke-linecap: round; stroke-linejoin: round;

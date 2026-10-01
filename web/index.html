@@ -328,6 +328,7 @@
     <symbol id="i-sc-pin" viewBox="0 0 24 24"><path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
     <symbol id="i-sc-region" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/><path d="M8 10h8M8 14h5"/></symbol>
     <symbol id="i-sc-realm" viewBox="0 0 24 24"><path d="M4 6l6-2 5 3 5-1v12l-5 2-5-3-6 2z" stroke-dasharray="3 2"/><path d="M11 9v6M11 9l3 1.2-3 1.2"/></symbol>
+    <symbol id="i-sc-road" viewBox="0 0 24 24"><path d="M3 19c4-1 5-6 9-7s6-5 9-7"/><circle cx="3.5" cy="19" r="1.6"/><circle cx="20.5" cy="5" r="1.6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
     <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
@@ -2505,6 +2506,7 @@
                         <button class="editor-tool-btn" data-tool="pin" title="A named landmark"><svg class="icon"><use href="#i-sc-pin"/></svg><span>Story pin</span></button>
                         <button class="editor-tool-btn" data-tool="region" title="Drag out an area and say what is there"><svg class="icon"><use href="#i-sc-region"/></svg><span>Describe a region</span></button>
                         <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is."><svg class="icon"><use href="#i-sc-realm"/></svg><span>Realm</span></button>
+                        <button class="editor-tool-btn" data-tool="road" title="Draw a road (W): click its points; an end beside a town joins the town; Enter or a double-click finishes. Roads you draw are author canon, kept by every rebuild even with generated roads off; applying them rebuilds only the peoples."><svg class="icon"><use href="#i-sc-road"/></svg><span>Road</span></button>
                       </div>
                     </div>
                   </section>
@@ -2639,6 +2641,22 @@
                         <ul class="realm-authoring-list" id="editor-realm-list" aria-label="Realms you drew"></ul>
                         <button type="button" class="btn btn-ghost btn-sm" id="editor-realm-found" disabled>Found the realms you drew</button>
                         <small id="editor-realm-status" role="status" aria-live="polite">Only the peoples are rebuilt; terrain, climate and rivers stay as they are.</small>
+                      </div>
+                      <div class="road-authoring-control" id="editor-road-control"
+                           data-sculpt-control="road" hidden>
+                        <!-- Whose roads this world has (realms-control.js):
+                             a world built without roads draws its own here. -->
+                        <div class="road-authoring-source" id="editor-road-source" data-realms-host="roads"></div>
+                        <label for="editor-road-name">Name</label>
+                        <input id="editor-road-name" type="text" maxlength="120"
+                               placeholder="Named after the towns it joins">
+                        <label for="editor-road-class">Rank</label>
+                        <select id="editor-road-class" title="How the maps draw it: a trunk road as a highway, a spur as a road, a track as a path.">
+                          <option value="trunk">Trunk road · between capitals</option>
+                          <option value="spur" selected>Road</option>
+                          <option value="track">Track</option>
+                        </select>
+                        <small id="editor-road-hint" role="status" aria-live="polite">Click each point of the road; an end beside a town joins the town. Enter or a double-click finishes, Backspace takes back a point.</small>
                       </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>

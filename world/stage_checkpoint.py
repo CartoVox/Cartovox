@@ -1299,7 +1299,7 @@ CIVILISATION_FIELDS = frozenset({
     "cradle_min_separation_km", "town_min_separation_km", "irrigation_gain",
     "w_agriculture", "w_water", "w_coast", "w_terrain", "w_highland", "w_season",
     "w_resources", "use_domestication_hearths",
-    "build_roads", "road_coarsen", "road_max_link_km", "road_wall_elev_m",
+    "build_roads", "drawn_roads", "road_coarsen", "road_max_link_km", "road_wall_elev_m",
     "build_realms", "realm_reach_km", "wilderness_share", "n_minor_realms",
     "drawn_realm_hold", "pass_min_elev_m", "pass_min_climb_m", "pass_min_separation_km",
     "build_sea_lanes", "port_max_coast_km", "port_share", "sea_lane_max_km",

@@ -37,6 +37,9 @@ CELL_RESPONSE_SCHEMA_VERSION = 18
 FEATURE_EDIT_ACTIONS = {
     "settlement": ("select", "rename", "remove", "reshape", "keep"),
     "route": ("select", "remove", "reshape", "keep"),
+    # A road the author drew (the Road tool): removed as the applied edit it
+    # is, reshaped by drawing it again. It is author canon, so never "kept".
+    "drawn_road": ("select", "remove", "reshape"),
     "realm": ("select", "rename", "remove", "reshape"),
     "river": ("select", "remove", "reshape", "keep"),
     "lake": ("select", "remove", "reshape"),
@@ -678,6 +681,23 @@ def inspect_world_cell(world_dir: str, latitude: float,
             routes = (scope.routes_at(row, col, shape) if scope is not None
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
+                if route.get("drawn"):
+                    # A road the author drew: withdrawn as the applied edit it
+                    # is, or redrawn with the Road tool.
+                    editable_features.append({
+                        "id": route["id"],
+                        "domain": "settlement",
+                        "type": "road",
+                        "name": route_name(world_dir, route, summary=summary),
+                        "detail": "A road you drew · author canon",
+                        "anchor": anchor,
+                        "actions": _feature_actions("drawn_road"),
+                        "roles": route["roles"],
+                        "ends": route_ends(route, shape),
+                        "applied_edit_id": route["drawn"],
+                        "drawn": True,
+                    })
+                    continue
                 editable_features.append({
                     "id": route["id"],
                     "domain": "settlement",

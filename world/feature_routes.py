@@ -58,9 +58,33 @@ def _endpoint_roles(paths, saved_roles, roles, places, width):
     return result
 
 
+#: A road the author drew is known by the edit that drew it, not by its ends:
+#: it may end in open country, and two drawn roads may join the same towns.
+DRAWN_ROAD_PREFIX = "settlement:road:drawn:"
+
+
+def drawn_road_name(name: Any, ends: Any, cities: Any, number: int) -> str:
+    """What a drawn road is called: its own name, else the towns it joins."""
+    text = str(name or "").strip()
+    if text:
+        return text
+    cities = cities if isinstance(cities, Mapping) else {}
+    joined = [str(cities.get(str(role), role)) for role in (ends or []) if role]
+    if len(joined) == 2:
+        return f"{joined[0]}–{joined[1]} road"
+    if len(joined) == 1:
+        return f"Road from {joined[0]}"
+    return f"Drawn road {number}"
+
+
 def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
                  ) -> list[dict[str, Any]]:
-    """Return routes with stable endpoint-pair identities, including old worlds."""
+    """Return routes with stable endpoint-pair identities, including old worlds.
+
+    A road the author drew is one route of its own, known by its edit
+    (:data:`DRAWN_ROAD_PREFIX`), with ``drawn`` (the edit id), its ``name``
+    if the author gave one and the places it ends at as ``roles``.
+    """
     source = read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
     settlement = source.get("settlement") or {}
     if shape is None:
@@ -69,12 +93,34 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
             shape = tuple(saved["elevation"].shape)
     roles, places = _roles(source)
     result = []
+    drawn = list(settlement.get("road_drawn") or [])
+    given = list(settlement.get("road_names") or [])
     for kind, path_key, role_key in (
             ("road", "roads", "road_ends"),
             ("sea_lane", "sea_lanes", "sea_lane_roles")):
         paths = list(settlement.get(path_key) or [])
+        saved_roles = list(settlement.get(role_key) or [])
+        if kind == "road":
+            for index, path in enumerate(paths):
+                edit_id = drawn[index] if index < len(drawn) else None
+                if not edit_id:
+                    continue
+                ends = saved_roles[index] if index < len(saved_roles) else []
+                result.append({
+                    "id": f"{DRAWN_ROAD_PREFIX}{edit_id}",
+                    "kind": "road",
+                    "roles": [str(role) for role in ends or [] if role],
+                    "path": np.asarray(path, dtype=int),
+                    "drawn": str(edit_id),
+                    "name": (given[index] if index < len(given) else None) or None,
+                    "number": sum(1 for key in drawn[:index + 1] if key),
+                })
+            keep = [index for index in range(len(paths))
+                    if not (index < len(drawn) and drawn[index])]
+            paths = [paths[index] for index in keep]
+            saved_roles = [saved_roles[index] for index in keep if index < len(saved_roles)]
         endpoints = _endpoint_roles(
-            paths, list(settlement.get(role_key) or []), roles, places,
+            paths, saved_roles, roles, places,
             shape[1])
         for path, pair in zip(paths, endpoints):
             if not pair[0] or not pair[1] or pair[0] == pair[1]:
@@ -145,6 +191,9 @@ def route_name(world_dir: str, route: Mapping[str, Any], *,
     if summary is None:
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = (summary.get("names") or {}).get("cities") or {}
+    if route.get("drawn"):
+        return drawn_road_name(route.get("name"), route.get("roles"), names,
+                               int(route.get("number") or 1))
     first, second = route["roles"]
     joined = f"{names.get(first, first)}–{names.get(second, second)}"
     return f"{joined} {'road' if route['kind'] == 'road' else 'sea lane'}"
@@ -196,6 +245,9 @@ def build_route_feature_operation(
                  allow_pickle=False) as saved:
         shape = tuple(saved["elevation"].shape)
     route = route_reference(world_dir, feature_id, shape)
+    if route.get("drawn"):
+        raise ValueError("A road you drew runs where you drew it: redraw it with "
+                         "the Road tool rather than rerouting it")
     latitude, longitude = float(latitude), float(longitude)
     if not np.isfinite(latitude) or not -90 <= latitude <= 90:
         raise ValueError("Route anchor latitude is invalid")

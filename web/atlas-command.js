@@ -263,6 +263,23 @@
           hint: 'Remove the realms, nations, kingdoms and borders CartoVox made; keep the towns and draw your own (civilization)',
           needsWorld: true,
           run: () => { win.AtlasEditorBridge?.realms?.reveal(); win.AtlasEditorBridge?.realms?.clear(); } },
+        /* Roads on a saved world: the Sculptor's Road tool draws one, and
+           Realms & settlements switches the generated ones and the sea
+           lanes back on for a world built without them. */
+        { id: 'act:draw-road', group: 'Action', label: 'Draw a road',
+          hint: 'The Sculptor\'s Road tool: click its points, an end beside a town joins it (route, path, highway, track)',
+          needsWorld: true,
+          run: () => {
+            go('studio');
+            after(() => {
+              if (!doc.getElementById('editor-toolbar')?.open) click('btn-open-sculptor');
+              after(() => doc.querySelector('#editor-toolbar .editor-tool-btn[data-tool="road"]')?.click(), 120);
+            }, 80);
+          } },
+        { id: 'act:world-roads', group: 'Action', label: 'Roads and sea lanes for this world',
+          hint: 'Generated roads, only the roads you draw, or none; sea lanes on or off. Rebuilds the peoples only',
+          needsWorld: true,
+          run: () => win.AtlasEditorBridge?.realms?.reveal() },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
           run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
         { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',

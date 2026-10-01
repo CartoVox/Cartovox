@@ -34,6 +34,19 @@
       Object.freeze({ value: 'authored', label: 'Only the places I place' }),
       Object.freeze({ value: 'none', label: 'No peoples — a physical world' }),
     ]);
+    /* Which roads: build_roads (the generated network) and drawn_roads (the
+       Sculptor's Road tool) as one question (studio_routes/jobs.ROAD_LABELS).
+       A world built without roads is "Only the roads I draw" with none drawn,
+       and gets its roads back here or by drawing them. */
+    const ROADS = Object.freeze([
+      Object.freeze({ value: 'generated', label: 'Generated roads' }),
+      Object.freeze({ value: 'authored', label: 'Only the roads I draw' }),
+      Object.freeze({ value: 'none', label: 'No roads' }),
+    ]);
+    const LANES = Object.freeze([
+      Object.freeze({ value: 'on', label: 'Sea lanes between ports' }),
+      Object.freeze({ value: 'off', label: 'No sea lanes' }),
+    ]);
 
     function escape(value) {
       return String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -61,6 +74,39 @@
 
     function realmCount(count) {
       return `${count} realm${count === 1 ? '' : 's'}`;
+    }
+
+    /** Which of the three road answers a saved setting is. */
+    function roadsOf(setting) {
+      if (!setting) return 'generated';
+      if (ROADS.some(row => row.value === setting.roads)) return setting.roads;
+      if (setting.build_roads !== false) return 'generated';
+      return setting.drawn_roads === false ? 'none' : 'authored';
+    }
+
+    function lanesOf(setting) {
+      return setting?.build_sea_lanes === false ? 'off' : 'on';
+    }
+
+    /** The request a road and sea-lane answer stands for. */
+    function roadsRequest(roads, lanes) {
+      return {
+        roads: ROADS.some(row => row.value === roads) ? roads : 'generated',
+        sea_lanes: lanes !== 'off',
+      };
+    }
+
+    /** The world's roads in words: "Roads: only the roads you draw · 2 drawn". */
+    function roadsLine(setting) {
+      if (!setting || setting.available === false) return '';
+      const drawn = Math.max(0, Number(setting.counts?.roads_drawn) || 0);
+      const roads = roadsOf(setting);
+      const lanes = lanesOf(setting) === 'on' ? 'sea lanes on' : 'no sea lanes';
+      if (roads === 'none') return `Roads: none · ${lanes}`;
+      if (roads === 'authored') {
+        return `Roads: only the roads you draw · ${drawn ? `${drawn} drawn` : 'none drawn yet'} · ${lanes}`;
+      }
+      return `Roads: generated${drawn ? ` and ${drawn} you drew` : ''} · ${lanes}`;
     }
 
     /** The world's realms in words: "Generated realms · 9 realms". */
@@ -124,7 +170,10 @@
           /* The config is written when the rebuild commits, with the world
              it describes, so the saved setting agreeing is the rebuild done. */
           const done = ['civilisation', 'realm_source', 'build_realms']
-            .every(key => saved[key] === applied.setting[key]);
+            .every(key => saved[key] === applied.setting[key])
+            && (applied.setting.roads === undefined || roadsOf(saved) === applied.setting.roads)
+            && (applied.setting.build_sea_lanes === undefined
+              || (saved.build_sea_lanes !== false) === applied.setting.build_sea_lanes);
           if (!done) return { ...saved, ...applied.setting, counts: saved.counts, rebuilding: true };
           state.applied = null;
         }
@@ -144,16 +193,30 @@
 
       function draft(setting) {
         if (!state.draft) {
-          state.draft = { realms: realmsOf(setting), towns: setting?.civilisation || 'full' };
+          state.draft = { realms: realmsOf(setting), towns: setting?.civilisation || 'full',
+            roads: roadsOf(setting), lanes: lanesOf(setting) };
         }
         return state.draft;
       }
 
+      /* The whole request the form stands for: realms, towns, roads, lanes. */
+      function wantedBody(setting) {
+        const choice = draft(setting);
+        return { ...settingsFor(choice.realms, choice.towns, setting),
+          ...roadsRequest(choice.roads, choice.lanes) };
+      }
+
       function changed(setting) {
         if (!setting) return false;
-        const wanted = settingsFor(state.draft?.realms, state.draft?.towns, setting);
+        const wanted = wantedBody(setting);
         return ['civilisation', 'realm_source', 'build_realms']
-          .some(key => wanted[key] !== setting[key]);
+          .some(key => wanted[key] !== setting[key])
+          || wanted.roads !== roadsOf(setting)
+          || wanted.sea_lanes !== (lanesOf(setting) === 'on');
+      }
+
+      function roadsChanged(setting) {
+        return Boolean(setting) && draft(setting).roads !== roadsOf(setting);
       }
 
       function rowMarkup(setting) {
@@ -165,6 +228,7 @@
             <strong>Realms &amp; settlements</strong>
             <span class="realms-line" data-realms-line>${escape(summary(setting, { rebuilding: setting.rebuilding }))}</span>
             ${townsLine(setting) ? `<span class="realms-towns">${escape(townsLine(setting))}</span>` : ''}
+            <span class="realms-towns" data-realms-roads>${escape(roadsLine(setting))}</span>
           </div>
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}">Change</button>
@@ -176,6 +240,10 @@
               <select data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
             <label>Towns and settlements
               <select data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
+            <label title="Generated roads join the towns by the cheapest ground. Roads you draw with the Sculptor's Road tool are built with either of the first two.">Roads
+              <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
+            <label title="Shipping lanes between the world's ports.">Sea lanes
+              <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost>${escape(costText(state.price))}</p>
             <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'}>Rebuild the peoples</button>
           </div>`;
@@ -205,7 +273,22 @@
           </div>`;
       }
 
-      const VARIANTS = { row: rowMarkup, panel: panelMarkup, lore: loreMarkup };
+      /* The head of the Sculptor's Road tool: whose roads this world has,
+         and the one switch a world built without roads needs. */
+      function roadsMarkup(setting) {
+        const choice = draft(setting);
+        const busy = state.pending || setting.rebuilding;
+        return `
+          <p class="realms-line" data-realms-line>${escape(setting.rebuilding ? 'Rebuilding the peoples…' : roadsLine(setting))}</p>
+          <label>Roads on this world
+            <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
+          <div class="realms-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="apply-roads"${roadsChanged(setting) && !busy ? '' : ' disabled'}
+              title="Rebuilds from the peoples onward; terrain, climate and rivers stay identical.">Rebuild the roads</button>
+          </div>`;
+      }
+
+      const VARIANTS = { row: rowMarkup, panel: panelMarkup, lore: loreMarkup, roads: roadsMarkup };
 
       function hosts() {
         return Array.from(doc.querySelectorAll?.('[data-realms-host]') || []);
@@ -246,7 +329,7 @@
       async function refreshPrice() {
         const setting = current();
         if (!setting || !state.open) return;
-        const wanted = settingsFor(state.draft?.realms, state.draft?.towns, setting);
+        const wanted = wantedBody(setting);
         const key = `${worldId()}|${JSON.stringify(wanted)}`;
         if (key === state.priceKey) return;
         state.priceKey = key;
@@ -274,7 +357,8 @@
           state.applied = {
             world: id,
             setting: { civilisation: data.civilisation, realm_source: data.realm_source,
-              build_realms: data.build_realms },
+              build_realms: data.build_realms, roads: data.roads,
+              ...(typeof data.sea_lanes === 'boolean' ? { build_sea_lanes: data.sea_lanes } : {}) },
           };
           state.draft = null;
           state.open = false;
@@ -298,7 +382,15 @@
       function applyDraft() {
         const setting = current();
         if (!setting) return null;
-        return apply(settingsFor(state.draft?.realms, state.draft?.towns, setting), 'Realms & settlements');
+        return apply(wantedBody(setting), 'Realms & settlements');
+      }
+
+      /* The Road tool's switch: only the roads change. */
+      function applyRoads(roads) {
+        const setting = current();
+        if (!setting) return null;
+        const wanted = roads || draft(setting).roads;
+        return apply({ roads: roadsRequest(wanted).roads }, 'Roads');
       }
 
       function open(show = true) {
@@ -318,6 +410,7 @@
         else if (action === 'clear') clear();
         else if (action === 'keep') keep();
         else if (action === 'apply') applyDraft();
+        else if (action === 'apply-roads') applyRoads();
         else if (action === 'reveal') reveal();
       }
 
@@ -347,11 +440,16 @@
       }
 
       const controller = {
-        init, dispose, render, open, clear, keep, apply: applyDraft,
-        current, summary: () => summary(current(), { rebuilding: current()?.rebuilding }),
+        init, dispose, render, open, clear, keep, apply: applyDraft, applyRoads,
+        current: () => {
+          const setting = current();
+          return setting ? { ...setting, roads: roadsOf(setting) } : setting;
+        },
+        summary: () => summary(current(), { rebuilding: current()?.rebuilding }),
       };
       return controller;
     }
 
-    return { REALMS, TOWNS, realmsOf, settingsFor, summary, townsLine, costText, create };
+    return { REALMS, TOWNS, ROADS, LANES, realmsOf, roadsOf, lanesOf, roadsRequest,
+      settingsFor, summary, townsLine, roadsLine, costText, create };
   }));

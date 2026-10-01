@@ -155,6 +155,9 @@ def test_edit_capability_matrix_covers_every_generated_feature_family():
         "settlement": ("select", "rename", "remove", "reshape", "keep"),
         # A road can be kept on its line through rebuilds.
         "route": ("select", "remove", "reshape", "keep"),
+        # A road the author drew (the Road tool): removed as the applied edit
+        # it is, reshaped by drawing it again; it is canon, so never "kept".
+        "drawn_road": ("select", "remove", "reshape"),
         # A realm can be removed: its capital stops raising a flag.
         "realm": ("select", "rename", "remove", "reshape"),
         "river": ("select", "remove", "reshape", "keep"),

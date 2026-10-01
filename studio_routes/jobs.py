@@ -1078,12 +1078,38 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
 #: (world/config.SETTING_CHOICES).
 CIVILISATION_LABELS = dict(SETTING_CHOICES["civilisation"])
 REALM_SOURCE_LABELS = dict(SETTING_CHOICES["realm_source"])
+#: Which roads a saved world has: two switches, build_roads (the generated
+#: network) and drawn_roads (the roads drawn with the Sculptor's Road tool),
+#: asked as one question.
+ROAD_LABELS = {"generated": "Generated roads", "authored": "Only the roads I draw",
+               "none": "No roads"}
+ROAD_SETTINGS = {"generated": {"build_roads": True, "drawn_roads": True},
+                 "authored": {"build_roads": False, "drawn_roads": True},
+                 "none": {"build_roads": False, "drawn_roads": False}}
+
+
+def roads_of(saved: Mapping[str, Any]) -> str:
+    """Which of the three road answers a saved setting is."""
+    if bool(saved.get("build_roads", True)):
+        return "generated"
+    return "authored" if bool(saved.get("drawn_roads", True)) else "none"
 
 
 def _realms_choice(saved: Mapping[str, Any]) -> dict:
     return {"civilisation": str(saved.get("civilisation") or "full"),
             "realm_source": str(saved.get("realm_source") or "generated"),
-            "build_realms": bool(saved.get("build_realms", True))}
+            "build_realms": bool(saved.get("build_realms", True)),
+            "build_roads": bool(saved.get("build_roads", True)),
+            "drawn_roads": bool(saved.get("drawn_roads", True)),
+            "build_sea_lanes": bool(saved.get("build_sea_lanes", True))}
+
+
+def _drawn_road_count(world_dir: str) -> int:
+    """How many roads the author drew on this world (applied, switched on)."""
+    from world.feature_edits import is_author_road
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    rows = overrides.get("feature_removals") if isinstance(overrides, Mapping) else None
+    return sum(1 for row in rows or [] if is_author_road(row) and row.get("enabled", True))
 
 
 def realms_setting(world_dir: str) -> dict:
@@ -1096,7 +1122,9 @@ def realms_setting(world_dir: str) -> dict:
     saved = read_json(os.path.join(world_dir, "world_config.json"), {})
     if not isinstance(saved, dict) or not saved:
         return {"available": False}
-    return {"available": True, **_realms_choice(saved), "counts": _realm_counts(world_dir)}
+    choice = _realms_choice(saved)
+    return {"available": True, **choice, "roads": roads_of(choice),
+            "counts": _realm_counts(world_dir)}
 
 
 def _realm_counts(world_dir: str) -> dict:
@@ -1111,6 +1139,7 @@ def _realm_counts(world_dir: str) -> dict:
         "realms": len(realms) if isinstance(realms, Mapping) else 0,
         "briefed": len(briefed),
         "drawn": sum(1 for realm in briefed if realm.get("border")),
+        "roads_drawn": _drawn_road_count(world_dir),
     }
 
 
@@ -1131,7 +1160,12 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
       places the author placed) or ``none`` (a physical world).
 
     ``build_realms`` switches realm borders off altogether ("No realm
-    borders"). All three are saved in the world's config, so every later
+    borders"). ``roads`` is ``generated`` (the least-cost network, and the
+    roads the author drew), ``authored`` (only the roads drawn with the
+    Sculptor's Road tool) or ``none`` (build_roads and drawn_roads), and
+    ``sea_lanes`` switches the shipping lanes (build_sea_lanes): a world
+    built without roads gets them back here. All of them are saved in the
+    world's config, so every later
     rebuild keeps to them, and the rebuild starts at the peoples when the
     saved ground answers it: none of them is read by tectonics, climate or
     hydrology (world/stage_checkpoint.CIVILISATION_FIELDS), so the terrain is
@@ -1162,6 +1196,16 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         if not isinstance(body.get("build_realms"), bool):
             return JsonResponse({"error": "build_realms must be true or false"}, 400)
         wanted["build_realms"] = body["build_realms"]
+    if "roads" in body:
+        roads = str(body.get("roads") or "").strip().lower()
+        if roads not in ROAD_LABELS:
+            return JsonResponse(
+                {"error": "roads must be " + ", ".join(ROAD_LABELS)}, 400)
+        wanted.update(ROAD_SETTINGS[roads])
+    if "sea_lanes" in body:
+        if not isinstance(body.get("sea_lanes"), bool):
+            return JsonResponse({"error": "sea_lanes must be true or false"}, 400)
+        wanted["build_sea_lanes"] = body["sea_lanes"]
     if body.get("clear") and body.get("keep"):
         return JsonResponse({"error": "clear and keep ask for opposite things"}, 400)
     if body.get("clear"):
@@ -1171,7 +1215,8 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     elif body.get("keep"):
         wanted.update(realm_source="generated", build_realms=True)
     counts = _realm_counts(world_dir)
-    labels = {"civilisation": CIVILISATION_LABELS, "realm_source": REALM_SOURCE_LABELS}
+    labels = {"civilisation": CIVILISATION_LABELS, "realm_source": REALM_SOURCE_LABELS,
+              "roads": ROAD_LABELS}
     if body.get("preview"):
         price = peoples_price(world_dir, settings=wanted)
         return JsonResponse({"current": current, "wanted": wanted, "price": price,
@@ -1201,6 +1246,10 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         label = "Generated realms kept"
     elif wanted["civilisation"] != current["civilisation"]:
         label = f"Towns and settlements: {CIVILISATION_LABELS[wanted['civilisation']]}"
+    elif roads_of(wanted) != roads_of(current):
+        label = f"Roads: {ROAD_LABELS[roads_of(wanted)]}"
+    elif wanted["build_sea_lanes"] != current["build_sea_lanes"]:
+        label = f"Sea lanes switched {'on' if wanted['build_sea_lanes'] else 'off'}"
     elif wanted["build_realms"] != current["build_realms"] and not wanted["build_realms"]:
         label = "Realm borders switched off"
     elif wanted["realm_source"] != current["realm_source"]:
@@ -1222,7 +1271,9 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "civilisation": wanted["civilisation"],
                           "realm_source": wanted["realm_source"],
-                          "build_realms": wanted["build_realms"], "price": price,
+                          "build_realms": wanted["build_realms"],
+                          "roads": roads_of(wanted),
+                          "sea_lanes": wanted["build_sea_lanes"], "price": price,
                           "counts": counts}))
 
 

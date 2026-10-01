@@ -52,6 +52,11 @@ const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
 const REVIEW_TIMEOUT_MS = 180000;
 const REVIEW_NOTICE_AFTER_S = 8;
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
+// The Road tool: a point this close to a town on screen is the town, and a
+// road holds as many points as a blank-canvas road (world/drawn_rivers.py).
+const ROAD_SNAP_PX = 14;
+const ROAD_MAX_POINTS = 500;
+const ROAD_SNAP_CATEGORIES = Object.freeze(['capitals', 'settlements', 'ports', 'drawn_cities']);
 
 /* One key per tool, matching the Draw canvas where the two share a tool
    (1 land, 2 sea, 3 raise, 4 lower, 5 smooth, 6 flatten, 7 valley, M range). */
@@ -62,6 +67,8 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   c: 'coast', p: 'mountain', i: 'land', m: 'ridge',
   k: 'cliff',
   f: 'forest', x: 'clearing',
+  // R is Roughen here, so a road is W, for way.
+  w: 'road',
 });
 
 class MapEditor {
@@ -617,7 +624,9 @@ class MapEditor {
         'click', () => this.stageBiomeFeatureAction(action));
     }
     document.getElementById('feature-selection-reroute')?.addEventListener(
-      'click', () => this.stageRouteFeatureAction('reroute'));
+      'click', () => (this.selectedFeature?.drawn
+        ? this.redrawDrawnRoad(this.selectedFeature)
+        : this.stageRouteFeatureAction('reroute')));
     document.getElementById('feature-selection-move')?.addEventListener(
       'click', () => this.beginSettlementRelocation());
     document.getElementById('feature-selection-keep')?.addEventListener(
@@ -690,7 +699,8 @@ class MapEditor {
     this.activeTool = tool;
     if (tool !== 'realm' && this.realmAwaitingCapital) this.finishRealmCapital(null);
     // Whose realms the world has heads the Realm tool (realms-control.js).
-    if (tool === 'realm') window.AtlasEditorBridge?.realms?.render?.();
+    // Whose roads it has heads the Road tool.
+    if (tool === 'realm' || tool === 'road') window.AtlasEditorBridge?.realms?.render?.();
     this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
     this.recallTool(tool);
@@ -1700,6 +1710,15 @@ class MapEditor {
       else this.beginPaintStroke(event, point);
       return;
     }
+    if (this.activeTool === 'road') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this.addRoadPoint(event, point);
+      return;
+    }
     if (this.activeTool === 'realm') {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -1873,6 +1892,15 @@ class MapEditor {
       this.setBrushRadiusKm(gesture.baseRadiusKm * Math.pow(2, dx / 140));
       return;
     }
+    if (gesture.phase === 'road') {
+      const point = this.mapCoordinate(event, true);
+      if (point) {
+        gesture.current = { lat: point.lat, lon: point.lon };
+        this.pointerCoordinate = point;
+        this.refreshImmediatePreview();
+      }
+      return;
+    }
     if (gesture.phase === 'polygon') {
       const point = this.mapCoordinate(event, true);
       if (point) {
@@ -1981,7 +2009,7 @@ class MapEditor {
       this.scheduleBrushCursor();
       return;
     }
-    if (gesture.phase === 'polygon') {
+    if (gesture.phase === 'polygon' || gesture.phase === 'road') {
       // Each corner is its own click; the shape stays open until it is closed.
       this.suppressNextMapClick();
       return;
@@ -2088,6 +2116,10 @@ class MapEditor {
         this.flashFeedback('Cancelled the stroke');
         return;
       }
+      if (this.gesture.phase === 'road') {
+        this.cancelGesture('Cancelled the road');
+        return;
+      }
       const drawn = this.gesture.phase === 'polygon' && !['region', 'realm'].includes(this.gesture.tool);
       this.cancelGesture(drawn ? 'Cancelled the polygon'
         : this.gesture.phase === 'line' ? 'Cancelled the line'
@@ -2096,6 +2128,7 @@ class MapEditor {
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (this.gesture.phase === 'polygon') this.finishPolygon();
+      else if (this.gesture.phase === 'road') this.finishRoad();
       else if (this.gesture.phase === 'path') this.finishGesturePath();
       else if (this.gesture.phase === 'height') this.commitGesture();
     } else if (event.key === 'Backspace' && this.gesture.phase === 'polygon') {
@@ -2105,6 +2138,11 @@ class MapEditor {
         this.cancelGesture(this.gesture.tool === 'region' ? 'Cancelled the region'
           : this.gesture.tool === 'realm' ? 'Cancelled the border' : 'Cancelled the polygon');
       }
+      else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
+    } else if (event.key === 'Backspace' && this.gesture.phase === 'road') {
+      event.preventDefault();
+      this.gesture.points.pop();
+      if (!this.gesture.points.length) this.cancelGesture('Cancelled the road');
       else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
     } else if (event.key === 'Backspace' && this.gesture.phase === 'path') {
       event.preventDefault();
@@ -2306,6 +2344,18 @@ class MapEditor {
     if (gesture.phase === 'resize') {
       return `Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`
         + ' — drag left or right, release to keep it';
+    }
+    if (gesture.phase === 'road') {
+      const count = gesture.points.length;
+      const planet = this.currentPlanetRadiusKm() || 6371;
+      const length = count > 1
+        ? window.AtlasMapGeometry?.pathDistanceKm?.(gesture.points, planet) || 0 : 0;
+      const joined = gesture.points.filter(point => point.town).map(point => point.town);
+      return `Road · ${count} point${count === 1 ? '' : 's'}`
+        + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''}`
+        + `${joined.length ? ` · joins ${joined.join(' and ')}` : ''} — `
+        + (count >= 2 ? 'click the last point again or press Enter to finish'
+          : 'click the next point');
     }
     if (gesture.phase === 'polygon') {
       const count = gesture.points.length;
@@ -2993,7 +3043,7 @@ class MapEditor {
       && ['terrain', 'hydrology'].includes(this.selectedFeature.domain);
     const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === this.selectedFeature.id)
-      || (this.selectedFeature.type === 'story_pin'
+      || ((this.selectedFeature.type === 'story_pin' || this.selectedFeature.drawn)
         && !this.appliedEdits.some(operation =>
           String(operation.id) === String(this.selectedFeature.applied_edit_id || '')));
     const stagedTerrain = (this.pendingEdits.elevation_nudges || []).some(
@@ -3029,7 +3079,12 @@ class MapEditor {
         : this.selectedFeature.type === 'magical_region'
           ? 'Resize magical footprint one band'
           : 'Reshape classification boundary';
-    if (routeActions) routeActions.hidden = !canReshapeRoute;
+    if (routeActions) {
+      routeActions.hidden = !canReshapeRoute;
+      const heading = routeActions.querySelector(':scope > span');
+      if (heading) heading.textContent = this.selectedFeature.drawn
+        ? 'Reshape the road you drew' : 'Re-solve generated route';
+    }
     if (civilizationActions) {
       civilizationActions.hidden = !canReshapeSettlement;
     }
@@ -3064,6 +3119,10 @@ class MapEditor {
     routeButtons.forEach(button => {
       button.disabled = staged || this.featureTerrainPending
         || this.featureClassPending || this.featureCivilizationPending;
+      // A road the author drew is reshaped by drawing it again.
+      if (button.id === 'feature-selection-reroute') {
+        button.textContent = this.selectedFeature.drawn ? 'Redraw with the Road tool' : 'Reroute around here';
+      }
     });
     civilizationButtons.forEach(button => {
       button.disabled = staged || this.featureCivilizationPending;
@@ -3119,6 +3178,8 @@ class MapEditor {
         next.textContent = 'This place of power no longer has a generated footprint to reshape; Rename still changes its name everywhere.';
       } else if (this.selectedFeature.type === 'magical_region') {
         next.textContent = 'Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.';
+      } else if (this.selectedFeature.drawn) {
+        next.textContent = 'A road you drew is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.';
       } else if (canReshapeRoute) {
         next.textContent = 'Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.';
       } else if (this.selectedFeature.type === 'island') {
@@ -3134,12 +3195,12 @@ class MapEditor {
   removeSelectedFeature() {
     const feature = this.selectedFeature;
     if (!feature || !(feature.actions || []).includes('remove')) return;
-    if (feature.type === 'story_pin') {
-      // An author's pin is an applied edit: withdraw it as the Applied
-      // edits list does, and it goes on Apply & re-simulate.
+    if (feature.type === 'story_pin' || feature.drawn) {
+      // An author's pin, or a road they drew, is an applied edit: withdraw
+      // it as the Applied edits list does, and it goes on Apply.
       const id = String(feature.applied_edit_id || '');
       if (!this.appliedEdits.some(operation => String(operation.id) === id)) {
-        this.flashProblem('This story pin is already marked for removal');
+        this.flashProblem(`This ${feature.drawn ? 'road' : 'story pin'} is already marked for removal`);
         return;
       }
       this.removeAppliedEdit(id);
@@ -4529,6 +4590,8 @@ class MapEditor {
         ? `${operation.feature_changed_cells || 0} cells · classification boundary · terrain and climate unchanged`
         : operation.domain === 'civilization'
           ? 'settlement change · roads, realms, names and maps rebuild'
+        : operation.action === 'draw' && operation.feature_type === 'road'
+          ? `${operation.points?.length || 0} points · ${({ trunk: 'trunk road', track: 'track' })[operation.road_class] || 'road'} · author canon, the peoples rebuild`
         : `${operation.domain || 'world'} · applied during re-simulation`;
       item.append(description, detail);
       actions(item, index, 'feature_removals', true);
@@ -4869,9 +4932,13 @@ class MapEditor {
       : this.pendingRegion
         ? this.regionMarkup(this.pendingRegion, plate, { prospective: true })
         : '';
-    svg.innerHTML = placed + regions + prospective + dragging + applied + selectedFeature;
+    // Roads waiting to be applied, and the one being drawn: drawn whatever
+    // the projection, since the rebuild is what lays them on the map.
+    const roads = this.previewVisible || this.gesture?.phase === 'road'
+      ? this.roadsMarkup(plate) : '';
+    svg.innerHTML = placed + regions + roads + prospective + dragging + applied + selectedFeature;
     svg.classList.toggle('hidden',
-      !(placed || regions || prospective || dragging || applied || selectedFeature));
+      !(placed || regions || roads || prospective || dragging || applied || selectedFeature));
     // The live layer replaces the server's pictures; they remain only as the
     // fallback for a world whose saved terrain could not be loaded.
     const live = Boolean(this.live?.ready);
@@ -5468,6 +5535,189 @@ class MapEditor {
       this.renderDrawnRealms();
       this.renderPreviewOverlays();
     }
+  }
+
+  /* ----- drawing a road: click its points, its ends join towns ---------- */
+
+  /** The town under the pointer, if the click was beside one. */
+  roadTown(event) {
+    const api = window.AtlasSculptLandmarks;
+    const geometry = window.AtlasMapGeometry;
+    const rect = this.sheetRect();
+    const lore = editorAppBridge().state?.loreMapData;
+    if (!api || !geometry || !rect || !lore || !event) return null;
+    let best = null;
+    for (const place of api.targets(lore, ROAD_SNAP_CATEGORIES)) {
+      const at = geometry.latLonToPoint(rect, place.lat, place.lon);
+      if (!at) continue;
+      const distance = Math.hypot(at.x - event.clientX, at.y - event.clientY);
+      if (distance <= ROAD_SNAP_PX && (!best || distance < best.distance)) best = { distance, place };
+    }
+    return best?.place || null;
+  }
+
+  addRoadPoint(event, point) {
+    // Enter and Backspace belong to the road now, not the control last used.
+    const focused = document.activeElement;
+    if (focused?.closest?.('input, textarea, select')) focused.blur();
+    if (!this.currentWorldId) {
+      this.flashFeedback('Open a saved world to draw its roads.');
+      return;
+    }
+    const town = this.roadTown(event);
+    const node = town
+      ? { lat: Number(town.lat.toFixed(4)), lon: Number(town.lon.toFixed(4)), town: town.name }
+      : { lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) };
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'road') {
+      this.gesture = { tool: 'road', phase: 'road', points: [node], current: node };
+    } else {
+      const last = gesture.points[gesture.points.length - 1];
+      if (gesture.points.length >= 2 && this.pointerNearCoordinate(event, last, GESTURE_FINISH_PX)) {
+        this.finishRoad();
+        return;
+      }
+      if (gesture.points.length >= ROAD_MAX_POINTS) {
+        this.flashFeedback(`A road holds at most ${ROAD_MAX_POINTS} points — press Enter to finish it`);
+        return;
+      }
+      gesture.points.push(node);
+      gesture.current = node;
+    }
+    this.pointerCoordinate = point;
+    this.flashFeedback(node.town && this.gesture.points.length >= 2
+      ? `Joined to ${node.town} — click it again or press Enter to finish`
+      : this.gestureNarration());
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  /** What a drawn road is called until the rebuild names its towns. */
+  roadLabel(name, points) {
+    const text = String(name || '').trim();
+    if (text) return text;
+    const ends = [points[0]?.town, points[points.length - 1]?.town].filter(Boolean);
+    if (ends.length === 2 && ends[0] !== ends[1]) return `${ends[0]}–${ends[1]} road`;
+    if (ends.length) return `Road from ${ends[0]}`;
+    return 'Drawn road';
+  }
+
+  /* A finished road is a pending edit like any other: listed, undoable,
+     drawn on the sheet in any projection, and applied by a rebuild that
+     starts at the peoples (world/feature_edits.configure_author_roads). The
+     line is the blank canvas's road record, [[lon, lat], ...]. */
+  finishRoad() {
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'road') return;
+    if (gesture.points.length < 2) {
+      this.flashFeedback('A road needs at least two points');
+      return;
+    }
+    this.gesture = null;
+    const nameInput = document.getElementById('editor-road-name');
+    const name = String(nameInput?.value || '').trim();
+    const roadClass = document.getElementById('editor-road-class')?.value || 'spur';
+    const label = this.roadLabel(name, gesture.points);
+    const middle = gesture.points[Math.floor((gesture.points.length - 1) / 2)];
+    this.recordOperation('feature_removals', {
+      domain: 'settlement', action: 'draw', feature_type: 'road',
+      feature_name: label, feature_action_label: `Draw ${label}`,
+      ...(name ? { name } : {}),
+      road_class: ['trunk', 'spur', 'track'].includes(roadClass) ? roadClass : 'spur',
+      points: gesture.points.map(point => [point.lon, point.lat]),
+      ends: [gesture.points[0].town || '', gesture.points[gesture.points.length - 1].town || ''],
+      lat: middle.lat, lon: middle.lon,
+    });
+    if (nameInput) nameInput.value = '';
+    this.updateCursor();
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+    this.renderPendingList?.();
+    const roads = window.AtlasEditorBridge?.realms?.current?.();
+    this.flashFeedback(roads?.roads === 'none'
+      ? `Staged ${label}. This world is set to No roads: switch Roads to Only the roads I draw, or it will not be built.`
+      : `Staged ${label}. Apply rebuilds only the peoples; the terrain stays as it is.`);
+  }
+
+  /** A road on the sheet: its line, drawn as the rebuild lays it (straight in
+      longitude and latitude, so it bends correctly on every projection). */
+  roadMarkup(points, plate, options = {}) {
+    const geometry = window.AtlasMapGeometry;
+    const path = (points || []).map(point => Array.isArray(point)
+      ? { lat: Number(point[1]), lon: Number(point[0]) }
+      : { lat: Number(point.lat), lon: Number(point.lon) })
+      .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
+    if (!path.length || !geometry) return '';
+    const dense = [path[0]];
+    for (let index = 1; index < path.length; index += 1) {
+      const start = path[index - 1];
+      let dlon = path[index].lon - start.lon;
+      if (dlon > 180) dlon -= 360;
+      if (dlon < -180) dlon += 360;
+      const dlat = path[index].lat - start.lat;
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dlon), Math.abs(dlat))));
+      for (let step = 1; step <= steps; step += 1) {
+        dense.push({ lat: start.lat + dlat * step / steps,
+          lon: ((start.lon + dlon * step / steps + 180) % 360 + 360) % 360 - 180 });
+      }
+    }
+    const segments = dense.length > 1
+      ? geometry.splitAtAntimeridian(dense).filter(segment => segment.length > 1) : [];
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    const nodes = path.map(point => {
+      const at = geometry.latLonToPoint(local, point.lat, point.lon);
+      return at ? `<circle class="sculpt-road-node" cx="${at.x.toFixed(2)}" cy="${at.y.toFixed(2)}" r="3.5"></circle>` : '';
+    }).join('');
+    const middle = path[Math.floor((path.length - 1) / 2)];
+    const centre = options.label ? geometry.latLonToPoint(local, middle.lat, middle.lon) : null;
+    const label = centre ? `<text class="sculpt-marker-label sculpt-road-label" x="${centre.x.toFixed(2)}" `
+      + `y="${(centre.y - 8).toFixed(2)}">${String(options.label).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>` : '';
+    const classes = ['sculpt-road'];
+    if (options.prospective) classes.push('is-prospective');
+    if (options.disabled) classes.push('is-disabled');
+    return `<g class="${classes.join(' ')}">`
+      + this.pathMarkup(segments, plate, 'sculpt-road-casing')
+      + this.pathMarkup(segments, plate, 'sculpt-road-line')
+      + `${nodes}${label}</g>`;
+  }
+
+  /** Every road waiting to be applied, and the one being drawn. */
+  roadsMarkup(plate) {
+    const pending = (this.pendingEdits.feature_removals || [])
+      .filter(operation => operation.action === 'draw' && operation.feature_type === 'road')
+      .map(operation => this.roadMarkup(operation.points, plate, {
+        label: operation.feature_name, disabled: operation.enabled === false }))
+      .join('');
+    // A road you drew, selected in Applied edits, shows where you drew it.
+    const selected = this.appliedEdits.find(operation =>
+      String(operation.id) === this.selectedAppliedEditId
+      && operation.action === 'draw' && operation.feature_type === 'road');
+    const applied = selected
+      ? this.roadMarkup(selected.points, plate, { label: selected.feature_name }) : '';
+    const gesture = this.gesture?.phase === 'road' ? this.gesture : null;
+    const drawing = gesture
+      ? this.roadMarkup([...gesture.points, ...(gesture.current ? [gesture.current] : [])],
+        plate, { prospective: true }) + this.gestureReadoutMarkup(plate)
+      : '';
+    return pending + applied + drawing;
+  }
+
+  /** Reshape a road you drew: it is drawn again with the Road tool, under
+      the same name and rank, and the old line goes on the next Apply. */
+  redrawDrawnRoad(feature) {
+    const id = String(feature?.applied_edit_id || '');
+    const applied = this.appliedEdits.find(operation => String(operation.id) === id);
+    if (!applied) {
+      this.flashProblem('This road is already marked for removal');
+      return;
+    }
+    this.removeAppliedEdit(id);
+    this.selectTool('road');
+    const nameInput = document.getElementById('editor-road-name');
+    if (nameInput) nameInput.value = applied.name || '';
+    const rank = document.getElementById('editor-road-class');
+    if (rank && applied.road_class) rank.value = applied.road_class;
+    this.flashFeedback(`Draw ${applied.name || feature.name || 'the road'} again: click its points, Enter finishes. The old line goes when you apply.`);
   }
 
   async promptRegionBrief(region) {

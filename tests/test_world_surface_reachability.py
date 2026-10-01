@@ -188,6 +188,9 @@ HOME = {
     "editor-settlement-fit": "MODE:sculpt",
     # The Realm tool founds the realms it traced (a rebuild of the peoples).
     "editor-realm-found": "MODE:sculpt",
+    # The Road tool names and ranks the road it draws (author canon).
+    "editor-road-name": "MODE:sculpt",
+    "editor-road-class": "MODE:sculpt",
     # The landmarks stay on the map while sculpting (sculpt-landmarks.js).
     "editor-show-landmarks": "MODE:sculpt",
     "sculpt-landmark-kinds": "MODE:sculpt",

@@ -154,26 +154,39 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # 3. Roads (settle.roads holds (row, col) numpy arrays, not dicts).
     # Export the same ranks and seam-safe geometry the rendered maps use.
     if settle and hasattr(settle, "roads"):
+        from world.feature_routes import drawn_road_name
         classes = list(getattr(settle, "road_class", []) or [])
         ends = list(getattr(settle, "road_ends", []) or [])
+        drawn = list(getattr(settle, "road_drawn", []) or [])
+        given = list(getattr(settle, "road_names", []) or [])
+        drawn_number = 0
         for i, road in enumerate(settle.roads, 1):
             pts = np.asarray(road)
+            edit_id = drawn[i - 1] if i <= len(drawn) else None
+            if edit_id:
+                drawn_number += 1
             if len(pts) >= 2:
                 route_class = classes[i - 1] if i <= len(classes) else "spur"
                 roles = ends[i - 1] if i <= len(ends) else []
+                properties = {
+                    "id": f"road_{i}",
+                    "name": (drawn_road_name(given[i - 1] if i <= len(given) else None,
+                                             roles, named_cities, drawn_number)
+                             if edit_id else route_name(
+                                 roles, "road", f"{route_class.title()} road {i}")),
+                    "type": "Road",
+                    "route_class": route_class,
+                    "endpoints": [role for role in roles if role] if edit_id else list(roles),
+                    "length_km": round(_route_length_km(grid, pts), 1),
+                }
+                if edit_id:
+                    # Drawn by the author with the Sculptor's Road tool.
+                    properties.update(source="author", edit_id=str(edit_id))
                 features.append({
                     "type": "Feature",
                     "geometry": _reach_geojson_geometry(
                         grid, np.column_stack((pts[:, 1], pts[:, 0]))),
-                    "properties": {
-                        "id": f"road_{i}",
-                        "name": route_name(
-                            roles, "road", f"{route_class.title()} road {i}"),
-                        "type": "Road",
-                        "route_class": route_class,
-                        "endpoints": list(roles),
-                        "length_km": round(_route_length_km(grid, pts), 1),
-                    }
+                    "properties": properties,
                 })
 
     # 4. Sea lanes are authored by exactly the same route solver and belong in

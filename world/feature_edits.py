@@ -567,6 +567,60 @@ def report_route_feature_changes(
     return reports
 
 
+def is_author_road(operation: Any) -> bool:
+    """A road the author drew on a saved world (the Sculptor's Road tool)."""
+    return (isinstance(operation, Mapping) and operation.get("domain") == "settlement"
+            and operation.get("action") == "draw" and operation.get("feature_type") == "road")
+
+
+def author_road(operation: Mapping[str, Any]) -> dict | None:
+    """One drawn road as the settlements build it, or None when it has no line.
+
+    The line is the blank canvas's road record (`{"points": [[lon, lat],
+    ...]}`, world/drawn_rivers.normalise_roads), so the two are bounded and
+    read alike; the name and rank are the author's.
+    """
+    from .drawn_rivers import normalise_roads
+    from .settlement import ROAD_CLASSES
+    rows = normalise_roads([{"points": operation.get("points")}])
+    if not rows:
+        return None
+    road_class = str(operation.get("road_class") or "spur")
+    return {"id": str(operation.get("id") or ""), "points": rows[0]["points"],
+            "name": str(operation.get("name") or "").strip()[:120],
+            "road_class": road_class if road_class in ROAD_CLASSES else "spur"}
+
+
+def configure_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> None:
+    """Hand the settlements every enabled road the author drew, in drawing order."""
+    roads, invalid = [], []
+    for operation in enabled_operations(operations):
+        if not is_author_road(operation):
+            continue
+        road = author_road(operation)
+        if road is None:
+            invalid.append(str(operation.get("id")))
+            continue
+        roads.append(road)
+    settlement.author_roads = roads
+    settlement.author_road_invalid = invalid
+
+
+def report_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Say, road by road, whether each drawn road was built and where it ends."""
+    results = getattr(settlement, "author_road_results", {}) or {}
+    reports = []
+    for operation in enabled_operations(operations):
+        if not is_author_road(operation):
+            continue
+        row = results.get(str(operation.get("id"))) or {"status": "invalid"}
+        status = row.get("status", "invalid")
+        extra = {key: row[key] for key in ("ends", "land_share") if key in row}
+        reports.append(_result(operation, status, int(row.get("cells", 0)),
+                               action="draw", **extra))
+    return reports
+
+
 def _kept_road_share(settlement, operation: Mapping[str, Any]) -> float | None:
     """How much of a kept road's old line the rebuilt road runs within a cell of."""
     from .drawn_rivers import river_cells

@@ -1302,7 +1302,12 @@ DEFINITIONS: Dict[str, str] = {
                     "grown around the capitals at all. Off keeps the towns, "
                     "roads and sea lanes and draws no borders, even round "
                     "the realms you drew (No realm borders under Realms).",
-    "build_roads": "Whether roads are routed between settlements at all.",
+    "build_roads": "Whether roads are routed between settlements at all. "
+                   "Off still builds the roads you draw with the Sculptor's "
+                   "Road tool (Only the roads I draw under Roads).",
+    "drawn_roads": "Whether the roads you draw with the Sculptor's Road tool "
+                   "are built. They are built with generated roads off too; "
+                   "off as well is No roads under Roads.",
     "pass_min_elev_m": "How high a road's summit must be before that summit "
                        "counts as a pass worth holding with a keep.",
     "pass_min_climb_m": "How much a road must climb before its summit counts "
@@ -1582,6 +1587,7 @@ LABEL_OVERRIDES = {
     "civilisation": "Towns and settlements",
     "realm_source": "Realms",
     "build_realms": "Generate realm borders",
+    "drawn_roads": "Build the roads you draw",
     "generated_lore": "Generated lore",
     "forest_cover": "Forest cover",
     "wetland_cover": "Wetland cover",
@@ -1654,6 +1660,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "coast_margin_typing": 17,
     "civilisation": 18,
     "realm_source": 24,
+    "drawn_roads": 25,
     "generated_lore": 21,
     "forest_cover": 21,
     "wetland_cover": 23,

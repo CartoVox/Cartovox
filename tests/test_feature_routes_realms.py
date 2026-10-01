@@ -436,3 +436,97 @@ def test_the_reach_setting_trades_country_size_for_country_count():
         "requested_ruled_share"]
     assert large.realm_reach["ruled_share"] >= large.realm_reach[
         "requested_ruled_share"]
+
+
+# ---------------------------------------------------------------------------
+# Roads the author drew (the Sculptor's Road tool)
+# ---------------------------------------------------------------------------
+
+def _drawn_road_world(**settings):
+    shape = (8, 24)
+    grid = Grid(shape[1], shape[0], 1000.0)
+    config = replace(CONFIG, road_coarsen=1, road_max_link_km=10000.0, **settings)
+    civilization = SimpleNamespace(
+        cradles=[{"row": 3, "col": 2, "coast_distance_km": 9999.0}],
+        secondary=[{"row": 3, "col": 11, "coast_distance_km": 9999.0}],
+        towns=[{"row": 6, "col": 20}])
+    hydrology = SimpleNamespace(
+        max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    settlement = Settlements(
+        grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
+        hydrology, np.zeros(shape, dtype=np.int16), civilization)
+    return grid, settlement
+
+
+def _road_operation(grid, cells, **extra):
+    return {"id": "edit_road_drawn_123456", "domain": "settlement", "action": "draw",
+            "feature_type": "road",
+            "points": [[float(grid.lon_deg[col]), float(grid.lat_deg[row])] for row, col in cells],
+            **extra}
+
+
+def test_a_drawn_road_is_built_as_drawn_with_generated_roads_off():
+    from world.feature_edits import configure_author_roads, report_author_roads
+    grid, settlement = _drawn_road_world(build_roads=False)
+    # Drawn from beside C1 to the town at (6, 20), through a bend.
+    operation = _road_operation(grid, [(4, 2), (1, 14), (6, 20)],
+                                name="Salt Road", road_class="track")
+    configure_author_roads(settlement, [operation])
+    settlement.build_routes()
+    assert len(settlement.roads) == 1
+    path = settlement.roads[0]
+    assert tuple(path[0]) == (3, 2) and tuple(path[-1]) == (6, 20)  # taken to the towns
+    assert (1, 14) in {tuple(cell) for cell in path}  # through the bend it was drawn through
+    assert settlement.road_ends == [["C1", "t1"]]
+    assert settlement.road_class == ["track"]
+    assert settlement.road_drawn == ["edit_road_drawn_123456"]
+    assert settlement.road_names == ["Salt Road"]
+    report = report_author_roads(settlement, [operation])
+    assert report[0]["status"] == "applied" and report[0]["ends"] == ["C1", "t1"]
+
+
+def test_drawn_roads_join_the_generated_network_and_no_roads_leaves_them_out():
+    from world.feature_edits import configure_author_roads, report_author_roads
+    grid, settlement = _drawn_road_world(build_roads=True)
+    # Ends in open country, far from any town: it stays where it was drawn.
+    operation = _road_operation(grid, [(0, 5), (0, 8)])
+    configure_author_roads(settlement, [operation])
+    settlement.build_routes()
+    assert settlement.road_drawn[-1] == "edit_road_drawn_123456"
+    assert settlement.road_drawn[:-1] == [None] * (len(settlement.roads) - 1)
+    assert len(settlement.roads) > 1 and settlement.road_ends[-1] == ["", ""]
+    assert len(settlement.road_names) == len(settlement.roads) == len(settlement.road_class)
+
+    grid, settlement = _drawn_road_world(build_roads=False, drawn_roads=False)
+    configure_author_roads(settlement, [operation])
+    settlement.build_routes()
+    assert settlement.roads == []
+    assert report_author_roads(settlement, [operation])[0]["status"] == "roads_off"
+    # Switched off as an edit, it is not built at all.
+    grid, settlement = _drawn_road_world(build_roads=False)
+    configure_author_roads(settlement, [dict(operation, enabled=False)])
+    settlement.build_routes()
+    assert settlement.roads == []
+
+
+def test_a_drawn_road_is_its_own_saved_route_and_is_not_rerouted(tmp_path):
+    import pytest
+    shape, _realm = _saved_world(tmp_path)
+    source = json.loads((tmp_path / "atlas_source.json").read_text())
+    source["settlement"].update(
+        roads=source["settlement"]["roads"] + [[[1, 1], [1, 5], [0, 9]]],
+        road_class=["spur", "trunk"], road_ends=[["C1", "s1"], ["C1", ""]],
+        road_drawn=[None, "edit_road_drawn_123456"], road_names=[None, None])
+    (tmp_path / "atlas_source.json").write_text(json.dumps(source))
+    routes = saved_routes(str(tmp_path), shape)
+    assert [route["id"] for route in routes] == [
+        "settlement:road:drawn:edit_road_drawn_123456", "settlement:road:C1~s1"]
+    from world.feature_routes import route_name
+    assert route_name(str(tmp_path), routes[0]) == "Road from Namar"
+    assert route_selection_mask(str(tmp_path), routes[0]["id"], shape).any()
+    with pytest.raises(ValueError, match="redraw it"):
+        build_route_feature_operation(str(tmp_path), routes[0]["id"], "reroute",
+                                      latitude=15.0, longitude=-105.0)
+    # The cell inspector offers it as the author's, removed as an applied edit.
+    from world.cell_inspector import FEATURE_EDIT_ACTIONS
+    assert FEATURE_EDIT_ACTIONS["drawn_road"] == ("select", "remove", "reshape")

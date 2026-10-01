@@ -49,6 +49,11 @@ REALM_MINOR_COST = 1.35
 DRAWN_BORDER_SNAP_CELLS = 2.5
 DRAWN_BORDER_SNAP_KM = 60.0
 
+#: A road's rank, as the maps draw it: a trunk between founding hearths, a
+#: spur off one, a track between lesser places. A drawn road takes the one
+#: the author chose.
+ROAD_CLASSES = ("trunk", "spur", "track")
+
 
 def _window_sum(values, radius):
     """Sum over a (2r+1) square window; longitude wraps, latitude does not."""
@@ -176,6 +181,18 @@ class Settlements:
         # Route edit id -> the two roles its line's ends resolved to in this
         # rebuild (see _place_route_changes); read by the rebuild's report.
         self.route_change_ends = {}
+        # Roads the author drew on the saved world (the Sculptor's Road
+        # tool): `{"id", "points": [[lon, lat], ...], "name", "road_class"}`,
+        # set by world/feature_edits.configure_author_roads. They are built
+        # as drawn, after the generated network, whether or not the world
+        # generates roads; `drawn_roads` off ("No roads") builds none.
+        self.author_roads = []
+        # Per road, parallel to `roads`: the author edit a drawn road came
+        # from (None for a generated one), and the name the author gave it.
+        self.road_drawn = []
+        self.road_names = []
+        # Drawn road edit id -> how it was built, for the rebuild's report.
+        self.author_road_results = {}
 
     @staticmethod
     def _place_roles(civilization):
@@ -335,6 +352,113 @@ class Settlements:
         return b.mean(axis=(1, 3)) if how == "mean" else b.max(axis=(1, 3))
 
     def build_routes(self):
+        """The world's roads: the generated network, then the author's.
+
+        ``build_roads`` switches the generated network; the roads the author
+        drew are built either way ("Only the roads I draw"), unless
+        ``drawn_roads`` is off too ("No roads").
+        """
+        self.roads = []
+        self.road_class = []
+        self.road_ends = []
+        if self.cfg.build_roads:
+            self._build_generated_routes()
+        self.road_drawn = [None] * len(self.roads)
+        self.road_names = [None] * len(self.roads)
+        self.build_author_roads()
+        return self.roads
+
+    #: How far from a drawn road's end a settlement still takes the end: a
+    #: click beside a town meant the town. Cells of the coarse road grid, with
+    #: a kilometre floor, as a drawn city's snap.
+    AUTHOR_ROAD_SNAP_CELLS = 1.5
+    AUTHOR_ROAD_SNAP_KM = 60.0
+
+    def _author_road_places(self):
+        """Every settlement a drawn road may end at, keyed as the names are."""
+        civ = self.civ
+        places = []
+        for prefix, rows in (("C", getattr(civ, "cradles", None) or []),
+                             ("s", getattr(civ, "secondary", None) or []),
+                             ("t", getattr(civ, "towns", None) or [])):
+            for index, row in enumerate(rows, 1):
+                try:
+                    places.append((f"{prefix}{index}", int(row["row"]), int(row["col"])))
+                except (KeyError, TypeError, ValueError):
+                    continue
+        return places
+
+    def build_author_roads(self):
+        """The roads the author drew, built as drawn: author canon.
+
+        A drawn road is not solved. It runs where the author's line runs,
+        cell by cell, and an end drawn beside a settlement is taken to that
+        settlement where this rebuild placed it, so a road drawn to a town
+        still reaches it after a sculpt moves the town a cell or two.
+        """
+        from .drawn_rivers import river_cells
+        self.author_road_results = {}
+        roads = list(getattr(self, "author_roads", None) or [])
+        if not roads:
+            return []
+        if not bool(getattr(self.cfg, "drawn_roads", True)):
+            for road in roads:
+                self.author_road_results[str(road.get("id"))] = {"status": "roads_off"}
+            return []
+        height, width = self.land.shape
+        k = max(1, int(getattr(self.cfg, "road_coarsen", 4)))
+        cell_km = max(float(self.g.dlat_km), 1e-6)
+        reach = max(self.AUTHOR_ROAD_SNAP_CELLS * k, self.AUTHOR_ROAD_SNAP_KM / cell_km)
+        places = self._author_road_places()
+        built = []
+        for road in roads:
+            key = str(road.get("id") or "")
+            points = [[float(lon), float(lat)] for lon, lat in road.get("points") or []]
+            if len(points) < 2:
+                self.author_road_results[key] = {"status": "invalid"}
+                continue
+            ends = []
+            for which in (0, -1):
+                lon, lat = points[which]
+                row = min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))
+                col = int(((lon + 180.0) % 360.0) / 360.0 * width) % width
+                squeeze = max(0.15, float(np.cos(np.deg2rad(lat))))
+                best = None
+                for role, place_row, place_col in places:
+                    dx = abs(place_col - col)
+                    distance = float(np.hypot(place_row - row, min(dx, width - dx) * squeeze))
+                    if distance <= reach and (best is None or distance < best[0]):
+                        best = (distance, role, place_row, place_col)
+                if best is None:
+                    ends.append("")
+                    continue
+                ends.append(best[1])
+                points[which] = [-180.0 + (best[3] + 0.5) * 360.0 / width,
+                                 90.0 - (best[2] + 0.5) * 180.0 / height]
+            cells = river_cells(points, width, height)
+            if len(cells) < 2:
+                self.author_road_results[key] = {"status": "invalid"}
+                continue
+            # Saved a coarse step apart, as a generated road is, so the two
+            # are drawn and measured alike.
+            kept = cells[::k]
+            if kept[-1] != cells[-1]:
+                kept.append(cells[-1])
+            path = np.asarray(kept, dtype=int)
+            cls = str(road.get("road_class") or "spur")
+            self.roads.append(path)
+            self.road_class.append(cls if cls in ROAD_CLASSES else "spur")
+            self.road_ends.append(ends)
+            self.road_drawn.append(key)
+            self.road_names.append(str(road.get("name") or "").strip() or None)
+            rows, cols = np.asarray(cells).T
+            self.author_road_results[key] = {
+                "status": "applied", "ends": ends, "cells": len(cells),
+                "land_share": round(float(np.mean(self.land[rows, cols])), 3)}
+            built.append(path)
+        return built
+
+    def _build_generated_routes(self):
         """
         Least-cost paths between nearby settlements, solved on a coarsened grid.
 
@@ -343,12 +467,6 @@ class Settlements:
         and coarsening by 4 cuts the search space by 16 with no visible loss.
         """
         cfg, g = self.cfg, self.g
-        if not cfg.build_roads:
-            self.roads = []
-            self.road_class = []
-            self.road_ends = []
-            return self.roads
-
         k = max(1, int(cfg.road_coarsen))
         cost = self._cost_field()
         cc = self._coarse(cost, k)
