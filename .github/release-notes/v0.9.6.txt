@@ -75,6 +75,25 @@ since Delta V4, which was shared with invited testers on 30 September
   to look complete. Now a notice names what is behind; saving again tries
   those pages again.
 
+## Look and feel
+
+- **One type scale.** The interface used 98 different text sizes, twelve
+  of them within 4 pixels of each other, so neighbouring labels often
+  differed by half a pixel. Every size now comes from twelve steps.
+  Small labels below 10px, such as the Advanced settings captions, the
+  Create preview note and the region stat labels, are now 10px. Most
+  other text is unchanged or one half-pixel larger.
+- **Even spacing.** Padding and gaps had sixty-odd values, including
+  3, 5, 7 and 9px. They now sit on a grid: even pixels up to 24, then
+  fours. **Compact density** in Settings now tightens the whole
+  interface, not just the panels that happened to use it.
+- **Faint labels are readable.** The faintest text colour sat below the
+  contrast that readable text needs (3:1 on the dark sheet, 2.2:1 in
+  Parchment Light). It was used for the Library start cards' numbers and
+  arrows, the tour's step numbers, card captions and the sheet folio.
+  These now use the next ink up, which clears AA on every surface in both
+  themes.
+
 ## Safety
 
 - **Another website cannot drive CartoVox.** A web page open in your

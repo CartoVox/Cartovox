@@ -1,33 +1,33 @@
 /* Manuscript tools: find options, notes, versions and the diff, focus mode, sprints, goals, shortcuts. */
 
-.manuscript-find-options { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 0.72rem; color: var(--ink-2); }
-.manuscript-find-options label { display: inline-flex; align-items: center; gap: 5px; }
-.manuscript-find-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.manuscript-find-options { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: var(--text-sm); color: var(--ink-2); }
+.manuscript-find-options label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.manuscript-find-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 var(--space-3); }
 
 /* Notes: anchored in the prose, written in the Chapter panel. */
 .manuscript-note { background: color-mix(in srgb, var(--accent) 22%, transparent); border-bottom: 1px solid var(--accent-line); border-radius: 2px; }
 #manuscript-notes-list, #manuscript-versions-list { list-style: none; margin: 0 0 10px; padding: 0; }
-.ms-note { display: grid; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.ms-note-anchor { border: 0; padding: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 0.72rem; font-style: italic; text-align: left; cursor: pointer; }
+.ms-note { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.ms-note-anchor { border: 0; padding: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-sm); font-style: italic; text-align: left; cursor: pointer; }
 .ms-note-anchor:hover { color: var(--accent); }
 .ms-note.orphan .ms-note-anchor { color: var(--danger); font-style: normal; }
-.ms-note textarea { width: 100%; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 0.78rem; resize: vertical; }
+.ms-note textarea { width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: var(--text-sm); resize: vertical; }
 .ms-note .btn { justify-self: end; }
 
 /* Versions: every saved copy, nameable, comparable. */
-.ms-version { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: center; }
-.ms-version-stamp { grid-column: 1 / -1; color: var(--ink-3); font-size: 0.68rem; }
-.ms-version input { width: 100%; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 0.75rem; }
-.ms-version-tools { display: flex; gap: 4px; }
+.ms-version { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); padding: 6px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.ms-version-stamp { grid-column: 1 / -1; color: var(--ink-3); font-size: var(--text-xs); }
+.ms-version input { width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: var(--text-sm); }
+.ms-version-tools { display: flex; gap: var(--space-1); }
 
 /* The diff view sits where the editor does. */
 .manuscript-diff { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.manuscript-diff-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.manuscript-diff-info { flex: 1; min-width: 160px; color: var(--ink-3); font-size: 0.75rem; }
-.manuscript-diff-view { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 48px; max-width: 760px; font-family: var(--ms-font, Georgia, serif); font-size: 0.95rem; line-height: 1.6; }
+.manuscript-diff-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.manuscript-diff-info { flex: 1; min-width: 160px; color: var(--ink-3); font-size: var(--text-sm); }
+.manuscript-diff-view { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-5) 48px; max-width: 760px; font-family: var(--ms-font, Georgia, serif); font-size: var(--text-lg); line-height: 1.6; }
 .manuscript-diff-view p { margin: 0 0 1em; }
 .ms-diff-equal { color: var(--ink-2); }
-.ms-diff-delete, .ms-diff-change { position: relative; padding: 8px 12px; margin: 0 0 1em; border-left: 3px solid var(--line-strong); background: var(--bg-raised); border-radius: 0 var(--r-md) var(--r-md) 0; }
+.ms-diff-delete, .ms-diff-change { position: relative; padding: var(--space-2) var(--space-3); margin: 0 0 1em; border-left: 3px solid var(--line-strong); background: var(--bg-raised); border-radius: 0 var(--r-md) var(--r-md) 0; }
 .ms-diff-delete p, .ms-diff-change p { margin: 0 0 6px; }
 .manuscript-diff-view del { background: color-mix(in srgb, var(--danger) 22%, transparent); text-decoration: line-through; color: var(--ink-2); }
 .manuscript-diff-view ins { background: color-mix(in srgb, var(--ok) 26%, transparent); text-decoration: none; }
@@ -44,18 +44,18 @@ body.manuscript-focus .ms-dim { opacity: 0.38; transition: opacity 0.2s ease; }
 body.manuscript-focus .ProseMirror > :not(.ms-dim) { opacity: 1; }
 
 /* Sprint and goal readouts. */
-.manuscript-sprint-status { color: var(--accent); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-.manuscript-goal { display: grid; gap: 4px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
-.manuscript-goal-progress { color: var(--ink-2); font-size: 0.72rem; }
+.manuscript-sprint-status { color: var(--accent); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.manuscript-goal { display: grid; gap: var(--space-1); margin: 0 0 10px; padding: var(--space-2) 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.manuscript-goal-progress { color: var(--ink-2); font-size: var(--text-sm); }
 
 /* Shortcuts sheet. */
-.manuscript-shortcuts { max-width: 420px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--bg-raised); color: var(--ink); padding: 16px 20px; box-shadow: var(--shadow-3); }
+.manuscript-shortcuts { max-width: 420px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--bg-raised); color: var(--ink); padding: var(--space-4) 20px; box-shadow: var(--shadow-3); }
 .manuscript-shortcuts::backdrop { background: var(--overlay-scrim); }
-.manuscript-shortcuts h3 { margin: 0 0 10px; font: 600 1rem/1.3 var(--display); }
-.manuscript-shortcuts table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-.manuscript-shortcuts td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
-.manuscript-shortcuts kbd { font: 0.72rem/1.4 var(--mono); padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-sunken); white-space: nowrap; }
-.manuscript-shortcuts .btn { margin-top: 12px; }
+.manuscript-shortcuts h3 { margin: 0 0 10px; font: 600 var(--text-lg)/1.3 var(--display); }
+.manuscript-shortcuts table { width: 100%; border-collapse: collapse; font-size: var(--text-base); }
+.manuscript-shortcuts td { padding: var(--space-1) 6px; border-bottom: 1px solid var(--line); }
+.manuscript-shortcuts kbd { font: var(--text-sm)/1.4 var(--mono); padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-sunken); white-space: nowrap; }
+.manuscript-shortcuts .btn { margin-top: var(--space-3); }
 
 /* Paragraph styles in the editor and the Read view. */
 .manuscript-prose .ms-style-epigraph, .manuscript-page-body .ms-style-epigraph { text-align: center; font-style: italic; margin-left: 2em; margin-right: 2em; }

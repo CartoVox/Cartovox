@@ -70,7 +70,7 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
   align-items: center;
   gap: 0;
   margin: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
@@ -84,7 +84,7 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-marks.hidden { disp
    the room it needs to be read. */
 body.write-workspace-ready #app #tab-manuscript .write-strip-marks > .btn {
   min-width: 26px;
-  padding: 0 5px;
+  padding: 0 var(--space-1);
 }
 
 /* Two menus: everything rarer than a mark, and the book itself. */
@@ -102,7 +102,7 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-trigger {
   border: 1px solid transparent;
   border-radius: var(--r-sm, 0);
   color: var(--ink-2);
-  font: 550 0.75rem/1 var(--sans);
+  font: 550 var(--text-sm)/1 var(--sans);
   list-style: none;
   cursor: pointer;
   white-space: nowrap;
@@ -148,7 +148,7 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-body {
   top: calc(100% + 6px);
   right: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   width: max-content;
   min-width: 220px;
   max-width: min(420px, calc(100vw - 32px));
@@ -187,7 +187,7 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-body details {
 body.write-workspace-ready #app #tab-manuscript .write-menu-body details > div {
   display: grid;
   gap: 2px;
-  padding: 4px 0 6px 10px;
+  padding: var(--space-1) 0 6px 10px;
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-menu-body select {
@@ -199,7 +199,7 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-body label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: var(--text-sm);
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-book .write-menu-body {
@@ -221,10 +221,10 @@ body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body 
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-delete-chapter {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   border-top: 1px solid var(--line);
   border-radius: 0;
-  padding-top: 8px;
+  padding-top: var(--space-2);
   color: var(--danger, #c8553d);
 }
 
@@ -252,21 +252,21 @@ body.write-workspace-ready #app #tab-manuscript .write-status {
   justify-content: space-between;
   flex: none;
   flex-wrap: nowrap;
-  gap: 4px 16px;
+  gap: var(--space-1) var(--space-4);
   /* The sheet folio is printed 18px from the tab's right edge, above
      everything; the line ends before it rather than under it. */
-  padding: 4px calc(28px + var(--write-folio-w, 0px)) 4px 16px;
+  padding: var(--space-1) calc(28px + var(--write-folio-w, 0px)) var(--space-1) var(--space-4);
   border-top: 1px solid var(--line);
   background: var(--bg-raised);
   color: var(--ink-3);
-  font: 500 0.6875rem/1.6 var(--sans);
+  font: 500 var(--text-xs)/1.6 var(--sans);
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-status-counts,
 body.write-workspace-ready #app #tab-manuscript .write-status-views {
   display: flex;
   align-items: center;
-  gap: 4px 14px;
+  gap: var(--space-1) 14px;
   min-width: 0;
 }
 
@@ -285,8 +285,8 @@ body.write-workspace-ready #app #tab-manuscript .write-status .manuscript-zoom-c
 
 body.write-workspace-ready #app #tab-manuscript .write-status .btn {
   min-height: 22px;
-  padding: 0 7px;
-  font-size: 0.6875rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-status #manuscript-zoom-value {
@@ -361,13 +361,13 @@ body.write-workspace-ready #app #tab-manuscript .write-emptied {
 body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapter-actions {
   display: flex;
   gap: 6px;
-  margin: 8px 0 6px;
+  margin: var(--space-2) 0 6px;
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapter-actions > .btn {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
 }
 
 /* Start a book, bring one in, rename it, bin it: four chips under the
@@ -376,7 +376,7 @@ body.write-workspace-ready #app #tab-manuscript .write-rail-books {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-rail-books > .btn {
@@ -422,9 +422,9 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
    room of its own. */
 @media (max-width: 1400px) {
   body.write-workspace-ready #app #tab-manuscript .write-strip-row {
-    gap: 6px 8px;
-    padding-left: 12px;
-    padding-right: 12px;
+    gap: 6px var(--space-2);
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
   }
 
   /* The name of the tab goes rather than the word "panel": "Chapter" alone
@@ -438,16 +438,16 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
   }
 
   body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
-    padding: 0 4px;
+    padding: 0 var(--space-1);
   }
 
   body.write-workspace-ready #app #tab-manuscript .write-strip-marks > .btn {
-    padding: 0 4px;
+    padding: 0 var(--space-1);
   }
 
   body.write-workspace-ready #app #tab-manuscript .write-menu-trigger {
     padding: 0 6px;
-    gap: 4px;
+    gap: var(--space-1);
   }
 }
 
@@ -466,7 +466,7 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
    keeps its height. */
 @media (max-width: 899px) {
   body.write-workspace-ready #app #tab-manuscript .write-strip-row {
-    padding: 6px 12px;
+    padding: 6px var(--space-3);
   }
 
   body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
@@ -509,11 +509,11 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
   align-items: center;
   gap: 10px;
   min-height: 34px;
-  padding: 3px 12px;
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
   background: var(--bg-raised);
   color: var(--ink-3);
-  font: 500 0.6875rem/1.6 var(--sans);
+  font: 500 var(--text-xs)/1.6 var(--sans);
 }
 
 /* The page's own head only appears once there is a second pane to tell it from. */
@@ -558,7 +558,7 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
 }
 
 .manuscript-beside-pane > .manuscript-conflict {
-  margin: 10px 12px 0;
+  margin: 10px var(--space-3) 0;
 }
 
 .write-desk.is-split,

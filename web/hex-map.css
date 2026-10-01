@@ -11,8 +11,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  margin: 10px 0 4px;
-  font-size: 0.8125rem;
+  margin: 10px 0 var(--space-1);
+  font-size: var(--text-base);
 }
 .hexmap-toggles label {
   display: inline-flex;
@@ -35,6 +35,6 @@
 .hexmap-preview img[hidden] { display: none; }
 .hexmap-preview figcaption {
   color: var(--ink-2);
-  font-size: 0.75rem;
+  font-size: var(--text-sm);
 }
 .hexmap-preview.is-working img { opacity: 0.55; }

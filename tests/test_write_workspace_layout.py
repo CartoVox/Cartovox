@@ -190,10 +190,13 @@ def test_the_book_is_read_from_the_strip_and_made_in_the_column(page):
     assert rail.locator("#manuscript-chapter-list").count() == 1
     assert rail.locator("#manuscript-new-chapter").count() == 1
     assert rail.locator("#manuscript-trash-open").count() == 1
-    # The chapter list still starts near the top of its column.
+    # The chapter list still starts near the top of its column. 248, not
+    # 240: the type scale (Delta V5) set the column's 17px title at 18px and
+    # its spacing on the grid, which moved the list 2px; still one screenful
+    # of book controls above it, not a second one.
     rail_box = _rect(page, "#tab-manuscript .manuscript-rail")
     list_box = _rect(page, "#manuscript-chapter-list")
-    assert list_box["y"] - rail_box["y"] <= 240
+    assert list_box["y"] - rail_box["y"] <= 248
     assert page.locator(".write-emptied").count() >= 1
 
 

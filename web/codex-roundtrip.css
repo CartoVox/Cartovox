@@ -4,23 +4,23 @@
    fields edited after import (web/lore-import.js). */
 
 .vault-sync-kept { display: grid; gap: 6px; margin-top: 6px; }
-.vault-sync-kept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.vault-sync-kept-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.vault-sync-kept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.vault-sync-kept-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-2); align-items: center; }
 .vault-sync-kept-list li .side-note { grid-column: 1; margin: 0; }
 .vault-sync-kept-list li button { grid-column: 2; grid-row: 1 / span 2; }
 
 .vault-sync-dialog {
   width: min(760px, calc(100vw - 24px)); max-height: 88vh; overflow: auto; box-sizing: border-box;
-  padding: 24px; color: var(--ink); background: var(--bg-raised);
+  padding: var(--space-5); color: var(--ink); background: var(--bg-raised);
   border: 1px solid var(--line-strong); border-radius: 0; box-shadow: var(--shadow-3);
 }
 .vault-sync-dialog::backdrop { background: var(--overlay-scrim); }
-.vault-sync-dialog h2 { margin: 0 0 8px; }
-.vault-sync-dialog .btn-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.vault-sync-dialog h2 { margin: 0 0 var(--space-2); }
+.vault-sync-dialog .btn-row { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
 .vault-sync-items { display: grid; gap: 10px; }
-.vault-sync-item { padding: 10px 12px; border: 1px solid var(--line); background: var(--bg-sunken); }
+.vault-sync-item { padding: 10px var(--space-3); border: 1px solid var(--line); background: var(--bg-sunken); }
 .vault-sync-item[data-status="conflict"] { border-color: var(--danger); }
-.vault-sync-item header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.vault-sync-item header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
 .vault-sync-owner { color: var(--ink-3); font-size: 0.85em; }
 .vault-sync-badge { margin-left: auto; font: 0.8em/1.4 var(--mono); color: var(--ink-2); }
 .vault-sync-item[data-status="conflict"] .vault-sync-badge { color: var(--danger); }
@@ -31,13 +31,13 @@
 .vault-sync-links { margin: 0 0 6px; }
 .vault-sync-link { display: inline-block; padding: 0 6px; border: 1px solid var(--line); font-size: 0.85em; }
 .vault-sync-link.is-missing, .vault-sync-link.is-ambiguous { border-style: dashed; color: var(--ink-3); }
-.vault-sync-choice { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.vault-sync-choice { display: flex; align-items: center; gap: var(--space-2); margin: 6px 0; }
 .vault-sync-diff pre { max-height: 240px; overflow: auto; margin: 6px 0 0; font: 0.8em/1.45 var(--mono); white-space: pre-wrap; }
 .vault-sync-diff .is-added { color: var(--ok); }
 .vault-sync-diff .is-removed { color: var(--danger); }
-.vault-sync-missing ul { margin: 4px 0 0; padding-left: 18px; font: 0.8em/1.45 var(--mono); color: var(--ink-3); }
+.vault-sync-missing ul { margin: var(--space-1) 0 0; padding-left: 18px; font: 0.8em/1.45 var(--mono); color: var(--ink-3); }
 
-.lore-record-edit { display: grid; gap: 6px; margin: 12px 0; max-width: 520px; }
+.lore-record-edit { display: grid; gap: 6px; margin: var(--space-3) 0; max-width: 520px; }
 .lore-record-edit h4 { margin: 0; }
 .lore-record-field { display: grid; gap: 2px; }
 .lore-record-field > span { font-size: 0.85em; color: var(--ink-2); }
@@ -46,17 +46,17 @@
 .lore-record-duplicates { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Files kept with a record, and every exact match merged after a review. */
-.lore-attachments { display: grid; gap: 6px; margin: 12px 0; max-width: 620px; }
+.lore-attachments { display: grid; gap: 6px; margin: var(--space-3) 0; max-width: 620px; }
 .lore-attachments h4 { margin: 0; }
-.lore-attachments ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.lore-attachments ul { margin: 0; padding-left: 18px; display: grid; gap: var(--space-1); }
 .lore-attachments li { overflow-wrap: anywhere; }
-.lore-attach { display: grid; gap: 4px; font-size: 0.9em; color: var(--ink-2); }
-.lore-batch-files ul { margin: 4px 0 0; padding-left: 18px; }
+.lore-attach { display: grid; gap: var(--space-1); font-size: 0.9em; color: var(--ink-2); }
+.lore-batch-files ul { margin: var(--space-1) 0 0; padding-left: 18px; }
 .lore-merge-all { display: grid; gap: 6px; margin: 10px 0; justify-items: start; }
 .lore-merge-all h4 { margin: 0; }
 .lore-merge-all label { display: flex; gap: 6px; align-items: baseline; }
-.lore-merge-all details ul { margin: 4px 0 0; padding-left: 18px; }
-.lore-import-columns > .side-note { margin: 4px 0; }
+.lore-merge-all details ul { margin: var(--space-1) 0 0; padding-left: 18px; }
+.lore-import-columns > .side-note { margin: var(--space-1) 0; }
 
 /* A link to another name of an imported page says whose name it is. */
 .wikilink.is-alias { text-decoration-style: dotted; }
@@ -67,29 +67,29 @@
 h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: normal; }
 .codex-provenance {
   display: inline-block; margin-left: 10px; vertical-align: middle;
-  font: italic 400 0.75rem/1.5 var(--sans); color: var(--ink-3);
+  font: italic 400 var(--text-sm)/1.5 var(--sans); color: var(--ink-3);
 }
 .codex-provenance[data-provenance="author"],
 .codex-provenance[data-provenance="mixed"] { color: var(--success); font-style: normal; }
 .codex-answer-button { margin-left: 6px; vertical-align: baseline; }
-.codex-page-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
-.bulk-describe-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--ink-2); }
+.codex-page-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-1) 0 18px; }
+.bulk-describe-focus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-2); }
 
 /* Your lore (web/lore-catalog.js), and the applies-to choice it shares with
    the import review. */
 .lore-catalog { max-width: 960px; overflow-wrap: anywhere; }
-.lore-catalog-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.lore-catalog-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 4px; }
-.lore-catalog-new, .lore-entry-filing { display: grid; gap: 10px; padding: 12px; margin: 10px 0; border: 1px solid var(--line-strong); }
+.lore-catalog-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.lore-catalog-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: var(--space-3) 0 var(--space-1); }
+.lore-catalog-new, .lore-entry-filing { display: grid; gap: 10px; padding: var(--space-3); margin: 10px 0; border: 1px solid var(--line-strong); }
 .lore-catalog-field { display: grid; gap: 2px; }
 .lore-catalog-field > span { font-size: 0.85em; color: var(--ink-2); }
-.lore-entry { border: 1px solid var(--line); padding: 12px; margin: 10px 0; }
+.lore-entry { border: 1px solid var(--line); padding: var(--space-3); margin: 10px 0; }
 .lore-entry.is-highlighted { border-color: var(--accent-line); }
-.lore-entry h3 { margin: 0 0 4px; }
+.lore-entry h3 { margin: 0 0 var(--space-1); }
 .lore-entry-meta { margin: 0 0 6px; color: var(--ink-2); font-size: 0.85em; }
-.lore-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.lore-scope { display: grid; gap: 6px; margin: 6px 0; padding: 8px; border: 1px solid var(--line); min-width: 0; }
-.lore-scope legend { padding: 0 4px; font-size: 0.85em; color: var(--ink-2); }
+.lore-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
+.lore-scope { display: grid; gap: 6px; margin: 6px 0; padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
+.lore-scope legend { padding: 0 var(--space-1); font-size: 0.85em; color: var(--ink-2); }
 .lore-scope select, .lore-scope input { max-width: 100%; min-width: 0; }
 .lore-scope-entries { display: grid; gap: 6px; }
 .lore-scope-chips { display: flex; flex-wrap: wrap; gap: 6px; }

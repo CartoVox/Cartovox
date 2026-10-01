@@ -27,7 +27,7 @@ body.has-generation-dock .main-content { padding-bottom: 84px; }
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 10px 18px 8px;
+  padding: 10px 18px var(--space-2);
 }
 
 .dock-text {
@@ -37,9 +37,9 @@ body.has-generation-dock .main-content { padding-bottom: 84px; }
   min-width: 0;
   flex: 1 1 auto;
 }
-.dock-text strong { font-size: 0.8125rem; color: var(--ink); }
+.dock-text strong { font-size: var(--text-base); color: var(--ink); }
 .dock-text span {
-  font-size: 0.71875rem;
+  font-size: var(--text-sm);
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -47,13 +47,13 @@ body.has-generation-dock .main-content { padding-bottom: 84px; }
 }
 
 .dock-clock {
-  font-size: 0.71875rem;
+  font-size: var(--text-sm);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.dock-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.dock-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 
 /* Motion is the signal that something is still happening, so it stops the
    moment the run does. */
@@ -94,8 +94,8 @@ body.has-generation-dock .main-content { padding-bottom: 84px; }
    old behaviour was safe and simply never said so. */
 .dock-reassurance {
   margin: 0;
-  padding: 0 18px 9px;
-  font-size: 0.6875rem;
+  padding: 0 18px var(--space-2);
+  font-size: var(--text-xs);
   line-height: 1.45;
   color: var(--ink-3);
 }
@@ -119,10 +119,10 @@ body.has-generation-dock .main-content { padding-bottom: 84px; }
     bottom: calc(62px + env(safe-area-inset-bottom, 0px));
     z-index: 120;
   }
-  .dock-bar { flex-wrap: wrap; gap: 8px 12px; padding: 9px 14px 6px; }
+  .dock-bar { flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) 14px 6px; }
   .dock-text { flex: 1 1 100%; order: 1; }
   .dock-clock { order: 2; }
   .dock-actions { order: 3; margin-left: auto; }
-  .dock-reassurance { padding: 0 14px 8px; }
+  .dock-reassurance { padding: 0 14px var(--space-2); }
   body.has-generation-dock .main-content { padding-bottom: 132px; }
 }

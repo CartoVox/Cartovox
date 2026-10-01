@@ -7,11 +7,11 @@
   margin: 0 0 var(--space-4);
 }
 .gallery-toolbar label {
-  display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ink-2);
+  display: grid; gap: var(--space-1); font-size: var(--text-base); font-weight: 600; color: var(--ink-2);
 }
 .gallery-toolbar select { min-width: 12rem; }
-.gallery-count { margin-left: auto; font-size: 0.8125rem; color: var(--ink-3); }
-.gallery-status { min-height: 1.4em; font-size: 0.8125rem; color: var(--ink-3); }
+.gallery-count { margin-left: auto; font-size: var(--text-base); color: var(--ink-3); }
+.gallery-status { min-height: 1.4em; font-size: var(--text-base); color: var(--ink-3); }
 .gallery-status.is-error { color: var(--danger); }
 
 .gallery-grid {
@@ -39,9 +39,9 @@
 .gallery-card-body {
   display: grid; gap: 2px; padding: var(--space-3);
 }
-.gallery-card-body strong { font-size: 0.9375rem; color: var(--ink); }
-.gallery-card-body span { font-size: 0.8125rem; color: var(--ink-2); }
-.gallery-card-body small { font-size: 0.75rem; color: var(--ink-3); }
+.gallery-card-body strong { font-size: var(--text-lg); color: var(--ink); }
+.gallery-card-body span { font-size: var(--text-base); color: var(--ink-2); }
+.gallery-card-body small { font-size: var(--text-sm); color: var(--ink-3); }
 .gallery-stale {
   display: inline-block; padding: 0 6px; border-radius: var(--r-pill);
   background: var(--accent-dim); color: var(--accent); font-weight: 600;
@@ -58,8 +58,8 @@
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
   padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line);
 }
-.gallery-lightbox-head h2 { margin: 0; font-size: 1.0625rem; }
-.gallery-lightbox-meta { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+.gallery-lightbox-head h2 { margin: 0; font-size: var(--text-xl); }
+.gallery-lightbox-meta { margin: 0; font-size: var(--text-base); color: var(--ink-3); }
 .gallery-lightbox-figure {
   margin: 0; display: grid; place-items: center; background: var(--bg-sunken);
   max-height: calc(94vh - 9rem); overflow: auto;

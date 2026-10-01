@@ -149,7 +149,7 @@ REQUIRED_TOKENS = {
 TEXT_TOKENS = ["--ink", "--ink-2", "--ink-3", "--accent", "--accent-hi",
                "--danger", "--warning", "--info", "--ok"]
 SURFACE_TOKENS = ["--bg", "--bg-sunken", "--bg-raised", "--bg-panel",
-                  "--bg-hover", "--bg-active"]
+                  "--bg-hover", "--bg-active", "--well"]
 
 #: Fixed pixel type that belongs to rendered output, not to dashboard chrome,
 #: and must therefore not move with the reader's text-size preference.
@@ -292,6 +292,21 @@ class ContrastTests(unittest.TestCase):
                     if ratio < 4.5:
                         failures.append((theme, text, surface, round(ratio, 2)))
         self.assertEqual(failures, [], "below 4.5:1 for normal text")
+
+    def test_every_ink_a_theme_declares_is_measured(self):
+        """`--ink-4` sat outside TEXT_TOKENS, so nothing measured it.
+
+        It was 3.04:1 on the night sheet and 2.22:1 on the daylight active
+        surface, and it coloured the Library start cards' arrow, a pill
+        button's mark and five labels. A fourth ink that clears AA on every
+        surface comes out within a shade of --ink-3, so it was retired rather
+        than lightened. Any ink a theme declares from now on is measured.
+        """
+        for theme in THEME_SELECTORS:
+            inks = {token for token in _tokens(theme)
+                    if re.fullmatch(r"--ink(-\d+)?", token)}
+            self.assertEqual(inks - set(TEXT_TOKENS), set(),
+                             f"{theme}: an ink nothing measures")
 
     def test_the_inverse_ink_is_measured_against_the_accent_it_sits_on(self):
         # It reads as a failure against the surfaces because it is never used
@@ -602,6 +617,80 @@ class TypeAndSpaceScaleTests(unittest.TestCase):
                     offenders.append(f"{name}: {line.strip()[:70]}")
         self.assertEqual(offenders, [],
                          "a root type scale cannot move a fixed pixel size")
+
+    def test_every_rem_type_size_is_a_step_on_the_scale(self):
+        """98 distinct font sizes became twelve steps (DESIGN-REVIEW.md).
+
+        The two most used sizes were 11px and 11.5px, a distinction no reader
+        sees and every neighbouring rule disagreed about. Nothing rejected a
+        new number, so each screen designed on its own day added a few more.
+        This is what rejects them now: a rem size is a `var(--text-*)`.
+        Relative `em` sizes (proportions of their parent) and the author's
+        own manuscript size, a `var()` with a fallback, are not literals.
+        """
+        offenders = []
+        for path in sorted(WEB.glob("*.css")):
+            source = _without_comments(path.read_text(encoding="utf-8"))
+            for line_number, line in enumerate(source.splitlines(), 1):
+                for match in re.finditer(
+                        r"(?:font-size\s*:\s*|(?<![\w-])font\s*:[^;{}]*?)"
+                        r"(?<![\w.(/-])(\d*\.?\d+)rem", line):
+                    offenders.append(f"{path.name}:{line_number} "
+                                     f"{match.group(1)}rem")
+        self.assertEqual(offenders, [], "use the --text-* step nearest the "
+                         "size you meant; add a step only by design")
+
+    def test_spacing_sits_on_the_grid_and_names_its_steps(self):
+        """63 spacing values became a grid (DESIGN-REVIEW.md).
+
+        `--space-1..5` existed, but 3, 5, 7 and 9px were the tell of
+        components nudged by hand beside them, and compact density could
+        only tighten the rules that happened to use a token. Padding, margin
+        and gap now take: 0, a 1px hairline, even pixels to 24, fours to 48,
+        and free layout geometry above that. A grid step that has a token is
+        written as the token, so compact density reaches it. Lengths inside
+        calc(), clamp() or env() are geometry and are not judged.
+        """
+        offenders = []
+        for path in sorted(WEB.glob("*.css")):
+            source = _without_comments(path.read_text(encoding="utf-8"))
+            for line_number, line in enumerate(source.splitlines(), 1):
+                for match in re.finditer(
+                        r"(?<![\w-])(?:padding|margin|gap|row-gap|column-gap)"
+                        r"(?:-[a-z-]+)?\s*:\s*([^;{}]+)", line):
+                    value, depth, top = match.group(1), 0, ""
+                    for char in value:
+                        depth += char == "("
+                        top += char if depth == 0 else ""
+                        depth -= char == ")"
+                    for number, unit in re.findall(
+                            r"(?<![\w.#-])(-?\d*\.?\d+)(px|rem)\b", top):
+                        px = abs(float(number)) * (16 if unit == "rem" else 1)
+                        off_grid = px <= 48 and px not in (0, 1) and (
+                            px % 2 or (px > 24 and px % 4))
+                        untokened = (unit == "px" and float(number) > 0
+                                     and px in (4, 8, 12, 16, 24))
+                        if unit == "rem" or off_grid or untokened:
+                            offenders.append(f"{path.name}:{line_number} "
+                                             f"{match.group(0)[:60]}")
+        self.assertEqual(offenders, [], "snap to the grid; 4/8/12/16/24px "
+                         "are var(--space-1..5)")
+
+    def test_the_scale_is_twelve_rising_steps_in_rem(self):
+        tokens = _tokens()
+        names = ["--text-2xs", "--text-xs", "--text-sm", "--text-base",
+                 "--text-md", "--text-lg", "--text-xl", "--text-2xl",
+                 "--text-3xl", "--text-4xl", "--text-5xl", "--text-6xl"]
+        values = []
+        for name in names:
+            self.assertRegex(tokens.get(name, ""), r"^\d*\.?\d+rem$", name)
+            values.append(float(tokens[name][:-3]))
+        self.assertEqual(values, sorted(set(values)), "steps must rise")
+        self.assertGreaterEqual(values[0] * 16, 10,
+                                "nothing in the interface is set below 10px")
+        declared = {t for t in tokens if t.startswith("--text-")
+                    and t != "--text-scale"}
+        self.assertEqual(declared, set(names), "one scale, no side steps")
 
     def test_the_exempted_fixed_type_is_map_content_and_says_so(self):
         for exempt in TYPE_EXEMPTIONS:

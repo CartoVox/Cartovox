@@ -1,36 +1,36 @@
 /* Manuscript Insights: the side tab, the full-width view, charts and lenses. */
 
-.manuscript-side-insights { padding: 14px 16px 24px; font-size: 0.75rem; line-height: 1.5; }
-.manuscript-insights-scope { display: flex; gap: 4px; margin: 0 0 12px; flex-wrap: wrap; }
+.manuscript-side-insights { padding: 14px var(--space-4) var(--space-5); font-size: var(--text-sm); line-height: 1.5; }
+.manuscript-insights-scope { display: flex; gap: var(--space-1); margin: 0 0 var(--space-3); flex-wrap: wrap; }
 .manuscript-insights-scope .btn.active { background: var(--bg-active); color: var(--ink); }
-.ms-insights-section { border-top: 1px solid var(--line); padding: 12px 0; }
+.ms-insights-section { border-top: 1px solid var(--line); padding: var(--space-3) 0; }
 .ms-insights-section:first-child { border-top: 0; padding-top: 0; }
-.ms-insights-section h3 { margin: 0 0 12px; font: 600 1rem/1.3 var(--display); color: var(--ink); }
-.ms-insights-section h4 { margin: 12px 0 8px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
+.ms-insights-section h3 { margin: 0 0 var(--space-3); font: 600 var(--text-lg)/1.3 var(--display); color: var(--ink); }
+.ms-insights-section h4 { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
 .ms-insights-section h4:first-child { margin-top: 0; }
-.ms-insights-note { margin: 0 0 8px; color: var(--ink-3); }
+.ms-insights-note { margin: 0 0 var(--space-2); color: var(--ink-3); }
 .ms-insights-note.is-error { color: var(--danger); }
 .ms-insights-note q { color: var(--ink-2); font-style: italic; }
 .ms-insights-empty { margin: 0; color: var(--ink-3); }
-.ms-insights-more { margin: 12px 0 0; }
-.ms-insights-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 0 0 10px; color: var(--ink-2); }
+.ms-insights-more { margin: var(--space-3) 0 0; }
+.ms-insights-controls { display: flex; flex-wrap: wrap; gap: var(--space-3) 20px; align-items: center; margin: 0 0 10px; color: var(--ink-2); }
 .ms-insights-controls label { display: inline-flex; align-items: center; gap: 6px; }
-.ms-insights-controls input[type="text"] { min-width: 220px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; }
+.ms-insights-controls input[type="text"] { min-width: 220px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; }
 
 /* Stat tiles: the hero numbers, text in ink tokens, never in series colour. */
-.ms-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 0 10px; }
+.ms-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); margin: 0 0 10px; }
 .ms-stats.compact { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-.ms-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
-.ms-stats.compact .ms-stat { padding: 8px 10px; }
-.ms-stat-value { font: 600 1.25rem/1.2 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
-.ms-stats.compact .ms-stat-value { font-size: 1rem; }
-.ms-stat-label { color: var(--ink-3); font-size: 0.7rem; }
-.ms-stat-detail { color: var(--ink-3); font-size: 0.7rem; }
+.ms-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.ms-stats.compact .ms-stat { padding: var(--space-2) 10px; }
+.ms-stat-value { font: 600 var(--text-2xl)/1.2 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ms-stats.compact .ms-stat-value { font-size: var(--text-lg); }
+.ms-stat-label { color: var(--ink-3); font-size: var(--text-xs); }
+.ms-stat-detail { color: var(--ink-3); font-size: var(--text-xs); }
 
 /* Tables are the accessible view of every chart. */
-.ms-table { width: 100%; border-collapse: collapse; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
-.ms-table th, .ms-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-.ms-table th { color: var(--ink-3); font-weight: 600; font-size: 0.7rem; letter-spacing: 0.02em; text-transform: uppercase; }
+.ms-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.ms-table th, .ms-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.ms-table th { color: var(--ink-3); font-weight: 600; font-size: var(--text-xs); letter-spacing: 0.02em; text-transform: uppercase; }
 .ms-table td.num, .ms-table th.num { text-align: right; }
 .ms-table tbody tr:hover { background: var(--bg-hover); }
 /* An aside beside a row's label: the band a score falls in, and what it
@@ -39,7 +39,7 @@
 .manuscript-side-insights .ms-table td:first-child { max-width: 160px; overflow-wrap: anywhere; }
 
 /* Charts: one series in the accent hue, recessive grid, ink text. */
-.ms-chart { display: block; width: 100%; height: auto; max-width: 640px; margin: 0 0 10px; font: 11px/1.2 var(--sans); }
+.ms-chart { display: block; width: 100%; height: auto; max-width: 640px; margin: 0 0 10px; font: var(--text-xs)/1.2 var(--sans); }
 .ms-chart-ranked { max-width: 640px; }
 .ms-chart-bar { fill: var(--accent); }
 .ms-chart-mark:hover .ms-chart-bar { fill: var(--accent-hi); }
@@ -48,31 +48,31 @@
 .ms-chart-axis { stroke: var(--line-strong); stroke-width: 1; }
 .ms-chart-tick, .ms-chart-label { fill: var(--ink-3); }
 .ms-chart-value { fill: var(--ink-2); }
-.ms-chart-title { fill: var(--ink); font-weight: 600; font-size: 12px; }
-.ms-chart-strip { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 8px; }
+.ms-chart-title { fill: var(--ink); font-weight: 600; font-size: var(--text-sm); }
+.ms-chart-strip { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); }
 .ms-chart-small { margin: 0; width: 84px; }
 .ms-chart-small svg { display: block; width: 84px; height: 40px; }
-.ms-chart-small figcaption { margin-top: 2px; color: var(--ink-3); font-size: 0.65rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-chart-small figcaption { margin-top: 2px; color: var(--ink-3); font-size: var(--text-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The full-width view sits where the editor body does. */
 .manuscript-insights { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.manuscript-insights-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.manuscript-insights-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 /* The scope group's bottom margin belongs to the copy of it inside the side
    panel; in the bar it lifted the three buttons 6px above everything else. */
 .manuscript-insights-bar .manuscript-insights-scope { margin: 0; }
-.manuscript-insights-info { flex: 1; min-width: 160px; color: var(--ink-3); font-size: 0.75rem; }
-.manuscript-insights-view { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 48px; font-size: 0.8rem; line-height: 1.5; max-width: 1080px; }
-.manuscript-insights-view .ms-insights-section { padding: 16px 0; }
-.ms-insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; }
+.manuscript-insights-info { flex: 1; min-width: 160px; color: var(--ink-3); font-size: var(--text-sm); }
+.manuscript-insights-view { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-5) 48px; font-size: var(--text-base); line-height: 1.5; max-width: 1080px; }
+.manuscript-insights-view .ms-insights-section { padding: var(--space-4) 0; }
+.ms-insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-5); }
 .ms-insights-grid section h4 { margin-top: 0; }
 .ms-insights-open .manuscript-format { display: none; }
 
 /* Lenses: soft tints under the prose so the text stays readable. */
-.ms-lens-menu { position: relative; font: 12px/1.4 var(--sans); }
-.ms-lens-menu summary { cursor: pointer; padding: 7px; white-space: nowrap; }
-.ms-lens-menu > div { position: absolute; left: 0; top: 100%; z-index: 25; display: grid; min-width: 170px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-raised); box-shadow: var(--shadow-2); }
+.ms-lens-menu { position: relative; font: var(--text-sm)/1.4 var(--sans); }
+.ms-lens-menu summary { cursor: pointer; padding: var(--space-2); white-space: nowrap; }
+.ms-lens-menu > div { position: absolute; left: 0; top: 100%; z-index: 25; display: grid; min-width: 170px; padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-raised); box-shadow: var(--shadow-2); }
 .ms-lens-menu input { margin-right: 6px; }
-.ms-lens-menu label { display: flex; align-items: center; padding: 6px 8px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.ms-lens-menu label { display: flex; align-items: center; padding: 6px var(--space-2); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .ms-lens-menu.active summary { color: var(--accent); }
 .ms-lens-rhythm { border-radius: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .ms-tier-0 { background: color-mix(in srgb, var(--accent) 8%, transparent); }

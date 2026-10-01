@@ -954,7 +954,7 @@ def test_one_readable_label_spec_for_the_whole_workspace():
     for target in (".composer-field > span", ".archetypes > .field-label",
                    ".preflight-facts em"):
         assert target in rule, f"{target} must take the shared spec"
-    assert "font-size: 0.6875rem" in rule
+    assert "font-size: var(--text-xs)" in rule
     assert "font-weight: 700" in rule
     colour_start = block.index(
         "#tab-explorer .composer-field > span,", block.index("}", start) + 1)
@@ -1118,10 +1118,10 @@ def test_the_run_note_is_readable_at_the_size_it_matters_most():
     """
     rule = STYLES[STYLES.index(".create-primary-note {"):]
     rule = rule[:rule.index("}")]
-    assert "font-size: 0.71875rem" in rule
+    assert "font-size: var(--text-sm)" in rule
     side_note = STYLES[STYLES.index(".side-note {"):]
     side_note = side_note[:side_note.index("}")]
-    assert "font-size: 0.71875rem" in side_note, (
+    assert "font-size: var(--text-sm)" in side_note, (
         "the point is that it matches the app's small prose, not that it is "
         "some particular number")
 

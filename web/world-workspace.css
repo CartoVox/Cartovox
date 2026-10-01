@@ -85,7 +85,7 @@ body.world-workspace-ready #app #tab-studio :is(
 
 body.world-workspace-ready #app #tab-studio #map-view-name {
   max-width: min(24vw, 18rem);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
 }
 
 /* Task rail: a two-segment pill that doubles as the drawer's tab strip --- */
@@ -101,7 +101,7 @@ body.world-workspace-ready #app #tab-studio .world-task-rail {
   flex-direction: row;
   align-items: stretch;
   gap: 2px;
-  padding: 3px;
+  padding: var(--space-1);
   box-sizing: border-box;
   border: 1px solid var(--dock-line-strong);
   background: var(--dock-surface);
@@ -114,17 +114,17 @@ body.world-workspace-ready #app #tab-studio .world-task-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 0;
   height: auto;
-  padding: 0 12px 0 10px;
+  padding: 0 var(--space-3) 0 10px;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--dock-ink-3);
-  font: 600 .6875rem/1 var(--sans);
+  font: 600 var(--text-xs)/1 var(--sans);
   letter-spacing: .01em;
   cursor: pointer;
 }
@@ -154,7 +154,7 @@ body.world-workspace-ready #app #tab-studio .world-task-button.is-active {
 body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-popover {
   width: min(400px, calc(100vw - 32px));
   max-height: min(72vh, 620px);
-  padding: 12px;
+  padding: var(--space-3);
   gap: 6px;
 }
 
@@ -163,7 +163,7 @@ body.world-workspace-ready #app #tab-studio .world-task-copy {
   margin: 0;
   padding: 2px 2px 6px;
   color: var(--dock-ink-3);
-  font-size: .75rem;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -176,28 +176,28 @@ body.world-workspace-ready #app #tab-studio .map-dock-menu.is-active > summary {
    presentation choices, so they close the View popover as one row. */
 body.world-workspace-ready #app #tab-studio .world-view-aids {
   display: grid;
-  gap: 8px;
-  padding-top: 12px;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--dock-line);
 }
 
 body.world-workspace-ready #app #tab-studio .world-view-aids-title {
-  font: 600 .75rem/1.3 var(--sans);
+  font: 600 var(--text-sm)/1.3 var(--sans);
   color: var(--dock-ink);
 }
 
 body.world-workspace-ready #app #tab-studio .world-view-aids-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 body.world-workspace-ready #app #tab-studio .world-view-aids-row > .hud-action {
   width: auto;
   height: auto;
   min-height: 32px;
-  padding: 6px 9px;
-  font-size: .75rem;
+  padding: 6px var(--space-2);
+  font-size: var(--text-sm);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -224,7 +224,7 @@ body.world-workspace-ready #app #tab-studio .workbench-close {
   border-radius: 0;
   background: transparent;
   color: var(--dock-ink-3);
-  font: 400 1.125rem/1 var(--sans);
+  font: 400 var(--text-xl)/1 var(--sans);
   cursor: pointer;
 }
 
@@ -246,7 +246,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-gr
   margin: 2px 0 -2px;
   padding: 0 2px;
   color: var(--dock-ink-3);
-  font: 600 .6875rem/1.2 var(--sans);
+  font: 600 var(--text-xs)/1.2 var(--sans);
   letter-spacing: .04em;
   text-transform: uppercase;
 }
@@ -261,23 +261,23 @@ body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
   height: auto;
   min-height: 32px;
   padding: 0 10px;
-  gap: 7px;
-  font: 600 .75rem/1 var(--sans);
+  gap: var(--space-2);
+  font: 600 var(--text-sm)/1 var(--sans);
   white-space: nowrap;
 }
 
 body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-action {
   justify-content: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
   min-height: 48px;
   height: auto;
-  padding: 8px 9px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--dock-line);
   background: var(--dock-bg-sunken);
   color: var(--dock-ink-2);
-  font-size: .75rem;
+  font-size: var(--text-sm);
   line-height: 1.25;
   text-align: left;
   white-space: normal;
@@ -433,7 +433,7 @@ body.world-workspace-ready #app #tab-studio #world-planet {
   max-height: calc(100% - var(--world-workspace-top)
     - var(--world-readout-clearance, var(--world-workspace-bottom)));
   margin: 0;
-  padding: 4px 11px 9px;
+  padding: var(--space-1) var(--space-3) var(--space-2);
   box-sizing: border-box;
   border: 1px solid var(--dock-line-strong);
   border-radius: 0;
@@ -488,7 +488,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
      can use it; the cards in it keep their own 430px measure. */
   grid-template-columns: minmax(220px, 1fr) auto;
   align-items: end;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   pointer-events: none;
 }
@@ -533,7 +533,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
   max-width: 100%;
   max-height: min(26vh, 220px);
   margin: 0;
-  padding: 9px 11px;
+  padding: var(--space-2) var(--space-3);
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
@@ -560,13 +560,13 @@ body.world-workspace-ready #app #tab-studio #map-viewport
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-width: 0;
   height: 28px;
   min-height: 28px;
   max-height: 28px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   overflow: hidden;
 }
 
@@ -588,7 +588,7 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -607,7 +607,7 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
 body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-variant {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
-  gap: 8px;
+  gap: var(--space-2);
 }
 body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-variant
   .map-scenario-evidence {
@@ -674,7 +674,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line {
   height: auto;
   min-height: 28px;
   max-height: none;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--dock-line-strong);
@@ -710,7 +710,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-rea
   display: block;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: .65625rem;
+  font-size: var(--text-xs);
   line-height: 1.35;
 }
 
@@ -719,7 +719,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-rea
 body.world-workspace-ready #app #tab-studio
   .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
   content: '·';
-  margin: 0 7px;
+  margin: 0 var(--space-2);
   color: var(--dock-ink-3);
 }
 
@@ -751,7 +751,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: .65625rem;
+  font-size: var(--text-xs);
   line-height: 1.35;
 }
 
@@ -767,7 +767,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-
   padding-right: 10px;
   border-right: 1px solid var(--dock-line);
   color: var(--dock-ink-2);
-  font: 400 .65625rem/1 var(--mono);
+  font: 400 var(--text-xs)/1 var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -961,7 +961,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   body.world-workspace-ready #app #tab-studio #world-planet {
     top: var(--world-drawer-top);
     width: min(180px, 46vw);
-    padding: 2px 7px 6px;
+    padding: 2px var(--space-2) 6px;
   }
   body.world-workspace-ready #app #tab-studio #world-planet .measurements { display: none; }
 
@@ -993,7 +993,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
 
 @media (max-width: 520px) {
   body.world-workspace-ready #app #tab-studio .world-task-button span {
-    font-size: .625rem;
+    font-size: var(--text-2xs);
   }
   /* Focus map and Edit map keep their icons and accessible names; the labels go. */
   body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
@@ -1064,5 +1064,5 @@ body.world-workspace-ready #app #tab-studio #map-viewport > #weather-year-panel.
 }
 #app #weather-year-panel.is-enlarged .weather-year-stage { width: 100%; }
 #app #weather-year-panel.is-enlarged .weather-year-stage canvas { width: 100%; height: auto; }
-#app #weather-year-panel .explorer-panel-head { display: flex; align-items: center; gap: 8px; }
+#app #weather-year-panel .explorer-panel-head { display: flex; align-items: center; gap: var(--space-2); }
 #app #weather-year-panel .explorer-panel-head > div { flex: 1 1 auto; min-width: 0; }

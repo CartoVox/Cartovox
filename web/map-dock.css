@@ -2,7 +2,7 @@
    the map while the author is choosing an option. */
 #app #tab-studio .map-dock-layout {
   display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
-  align-items: end; align-content: end; gap: 12px; bottom: 12px; left: 12px; right: 12px;
+  align-items: end; align-content: end; gap: var(--space-3); bottom: 12px; left: 12px; right: 12px;
 }
 #app #tab-studio .map-dock-readout { display: flex; flex-direction: column; gap: 6px; min-width: 0; pointer-events: none; }
 #app #tab-studio .map-dock-readout > #map-layer-legend,
@@ -11,7 +11,7 @@
   position: static; inset: auto; transform: none; margin: 0; width: auto; max-width: 100%;
   box-sizing: border-box; pointer-events: auto;
 }
-#app #tab-studio .map-dock-readout > #map-layer-legend { max-height: min(26vh, 220px); overflow: auto; padding: 9px 11px; }
+#app #tab-studio .map-dock-readout > #map-layer-legend { max-height: min(26vh, 220px); overflow: auto; padding: var(--space-2) var(--space-3); }
 /* A class key keeps one stable footprint whether its class list is shown or
    hidden. Collapsing the list must not return the hover reading to the narrow
    default column and clip the place description above it. */
@@ -43,12 +43,12 @@
 #app #tab-studio .map-dock-readout .map-filter-overlays input { flex-shrink: 0; }
 #app #tab-studio .map-dock-readout > #map-mouse-coords {
   display: block; height: 42px; min-height: 42px; max-height: 42px;
-  overflow: hidden; padding: 5px 9px; font-size: .6875rem;
+  overflow: hidden; padding: var(--space-1) var(--space-2); font-size: var(--text-xs);
   line-height: 1.35; white-space: normal;
 }
 #app #tab-studio .map-dock-readout > #map-hover-reading {
   order: -1; height: 46px; min-height: 46px; max-height: 46px;
-  padding: 6px 9px; overflow: hidden; font-size: .75rem;
+  padding: 6px var(--space-2); overflow: hidden; font-size: var(--text-sm);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
 #app #tab-studio .map-dock-readout > .hidden { display: none; }
@@ -57,7 +57,7 @@
   background: var(--dock-surface); border: 1px solid var(--dock-line-strong);
   position: relative; border-radius: 0; box-shadow: 0 8px 24px rgba(0,0,0,.24); backdrop-filter: blur(16px);
 }
-#app #tab-studio .map-dock-actions { display: flex; align-items: center; justify-content: space-between; padding: 4px; gap: 8px; }
+#app #tab-studio .map-dock-actions { display: flex; align-items: center; justify-content: space-between; padding: var(--space-1); gap: var(--space-2); }
 #app #tab-studio .map-dock .map-hud-view,
 #app #tab-studio .map-dock .map-hud-tools {
   display: flex; flex-wrap: nowrap; min-width: 0; width: auto; max-width: none;
@@ -65,69 +65,69 @@
 }
 #app #tab-studio .map-dock > #map-resolution-badge {
   position: static; inset: auto; transform: none; display: block; height: auto;
-  padding: 7px 10px 6px; margin: 0; opacity: 1; max-width: none; width: auto;
+  padding: var(--space-2) 10px 6px; margin: 0; opacity: 1; max-width: none; width: auto;
   border: 0; border-bottom: 1px solid var(--dock-line); border-radius: 0;
   background: transparent; backdrop-filter: none;
 }
-#app #tab-studio .map-dock #map-resolution-badge .map-resolution-line { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
+#app #tab-studio .map-dock #map-resolution-badge .map-resolution-line { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 #app #tab-studio .map-dock #map-resolution-toggle {
   flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; padding: 0; border-radius: 50%;
   border: 1px solid var(--dock-line-strong); color: var(--dock-ink-3); font-size: 0; position: relative;
 }
-#app #tab-studio .map-dock #map-resolution-toggle::after { content: '?'; font: 650 .625rem/1 var(--sans); position: absolute; inset: 0; display: grid; place-items: center; }
-#app #tab-studio .map-dock #map-resolution-summary { font: 500 .6875rem/1.4 var(--mono); color: var(--dock-ink-2); white-space: normal; }
+#app #tab-studio .map-dock #map-resolution-toggle::after { content: '?'; font: 650 var(--text-2xs)/1 var(--sans); position: absolute; inset: 0; display: grid; place-items: center; }
+#app #tab-studio .map-dock #map-resolution-summary { font: 500 var(--text-xs)/1.4 var(--mono); color: var(--dock-ink-2); white-space: normal; }
 #app #tab-studio .map-dock #map-resolution-explanation:not([hidden]) {
   position: absolute; inset: auto 0 calc(100% + 8px) auto; transform: none;
   width: min(380px, calc(100vw - 32px)); box-sizing: border-box; max-height: 55vh; overflow: auto;
-  padding: 12px; border: 1px solid var(--dock-line-strong); border-radius: 0;
-  background: var(--dock-surface); color: var(--dock-ink-2); font: .75rem/1.5 var(--sans);
+  padding: var(--space-3); border: 1px solid var(--dock-line-strong); border-radius: 0;
+  background: var(--dock-surface); color: var(--dock-ink-2); font: var(--text-sm)/1.5 var(--sans);
 }
 /* Popovers resolve against the whole dock, not the row that holds their
    trigger, so they open clear of the resolution line above that row. */
 #app #tab-studio .map-dock-menu,
 #app #tab-studio .map-dock .map-hud-view > .dropdown-container { position: static; }
 #app #tab-studio .map-dock-trigger {
-  display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: var(--space-2); list-style: none; cursor: pointer;
   min-height: 32px; padding: 0 10px; border-radius: 0;
-  font: 600 .75rem/1 var(--sans); color: var(--dock-ink-2);
+  font: 600 var(--text-sm)/1 var(--sans); color: var(--dock-ink-2);
 }
 #app #tab-studio .map-dock-trigger::-webkit-details-marker { display: none; }
-#app #tab-studio .map-dock-trigger::after { content: '⌃'; font-size: .75rem; opacity: .6; }
+#app #tab-studio .map-dock-trigger::after { content: '⌃'; font-size: var(--text-sm); opacity: .6; }
 #app #tab-studio .map-dock-menu[open] > summary,
 #app #tab-studio .map-dock-trigger:hover { color: var(--dock-accent-hi); background: var(--dock-accent-dim); }
 #app #tab-studio .map-dock-trigger:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 2px; }
 #app #tab-studio .map-dock-popover {
   position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 20;
   width: 300px; max-height: min(58vh, 460px); overflow: auto; box-sizing: border-box;
-  display: grid; gap: 12px; padding: 16px; border: 1px solid var(--dock-line-strong);
+  display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--dock-line-strong);
   border-radius: 0; background: var(--dock-surface); color: var(--dock-ink);
   box-shadow: 0 12px 32px rgba(0,0,0,.3); backdrop-filter: blur(16px);
 }
 #app #tab-studio #map-view-menu > .map-dock-popover { left: 0; right: auto; }
-#app #tab-studio .map-dock-panel-title { font: 600 .875rem/1.3 var(--sans); }
+#app #tab-studio .map-dock-panel-title { font: 600 var(--text-md)/1.3 var(--sans); }
 #app #tab-studio .map-dock-popover .map-detail-control {
-  display: flex; order: 0; justify-content: space-between; gap: 12px; height: auto; min-height: 36px;
+  display: flex; order: 0; justify-content: space-between; gap: var(--space-3); height: auto; min-height: 36px;
   padding: 0; border: 0; background: transparent; white-space: normal;
 }
 #app #tab-studio .map-dock-popover .map-detail-control::before { display: none; }
 #app #tab-studio .map-dock-popover .map-detail-control > span:first-child {
   position: static; width: auto; height: auto; clip: auto; overflow: visible;
-  font: 500 .75rem/1.4 var(--sans); white-space: normal;
+  font: 500 var(--text-sm)/1.4 var(--sans); white-space: normal;
 }
 #app #tab-studio .map-dock-popover .map-detail-control > select,
 #app #tab-studio .map-dock-popover .map-detail-control > #map-detail-select {
   min-width: 125px; max-width: 160px; min-height: 34px; width: auto;
-  font-size: .75rem; padding: 0 23px 0 9px; border: 1px solid var(--dock-line-strong);
+  font-size: var(--text-sm); padding: 0 var(--space-5) 0 var(--space-2); border: 1px solid var(--dock-line-strong);
   border-radius: 0; color: var(--dock-ink); background-color: var(--dock-bg-hover);
 }
-#app #tab-studio .map-dock-popover .map-appearance-control { gap: 8px; max-width: none; }
+#app #tab-studio .map-dock-popover .map-appearance-control { gap: var(--space-2); max-width: none; }
 #app #tab-studio .map-dock-popover .map-style-swatches { display: none; }
-#app #tab-studio .map-dock-popover .map-style-note { font-size: .6875rem; line-height: 1.5; }
+#app #tab-studio .map-dock-popover .map-style-note { font-size: var(--text-xs); line-height: 1.5; }
 #app #tab-studio .map-dock-popover #map-detail-status { max-width: none; white-space: normal; }
-#app #tab-studio .map-dock-tool-list { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 350px; padding: 8px; gap: 3px; }
+#app #tab-studio .map-dock-tool-list { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 350px; padding: var(--space-2); gap: var(--space-1); }
 #app #tab-studio .map-dock-tool-list > .hud-action {
   justify-content: flex-start; width: auto; height: auto; min-height: 40px;
-  padding: 7px 9px; font-size: .75rem; line-height: 1.3; white-space: normal; text-align: left;
+  padding: var(--space-2) var(--space-2); font-size: var(--text-sm); line-height: 1.3; white-space: normal; text-align: left;
 }
 #app #tab-studio .map-dock-tool-list > .hud-action::before { flex-shrink: 0; }
 #app #tab-studio #map-viewport.has-timeline > .map-dock-layout { bottom: var(--map-timeline-clearance, 174px); }
@@ -137,15 +137,15 @@
   max-height: min(600px, calc(100dvh - 120px)); width: min(640px, calc(100vw - 16px)); box-sizing: border-box;
 }
 @media (max-width: 1100px) and (min-width: 900px) {
-  #app #tab-studio .map-dock-layout { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); gap: 8px; }
+  #app #tab-studio .map-dock-layout { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); gap: var(--space-2); }
   #app #tab-studio .map-dock-actions { gap: 2px; }
 }
 @media (max-width: 899px) {
   #app #tab-studio .map-viewport { display: grid; grid-template-rows: max-content max-content; align-content: start; min-height: 0; flex: none; aspect-ratio: auto; }
   #app #tab-studio .map-viewport > #map-container { position: relative; inset: auto; aspect-ratio: var(--map-aspect, 2 / 1); }
-  #app #tab-studio .map-viewport > .map-dock-layout { position: static; grid-row: 2; margin: 8px; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #app #tab-studio .map-viewport > .map-dock-layout { position: static; grid-row: 2; margin: var(--space-2); grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   #app #tab-studio .map-dock { grid-row: 1; justify-self: stretch; backdrop-filter: none; }
-  #app #tab-studio #map-viewport > .map-timeline { position: relative; inset: auto; grid-row: 3; margin: 0 8px 8px; }
+  #app #tab-studio #map-viewport > .map-timeline { position: relative; inset: auto; grid-row: 3; margin: 0 var(--space-2) var(--space-2); }
   #app #tab-studio .map-dock-readout { flex-direction: row; align-items: end; flex-wrap: wrap; }
   #app #tab-studio .map-dock-readout > #map-layer-legend { flex: 1 1 180px; max-height: 130px; }
   #app #tab-studio .map-dock-readout > #map-mouse-coords { flex: 1 1 120px; }
@@ -195,14 +195,14 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio .map-tool-tab { display: inline-flex; align-items: stretch; flex: none; }
 #app #tab-studio .map-tool-tab > button {
   border: 0; border-radius: 0; background: transparent; color: var(--dock-ink-3); cursor: pointer;
-  min-height: 0; height: auto; padding: 9px 10px; font: 500 .6875rem/1 var(--sans);
+  min-height: 0; height: auto; padding: var(--space-2) 10px; font: 500 var(--text-xs)/1 var(--sans);
   letter-spacing: 0; text-transform: none; white-space: nowrap;
   border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
 #app #tab-studio .map-tool-tab > button:hover,
 #app #tab-studio .map-tool-tab > button:focus-visible { color: var(--dock-ink); background: var(--dock-bg-hover); outline-offset: -2px; }
 #app #tab-studio .map-tool-tab[aria-current="true"] > .map-tool-tab-name { color: var(--dock-accent-hi); border-bottom-color: var(--dock-accent-hi); cursor: default; }
-#app #tab-studio .map-tool-tab-forget { padding: 9px 8px 9px 0; margin-left: -6px; opacity: .7; }
+#app #tab-studio .map-tool-tab-forget { padding: var(--space-2) var(--space-2) var(--space-2) 0; margin-left: -6px; opacity: .7; }
 #app #tab-studio .map-tool-tab-forget .icon { width: 13px; height: 13px; display: block; }
 #app #tab-studio .map-tool-tab-forget:hover,
 #app #tab-studio .map-tool-tab-forget:focus-visible { opacity: 1; color: var(--dock-accent-hi); }
@@ -231,12 +231,12 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 }
 #app #tab-studio #export-dropdown-menu.export-menu.hidden { display: none; }
 #app #tab-studio #export-dropdown-menu .capability-crosslink {
-  flex: none; margin: 0; padding: 8px 12px; color: var(--dock-ink-3);
+  flex: none; margin: 0; padding: var(--space-2) var(--space-3); color: var(--dock-ink-3);
   border-bottom: 1px solid var(--dock-line);
 }
 #app #tab-studio #export-dropdown-menu .export-menu-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: 4px 6px 8px;
+  padding: var(--space-1) 6px var(--space-2);
   scrollbar-width: thin; scrollbar-color: var(--dock-line-strong) transparent;
   transition: box-shadow .15s ease;
 }
@@ -247,22 +247,22 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   box-shadow: inset 0 14px 12px -12px rgba(0, 0, 0, .85);
 }
 #app #tab-studio #export-dropdown-menu .export-menu-columns {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; align-items: start;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-2); align-items: start;
 }
 #app #tab-studio #export-dropdown-menu .export-group { padding: 2px 0 6px; }
 #app #tab-studio #export-dropdown-menu .export-group + .export-group {
   margin-top: 2px; border-top: 1px solid var(--dock-line);
 }
 #app #tab-studio #export-dropdown-menu .export-group-title {
-  margin: 0; padding: 9px 10px 5px;
-  font: 600 .625rem/1.2 var(--sans); letter-spacing: .1em; text-transform: uppercase;
+  margin: 0; padding: var(--space-2) 10px var(--space-1);
+  font: 600 var(--text-2xs)/1.2 var(--sans); letter-spacing: .1em; text-transform: uppercase;
   color: var(--dock-ink-3);
 }
 #app #tab-studio #export-dropdown-menu .export-item {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
-  min-height: 36px; padding: 5px 10px; box-sizing: border-box;
+  min-height: 36px; padding: var(--space-1) 10px; box-sizing: border-box;
   border-radius: 0; color: var(--dock-ink-2); text-decoration: none;
-  font: 400 .75rem/1.3 var(--sans);
+  font: 400 var(--text-sm)/1.3 var(--sans);
 }
 #app #tab-studio #export-dropdown-menu a.export-item:hover,
 #app #tab-studio #export-dropdown-menu a.export-item:focus-visible {
@@ -273,11 +273,11 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   outline: 2px solid var(--dock-accent); outline-offset: -2px;
 }
 #app #tab-studio #export-dropdown-menu .export-item-text { display: grid; gap: 2px; min-width: 0; }
-#app #tab-studio #export-dropdown-menu .export-item-title { font-weight: 500; font-size: .78125rem; color: inherit; }
-#app #tab-studio #export-dropdown-menu .export-item-note { font-size: .6875rem; color: var(--dock-ink-3); }
+#app #tab-studio #export-dropdown-menu .export-item-title { font-weight: 500; font-size: var(--text-base); color: inherit; }
+#app #tab-studio #export-dropdown-menu .export-item-note { font-size: var(--text-xs); color: var(--dock-ink-3); }
 #app #tab-studio #export-dropdown-menu .export-badge {
-  justify-self: end; padding: 3px 5px 2px; border: 1px solid var(--dock-line-strong);
-  font: 500 .625rem/1 var(--mono); letter-spacing: .03em; white-space: nowrap;
+  justify-self: end; padding: var(--space-1) var(--space-1) 2px; border: 1px solid var(--dock-line-strong);
+  font: 500 var(--text-2xs)/1 var(--mono); letter-spacing: .03em; white-space: nowrap;
   color: var(--dock-ink-3);
 }
 #app #tab-studio #export-dropdown-menu .export-item.is-featured {
@@ -290,14 +290,14 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio #export-dropdown-menu .export-item.is-featured .export-badge {
   border-color: var(--dock-accent-line); color: var(--dock-accent);
 }
-#app #tab-studio #export-dropdown-menu .export-chooser { cursor: default; padding-bottom: 8px; }
+#app #tab-studio #export-dropdown-menu .export-chooser { cursor: default; padding-bottom: var(--space-2); }
 #app #tab-studio #export-dropdown-menu .export-chips {
-  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px;
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2);
 }
 #app #tab-studio #export-dropdown-menu .export-chip {
-  display: inline-flex; align-items: center; min-height: 28px; padding: 0 9px; box-sizing: border-box;
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--space-2); box-sizing: border-box;
   border: 1px solid var(--dock-line-strong); border-radius: 0; background: var(--dock-bg-sunken);
-  color: var(--dock-ink-2); font: 500 .71875rem/1 var(--sans); text-decoration: none; white-space: nowrap;
+  color: var(--dock-ink-2); font: 500 var(--text-sm)/1 var(--sans); text-decoration: none; white-space: nowrap;
 }
 #app #tab-studio #export-dropdown-menu .export-chip:hover,
 #app #tab-studio #export-dropdown-menu .export-chip:focus-visible {
@@ -307,9 +307,9 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio #export-dropdown-menu.can-scroll-down .export-menu-more {
   position: absolute; right: 0; bottom: 0; left: 0; z-index: 1;
   display: flex; align-items: flex-end; justify-content: center; gap: 6px;
-  height: 46px; margin: 0; padding-bottom: 7px; box-sizing: border-box; pointer-events: none;
+  height: 46px; margin: 0; padding-bottom: var(--space-2); box-sizing: border-box; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--dock-bg-panel) 72%);
-  font: 600 .625rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase;
+  font: 600 var(--text-2xs)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase;
   color: var(--dock-accent);
 }
 #app #tab-studio #export-dropdown-menu.can-scroll-down .export-menu-more::after {
