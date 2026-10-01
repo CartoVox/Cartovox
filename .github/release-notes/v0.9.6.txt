@@ -97,7 +97,7 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
-- **Watching a build no longer fails partway.** The progress panel read
-  the running job while the build was still adding to it, so a status
-  check could fail with "dictionary changed size during iteration". It now
-  reads a complete copy.
+- **A build's progress is read whole.** The progress panel's status check
+  shared parts of the running job with the build still writing them, so it
+  could in principle catch them half-written. No tester has reported it;
+  the check now reads a complete copy.
