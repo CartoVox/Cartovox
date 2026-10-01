@@ -960,3 +960,42 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
     page.locator("#manuscript-beside-pane").wait_for(state="hidden")
     assert page.locator("#manuscript-editor-pane .manuscript-prose").is_visible()
     assert page.evaluate("localStorage.getItem('cartovox.manuscriptBeside.v1:world_professionalization')") is None
+
+
+def test_a_misspelt_world_name_is_found_and_its_scene_opens(atlas_page):
+    """Checks read the prose: a slip of a world name, written once, is
+    reported with the name the world uses, and its label opens the scene."""
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Slips book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'Opening',
+             'markdown': 'The road was long.\n'})
+    command({'action': 'create_chapter', 'book': book, 'title': 'Arrival',
+             'markdown': 'Rain.\n\n<!-- atlas:scene id=s1 -->\n\nThe gates of Westhavn were shut.\n'})
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('.manuscript-prose').wait_for(state='visible')
+        open_panel(page, 'insights')
+        page.locator('#manuscript-checks-run').click()
+        finding = page.locator('#manuscript-checks-body .ms-check-spelling')
+        expect(finding).to_have_count(1, timeout=20_000)
+        expect(finding).to_contain_text('writes “Westhavn”; this world spells it Westhaven.')
+        finding.locator('[data-scene-jump]').click()
+        expect(page.locator('.manuscript-prose')).to_contain_text('The gates of Westhavn were shut.',
+                                                                  timeout=20_000)
+    finally:
+        _remove_manuscript_fixture(atlas_page, book)

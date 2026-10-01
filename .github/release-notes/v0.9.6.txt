@@ -74,6 +74,16 @@ since Delta V4, which was shared with invited testers on 30 September
   the city plans or the name registry could not be redrawn, the save used
   to look complete. Now a notice names what is behind; saving again tries
   those pages again.
+- **Checks read your prose, not only your scene cards.** Write › Insights ›
+  Continuity now reports a world name written one slip off ("Westhavn" where
+  the world says Westhaven), when that spelling appears only once in the whole
+  book. A name you write the same way twice is taken as meant, and a name the
+  world does not have at all is never reported. It also checks a journey time
+  the text states ("a week's ride", "three days' march") against the distance
+  between the places that sentence names, or between the scenes' places at a
+  scene's opening, and reports a time far too short for the distance. A
+  broken `[[link]]` now names the page it was probably meant for, and each
+  finding's scene label opens that scene.
 
 ## Look and feel
 

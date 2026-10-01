@@ -705,8 +705,12 @@ def test_continuity_checks_explicit_references_and_reports_target_progress(tmp_p
     assert report["totals"] == {"unresolved_links": 2, "below_target": 1, "scene_issues": 0}
     one = report["chapters"][0]
     assert one["unresolved_links"] == [
-        {"target": "Nowhere", "kind": "link"}, {"target": "secret/x.png", "kind": "figure"}]
+        {"target": "Nowhere", "kind": "link", "suggestions": []},
+        {"target": "secret/x.png", "kind": "figure"}]
     assert "unknown_names" not in one
+    # A name the world does not know is not a finding; only a near miss of
+    # one it does know is (tests/test_prose_continuity.py).
+    assert not [issue for issue in one["scene_issues"] if issue["kind"] == "spelling"]
     assert one["below_target"] is True and one["words"] < 5000
     two = report["chapters"][1]
     assert two["unresolved_links"] == [] and two["below_target"] is False

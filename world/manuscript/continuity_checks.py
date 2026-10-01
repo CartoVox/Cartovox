@@ -1,0 +1,379 @@
+"""The prose against the world: names as the world spells them, and the
+journeys a book says it takes.
+
+The scene checks in ``links.py`` read what a scene card states -- its place,
+day, hour and year. These read the prose itself, so a book whose scenes carry
+no cards still gets them. Both are suggestions: nothing here writes to a
+chapter, and each check is built to stay quiet rather than guess, because one
+false finding on a character's name makes an author stop reading the list.
+
+Spelling. A capitalised word the world does not know, one or two letters from
+a name it does ("Kernhold" beside "Kernholt"), written once in the whole
+book. A name the author means is written the same way again -- a figure of
+history mentioned in two chapters is spelt alike both times -- and a slip
+almost never is. Words the book or the vault also writes in lower case
+are ordinary words, never names, on either side of the comparison.
+
+Journeys. "A week's ride", "three days' march", "two weeks on the road":
+the stated time against the distance between the places it is about. The
+places are the ones named in the same sentence, else the scene's own place
+and the one named, else -- near a scene's opening -- the previous scene's
+place and this one's. Only a claim far too short is reported: the distance
+is a straight line with the gazetteer's overland detour, so a longer stated
+time may be a slow road and is not an error.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections import Counter
+from typing import Any, Iterable, Mapping
+
+#: Words the namer and the gazetteer use around a proper name. They are
+#: English, not names, so a book word one letter from "River" is not a slip.
+GEO_TERMS = frozenset("""
+bay bays basin beach bight bluff bog brook cape capes cave caves channel cliff cliffs
+coast coasts cove creek crossing dale delta desert deserts downs dune dunes east eastern
+estuary falls fell fells fen fens field fields firth fjord ford forest forests gap gate
+glacier glen gorge great greater gulf harbour harbor haven heath heights highland
+highlands hill hills hollow island islands isle isles lake lakes land lands lesser
+little loch lower march marches marsh marshes meadow mere mesa moor moors mount mountain
+mountains mouth narrows north northern ocean old pass peak peaks plain plains plateau
+point pool range ranges reach reef ridge river rivers road rock rocks run saint salt sand
+sands sea seas shallows shoal shore shores sound south southern spring springs steppe
+steppes strait straits stream summit swamp tarn teeth the tower vale valley valleys
+waste wastes water waters weald west western wild wilds wood woods world upper
+""".split())
+
+_WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
+_POSSESSIVE = re.compile(r"['’]s$", re.I)
+_LINK = re.compile(r"!?\[\[[^\]]*\]\]")
+_COMMENT = re.compile(r"<!--.*?-->", re.S)
+_SENTENCE = re.compile(r"(?<=[.!?…])[\"'”’)]*\s+")
+MIN_NAME_LETTERS = 5
+#: A slip is rare; a word written more often than this is meant. Measured on a
+#: 41-chapter book: at 2, a historical figure named twice, one letter from a
+#: city, was reported beside the one real slip.
+MAX_SLIP_USES = 1
+
+
+def _clean(markdown: str) -> str:
+    """Prose without links (their own check covers them) or markers."""
+    return _LINK.sub(" ", _COMMENT.sub(" ", str(markdown or "")))
+
+
+def _bare(word: str) -> str:
+    return _POSSESSIVE.sub("", word)
+
+
+def lower_vocabulary(texts: Iterable[str]) -> set[str]:
+    """Every word these texts write in lower case: ordinary words, not names."""
+    seen: set[str] = set()
+    for text in texts:
+        for match in _WORD.finditer(text):
+            word = match.group(0)
+            if word[:1].islower():
+                seen.add(_bare(word).casefold())
+    return seen
+
+
+def edit_distance(a: str, b: str, limit: int) -> int:
+    """Optimal-string-alignment distance, or ``limit + 1`` once it is exceeded.
+
+    Transposition counts as one edit, as it does when a hand types it."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    previous2: list[int] = []
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        row = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cost = 0 if ca == cb else 1
+            row[j] = min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + cost)
+            if i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                row[j] = min(row[j], previous2[j - 2] + 1)
+        if min(row) > limit:
+            return limit + 1
+        previous2, previous = previous, row
+    return previous[-1]
+
+
+def _allowed(length: int) -> int:
+    return 1 if length < 8 else 2
+
+
+def _deletes(word: str, depth: int) -> set[str]:
+    out = {word}
+    frontier = {word}
+    for _ in range(depth):
+        frontier = {item[:i] + item[i + 1:] for item in frontier for i in range(len(item))}
+        out |= frontier
+    return out
+
+
+class WorldNames:
+    """What the world calls things, for telling a slip from a new name."""
+
+    def __init__(self, names: Iterable[str], vocabulary: set[str],
+                 also_known: Iterable[str] = ()):
+        self.known: set[str] = set()
+        for name in also_known:  # known, never suggested: a book may still use them
+            self.known.add(str(name or "").strip().casefold())
+            self.known.update(_bare(m.group(0)).casefold() for m in _WORD.finditer(str(name or "")))
+        self.display: dict[str, str] = {}
+        self._index: dict[str, set[str]] = {}
+        for name in names:
+            name = str(name or "").strip()
+            if not name:
+                continue
+            self.known.add(name.casefold())
+            for match in _WORD.finditer(name):
+                token = _bare(match.group(0))
+                folded = token.casefold()
+                self.known.add(folded)
+                if (len(folded) < MIN_NAME_LETTERS or not token[:1].isupper()
+                        or folded in GEO_TERMS or folded in vocabulary):
+                    continue
+                if folded not in self.display:
+                    self.display[folded] = token
+                    for key in _deletes(folded, _allowed(len(folded))):
+                        self._index.setdefault(key, set()).add(folded)
+
+    def nearest(self, word: str) -> str | None:
+        """The one world name ``word`` looks like a slip for, if exactly one."""
+        folded = word.casefold()
+        if folded in self.known:
+            return None
+        found: set[str] = set()
+        for key in _deletes(folded, 2):
+            for name in self._index.get(key, ()):
+                limit = _allowed(max(len(name), len(folded)))
+                if limit == 2 and name[0] != folded[0]:
+                    limit = 1  # two slips and a wrong first letter is a different word
+                if edit_distance(folded, name, limit) <= limit:
+                    found.add(name)
+        return self.display[found.pop()] if len(found) == 1 else None
+
+
+def book_word_counts(texts: Iterable[str]) -> Counter:
+    counts: Counter = Counter()
+    for text in texts:
+        counts.update(_bare(m.group(0)).casefold() for m in _WORD.finditer(_clean(text)))
+    return counts
+
+
+def spelling_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
+                    names: WorldNames, vocabulary: set[str], counts: Counter) -> list[dict[str, Any]]:
+    """A capitalised word one slip from a world name, once per word per chapter."""
+    issues: list[dict[str, Any]] = []
+    said: set[str] = set()
+    for segment in segments:
+        for match in _WORD.finditer(_clean(segment["text"])):
+            word = _bare(match.group(0))
+            folded = word.casefold()
+            if (len(folded) < MIN_NAME_LETTERS or not word[:1].isupper() or folded in said
+                    or folded in vocabulary or folded in GEO_TERMS
+                    or counts.get(folded, 0) > MAX_SLIP_USES):
+                continue
+            meant = names.nearest(word)
+            if not meant:
+                continue
+            said.add(folded)
+            issues.append({"scene": segment["id"], "label": labels.get(segment["id"], ""),
+                           "kind": "spelling",
+                           "message": f"writes “{word}”; this world spells it {meant}."})
+    return issues
+
+
+def nearest_titles(target: str, titles: Iterable[str], limit: int = 2) -> list[str]:
+    """Vault pages a broken ``[[link]]`` was probably meant for, closest first."""
+    folded = str(target or "").strip().casefold()
+    if len(folded) < 3:
+        return []
+    allowed = _allowed(len(folded))
+    scored = []
+    for title in titles:
+        distance = edit_distance(folded, str(title).casefold(), allowed)
+        if distance <= allowed:
+            scored.append((distance, str(title)))
+    return [title for _distance, title in sorted(scored)[:limit]]
+
+
+# --------------------------------------------------------------------------
+# Journeys
+# --------------------------------------------------------------------------
+
+_NUMBER_WORDS = {
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "half a": 0.5,
+}
+_UNITS = {"day": 1.0, "week": 7.0, "fortnight": 14.0, "month": 30.0}
+_NUMBER = "|".join(sorted((re.escape(word) for word in _NUMBER_WORDS), key=len, reverse=True))
+_CLAIM = re.compile(
+    rf"\b(?P<n>\d{{1,3}}|{_NUMBER})\s+(?P<unit>day|week|fortnight|month)s?['’]?s?\s+"
+    r"(?:(?P<mode>ride|march|walk|sail|journey|travel|trek)\b"
+    r"|of\s+(?:hard\s+)?(?P<gerund>riding|marching|walking|sailing|travel(?:l?ing)?)\b"
+    r"|on\s+(?P<on>foot|horseback|the\s+road)\b"
+    r"|in\s+the\s+(?P<saddle>saddle)\b)",
+    re.I)
+#: Which pace a word means, from world/travel.py's modes.
+_MODE_OF = {
+    "ride": "horse", "riding": "horse", "horseback": "horse", "saddle": "horse",
+    "march": "march", "marching": "march", "walk": "foot", "walking": "foot",
+    "foot": "foot", "trek": "foot", "sail": "ship", "sailing": "ship",
+}
+#: How each pace reads after "some N days".
+_PACE_WORDS = {"horse": "on horseback", "march": "for a marching column",
+               "foot": "on foot", "ship": "under sail"}
+#: A stated time this much shorter than the fastest pace allows is reported.
+TOO_SHORT = 0.6
+#: How far into a scene an unattributed claim is read as the journey just made.
+OPENING_CHARS = 600
+POINT_KINDS = ("cities", "powers")
+
+
+def _claimed_days(match: re.Match, month_days: float) -> float:
+    raw = match.group("n").casefold()
+    number = float(raw) if raw.isdigit() else float(_NUMBER_WORDS.get(raw, 0))
+    unit = match.group("unit").casefold()
+    return number * (month_days if unit == "month" else _UNITS[unit])
+
+
+def _pace(match: re.Match) -> str:
+    word = next((match.group(group) for group in ("mode", "gerund", "on", "saddle")
+                 if match.group(group)), "")
+    return _MODE_OF.get(word.casefold().split()[0], "horse")
+
+
+class _Places:
+    """Point places by name, for spotting them in a sentence."""
+
+    def __init__(self, entries: Iterable[Mapping[str, Any]]):
+        self.by_name: dict[str, Mapping[str, Any]] = {}
+        self.longest = 1
+        for entry in entries:
+            if entry.get("kind") not in POINT_KINDS or entry.get("lat") is None:
+                continue
+            for name in [entry.get("name"), *(entry.get("aliases") or [])]:
+                tokens = [_bare(m.group(0)).casefold() for m in _WORD.finditer(str(name or ""))]
+                if tokens:
+                    self.by_name.setdefault(" ".join(tokens), entry)
+                    self.longest = max(self.longest, len(tokens))
+
+    def named_in(self, sentence: str) -> list[Mapping[str, Any]]:
+        tokens = [_bare(m.group(0)).casefold() for m in _WORD.finditer(sentence)]
+        found: list[Mapping[str, Any]] = []
+        i = 0
+        while i < len(tokens):
+            for width in range(min(self.longest, len(tokens) - i), 0, -1):
+                entry = self.by_name.get(" ".join(tokens[i:i + width]))
+                if entry is not None:
+                    if all(entry["id"] != seen["id"] for seen in found):
+                        found.append(entry)
+                    i += width
+                    break
+            else:
+                i += 1
+        return found
+
+
+def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
+                   labels: Mapping[str, str], entries: list[Mapping[str, Any]],
+                   radius_km: float, month_days: float = 30.0,
+                   previous_place: Mapping[str, Any] | None = None) -> tuple[list[dict[str, Any]], Mapping[str, Any] | None]:
+    """Stated journey times against the map. Returns the issues and the last
+    scene place, so the next chapter's opening can read from it."""
+    from ..gazetteer import OVERLAND_DETOUR, _haversine_km
+    from ..travel import MODES
+    places = _Places(entries)
+    by_id = {str(entry["id"]): entry for entry in entries}
+    text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
+    issues: list[dict[str, Any]] = []
+    for scene in scenes:
+        here = by_id.get(str(scene.get("location_id") or ""))
+        if here is not None and here.get("lat") is None:
+            here = None
+        text = text_of.get(scene["id"], "")
+        offset = 0
+        for sentence in _SENTENCE.split(text):
+            start = text.find(sentence, offset)
+            offset = max(offset, start + len(sentence)) if start >= 0 else offset
+            for match in _CLAIM.finditer(sentence):
+                named = places.named_in(sentence)
+                if len(named) >= 2:
+                    pair = (named[0], named[1])
+                elif len(named) == 1 and here is not None and here["id"] != named[0]["id"]:
+                    pair = (here, named[0])
+                elif (not named and here is not None and previous_place is not None
+                      and previous_place["id"] != here["id"] and 0 <= start < OPENING_CHARS):
+                    pair = (previous_place, here)
+                else:
+                    continue
+                distance = _haversine_km(pair[0]["lat"], pair[0]["lon"],
+                                         pair[1]["lat"], pair[1]["lon"], radius_km)
+                pace = _pace(match)
+                speed = float(MODES[pace]["speed_km_day"])
+                needed = distance * OVERLAND_DETOUR / speed
+                claimed = _claimed_days(match, month_days)
+                if claimed <= 0 or claimed >= needed * TOO_SHORT or needed - claimed < 1:
+                    continue
+                how = _PACE_WORDS[pace]
+                issues.append({
+                    "scene": scene["id"], "label": labels.get(scene["id"], ""), "kind": "distance",
+                    "message": (f"says “{match.group(0).strip()}”, but {pair[0]['name']} to "
+                                f"{pair[1]['name']} is about {round(distance):,} km: some "
+                                f"{round(needed):,} days {how}."),
+                })
+        if here is not None:
+            previous_place = here
+    return issues, previous_place
+
+
+def book_context(world_dir: str, texts: list[str], entries: list[Mapping[str, Any]],
+                 link_titles: Iterable[str]) -> dict[str, Any]:
+    """What every chapter's prose checks share, read once per report."""
+    from ..manifest import read_json
+    from .characters import list_characters
+    names: list[str] = []
+    for entry in entries:
+        names.append(str(entry.get("name") or ""))
+        names.extend(str(alias) for alias in entry.get("aliases") or [])
+    try:
+        for person in list_characters(world_dir):
+            names.append(str(person.get("name") or ""))
+            names.extend(str(alias) for alias in person.get("aliases") or [])
+    except Exception:  # noqa: BLE001 - character pages are optional
+        pass
+    names.extend(str(title) for title in link_titles)
+    registry = read_json(os.path.join(world_dir, "name_registry.json"), {}) or {}
+    generated = [str(row.get("generated") or "") for row in registry.get("records") or []
+                 if isinstance(row, dict)]
+    names.extend(str(row.get("canonical") or "") for row in registry.get("records") or []
+                 if isinstance(row, dict))
+    vocabulary = lower_vocabulary(texts) | vault_vocabulary(world_dir)
+    return {"names": WorldNames(names, vocabulary, also_known=generated),
+            "vocabulary": vocabulary, "counts": book_word_counts(texts)}
+
+
+def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set[str]:
+    """Lower-case words of the generated vault: the world's own ordinary English."""
+    root = os.path.join(world_dir, "codex", "_generated")
+    texts: list[str] = []
+    total = 0
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = sorted(name for name in dirs if not name.startswith("."))
+        for name in sorted(files):
+            if not name.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                    text = handle.read()
+            except OSError:
+                continue
+            total += len(text)
+            texts.append(text)
+            if total > limit_bytes:
+                return lower_vocabulary(texts)
+    return lower_vocabulary(texts)

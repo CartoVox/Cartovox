@@ -478,7 +478,7 @@
       const report = view.checks;
       if (!report || report.book !== book?.id) {
         body.innerHTML = `<p class="manuscript-checks-note">${book
-          ? 'Checks wiki links and map references, with chapter word-target progress.'
+          ? 'Checks wiki links, names against the world’s spelling, journey times against the map and scenes against the world, with chapter word-target progress.'
           : 'Open a book to check it.'}</p>`;
         return;
       }
@@ -496,10 +496,15 @@
           parts.push(`<p class="manuscript-checks-item">${formatWords(chapter.words)} of a ${Number(chapter.target_words).toLocaleString()}-word target.</p>`);
         }
         for (const link of chapter.unresolved_links || []) {
-          parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}</p>`);
+          const meant = (link.suggestions || []).map(title => `<span class="manuscript-wikilink">${escapeHtml(title)}</span>`);
+          parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}${meant.length ? ` Did you mean ${meant.join(' or ')}?` : ''}</p>`);
         }
         for (const issue of chapter.scene_issues || []) {
-          parts.push(`<p class="manuscript-checks-item ms-check-${escapeHtml(issue.kind)}"><strong>${escapeHtml(issue.label)}</strong> ${escapeHtml(issue.message)}</p>`);
+          // The label opens the scene itself, not just its chapter.
+          const label = Number.isInteger(issue.scene_index)
+            ? `<button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}" data-scene-jump="${issue.scene_index}" title="Open this scene">${escapeHtml(issue.label)}</button>`
+            : `<strong>${escapeHtml(issue.label)}</strong>`;
+          parts.push(`<p class="manuscript-checks-item ms-check-${escapeHtml(issue.kind)}">${label} ${escapeHtml(issue.message)}</p>`);
         }
         parts.push('</section>');
       }
@@ -563,10 +568,16 @@
         if (sizeValue) sizeValue.textContent = `${control.value}px`;
       });
       listen(el(ids.checksRun), 'click', () => { runChecks(); });
-      listen(el(ids.checksBody), 'click', event => {
+      listen(el(ids.checksBody), 'click', async event => {
         const button = event?.target?.closest?.('[data-open-chapter]');
         if (!button || !view.bookId) return;
-        openChapter(view.bookId, button.dataset.openChapter);
+        const file = button.dataset.openChapter;
+        if (button.dataset.sceneJump === undefined) {
+          openChapter(view.bookId, file);
+          return;
+        }
+        if (view.chapter?.chapter !== file && !await openChapter(view.bookId, file)) return;
+        hub.jumpToScene?.(Number(button.dataset.sceneJump));
       });
       listen(el(ids.bookSearch), 'input', event => {
         scheduleBookSearch(event?.target?.value);

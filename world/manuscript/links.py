@@ -449,21 +449,43 @@ def _endings(world_dir: str) -> dict[str, dict[str, Any]]:
 
 
 def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
-    """Check explicit vault references and report chapter target progress."""
+    """Check references, scenes and prose against the world; report targets.
+
+    Per chapter: wiki links with no page (with the nearest page names), the
+    scene-card checks of :func:`scene_checks`, and the prose checks of
+    ``continuity_checks`` -- names one slip from the world's spelling and
+    journey times too short for the distance. Each scene issue carries its
+    scene's index so the panel can open the scene, not just the chapter.
+    """
+    from .scenes import scene_rows, split_scenes
+    from . import continuity_checks as prose
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
     targets = list_link_targets(world_dir)["targets"]
     by_title = {str(row["title"]).casefold(): row for row in targets}
     by_path = {str(row["path"]).casefold().removesuffix(".md"): row for row in targets}
+    texts: dict[str, str] = {}
+    for row in manifest["chapters"]:
+        try:
+            texts[row["file"]] = _read_text(os.path.join(book_dir, row["file"] + ".md"))
+        except OSError:
+            texts[row["file"]] = ""
+    try:
+        from .. import gazetteer as gz
+        entries = gz.build_gazetteer_index(world_dir)["entries"]
+        world = gz._World(world_dir)
+        radius_km = world.radius_km
+        month_days = gz._num(((world.calendar or {}).get("month") or {}).get("synodic_days")) or 30.0
+        shared = prose.book_context(world_dir, list(texts.values()), entries,
+                                    [row["title"] for row in targets])
+    except Exception:  # noqa: BLE001 - a world without an index still gets its link checks
+        entries, shared, radius_km, month_days = [], None, 6371.0, 30.0
     chapters = []
     misfits: set[str] = set()
     totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0}
+    last_place = None
     for row in manifest["chapters"]:
-        path = os.path.join(book_dir, row["file"] + ".md")
-        try:
-            text = _read_text(path)
-        except OSError:
-            text = ""
+        text = texts[row["file"]]
         unresolved = []
         seen_links: set[str] = set()
         for match in _WIKILINK_RE.finditer(text):
@@ -479,18 +501,35 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                         or by_path.get(lower) or by_title.get(stem))
             if resolved is None and target.casefold() not in seen_links:
                 seen_links.add(target.casefold())
-                unresolved.append({"target": target, "kind": "link"})
+                unresolved.append({"target": target, "kind": "link",
+                                   "suggestions": prose.nearest_titles(
+                                       stem, (page["title"] for page in targets))})
         words = count_words(text)
         below = bool(row["target_words"]) and words < row["target_words"]
-        from .scenes import scene_rows
+        scenes = scene_rows(text, row.get("scenes"))
         try:
-            issues = scene_checks(world_dir, text, scene_rows(text, row.get("scenes")))
+            issues = scene_checks(world_dir, text, scenes)
         except Exception:  # noqa: BLE001 - checks are suggestions, never a blocker
             issues = []
         # A name that does not fit its tongue is said once for the book,
         # at the first scene that names the character.
         issues = [issue for issue in issues if issue["kind"] != "name" or issue["message"] not in misfits]
         misfits.update(issue["message"] for issue in issues if issue["kind"] == "name")
+        if shared is not None:
+            segments = split_scenes(text)
+            labels = {scene["id"]: f"Scene {scene.get('index', 0) + 1}"
+                      + (f" · {scene['title']}" if scene.get("title") else "") for scene in scenes}
+            try:
+                issues += prose.spelling_issues(segments, labels, shared["names"],
+                                                shared["vocabulary"], shared["counts"])
+                journeys, last_place = prose.journey_issues(
+                    scenes, segments, labels, entries, radius_km, month_days, last_place)
+                issues += journeys
+            except Exception:  # noqa: BLE001 - checks are suggestions, never a blocker
+                pass
+        position = {scene["id"]: scene.get("index", 0) for scene in scenes}
+        for issue in issues:
+            issue["scene_index"] = position.get(issue.get("scene"))
         totals["unresolved_links"] += len(unresolved)
         totals["below_target"] += int(below)
         totals["scene_issues"] += len(issues)
