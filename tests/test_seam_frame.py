@@ -65,3 +65,28 @@ def test_generation_and_resimulation_record_the_frame():
     assert 'stats["frame"] = frame_record' in override
     assert 'previous_summary.get("frame")' in override
     assert "best_seam_shift(grid, land, cfg.seam_window_km)" not in override
+
+
+def test_a_recorded_shift_keeps_its_longitude_on_a_finer_grid():
+    # A resolution upgrade rebuilds on a grid twice as wide. The shift is a
+    # count of columns, so reusing the bare count turned the world by half
+    # of it -- and in measured upgrades by up to 160 degrees.
+    coarse, fine = Grid(72, 36, 6371.0), Grid(144, 72, 6371.0)
+    shift, record = frame.resolve_seam_shift(coarse, _land(), CONFIG, None, None)
+    assert record["grid_width"] == 72
+    finer, again = frame.resolve_seam_shift(
+        fine, _land(144, 72), CONFIG, None, record)
+    assert finer == (2 * shift) % 144
+    assert finer * 360.0 / 144 == shift * 360.0 / 72
+    assert again == {**record, "seam_shift_cells": finer, "grid_width": 144,
+                     "reason": again["reason"], "reused": True}
+    # The record is the frame, not its history: the same as a plain reuse,
+    # so a rebuild resumed from saved ground writes what a full one does.
+    plain, same = frame.resolve_seam_shift(fine, _land(144, 72), CONFIG, None, again)
+    assert plain == finer and same == again
+
+
+def test_a_frame_saved_without_its_grid_is_read_as_this_grid():
+    grid = Grid(72, 36, 6371.0)
+    shift, _record = frame.resolve_seam_shift(grid, _land(), CONFIG, None, {"seam_shift_cells": 5})
+    assert shift == 5

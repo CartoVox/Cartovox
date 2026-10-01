@@ -211,3 +211,50 @@ def test_route_queues_the_derivative_under_a_new_identity(tmp_path):
     assert "world_full_copy" in studio.JOBS
     assert "world_quick" not in studio.JOBS
     studio.JOBS.clear()
+
+
+def test_the_copied_records_say_which_grid_they_were_counted_on(tmp_path):
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+    summary = json.loads((source / "world_summary.json").read_text(encoding="utf-8")) \
+        if (source / "world_summary.json").is_file() else {}
+    summary["frame"] = {"schema_version": 1, "seam_shift_cells": 40, "held": False}
+    (source / "world_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    (source / "name_sites.json").write_text(json.dumps(
+        {"schema_version": 1, "story_seed": 1, "sites": {}}), encoding="utf-8")
+    target = tmp_path / "world_full_copy"
+    prepare_resolution_upgrade(str(source), str(target), "world_full_copy")
+    copied = json.loads((target / "world_summary.json").read_text(encoding="utf-8"))
+    assert copied["frame"]["grid_width"] == 720
+    assert json.loads((target / "name_sites.json").read_text(encoding="utf-8"))["grid_rows"] == 360
+    # The source project is never touched.
+    assert "grid_width" not in json.loads((source / "world_summary.json").read_text(encoding="utf-8"))["frame"]
+
+
+def test_the_upgrade_carries_names_and_records_its_build(tmp_path):
+    from world import job_runners
+    calls = {}
+
+    def fake_resimulate(*args, **kwargs):
+        calls["resimulate"] = kwargs
+        return {"atlas_render": {}}
+
+    def fake_record(*args, **kwargs):
+        calls["record"] = kwargs
+
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+    target = tmp_path / "world_full_copy"
+    spec = job_runners.ResolutionUpgradeSpec(
+        "world_quick", str(source), "world_full_copy", str(target), 7319, "balanced", "full")
+    handle = SimpleNamespace(checkpoint=SimpleNamespace(world_dir=None), log=lambda *a, **k: None,
+                             progress=lambda *a, **k: None, cancel=lambda *a, **k: None,
+                             complete=lambda *a, **k: calls.setdefault("complete", True),
+                             fail=lambda exc, *a, **k: calls.setdefault("fail", exc))
+    with patch("world.override.resimulate_with_overrides", fake_resimulate), \
+            patch("world.build_history.record", fake_record), \
+            patch("world.manager.rebuild_index"), patch("world.manager.invalidate_search_index"):
+        job_runners.run_resolution_upgrade(handle, spec)
+    assert "fail" not in calls, calls.get("fail")
+    assert calls["resimulate"]["name_continuity"] is True
+    assert calls["record"]["tier"] == "full"

@@ -165,6 +165,19 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **Upgrading a world's resolution keeps your names on their places.** A
+  Sketch or Quick world rebuilt at a finer tier came out turned by anything
+  from a few degrees to half the globe, and every settlement you had renamed
+  gave its name to whatever town now held its number, often thousands of
+  kilometres away. The finer world now keeps the frame of the one it came
+  from, and each name you gave follows its place when the place is still
+  there. A name whose place moved too far, and a renamed capital that is no
+  longer a capital, waits in the name review for you to place instead of
+  landing somewhere wrong. Measured on three Sketch worlds upgraded to
+  Quick: 70 of 111 renamed settlements kept their names on the same ground,
+  the rest went to the review, and none were lost. Upgrades are also
+  now recorded in the build history.
+
 - **A build's progress is read whole.** The progress panel's status check
   shared parts of the running job with the build still writing them, so it
   could in principle catch them half-written. No tester has reported it;

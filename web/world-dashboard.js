@@ -381,7 +381,8 @@
             + 'biomes, settlements, names, lore, and the complete Map Library. '
             + `Moving from ${source} to ${target} adds real simulated detail, so broad `
             + 'geography should remain familiar but exact coastlines and downstream '
-            + 'canon can change. The Quick project remains untouched.',
+            + 'canon can change. Names you gave follow each place that is still there; '
+            + 'the rest wait in the name review. The Quick project remains untouched.',
           confirmLabel: 'Start full rebuild',
         })) return;
 

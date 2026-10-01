@@ -349,13 +349,54 @@ def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:
     return points
 
 
-def settlement_reach_km(grid: Any, radius_km: float) -> float:
-    return SETTLEMENT_REACH_CELLS * math.pi * float(radius_km) / grid.h
+def settlement_reach_km(grid: Any, radius_km: float,
+                        before: Optional[Mapping[str, Any]] = None) -> float:
+    """How far a settlement may move and still be the one it was: two cells.
+
+    Two cells of the coarser grid when the previous world was built on one.
+    A resolution upgrade places every settlement afresh on a grid two or four
+    times as fine, and two of the new cells is shorter than where a coarse
+    cell's centre already put the old place: measured on Sketch to Full
+    upgrades, 7% of renamed settlements kept their names at the new grid's
+    reach and 58% at the old one's.
+    """
+    rows = int(grid.h)
+    previous_rows = previous_grid_rows(before)
+    if previous_rows and 0 < previous_rows < rows:
+        rows = previous_rows
+    return SETTLEMENT_REACH_CELLS * math.pi * float(radius_km) / rows
+
+
+def previous_grid_rows(before: Optional[Mapping[str, Any]]) -> Optional[int]:
+    try:
+        rows = int((before or {}).get("grid_rows") or 0)
+    except (TypeError, ValueError):
+        return None
+    return rows or None
+
+
+def grid_changed(before: Optional[Mapping[str, Any]], grid: Any) -> bool:
+    """The previous world was built on a grid of another size (an upgrade)."""
+    rows = previous_grid_rows(before)
+    return bool(rows) and rows != int(grid.h)
 
 
 def pair_settlements(before: Mapping[str, List[float]], after: Mapping[str, List[float]],
-                     reach_km: float, radius_km: float = EARTH_KM) -> Dict[str, str]:
-    """New settlement id -> previous id: the same cell first, then nearest within reach."""
+                     reach_km: float, radius_km: float = EARTH_KM, *,
+                     capitals_apart: bool = False) -> Dict[str, str]:
+    """New settlement id -> previous id: the same cell first, then nearest within reach.
+
+    ``capitals_apart`` pairs a capital only with a capital. On a grid of a
+    new size the realms are founded afresh and a capital is rarely still a
+    capital -- 0 or 1 of 7 in measured upgrades -- so a renamed capital paired
+    by position gave its name, its realm's and its people's to whatever
+    town now stood nearby. Unpaired, it goes to the author's review instead.
+    """
+    if capitals_apart:
+        def side(points: Mapping[str, List[float]], capital: bool) -> Dict[str, List[float]]:
+            return {key: point for key, point in points.items() if str(key).startswith("C") == capital}
+        return {**pair_settlements(side(before, True), side(after, True), reach_km, radius_km),
+                **pair_settlements(side(before, False), side(after, False), reach_km, radius_km)}
     at_site = {tuple(point): old_id for old_id, point in before.items()}
     pairs = {new_id: at_site[tuple(point)] for new_id, point in after.items() if tuple(point) in at_site}
     taken = set(pairs.values())
@@ -376,7 +417,8 @@ def keep_places(before: Optional[Mapping[str, Any]], civ: Any, grid: Any,
     """
     old = ((before or {}).get("sites") or {}).get("cities") or {}
     pairs = pair_settlements(old, _settlement_points(grid, civ),
-                             settlement_reach_km(grid, radius_km), radius_km)
+                             settlement_reach_km(grid, radius_km, before), radius_km,
+                             capitals_apart=grid_changed(before, grid))
     renumbered: Dict[str, str] = {}
     for prefix, attribute in SETTLEMENT_LISTS:
         rows = list(getattr(civ, attribute, None) or [])
@@ -804,12 +846,20 @@ def seat_order(seats: List[Mapping[str, Any]], cradles: int, previous: Optional[
     return None if order == list(range(len(seats))) else order
 
 
-def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int) -> str:
+def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int,
+                grid_rows: Optional[int] = None) -> str:
+    """Save where every named place stands, and the grid it was placed on.
+
+    ``grid_rows`` lets the next rebuild see a resolution upgrade coming:
+    the reach a place may move is measured on the coarser grid then
+    (:func:`settlement_reach_km`)."""
     path = os.path.join(world_dir, SITES_FILE)
     temporary = path + ".tmp"
+    record = {"schema_version": SCHEMA_VERSION, "story_seed": int(story_seed), "sites": sites}
+    if grid_rows:
+        record["grid_rows"] = int(grid_rows)
     with open(temporary, "w", encoding="utf-8") as handle:
-        json.dump({"schema_version": SCHEMA_VERSION, "story_seed": int(story_seed),
-                   "sites": sites}, handle)
+        json.dump(record, handle)
     os.replace(temporary, path)
     return path
 
@@ -833,13 +883,15 @@ def previous(world_dir: str) -> Optional[Dict[str, Any]]:
     if not isinstance(names, dict):
         return None
     saved = _read(os.path.join(world_dir, SITES_FILE))
+    rows = None
     if isinstance(saved, dict) and saved.get("schema_version") == SCHEMA_VERSION:
         sites, seed = saved.get("sites") or {}, saved.get("story_seed")
+        rows = saved.get("grid_rows")
     else:
         registry = _read(os.path.join(world_dir, "name_registry.json"))
         sites = _gazetteer_sites(world_dir)
         seed = registry.get("seed") if isinstance(registry, dict) else None
-    return {"names": names, "sites": sites, "story_seed": seed}
+    return {"names": names, "sites": sites, "story_seed": seed, "grid_rows": rows}
 
 
 def applies(before: Optional[Mapping[str, Any]], story_seed: int) -> bool:

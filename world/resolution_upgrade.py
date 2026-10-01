@@ -72,7 +72,10 @@ def resolution_upgrade_plan(world_dir: str,
             "The same seed and saved author recipe will be evaluated on a "
             "finer simulation grid. Broad geography should remain familiar, "
             "but coastlines, rivers, climate boundaries, settlements, names, "
-            "and generated lore can change."
+            "and generated lore can change. Names you gave follow each place "
+            "that is still there; one whose place moved too far, and every "
+            "renamed capital that is no longer a capital, waits in the name "
+            "review for you to place."
         ),
     }
 
@@ -100,6 +103,29 @@ def _copy_configured_source(source_dir: str, target_dir: str,
     filename = os.path.basename(source)
     shutil.copy2(source, os.path.join(target_dir, filename))
     return filename
+
+
+def _stamp_source_grid(target_dir: str, source: Dict[str, Any]) -> None:
+    """Say on the copied records which grid they were counted on.
+
+    The saved seam shift is a count of grid columns and the saved places
+    were placed on the source's cells. The finer rebuild reads both: the
+    shift is rescaled to the same longitude (world/frame.py) and places are
+    matched within the coarser grid's reach (world/name_continuity.py). A
+    world saved before either record carried its grid gets it here, from the
+    plan that measured the source.
+    """
+    summary_path = os.path.join(target_dir, "world_summary.json")
+    summary = read_json(summary_path, None)
+    frame = summary.get("frame") if isinstance(summary, dict) else None
+    if isinstance(frame, dict) and not frame.get("grid_width"):
+        frame["grid_width"] = int(source["width"])
+        atomic_write_json(summary_path, summary)
+    sites_path = os.path.join(target_dir, "name_sites.json")
+    sites = read_json(sites_path, None)
+    if isinstance(sites, dict) and not sites.get("grid_rows"):
+        sites["grid_rows"] = int(source["height"])
+        atomic_write_json(sites_path, sites)
 
 
 def prepare_resolution_upgrade(source_dir: str, target_dir: str,
@@ -137,6 +163,8 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
         if path_updates.get("geologic_foundation_path"):
             _copy_author_file(
                 source_dir, target_dir, "geologic_foundation.npz")
+
+        _stamp_source_grid(target_dir, plan["source"])
 
         cfg = dataclasses.replace(
             cfg, seed=int(seed), out_dir=target_dir, **path_updates)

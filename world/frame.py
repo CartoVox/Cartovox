@@ -14,6 +14,13 @@ move that frame afterwards:
 
 The chosen frame is recorded in ``world_summary.json`` under ``frame`` so a
 later rebuild can prove it kept the coordinates the author drew on.
+
+The shift is counted in grid columns, so the record also carries the grid
+width it was counted on. A resolution upgrade rebuilds on a grid two or four
+times as wide; reusing the bare column count there turned the new world by
+the difference -- 7 to 160 degrees in measured upgrades -- and every place an
+author named landed somewhere else. A reused shift is therefore rescaled to
+the same longitude on the new grid.
 """
 
 from __future__ import annotations
@@ -61,21 +68,29 @@ def resolve_seam_shift(grid: Any, land: np.ndarray, cfg: Any,
         }
     if previous_frame and previous_frame.get("seam_shift_cells") is not None:
         try:
-            shift = int(previous_frame["seam_shift_cells"]) % width
+            shift = int(previous_frame["seam_shift_cells"])
+            counted_on = int(previous_frame.get("grid_width") or width)
         except (TypeError, ValueError):
             shift = None
         if shift is not None:
-            return shift, {
+            record = {
                 "schema_version": FRAME_SCHEMA_VERSION,
-                "seam_shift_cells": shift, "held": False,
+                "seam_shift_cells": 0, "grid_width": width, "held": False,
                 "reason": ("reused the recorded seam shift so sculpt edits and "
                            "revisions keep the coordinates they were drawn on"),
                 "reused": True,
             }
+            # The record says what the frame is, not how it was reached, so
+            # a rebuild that resumes from saved ground and one that simulates
+            # it again write the same record.
+            if counted_on > 0 and counted_on != width:
+                shift = int(round(shift * width / counted_on))
+            record["seam_shift_cells"] = shift % width
+            return shift % width, record
     shift = int(best_seam_shift(grid, land, cfg.seam_window_km)) % width
     return shift, {
         "schema_version": FRAME_SCHEMA_VERSION, "seam_shift_cells": shift,
-        "held": False,
+        "grid_width": width, "held": False,
         "reason": "seam moved into the widest open-ocean gap",
         "reused": False,
     }

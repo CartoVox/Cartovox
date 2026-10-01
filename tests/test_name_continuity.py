@@ -6,6 +6,8 @@ import copy
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from world import name_continuity as nc
 from world.config import CONFIG
 from world.names import NameForge
@@ -203,12 +205,15 @@ def test_an_older_world_falls_back_to_its_gazetteer(tmp_path, monkeypatch):
                                "rivers": {"R2": [5.0, 6.0]}}
 
 
-def test_only_an_ordinary_resimulation_asks_for_it():
+def test_only_an_ordinary_resimulation_and_an_upgrade_ask_for_it():
+    # A resolution upgrade is the same world on a finer grid: it carries
+    # names like a re-simulation (it used not to, and every renamed place
+    # landed on whatever now held its number).
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     runners = (root / "world" / "job_runners.py").read_text(encoding="utf-8")
-    assert runners.count("name_continuity=True") == 2
-    for name in ("run_resimulate", "run_erosion_accept"):
+    assert runners.count("name_continuity=True") == 3
+    for name in ("run_resimulate", "run_erosion_accept", "run_resolution_upgrade"):
         body = runners[runners.index(f"def {name}("):]
         body = body[:body.index("\ndef ", 1)]
         assert "name_continuity=True" in body, name
@@ -332,3 +337,36 @@ def test_minor_realms_keep_their_numbers_and_the_map_follows():
     assert [seat for seat, _ in seeds] == [capital, first, second, third]
     assert realm.tolist() == [[-1, 0, 3], [2, 1, -1]]
     assert (absorbed[0]["seat"], absorbed[0]["into"]) == (1, 3)
+
+
+def test_a_finer_grid_measures_reach_on_the_coarser_one():
+    from world.name_continuity import grid_changed, settlement_reach_km
+    fine = SimpleNamespace(h=720)
+    same = settlement_reach_km(fine, 6100.0)
+    assert settlement_reach_km(fine, 6100.0, {"grid_rows": 720}) == same
+    assert settlement_reach_km(fine, 6100.0, {"grid_rows": 360}) == pytest.approx(2 * same)
+    # A coarser rebuild of a finer world does not widen it.
+    assert settlement_reach_km(SimpleNamespace(h=360), 6100.0, {"grid_rows": 720}) \
+        == settlement_reach_km(SimpleNamespace(h=360), 6100.0)
+    assert grid_changed({"grid_rows": 360}, fine) and not grid_changed({"grid_rows": 720}, fine)
+    assert not grid_changed({}, fine) and not grid_changed(None, fine)
+
+
+def test_on_a_new_grid_a_capital_pairs_only_with_a_capital():
+    from world.name_continuity import pair_settlements
+    before = {"C1": [10.0, 10.0], "t4": [30.0, 30.0]}
+    after = {"t9": [10.0, 10.2], "C2": [30.0, 30.1]}
+    mixed = pair_settlements(before, after, 100.0, 6371.0)
+    assert mixed == {"t9": "C1", "C2": "t4"}
+    apart = pair_settlements(before, after, 100.0, 6371.0, capitals_apart=True)
+    assert apart == {}
+    after["C3"] = [10.0, 10.3]
+    assert pair_settlements(before, after, 100.0, 6371.0, capitals_apart=True) == {"C3": "C1"}
+
+
+def test_saved_sites_say_which_grid_they_were_placed_on(tmp_path):
+    from world.name_continuity import previous, write_sites
+    (tmp_path / "world_names.generated.json").write_text("{}", encoding="utf-8")
+    write_sites(str(tmp_path), {"cities": {"C1": [1.0, 2.0]}}, 7, grid_rows=360)
+    before = previous(str(tmp_path))
+    assert before["grid_rows"] == 360 and before["sites"]["cities"]["C1"] == [1.0, 2.0]

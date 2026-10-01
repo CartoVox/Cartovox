@@ -1575,7 +1575,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         reserve, redraw = _continuity.forge_hands(forge)
         kept = _continuity.carry(
             names_before, named, name_sites, radius_km=float(cfg.radius_km),
-            settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km)),
+            settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km), names_before),
             settlement_pairs=settlement_order["pairs"], feature_pairs=feature_order["pairs"],
             redraw=redraw, reserve=reserve, spoken=_continuity.spoken_by(forge),
             retongued=_continuity.families_changed(names_before, forge))
@@ -1642,7 +1642,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 if realm_names_read["unplaced"] else "")
              + (f"; a realm already named: {', '.join(realm_names_read['taken'])}"
                 if realm_names_read["taken"] else ""))
-    _continuity.write_sites(out_dir, name_sites, story_seed)
+    _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
     name_registry = write_name_registry(out_dir, named, story_seed)

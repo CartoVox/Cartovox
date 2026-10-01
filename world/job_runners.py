@@ -750,10 +750,13 @@ def run_resolution_upgrade(handle: JobHandle,
             f"{prepared['source']['height']} -> "
             f"{prepared['target']['width']}x"
             f"{prepared['target']['height']}")
+        # The finer world is the same world: names, and everything the
+        # author keyed by a place, follow each place that is still there;
+        # the rest goes to the author's review, never silently elsewhere.
         stats = resimulate_with_overrides(
             spec.target_world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel)
+            cancel_callback=handle.cancel, name_continuity=True)
         target_manifest = load_manifest(target_dir) or {}
         update_manifest(target_dir, {
             "name": prepared["target_name"],
@@ -777,7 +780,7 @@ def run_resolution_upgrade(handle: JobHandle,
             from .build_history import directory_size, record as record_build
             atlas_render = stats.get("atlas_render") or {}
             record_build(
-                time.time() - started, tier=plan["target_tier"],
+                time.time() - started, tier=prepared["target_tier"],
                 atlas=bool(atlas_render.get("requested")),
                 width=prepared["target"]["width"],
                 height=prepared["target"]["height"],
