@@ -72,8 +72,11 @@ COST: Dict[str, Any] = {
 #: What the fixed recipe actually names the world. Generation is deterministic,
 #: so this seed always produces the same planet with the same name -- the world
 #: is named by the simulation, exactly like every other project, and this is
-#: only how the Create screen refers to it before one exists.
-NAME = "Eldrebrenn"
+#: only how the Create screen refers to it before one exists. It said
+#: "Eldrebrenn" until Delta V5, long after the naming system had changed what
+#: the seed is called; tools/build_tour_why.py now checks it against the world
+#: it bakes the welcome's first panel from.
+NAME = "Ljosmearh"
 
 
 def _is_example(world_dir: str) -> bool:

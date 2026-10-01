@@ -1,0 +1,207 @@
+/* CartoVox "You have not tried N of these".
+
+   The capability tour names eleven things the app can do that sit beyond the
+   first committed-world loop, each ending on a real control. It was reached
+   only from Help, the footer and a card, and testers said they were
+   overwhelmed and did not know most of the tools existed. This is the tour
+   promoted into the World workspace: one quiet line that counts the tour's
+   tools this author has never used, opens into the list of them, and sends
+   the author to each exactly as the tour's "Show me" does.
+
+   "Used" is decided by the author's own clicks, named by the usage counter
+   (`AtlasUsage.nameFor` in usage.js) and matched against each task's
+   `used_by` in world/workflows.py. The tour selecting a map or opening a menu
+   for the author does that without a click, so being shown a tool never
+   counts as having tried it. What has been tried, and whether the line was
+   dismissed, is remembered on this machine only (`STORE_KEY`); it is never
+   sent anywhere, and the line goes away for good once everything is tried.
+
+   It is an overlay beside the World/Maps pill: it never takes space from the
+   map, and opening the list does not move or resize anything under it. */
+(function attachAtlasUntriedTools(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasUntriedTools = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function untriedToolsModule() {
+  'use strict';
+
+  const STORE_KEY = 'cartovox.untriedTools.v1';
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+  }
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const win = context.window || {};
+    const storage = context.storage || null;
+    /* The tour's tasks as the app currently offers them (Essentials hides
+       the ones whose controls it hides), each with `used_by`. */
+    const tasks = context.tasks || (() => []);
+    /* Sends the author to a task's control, exactly as the tour does. */
+    const go = context.go || (() => {});
+    const nameFor = context.nameFor || (() => null);
+    /* True while something else is teaching: the capability tour card or
+       the welcome. Two guides at once is one too many. */
+    const suppressed = context.suppressed || (() => false);
+    const hasWorld = context.hasWorld || (() => false);
+
+    let tried = new Set();
+    let dismissed = false;
+    let open = false;
+    let bound = false;
+
+    function node(id) { return doc.getElementById?.(id) || null; }
+
+    function load() {
+      if (!storage) return;
+      try {
+        const saved = JSON.parse(storage.getItem(STORE_KEY) || 'null');
+        if (saved && typeof saved === 'object') {
+          tried = new Set(Array.isArray(saved.tried)
+            ? saved.tried.filter(id => typeof id === 'string') : []);
+          dismissed = saved.dismissed === true;
+        }
+      } catch (_error) { /* a damaged record starts over, nothing worse */ }
+    }
+
+    /* Written without optional chaining on the receiver: the storage-key
+       contract in tests/test_app_settings.py reads `<receiver>.setItem(`. */
+    function save() {
+      if (!storage) return;
+      try {
+        storage.setItem(STORE_KEY, JSON.stringify({
+          tried: [...tried].sort(), dismissed,
+        }));
+      } catch (_error) { /* a blocked store only forgets after a restart */ }
+    }
+
+    function untried() {
+      return (tasks() || []).filter(task => task && !tried.has(task.id));
+    }
+
+    /* A click the usage counter can name, matched against every task. */
+    function record(name) {
+      if (!name) return false;
+      let changed = false;
+      for (const task of tasks() || []) {
+        if (tried.has(task.id)) continue;
+        if ((task.used_by || []).includes(name)) {
+          tried.add(task.id);
+          changed = true;
+        }
+      }
+      if (changed) {
+        save();
+        render();
+      }
+      return changed;
+    }
+
+    function setOpen(next) {
+      open = Boolean(next);
+      const list = node('untried-tools-list');
+      const toggle = node('untried-tools-toggle');
+      list?.classList.toggle('hidden', !open);
+      toggle?.setAttribute('aria-expanded', String(open));
+    }
+
+    function dismiss() {
+      dismissed = true;
+      save();
+      setOpen(false);
+      render();
+    }
+
+    /* Beside the World/Maps pill, whose width is its labels'. Measured
+       rather than guessed so the line never sits on the pill, and only
+       while both are on screen: a hidden tab measures zero. */
+    function place() {
+      const strip = node('untried-tools');
+      const rail = node('world-task-rail');
+      const host = strip?.parentElement;
+      const pill = rail?.getBoundingClientRect?.();
+      const box = host?.getBoundingClientRect?.();
+      if (!pill?.width || !box) return;
+      strip.style?.setProperty?.('--untried-tools-left',
+        `${Math.round(pill.right - box.left + 6)}px`);
+    }
+
+    function render() {
+      const strip = node('untried-tools');
+      if (!strip) return;
+      const remaining = untried();
+      const visible = !dismissed && remaining.length > 0 && hasWorld()
+        && !suppressed();
+      strip.classList.toggle('hidden', !visible);
+      strip.setAttribute('aria-hidden', String(!visible));
+      if (!visible) {
+        if (open) setOpen(false);
+        return;
+      }
+      place();
+      const total = (tasks() || []).length;
+      const count = node('untried-tools-count');
+      if (count) {
+        count.textContent = `You have not tried ${remaining.length} of these`;
+      }
+      node('untried-tools-toggle')?.setAttribute('aria-label',
+        `You have not tried ${remaining.length} of ${total} tools. Show them.`);
+      const list = node('untried-tools-items');
+      if (list) {
+        list.innerHTML = remaining.map(task => `<li>
+          <button type="button" class="untried-tools-item"
+                  data-untried-task="${escapeHtml(task.id)}">
+            <strong>${escapeHtml(task.label)}</strong>
+            <span>${escapeHtml(task.summary)}</span>
+          </button></li>`).join('');
+      }
+    }
+
+    function init() {
+      load();
+      if (bound) { render(); return controller; }
+      bound = true;
+      doc.addEventListener?.('click', event => {
+        const target = event.target;
+        const strip = node('untried-tools');
+        if (strip && target && typeof strip.contains === 'function'
+            && strip.contains(target)) {
+          if (target.closest?.('#untried-tools-dismiss')) { dismiss(); return; }
+          if (target.closest?.('#untried-tools-toggle')) { setOpen(!open); return; }
+          const item = target.closest?.('[data-untried-task]');
+          if (item) {
+            setOpen(false);
+            go(item.getAttribute('data-untried-task'));
+          }
+          return;
+        }
+        if (open) setOpen(false);
+        record(nameFor(target));
+      }, true);
+      win.addEventListener?.('resize', place);
+      doc.addEventListener?.('keydown', event => {
+        if (open && event.key === 'Escape') {
+          setOpen(false);
+          node('untried-tools-toggle')?.focus?.();
+        }
+      });
+      render();
+      return controller;
+    }
+
+    const controller = {
+      init, render, record, dismiss, setOpen,
+      untried: () => untried().map(task => task.id),
+      tried: () => [...tried].sort(),
+      isDismissed: () => dismissed,
+      isOpen: () => open,
+    };
+    return controller;
+  }
+
+  return { create, STORE_KEY };
+}));

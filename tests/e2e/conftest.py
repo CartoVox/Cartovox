@@ -451,6 +451,8 @@ def atlas_page(
         if (!sessionStorage.getItem('cartovox.e2eInitialized')) {
           localStorage.clear();
           localStorage.setItem('cartovox.capabilityTourDismissed.v1', 'true');
+          localStorage.setItem('cartovox.untriedTools.v1',
+                               JSON.stringify({ tried: [], dismissed: true }));
           localStorage.setItem('cartovox.tourSeenVersion.v1', %s);
           sessionStorage.setItem('cartovox.e2eInitialized', 'true');
         }

@@ -309,6 +309,15 @@ PURPOSES: tuple = (
 #: a committed world sends the author to open one instead of to a control that
 #: cannot do anything yet. A task that quietly omitted the flag would claim it
 #: works from an empty library, so `validate` insists on an explicit answer.
+#:
+#: `used_by` is what counts as having tried the task, in the usage counter's
+#: own vocabulary (`AtlasUsage.nameFor` in web/usage.js: `control:<id>`,
+#: `map:<view>`, `do:<attribute>`...). The World workspace's "You have not
+#: tried N of these" strip records a task as tried when the author clicks a
+#: control with one of these names -- not when the tour opens a menu or
+#: selects a map for them, which is done without a click. One naming scheme,
+#: so the strip and the Delta usage report can never disagree about what was
+#: used.
 CAPABILITY_TOUR: tuple = (
     {
         # First, because a reader who does not know what the instruments are
@@ -330,6 +339,7 @@ CAPABILITY_TOUR: tuple = (
         "element": "map-hud-tools",
         "prepare": "tools_menu",
         "requires_world": True,
+        "used_by": ("control:map-tools-menu",),
     },
     {
         "id": "import_map",
@@ -339,6 +349,8 @@ CAPABILITY_TOUR: tuple = (
         "tab": "settings",
         "element": "heightfield-drop",
         "requires_world": False,
+        # The Create workspace's door, or the file chooser itself.
+        "used_by": ("do:open-import", "control:terrain-heightfield-file"),
     },
     {
         "id": "saved_recipes",
@@ -349,6 +361,7 @@ CAPABILITY_TOUR: tuple = (
         "tab": "settings",
         "element": "btn-settings-save-recipe",
         "requires_world": False,
+        "used_by": ("control:btn-settings-save-recipe",),
     },
     {
         "id": "scientific_maps",
@@ -365,6 +378,9 @@ CAPABILITY_TOUR: tuple = (
         "prepare": "map_views",
         "map_views": LATE_MAP_VIEWS,
         "requires_world": True,
+        # Choosing any one of them in the library, not the tour selecting
+        # the first for the author.
+        "used_by": tuple(f"map:{view}" for view in LATE_MAP_VIEWS),
     },
     {
         "id": "decision_maps",
@@ -383,6 +399,7 @@ CAPABILITY_TOUR: tuple = (
         "prepare": "map_views",
         "map_views": DECISION_MAP_VIEWS,
         "requires_world": True,
+        "used_by": tuple(f"map:{view}" for view in DECISION_MAP_VIEWS),
     },
     {
         "id": "lands_gazetteer",
@@ -396,6 +413,7 @@ CAPABILITY_TOUR: tuple = (
         "codex_view": "lands",
         "element": "codex-category-list",
         "requires_world": True,
+        "used_by": ("compendium-view:lands",),
     },
     {
         "id": "explain_climate",
@@ -405,6 +423,7 @@ CAPABILITY_TOUR: tuple = (
         "tab": "studio",
         "element": "btn-climate-explain",
         "requires_world": True,
+        "used_by": ("control:btn-climate-explain",),
     },
     {
         "id": "regional_lens",
@@ -416,6 +435,7 @@ CAPABILITY_TOUR: tuple = (
         "tab": "studio",
         "element": "btn-region-lens",
         "requires_world": True,
+        "used_by": ("control:btn-region-lens",),
     },
     {
         "id": "regional_project",
@@ -427,6 +447,7 @@ CAPABILITY_TOUR: tuple = (
         "tab": "region-project",
         "element": "region-project-select",
         "requires_world": True,
+        "used_by": ("control:region-project-select",),
     },
     {
         "id": "vector_export",
@@ -437,6 +458,7 @@ CAPABILITY_TOUR: tuple = (
         "element": "btn-dl-svg",
         "prepare": "export_menu",
         "requires_world": True,
+        "used_by": ("control:btn-dl-svg",),
     },
     {
         "id": "render_studio",
@@ -447,6 +469,7 @@ CAPABILITY_TOUR: tuple = (
         "element": "render-studio-summary",
         "prepare": "render_studio",
         "requires_world": True,
+        "used_by": ("control:render-studio-summary",),
     },
 )
 
@@ -640,6 +663,12 @@ def validate() -> List[str]:
             problems.append(f"tour task {task['id']} does not say whether it "
                             "requires a committed world, so the client cannot "
                             "tell whether its control can do anything yet")
+        used_by = task.get("used_by")
+        if not used_by or not all(
+                isinstance(name, str) and ":" in name for name in used_by):
+            problems.append(f"tour task {task['id']} does not say which "
+                            "control counts as having tried it, so the "
+                            "untried-tools strip could never retire it")
         for view in task.get("map_views", ()):
             expected = f"capability_tour:{task['id']}"
             if MAP_VIEW_ROUTES.get(view) != expected:

@@ -1,0 +1,73 @@
+"""The capability tour's untried tools, counted in the World workspace.
+
+The suite's start-up script dismisses the line so no other journey has to
+step round it; these journeys put it back.
+"""
+
+import json
+
+import pytest
+
+
+pytestmark = pytest.mark.e2e
+
+
+def _show_the_line(atlas_page):
+    page = atlas_page.page
+    page.evaluate("""() => localStorage.setItem('cartovox.untriedTools.v1',
+        JSON.stringify({ tried: [], dismissed: false }))""")
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    page.locator("#untried-tools").wait_for(state="visible")
+    return page
+
+
+def _count(page):
+    text = page.locator("#untried-tools-count").text_content()
+    return int(text.split("tried ")[1].split(" of")[0])
+
+
+def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
+    page = _show_the_line(atlas_page)
+    start = _count(page)
+    assert start >= 9
+    before = page.evaluate("""() => ['#map-viewport', '#world-task-rail',
+        '#untried-tools-toggle'].map(sel =>
+          JSON.stringify(document.querySelector(sel).getBoundingClientRect()))""")
+
+    page.locator("#untried-tools-toggle").click()
+    page.locator("#untried-tools-list").wait_for(state="visible")
+    after = page.evaluate("""() => ['#map-viewport', '#world-task-rail',
+        '#untried-tools-toggle'].map(sel =>
+          JSON.stringify(document.querySelector(sel).getBoundingClientRect()))""")
+    assert after == before, "opening the list moved the map or the line"
+    rail = json.loads(before[1])
+    line = json.loads(before[2])
+    assert line["left"] >= rail["right"], "the line sits on the World/Maps pill"
+    assert page.locator(".untried-tools-item").count() == start
+
+    # Being sent to the Tools menu is not having used it.
+    page.locator('[data-untried-task="tools_overview"]').click()
+    page.locator("#map-tools-menu[open]").wait_for(state="attached")
+    assert _count(page) == start
+
+    # Opening it yourself is.
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#map-tools-menu > summary").click()
+    page.wait_for_function(
+        f"() => !document.getElementById('untried-tools-count')"
+        f".textContent.includes('tried {start} ')")
+    assert _count(page) == start - 1
+    stored = json.loads(page.evaluate(
+        "() => localStorage.getItem('cartovox.untriedTools.v1')"))
+    assert stored["tried"] == ["tools_overview"]
+
+
+def test_dismissing_the_line_is_remembered(atlas_page):
+    page = _show_the_line(atlas_page)
+    page.locator("#untried-tools-dismiss").click()
+    page.locator("#untried-tools").wait_for(state="hidden")
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    page.wait_for_timeout(400)
+    assert not page.locator("#untried-tools").is_visible()

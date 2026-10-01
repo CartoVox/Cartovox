@@ -3915,6 +3915,10 @@ body { --graticule: none; }
   #tour-modal .close-modal { position: static; margin: -6px -6px 0 0; }
   #tour-modal .tour-text { grid-column: 2; grid-row: 2; margin: 10px var(--space-5) 0 var(--space-5); font-family: var(--serif); font-style: italic; font-size: var(--text-md); line-height: 1.45; color: var(--ink-2); }
   #tour-modal .tour-note { grid-column: 2; grid-row: 3; margin: var(--space-2) var(--space-5) 0 var(--space-5); }
+  /* The first panel's answer takes the free row, so a reading never makes
+     the card taller than the plate beside it. */
+  #tour-modal .tour-why { grid-column: 2; grid-row: 2 / 5; margin: var(--space-3) var(--space-5) 0 var(--space-5); contain: size; }
+  #tour-modal .tour-text:not(.hidden) ~ .tour-why { grid-row: 3 / 5; }
   #tour-modal .tour-dots { grid-column: 2; grid-row: 5; align-self: end; margin: var(--space-4) var(--space-5) 0 var(--space-5); }
   #tour-modal .tour-actions { grid-column: 2; grid-row: 6; margin: 10px var(--space-5) 20px var(--space-5); padding: 0; border: 0; }
   #tour-modal .tour-actions .btn { height: var(--control-h-sm); }

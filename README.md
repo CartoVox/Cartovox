@@ -1,8 +1,31 @@
 # CartoVox — Fantasy World Generator
 
-**Describe the world you want. CartoVox searches for it, simulates its physics, and
-hands you an illustrated atlas, a naming system, a history, and a place to write
-the book.**
+**CartoVox simulates a planet from its tectonic history upward, draws it as a
+printed atlas, lets you write your novel inside it, and checks that the two
+never disagree.**
+
+1. **It simulates a real planet** — plates to rain shadows to rivers to
+   farmland. Click any place on the map and ask it why it is wet or dry.
+2. **It draws a printed atlas** — eight cartographic styles, from Tolkien
+   sepia to Swiss analytical relief, and named publication plates at up to
+   4800 × 2721.
+3. **It writes the book beside the world** — and checks the two against each
+   other: rename a settlement once and the dossier, routes and Compendium
+   follow, and Write's checks report names your book misspells and journeys
+   it makes too fast for the distance.
+4. **It is yours** — it runs on your own computer with no account and no
+   generative AI, your worlds never leave it, and everything you make is yours
+   to publish and sell.
+
+It is one simulation with many views of it, not a bundle of tools: the river
+on the relief map is the same river in the drainage view, the gazetteer and
+the GeoJSON export. If you have an hour, the
+[first hour with CartoVox](docs/reference/first-hour.md) walks you through it
+in nine steps, each ending on something to look at.
+
+Describe the world you want: CartoVox searches for it, simulates its physics,
+and hands you an illustrated atlas, a naming system, a history, and a place to
+write the book.
 
 Most generators give you the first random landmass and wish you luck. CartoVox takes
 a written brief — *three continents around a contested sea*, *a cold world with a
@@ -259,6 +282,7 @@ offline.
 | Document | What is in it |
 | --- | --- |
 | [manual](docs/reference/manual.md) | Every feature, in the order the simulation produces it |
+| [first hour](docs/reference/first-hour.md) | Nine steps through the example world, each ending on something to look at |
 | [thesis](docs/reference/thesis.md) | Writing a brief: what the reading understands, and where the numbers go |
 | [installing](docs/reference/installing.md) | Source installs, the desktop shell, build requirements |
 | [simulation](docs/reference/simulation.md) | Command line, import, planet and climate control, tuning, provenance |

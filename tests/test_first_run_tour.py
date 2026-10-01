@@ -59,7 +59,8 @@ def _run(script, module_name="first-run-tour.js", extra=""):
 
         const ids = ['tour-modal', 'tour-title', 'tour-text', 'tour-figure',
                      'tour-dots', 'tour-back', 'tour-next', 'tour-skip',
-                     'tour-own', 'tour-example', 'tour-example-note'];
+                     'tour-own', 'tour-example', 'tour-example-note',
+                     'tour-why', 'tour-why-reading'];
         const nodes = Object.fromEntries(ids.map(id => [id, node(id)]));
         const docListeners = new Map();
         const document = {{
@@ -382,3 +383,114 @@ def test_the_session_count_is_written_where_the_key_contract_can_see_it():
     assert "keep.setItem(SESSION_KEY" in code
     assert "?.getItem" not in code
     assert "?.setItem" not in code
+
+
+
+# --- the first panel asks the map why (Delta V5) -----------------------------
+
+WHY = json.loads((WEB / "tour" / "why.json").read_text(encoding="utf-8"))
+
+
+def test_the_first_panel_demonstrates_instead_of_describing():
+    """POSITIONING-AND-ONBOARDING 5.3: one gesture, and the thesis lands."""
+    first = re.search(r"id: '([a-z]+)',", TOUR).group(1)
+    assert first == "why"
+    assert "A world, not a picture of one" not in TOUR
+    assert "why: true" in TOUR
+
+
+def test_the_readings_are_baked_small_and_beside_their_plate():
+    """No wait on a first run: a 960x840 plate and one JSON, both shipped."""
+    data = WEB / "tour" / "why.json"
+    assert data.stat().st_size < 140_000, "the readings are heavy for a modal"
+    assert (WEB / "tour" / "why.webp").stat().st_size < 120_000
+    assert WHY["schema_version"] == 1
+    assert len(WHY["cells"]) == WHY["columns"] * WHY["rows"]
+    assert WHY["columns"] * 7 == WHY["rows"] * 8, "blocks share the plate's 8:7"
+    land = [cell for cell in WHY["cells"] if cell]
+    assert len(land) > 100
+
+
+def test_every_reading_is_the_inspectors_own_words():
+    """world.climate_explain._summarise wrote these; nothing is hand copy."""
+    from world.climate_explain import _NOTES
+    causes = {name.capitalize() for name in _NOTES}
+    for cell in (cell for cell in WHY["cells"] if cell):
+        assert re.fullmatch(
+            r"Annual rainfall is -?\d+ mm, against -?\d+ mm for this latitude\.",
+            cell["lines"][0]), cell["lines"][0]
+        for line in cell["lines"][1:]:
+            cause = line.split(":", 1)[0]
+            assert cause in causes | {"Unexplained"}, line
+        for key in ("k", "b", "g"):
+            assert 0 <= cell[key] < len(WHY["names"])
+
+
+def test_the_suggested_places_are_dry_and_wet_land_with_a_named_cause():
+    dry = WHY["cells"][WHY["suggested"]["dry"]]
+    wet = WHY["cells"][WHY["suggested"]["wet"]]
+    assert dry["rain"] < dry["average"] and wet["rain"] > wet["average"]
+    assert not dry["lines"][1].startswith("Unexplained")
+    assert not wet["lines"][1].startswith("Unexplained")
+
+
+def test_the_baked_world_is_the_example_the_last_panel_offers():
+    from world import example_world
+    assert WHY["world"]["name"] == example_world.NAME
+    assert WHY["world"]["recipe"] == example_world.RECIPE
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_asking_answers_in_the_same_column_and_the_panel_keeps_its_ways_out():
+    result = _run("""
+      const fs = require('fs');
+      const path = require('path');
+      const file = path.join(%s, 'web', 'tour', 'why.json');
+      const asking = tour.create({ document, storage,
+        fetch: async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(file)) }) });
+      asking.init();
+      asking.offer('0.9.6');
+      await asking.loadWhy();
+      const before = { why: nodes['tour-why'].classList.contains('hidden'),
+                       intro: nodes['tour-text'].classList.contains('hidden'),
+                       figure: nodes['tour-figure'].getAttribute('aria-hidden') };
+      asking.askSuggested('dry');
+      const dry = nodes['tour-why-reading'].innerHTML;
+      const introAfter = nodes['tour-text'].classList.contains('hidden');
+      asking.ask(0.999, 0.999);
+      const corner = nodes['tour-why-reading'].innerHTML;
+      asking.show(1);
+      const away = { why: nodes['tour-why'].classList.contains('hidden'),
+                     intro: nodes['tour-text'].classList.contains('hidden'),
+                     figure: nodes['tour-figure'].getAttribute('aria-hidden') };
+      asking.show(0);
+      const back = nodes['tour-why-reading'].innerHTML === dry || corner === nodes['tour-why-reading'].innerHTML;
+      process.stdout.write(JSON.stringify({ before, dry, introAfter, away, back,
+        skipHidden: nodes['tour-skip'].classList.contains('hidden'),
+        nextHidden: nodes['tour-next'].classList.contains('hidden') }));
+    """ % json.dumps(str(ROOT)))
+    assert result["before"] == {"why": False, "intro": False, "figure": "false"}
+    assert "Why is it dry here?" in result["dry"]
+    assert "Annual rainfall is" in result["dry"]
+    assert result["introAfter"] is True
+    assert result["away"] == {"why": True, "intro": False, "figure": "true"}
+    assert result["back"] is True
+    # Close, skip and the way forward stay where they were.
+    assert result["skipHidden"] is False and result["nextHidden"] is False
+
+
+def test_the_why_panel_has_a_keyboard_and_guided_way_in():
+    for kind in ("dry", "wet"):
+        assert f'data-tour-why-pick="{kind}"' in INDEX
+    assert 'id="tour-why-reading" aria-live="polite"' in INDEX
+    sheet = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
+    # The answer takes the free rows and never grows the card.
+    assert "contain: size;" in sheet[sheet.index("#tour-modal .tour-why {"):][:200]
+
+
+def test_the_bake_refuses_a_world_that_is_not_the_example(tmp_path):
+    from tools import build_tour_why
+    (tmp_path / "world.json").write_text(json.dumps(
+        {"name": "Elsewhere", "seed": 7}), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        build_tour_why.main(["--world", str(tmp_path)])

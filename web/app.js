@@ -4840,7 +4840,7 @@ function capabilityTourIsSuppressed() {
     && ['loading', 'asking'].includes(create.dataset.createRouteState));
 }
 
-function renderCapabilityTour() {
+function renderCapabilityTourCard() {
   const panel = document.getElementById('capability-tour');
   const tasks = capabilityTourTasks();
   if (!panel) return;
@@ -4871,6 +4871,26 @@ function renderCapabilityTour() {
   if (next) next.textContent = capabilityTour.index === tasks.length - 1
     ? 'Done' : 'Next';
   placeCapabilityTour(task.element);
+}
+
+// The tour's tools this author has never used, counted in the World
+// workspace. The strip names a use with the usage counter's own vocabulary
+// and jumps to a task exactly as the tour's "Show me" does.
+const untriedToolsDomain = window.AtlasUntriedTools?.create({
+  window,
+  document,
+  storage: (() => { try { return window.localStorage; } catch (_error) { return null; } })(),
+  tasks: () => capabilityTourTasks(),
+  go: taskId => goToCapabilityTask(taskId),
+  nameFor: target => window.AtlasUsage?.nameFor?.(target) || null,
+  hasWorld: () => Boolean(state.activeWorldId),
+  suppressed: () => Boolean(firstRunTourDomain?.isOpen()
+    || !document.getElementById('capability-tour')?.classList.contains('hidden')),
+});
+
+function renderCapabilityTour() {
+  renderCapabilityTourCard();
+  untriedToolsDomain?.render();
 }
 
 function dismissCapabilityTour() {
@@ -4989,6 +5009,7 @@ function setupCapabilityTour() {
   // in the corner was the most generic thing on the screen. The dismissal
   // key keeps its meaning (a tour the reader closed stays closed).
   capabilityTour.requested = false;
+  untriedToolsDomain?.init();
 
   document.getElementById('capability-tour-dismiss')
     ?.addEventListener('click', dismissCapabilityTour);

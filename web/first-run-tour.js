@@ -40,7 +40,16 @@
    had nothing to press -- the close control was positioned against the
    viewport, outside the sheet. Now `tour-own` closes the tour and hands the
    reader to Create through `onOwnWorld`, and the sheet itself is a card of
-   840px, not a 1180px spread that swallowed a laptop screen. */
+   840px, not a 1180px spread that swallowed a laptop screen.
+
+   Delta V5: the first panel stopped describing the product and started
+   demonstrating it. It is the example world's biome map, and a click on its
+   land answers "why is it wet (or dry) here?" with what the cell inspector
+   says about that place -- rainfall against its latitude, the strongest
+   measured cause, where the air came from. The readings are baked by
+   tools/build_tour_why.py into tour/why.json, fetched as the welcome opens
+   (about 10 ms from the local server), so a first run never waits. "A dry
+   place" and "a wet place" are the guided and keyboard way in. */
 (function attachCartoVoxFirstRunTour(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -60,16 +69,25 @@
                    width="960" height="840" decoding="async" alt="${alt}">`;
     }
 
+    /* The first panel's readings, baked by tools/build_tour_why.py from the
+       example world: per sampled cell, what the cell inspector and its "Why
+       is the climate here?" section say. Fetched when the welcome opens, so
+       it is there before anyone can click; nothing is computed live. */
+    const WHY_URL = 'tour/why.json';
+
     const PANELS = Object.freeze([
       {
-        id: 'simulated',
-        title: 'A world, not a picture of one',
-        text: 'CartoVox moves tectonic plates, runs the winds over them, '
-          + 'lets the rain fall and the rivers find the sea. Everything you '
-          + 'see downstream — coastlines, deserts, forests, where people '
-          + 'settled — is a consequence of that, not a texture painted on.',
-        art: plate('simulated',
-          'A simulated world: relief, rivers and lakes across three continents'),
+        /* It used to say "a world, not a picture of one" over a relief
+           plate. Saying it is the weaker half; the reader now asks the map
+           why and the map answers, before they have made anything. */
+        id: 'why',
+        title: 'Click a place. Ask it why.',
+        text: 'This is a finished world, simulated from its plates up. '
+          + 'Click anywhere on its land and CartoVox tells you why that '
+          + 'place is wet or dry — measured, not written.',
+        art: plate('why',
+          'A finished world: deserts, grassland and forest around an inland sea. Click its land to ask why it is wet or dry'),
+        why: true,
       },
       {
         id: 'brief',
@@ -110,10 +128,10 @@
       {
         id: 'example',
         title: 'Here is one already finished',
-        text: 'Eldrebrenn is a complete world — its maps, its illustrated '
-          + 'plates, its dossier, its Compendium and its gazetteer. It goes into '
-          + 'your library like any other project, so you can open it, change '
-          + 'it, or throw it away.',
+        text: 'The world you questioned on the first page is the example: '
+          + 'its maps, illustrated plates, dossier, Compendium and gazetteer. '
+          + 'It goes into your library like any other project, so you can '
+          + 'open it, change it, or throw it away.',
         art: plate('example',
           'A finished atlas plate with named seas, a compass rose and a legend'),
         final: true,
@@ -128,6 +146,8 @@
       /* Where "Start my own world" leads. The tour does not know the tabs;
          app.js does, and hands over a function that opens Create. */
       const onOwnWorld = context.onOwnWorld || (() => {});
+      const request = context.fetch
+        || (typeof win.fetch === 'function' ? url => win.fetch(url) : null);
 
       let index = 0;
       let open = false;
@@ -142,6 +162,134 @@
 
       function panel() { return PANELS[index] || PANELS[0]; }
 
+      /* --- the first panel: ask the map why -------------------------------- */
+      let why = null;
+      let whyLoading = null;
+      /* The reading on screen, so a revisit to the panel shows it again
+         rather than starting the reader over. */
+      let asked = null;
+
+      function loadWhy() {
+        if (why || whyLoading || typeof request !== 'function') return whyLoading;
+        whyLoading = Promise.resolve()
+          .then(() => request(WHY_URL))
+          .then(response => (response && response.ok !== false
+            ? response.json() : null))
+          .then(data => {
+            why = data && Array.isArray(data.cells) ? data : null;
+            if (open && panel().why) render();
+            return why;
+          })
+          .catch(() => null);
+        return whyLoading;
+      }
+
+      function escapeText(value) {
+        return String(value ?? '').replace(/[&<>"']/g, character => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        })[character]);
+      }
+
+      /* The inspector's words for one cell: its rainfall against the
+         latitude's, the strongest named cause, where the air came from, and
+         what it is called. */
+      function readingHtml(cell) {
+        if (!cell) {
+          return '<p class="tour-why-line">Open water. The question is about '
+            + 'the land: click it.</p>';
+        }
+        const names = why?.names || [];
+        const dry = cell.rain < cell.average;
+        const lines = (cell.lines || []).slice(0, 2)
+          .map(line => `<p class="tour-why-line">${escapeText(line)}</p>`).join('');
+        /* The inspector's "Where the air came from" rows that carry the
+           answer: what the air lost and what it climbed. Over open water the
+           share of the way is the story instead. */
+        const air = cell.air;
+        const path = air ? [
+          ...(air.gave_up_mm ? [`rain it gave up on the way ${air.gave_up_mm} mm`] : []),
+          ...(air.above_m ? [`highest ground crossed ${air.above_m} m above here`] : []),
+        ].join(' · ') || `crossed water ${air.over_water}% of the way` : '';
+        const where = [names[cell.g], names[cell.k], names[cell.b]]
+          .filter(Boolean).map(escapeText).join(' · ');
+        return `<span class="tour-why-ask">${dry
+            ? 'Why is it dry here?' : 'Why is it wet here?'}</span>
+          ${lines}
+          ${path ? `<p class="tour-why-air">Where the air came from: ${escapeText(path)}</p>` : ''}
+          ${where ? `<p class="tour-why-where">${where}</p>` : ''}`;
+      }
+
+      /* Where a fraction of the drawn map is, in sample blocks. */
+      function sampleAt(fx, fy) {
+        if (!why) return -1;
+        const col = Math.min(why.columns - 1, Math.max(0, Math.floor(fx * why.columns)));
+        const row = Math.min(why.rows - 1, Math.max(0, Math.floor(fy * why.rows)));
+        return row * why.columns + col;
+      }
+
+      function ask(fx, fy, index = sampleAt(fx, fy)) {
+        if (!why || index < 0) return;
+        asked = { fx, fy, index };
+        renderWhy();
+      }
+
+      function askSuggested(kind) {
+        const index = Number(why?.suggested?.[kind]);
+        if (!why || !Number.isInteger(index) || index < 0) return;
+        const col = index % why.columns;
+        const row = Math.floor(index / why.columns);
+        ask((col + 0.5) / why.columns, (row + 0.5) / why.rows, index);
+      }
+
+      function renderWhy() {
+        const box = node('tour-why');
+        const figure = node('tour-figure');
+        const showing = Boolean(panel().why);
+        box?.classList.toggle('hidden', !showing);
+        figure?.classList.toggle('is-asking', showing && Boolean(why));
+        /* The figure is decoration on every other panel; here it is the
+           thing to click, and the two buttons beside it are its keyboard
+           way in. */
+        figure?.setAttribute?.('aria-hidden', String(!showing));
+        /* Once the reader has asked, the answer takes the introduction's
+           place in the same column, so the card never grows to hold both. */
+        node('tour-text')?.classList.toggle('hidden', showing && Boolean(asked));
+        if (!showing || !box) return;
+        const reading = node('tour-why-reading');
+        for (const button of box.querySelectorAll?.('[data-tour-why-pick]') || []) {
+          button.disabled = !why;
+        }
+        if (reading) {
+          reading.innerHTML = asked && why
+            ? readingHtml(why.cells[asked.index])
+            : '';
+        }
+        const mark = node('tour-why-mark');
+        if (mark) {
+          mark.classList.toggle('hidden', !asked);
+          if (asked) {
+            mark.style.left = `${(asked.fx * 100).toFixed(2)}%`;
+            mark.style.top = `${(asked.fy * 100).toFixed(2)}%`;
+          }
+        }
+      }
+
+      /* The plate fills its frame by `object-fit: cover`; a click is read
+         against the drawn picture, not the box around it. */
+      function fractionOf(event) {
+        const image = event.target?.closest?.('[data-tour-why-map]');
+        const box = image?.getBoundingClientRect?.();
+        if (!box?.width || !box?.height) return null;
+        const natural = { width: image.naturalWidth || 960, height: image.naturalHeight || 840 };
+        const scale = Math.max(box.width / natural.width, box.height / natural.height);
+        const width = natural.width * scale;
+        const height = natural.height * scale;
+        const fx = (event.clientX - box.left - (box.width - width) / 2) / width;
+        const fy = (event.clientY - box.top - (box.height - height) / 2) / height;
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+        return { fx, fy };
+      }
+
       function render() {
         const current = panel();
         const title = node('tour-title');
@@ -149,7 +297,13 @@
         const figure = node('tour-figure');
         if (title) title.textContent = current.title;
         if (text) text.textContent = current.text;
-        if (figure) figure.innerHTML = current.art;
+        if (figure) {
+          figure.innerHTML = current.why
+            ? current.art.replace('<img ', '<img data-tour-why-map ')
+              + '<span class="tour-why-mark hidden" id="tour-why-mark" aria-hidden="true"></span>'
+            : current.art;
+        }
+        renderWhy();
 
         const back = node('tour-back');
         const next = node('tour-next');
@@ -210,6 +364,8 @@
         modal.setAttribute('aria-hidden', String(!open));
         if (open) {
           returnFocus = doc.activeElement || null;
+          asked = null;
+          loadWhy();
           show(0);
           node('tour-next')?.focus?.();
           return;
@@ -241,6 +397,13 @@
         modal.addEventListener('click', event => {
           const dot = event.target?.closest?.('[data-tour-go]');
           if (dot) { show(dot.getAttribute('data-tour-go')); return; }
+          const pick = event.target?.closest?.('[data-tour-why-pick]');
+          if (pick) { askSuggested(pick.getAttribute('data-tour-why-pick')); return; }
+          if (event.target?.closest?.('[data-tour-why-map]')) {
+            const at = fractionOf(event);
+            if (at) ask(at.fx, at.fy);
+            return;
+          }
           if (event.target?.closest?.('[data-close-tour]')
               || event.target?.closest?.('#tour-skip')) {
             setOpen(false);
@@ -269,8 +432,9 @@
       }
 
       return { init, offer, setOpen, show, render, isOpen,
-               panels: () => PANELS, at: () => index };
+               panels: () => PANELS, at: () => index,
+               ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, PANELS, SEEN_KEY };
+    return { create, PANELS, SEEN_KEY, WHY_URL };
   }));

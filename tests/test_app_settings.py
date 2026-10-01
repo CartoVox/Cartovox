@@ -79,6 +79,12 @@ STATE_OWNERSHIP = {
     "cartovox.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "cartovox.createRoute": ("create-routing.js", CLEAR, ""),
     "cartovox.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
+    "cartovox.untriedTools.v1": (
+        "untried-tools.js", CLEAR,
+        "which capability-tour tools this author has used, and whether the "
+        "World workspace's untried-tools line was dismissed. A preference "
+        "reset is a request to be treated as a newcomer again, so the line "
+        "comes back with every tool counted"),
     "cartovox.tourSeenVersion.v1": (
         "first-run-tour.js", CLEAR,
         "which version's welcome tour has been dismissed. A preference reset "

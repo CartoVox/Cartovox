@@ -65,6 +65,10 @@ HOME = {
     "map-shallows-select": "MODE:view",
     "map-view-menu": PERSISTENT,
     "map-tools-menu": PERSISTENT,
+    # The capability tour's untried tools, counted beside the World/Maps
+    # pill until each is used or the line is dismissed (untried-tools.js).
+    "untried-tools-toggle": PERSISTENT,
+    "untried-tools-dismiss": PERSISTENT,
 
     # --- the map library -------------------------------------------------
     "layer-scroll-prev": "MODE:library",

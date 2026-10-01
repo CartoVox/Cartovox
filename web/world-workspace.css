@@ -148,6 +148,130 @@ body.world-workspace-ready #app #tab-studio .world-task-button.is-active {
   color: var(--dock-accent-hi);
 }
 
+/* "You have not tried N of these": one quiet line on the rail's row, laid
+   over the map beside the pill (untried-tools.js measures the pill), so it
+   never takes space from the map. No frame of its own; the list opens below
+   it and closes on any click elsewhere, and nothing changes size or place
+   when it does. */
+body:not(.world-workspace-ready) #untried-tools { display: none; }
+
+body.world-workspace-ready #app #tab-studio .untried-tools {
+  --untried-tools-left: 180px;
+  position: absolute;
+  top: var(--world-workspace-top);
+  left: var(--untried-tools-left);
+  z-index: 19;
+  display: flex;
+  align-items: stretch;
+  height: var(--world-task-rail-height);
+  gap: 1px;
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools.hidden,
+body.world-workspace-ready[data-world-state="empty"] #app #tab-studio .untried-tools,
+body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
+  display: none;
+}
+
+body.world-workspace-ready #app #tab-studio :is(.untried-tools-toggle, .untried-tools-dismiss) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: var(--dock-surface);
+  color: var(--dock-ink-3);
+  font: 500 var(--text-xs)/1 var(--sans);
+  white-space: nowrap;
+  backdrop-filter: blur(15px);
+  cursor: pointer;
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-dismiss {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+  font-size: var(--text-md);
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-toggle .icon {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+
+body.world-workspace-ready #app #tab-studio :is(.untried-tools-toggle, .untried-tools-dismiss):is(:hover, :focus-visible),
+body.world-workspace-ready #app #tab-studio .untried-tools-toggle[aria-expanded="true"] {
+  color: var(--dock-ink);
+  background: var(--dock-bg-hover);
+  outline-offset: -2px;
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(64vh, 520px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  background: var(--dock-panel);
+  color: var(--dock-ink);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(16px);
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-list.hidden { display: none; }
+
+body.world-workspace-ready #app #tab-studio .untried-tools-list > p {
+  margin: 0 0 var(--space-2);
+  color: var(--dock-ink-3);
+  font: 400 var(--text-xs)/1.45 var(--sans);
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-list ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-item {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dock-ink);
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-item strong {
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-item span {
+  color: var(--dock-ink-3);
+  font: 400 var(--text-xs)/1.45 var(--sans);
+}
+
+body.world-workspace-ready #app #tab-studio .untried-tools-item:is(:hover, :focus-visible) {
+  background: var(--dock-bg-hover);
+  outline-offset: -2px;
+}
+
 /* Tools: the dock's own popover, sized to its grid. Every button inside is
    the original controller-owned element moved from the old header or HUD
    row; the popover opens above the dock, where the trigger is. */

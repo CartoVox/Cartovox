@@ -2225,6 +2225,24 @@
       <section id="tab-studio" class="tab-view">
         <div class="studio-layout">
 
+          <!-- The capability tour, promoted: the tools this author has never
+               used, counted, each one a jump to where it lives
+               (untried-tools.js). An overlay beside the World/Maps pill. -->
+          <aside id="untried-tools" class="untried-tools hidden"
+                 aria-label="Tools you have not tried" aria-hidden="true">
+            <button type="button" id="untried-tools-toggle" class="untried-tools-toggle"
+                    aria-expanded="false" aria-controls="untried-tools-list">
+              <span id="untried-tools-count">You have not tried these</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+            <button type="button" id="untried-tools-dismiss" class="untried-tools-dismiss"
+                    aria-label="Stop showing the tools I have not tried">&times;</button>
+            <div id="untried-tools-list" class="untried-tools-list hidden">
+              <p>Each one opens where the tool lives. Using it takes it off this list.</p>
+              <ul id="untried-tools-items"></ul>
+            </div>
+          </aside>
+
           <aside id="world-context-panel" class="globe-panel" data-collapsible
                  data-collapse-label="World details">
             <div id="world-dashboard" class="world-dashboard">
@@ -7126,6 +7144,15 @@
         <div class="modal-body tour-body">
           <div class="tour-figure" id="tour-figure" aria-hidden="true"></div>
           <p class="tour-text" id="tour-text"></p>
+          <!-- The first panel's answer: what the cell inspector says about
+               the place the reader clicked (first-run-tour.js). -->
+          <div class="tour-why hidden" id="tour-why">
+            <p class="tour-why-try">Try
+              <button type="button" class="text-btn" data-tour-why-pick="dry">a dry place</button>
+              or <button type="button" class="text-btn" data-tour-why-pick="wet">a wet place</button>,
+              or click the map.</p>
+            <div class="tour-why-reading" id="tour-why-reading" aria-live="polite"></div>
+          </div>
           <p class="side-note tour-note" id="tour-example-note"
              data-example-world-note aria-live="polite"></p>
         </div>
@@ -7686,6 +7713,7 @@
   <script src="rebuild-drafts.js" defer></script>
   <script src="dashboard-shell.js" defer></script>
   <script src="usage.js" defer></script>
+  <script src="untried-tools.js" defer></script>
   <script src="app.js" defer></script>
 
   <!-- The command surface: palette, world switcher, map keys, ambient desk.

@@ -231,6 +231,45 @@ since Delta V4, which was shared with invited testers on 30 September
   pointer showed the true shape. The brush now lands on the outline, both
   in the live preview and in the rebuild.
 
+## Getting started
+
+- **Your first hour with CartoVox.** A new page beside the manual walks a new
+  tester through nine steps in the example world, each ending on something
+  to look at: ask a desert why it is dry, see the same coast in two styles,
+  open a decision map, generate a Sketch world from one sentence, rename a
+  town and watch the name follow, sculpt a valley and see how little else
+  moved, plan a journey, start a book linked to a place, and take the plate
+  and the SVG out as files. Every step was done in Delta V5 before it was
+  written down.
+- **The README says what CartoVox is before what it has.** It now opens with
+  one sentence and four points (it simulates a planet, draws a printed atlas,
+  writes the book beside the world, and is yours) before the feature list.
+
+- **One version story.** The README and the installing guide both say which
+  Delta release was last shared and which is being built, and a check now
+  reads both against the release notes, so they cannot drift apart again.
+
+- **"You have not tried 11 of these."** The guided tour of useful tasks was
+  reached only from Help, and most testers never found the decision maps,
+  the Lands gazetteer or Explain climate. The World workspace now carries
+  one quiet line beside the World/Maps pill that counts the tour's tools you
+  have never used; open it for the list, and each one takes you to where the
+  tool lives, exactly as the tour does. A tool comes off the list when you
+  use it yourself, not when the list shows it to you. The line can be
+  dismissed for good with its ×, goes away by itself once everything has
+  been tried, and comes back with a reset of App settings. What you have
+  tried is remembered on this computer only.
+- **The welcome opens on a question.** Its first page used to say that
+  CartoVox makes a world rather than a picture of one. Now it shows it: a
+  finished map of the example world, and wherever you click on its land the
+  welcome answers why that place is wet or dry, in the cell inspector's own
+  words: its rainfall against the average for its latitude, the strongest
+  measured cause, and what the air lost and climbed on its way there. "A dry
+  place" and "a wet place" pick a clear example for you. The answers are
+  prepared in advance, so there is nothing to wait for and nothing to build
+  first. The last page no longer calls the example world Eldrebrenn; the
+  seed has been called Ljosmearh for some time.
+
 ## Look and feel
 
 - **One type scale.** The interface used 98 different text sizes, twelve

@@ -584,6 +584,7 @@
       'cartovox.creationChecklist',
       'cartovox.createRoute',
       'cartovox.capabilityTourDismissed.v1',
+      'cartovox.untriedTools.v1',
       'cartovox.hintSessions.v1',
       'cartovox.tourSeenVersion.v1',
       'cartovox.commandRecent.v1',
