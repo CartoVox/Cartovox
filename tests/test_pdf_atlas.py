@@ -578,3 +578,35 @@ def test_the_colophon_stays_between_its_margins(page, edges):
     drop = sum(COLOPHON_GAP if row is None else COLOPHON_LEADING for row in rows)
     bottom = 0.78 - drop * COLOPHON_SIZE / 72 / height_in
     assert bottom >= MARGIN_MM / height_mm, (page, bottom)
+
+
+def test_the_cover_shows_the_world_plate_and_keeps_every_page_number(tmp_path):
+    result, reader = _built(tmp_path, page="a4")
+    cover = reader.pages[0]
+    # Matplotlib shares one resource dictionary across the pages, so ask the
+    # cover's own content stream whether it draws an image.
+    assert b" Do" in cover.get_contents().get_data(), "the world plate is on the cover"
+    second = reader.pages[1].get_contents().get_data()
+    assert b" Do" not in second, "the contents page draws no picture"
+    # The cover is page one in place of the title page: the contents still
+    # cite the first plate on page three.
+    assert result["contents"][0]["page"] == 3
+    text = cover.extract_text()
+    assert "AN ATLAS" in text and "drawn by CartoVox" in text
+
+
+def test_the_cover_picks_the_world_plate_and_fits_any_name():
+    from world.pdf_atlas import (COVER_NAME_MIN_PT, COVER_NAME_PT, _fit_size, _font_properties,
+                                 _measurer, _wrap_words, cover_plate)
+    plates = [{"kind": "continent", "file": "02.png"}, {"kind": "world", "file": "01.png"}]
+    assert cover_plate(plates)["file"] == "01.png"
+    assert cover_plate(plates[:1])["file"] == "02.png" and cover_plate([]) is None
+    measure = _measurer(_font_properties())
+    room = 5 * 72.0
+    assert _fit_size("Ulnrond", "display", room, measure, COVER_NAME_PT, COVER_NAME_MIN_PT) == COVER_NAME_PT
+    long = "The Sundered Thalassocracy of Vael'Ostrimmenar"
+    size = _fit_size(long, "display", room, measure, COVER_NAME_PT, COVER_NAME_MIN_PT)
+    assert size < COVER_NAME_PT and (measure(long, "display", size) <= room or size == COVER_NAME_MIN_PT)
+    lines = _wrap_words("word " * 400, "italic", 11.0, room, measure, 4)
+    assert len(lines) == 4 and lines[-1].endswith("…")
+    assert all(measure(line, "italic", 11.0) <= room for line in lines)

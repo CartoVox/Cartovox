@@ -531,7 +531,8 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     with plt.rc_context({"pdf.fonttype": 42, "pdf.compression": 6}):
         sheets: List[Dict[str, float]] = []
         with PdfPages(out_path) as pdf:
-            _title_page(pdf, page, facts, faces, plates, margin, edges, sheets)
+            _title_page(pdf, page, facts, faces, plates, margin, edges, sheets,
+                        plan.get("gazetteer"))
             contents = _contents_page(pdf, page, facts, faces, plates, margin,
                                       edges, sheets, plan["gazetteer"])
             effective = []
@@ -568,25 +569,156 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     return result
 
 
+#: The cover's ink and furniture: a double neatline, as a printed atlas has,
+#: and the world plate framed beneath the world's name.
+_COVER_INK = "#241c14"
+_COVER_RULE = "#8a7355"
+_COVER_QUIET = "#6d5a45"
+#: The cover's picture is the world plate at no more than this many pixels
+#: across. The plate is bound at full density on its own page; the cover only
+#: needs enough for its width at print resolution, not a second full copy.
+COVER_IMAGE_PX = 2000
+#: The world's name starts at this size and shrinks until it fits the measure.
+COVER_NAME_PT = 40.0
+COVER_NAME_MIN_PT = 18.0
+COVER_THESIS_PT = 11.0
+COVER_THESIS_LINES = 4
+
+
+def cover_plate(plates: Sequence[Mapping[str, Any]]) -> Optional[Mapping[str, Any]]:
+    """The plate the cover shows: the world plate, else the first one bound."""
+    return next((plate for plate in plates if plate.get("kind") == "world"),
+                plates[0] if plates else None)
+
+
+def _fit_size(text: str, face: str, room_pt: float, measure,
+              start: float, smallest: float) -> float:
+    size = start
+    while size > smallest and measure(text, face, size) > room_pt:
+        size -= 1.0
+    return max(size, smallest)
+
+
+def _wrap_words(text: str, face: str, size: float, room_pt: float, measure,
+                limit: int) -> List[str]:
+    """Break ``text`` to ``room_pt``; past ``limit`` lines the last ends in an ellipsis."""
+    lines: List[str] = []
+    line = ""
+    for word in str(text or "").split():
+        trial = f"{line} {word}" if line else word
+        if line and measure(trial, face, size) > room_pt:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    if line:
+        lines.append(line)
+    if len(lines) > limit:
+        lines = lines[:limit]
+        last = lines[-1]
+        while last and measure(last + " …", face, size) > room_pt:
+            last = last.rsplit(" ", 1)[0] if " " in last else last[:-1]
+        lines[-1] = last + " …"
+    return lines
+
+
+def _cover_image(plate: Optional[Mapping[str, Any]], Image) -> Any:
+    if plate is None:
+        return None
+    try:
+        with Image.open(plate["path"]) as source:
+            image = source.convert("RGB")
+    except OSError:
+        return None
+    if image.width > COVER_IMAGE_PX:
+        image = image.resize((COVER_IMAGE_PX, max(1, round(image.height * COVER_IMAGE_PX / image.width))),
+                             Image.LANCZOS)
+    return image
+
+
 def _title_page(pdf, page, facts, faces, plates, margin,
-                edges=DEFAULT_EDGES, sheets=None) -> None:
+                edges=DEFAULT_EDGES, sheets=None, gazetteer=None) -> None:
+    """The cover: the world's name, its world plate, and what the book holds.
+
+    It is page one, in place of a bare title page, so every page number the
+    contents and the gazetteer cite is the same with it as without it. With
+    margins it is a parchment panel inside them, which any printer can print;
+    with bleed the parchment already runs past the trim.
+    """
+    from PIL import Image
+    from matplotlib.patches import Rectangle
+    import numpy as np
+
+    measure = _measurer(faces)
+    picture = _cover_image(cover_plate(plates), Image)
+    sheets_bound = len(plates)
+    indexed = int((gazetteer or {}).get("entries") or 0)
+
     def draw(_figure, axes, width, height):
-        axes.text(0.5, 0.62, facts["name"], ha="center", va="center",
-                  fontproperties=faces["display"], fontsize=34, color="#241c14")
-        axes.plot([0.28, 0.72], [0.565, 0.565], color="#8a7355", linewidth=0.8)
-        axes.text(0.5, 0.525, "AN ATLAS", ha="center", va="center",
-                  fontproperties=faces["display"], fontsize=12,
-                  color="#6d5a45")
-        if facts["thesis"]:
-            axes.text(0.5, 0.43, facts["thesis"], ha="center", va="top",
-                      fontproperties=faces["body"], fontsize=11,
-                      color="#4a3f34", wrap=True,
-                      linespacing=1.6)
-        sheets = len(plates)
-        axes.text(0.5, 0.08,
-                  f"{sheets} plate{'s' if sheets != 1 else ''} · drawn by CartoVox",
-                  ha="center", va="center", fontproperties=faces["body"],
-                  fontsize=8.5, color="#6d5a45")
+        inset = margin * (0.0 if edges == "bleed" else 1.0)
+        if edges != "bleed":
+            axes.add_patch(Rectangle((inset / width, inset / height),
+                                     1 - 2 * inset / width, 1 - 2 * inset / height,
+                                     facecolor=PRINT_PAPER, edgecolor="none", zorder=0))
+        # The neatline: a heavier outer rule and a hairline inside it.
+        for gap, weight in ((margin * 0.55, 1.1), (margin * 0.55 + 0.06, 0.4)):
+            edge = inset + gap
+            axes.add_patch(Rectangle((edge / width, edge / height),
+                                     1 - 2 * edge / width, 1 - 2 * edge / height,
+                                     fill=False, edgecolor=_COVER_RULE,
+                                     linewidth=weight, zorder=1))
+        measure_in = width - 2 * (inset + margin * 1.4)
+        room_pt = measure_in * 72.0
+
+        name_pt = _fit_size(facts["name"], "display", room_pt, measure,
+                            COVER_NAME_PT, COVER_NAME_MIN_PT)
+        axes.text(0.5, 0.85, facts["name"], ha="center", va="center",
+                  fontproperties=faces["display"], fontsize=name_pt, color=_COVER_INK)
+        # The rules either side stand clear of the words at every paper size.
+        half = measure("AN ATLAS", "display", 11) / 72.0 / width / 2
+        clear, rule = half + 0.25 / width, 0.85 / width
+        axes.plot([0.5 - clear - rule, 0.5 - clear], [0.795, 0.795], color=_COVER_RULE, linewidth=0.8)
+        axes.plot([0.5 + clear, 0.5 + clear + rule], [0.795, 0.795], color=_COVER_RULE, linewidth=0.8)
+        axes.text(0.5, 0.795, "AN ATLAS", ha="center", va="center",
+                  fontproperties=faces["display"], fontsize=11, color=_COVER_QUIET)
+
+        # The plate and the thesis sit as one block, centred in the band
+        # between the title and the footer. The plate brings its own frame.
+        thesis = (_wrap_words(facts["thesis"], "italic", COVER_THESIS_PT, room_pt * 0.9,
+                              measure, COVER_THESIS_LINES) if facts.get("thesis") else [])
+        step = COVER_THESIS_PT * 1.5 / 72.0 / height
+        shown_w = shown_h = 0.0
+        if picture is not None:
+            shown_w = measure_in
+            shown_h = shown_w * picture.height / picture.width
+            most = height * 0.46
+            if shown_h > most:
+                shown_h, shown_w = most, most * picture.width / picture.height
+        gap = 0.05 if picture is not None and thesis else 0.0
+        block = shown_h / height + gap + len(thesis) * step
+        band_top, band_bottom = 0.75, 0.16
+        top = band_top - max(0.0, (band_top - band_bottom - block) / 2)
+        if picture is not None:
+            x0 = (width - shown_w) / 2 / width
+            bottom = top - shown_h / height
+            axes.imshow(np.asarray(picture), extent=(x0, x0 + shown_w / width, bottom, top),
+                        aspect="auto", interpolation="none", zorder=2)
+            axes.set_xlim(0, 1)
+            axes.set_ylim(0, 1)
+            top = bottom - gap
+        for line in thesis:
+            axes.text(0.5, top, line, ha="center", va="top",
+                      fontproperties=faces["italic"], fontsize=COVER_THESIS_PT,
+                      color="#4a3f34")
+            top -= step
+
+        holds = f"{sheets_bound} plate{'s' if sheets_bound != 1 else ''}"
+        if indexed:
+            holds += f" · {indexed:,} places in the gazetteer"
+        axes.text(0.5, 0.115, holds, ha="center", va="center",
+                  fontproperties=faces["body"], fontsize=9, color=_COVER_QUIET)
+        axes.text(0.5, 0.085, "drawn by CartoVox", ha="center", va="center",
+                  fontproperties=faces["body"], fontsize=8.5, color=_COVER_QUIET)
 
     _text_page(pdf, page, draw, edges, sheets)
 

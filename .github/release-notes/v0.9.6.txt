@@ -70,6 +70,12 @@ since Delta V4, which was shared with invited testers on 30 September
   line in the contents, and works with margins or bleed. The player atlas
   gets one too, listing only what the players' plates show them. An
   unlabelled atlas has none, since its plates name nothing.
+- **The bound atlas has a cover.** Its first page is now a designed cover in
+  place of the bare title page: the world's name, set as large as the page
+  allows, over the world plate, with your world's one-line idea beneath it
+  and what the book holds at the foot, inside a double ruled frame on
+  parchment. Every page number the contents and the gazetteer cite stays
+  as it was.
 
 ## Writing and the Compendium
 
