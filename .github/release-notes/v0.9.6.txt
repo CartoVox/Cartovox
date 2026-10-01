@@ -204,6 +204,13 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Old names join Checks.** A name the world has since renamed, still in a
   chapter, is a finding there too (the Compendium's "Old names in your
   books" still changes them all at once).
+- **Vault sync keeps an accented page in its own file on Linux and
+  Windows.** A page or folder whose name was written on a Mac (Élan,
+  Ébauches) was recognised when the vault came back, but the sync wrote
+  your edits to a second file with the same-looking name beside it, and
+  Undo then refused because it could not find what it had written. The
+  sync now writes to the file that is there, whichever way its name is
+  spelled.
 
 ## Terrain
 
@@ -373,4 +380,9 @@ since Delta V4, which was shared with invited testers on 30 September
   the same fields. The same world now shows 218 settlements that can grow
   all year and 62 with one season or none. The map redraws itself the
   next time it is opened.
+- **Painted stamps export at the size the canvas shows.** A tree, town or
+  peak that fell on exactly half a pixel was drawn a pixel smaller in the
+  export than on the Render Studio canvas, and a scattered piece of your
+  own artwork could come out a pixel shorter. Both now round the same way,
+  so what you paint is what you export.
 

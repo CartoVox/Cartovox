@@ -7,8 +7,8 @@
    size. The shared part avoids anything two languages might round
    differently: positions are interpolated in one order of operations,
    randomness is a 32-bit integer hash, there is no trigonometry and every
-   value is rounded half up. tests/test_map_painting.py holds the two sides to
-   each other. */
+   value is rounded half up. tests/test_map_painting.py and
+   tests/test_map_painting_parity.py hold the two sides to each other. */
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -247,6 +247,18 @@
     return [bx0, by0, bx1, by1];
   }
 
+  /* The size and anchor of a stamp drawn `px` big from a stamp-sheet entry
+     (trees by height, glyphs by width, from `reference`) or from an
+     artwork's own picture (by width, centred): the width is rounded first
+     and the height follows it, as world/map_painting.py draws artwork. */
+  function spriteFrame(entry, px, mirror) {
+    const k = px / (entry.art ? entry.width : entry.reference);
+    const w = Math.max(1, Math.round(entry.width * k)), h = Math.max(1, Math.round(entry.height * k));
+    const ax = entry.art ? Math.floor(w / 2) : Math.round((mirror ? entry.width - 1 - entry.ax : entry.ax) * k);
+    const ay = entry.art ? Math.floor(h / 2) : Math.round(entry.ay * k);
+    return {w, h, ax, ay};
+  }
+
   function spriteKey(instance) {
     return instance.kind === 'mountain' ? `mountain-${instance.snow}` : instance.kind;
   }
@@ -383,15 +395,13 @@
       if (scaled.has(id)) return scaled.get(id);
       const source = spriteSource(instance);
       if (!source) { waiting = true; return null; }
-      const {image, entry} = source, k = px / (entry.art ? entry.width : entry.reference);
-      const w = Math.max(1, Math.round(entry.width * k)), h = Math.max(1, Math.round(entry.height * k));
+      const {image, entry} = source;
+      // Artwork sits centred on its place; the Illustrated stamps on their own anchors.
+      const {w, h, ax, ay} = spriteFrame(entry, px, instance.mirror);
       const c = doc.createElement('canvas'); c.width = w; c.height = h;
       const ctx = c.getContext('2d', {willReadFrequently: true});
       if (instance.mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
       ctx.drawImage(image, 0, 0, w, h);
-      // Artwork sits centred on its place; the Illustrated stamps on their own anchors.
-      const ax = entry.art ? Math.floor(w / 2) : Math.round((instance.mirror ? entry.width - 1 - entry.ax : entry.ax) * k);
-      const ay = entry.art ? Math.floor(h / 2) : Math.round(entry.ay * k);
       const art = {data: ctx.getImageData(0, 0, w, h).data, width: w, height: h, ax, ay};
       if (scaled.size > 2000) scaled.clear();
       scaled.set(id, art);
@@ -740,5 +750,5 @@
   }
 
   return {TOOLS, STAMPS, TREE_STAMPS, RELIEF_STAMPS, LIMITS, validate, mix, rand, walk, dabs, scatter, grain,
-    paintStroke, paintStamps, sheetRatio, ratioOf, spriteKey, editor};
+    paintStroke, paintStamps, sheetRatio, ratioOf, spriteKey, spriteFrame, editor};
 }));

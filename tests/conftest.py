@@ -14,6 +14,10 @@ from source_helpers import code_between, strip_comments
 
 __all__ = ("code_between", "strip_comments")
 
+# Inside the release gate (ATLAS_REQUIRE_NODE=1) a missing node is an error,
+# not ~440 quiet skips; see tests/node_requirement.py.
+from node_requirement import pytest_configure, pytest_runtest_makereport  # noqa: E402,F401
+
 
 # The optional native allocator, when `scripts/build_native.py` has built it
 # for this interpreter. Only the tests look here; without it they skip.

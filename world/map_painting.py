@@ -477,14 +477,21 @@ def _painted_art(art, plan, cache):
     return cache["painting_painted_art"]
 
 
+def _half_up(value: float) -> int:
+    """Rounded half up, as the browser's ``Math.round``: Python's ``round``
+    takes 4.5 to 4 and the browser takes it to 5."""
+    return int(math.floor(value + .5))
+
+
 def _art_sprite(reader, instance, px, cache):
-    """An artwork stamp: the author's picture at its drawn width, centred."""
-    key = (instance["asset"], int(round(px)), instance["mirror"])
+    """An artwork stamp: the author's picture at its drawn width, centred.
+    The width is rounded first and the height follows it, as in the browser."""
+    key = (instance["asset"], _half_up(px), instance["mirror"])
     if key not in cache:
         from PIL import ImageOps
         source = reader(instance["asset"], px)
-        w = max(1, int(round(px)))
-        h = max(1, int(round(px * source.height / source.width)))
+        w = max(1, _half_up(px))
+        h = max(1, _half_up(source.height * (w / source.width)))
         sprite = source.resize((w, h), Image.Resampling.LANCZOS)
         if instance["mirror"]:
             sprite = ImageOps.mirror(sprite)
@@ -507,12 +514,12 @@ def stamp_sprite(art, instance, width: int, reader=None, sprites=None, painted=N
     if kind in PAINTED_STAMPS:
         painted = painted or art
         if kind in PAINTED_TREE_STAMPS:
-            return painted.tree(PAINTED_TREE_STAMPS[kind], variant, max(int(round(px)), map_illustration.MIN_TREE_PX), mirror)
-        size = max(int(round(px)), map_illustration.MIN_RELIEF_PX)
+            return painted.tree(PAINTED_TREE_STAMPS[kind], variant, max(_half_up(px), map_illustration.MIN_TREE_PX), mirror)
+        size = max(_half_up(px), map_illustration.MIN_RELIEF_PX)
         return painted.dune(variant, size, mirror) if kind == "dune" else painted.place(kind, variant, size, mirror)
     if kind in TREE_STAMPS:
-        return art.tree(TREE_STAMPS[kind], variant, max(int(round(px)), map_illustration.MIN_TREE_PX), mirror)
-    size = max(int(round(px)), map_illustration.MIN_RELIEF_PX)
+        return art.tree(TREE_STAMPS[kind], variant, max(_half_up(px), map_illustration.MIN_TREE_PX), mirror)
+    size = max(_half_up(px), map_illustration.MIN_RELIEF_PX)
     if kind == "mountain":
         return art.mountain(variant, size, instance["snow"], mirror)
     if kind == "hill":

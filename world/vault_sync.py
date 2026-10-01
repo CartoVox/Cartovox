@@ -189,12 +189,31 @@ def _safe_target(world_dir: str, relative: str) -> str:
     root = os.path.realpath(_codex(world_dir))
     current = root
     for part in parts:
-        current = os.path.join(current, part)
+        current = os.path.join(current, _spelling(current, part))
         if os.path.islink(current):
             raise ValueError(f"{relative}: a symbolic link in the vault")
     if not os.path.realpath(current).startswith(root + os.sep):
         raise ValueError(f"{relative}: outside the Compendium")
     return current
+
+
+def _spelling(folder: str, name: str) -> str:
+    """``name`` as it is spelled in ``folder`` on disk.
+
+    Vault paths are compared composed (``_nfc``), but a page written on a Mac
+    and copied to Linux or Windows keeps its decomposed name, and there the
+    two spellings are two files: writing the composed one would leave the
+    page as it was beside a second copy. A name already on disk in either
+    spelling is written under that spelling; a new one as it was given.
+    """
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return name
+    if name in names:
+        return name
+    wanted = _nfc(name)
+    return next((entry for entry in sorted(names) if _nfc(entry) == wanted), name)
 
 
 def _write_text(path: str, text: str) -> None:
@@ -713,7 +732,7 @@ def hide_pages(world_dir: str) -> List[str]:
     removed = []
     for record in hidden.values():
         relative = _hidden_page(world_dir, record, lore, summary)
-        target = os.path.join(_codex(world_dir), *relative.split("/")) if relative else None
+        target = _located(world_dir, relative) if relative else None
         if target and os.path.isfile(target):
             os.remove(target)
             removed.append(relative)
@@ -1113,6 +1132,19 @@ def _item_id(path: str) -> str:
     return "v" + _sha(path.encode("utf-8"))[:14]
 
 
+def _located(world_dir: str, relative: str) -> str:
+    """A vault path in the Compendium, in the spelling it has on disk."""
+    current = _codex(world_dir)
+    for part in relative.split("/"):
+        current = os.path.join(current, _spelling(current, part))
+    return current
+
+
+def _exists(world_dir: str, relative: str) -> bool:
+    """Whether a vault path is taken in the Compendium, in either spelling."""
+    return os.path.exists(_located(world_dir, relative))
+
+
 def _destination(world_dir: str, relative: str, owner: str, copy: bool = False) -> str:
     """Where a page of the author's lands in the Compendium."""
     # CartoVox's own folders (generated pages, import batches, books) keep
@@ -1121,13 +1153,13 @@ def _destination(world_dir: str, relative: str, owner: str, copy: bool = False) 
             (GENERATED + "/", IMPORTED + "/", "novels/")):
         rest = relative.split("/", 1)[1] if relative.startswith(GENERATED + "/") else relative
         relative = f"{FROM_VAULT}/{rest}"
-    if not copy and not os.path.exists(os.path.join(_codex(world_dir), *relative.split("/"))):
+    if not copy and not _exists(world_dir, relative):
         return relative
     stem, extension = os.path.splitext(relative)
     for number in range(1, 100):
         label = " (from vault)" if number == 1 else f" (from vault {number})"
         candidate = f"{stem}{label}{extension}"
-        if not os.path.exists(os.path.join(_codex(world_dir), *candidate.split("/"))):
+        if not _exists(world_dir, candidate):
             return candidate
     raise ValueError(f"{relative}: too many copies already")
 
@@ -1567,7 +1599,7 @@ def _prune_folders(world_dir: str, relative: str) -> None:
     if not parts or parts[0] in (GENERATED, IMPORTED, "novels"):
         return
     while parts:
-        folder = os.path.join(_codex(world_dir), *parts)
+        folder = _located(world_dir, "/".join(parts))
         try:
             os.rmdir(folder)
         except OSError:
@@ -1812,7 +1844,7 @@ def undo(world_dir: str) -> Dict[str, Any]:
     last = history["syncs"][-1]
     changed = []
     for row in last["files"]:
-        data = _read_bytes(os.path.join(_codex(world_dir), *row["path"].split("/")))
+        data = _read_bytes(_located(world_dir, row["path"]))
         if row.get("after") and (data is None or _sha(data) != row["after"]):
             changed.append(row["path"])
         elif not row.get("after") and not row.get("binary") and data is not None:

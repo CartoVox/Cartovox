@@ -625,6 +625,88 @@ def test_an_accented_page_zipped_by_finder_is_an_edit_not_a_rename(tmp_path, for
         "# Élan\n\nThe first line, edited.\n"
 
 
+def _form(form, text):
+    import unicodedata
+    return unicodedata.normalize(form, text)
+
+
+def _codex_parts(world, path):
+    return os.path.relpath(path, os.path.realpath(world / "codex")).split(os.sep)
+
+
+@pytest.mark.parametrize("disk", ["NFD", "NFC"])
+@pytest.mark.parametrize("given", ["NFD", "NFC"])
+def test_a_vault_path_is_written_under_the_spelling_it_has_on_disk(tmp_path, disk, given):
+    """macOS finds either spelling of an accented name; Linux and Windows
+    keep the two as two files, so the path written must be the one on disk
+    (the check is on the path chosen, which means the same on every system)."""
+    world = tmp_path / "w"
+    folder = world / "codex" / _form(disk, "Ébauches")
+    folder.mkdir(parents=True)
+    (folder / _form(disk, "Idée.md")).write_text("# Idée\n", encoding="utf-8")
+    target = vault_sync._safe_target(str(world), _form(given, "Ébauches/Idée.md"))
+    assert _codex_parts(world, target) == [_form(disk, "Ébauches"), _form(disk, "Idée.md")]
+    assert vault_sync._exists(str(world), _form(given, "Ébauches/Idée.md"))
+    # A new page joins the folder that is there, under the name it was given.
+    fresh = vault_sync._safe_target(str(world), _form(given, "Ébauches/Café.md"))
+    assert _codex_parts(world, fresh) == [_form(disk, "Ébauches"), _form(given, "Café.md")]
+    assert not vault_sync._exists(str(world), _form(given, "Ébauches/Café.md"))
+
+
+def test_both_spellings_on_disk_each_keep_their_own_file(monkeypatch):
+    """Only Linux and Windows can hold both; their listing is simulated here."""
+    nfc, nfd = _form("NFC", "Élan.md"), _form("NFD", "Élan.md")
+    monkeypatch.setattr(vault_sync.os, "listdir", lambda folder: [nfd, nfc])
+    assert vault_sync._spelling("/vault", nfc) == nfc
+    assert vault_sync._spelling("/vault", nfd) == nfd
+    monkeypatch.setattr(vault_sync.os, "listdir", lambda folder: [nfd, "Other.md"])
+    assert vault_sync._spelling("/vault", nfc) == nfd
+    monkeypatch.setattr(vault_sync.os, "listdir", lambda folder: [nfc])
+    assert vault_sync._spelling("/vault", nfd) == nfc
+    assert vault_sync._spelling("/vault", "New.md") == "New.md"
+
+    def missing(folder):
+        raise FileNotFoundError(folder)
+    monkeypatch.setattr(vault_sync.os, "listdir", missing)
+    assert vault_sync._spelling("/vault", nfd) == nfd
+
+
+@pytest.mark.parametrize("disk", ["NFD", "NFC"])
+@pytest.mark.parametrize("form", ["NFD", "NFC"])
+def test_a_synced_accented_page_is_written_back_to_its_own_file(tmp_path, monkeypatch, disk, form):
+    world = _world(tmp_path)
+    folder = world / "codex" / _form(disk, "Ébauches")
+    folder.mkdir()
+    (folder / _form(disk, "Élan.md")).write_text("# Élan\n\nThe first line.\n", encoding="utf-8")
+    vault = _unzip(pack_codex_vault(str(world), str(tmp_path / "vault.zip")), tmp_path / "unzipped")
+    page = next(path for path in vault.rglob("*.md") if _form("NFC", path.name) == "Élan.md")
+    _edit(page, "The first line.", "The first line, edited.")
+    body = {"archive": _finder_zip(vault, form)}
+    written, real = [], vault_sync._write_text
+
+    def recording(path, text):
+        written.append(path)
+        return real(path, text)
+    monkeypatch.setattr(vault_sync, "_write_text", recording)
+
+    def page_writes():
+        return [_codex_parts(world, path) for path in written if _form("NFC", os.path.basename(path)) == "Élan.md"]
+
+    review = vault_sync.prepare(str(world), body)
+    changed = [(item["path"], item["status"]) for item in review["items"] if item["status"] != "missing"]
+    assert changed == [("Ébauches/Élan.md", "edited")]
+    vault_sync.apply(str(world), {**body, "token": review["token"]})
+    on_disk = [_form(disk, "Ébauches"), _form(disk, "Élan.md")]
+    assert page_writes() == [on_disk]
+    assert [_form("NFC", name) for name in os.listdir(folder)] == ["Élan.md"]
+    assert (folder / _form(disk, "Élan.md")).read_text(encoding="utf-8") == "# Élan\n\nThe first line, edited.\n"
+    # Undo finds the page it wrote (it read the composed name, which Linux
+    # reports as missing, and refused) and puts it back in the same file.
+    vault_sync.undo(str(world))
+    assert page_writes() == [on_disk, on_disk]
+    assert (folder / _form(disk, "Élan.md")).read_text(encoding="utf-8") == "# Élan\n\nThe first line.\n"
+
+
 def test_a_zip_whose_names_are_not_utf8_is_still_read(tmp_path):
     world = _world(tmp_path)
     buffer = io.BytesIO()
