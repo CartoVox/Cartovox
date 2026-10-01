@@ -587,10 +587,16 @@
       };
     }
 
+    /* Fit fills the stage. It used to stop at the plate's own size, so a
+       small plate -- a quick or half-resolution world -- sat as a stamp in
+       the middle of a dark stage. It may now enlarge, up to the same 3x the
+       zoom buttons allow; past that a raster only gets softer. */
+    const MAX_ZOOM = 3;
+
     function fitZoomForPlate() {
       if (!atlasView.naturalW || !atlasView.naturalH) return 1;
       const { w, h } = atlasViewportSize();
-      return Math.min(1, w / atlasView.naturalW, h / atlasView.naturalH);
+      return Math.min(MAX_ZOOM, w / atlasView.naturalW, h / atlasView.naturalH);
     }
 
     function applyAtlasZoom() {
@@ -617,9 +623,11 @@
     function nudgeAtlasZoom(factor) {
       const fit = fitZoomForPlate();
       const current = atlasView.zoom || fit;
-      atlasView.zoom = Math.max(0.15, Math.min(3.0, current * factor));
+      atlasView.zoom = Math.max(0.15, Math.min(MAX_ZOOM, current * factor));
       applyAtlasZoom();
     }
+
+    let stageObserver = null;
 
     function setupAtlasViewer() {
       if (initialized) return controller;
@@ -655,10 +663,21 @@
           if (!atlasView.zoom) applyAtlasZoom();
         }
       });
+      /* The stage also changes size without the window: hiding the plates
+         column, or a plate that loaded while the Atlas was not on screen
+         (and measured a zero-width stage). Fit follows the stage itself. */
+      if (viewport && typeof win.ResizeObserver === 'function') {
+        stageObserver = new win.ResizeObserver(() => {
+          if (!atlasView.zoom && viewport.clientWidth) applyAtlasZoom();
+        });
+        stageObserver.observe(viewport);
+      }
       return controller;
     }
 
     function dispose() {
+      stageObserver?.disconnect?.();
+      stageObserver = null;
       loadVersion += 1;
       removeListeners(renderListeners);
       removeListeners(ownedListeners);

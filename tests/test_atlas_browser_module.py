@@ -128,3 +128,51 @@ def test_atlas_browser_owns_saved_source_routes_and_generation_handoffs():
     assert "refresh_labels: refreshLabels" in source
     assert source.count("pollGenerationLogs(result.world_id") == 3
     assert "version !== loadVersion || state.activeWorldId !== worldId" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_fit_fills_the_stage_and_enlarges_a_small_plate_up_to_the_zoom_cap():
+    """Fit stopped at 100%, so a small plate floated as a stamp in a dark
+    stage (DESIGN-REVIEW.md finding 5). It now fills the stage, enlarging up
+    to the 3x the zoom buttons allow, and refits when the stage resizes."""
+    result = _run("""
+      const nodes = new Map(), observed = [];
+      const node = id => {
+        if (!nodes.has(id)) nodes.set(id, {
+          id, style: {}, textContent: '', classList: { contains: () => true,
+            toggle() {}, remove() {}, add() {} },
+          addEventListener() {}, removeEventListener() {},
+        });
+        return nodes.get(id);
+      };
+      const viewport = node('atlas-viewport');
+      viewport.clientWidth = 1032; viewport.clientHeight = 832;  // a 1000 x 800 stage
+      class Observer {
+        constructor(callback) { this.callback = callback; observed.push(this); }
+        observe() {} disconnect() { this.gone = true; }
+      }
+      const controller = atlas.create({
+        document: { getElementById: node, querySelectorAll: () => [] },
+        window: { addEventListener() {}, removeEventListener() {},
+                  ResizeObserver: Observer },
+        state: {},
+      });
+      controller.init();
+      const image = node('atlas-plate-img');
+      const fitted = (w, h) => {
+        controller.show('/plate.png', 'Plate', 'world');
+        image.naturalWidth = w; image.naturalHeight = h; image.onload();
+        return [image.style.width, node('atlas-zoom-label').textContent];
+      };
+      const small = fitted(200, 100), wide = fitted(400, 100), large = fitted(4000, 2000);
+      viewport.clientWidth = 532;
+      observed[0].callback();
+      const narrowed = image.style.width;
+      controller.dispose();
+      return { small, wide, large, narrowed, disconnected: observed[0].gone === true };
+    """)
+    assert result["small"] == ["600px", "Fit"]      # capped at 3x
+    assert result["wide"] == ["1000px", "Fit"]      # fills the width
+    assert result["large"] == ["1000px", "Fit"]     # still shrinks to fit
+    assert result["narrowed"] == "500px"            # follows the stage
+    assert result["disconnected"] is True

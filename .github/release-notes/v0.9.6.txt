@@ -123,6 +123,11 @@ since Delta V4, which was shared with invited testers on 30 September
   search, Create's results panel shows six empty slots, each with room
   for a map and its fit to your brief. They are placeholders, not
   sample worlds.
+- **Atlas plates fill the stage.** **Fit** used to stop at a plate's own
+  size, so a small plate (from a quick or half-resolution world) sat in
+  the middle of a dark stage. Fit now fills the stage, enlarging a plate
+  up to 3×, the same limit as the zoom buttons. It also refits when you
+  hide the plates column.
 - **Window widths behave the same everywhere.** Panels used to rearrange
   at about thirty different window widths. At exactly 900px and 1100px
   wide, two layouts applied at once. There are now ten widths, each with
