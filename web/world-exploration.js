@@ -38,7 +38,7 @@
     const elements = context.elements || {};
     const storage = context.storage;
     const request = context.fetch;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const displayUnit = context.displayUnit || (() => '—');
     const currentUnits = context.currentUnits || (() => 'metric');
     const currentMapView = context.currentMapView || (() => null);

@@ -76,7 +76,7 @@
     function create(context = {}) {
       const target = context.element || null;
       const units = context.units || {};
-      const escape = context.escapeHtml || (value => String(value ?? ''));
+      const escape = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
       function scaleDisplay(scale) {
         const kind = units.kindForMetricUnit?.(scale?.unit);

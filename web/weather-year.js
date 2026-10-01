@@ -122,7 +122,7 @@
       const doc = context.document || {};
       const state = context.state || {};
       const request = context.fetch;
-      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       // Forgetting a saved sheet is irreversible; without a dialog the answer
       // is "no", never a silent "yes".
       const requestConfirmation = context.requestConfirmation || (async () => false);

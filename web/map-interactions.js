@@ -34,7 +34,7 @@
       const geometry = context.mapGeometry || {};
       const workspace = context.mapWorkspace || {};
       const wrap = context.mapWrap || null;
-      const escape = context.escapeHtml || (value => String(value ?? ''));
+      const escape = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const requestFrame = context.requestAnimationFrame
         || (callback => callback());
       const listeners = [];

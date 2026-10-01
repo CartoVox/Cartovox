@@ -16,7 +16,11 @@ class PlanetGlobe {
   constructor(canvasId, containerId) {
     this.canvas = document.getElementById(canvasId);
     this.container = document.getElementById(containerId);
-    this.isRotating = true;
+    // Turning by itself is motion nobody asked for: an author who reduces
+    // motion (the app's setting or the system's) starts with a still planet,
+    // and the spin button turns it on.
+    this.isRotating = !(document.documentElement?.getAttribute('data-motion') === 'reduced'
+      || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches));
     this.textureLoader = null;
     this.sphere = null;
     this.renderer = null;

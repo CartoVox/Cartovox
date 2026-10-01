@@ -25,7 +25,7 @@
     return LAYERS.map(id => byId.get(id)).filter(Boolean);
   }
 
-  function create({ document: doc, state, escapeHtml = value => String(value ?? ''),
+  function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
     load = async () => {}, setLayer = () => {} }) {
     let host = null;
 

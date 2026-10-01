@@ -31,7 +31,7 @@
         status: 503,
         json: async () => ({ error: 'The setup guide is unavailable.' }),
       }));
-      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const cssId = context.cssId || (value => String(value));
       const renderSettingChoiceOptions = context.renderSettingChoiceOptions
         || (() => '');

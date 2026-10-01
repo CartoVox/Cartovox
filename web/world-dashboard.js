@@ -15,7 +15,7 @@
       const state = context.state || {};
       const elements = context.elements || {};
       const request = context.fetch;
-      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const value = context.value || (input => String(input ?? '—'));
       const displayUnit = context.displayUnit || ((_kind, input) => value(input));
       const logWarn = context.logWarn || (() => {});

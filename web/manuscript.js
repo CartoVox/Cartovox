@@ -66,7 +66,7 @@
       state: context.state || {},
       request: context.fetch,
       storage: context.storage || null,
-      escapeHtml: context.escapeHtml || (value => String(value ?? '')),
+      escapeHtml: context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]))),
       requestTextInput: context.requestTextInput || (async () => null),
       requestConfirmation: context.requestConfirmation || (async () => false),
       announceInteraction: context.announceInteraction || (() => {}),

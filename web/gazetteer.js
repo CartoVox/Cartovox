@@ -127,7 +127,7 @@
      escaper; `figureSrc` maps a figure path to a URL or null. */
   function renderers({ escapeHtml, figureSrc = () => null, canInsertFigure = false, openAll = false,
                       canAddCharacter = false } = {}) {
-    const esc = escapeHtml || (value => String(value ?? ''));
+    const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
     function badgeHtml(status, statuses) {
       const word = STATUS_BADGES[status];
@@ -408,7 +408,7 @@
     const state = context.state || {};
     const elements = context.elements || {};
     const request = context.fetch;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const switchTab = context.switchTab || (() => {});
     const selectView = context.selectView || (() => {});
     const focusMap = context.focusMap || null;

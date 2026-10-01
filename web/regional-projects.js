@@ -24,7 +24,7 @@
       setItem: () => {},
       removeItem: () => {},
     };
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const skippedRecordNote = context.skippedRecordNote || (() => '');
     const requestTextInput = context.requestTextInput || (async () => null);
     const requestConfirmation = context.requestConfirmation || (async () => false);

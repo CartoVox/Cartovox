@@ -21,7 +21,7 @@
     const state = context.state || {};
     const elements = context.elements || {};
     const request = context.fetch;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const pollGenerationLogs = context.pollGenerationLogs || (() => {});
     const presentJob = context.presentJob || (() => {});
     const setGenerationCancellationAvailable =

@@ -32,7 +32,7 @@
       };
       const workspace = context.mapWorkspace;
       const interactionState = context.interactionState;
-      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const requestFrame = context.requestAnimationFrame
         || (callback => callback());
       const setTimeoutFn = context.setTimeout || setTimeout;

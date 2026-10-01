@@ -55,7 +55,7 @@
     const elements = context.elements || {};
     const markdownParser = context.marked;
     const DOMParserClass = context.DOMParser;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const renderers = context.renderers || {};
     const renderLands = context.renderLands || (() => {});
     const showAuthorQuestionOnMap =

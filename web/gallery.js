@@ -59,7 +59,7 @@
     const doc = context.document;
     const state = context.state || {};
     const request = context.fetch;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const openWorld = context.openWorld || (async () => {});
     const switchTab = context.switchTab || (() => {});
     const logError = context.logError || (() => {});

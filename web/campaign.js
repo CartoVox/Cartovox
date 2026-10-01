@@ -92,7 +92,7 @@
       removeItem: () => {},
     };
     const dateStamp = context.dateStamp || (value => String(value || ''));
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const mapViewUrl = context.mapViewUrl || (view => view?.url || '');
     const travelSvgGeometry = context.travelSvgGeometry || (() => []);
     const annotations = context.annotations

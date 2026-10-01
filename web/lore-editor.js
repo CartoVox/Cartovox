@@ -12,7 +12,7 @@
     const state = context.state || {};
     const elements = context.elements || {};
     const request = context.fetch;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const updateActiveWorldBadge = context.updateActiveWorldBadge || (() => {});
     const renderActiveCodexView = context.renderActiveCodexView || (() => {});
     const renderWorldDashboard = context.renderWorldDashboard || (() => {});

@@ -36,7 +36,7 @@
     const state = context.state || {};
     const storage = context.storage;
     const request = context.fetch;
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const mapGeometry = context.mapGeometry || {};
     const currentGeoFrame = context.currentGeoFrame || (() => null);
     const currentMapView = context.currentMapView || (() => null);

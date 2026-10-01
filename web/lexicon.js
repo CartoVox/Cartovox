@@ -73,7 +73,7 @@
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
-    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const request = context.fetch;
     const openExternal = context.openExternal;
     const announce = context.announceInteraction || (() => {});
