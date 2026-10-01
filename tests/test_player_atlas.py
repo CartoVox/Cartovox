@@ -380,3 +380,64 @@ def test_a_stopped_job_keeps_its_plates(world):
     status, step, outputs = handle.result
     assert status == "completed" and outputs["player_atlas"]["state"] == "stopped"
     assert "kept" in step and outputs["player_atlas"]["plates"] == 1
+
+
+def _summary_with_places():
+    """The saved summary the gazetteer reads: the same places the plates are
+    drawn from, two lakes (one in the party's sight, one under the fog) and
+    the author's plate windows."""
+    inputs = _inputs()
+    names = {**inputs["names"], "lake_sites": [
+        {"name": "Mirrorwater", "row": 13, "col": 23, "area_km2": 900},
+        {"name": "Farmere", "row": 28, "col": 60, "area_km2": 900}]}
+
+    def where(row):
+        return {"lat": row["lat"], "lon": row["lon"]}
+    return {
+        "names": names,
+        "cradles": [where(row) for row in CAPITALS],
+        "secondary_centres": [where(SEAT)],
+        "towns": [where(TOWN)],
+        "landmasses": [{"centroid": {"lat": _lat(18), "lon": _lon(36)}, "area_km2": 1e7}],
+        "places_of_power": [{"kind": row["kind"], "lat": row["lat"], "lon": row["lon"]} for row in POWERS],
+        "atlas_plates": inputs["summary"]["atlas_plates"],
+    }
+
+
+def test_the_players_gazetteer_lists_only_what_their_plates_letter(world):
+    tmp_path, _offered = world
+    (tmp_path / "world_summary.json").write_text(json.dumps(_summary_with_places()))
+    _write(tmp_path, _campaign())
+    player_atlas.render_plates(str(tmp_path), "c1")
+    result = player_atlas.export(str(tmp_path), "c1")
+    record = result["gazetteer"]
+    assert record["pages"] == 1 and record["first_page"] == 5
+    reader = pypdf.PdfReader(result["path"])
+    assert len(reader.pages) == result["pages"] == 3 + 2 + 1
+    text = reader.pages[record["first_page"] - 1].extract_text()
+    flat = " ".join(text.split())
+    # The shown capital on the renamed regional plate (page 4), the revealed
+    # place of power, and public geography the fog has lifted from.
+    assert "Anchor capital 4" in flat
+    assert "Glass Wood, The" in flat and "Mirrorwater" in flat
+    # Nothing hidden, nothing under the fog, nothing the plates do not letter.
+    assert _leaks(text) == [] and "Sunken Crown" not in text
+    assert "Farmere" not in text
+    full = "\n".join(page.extract_text() for page in reader.pages)
+    assert _leaks(full) == []
+
+
+def test_the_authors_book_indexes_what_the_players_book_leaves_out(world, monkeypatch):
+    """The control for the test above: the same saved world, bound for the
+    author, does list the hidden places, so their absence is the rules."""
+    from world.pdf_atlas import _plan
+    tmp_path, _offered = world
+    (tmp_path / "world_summary.json").write_text(json.dumps(_summary_with_places()))
+    (tmp_path / "plates").mkdir()
+    for row in _inputs()["summary"]["atlas_plates"]:
+        Image.new("RGB", (60, 30)).save(tmp_path / "plates" / f"{row['file']}.png")
+    _plan_record, gazetteer = _plan(str(tmp_path), page="a4", labelled=True, edges="margins",
+                                    plates_dir=None, facts=None, places=None, plate_regions=None)
+    names = {row["name"] for row in gazetteer["entries"]}
+    assert {"Hollowmere", "Gloomhaven", "Brinewick", "Sunken Crown, The", "Farmere",
+            "Anchor", "Glass Wood, The", "Mirrorwater"} <= names

@@ -60,6 +60,16 @@ since Delta V4, which was shared with invited testers on 30 September
   tools*) has your roads, the generated roads and the sea lanes as lines,
   each in its own folder with names and ranks, crossing the date line
   correctly in Google Earth.
+- **The bound atlas has a gazetteer.** The *Atlas PDF* now ends with an
+  index of every place its plates letter: settlements (as capital, city or
+  town), realms, continents, oceans and seas, lakes, rivers, ranges and
+  places of power, in alphabetical order under letter headings, each with
+  what it is and the pages of the plates that show it. A place is cited on
+  the closest plates that hold it, and on the world plate only when no other
+  plate does. It sets in two to four columns by paper size, takes its own
+  line in the contents, and works with margins or bleed. The player atlas
+  gets one too, listing only what the players' plates show them. An
+  unlabelled atlas has none, since its plates name nothing.
 
 ## Writing and the Compendium
 

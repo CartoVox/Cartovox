@@ -515,3 +515,23 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     assert "cannot follow" in result["butterfly"][1]
     assert result["refused"] is False
     assert result["button"] == ["Download PDF", True, "Choose at least one layer."]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_pdf_plan_names_the_gazetteer_when_the_book_carries_one():
+    result = _run("""
+      const plan={page:'a4',page_mm:[210,297],labelled:true,plates:6,pages:15,
+        world:'Ulnrond',counts:{world:1,continent:1,region:4},estimated_bytes:2500000,
+        density:{minimum_dpi:353,maximum_dpi:600,ceiling_dpi:600,reduced_plates:0},
+        limitations:['sRGB.'],gazetteer:{pages:6,entries:1204,first_page:9},ready:true};
+      const fetch=async()=>({ok:true,json:async()=>plan,blob:async()=>({size:1})});
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      await controller.exportPdfAtlas({preventDefault(){}});
+      const first=nodes.get('atlas-pdf-plan-summary').textContent;
+      plan.gazetteer={pages:0,entries:0};plan.pages=9;
+      await controller.exportPdfAtlas({preventDefault(){}});
+      process.stdout.write(JSON.stringify([first,nodes.get('atlas-pdf-plan-summary').textContent]));
+    """)
+    assert result[0] == ("15 pages: 6 map plates, title, contents, a gazetteer of 1,204 places, "
+                         "and production notes.")
+    assert result[1] == "9 pages: 6 map plates, title, contents, and production notes."

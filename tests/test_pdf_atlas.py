@@ -342,3 +342,212 @@ def test_the_print_edition_is_its_own_file_and_unknown_edges_are_refused(tmp_pat
         atlas_plan(world, edges="full")
     plan = atlas_plan(world, edges="bleed")
     assert "3 mm of parchment bleed" in " ".join(plan["limitations"])
+
+
+# --- the gazetteer ----------------------------------------------------------
+
+def _atlas_world(tmp_path):
+    """A world whose plates record their windows and whose summary names
+    places on each, at the date line and off every plate."""
+    world = _world(tmp_path)
+    summary = {
+        "names": {
+            "world": "Hanahara",
+            "cities": {"C1": "Tonoshima", "C2": "Ærendal", "s1": "Dul'Gund",
+                       "t1": "Karesport", "t2": "Edgewater"},
+            "rivers": {"R1": "The Xal'Ulhu"},
+            "ocean_sites": [{"name": "The Cold Deep", "row": 715, "col": 10}],
+        },
+        "cradles": [{"lat": 10.0, "lon": 20.0}, {"lat": -40.0, "lon": 100.0}],
+        "secondary_centres": [{"lat": 12.0, "lon": 21.0}],
+        "towns": [{"lat": 5.0, "lon": 179.5},
+                  # On the region plate's edge: cut by its frame, so the
+                  # continent plate is cited instead.
+                  {"lat": 14.99, "lon": 22.0}],
+        "rivers": [{"mouth": {"lat": 11.0, "lon": 19.0}, "length_km": 300}],
+        "atlas_plates": [
+            {"file": "00-world", "kind": "world", "region": [-62.0, 90.0, -180.0, 180.0]},
+            {"file": "01-karesato", "kind": "continent", "region": [0.0, 30.0, 0.0, 40.0]},
+            {"file": "12-empire-of-tonoshima", "kind": "region", "region": [8.0, 15.0, 15.0, 25.0]},
+        ],
+    }
+    (tmp_path / "world_book" / "world_summary.json").write_text(
+        json.dumps(summary), encoding="utf-8")
+    return world
+
+
+def test_a_window_holds_its_places_round_the_date_line_and_clear_of_its_frame():
+    from world.pdf_atlas import place_on_plate
+    assert place_on_plate(10, 20, (0, 30, 0, 40))
+    assert not place_on_plate(10, 41, (0, 30, 0, 40))
+    # A window crossing the date line, as a western edge east of the eastern.
+    across = (-10, 10, 170, -170)
+    assert place_on_plate(0, 179.5, across) and place_on_plate(0, -175, across)
+    assert place_on_plate(0, 185, across), "longitude is read round the circle"
+    assert not place_on_plate(0, 160, across) and not place_on_plate(0, -160, across)
+    # The whole circle and the poles are not edges a frame cuts.
+    assert place_on_plate(0, 180, (-90, 90, -180, 180))
+    assert place_on_plate(-90, 0, (-90, 90, -180, 180))
+    # Within a hundredth of the span of a cut edge is on the frame, not the plate.
+    assert not place_on_plate(29.9, 20, (0, 30, 0, 40))
+    assert not place_on_plate(10, 0.2, (0, 30, 0, 40))
+
+
+def test_each_place_is_cited_on_the_closest_plates_that_hold_it(tmp_path):
+    from world.pdf_atlas import _plan
+    plan, gazetteer = _plan(_atlas_world(tmp_path), page="a4", labelled=True,
+                            edges="margins", plates_dir=None, facts=None,
+                            places=None, plate_regions=None)
+    cited = {(row["name"], row["kind"]): row["pages"] for row in gazetteer["entries"]}
+    # Plates: world p3, Karesato p4, Empire of Tonoshima p5.
+    assert cited[("Tonoshima", "capital")] == [4, 5]
+    assert cited[("Dul'Gund", "city")] == [4, 5]
+    assert cited[("Xal'Ulhu, The", "river")] == [4, 5]
+    # Only the world plate holds these, so only it is cited.
+    assert cited[("Ærendal", "capital")] == [3]
+    assert cited[("Karesport", "town")] == [3]
+    assert cited[("Edgewater", "town")] == [4]
+    # An ocean named below the band the world plate was cropped to is on no
+    # plate, so it is left out rather than sent to a page that lacks it.
+    assert not any(name.startswith("Cold Deep") for name, _kind in cited)
+    assert plan["gazetteer"]["unplotted"] == 1
+    assert plan["gazetteer"]["entries"] == len(cited) == 6
+
+
+def test_entries_are_alphabetical_folded_and_grouped_under_their_letter(tmp_path):
+    from world.pdf_atlas import _fold, _index_name, _plan
+    assert _index_name("The Xal'Ulhu") == ("Xal'Ulhu, The", "xalulhu the")
+    assert _index_name("Theodmark")[0] == "Theodmark"
+    assert _fold("Ærendal") == "aerendal" and _fold("Ébrel-Ôst") == "ebrel ost"
+    _plan_record, gazetteer = _plan(_atlas_world(tmp_path), page="a4", labelled=True,
+                                    edges="margins", plates_dir=None, facts=None,
+                                    places=None, plate_regions=None)
+    names = [row["name"] for row in gazetteer["entries"]]
+    # Ærendal files as Aerendal, before the Ds; the river under X, not T.
+    assert names == ["Ærendal", "Dul'Gund", "Edgewater",
+                     "Karesport", "Tonoshima", "Xal'Ulhu, The"]
+    blocks = [block for page in gazetteer["pages"] for column in page["columns"]
+              for block in column]
+    heads = [block["letter"] for block in blocks if block["type"] == "head"]
+    assert heads == ["A", "D", "E", "K", "T", "X"]
+    # Every heading is followed by an entry under the same letter.
+    for index, block in enumerate(blocks):
+        if block["type"] == "head":
+            assert blocks[index + 1]["type"] == "entry"
+            assert blocks[index + 1]["letter"] == block["letter"]
+
+
+def _gazetteer_text(reader, record):
+    first = record["first_page"]
+    return "\n".join(reader.pages[number - 1].extract_text()
+                     for number in range(first, first + record["pages"]))
+
+
+@pytest.mark.parametrize("page", sorted(PAGE_SIZES_MM))
+@pytest.mark.parametrize("edges", ["margins", "bleed"])
+def test_the_gazetteer_is_bound_between_the_plates_and_the_colophon(tmp_path, page, edges):
+    world = _atlas_world(tmp_path)
+    plan = atlas_plan(world, page=page, edges=edges)
+    target = str(tmp_path / "book.pdf")
+    result = build_pdf_atlas(world, target, page=page, edges=edges)
+    reader = pypdf.PdfReader(target)
+    record = result["gazetteer"]
+    assert record == plan["gazetteer"]
+    assert record["pages"] == 1 and record["first_page"] == 6
+    assert len(reader.pages) == plan["pages"] == result["pages"] == 3 + 3 + 1
+    text = _gazetteer_text(reader, record)
+    assert "Gazetteer" in text and "Tonoshima" in text and "Xal'Ulhu, The" in text
+    assert "Cold Deep" not in text
+    # The contents page names it, at its page, after the plates.
+    assert result["contents"][-1] == {"title": "Gazetteer", "kind": "gazetteer", "page": 6}
+    assert "Gazetteer" in reader.pages[1].extract_text()
+    assert "Colophon" in reader.pages[-1].extract_text()
+    assert "gazetteer indexes 6 named places" in " ".join(
+        reader.pages[-1].extract_text().split())
+
+
+def test_a_long_gazetteer_runs_on_numbered_pages_and_the_plan_counts_them(tmp_path):
+    world = _atlas_world(tmp_path)
+    places = [{"name": f"Place {index:04d} of the Long Valley", "kind": "town",
+               "source": "cities", "lat": 10.0, "lon": 20.0}
+              for index in range(600)]
+    for page in ("a5", "a3"):
+        plan = atlas_plan(world, page=page, places=places)
+        target = str(tmp_path / f"long-{page}.pdf")
+        result = build_pdf_atlas(world, target, page=page, places=places)
+        reader = pypdf.PdfReader(target)
+        record = result["gazetteer"]
+        assert record["pages"] > 1 and record["entries"] == 600
+        assert len(reader.pages) == plan["pages"] == 3 + 3 + record["pages"]
+        for offset in range(record["pages"]):
+            number = record["first_page"] + offset
+            lines = reader.pages[number - 1].extract_text().split("\n")
+            assert str(number) in [line.strip() for line in lines], (page, number)
+        text = _gazetteer_text(reader, record)
+        assert all(f"Place {index:04d}" in text for index in range(600))
+
+
+def test_the_columns_stay_inside_the_page_and_end_level(tmp_path):
+    from world.pdf_atlas import (_font_properties, _gazetteer_style, _measurer,
+                                 gazetteer_entries, plate_sequence, _plate_windows)
+    world = _atlas_world(tmp_path)
+    places = [{"name": f"{'Long ' * (index % 7)}Name {index}", "kind": "arid mountains",
+               "source": "lands", "lat": 10.0, "lon": 20.0} for index in range(500)]
+    plates = plate_sequence(world)
+    entries, stats = gazetteer_entries(places, plates, _plate_windows(world, plates, None, None))
+    from world.pdf_atlas import _typeset
+    for page in PAGE_SIZES_MM:
+        layout = _typeset(entries, stats, page, _font_properties())
+        style = _gazetteer_style(page)
+        measure = _measurer(_font_properties())
+        col_pt = style["col_w"] * 72
+        assert style["side"] * 2 + style["text_w"] == pytest.approx(style["width"])
+        for laid in layout["pages"]:
+            heights = []
+            for blocks in laid["columns"]:
+                used = sum(block["height"] for block in blocks)
+                assert laid["top"] - used >= style["bottom"] - 1e-9, page
+                heights.append(used)
+                for block in blocks:
+                    if block["type"] != "entry":
+                        continue
+                    room = col_pt - measure(block["pages"], "body", style["size"])
+                    for runs in block["lines"]:
+                        text, face, size, x = runs[-1]
+                        assert x + measure(text, face, size) <= room, (page, text)
+        last = [sum(block["height"] for block in blocks)
+                for blocks in layout["pages"][-1]["columns"] if blocks]
+        assert max(last) - min(last) <= 4 * style["line"], (page, last)
+
+
+def test_the_cap_keeps_the_places_readers_look_up_and_says_what_it_left(tmp_path, monkeypatch):
+    import world.pdf_atlas as pdf_atlas
+    world = _atlas_world(tmp_path)
+    monkeypatch.setattr(pdf_atlas, "GAZETTEER_CAP", 4)
+    plan = atlas_plan(world)
+    record = plan["gazetteer"]
+    assert record["capped"] and record["entries"] == 4 and record["omitted"] == 2
+    target = str(tmp_path / "capped.pdf")
+    result = build_pdf_atlas(world, target)
+    reader = pypdf.PdfReader(target)
+    text = " ".join(_gazetteer_text(reader, result["gazetteer"]).split())
+    # The river and the capitals and the city before towns: the towns are cut.
+    for name in ("Xal'Ulhu", "Tonoshima", "Ærendal", "Dul'Gund"):
+        assert name in text
+    assert "Karesport" not in text and "Edgewater" not in text
+    assert "stops at 4 places" in text
+    assert "4 of 6 named places" in " ".join(reader.pages[-1].extract_text().split())
+
+
+def test_an_unlabelled_book_has_no_gazetteer_because_its_plates_name_nothing(tmp_path):
+    world = _atlas_world(tmp_path)
+    plan = atlas_plan(world, labelled=False)
+    assert plan["gazetteer"]["pages"] == 0 and "no names" in plan["gazetteer"]["reason"]
+    assert plan["pages"] == 4
+
+
+def test_plates_without_saved_windows_are_bound_without_an_index(tmp_path):
+    # The fixture world above records no plate windows.
+    plan = atlas_plan(_world(tmp_path))
+    assert plan["gazetteer"]["pages"] == 0 and plan["pages"] == 6
+    assert plan["gazetteer"]["reason"]

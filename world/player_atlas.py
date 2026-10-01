@@ -17,7 +17,9 @@ the player vault read the same rules):
   are shown;
 * with the campaign's fog on, the map is veiled where the party has not been;
 * the title page carries the campaign's player title and player summary, not
-  the author's thesis, and a plate named for something hidden is renamed.
+  the author's thesis, and a plate named for something hidden is renamed;
+* the gazetteer at the back indexes only what these plates letter where the
+  party can read it (`player_places`).
 
 Author landmarks, hotspots and hand-written labels are never drawn on plates,
 so there is nothing of theirs to take out. What stays is public geography:
@@ -214,6 +216,67 @@ def _public_names(names: Mapping[str, Any]) -> Set[str]:
     if names.get("world"):
         public.add(str(names["world"]))
     return public
+
+
+#: Gazetteer kinds a player plate letters whatever the campaign's rules: the
+#: public geography above. Deserts and natural regions are left out because
+#: no plate letters them, so nothing on a player's page would answer them.
+PUBLIC_GAZETTEER_KINDS = ("realms", "continents", "oceans", "waters", "lakes",
+                          "rivers", "ranges")
+_POWER_ID = re.compile(r"^(?:P|power_)(\d+)$")
+
+
+def player_places(world_dir: str, campaign: Mapping[str, Any],
+                  shown: List[Mapping[str, Any]], radius_km: float) -> List[Dict[str, Any]]:
+    """The gazetteer of a player atlas: only what the players' plates letter.
+
+    The same rules the plates are drawn by (`player_inputs`): a settlement
+    when the party is shown it, matched as the plates match it, so a hidden
+    town is in neither; a place of power once revealed; public geography
+    wherever the fog has lifted at its point, since under the veil its name
+    is printed but cannot be read. ``shown`` is already fogged.
+    """
+    from .pdf_atlas import gazetteer_places
+
+    fog = campaign.get("fog")
+    towns = [row for row in shown if row.get("category") in SETTLEMENT_CATEGORIES]
+    revealed = {int(match.group(1)) for row in shown if row.get("category") == "wonders"
+                for match in [_POWER_ID.match(str(row.get("id") or ""))] if match}
+    places = []
+    for place in gazetteer_places(world_dir):
+        source = place["source"]
+        fid = str(place.get("id") or "").split(":", 1)[-1]
+        if source == "cities":
+            keep = any((not fid.startswith("t") and str(row["id"]) == fid)
+                       or (str(row.get("name")) == place["name"]
+                           and _near(float(row["lat"]), float(row["lon"]), place["lat"], place["lon"]))
+                       for row in towns)
+        elif source == "powers":
+            match = _POWER_ID.match(fid)
+            keep = bool(match) and int(match.group(1)) in revealed
+        elif source in PUBLIC_GAZETTEER_KINDS:
+            keep = campaign_fog.visible(fog, place["lon"], place["lat"], radius_km)
+        else:
+            keep = False
+        if keep:
+            places.append(place)
+    return places
+
+
+def player_plate_regions(world_dir: str, record: Mapping[str, Any]) -> Dict[str, Any]:
+    """Each drawn player plate's window: its author plate's, found by source.
+
+    A player plate is renamed when its title names something hidden, so it
+    is found by the author plate it was drawn from. The fingerprint holds
+    the author's ``atlas_plates``, so a current record's windows are the
+    saved ones.
+    """
+    from .manifest import read_json
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    saved = {str(row.get("file")): row.get("region")
+             for row in summary.get("atlas_plates") or [] if isinstance(row, Mapping)}
+    return {str(row["file"]): saved.get(str(row.get("source")))
+            for row in record.get("plates") or [] if row.get("file")}
 
 
 def fog_raster(campaign: Mapping[str, Any], radius_km: float) -> Optional[np.ndarray]:
@@ -443,13 +506,20 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
                        "are out of date. Draw it first.")
     facts = {"name": str(campaign.get("player_title") or "The known world"),
              "thesis": str(campaign.get("player_summary") or "").strip()}
+    # The gazetteer is read again from the campaign's rules at binding time,
+    # as the plates were at drawing: the record is current only when those
+    # rules have not changed since.
+    shown, radius_km = shown_features(world_dir, campaign)
+    places = player_places(world_dir, campaign, shown, radius_km)
     directory = os.path.join(world_dir, "exports")
     target = os.path.join(directory, f"player-atlas-{campaign['id']}-{page}{atlas_file_suffix(True, edges)}.pdf")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(handle)
     try:
         result = build_pdf_atlas(world_dir, temporary, page=page, edges=edges,
-                                 plates_dir=record["plates_dir"], facts=facts)
+                                 plates_dir=record["plates_dir"], facts=facts,
+                                 places=places,
+                                 plate_regions=player_plate_regions(world_dir, record))
         os.replace(temporary, target)
     finally:
         if os.path.exists(temporary):

@@ -1219,8 +1219,10 @@
           ? `${plan.world} · ${pageName}${dimensions}`
           : `${plan.world || 'This world'} has no illustrated plates to bind`;
         const summary = node('atlas-pdf-plan-summary');
+        const gazetteer = plan.gazetteer?.pages
+          ? `a gazetteer of ${Number(plan.gazetteer.entries).toLocaleString('en-US')} places, ` : '';
         if (summary) summary.textContent = plan.ready
-          ? `${plan.pages} pages: ${plan.plates} map plate${plan.plates === 1 ? '' : 's'}, title, contents, and production notes.`
+          ? `${plan.pages} pages: ${plan.plates} map plate${plan.plates === 1 ? '' : 's'}, title, contents, ${gazetteer}and production notes.`
           : 'Create the illustrated atlas first, then return here to bind it.';
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
