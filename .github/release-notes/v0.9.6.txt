@@ -3,3 +3,25 @@ CartoVox Delta V5 — in development
 Delta V5 is the fifth Delta release. Everything below is new or fixed
 since Delta V4, which was shared with invited testers on 30 September
 2026. This note grows as the work lands.
+
+## Realms, towns and roads
+
+- **Roads on a world you already have.** A world built without roads had
+  no way to get them back, and roads could not be drawn after a world was
+  made. The World panel's **Realms & settlements** now has **Roads**
+  (Generated roads / Only the roads I draw / No roads) and **Sea lanes**.
+  Switching them rebuilds from the peoples onward, so the terrain,
+  climate and rivers stay exactly as they were. A world built with roads
+  off now reads as "Only the roads I draw", so a road you draw is built
+  without switching anything first.
+- **A Road tool in the Sculptor** (Story › Road, key **W**). Click the
+  road's points, and end it beside a town to join the town; name it and
+  give it a rank (trunk, road or track). It shows on the map at once and
+  waits in the pending edits until you apply. Every rebuild keeps it, even
+  with generated roads off, and joins its ends to its towns wherever the
+  rebuild placed them. Select a drawn road to remove it or draw it again.
+- **Roads you draw are roads everywhere**: on the map, in journeys, in
+  the approach roads of a settlement planned from the world, in the
+  GeoJSON export (marked as yours, with name and rank) and in the vector
+  map. Roads drawn on the blank canvas or imported from a map are still
+  shown as drawn, as before.
