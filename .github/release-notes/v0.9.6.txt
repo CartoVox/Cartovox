@@ -182,6 +182,15 @@ since Delta V4, which was shared with invited testers on 30 September
   CartoVox, neither of which the agreement names (section 6.3(a)). It no
   longer sends either; installed memory, which the agreement does name,
   stays.
+- **The usage report now names the map views and styles you use.** It
+  counted features only by the names some buttons happened to carry, so
+  most of the app went unrecorded: the map views, reading desks, Create
+  choices, realm actions and most settings. Now about 85% of the app's
+  controls are counted by CartoVox's own name for them, along with which
+  projection, style, preset or export format you choose (section 6.3(b)).
+  It still never sends anything of yours: no world, book, place or lore
+  names, no coordinates, nothing you type. Choices that list your own
+  worlds, books or places count only that you used them.
 - **Another website cannot drive CartoVox.** A web page open in your
   browser could ask the local CartoVox server to write exports and previews
   into your worlds. CartoVox now refuses any request that another site
