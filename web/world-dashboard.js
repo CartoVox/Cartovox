@@ -23,6 +23,11 @@
       let buildRecordVersion = 0;
       let healthVersion = 0;
       let commandVersion = 0;
+      /* "What this world means": the findings of the world on screen, kept
+         per world and revision so redrawing the dashboard does not ask the
+         server again. */
+      let meaning = { key: '', data: null };
+      let meaningVersion = 0;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -52,6 +57,7 @@
         buildRecordVersion += 1;
         healthVersion += 1;
         commandVersion += 1;
+        meaningVersion += 1;
         doc.removeEventListener?.('click', handleBuildRecordDisclosure);
       }
 
@@ -82,7 +88,90 @@
         }
       }
 
+      /* The card's findings, each a door to the decision map it was read
+         from. The server measures them from the saved world
+         (world/world_meaning.py); nothing here invents a number. */
+      function meaningKey(world = {}) {
+        return state.activeWorldId
+          ? `${state.activeWorldId}:${world.active_revision || ''}` : '';
+      }
+
+      function renderMeaningFinding(finding) {
+        const id = escapeHtml(finding.id);
+        const place = finding.place || {};
+        const why = finding.why || {};
+        const mapLabel = finding.map?.label || finding.title;
+        return `<li class="world-meaning-finding" data-meaning-id="${id}">
+          <span class="world-meaning-kicker">${escapeHtml(finding.title)}</span>
+          <span class="world-meaning-sentence">${escapeHtml(finding.sentence)}</span>
+          ${finding.detail ? `<span class="world-meaning-detail">${escapeHtml(finding.detail)}</span>` : ''}
+          <span class="world-meaning-actions">
+            <button type="button" class="world-meaning-open" data-meaning-open="${id}"
+                    title="Open ${escapeHtml(mapLabel)} at ${escapeHtml(place.name || 'this place')}">Show on the map</button>
+            <button type="button" class="world-meaning-why" data-meaning-why="${id}"
+                    title="Open the cell inspector at ${escapeHtml(place.name || 'this place')}">${escapeHtml(why.label || 'Why here?')}</button>
+          </span>
+        </li>`;
+      }
+
+      function fillMeaning(data) {
+        const host = node('world-meaning');
+        if (!host) return;
+        const findings = Array.isArray(data?.findings) ? data.findings : [];
+        if (!findings.length) {
+          host.hidden = true;
+          host.innerHTML = '';
+          return;
+        }
+        host.innerHTML = `<h3 id="world-meaning-title" class="world-meaning-head">What this world means</h3>
+          <ol class="world-meaning-list">${findings.map(renderMeaningFinding).join('')}</ol>`;
+        host.hidden = false;
+      }
+
+      async function loadMeaning(world = {}) {
+        const key = meaningKey(world);
+        if (!key || !node('world-meaning')) return null;
+        if (meaning.key === key && meaning.data) {
+          fillMeaning(meaning.data);
+          return meaning.data;
+        }
+        const worldId = state.activeWorldId;
+        const version = ++meaningVersion;
+        if (!request) return null;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/meaning`);
+          const data = response.ok ? await response.json() : null;
+          if (version !== meaningVersion || state.activeWorldId !== worldId) return null;
+          meaning = { key, data };
+          fillMeaning(data);
+          return data;
+        } catch (error) {
+          // The card is a doorway, not a requirement: without it the panel
+          // is exactly what it was.
+          logWarn('Could not read what this world means', error);
+          if (version === meaningVersion) fillMeaning(null);
+          return null;
+        }
+      }
+
+      function meaningFinding(id) {
+        return (meaning.data?.findings || []).find(row => row.id === id) || null;
+      }
+
       function handleBuildRecordDisclosure(event) {
+        const open = event.target?.closest?.('[data-meaning-open]');
+        if (open) {
+          const finding = meaningFinding(open.dataset.meaningOpen);
+          if (finding) context.openWorldFinding?.(finding, { why: false });
+          return;
+        }
+        const why = event.target?.closest?.('[data-meaning-why]');
+        if (why) {
+          const finding = meaningFinding(why.dataset.meaningWhy);
+          if (finding) context.openWorldFinding?.(finding, { why: true });
+          return;
+        }
         const extreme = event.target?.closest?.('[data-world-extreme]');
         if (extreme) {
           locateExtreme(extreme.dataset.worldExtreme, extreme);
@@ -288,6 +377,7 @@
             `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
               ${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.</li>`).join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+          ${state.activeWorldId ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
           ${state.activeWorldId && world.realms_setting?.available ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements"></section>' : ''}
           ${renderFindings(warnings)}
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
@@ -331,6 +421,7 @@
         /* Realms & settlements fills its own row (realms-control.js), so the
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
+        loadMeaning(world);
       }
 
       function prepareGenerationModal(step, subtitle, cancellable) {
@@ -1102,6 +1193,8 @@
         renderReseedPanel,
         renderLineage,
         renderInterviewRecord,
+        loadMeaning,
+        meaningFinding,
         isInitialized: () => initialized,
       });
       return controller;

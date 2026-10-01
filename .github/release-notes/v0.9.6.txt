@@ -53,6 +53,20 @@ since Delta V4, which was shared with invited testers on 30 September
   · 12 from your map", and a replicated GeoJSON or Azgaar world reads its
   file again in full, keeping its roads' origin and its provinces,
   cultures and realm details.
+- **What this world means.** The World panel now opens with a few
+  findings about the world in front of you rather than a list of map
+  layers: how much of it is drought-exposed and which region is worst,
+  which settlement has the shortest growing window, which border runs
+  longest through mountains or desert, how many towns sit on wide
+  floodplains, where the land recycles its own rain. Each is one sentence
+  with a measured number and a named place, read from the saved world --
+  nothing is re-simulated, and it takes about a tenth of a second.
+  **Show on the map** opens the decision map it came from, at the right
+  layer, centred on that place; **Why?** opens the cell inspector there,
+  with the climate explanation when the finding is about rain or warmth.
+  The card shows the two to four findings that are most unusual for this
+  world, so two worlds show different cards; a world whose saved data
+  cannot support a finding simply leaves it out.
 
 ## Exports
 
@@ -349,3 +363,14 @@ since Delta V4, which was shared with invited testers on 30 September
   shared parts of the running job with the build still writing them, so it
   could in principle catch them half-written. No tester has reported it;
   the check now reads a complete copy.
+- **The growing-window map read the rainfall wrong.** The agricultural
+  calendar scored each season's rain as millimetres a year, but the saved
+  seasonal samples are the climate solver's relative rainfall -- a few
+  units, not hundreds of millimetres -- so almost every season looked too
+  dry to grow in: on one saved world, 426 of 431 settlements showed no
+  viable window at all. Each sample is now scaled so the season-weighted
+  mean is the place's annual rainfall, as the Koppen classification reads
+  the same fields. The same world now shows 218 settlements that can grow
+  all year and 62 with one season or none. The map redraws itself the
+  next time it is opened.
+

@@ -663,6 +663,25 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 404)
 
 
+def get_meaning(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """The World panel's "What this world means" findings.
+
+    Its own route rather than part of the world payload: the payload is
+    read on every open and must stay a JSON read, while the findings
+    decompress a dozen saved fields (about 100 ms, then cached until the
+    archive changes). The panel asks for them after it has drawn.
+    """
+    from world.world_meaning import world_meaning
+
+    try:
+        return JsonResponse(world_meaning(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_edits(world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
     from world.edit_schema import SCHEMA_VERSION, flatten_operations
@@ -1670,6 +1689,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/climate-why", "climate-why",
                  get_climate_why),
     _world_route("/api/worlds/{world_id}/cell", "cell", get_cell),
+    _world_route("/api/worlds/{world_id}/meaning", "meaning", get_meaning),
     _world_route("/api/worlds/{world_id}/edits", "edits", get_edits),
     _world_route("/api/worlds/{world_id}/maps", "maps", get_maps),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",

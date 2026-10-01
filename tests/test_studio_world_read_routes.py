@@ -31,8 +31,9 @@ def test_parameterized_world_registry_is_unique_and_governed():
     # the web of relations did; 72 once a name could be asked for by meaning;
     # 73 once a province's counties (and their parts) could be read; 74 once
     # a world's mineral and gem deposits could be pinpointed; 75 once the
-    # Lexicon could be read.
-    assert len(patterns) == len(set(patterns)) == 75
+    # Lexicon could be read; 76 once the World panel could ask what a world
+    # means (GET meaning).
+    assert len(patterns) == len(set(patterns)) == 76
     assert "/api/worlds/{world_id}/deposits" in patterns
     assert "/api/worlds/{world_id}/manuscript/chapter-figure" in patterns
     assert "/api/worlds/{world_id}/sculpt-field" in patterns

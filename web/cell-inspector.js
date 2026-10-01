@@ -468,7 +468,14 @@
           if (options.focusSection) {
             revealSection(doc.getElementById?.(options.focusSection));
           }
-          if (options.explainClimate) await explainClimate(lat, lon);
+          if (options.explainClimate) {
+            await explainClimate(lat, lon);
+            // The explanation grows the panel above whatever was revealed,
+            // so a reading asked to land on it lands again once it is there.
+            if (options.focusSection && version === inspectVersion) {
+              revealSection(doc.getElementById?.(options.focusSection));
+            }
+          }
         } catch (error) {
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;
           if (elements.cellInspectorBody) {

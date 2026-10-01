@@ -305,10 +305,13 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_midwinter_temperature", "season_spring_temperature",
             "season_midsummer_temperature", "season_autumn_temperature",
             "season_midwinter_precip_raw", "season_spring_precip_raw",
-            "season_midsummer_precip_raw", "season_autumn_precip_raw"),
+            "season_midsummer_precip_raw", "season_autumn_precip_raw",
+            "precip_annual"),
         "primary_field": "growing_window_count", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "agricultural_calendar",
-        "recipe_version": 1,
+        # 2: the rainfall samples are rescaled to mm/year by the annual
+        # precipitation before they are scored (they are relative units).
+        "recipe_version": 2,
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",

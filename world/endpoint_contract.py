@@ -185,6 +185,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ("/meaning", "world.world_meaning"),
     ("/settlement-catalog", "world.settlement_context"),
     ("/settlement-context", "world.settlement_context"),
     ("/api/artwork-library", "world.artwork_library"),
@@ -400,7 +401,7 @@ def _side_effect(method: str, pattern: str) -> str:
         if any(marker in pattern for marker in (
                 "/scaled-map", "/styles/", "/deposits")):
             return "local-cache-write"
-        if pattern.endswith(("/downscale", "/dynamic-map")):
+        if pattern.endswith(("/downscale", "/dynamic-map", "/meaning")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):

@@ -962,6 +962,18 @@
          from somewhere else — a piece of cell evidence, a finding — need to
          be able to say "that map is not in this world" instead of leaving a
          click that plainly did nothing. */
+      /* Choose which layer of a dynamic map shows next, before it is
+         opened: a finding on the World panel opens the water-security map
+         at its drought-exposure layer, not at whichever layer was last. */
+      function setDynamicVariant(viewId, variantKey) {
+        const view = state.mapCatalog.find(item => item.id === viewId);
+        const filter = dynamicMapFilter(view);
+        if (!filter || !(view.dynamic.variants || []).some(
+          row => row.key === variantKey)) return false;
+        filter.variant = variantKey;
+        return true;
+      }
+
       function selectMapView(viewId) {
         const view = state.mapCatalog.find(item => item.id === viewId);
         if (!view || !view.available) return false;
@@ -1354,6 +1366,7 @@
         displayMapView,
         refreshActiveDynamicMap,
         selectMapView,
+        setDynamicVariant,
         createMapView,
         loadMapCatalog,
         toggleBestQualityMaps,

@@ -242,8 +242,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # server had long offered and the app never called). 215 with a world's
     # Lexicon (its GET, the PATCH that changes a root, the CSV/Markdown
     # export) and a saved world's language families (POST naming-families,
-    # a rebuild from the names onward).
-    assert len(actions) == 215
+    # a rebuild from the names onward). 216 with the World panel's "What
+    # this world means" findings (GET meaning).
+    assert len(actions) == 216
     assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
         'GET /api/performance', 'POST /api/performance'}
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
@@ -343,3 +344,10 @@ def test_settlement_creation_body_limit_matches_runtime():
     import world.endpoint_contract as contract
     row = next(row for row in contract.endpoint_contracts() if row["id"] == "POST /api/scenes")
     assert row["request"]["max_body_bytes"] == MAX_SETTLEMENT_JSON_BODY_BYTES == 64 * 1024 * 1024
+
+
+def test_world_meaning_is_a_governed_read_only_computation():
+    row = _by_id()["GET /api/worlds/{world_id}/meaning"]
+    assert row["owner"]["service"] == "world.world_meaning"
+    assert row["side_effect"] == "read-only-computation"
+    assert row["response"]["media_type"] == "application/json"

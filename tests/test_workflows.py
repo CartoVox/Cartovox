@@ -572,7 +572,10 @@ class ClientTests(unittest.TestCase):
         self.assertIn('id="btn-climate-explain"', markup)
         self.assertIn("setClimateExplainArmed", self.source)
         self.assertIn("{ explainClimate: true }", interactions)
-        self.assertIn("if (options.explainClimate) await explainClimate",
+        # Since the World panel's findings ask for the explanation and a
+        # section to land on, the inspector lands again once it has arrived.
+        self.assertIn("if (options.explainClimate) {\n"
+                      "            await explainClimate(lat, lon);",
                       inspector)
 
 

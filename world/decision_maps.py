@@ -157,8 +157,8 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "inputs": [
         {"field": "four seasonal temperatures", "units": "deg C",
          "role": "cold and heat constraints", "normalization": "soft 2 to 10 C cold ramp and 30 to 42 C heat ramp"},
-        {"field": "four seasonal precipitation rates", "units": "mm/year rate",
-         "role": "seasonal moisture", "normalization": "0 to 600 mm/year-rate availability with excess-rain drainage penalty"},
+        {"field": "four seasonal rainfall samples and annual precipitation", "units": "relative samples rescaled to mm/year rates",
+         "role": "seasonal moisture", "normalization": "each sample x annual precipitation / its season-weighted mean (as Koppen reads them); 0 to 600 mm/year-rate availability with excess-rain drainage penalty"},
         {"field": "river/lake distance and shallow groundwater", "units": "km and mm",
          "role": "irrigation-access proxy", "normalization": "250 km distance decay and log 0 to 2500 mm storage"},
         {"field": "soil fertility, depth, drainage, and rockiness", "units": "saved field units",
@@ -380,6 +380,54 @@ def _resize(field: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
         (shape[1], shape[0]), Image.Resampling.BICUBIC), dtype=float)
 
 
+def drought_components(fields: Mapping[str, np.ndarray],
+                       shape: tuple[int, int]) -> dict[str, np.ndarray]:
+    """The water-security inputs that need no distance search.
+
+    Drought exposure is built from these alone, so a reader that cannot
+    afford the surface-water distance (the World panel's findings) still
+    measures exactly what the map's drought-exposure layer shows.
+    """
+
+    def field(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)
+
+    aridity = np.maximum(field("aridity"), 0.0)
+    runoff = np.maximum(field("runoff_annual_mm"), 0.0)
+    groundwater = np.maximum(field("groundwater_storage_mm"), 0.0)
+    seasonal = np.stack([
+        np.maximum(field(f"season_{season}_precip_raw"), 0.0)
+        for season in SEASONS
+    ])
+    seasonal_mean = np.mean(seasonal, axis=0)
+    seasonal_reliability = np.divide(
+        np.min(seasonal, axis=0), np.maximum(seasonal_mean, 1e-6),
+        out=np.zeros(shape, dtype=float), where=seasonal_mean > 0.0)
+    seasonal_reliability = np.clip(seasonal_reliability, 0.0, 1.0)
+    dry_season_runoff = runoff * seasonal_reliability
+    annual_moisture = np.clip(aridity / 1.5, 0.0, 1.0)
+    dry_runoff_index = np.clip(
+        np.log1p(dry_season_runoff) / np.log1p(1200.0), 0.0, 1.0)
+    groundwater_buffer = np.clip(
+        np.log1p(groundwater) / np.log1p(2500.0), 0.0, 1.0)
+    drought_exposure = np.clip(1.0 - (
+        0.35 * annual_moisture
+        + 0.25 * seasonal_reliability
+        + 0.20 * dry_runoff_index
+        + 0.20 * groundwater_buffer
+    ), 0.0, 1.0)
+    return {
+        "aridity": aridity,
+        "groundwater": groundwater,
+        "seasonal_reliability": seasonal_reliability,
+        "dry_season_runoff": dry_season_runoff,
+        "annual_moisture": annual_moisture,
+        "dry_runoff_index": dry_runoff_index,
+        "groundwater_buffer": groundwater_buffer,
+        "drought_exposure": drought_exposure,
+    }
+
+
 def water_security_fields(fields: Mapping[str, np.ndarray],
                           *, radius_km: float = 6371.0) -> dict[str, np.ndarray]:
     """Calculate the composite and all inspectable component layers."""
@@ -391,30 +439,21 @@ def water_security_fields(fields: Mapping[str, np.ndarray],
     def field(name: str) -> np.ndarray:
         return _resize(np.asarray(fields[name]), shape)
 
-    aridity = np.maximum(field("aridity"), 0.0)
-    runoff = np.maximum(field("runoff_annual_mm"), 0.0)
-    groundwater = np.maximum(field("groundwater_storage_mm"), 0.0)
     suitability = np.clip(field("suitability"), 0.0, 1.0)
-    seasonal = np.stack([
-        np.maximum(field(f"season_{season}_precip_raw"), 0.0)
-        for season in SEASONS
-    ])
-    seasonal_mean = np.mean(seasonal, axis=0)
-    seasonal_reliability = np.divide(
-        np.min(seasonal, axis=0), np.maximum(seasonal_mean, 1e-6),
-        out=np.zeros(shape, dtype=float), where=seasonal_mean > 0.0)
-    seasonal_reliability = np.clip(seasonal_reliability, 0.0, 1.0)
-    dry_season_runoff = runoff * seasonal_reliability
+    drought = drought_components(fields, shape)
+    aridity = drought["aridity"]
+    groundwater = drought["groundwater"]
+    seasonal_reliability = drought["seasonal_reliability"]
+    dry_season_runoff = drought["dry_season_runoff"]
 
     grid = Grid(shape[1], shape[0], float(radius_km))
     distance_km = _surface_water_distance(fields, shape, grid)
     surface_access = np.exp(-distance_km / 250.0)
 
-    annual_moisture = np.clip(aridity / 1.5, 0.0, 1.0)
-    dry_runoff_index = np.clip(
-        np.log1p(dry_season_runoff) / np.log1p(1200.0), 0.0, 1.0)
-    groundwater_buffer = np.clip(
-        np.log1p(groundwater) / np.log1p(2500.0), 0.0, 1.0)
+    annual_moisture = drought["annual_moisture"]
+    dry_runoff_index = drought["dry_runoff_index"]
+    groundwater_buffer = drought["groundwater_buffer"]
+    drought_exposure = drought["drought_exposure"]
     supply = (
         0.24 * annual_moisture
         + 0.22 * dry_runoff_index
@@ -423,12 +462,6 @@ def water_security_fields(fields: Mapping[str, np.ndarray],
         + 0.16 * seasonal_reliability
     )
     security = np.clip(supply * (1.0 - 0.18 * suitability), 0.0, 1.0)
-    drought_exposure = np.clip(1.0 - (
-        0.35 * annual_moisture
-        + 0.25 * seasonal_reliability
-        + 0.20 * dry_runoff_index
-        + 0.20 * groundwater_buffer
-    ), 0.0, 1.0)
 
     def land_only(values: np.ndarray) -> np.ndarray:
         return np.where(land, np.asarray(values, dtype=np.float32), np.nan)
@@ -455,47 +488,104 @@ def _surface_water_distance(fields: Mapping[str, np.ndarray],
     return distance_km
 
 
-def agricultural_calendar_fields(
-        fields: Mapping[str, np.ndarray], *,
-        radius_km: float = 6371.0) -> dict[str, np.ndarray]:
-    """Return four growing-condition samples and best-window constraints."""
-    land = np.asarray(fields["land"], dtype=bool)
-    if land.ndim != 2 or min(land.shape) < 1:
-        raise ValueError("agricultural-calendar land field must be two-dimensional")
-    shape = land.shape
+#: A seasonal sample is a viable growing window at or above this score.
+GROWING_WINDOW_THRESHOLD = 0.55
 
-    def field(name: str) -> np.ndarray:
-        return _resize(np.asarray(fields[name]), shape)
 
-    grid = Grid(shape[1], shape[0], float(radius_km))
-    elevation = field("elevation")
+def seasonal_precip_rates(seasonal_raw: np.ndarray, precip_annual: np.ndarray,
+                          season_weights: np.ndarray | None = None
+                          ) -> np.ndarray:
+    """The four saved rainfall samples as mm/year rates.
+
+    ``season_*_precip_raw`` is the climate solver's relative rainfall, before
+    it is calibrated to the planet's water budget: a few units, not hundreds
+    of millimetres. Read as mm/year it made almost every season too dry to
+    grow in. Each cell's samples are scaled so their season-weighted mean is
+    that cell's saved annual precipitation -- the reading Koppen
+    classification makes of the same fields (``koppen.classify_arrays``).
+    """
+    seasonal_raw = np.maximum(np.asarray(seasonal_raw, dtype=float), 0.0)
+    weights = (np.full(len(SEASONS), 1.0 / len(SEASONS))
+               if season_weights is None else
+               np.asarray(season_weights, dtype=float))
+    if (weights.shape != (len(SEASONS),) or not np.isfinite(weights).all()
+            or weights.sum() <= 0):
+        weights = np.full(len(SEASONS), 1.0 / len(SEASONS))
+    weights = weights / weights.sum()
+    raw_annual = np.tensordot(weights, seasonal_raw, axes=(0, 0))
+    local_scale = (np.maximum(np.asarray(precip_annual, dtype=float), 0.0)
+                   / np.maximum(raw_annual, 1e-9))
+    return seasonal_raw * local_scale[None, ...]
+
+
+def season_weights_for(world_dir: str | None) -> np.ndarray | None:
+    """The saved orbit's season weights, as Koppen uses them."""
+    if not world_dir:
+        return None
+    from .koppen import _season_weights
+    return _season_weights(world_dir)
+
+
+def growing_slope(elevation: np.ndarray, grid: Grid) -> np.ndarray:
+    """Local slope (rise/run) the growing-window recipe reads."""
     east, north = grid.gradient(elevation)
-    slope = np.hypot(east, north) / 1000.0
-    slope_support = 1.0 - np.clip(slope / 0.12, 0.0, 1.0)
+    return np.hypot(east, north) / 1000.0
 
-    fertility = np.clip(field("soil_fertility"), 0.0, 1.0)
-    depth = np.clip(field("soil_depth_m") / 2.0, 0.0, 1.0)
-    drainage = np.clip(field("soil_drainage"), 0.0, 1.0)
+
+def growing_slope_at(elevation: np.ndarray, rows: np.ndarray,
+                     cols: np.ndarray, radius_km: float) -> np.ndarray:
+    """``growing_slope`` at a few cells, without the whole grid.
+
+    The same neighbours and the same arithmetic as ``Grid.gradient``:
+    longitude wraps, and a pole row reads its partner across the pole.
+    """
+    elevation = np.asarray(elevation, dtype=float)
+    height, width = elevation.shape
+    rows = np.asarray(rows, dtype=np.int64)
+    cols = np.asarray(cols, dtype=np.int64)
+    half = width // 2
+    lat = np.deg2rad(90.0 - (rows + 0.5) * (180.0 / height))
+    dlon_km = np.maximum(
+        2.0 * np.pi * radius_km / width * np.cos(lat), 1e-6)
+    dlat_km = np.pi * radius_km / height
+    east = (elevation[rows, (cols + 1) % width]
+            - elevation[rows, (cols - 1) % width]) / (2.0 * dlon_km)
+    north_rows = np.where(rows > 0, rows - 1, rows)
+    north_cols = np.where(rows > 0, cols, (cols - half) % width)
+    south_rows = np.where(rows < height - 1, rows + 1, rows)
+    south_cols = np.where(rows < height - 1, cols, (cols - half) % width)
+    north = (elevation[north_rows, north_cols]
+             - elevation[south_rows, south_cols]) / (2.0 * dlat_km)
+    return np.hypot(east, north) / 1000.0
+
+
+def growing_season_scores(
+        *, temperatures: np.ndarray, precipitation: np.ndarray,
+        fertility: np.ndarray, depth_m: np.ndarray, drainage: np.ndarray,
+        rockiness: np.ndarray, slope: np.ndarray, groundwater_mm: np.ndarray,
+        surface_access: np.ndarray) -> dict[str, np.ndarray]:
+    """Score the four seasonal samples of any set of cells.
+
+    The seasonal inputs carry the season on their first axis; everything
+    else has the shape of the cells. The same arithmetic serves the whole
+    map and a handful of named places, so a place's window count is the
+    count the map draws there.
+    """
+    slope_support = 1.0 - np.clip(slope / 0.12, 0.0, 1.0)
+    fertility = np.clip(fertility, 0.0, 1.0)
+    depth = np.clip(depth_m / 2.0, 0.0, 1.0)
+    drainage = np.clip(drainage, 0.0, 1.0)
     drainage_support = 1.0 - np.clip(
         np.abs(drainage - 0.65) / 0.65, 0.0, 1.0)
-    rock_support = 1.0 - np.clip(field("soil_rockiness"), 0.0, 1.0)
+    rock_support = 1.0 - np.clip(rockiness, 0.0, 1.0)
     soil_support = np.clip(
         0.34 * fertility + 0.20 * depth + 0.20 * drainage_support
         + 0.14 * rock_support + 0.12 * slope_support, 0.0, 1.0)
 
-    distance_km = _surface_water_distance(fields, shape, grid)
-    surface_access = np.exp(-distance_km / 250.0)
-    groundwater = np.maximum(field("groundwater_storage_mm"), 0.0)
+    groundwater = np.maximum(groundwater_mm, 0.0)
     groundwater_support = np.clip(
         np.log1p(groundwater) / np.log1p(2500.0), 0.0, 1.0)
 
-    temperatures = np.stack([
-        field(f"season_{season}_temperature") for season in SEASONS
-    ])
-    precipitation = np.stack([
-        np.maximum(field(f"season_{season}_precip_raw"), 0.0)
-        for season in SEASONS
-    ])
     cold_support = np.clip((temperatures - 2.0) / 8.0, 0.0, 1.0)
     heat_support = np.clip((42.0 - temperatures) / 12.0, 0.0, 1.0)
     temperature_support = np.minimum(cold_support, heat_support)
@@ -510,6 +600,49 @@ def agricultural_calendar_fields(
         temperature_support
         * (0.55 * water_support + 0.45 * soil_support[None, ...]),
         0.0, 1.0)
+    return {
+        "scores": scores,
+        "cold_support": cold_support,
+        "heat_support": heat_support,
+        "water_support": water_support,
+        "soil_support": soil_support,
+    }
+
+
+def agricultural_calendar_fields(
+        fields: Mapping[str, np.ndarray], *,
+        radius_km: float = 6371.0,
+        season_weights: np.ndarray | None = None) -> dict[str, np.ndarray]:
+    """Return four growing-condition samples and best-window constraints."""
+    land = np.asarray(fields["land"], dtype=bool)
+    if land.ndim != 2 or min(land.shape) < 1:
+        raise ValueError("agricultural-calendar land field must be two-dimensional")
+    shape = land.shape
+
+    def field(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)
+
+    grid = Grid(shape[1], shape[0], float(radius_km))
+    slope = growing_slope(field("elevation"), grid)
+    distance_km = _surface_water_distance(fields, shape, grid)
+    surface_access = np.exp(-distance_km / 250.0)
+    temperatures = np.stack([
+        field(f"season_{season}_temperature") for season in SEASONS
+    ])
+    precipitation = seasonal_precip_rates(
+        np.stack([field(f"season_{season}_precip_raw") for season in SEASONS]),
+        field("precip_annual"), season_weights)
+    growing = growing_season_scores(
+        temperatures=temperatures, precipitation=precipitation,
+        fertility=field("soil_fertility"), depth_m=field("soil_depth_m"),
+        drainage=field("soil_drainage"), rockiness=field("soil_rockiness"),
+        slope=slope, groundwater_mm=field("groundwater_storage_mm"),
+        surface_access=surface_access)
+    scores = growing["scores"]
+    cold_support = growing["cold_support"]
+    heat_support = growing["heat_support"]
+    water_support = growing["water_support"]
+    soil_support = growing["soil_support"]
 
     best = np.argmax(scores, axis=0)
     selector = best[None, ...]
@@ -517,7 +650,7 @@ def agricultural_calendar_fields(
     best_heat = np.take_along_axis(1.0 - heat_support, selector, axis=0)[0]
     best_moisture = np.take_along_axis(
         1.0 - water_support, selector, axis=0)[0]
-    window_count = np.sum(scores >= 0.55, axis=0).astype(float)
+    window_count = np.sum(scores >= GROWING_WINDOW_THRESHOLD, axis=0).astype(float)
     farming = np.clip(field("farming_potential"), 0.0, 1.0)
     wild_crops = np.clip(field("wild_crop_count") / 6.0, 0.0, 1.0)
     domestication_context = np.clip(
@@ -1103,6 +1236,50 @@ def _multi_source_land_days(passable: np.ndarray, cell_cost: np.ndarray,
     return distance.reshape(height, width) / 24.0
 
 
+def physical_barrier_fields(fields: Mapping[str, np.ndarray],
+                            shape: tuple[int, int],
+                            radius_km: float) -> dict[str, np.ndarray]:
+    """Terrain and climate that make ground hard to cross.
+
+    The border-friction recipe weighs a frontier by these; they need no
+    distance search, so the World panel's findings read them directly.
+    """
+
+    def field(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)
+
+    elevation = field("elevation")
+    rockiness = np.clip(field("soil_rockiness"), 0.0, 1.0)
+    aridity = np.maximum(field("aridity"), 0.0)
+    coldest = field("temp_coldest")
+    warmest = field("temp_warmest")
+    gy, gx = np.gradient(elevation)
+    dy_m = max(np.pi * float(radius_km) / shape[0] * 1000.0, 1.0)
+    # Grid's cell-centre latitudes, one per row: the same values Grid.lat2d
+    # repeats across every column, without building the whole grid.
+    latitudes = np.deg2rad(
+        90.0 - (np.arange(shape[0]) + 0.5) * (180.0 / shape[0]))[:, None]
+    dx_m = np.maximum(
+        2.0 * np.pi * float(radius_km) * np.cos(latitudes)
+        / shape[1] * 1000.0, 1.0)
+    slope = np.hypot(gy / dy_m, gx / dx_m)
+    terrain_barrier = np.clip(
+        0.68 * np.clip(slope / 0.12, 0.0, 1.0)
+        + 0.32 * rockiness, 0.0, 1.0)
+    climate_barrier = np.clip(
+        0.38 * np.clip((-coldest - 8.0) / 24.0, 0.0, 1.0)
+        + 0.32 * np.clip((warmest - 36.0) / 14.0, 0.0, 1.0)
+        + 0.30 * np.clip((1.0 - aridity) / 0.8, 0.0, 1.0),
+        0.0, 1.0)
+    physical_barrier = np.clip(
+        0.62 * terrain_barrier + 0.38 * climate_barrier, 0.0, 1.0)
+    return {
+        "terrain_barrier": terrain_barrier,
+        "climate_barrier": climate_barrier,
+        "physical_barrier": physical_barrier,
+    }
+
+
 def border_trade_fields(
         fields: Mapping[str, np.ndarray], *, world_dir: str | None = None,
         radius_km: float = 6371.0) -> dict[str, np.ndarray]:
@@ -1119,11 +1296,6 @@ def border_trade_fields(
     if realm.shape != shape:
         realm = np.asarray(Image.fromarray(realm.astype(np.int32), mode="I").resize(
             (shape[1], shape[0]), Image.Resampling.NEAREST))
-    elevation = field("elevation")
-    rockiness = np.clip(field("soil_rockiness"), 0.0, 1.0)
-    aridity = np.maximum(field("aridity"), 0.0)
-    coldest = field("temp_coldest")
-    warmest = field("temp_warmest")
     resource_id = np.asarray(fields["resource_primary_id"])
     if resource_id.shape != shape:
         resource_id = np.asarray(Image.fromarray(
@@ -1131,22 +1303,10 @@ def border_trade_fields(
                 (shape[1], shape[0]), Image.Resampling.NEAREST))
     prospectivity = np.clip(field("resource_prospectivity"), 0.0, 1.0)
     grid = Grid(shape[1], shape[0], float(radius_km))
-    gy, gx = np.gradient(elevation)
-    dy_m = max(np.pi * float(radius_km) / shape[0] * 1000.0, 1.0)
-    dx_m = np.maximum(
-        2.0 * np.pi * float(radius_km) * np.cos(grid.lat2d)
-        / shape[1] * 1000.0, 1.0)
-    slope = np.hypot(gy / dy_m, gx / dx_m)
-    terrain_barrier = np.clip(
-        0.68 * np.clip(slope / 0.12, 0.0, 1.0)
-        + 0.32 * rockiness, 0.0, 1.0)
-    climate_barrier = np.clip(
-        0.38 * np.clip((-coldest - 8.0) / 24.0, 0.0, 1.0)
-        + 0.32 * np.clip((warmest - 36.0) / 14.0, 0.0, 1.0)
-        + 0.30 * np.clip((1.0 - aridity) / 0.8, 0.0, 1.0),
-        0.0, 1.0)
-    physical_barrier = np.clip(
-        0.62 * terrain_barrier + 0.38 * climate_barrier, 0.0, 1.0)
+    barriers = physical_barrier_fields(fields, shape, radius_km)
+    terrain_barrier = barriers["terrain_barrier"]
+    climate_barrier = barriers["climate_barrier"]
+    physical_barrier = barriers["physical_barrier"]
 
     border = np.zeros(shape, dtype=bool)
     complementarity = np.zeros(shape, dtype=float)
@@ -1281,7 +1441,9 @@ def calculate_derived_map_fields(
         from .ridge_skeleton import ridge_systems_fields
         return ridge_systems_fields(fields)
     if view_id == "agricultural_calendar":
-        return agricultural_calendar_fields(fields, radius_km=radius_km)
+        return agricultural_calendar_fields(
+            fields, radius_km=radius_km,
+            season_weights=season_weights_for(world_dir))
     if view_id == "floodplain_exposure":
         return floodplain_exposure_fields(
             fields, world_dir=world_dir, radius_km=radius_km)

@@ -76,6 +76,7 @@ def test_agricultural_calendar_counts_four_samples_and_exposes_constraints():
         "soil_rockiness": np.full(shape, 0.18),
         "farming_potential": np.full(shape, 0.64),
         "wild_crop_count": np.full(shape, 4),
+        "precip_annual": np.full(shape, 900.0),
     })
     for season, temperature in (
             ("midwinter", 4.0), ("spring", 16.0),
@@ -98,6 +99,53 @@ def test_agricultural_calendar_counts_four_samples_and_exposes_constraints():
                  "domestication_context"):
         assert np.nanmin(result[name]) >= 0.0
         assert np.nanmax(result[name]) <= 1.0
+
+
+def test_growing_windows_read_the_relative_rainfall_samples_as_mm_per_year():
+    """``season_*_precip_raw`` is the solver's uncalibrated rainfall: a few
+    units at a town that gets 933 mm a year. Read as mm/year, every season
+    of a tropical savanna heartland came out too dry to grow in, and the
+    map showed no window for 426 of 431 settlements of a saved world. Each
+    sample is rescaled so the season-weighted mean is the annual rainfall,
+    as Koppen reads them."""
+    from world.decision_maps import seasonal_precip_rates
+
+    shape = (6, 12)
+    fields = _fields(shape)
+    fields.update({
+        "elevation": np.full(shape, 300.0),
+        "soil_fertility": np.full(shape, 0.9),
+        "soil_depth_m": np.full(shape, 2.0),
+        "soil_drainage": np.full(shape, 0.6),
+        "soil_rockiness": np.zeros(shape),
+        "farming_potential": np.full(shape, 0.8),
+        "wild_crop_count": np.full(shape, 3),
+        "precip_annual": np.full(shape, 933.0),
+        "groundwater_storage_mm": np.full(shape, 84.0),
+        "is_river": np.zeros(shape, dtype=bool),
+        "lake": np.zeros(shape, dtype=bool),
+    })
+    # Dul'Gund's four samples and temperatures, as saved.
+    for season, raw, temperature in (
+            ("midwinter", 0.044, 19.9), ("spring", 4.73, 22.7),
+            ("midsummer", 0.434, 22.0), ("autumn", 4.73, 22.7)):
+        fields[f"season_{season}_precip_raw"] = np.full((3, 6), raw)
+        fields[f"season_{season}_temperature"] = np.full((3, 6), temperature)
+    result = agricultural_calendar_fields(fields, radius_km=1000.0)
+    # The wet spring and autumn are viable everywhere, the dry midwinter
+    # nowhere; read as mm/year, no season was viable anywhere.
+    assert np.nanmin(result["growing_spring"]) >= 0.55
+    assert np.nanmin(result["growing_autumn"]) >= 0.55
+    assert np.nanmax(result["growing_midwinter"]) < 0.55
+    assert np.nanmin(result["growing_window_count"]) >= 2
+
+    rates = seasonal_precip_rates(
+        np.array([0.044, 4.73, 0.434, 4.73])[:, None], np.array([933.0]))
+    assert abs(float(np.mean(rates)) - 933.0) < 1e-9
+    weighted = seasonal_precip_rates(
+        np.array([1.0, 3.0, 1.0, 3.0])[:, None], np.array([800.0]),
+        np.array([2.0, 1.0, 1.0, 1.0]))
+    assert abs(float(np.dot([0.4, 0.2, 0.2, 0.2], weighted[:, 0])) - 800.0) < 1e-9
 
 
 def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():

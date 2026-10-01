@@ -1505,6 +1505,7 @@ const worldDashboardDomain = window.AtlasWorldDashboard.create({
   displayUnit,
   focusMap: (latitude, longitude, marker) =>
     focusWorldMapCoordinate(latitude, longitude, 'relief', true, marker),
+  openWorldFinding,
   bestMapDrawingsPreferred,
   requestConfirmation,
   requestTextInput,
@@ -3237,6 +3238,34 @@ function updateMapTransform(...args) {
 
 function focusWorldMapCoordinate(...args) {
   return mapInteractionsDomain.focusCoordinate(...args);
+}
+
+/* A "What this world means" finding: open the decision map it was read
+   from, at the layer it was read from, centred on the place it names. Its
+   "Why?" opens the cell inspector on the same cell -- the climate
+   explanation when the finding is about rain or warmth, otherwise the
+   inspector section that holds the cause. A world whose library lacks the
+   map still shows the place on the relief. */
+function openWorldFinding(finding, { why = false } = {}) {
+  const place = finding?.place;
+  if (!place || !state.activeWorldId) return false;
+  const latitude = Number(place.latitude);
+  const longitude = Number(place.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
+  const target = finding.map || {};
+  const view = (state.mapCatalog || []).find(
+    item => item.id === target.view && item.available);
+  if (view && target.variant) {
+    mapCatalogDomain.setDynamicVariant(view.id, target.variant);
+  }
+  focusWorldMapCoordinate(latitude, longitude, view ? view.id : 'relief',
+    false, { label: place.name || finding.title, detail: place.detail || '', glyph: '\u25c6' });
+  if (!why) return true;
+  const cause = finding.why || {};
+  inspectMapCell(latitude, longitude, cause.kind === 'climate'
+    ? { explainClimate: true, focusSection: 'cell-why' }
+    : { focusSection: cause.section || '' });
+  return true;
 }
 
 function focusHealthFinding(latitude, longitude, layer = 'relief') {
