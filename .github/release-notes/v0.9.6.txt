@@ -69,3 +69,19 @@ since Delta V4, which was shared with invited testers on 30 September
   next rename. The premise and the log now live on their own page,
   `codex/Continuity_Log.md` beside `_generated/`. CartoVox writes it once and
   never rewrites it, and the Bible and the book template point there.
+- **A save that is only partly done says so.** A rename or canon edit saves
+  your canon first, then redraws what is built from it. If the handbooks,
+  the city plans or the name registry could not be redrawn, the save used
+  to look complete. Now a notice names what is behind; saving again tries
+  those pages again.
+
+## Safety
+
+- **Another website cannot drive CartoVox.** A web page open in your
+  browser could ask the local CartoVox server to write exports and previews
+  into your worlds. CartoVox now refuses any request that another site
+  makes.
+- **Files inside a world cannot act as CartoVox.** An HTML or SVG file that
+  arrived in a shared project used to open as a live page with CartoVox's
+  own rights. World files now open sandboxed, and web pages download
+  instead of opening.

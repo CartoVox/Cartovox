@@ -19,6 +19,7 @@ class JsonResponse:
     status: int = 200
     body_etag: bool = False
     cache_control: str = "no-store"
+    headers: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,10 @@ class FileResponse:
     content_type: str | None = None
     cache_control: str = "no-cache"
     etag: str | None = None
+    #: Serve under ``Content-Security-Policy: sandbox``: for files a world
+    #: folder holds but CartoVox did not necessarily write, so an HTML or SVG
+    #: page that arrived inside a shared project cannot run as the dashboard.
+    sandboxed: bool = False
 
 
 RouteResponse: TypeAlias = JsonResponse | BinaryResponse | FileResponse

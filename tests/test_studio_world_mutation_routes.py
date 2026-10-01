@@ -121,7 +121,7 @@ def test_batch_names_persist_canon_revision_and_search_invalidation(tmp_path):
             tmp_path, "names/batch", {"selections": [selection]})
     choose.assert_called_once_with(str(world), [selection], locked=True)
     assert save.call_args.args[1]["renames"]["realms"]["r1"] == "New Realm"
-    reapply.assert_called_once_with(str(world))
+    reapply.assert_called_once_with(str(world), incomplete=[])
     revision.assert_called_once()
     # The cache beside the world that changed, not the module default.
     invalidate.assert_called_once_with(str(tmp_path))
@@ -141,7 +141,7 @@ def test_lore_and_metadata_mutations_preserve_side_effects(tmp_path):
         response = _dispatch(
             tmp_path, "lore_overrides", {"overrides": overrides})
     save.assert_called_once_with(str(world), overrides)
-    reapply.assert_called_once_with(str(world))
+    reapply.assert_called_once_with(str(world), incomplete=[])
     revision.assert_called_once()
     # The cache beside the world that changed, not the module default.
     invalidate.assert_called_once_with(str(tmp_path))

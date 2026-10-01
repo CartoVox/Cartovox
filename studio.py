@@ -47,6 +47,7 @@ from studio_routes.request import (
     MAX_PROJECT_BACKUP_BYTES,
     SESSION_HEADER,
     content_length as parse_content_length,
+    cross_site_read,
     decode_json_object,
     mutation_error,
     resolve_world_directory,
@@ -243,7 +244,8 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, data: Any, status: int = 200, *,
                    body_etag: bool = False,
-                   cache_control: str | None = "no-store"):
+                   cache_control: str | None = "no-store",
+                   extra_headers: Dict[str, str] | None = None):
         # json.dumps emits the bare tokens NaN and Infinity by default. They
         # are not valid JSON and JSON.parse throws on them, so one stray
         # non-finite float would make the whole response unreadable rather
@@ -253,6 +255,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             "status": status,
             "cache_control": cache_control,
         }
+        if extra_headers:
+            response_options["extra_headers"] = extra_headers
         if body_etag:
             response_options["etag"] = self._body_etag(body)
         return self._send_bytes(
@@ -272,6 +276,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 options["body_etag"] = True
             if response.cache_control != "no-store":
                 options["cache_control"] = response.cache_control
+            if response.headers:
+                options["extra_headers"] = dict(response.headers)
             return self._send_json(response.body, response.status, **options)
         if isinstance(response, BinaryResponse):
             etag = response.etag
@@ -296,6 +302,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 options["cache_control"] = response.cache_control
             if response.etag is not None:
                 options["etag"] = response.etag
+            if response.sandboxed:
+                options["sandboxed"] = True
             args = [response.path]
             if response.status != 200:
                 args.append(response.status)
@@ -376,6 +384,13 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _trusted_host(self) -> bool:
         return trusted_host(self.headers, self._server_port)
+
+    def _cross_site_read(self) -> bool:
+        """A browser says another site sent this read (see ``cross_site_read``)."""
+        headers = getattr(self, "headers", None) or {}
+        if not (headers.get("Sec-Fetch-Site") or headers.get("Origin")):
+            return False
+        return cross_site_read(headers, self._server_port)
 
     def _authorize_mutation(self) -> bool:
         """Accept writes only from the page served by this CartoVox process.
@@ -518,7 +533,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                    download_name: str | None = None,
                    content_type: str | None = None, *,
                    cache_control: str = "no-cache",
-                   etag: str | None = None):
+                   etag: str | None = None,
+                   sandboxed: bool = False):
         if not os.path.exists(file_path) or not os.path.isfile(file_path):
             self.send_error(404, "File Not Found")
             return
@@ -548,6 +564,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             if etag:
                 self.send_header("ETag", etag)
+            if sandboxed:
+                self.send_header("Content-Security-Policy", "sandbox")
             if download_name:
                 safe_name = os.path.basename(download_name).replace('"', "")
                 self.send_header("Content-Disposition",
@@ -603,6 +621,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
+        if path.startswith("/api/") and self._cross_site_read():
+            return self._send_json(
+                {"error": "Cross-site requests are not supported"}, 403)
         usage.request_seen("GET", path)
 
         # -------------------------------------------------------------

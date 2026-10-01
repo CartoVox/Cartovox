@@ -30,6 +30,25 @@ function withActivity(requestUrl, request) {
   if (end) request.then(end, end);
   return request;
 }
+// A rename or canon save writes the canon first, then redraws what is built
+// from it. When a later step fails the save still stands, and the server
+// flags the response so the author hears which pages are behind instead of
+// seeing a plain "Saved".
+function reportIncompleteSave(response) {
+  if (!response?.ok || !response.headers?.get('X-CartoVox-Incomplete')) return response;
+  response.clone().json().then((body) => {
+    const missed = Array.isArray(body?.incomplete) ? body.incomplete.map(String) : [];
+    if (!missed.length) return;
+    window.AtlasInteractionState?.notify(document, {
+      kind: 'failed',
+      title: 'Saved, but not everything was redrawn',
+      detail: missed.join(' '),
+      recovery: 'Your change is kept. Save again to retry the rest.',
+    });
+  }).catch(() => null);
+  return response;
+}
+
 window.fetch = (input, init = {}) => {
   const requestUrl = new URL(
     typeof input === 'string' ? input : input.url,
@@ -46,7 +65,8 @@ window.fetch = (input, init = {}) => {
       init.headers || (typeof input !== 'string' ? input.headers : undefined),
     );
     headers.set('X-Atlas-Session', ATLAS_SESSION_TOKEN);
-    return withActivity(requestUrl, atlasNativeFetch(input, { ...init, headers }));
+    return withActivity(requestUrl, atlasNativeFetch(input, { ...init, headers })
+      .then(reportIncompleteSave));
   }
   return withActivity(requestUrl, atlasNativeFetch(input, init));
 };

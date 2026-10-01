@@ -55,6 +55,30 @@ def trusted_host(headers: Mapping[str, str], server_port: int) -> bool:
     return bool(authority and authority[1] == int(server_port))
 
 
+def cross_site_read(headers: Mapping[str, str], server_port: int) -> bool:
+    """True when a browser says another site asked for this API read.
+
+    A GET needs no session token, and some GETs write: exports, zips and
+    cached previews. Any web page could fire one with ``<img src=...>`` at
+    the local port, because the Host header alone does not say who asked.
+    Browsers state it in ``Sec-Fetch-Site`` and, for scripted requests,
+    ``Origin``; only the dashboard's own origin and a typed address
+    (``none``) may read. Clients that send neither header -- the desktop
+    shell's own health checks, scripts, tests -- are not browsers on a
+    foreign page and pass.
+    """
+
+    site = str(headers.get("Sec-Fetch-Site", "") or "").strip().lower()
+    if site and site not in ("same-origin", "none"):
+        return True
+    origin = headers.get("Origin")
+    if origin:
+        authority = request_origin(origin)
+        if not authority or authority[1] != int(server_port):
+            return True
+    return False
+
+
 def mutation_error(headers: Mapping[str, str], server_port: int,
                    expected_token: str) -> RequestPolicyError | None:
     """Authorize a same-process local mutation or return its stable refusal."""

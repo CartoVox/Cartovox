@@ -1295,7 +1295,14 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                 file_path = render_scaled_source(world_dir, hero, 1)
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse({"error": f"The map could not be redrawn: {exc}"}, 400)
-    return _projected(FileResponse(file_path, cache_control="private, no-cache"), world_dir, query)
+    # Any file in the folder is served, including ones that arrived inside an
+    # imported project. Under a sandbox an HTML or SVG page runs with no
+    # origin of its own, so it cannot read the dashboard's session token; a
+    # web page is handed over as a download rather than opened.
+    page = os.path.splitext(file_path)[1].lower() in (".html", ".htm", ".xhtml", ".xml")
+    return _projected(FileResponse(
+        file_path, cache_control="private, no-cache", sandboxed=True,
+        download_name=os.path.basename(file_path) if page else None), world_dir, query)
 
 
 PREVIEW_DIR = "previews"

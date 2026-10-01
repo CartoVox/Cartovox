@@ -5,22 +5,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from studio_routes.parsers import JsonResponse, QueryParams, query_flag
+from studio_routes.parsers import JsonResponse, QueryParams
 from world import storage
 from world.manager import worlds_dir
 from world import paths
 
 
 def get_storage(query: QueryParams) -> JsonResponse:
-    """Report where CartoVox-owned bytes live, enforcing retention first."""
+    """Report where CartoVox-owned bytes live. A read never deletes:
+    cleanup is ``POST /api/storage/cleanup``, behind the session token."""
 
-    report = storage.storage_report(worlds_dir(), str(paths.data_root()))
-    if query_flag(query, "enforce", False):
-        report["retention"] = storage.enforce_retention(
-            worlds_dir(), str(paths.data_root()))
-        report = storage.storage_report(worlds_dir(), str(paths.data_root())) | {
-            "retention": report["retention"]}
-    return JsonResponse(report)
+    return JsonResponse(storage.storage_report(worlds_dir(), str(paths.data_root())))
 
 
 def get_storage_policy() -> JsonResponse:

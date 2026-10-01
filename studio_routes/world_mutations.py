@@ -91,6 +91,19 @@ def patch_hotspots(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+#: Set on a save whose canon was written but whose derived pages were not all
+#: redrawn; the dashboard's fetch wrapper reads ``incomplete`` and says so.
+INCOMPLETE_HEADER = "X-CartoVox-Incomplete"
+
+
+def _saved(body: dict) -> JsonResponse:
+    """A successful save, flagged when ``body['incomplete']`` lists misses."""
+    if body.get("incomplete"):
+        return JsonResponse(body, headers={INCOMPLETE_HEADER: "1"})
+    body.pop("incomplete", None)
+    return JsonResponse(body)
+
+
 def patch_names_batch(_world_id: str, world_dir: str, body: Body,
                       _params: Mapping[str, str]) -> JsonResponse:
     selections = body.get("selections") or []
@@ -104,7 +117,7 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
         return unreadable_project_file(exc)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return JsonResponse(result)
+    return _saved(result)
 
 
 def lock_names(world_dir: str, selections: list, *, label: str | None = None,
@@ -133,7 +146,8 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
     for region_id, name in (regions or {}).items():
         renames.setdefault(REGION_RENAME_BUCKET, {})[str(region_id)] = str(name)
     save_lore_overrides(world_dir, overrides)
-    lore = reapply_to_world(world_dir)
+    incomplete: list[str] = []
+    lore = reapply_to_world(world_dir, incomplete=incomplete)
     registry = read_json(
         os.path.join(world_dir, "name_registry.json"), {}) or {}
     manifest = load_manifest(world_dir) or {}
@@ -147,7 +161,7 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
         extra={"name_count": count},
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-    return {"applied": applied, "registry": registry, "lore": lore}
+    return {"applied": applied, "registry": registry, "lore": lore, "incomplete": incomplete}
 
 
 def patch_lexicon(_world_id: str, world_dir: str, body: Body,
@@ -179,11 +193,12 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
                     world_dir, plan["selections"], regions=plan["regions"],
                     label=(f"Respelled {plan['from'].title()} as {plan['to'].title()}: "
                            f"{len(plan['selections']) + len(plan['regions'])} names"))
-            return JsonResponse({"plan": {key: plan[key] for key in (
+            return _saved({"plan": {key: plan[key] for key in (
                 "family", "root", "from", "to", "renames", "counts")},
                 "renamed": len(plan["selections"]) + len(plan["regions"]),
                 "registry": (renamed or {}).get("registry"),
-                "lexicon": lexicon.lexicon_view(world_dir)})
+                "lexicon": lexicon.lexicon_view(world_dir),
+                "incomplete": (renamed or {}).get("incomplete") or []})
         change = lexicon.edit(world_dir, body)
         return JsonResponse({"change": change, "lexicon": lexicon.lexicon_view(world_dir)})
     except UnreadableProjectFile as exc:
@@ -223,7 +238,8 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     overrides.setdefault("renames", {}).setdefault(
         bucket, {})[feature_id] = selected
     save_lore_overrides(world_dir, overrides)
-    lore = reapply_to_world(world_dir)
+    incomplete: list[str] = []
+    lore = reapply_to_world(world_dir, incomplete=incomplete)
     summary = read_json(
         os.path.join(world_dir, "world_summary.json"), {}) or {}
     registry = write_name_registry(
@@ -240,7 +256,8 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
         brief=manifest.get("brief"),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-    return JsonResponse({"choice": choice, "registry": registry, "lore": lore})
+    return _saved({"choice": choice, "registry": registry, "lore": lore,
+                   "incomplete": incomplete})
 
 
 def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
@@ -259,7 +276,8 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     save_lore_overrides(world_dir, overrides)
-    lore = reapply_to_world(world_dir)
+    incomplete: list[str] = []
+    lore = reapply_to_world(world_dir, incomplete=incomplete)
     manifest = load_manifest(world_dir) or {}
     record_revision(
         world_dir, kind="canon_edit", label="Lore and canon edit",
@@ -268,7 +286,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
         brief=manifest.get("brief"),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-    return JsonResponse({"overrides": overrides, "lore": lore})
+    return _saved({"overrides": overrides, "lore": lore, "incomplete": incomplete})
 
 
 def patch_manuscript(_world_id: str, world_dir: str, body: Body,

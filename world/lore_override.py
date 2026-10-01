@@ -914,13 +914,22 @@ def _planet_radius_km(world_dir: str) -> float:
         return 6100.0
 
 
-def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans: bool = False) -> Dict[str, Any]:
+def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans: bool = False,
+                     incomplete: list[str] | None = None) -> Dict[str, Any]:
     """
     Fast path: re-apply overrides to the world's EXISTING lore json and rebuild
     the Obsidian vault. No simulation needed — text edits only.
 
-    Returns the updated lore dict.
+    Returns the updated lore dict. A later stage that fails (city plans,
+    handbooks, name registry, manifest) does not undo the saved canon; unless
+    ``strict``, it is described in ``incomplete`` so the author is told
+    rather than shown a plain "Saved".
     """
+
+    def _missed(message: str, error: Exception) -> None:
+        print(f"Warning: {message}: {error}")
+        if incomplete is not None:
+            incomplete.append(message[:1].upper() + message[1:] + ".")
     from .codex import build_codex_vault
 
     ov = get_lore_overrides(world_dir)
@@ -1036,7 +1045,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             summary["city_plans"] = render_saved_city_plans(world_dir)["city_plans"]
         except Exception as e:
             if strict: raise RuntimeError("Name transfer stopped: city plans were not redrawn after the rename") from e
-            print(f"Warning: city plans were not redrawn after the rename: {e}")
+            _missed("city plans were not redrawn after the rename", e)
 
     build_codex_vault(world_dir, lore, summary)
     try:
@@ -1044,7 +1053,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
         build_handbooks(world_dir, lore, summary)
     except Exception as e:
         if strict: raise RuntimeError("Name transfer stopped: handbook rebuild failed") from e
-        print(f"Warning: handbook rebuild failed: {e}")
+        _missed("the realm handbooks were not rebuilt", e)
     try:
         from .naming import write_name_registry
         from .manifest import load_manifest
@@ -1057,7 +1066,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
         atomic_write_json(summary_path, summary)
     except Exception as e:
         if strict: raise RuntimeError("Name transfer stopped: name registry rebuild failed") from e
-        print(f"Warning: name registry rebuild failed: {e}")
+        _missed("the name registry was not rebuilt", e)
     try:
         from .manifest import update_manifest
         manifest_update = {
@@ -1077,5 +1086,5 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
         update_manifest(world_dir, manifest_update)
     except Exception as e:
         if strict: raise RuntimeError("Name transfer stopped: manifest update failed") from e
-        print(f"Warning: manifest update failed: {e}")
+        _missed("the world's library entry was not updated", e)
     return lore
