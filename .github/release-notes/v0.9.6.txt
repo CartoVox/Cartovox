@@ -70,6 +70,17 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Exports
 
+- **A plate across the date line shows both sides of it.** A realm astride
+  the line used to get a plate of the side that held most of it, and a
+  continent astride it a plate the whole width of the world. Both are now
+  framed on themselves and the sheet runs on over the line: the coast,
+  rivers, roads, sea lanes, frontiers, towns and names carry straight
+  across, the meridians read 170°E, 180°, 170°W, and the locator marks the
+  frame at both edges of the little world map. A child map over the line
+  gets its own window instead of one slid back inside the map. The atlas
+  legend, the bound atlas's index, the players' fogged plates and the
+  rebuild's kept-plate check all read these plates the same way. Every
+  plate that does not cross the line is drawn exactly as before.
 - **KML carries roads.** The KML export (now *Places and roads for globe
   tools*) has your roads, the generated roads and the sea lanes as lines,
   each in its own folder with names and ranks, crossing the date line
