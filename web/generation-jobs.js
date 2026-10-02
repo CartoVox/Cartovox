@@ -136,12 +136,12 @@
       el.reassurance.textContent = warning
         ? warning
         : running
-        ? 'This keeps running while you work elsewhere. Moving around CartoVox will not stop it; use the stop or cancel control in Details.'
+        ? 'This keeps running while you work elsewhere; stop it from Details.'
         : job.status === 'completed'
-          ? copy.sheets ? copy.completed : 'The project is saved. Open it now, or return from the Library later.'
+          ? copy.sheets ? copy.completed : 'The project is saved. Open it now, or later from the Library.'
           : job.status === 'failed'
             ? copy.recovery
-            : 'The run stopped at a safe boundary. Open details to see whether a recoverable partial project was retained.';
+            : 'Stopped at a safe point. Details says what was kept.';
       updateConflicts(running);
     }
 

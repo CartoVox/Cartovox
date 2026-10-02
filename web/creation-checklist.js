@@ -228,7 +228,7 @@
                 : 'Loading the setup steps…'}</strong>
               <span>${failed
                 ? escapeHtml(checklist.error)
-                : 'You can keep configuring the world while CartoVox prepares the guide.'}</span>
+                : ''}</span>
               ${failed
                 ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm">Try again</button>'
                 : ''}
@@ -246,8 +246,8 @@
         const nextLabel = CHECKLIST_SHORT_LABELS[nextRequired]
           || matchingStep?.name || 'Required step';
         const summary = checklist.plan.ready
-          ? `${done} of ${steps.length} complete · Ready to build`
-          : `${done} of ${steps.length} complete · ${nextLabel} required next`;
+          ? `${done} of ${steps.length} · Ready to build`
+          : `${done} of ${steps.length} · ${nextLabel} next`;
         const progress = node('checklist-progress');
         if (progress) progress.textContent = summary;
         const chip = node('checklist-progress-chip');
@@ -374,9 +374,10 @@
               <button type="button" class="btn btn-ghost btn-sm"
                       data-preflight-draft>Use Draft finish</button>` : ''}
           </div>`).join('');
+        /* The facts are the cost. How each was measured is provenance, not
+           something a build decision turns on, so it is not restated here. */
         host.innerHTML = `
-          <div class="preflight-facts"
-               title="${escapeHtml(timing.text || '')}">
+          <div class="preflight-facts">
             <span><em>Time</em><strong>${escapeHtml(
               timing.range_text || 'Unknown')}</strong></span>
             <span><em>Output</em><strong>${escapeHtml(
@@ -384,15 +385,12 @@
             <span><em>Free disk</em><strong>${escapeHtml(
               free.available ? free.free_text : 'Unavailable')}</strong></span>
             ${memory.estimate_text ? `<span title="${escapeHtml(
-              `${memory.available_text || ''}. Measured as ${memory.source || ''}.`)}"><em>Memory</em><strong>${
+              memory.available_text || '')}"><em>Memory</em><strong>${
               escapeHtml(memory.estimate_text)}</strong></span>` : ''}
             <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
           </div>
-          <p class="preflight-source">${escapeHtml(timing.text || '')}
-            Storage: ${escapeHtml(storageInfo.source || '')}.${
-              edition.books ? ` ${escapeHtml(edition.text || '')}` : ''}</p>
           ${warnings}`;
         host.classList.remove('hidden');
         const draft = host.querySelector?.('[data-preflight-draft]');
@@ -462,8 +460,7 @@
           field => renderChecklistField(field)).join('');
         const rest = [];
         if (settings.tuning_count) {
-          rest.push(`${settings.tuning_count} finer setting${
-            settings.tuning_count === 1 ? '' : 's'} are at their recommended default`);
+          rest.push(`${settings.tuning_count} more at default`);
         }
         const notApplicable = settings.not_applicable.length ? `
           <div class="checklist-na">
@@ -512,7 +509,7 @@
         const note = (help && help.definition) || field.note || '';
         return `
           <label class="checklist-field ${dirty ? 'dirty' : ''}"
-                 for="${id}" title="${escapeHtml(note)}">
+                 for="${id}">
             <span class="checklist-field-text">
               <span class="checklist-field-name">${
                 escapeHtml(field.name)}</span>
@@ -537,7 +534,7 @@
                 ? `${names.length} setting${names.length === 1 ? '' : 's'}, `
                   + `${deep.length} of which ${deep.length === 1
                     ? 'reaches' : 'reach'} the physical simulation.`
-                : 'Nothing — this is the preset exactly as it ships.'}</p>
+                : 'Nothing: the preset as it ships.'}</p>
               ${names.length ? `<p class="review-list">${
                 names.map(escapeHtml).join(', ')}</p>` : ''}
             </div>
@@ -545,7 +542,7 @@
               <h4>How long it takes</h4>
               <p class="${estimate.known
                 ? 'review-known' : 'review-unknown'}">${
-                escapeHtml(estimate.text || '')}</p>
+                escapeHtml(estimate.range_text || estimate.text || '')}</p>
               <ul class="review-shape">${(estimate.shape || []).map(
                 line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
             </div>

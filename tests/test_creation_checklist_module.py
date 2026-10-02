@@ -152,7 +152,7 @@ def test_successful_load_renders_progress_preflight_and_all_steps():
     assert result["request"]["method"] == "POST"
     assert result["request"]["body"]["visited"] == []
     assert result["chip"] == "Setup · 1/2 · Brief next"
-    assert result["progress"] == "1 of 2 complete · Brief required next"
+    assert result["progress"] == "1 of 2 · Brief next"
     assert 'data-step="begin"' in result["list"]
     assert 'data-step="review"' in result["list"]
     assert result["cost"] == "1–2 min · 90–110 MiB"
@@ -172,7 +172,7 @@ def test_ready_progress_is_short_and_does_not_keep_a_needed_count():
     """)
     assert result == {
         "chip": "Setup · 2/2 complete",
-        "progress": "2 of 2 complete · Ready to build",
+        "progress": "2 of 2 · Ready to build",
     }
 
 

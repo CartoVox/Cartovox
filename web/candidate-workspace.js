@@ -48,7 +48,7 @@
           ? result.results.length
           : Math.max(0, Number(result?.result_count)
             || state.candidateWorlds?.length || 0);
-        const checkedText = `${passed} of ${checked} seeds met your brief's requirements`;
+        const checkedText = `${passed} of ${checked} seeds met the brief`;
         if (!shown) return checkedText;
         return shown === checked
           ? `${checkedText} · showing all ${shown}`
@@ -79,24 +79,21 @@
         const target = doc.getElementById?.('candidate-taste-summary');
         if (!target) return;
         const profile = tasteProfile();
+        /* Nothing to report until the author has favourited or rejected a
+           world: what taste does is the Taste influence control's own tip. */
         if (profile.influence === 'off') {
-          target.innerHTML = '<strong>Taste guidance off.</strong> The next '
-            + 'search is ranked by your brief alone, with a push for variety.';
+          target.innerHTML = '<strong>Taste guidance off.</strong>';
           return;
         }
         if (!profile.liked.length && !profile.rejected.length) {
-          target.innerHTML = '<strong>Taste guidance is ready.</strong> '
-            + 'Favourite or reject worlds and the next search leans your way. '
-            + 'Your notes and reasons stay private in this browser.';
+          target.innerHTML = '';
           return;
         }
         target.innerHTML = `<strong>${escapeHtml(profile.influence)} guidance:`
           + `</strong> ${profile.liked.length} favourite${
             profile.liked.length === 1 ? '' : 's'} and ${
             profile.rejected.length} rejection${
-            profile.rejected.length === 1 ? '' : 's'} will influence the next `
-          + 'search. Your brief\'s requirements still decide what makes the list, '
-          + 'and your notes stay in this browser.';
+            profile.rejected.length === 1 ? '' : 's'} steer the next search.`;
       }
 
       function save() {

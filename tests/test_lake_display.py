@@ -178,6 +178,6 @@ def test_generation_controls_explain_that_lake_detail_is_presentation_only():
 
     assert 'id="header-lake-display-profile"' in markup
     assert "Scientific · show every solved lake" in markup
-    assert "Lake data and scientific views stay complete" in markup
+    assert "lake data stays complete" in markup
     assert "lakeDisplayProfile" in script
     assert "lake_profile" in script

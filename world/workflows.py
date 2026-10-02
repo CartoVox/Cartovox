@@ -135,11 +135,9 @@ PATHS: tuple = (
     {
         "id": "generate",
         "name": "Generate a new world",
-        "summary": "Describe the world you want, search seeds for one that "
-                   "fits, then simulate it.",
-        "detail": "The brief scores candidate seeds against what you asked "
-                  "for, so the world you commit to is one you chose rather "
-                  "than the first one offered.",
+        "summary": "Describe it, then choose from matching seeds.",
+        "detail": "Candidate seeds are scored against your brief before you "
+                  "build one.",
         "tab": "explorer",
         "first_action": _action("Write a brief", "explorer",
                                 "Set the shape of the world you want",
@@ -148,12 +146,9 @@ PATHS: tuple = (
     {
         "id": "import",
         "name": "Import my existing map",
-        "summary": "Start from a heightfield or map you already have and let "
-                   "CartoVox build the climate, rivers and civilisation on it.",
-        "detail": "CartoVox reads a PNG, JPEG, TIFF or numeric height grid as "
-                  "terrain, then runs every downstream stage over it. Your "
-                  "coastline is preserved; everything derived from it is "
-                  "solved rather than drawn.",
+        "summary": "Climate, rivers and peoples built on your map.",
+        "detail": "Your coastline is kept; everything derived from it is "
+                  "simulated.",
         "tab": "settings",
         "first_action": _action("Choose a heightfield", "settings",
                                 "Import terrain from an image or height grid",
@@ -162,14 +157,8 @@ PATHS: tuple = (
     {
         "id": "draw",
         "name": "Draw my own world",
-        "summary": "Start from an empty ocean, raise continents and relief "
-                   "with brushes, then let CartoVox simulate everything else on "
-                   "top of your drawing.",
-        "detail": "A blank planet-sized canvas with land, water, raise, "
-                  "lower, smooth and flatten brushes. What you paint becomes "
-                  "the coastline and relief; climate, rivers, biomes, "
-                  "settlements, realms, names and lore are then solved on "
-                  "it rather than drawn by hand.",
+        "summary": "Paint the land; CartoVox simulates the rest.",
+        "detail": "What you paint becomes the coastline and relief.",
         "tab": "settings",
         "first_action": _action("Open the blank canvas", "settings",
                                 "Raise land and relief with brushes on an "
@@ -179,11 +168,9 @@ PATHS: tuple = (
     {
         "id": "deep_time",
         "name": "Build through deep time",
-        "summary": "Simulate a geological history first, then promote the era "
-                   "you like into a finished world.",
-        "detail": "Continents assemble and break apart across hundreds of "
-                  "millions of years. You choose the moment to live in, and "
-                  "the world inherits the history that produced it.",
+        "summary": "Simulate plate history, then keep an era.",
+        "detail": "Continents drift for hundreds of millions of years; you "
+                  "pick the moment.",
         "tab": "history",
         "first_action": _action("Run a geological history", "history",
                                 "Watch continents assemble, then pick an era",
@@ -205,9 +192,8 @@ PURPOSES: tuple = (
         "id": "campaign",
         "name": "Running a game",
         "summary": "Player-safe maps, journeys and session notes.",
-        "detail": "Skips the illustrated atlas, which is by far the slowest "
-                  "stage, so a table-ready world is minutes rather than an "
-                  "afternoon.",
+        "detail": "Skips the illustrated atlas, so the world is ready in "
+                  "minutes.",
         "config": {},
         "atlas": False,
         "nation_brief": True,
@@ -224,9 +210,7 @@ PURPOSES: tuple = (
         "id": "climate",
         "name": "Studying the climate",
         "summary": "Finer seasonal sampling and the full numeric record.",
-        "detail": "Solves rainfall at twelve samples a year instead of four, "
-                  "which is what the tropics need. The full numeric grid is "
-                  "kept either way.",
+        "detail": "Rainfall solved twelve times a year instead of four.",
         # The full numeric grid is already kept by default, so this sets only
         # the thing that is not: rainfall at twelve samples a year.
         "config": {"climate_samples_per_year": 12},
@@ -246,9 +230,8 @@ PURPOSES: tuple = (
         "name": "An illustrated atlas",
         "summary": "Hand-drawn plates of the world, its continents and its "
                    "regions.",
-        "detail": "The slowest thing CartoVox does — often twenty minutes or "
-                  "more on its own — and the only output that looks drawn "
-                  "rather than measured. Titles and labels stay on.",
+        "detail": "The slowest output: the plates often take twenty minutes "
+                  "or more.",
         "config": {},
         "atlas": True,
         "nation_brief": False,
@@ -265,10 +248,8 @@ PURPOSES: tuple = (
         "id": "texture_base",
         "name": "A base for my own artwork",
         "summary": "Clean, high-resolution, unlabelled layers to paint over.",
-        "detail": "Turns off the titles and graticule, renders the data maps "
-                  "above grid resolution, and keeps the vector exports. The "
-                  "render resolution is not simulation resolution, and the "
-                  "dossier says so.",
+        "detail": "No titles or graticule; data maps drawn above grid "
+                  "resolution.",
         "config": {"draw_titles": False, "draw_graticule": False,
                    "data_map_detail_scale": 3},
         "atlas": False,
@@ -286,9 +267,8 @@ PURPOSES: tuple = (
         "id": "writing",
         "name": "Writing and world building",
         "summary": "Lore, cultures, history and an Obsidian vault.",
-        "detail": "Keeps the full lore forge and the linked vault export, so "
-                  "the world arrives as something you can write inside, and "
-                  "skips the illustrated atlas.",
+        "detail": "Full lore and the linked vault; skips the illustrated "
+                  "atlas.",
         "config": {},
         "atlas": False,
         "nation_brief": True,
@@ -503,9 +483,7 @@ def catalog() -> Dict[str, Any]:
         "runtime_map_view_routes": dict(RUNTIME_MAP_VIEW_ROUTES),
         "default_path": DEFAULT_PATH,
         "default_purpose": DEFAULT_PURPOSE,
-        "note": ("Nothing is locked in: every setting it chooses stays in "
-                 "its usual place, here or in Advanced settings, and you can "
-                 "still change it."),
+        "note": "Every setting it chooses can still be changed here or in Advanced settings.",
     }
 
 
@@ -551,7 +529,7 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         # belong in `after_create`.
         steps.extend((
             _action("Find 6 strong matches", "explorer",
-                    "Preview candidate worlds that fit your brief; nothing is saved",
+                    "Preview candidate worlds that fit your brief",
                     "btn-roll-batch"),
             _action(
                 "Generate publication atlas" if purpose["atlas"]
@@ -599,16 +577,13 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
 def _explain(path: Mapping[str, Any], purpose: Mapping[str, Any],
              overrides: Mapping[str, Any]) -> List[str]:
     """Plain sentences for what was decided, so nothing is set silently."""
-    lines = [f"{path['name']}: {path['summary']}",
-             f"For {purpose['name'].lower()}: {purpose['summary']}"]
+    # The route's own name stands in the strip beside this, so the lines
+    # say only what it decided.
+    lines = []
     if purpose["atlas"]:
-        lines.append("The illustrated atlas is on. It is the slowest stage, "
-                     "often twenty minutes or more by itself.")
+        lines.append("Illustrated atlas on: often twenty minutes or more.")
     else:
-        lines.append("The illustrated atlas is off, which is most of the "
-                     "run time. The first committed build uses Quick; its "
-                     "publication atlas can be created later from the saved "
-                     "world without re-running the simulation.")
+        lines.append("Atlas off, Quick build; draw plates later without re-simulating.")
     for name, value in sorted(overrides.items()):
         lines.append(f"{name} is set to {value}.")
     return lines

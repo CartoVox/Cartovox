@@ -84,11 +84,8 @@
         : 'How do you want to begin?',
       note: askingPurpose
         ? (path?.name ? `${path.name}. ` : '')
-          + 'This sets what the build produces and puts the tools that suit it '
-          + 'within reach. It does not hide anything: how much of CartoVox '
-          + 'is shown is Tools shown, in Layout. '
-          + (catalog.note || '')
-        : 'Four ways in, and each builds your world differently.',
+          + 'Sets what a build makes; Layout › Tools shown sets what is shown.'
+        : '',
       backVisible: askingPurpose,
     };
   }
@@ -162,13 +159,10 @@
         consequence: paper
           ? `Saved world + selected illustrated plates + bound ${paper} atlas`
           : 'Saved world + selected illustrated plates',
-        note: 'Builds and saves the world, then draws the plates you picked. '
-          + 'The plates alone often take 20–25+ minutes on a fast Apple '
-          + 'Silicon Mac and 50–55 minutes on a fast Windows PC.'
-          + (paper ? ` Once the last plate is drawn they are bound into `
-            + `${paper === 'Letter' ? 'a' : 'an'} ${paper} book in the world's exports folder, which takes `
-            + 'seconds, not minutes; a run stopped early binds it when the '
-            + 'remaining plates are finished.' : ''),
+        note: 'Saves the world, then draws the plates you picked: often '
+          + '20–25+ min on Apple Silicon, 50–55 min on Windows.'
+          + (paper ? ` Then bound into ${paper === 'Letter' ? 'a' : 'an'} `
+            + `${paper} book in seconds.` : ''),
       };
     }
     if (tier === 'sketch') {
@@ -177,11 +171,7 @@
         label: 'Create Sketch world',
         settingsLabel: 'Create Sketch world with these',
         consequence: 'Saved quarter-resolution world · add illustrated plates later',
-        note: 'Builds and saves a small 360 × 180 world with no illustrated '
-          + 'plates. Our test run took 30.5 seconds on a fast Apple Silicon '
-          + 'Mac; yours may differ. Every stage runs, so it is a real world: '
-          + 'rebuild it as Quick or Full later and that becomes a project of '
-          + 'its own.',
+        note: '360 × 180 grid · 30.5 seconds in our test · rebuild finer later.',
       };
     }
     if (tier === 'quick') {
@@ -190,10 +180,7 @@
         label: 'Create Quick world',
         settingsLabel: 'Create Quick world with these',
         consequence: 'Saved half-resolution world · add illustrated plates later',
-        note: 'Builds and saves a 720 × 360 or larger world with no '
-          + 'illustrated plates. Our test run took about 1½ minutes on a fast '
-          + 'Apple Silicon Mac; yours may differ. You can draw the illustrated '
-          + 'plates later from the saved world.',
+        note: '720 × 360 grid or finer · about 1½ minutes · plates later.',
       };
     }
     return {
@@ -201,10 +188,7 @@
       label: 'Create full-resolution world',
       settingsLabel: 'Create full-resolution world with these',
       consequence: 'Saved full-resolution world · add illustrated plates later',
-      note: 'Builds and saves a 1440 × 720 or larger world with no '
-        + 'illustrated plates. Our test run took about 6½ minutes on a fast '
-        + 'Apple Silicon Mac; yours may differ. You can draw the illustrated '
-        + 'atlas later from the saved world.',
+      note: '1440 × 720 grid or finer · about 6½ minutes · plates later.',
     };
   }
 

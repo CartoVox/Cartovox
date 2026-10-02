@@ -53,9 +53,9 @@ def page(browser):
 
 def test_a_note_folds_onto_the_control_it_explains(page):
     """#btn-open-history-editor and the `<p>` inside it, from the shipped page."""
-    assert "large editor" in page.get_attribute("#btn-open-history-editor", "data-tip")
+    assert "own land share" in page.get_attribute("#btn-open-history-editor", "data-tip")
     note = "#btn-open-history-editor > p"
-    assert "large editor" in page.text_content(note)
+    assert "own land share" in page.text_content(note)
     assert "hint-collapsed" in page.get_attribute(note, "class")
 
 
@@ -68,7 +68,7 @@ def test_a_consequence_stands_even_when_explanations_are_folded(page):
                  "#settings-generation-cost"):
         assert page.get_attribute(note, "data-keep-note") is not None, note
         assert "hint-collapsed" not in (page.get_attribute(note, "class") or ""), note
-    assert "nothing is saved" in page.text_content("#candidate-search-consequence")
+    assert "about" in page.text_content("#candidate-search-consequence")
     assert page.get_attribute("#btn-roll-batch", "data-tip") is None
     assert page.get_attribute(
         "#btn-roll-batch", "aria-describedby") == "candidate-search-consequence"
@@ -134,7 +134,7 @@ def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(pa
     """
     wire_disabled_explanations(page)
     own = page.get_attribute("#btn-open-history-editor", "data-tip")
-    assert "large editor" in own
+    assert "own land share" in own
 
     assert hover(page, "#btn-open-history-editor") == {"hint": own, "reason": None}
 

@@ -240,7 +240,8 @@ def test_brief_is_still_the_biggest_surface_in_create():
     are the only entries that are not options. 149 from Delta V5: "I have a
     seed", the known-seed path beside the search, and its way back to the
     search (the design audit's "Retain a clearly labelled I have a seed
-    shortcut").
+    shortcut"). 148 after the 2026-10-02 explanation cut retired Deep Time's
+    "How the drawing tools work" disclosure (its tools carry their own tips).
     """
     counts = {name: len(_identified(_tab_markup(a, b))) for name, a, b in TABS}
     committed = sum(len(table) for table in HOME.values())
@@ -501,15 +502,15 @@ def test_the_first_run_answer_carries_facts_not_instructions():
     """The only genuinely empty state, and it cannot honestly be filled.
 
     Sample pictures are not candidates: they carry no seed to build and no
-    score against this author's brief. So the space says why it is empty,
-    what filling it costs, and that the result is kept.
+    score against this author's brief. The cost stands beside the search
+    button for the chosen depth (2026-10-02 explanation cut), so the empty
+    state says only that the result is kept.
     """
     start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
     boot = APP[start:APP.index("const priorWorldId", start)]
     assert "No worlds yet" in boot
-    assert "Thorough about 45" in boot and "Quick search takes about 20" in boot, (
-        "the cost has to be stated, and it is the measured one")
     assert "Results stay here between visits" in boot, "and that it is paid once"
+    assert 'id="candidate-search-cost"' in INDEX, "the cost is stated at the button"
 
 
 def test_the_empty_state_points_at_the_search_instead_of_repeating_it():

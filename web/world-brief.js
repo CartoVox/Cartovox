@@ -487,7 +487,7 @@
           && !field.startsWith('climate_zones.')
           && !field.startsWith('settings.continent_')
           ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
-               title="Show what this phrase does on its own">“${escapeHtml(cue.evidence)}”</button>`
+               title="Preview this phrase alone">“${escapeHtml(cue.evidence)}”</button>`
           : `“${escapeHtml(cue.evidence)}”`;
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
@@ -657,8 +657,7 @@
             <summary><strong>${escapeHtml(title)}</strong> · ${rows.length}</summary>
             <ul>${rows.map((row, index) => PREVIEWABLE_KINDS.has(key) ? `<li>
               <button type="button" class="thesis-keyword"
-                      data-keyword-kind="${escapeHtml(key)}" data-keyword-index="${index}"
-                      title="Show what this phrase does on its own">
+                      data-keyword-kind="${escapeHtml(key)}" data-keyword-index="${index}">
                 <span class="thesis-vocabulary-phrases">${row.phrases
                   .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
                 <small>${escapeHtml(row.reads_as || '')}</small>
@@ -671,9 +670,8 @@
           </details>`;
         };
         host.innerHTML = `
-          <p class="thesis-vocabulary-intro">${total} phrase families. Any one
-            of the words below is enough; you do not have to use them all.
-            Click a phrase to see what it does on its own.</p>
+          <p class="thesis-vocabulary-intro">${total} phrase families · any
+            one word is enough · click one to preview it.</p>
           ${VOCABULARY_SECTIONS.map(section).join('')}
           <ul class="thesis-vocabulary-notes">${(data.notes || []).map(note =>
             `<li>${escapeHtml(note)}</li>`).join('')}</ul>`;

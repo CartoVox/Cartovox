@@ -562,9 +562,8 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         warnings.append({
             "id": "long-publication",
             "title": "Long publication batch",
-            "text": (f"This selection may take {timing['range_text']}. "
-                     "Use Draft finish for a faster review, or stop after the "
-                     "current plate and finish the remaining sheets later."),
+            "text": (f"May take {timing['range_text']}. Draft finish is "
+                     "faster; you can stop after any plate."),
             "action": "draft",
         })
     upper = storage["range_bytes"][1]
@@ -575,17 +574,16 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
             warnings.append({
                 "id": "large-output",
                 "title": "Large local output",
-                "text": (f"This run may add {storage['range_text']}, which is "
+                "text": (f"May add {storage['range_text']}, "
                          f"{round(share * 100)}% of the "
-                         f"{storage['free']['free_text']} CartoVox can see free."),
+                         f"{storage['free']['free_text']} free."),
             })
     elif upper > STORAGE_WARNING_BYTES:
         warnings.append({
             "id": "large-output",
             "title": "Large local output",
-            "text": (f"This run may add {storage['range_text']}. Free disk "
-                     "space could not be read, so this is measured against "
-                     f"the {storage['warning_threshold_text']} fallback."),
+            "text": (f"May add {storage['range_text']}; free space unread, "
+                     f"so the {storage['warning_threshold_text']} fallback applies."),
         })
     memory = memory_estimate(effective_cfg)
     if memory["fits"] is False:
@@ -593,19 +591,16 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         warnings.append({
             "id": "low-memory",
             "title": "Tight on memory",
-            "text": (f"The simulation needs {memory['estimate_text']} at its peak and CartoVox "
-                     f"can see {memory['available_text']}. It will still run, but a machine that "
-                     f"starts paging is many times slower at every step: close other applications"
-                     f"{lighter}."),
+            "text": (f"Needs {memory['estimate_text']} at peak; "
+                     f"{memory['available_text']}. Close other apps{lighter}."),
         })
     free = storage["free"].get("free_bytes")
     if isinstance(free, int) and free < storage["range_bytes"][1] + FREE_SPACE_RESERVE_BYTES:
         warnings.append({
             "id": "low-disk",
             "title": "Low free disk space",
-            "text": (f"CartoVox can see {storage['free']['free_text']} free. "
-                     "The upper estimate plus the 1 GiB safety reserve does "
-                     "not fit comfortably."),
+            "text": (f"Only {storage['free']['free_text']} free; the run "
+                     "may not fit."),
         })
     return {
         "schema_version": SCHEMA_VERSION,

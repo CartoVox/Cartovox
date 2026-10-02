@@ -129,7 +129,7 @@
         if (count) {
           const named = brief.realms.filter(
             realm => (realm.name || '').trim()).length;
-          count.textContent = named ? `${named} described` : 'none yet — describe your empires here';
+          count.textContent = named ? `${named} described` : 'none yet';
         }
         host.innerHTML = brief.realms.map((realm, index) => `
           <div class="nation-realm" data-realm-index="${index}">
@@ -286,7 +286,7 @@
         if (!count) return;
         const named = brief.realms.filter(
           realm => (realm.name || '').trim()).length;
-        count.textContent = named ? `${named} described` : 'none yet — describe your empires here';
+        count.textContent = named ? `${named} described` : 'none yet';
       }
 
       function addRealm() {

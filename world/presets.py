@@ -39,7 +39,7 @@ PRESETS = {
         "name": "Balanced Earth-like",
         "family": GEOGRAPHY_FAMILY,
         "description": "Diverse mix of 4-6 continents, island chains, varying mountain ranges and varied climate zones.",
-        "tip": "Four to six continents of mixed size, island chains and every kind of climate: a world much like ours.",
+        "tip": "Four to six mixed continents, island chains and every climate.",
         # Deliberately empty: this *is* the default planet, and the row the
         # other geographies are measured against.
         "config": {}
@@ -48,7 +48,7 @@ PRESETS = {
         "name": "Pangaea / Supercontinent",
         "family": GEOGRAPHY_FAMILY,
         "description": "A single gargantuan landmass surrounded by a planetary ocean, with vast arid interior deserts.",
-        "tip": "One giant continent in a world-wide ocean, with vast dry deserts deep in its interior.",
+        "tip": "One giant continent in a world ocean, with dry deserts inland.",
         "config": {
             "n_cratons": 14,
             "n_assemblies": 1,
@@ -71,7 +71,7 @@ PRESETS = {
         "name": "Shattered Archipelago",
         "family": GEOGRAPHY_FAMILY,
         "description": "Fragmented microcontinents, extensive island arcs, and shallow seas for seafaring empires.",
-        "tip": "Small landmasses and long island arcs scattered across shallow seas: a world for sailors.",
+        "tip": "Small landmasses and island arcs across shallow seas: a sailor's world.",
         "config": {
             "n_cratons": 18,
             "n_assemblies": 8,
@@ -95,7 +95,7 @@ PRESETS = {
         "name": "Inland Sea / Mediterranean",
         "family": GEOGRAPHY_FAMILY,
         "description": "Clustered continents encircling a warm, navigable central inland sea with rich trade routes.",
-        "tip": "Continents gathered round a warm, sheltered inner sea that carries trade between them.",
+        "tip": "Continents round a warm, sheltered inner sea that carries their trade.",
         "config": {
             "n_cratons": 14,
             "n_assemblies": 3,
@@ -116,7 +116,7 @@ PRESETS = {
         "name": "Twin Hemispheres",
         "family": GEOGRAPHY_FAMILY,
         "description": "Two distinct major continental landmasses separated by grand oceans on opposite sides of the globe.",
-        "tip": "Two great continents on opposite sides of the globe, with wide oceans between them.",
+        "tip": "Two great continents on opposite sides of the globe.",
         "config": {
             # Fewer, larger nuclei per assembly: two masses that read as
             # continents rather than two clusters of islands. These were the
@@ -138,7 +138,7 @@ PRESETS = {
         "name": "Rifted Continent / Great Rift",
         "family": GEOGRAPHY_FAMILY,
         "description": "A landmass tearing itself apart along deep rift valleys, with escarpment walls, chains of long finger lakes and flooded grabens reaching inland as narrow seas.",
-        "tip": "A continent splitting apart: deep rift valleys, cliff walls, strings of long lakes and narrow seas reaching inland.",
+        "tip": "A continent splitting: rift valleys, long lakes and narrow inland seas.",
         "config": {
             # One assembly, so there is something substantial for the rifts to
             # open *through*: a shattered world has no continent left to tear,
@@ -172,7 +172,7 @@ PRESETS = {
         "name": "Drowned Interior / Flooded Lowlands",
         "family": GEOGRAPHY_FAMILY,
         "description": "Broad continents whose hearts are shallow seas. Hudson Bay and the Baltic written large: far more continental crust than usual, and much of it under water, so every realm is a coastal realm.",
-        "tip": "Broad continents with shallow seas flooding their hearts, so nearly every realm has a coast.",
+        "tip": "Shallow seas flood the continents' hearts; nearly every realm has a coast.",
         "config": {
             "n_cratons": 10,
             "n_assemblies": 3,
@@ -200,7 +200,7 @@ PRESETS = {
         "name": "Fjordland / Long Coasts",
         "family": GEOGRAPHY_FAMILY,
         "description": "The most coastline a world can carry: continents pulled into long reaching arms, gulfs cut deep between them, and low necks of land broken into island chains.",
-        "tip": "As much coastline as a world can hold: long arms of land, deep gulfs between them and broken island chains.",
+        "tip": "As much coastline as possible: long arms, deep gulfs, island chains.",
         "config": {
             # The lobe and gulf levers exist precisely for this and nothing
             # had ever used them: arms that walk further, stay large, and a
@@ -231,7 +231,7 @@ PRESETS = {
         "name": "Equatorial Belt",
         "family": GEOGRAPHY_FAMILY,
         "description": "A girdle of land around the middle of the world and open ocean from there to both poles: no polar continents, no land bridges, and a single circumnavigable southern and northern sea.",
-        "tip": "A ring of land around the middle of the world, with open ocean from there to both poles.",
+        "tip": "A ring of land round the middle; open ocean to both poles.",
         "config": {
             # The craton limit is the whole archetype, and land still reaches
             # about a craton radius further poleward than it. 22° keeps the
@@ -257,7 +257,7 @@ PRESETS = {
         "name": "Glaciated / Ice Age",
         "family": PLANET_FAMILY,
         "description": "Harsh cold world with massive polar ice sheets, expanded land bridges, and vast tundra steppes.",
-        "tip": "A cold world in an ice age: huge polar ice sheets, land bridges across lowered seas and wide tundra.",
+        "tip": "An ice age: huge polar ice sheets, land bridges and wide tundra.",
         "config": {
             "axial_tilt_deg": 28.0,
             "target_land_fraction": 0.36,
@@ -281,7 +281,7 @@ PRESETS = {
         "name": "Lush Tropical World",
         "family": PLANET_FAMILY,
         "description": "Warm greenhouse planet with minimal polar ice, widespread rainforests, and vibrant shallow coral seas.",
-        "tip": "A warm world with little polar ice, rainforest across the lowlands and bright, shallow coral seas.",
+        "tip": "Little polar ice, lowland rainforest and shallow coral seas.",
         "config": {
             "axial_tilt_deg": 18.0,
             "target_land_fraction": 0.26,
@@ -311,7 +311,7 @@ PRESETS = {
         "name": "Tilted World / Inverted Seasons",
         "family": PLANET_FAMILY,
         "description": "A planet lying far over on its axis. Past roughly 54 degrees the poles collect more sunlight across the year than the equator does, so the climate bands turn inside out: warm poles, a cold band around the middle, and a savage seasonal swing everywhere.",
-        "tip": "A planet tipped far over on its axis: warm poles, a cold band round the middle and fierce seasons everywhere.",
+        "tip": "Tipped far over: warm poles, a cold middle and fierce seasons.",
         "config": {
             "axial_tilt_deg": 62.0,
             # The default craton limit keeps continents off the poles, which on
@@ -330,7 +330,7 @@ PRESETS = {
         "name": "Slow Rotator / The Long Day",
         "family": PLANET_FAMILY,
         "description": "A world that turns once a month. Coriolis force nearly vanishes, so the tidy three-cell circulation collapses into enormous overturning bands, winds run almost straight down the pressure gradient, and rainfall organises into a few broad belts instead of many.",
-        "tip": "A world that turns once a month, so its winds and rain gather into a few enormous, broad belts.",
+        "tip": "Turns once a month, so winds and rain gather into broad belts.",
         "config": {
             "day_length_hours": 760.0,
             "hadley_edge_deg": 48.0,
@@ -363,7 +363,7 @@ PRESETS = {
         "name": "Greenhouse Ocean",
         "family": PLANET_FAMILY,
         "description": "A hot, heavy-aired water world with no ice at all. Thick atmosphere carries heat to the poles, the sea covers most of the planet, and what land there is sits in permanent humid warmth with enormous rainfall.",
-        "tip": "A hot water world with no ice: ocean almost everywhere, and what land there is warm, humid and drenched in rain.",
+        "tip": "A hot water world: ocean almost everywhere, land drenched in rain.",
         "config": {
             # Greenhouse and pressure both add to the temperature *on top of*
             # the equator/polar calibration, so they compound. Tuned together
@@ -391,7 +391,7 @@ PRESETS = {
         "name": "Thin Air / Cold Desert World",
         "family": PLANET_FAMILY,
         "description": "A small, dry planet with a quarter of Earth's surface pressure. Little atmosphere means little heat transport and little rain: a cold, high, largely desert world where water is the whole story and the few rivers matter enormously.",
-        "tip": "A small planet with thin air: cold, high and mostly desert, where every river matters.",
+        "tip": "Thin air: cold, high and mostly desert; every river matters.",
         "config": {
             # A quarter-bar atmosphere already subtracts about 11 C through
             # the pressure response. Adding an explicit greenhouse penalty on
@@ -416,7 +416,7 @@ PRESETS = {
         "name": "Great Moon / Macrotidal Coasts",
         "family": PLANET_FAMILY,
         "description": "A moon several times the mass of ours, orbiting closer. Tidal range becomes a defining feature of the coast: broad intertidal flats, tidal races through every strait, and ports that only work for part of the day.",
-        "tip": "A far bigger, closer moon: huge tides, wide tidal flats and harbours that only work part of the day.",
+        "tip": "A bigger, closer moon: huge tides, wide flats, part-time harbours.",
         "config": {
             "moon_mass_lunar": 4.6,
             "moon_distance_km": 268000.0,
@@ -433,7 +433,7 @@ PRESETS = {
         "name": "Young Violent Planet",
         "family": PLANET_FAMILY,
         "description": "A world still assembling itself. Many small fast plates, doubled relief and volcanism, towering young ranges and volcanic island arcs everywhere, with erosion nowhere near catching up.",
-        "tip": "A world still forming: many fast plates, towering young mountains and volcanoes everywhere.",
+        "tip": "Still forming: fast plates, young mountains and volcanoes everywhere.",
         "config": {
             "n_plates": 26,
             "plate_speed_min": 1.4,
@@ -454,7 +454,7 @@ PRESETS = {
         "name": "Dim Star / Orange Dwarf",
         "family": PLANET_FAMILY,
         "description": "A world huddled close to a small, cool, ember-coloured star. The whole year passes in about four months, the star's disc hangs half again the size of our Sun's, and the habitable ground is a temperate girdle with deep ice reaching down from both poles.",
-        "tip": "A world huddled close to a small, cool star: a year of about four months, and ice reaching down from both poles.",
+        "tip": "Close to a small, cool star: four-month years, ice from both poles.",
         "config": {
             # The luminosity lever spans three orders of magnitude in LIMITS
             # and nothing had ever moved it. A fifth of a Sun is a K-type

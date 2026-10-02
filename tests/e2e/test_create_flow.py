@@ -113,7 +113,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator("#create-generation-preflight").is_visible()
     page.locator("#create-output-details > summary").click()
     assert page.locator("#create-primary-note").filter(
-        has_text="Builds and saves a 720 × 360 or larger world").is_visible()
+        has_text="720 × 360 grid").is_visible()
     # On a first run the consequence stands where it was written, rather than
     # folding behind a hover mark: someone meeting this button for the first
     # time is exactly who the sentence is for, and a mark is invisible on a
@@ -123,7 +123,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     # tests/test_ui_hints_folding.py.
     consequence = page.locator("#candidate-search-consequence")
     consequence.wait_for(state="visible")
-    assert "nothing is saved" in consequence.text_content()
+    assert "about" in consequence.text_content()
     assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
     assert page.locator("#btn-roll-batch").get_attribute(
         "aria-describedby") == "candidate-search-consequence"

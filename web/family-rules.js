@@ -72,7 +72,7 @@
     } else if (forbid.length) {
       text = `Any family except ${list(forbid.map(label))}.`;
     } else {
-      text = 'Any family. Allow some to use only those, or mark one Never.';
+      text = 'Any family.';
     }
     return { text, ok: true, pool };
   }

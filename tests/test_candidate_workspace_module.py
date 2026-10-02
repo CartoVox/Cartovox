@@ -103,8 +103,8 @@ def test_restore_migrates_old_decisions_and_controls_are_owned_once():
     assert result["controls"]["candidate-search-summary"]["text"].startswith(
         "6 of 18 seeds met")
     assert result["controls"]["compare-count"]["text"] == "0"
-    assert "Taste guidance is ready" in result["controls"][
-        "candidate-taste-summary"]["html"]
+    # Nothing to say before the first favourite or rejection.
+    assert result["controls"]["candidate-taste-summary"]["html"] == ""
     # The migrated structural example was present in the first saved update.
     assert result["writes"][0]["curation"]["11"]["example"] == {
         "seed": 11, "metrics": {"land": 1}}

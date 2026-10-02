@@ -212,6 +212,10 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:summary:Nations, cultures and tongues none yet — describe your empires here": (
+        "label:summary:Nations, cultures and tongues none yet",
+        "Delta V5 explanation cut (2026-10-02): the summary's empty count "
+        "says \"none yet\"; the heading already names where empires go."),
     "data:button:data-checklist-shortcut=variations": (
         "data:button:data-checklist-shortcut=seed",
         "Delta V5 (design audit, 2026-10-02): variations act on results and "
@@ -254,9 +258,9 @@ RENAMED: dict[str, tuple[str, str]] = {
         "The live view switch's map-alone choice is what unticking \"Show "
         "footprints and terrain preview\" gave."),
     "label:summary:Nations and cultures none described": (
-        "label:summary:Nations, cultures and tongues none yet — describe your empires here",
-        "v0.8.0: the panel also holds the author's tongues, and the empty "
-        "count tells first-time authors this is where their empires go."),
+        "label:summary:Nations, cultures and tongues none yet",
+        "v0.8.0: the panel also holds the author's tongues. Delta V5's "
+        "explanation cut shortened its empty count to \"none yet\"."),
     "data:button:data-open-tab=explorer|occurrence:3": (
         "data:button:data-create-choice=generate;data-open-tab=explorer",
         "v0.8.0: the Library's Generate card also answers the route's first "
@@ -341,6 +345,10 @@ RETIRED: dict[str, str] = {
         "tester: \"can be merged and made one\"). Focus is fullscreen now, "
         "and a browser only grants fullscreen to a click, so focus cannot be "
         "restored on load and the remembered preference has no reader."),
+    "history-drawing-help": (
+        "Delta V5 explanation cut (2026-10-02): the Deep Time editor's \"How "
+        "the drawing tools work\" essay restated its own tools. What each tool "
+        "does that its name cannot say is now that tool's tooltip."),
     "name:input:explanations|occurrence:3": (
         "Delta V5: Explanations has two answers, On hover (the default) and "
         "Always show. The third radio (\"until you have used the control\") "

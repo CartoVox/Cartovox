@@ -1279,27 +1279,24 @@
                       <input type="radio" id="header-tier-sketch" name="header-tier" value="sketch">
                       <span class="tier-text">
                         <strong>Sketch</strong>
-                        <em>Quarter resolution. About half a minute, blocky
-                            coastlines — a fast look at a seed.</em>
+                        <em>Quarter resolution · about 30 s</em>
                       </span>
                     </label>
                     <label class="tier-option">
                       <input type="radio" id="header-tier-quick" name="header-tier" value="quick">
                       <span class="tier-text">
                         <strong>Quick</strong>
-                        <em>Half resolution. Much faster, coarser coastlines.</em>
+                        <em>Half resolution · about 1½ min</em>
                       </span>
                     </label>
                     <label class="tier-option">
                       <input type="radio" id="header-tier-full" name="header-tier" value="full" checked>
                       <span class="tier-text">
                         <strong>Full</strong>
-                        <em>The production grid every published map is drawn from.</em>
+                        <em>Full resolution · about 6½ min</em>
                       </span>
                     </label>
-                    <p class="side-note tier-note" data-keep-note>Every tier runs the same simulation and
-                       saves the same archive. A Sketch can be rebuilt as a Quick
-                       or Full world later, as its own project.</p>
+                    <p class="side-note tier-note" data-keep-note>Any tier can be rebuilt finer later.</p>
                   </fieldset>
                   <div id="header-map-options" class="atlas-generation-options">
                     <label>
@@ -1310,7 +1307,7 @@
                         <option value="major">Major · landmarks only</option>
                       </select>
                     </label>
-                    <small>This changes relief and illustrated-map drawing only. Lake data and scientific views stay complete.</small>
+                    <small>Drawing only; lake data stays complete.</small>
                     <label>
                       <span>Map projection</span>
                       <select id="header-map-projection">
@@ -1324,14 +1321,14 @@
                         <option value="waterman">Waterman butterfly · cut corners, for sea charts</option>
                       </select>
                     </label>
-                    <small>How every whole-world map and the world plate are shown. The simulation stays on its own grid; you can change this later from the Maps tab.</small>
+                    <small>Display only; change it later under Maps.</small>
                   </div>
                   <label class="switch">
                     <input type="checkbox" id="header-atlas" checked>
                     <span class="switch-track"><span class="switch-thumb"></span></span>
                     <span class="switch-text">
                       <strong>Illustrated atlas</strong>
-                      <em data-keep-note>Hand-drawn plates are the slowest stage—often 15–25+ minutes by themselves.</em>
+                      <em data-keep-note>The slowest stage: often 15–25+ min alone.</em>
                     </span>
                   </label>
                   <div id="header-atlas-options" class="atlas-generation-options">
@@ -1350,7 +1347,7 @@
                         <option value="both" selected>Both versions · recommended</option>
                       </select>
                     </label>
-                    <small>Only the illustrated plate pixels change. CartoVox still generates names, lore, settlements, and searchable features.</small>
+                    <small>Plates only; names and lore are still made.</small>
                     <label id="header-atlas-label-detail">
                       <span>Label detail</span>
                       <select id="header-atlas-label-profile">
@@ -1359,7 +1356,7 @@
                         <option value="reference">Reference · dense annotation</option>
                       </select>
                     </label>
-                    <label title="Bind the plates into a print-ready book once they are drawn: cover, contents, a legend measured from the plates, numbered plates with running heads, the gazetteer and a colophon. It lands in the world's exports folder; the Export menu binds it again on any paper.">
+                    <label title="Binds the drawn plates into a print-ready PDF book.">
                       <span>Atlas edition (bound PDF)</span>
                       <select id="header-atlas-edition">
                         <option value="none" selected>Plates only</option>
@@ -1373,19 +1370,18 @@
                       <label><input id="header-atlas-world" type="checkbox" checked> World plate</label>
                       <label><input id="header-atlas-continents" type="checkbox" checked> Continent plates</label>
                       <label><input id="header-atlas-regions" type="checkbox" checked> Regional plates</label>
-                      <label title="One regional plate per realm you drew and per child map you kept, framed on it, instead of one per founding city."><input id="header-atlas-follow-regions" type="checkbox"> Plates follow my regions</label>
+                      <label title="One plate per drawn realm and kept child map, not per city."><input id="header-atlas-follow-regions" type="checkbox"> Plates follow my regions</label>
                     </fieldset>
-                    <small>Progress and time remaining are recalculated after every completed plate. You can stop after the current plate and finish the rest later.</small>
+                    <small>You can stop after any plate and finish later.</small>
                   </div>
                   <button type="button" class="popover-help" data-open-manual>
                     <span>Manual &amp; app support</span>
-                    <small>Workflow, local files, version, and diagnostics</small>
                   </button>
                 </div>
               </details>
               <button type="button" id="btn-reset-create-defaults"
                       class="btn btn-ghost btn-sm"
-                      title="Return every pending Create input to its built-in default">
+                      title="Return every Create input to its default">
                 Reset all
               </button>
             </div>
@@ -1496,7 +1492,7 @@
             </div>
             <button type="button" id="btn-close-checklist" class="icon-btn checklist-close"
                     data-panel-close aria-label="Close setup guide"
-                    title="Close the setup guide (Esc). The Setup button above opens it again."><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                    title="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
           </header>
           <ol id="checklist-steps" class="checklist-steps"></ol>
         </div>
@@ -1508,8 +1504,6 @@
             <div class="side-head">
               <span class="eyebrow">World brief</span>
               <h1>Describe the world worth keeping</h1>
-              <p>A few sentences about your world. CartoVox matches settings
-                 to them and finds worlds that fit.</p>
             </div>
             <div class="brief-section-head"><span class="brief-step">1</span><strong>Your story</strong></div>
             <label class="brief-field">
@@ -1551,9 +1545,8 @@
             <input type="checkbox" id="brief-domestication-hearths">
             <span>
               <strong>Let crops shape the first civilizations</strong>
-              <small>Your first peoples settle where crops can be farmed, so
-                realms, roads and names may land elsewhere. Off unless you
-                turn it on.</small>
+              <small data-hint>Peoples settle where crops grow; realms, roads
+                and names may move.</small>
             </span>
           </label>
             <!-- The query moved here from above the results.
@@ -1579,11 +1572,11 @@
               <!-- Two decisions, not one growing preset name: what kind of
                    planet this is, and how its land is arranged. -->
               <div class="archetypes">
-                <span class="field-label" title="What the planet itself is like: its sun, orbit, moon, air and size">Planet type</span>
+                <span class="field-label">Planet type</span>
                 <div id="planet-pills" class="pill-group"></div>
               </div>
               <div class="archetypes">
-                <span class="field-label" title="How the continents and seas are laid out. Switching keeps what you've written and chosen in your brief.">Shape of the land</span>
+                <span class="field-label" title="Switching keeps the rest of your brief.">Shape of the land</span>
                 <div id="preset-pills" class="pill-group"></div>
                 <!-- Where a saved recipe is loaded. It lists recipes and the
                      current shape, not the nine shapes again: the pills above
@@ -1601,9 +1594,6 @@
                   <span id="celestial-summary-chip" class="side-note"
                         aria-live="polite">Working out what these change…</span>
                 </summary>
-                <p class="side-note celestial-intro" data-keep-note>The same settings you'll find
-                  in Advanced, gathered here. They shape the next world you
-                  generate and never change one you already have.</p>
                 <div id="celestial-controls" class="celestial-controls"></div>
                 <div id="celestial-consequences" class="celestial-consequences"
                      role="status" aria-live="polite"></div>
@@ -1626,7 +1616,6 @@
               <div>
                 <span class="eyebrow">First world?</span>
                 <strong>Describe it, pick a favourite, build it, explore it</strong>
-                <p>Previews take seconds; building the finished world takes minutes, so look first.</p>
               </div>
               <div class="quickstart-actions">
                 <button type="button" id="btn-example-world"
@@ -1639,12 +1628,10 @@
             </div>
             <details class="nation-brief-panel" id="nation-brief-panel">
               <summary><strong>Nations, cultures and tongues</strong>
-                <span id="nation-brief-count" class="side-note">none yet — describe your empires here</span>
+                <span id="nation-brief-count" class="side-note">none yet</span>
               </summary>
-              <p class="side-note">Name each empire before it is invented: its
-                capital, way of life, homeland and tongue. Each is checked
-                against the ground, and a tongue of your own is made with
-                Define a tongue.</p>
+              <p class="side-note">Named realms are founded first and checked
+                against the ground.</p>
               <!-- Which realms the world invents sits with the realms an
                    author names, where someone thinking about nations looks.
                    It used to be "Civilisation", two headings down inside
@@ -1652,7 +1639,7 @@
                    kingdoms found it. -->
               <label class="brief-field"
                      data-search="realms nations kingdoms borders civilization civilisation settlements towns peoples draw my own"
-                     title="Which realms and towns CartoVox invents. Generated realms grow around the ones you name; Only the realms I draw keeps every generated town and founds only the realms you draw or describe; Only the realms and places I make keeps exactly what you make (with nothing made there is nothing); none is a physical world. Every combination is in Advanced settings (Realms, Towns and settlements), and a saved world changes it under Realms &amp; settlements on its dashboard without re-simulating the terrain."><span>Realms &amp; settlements</span>
+                     title="Which realms and towns CartoVox invents around the ones you make."><span>Realms &amp; settlements</span>
                   <select id="brief-density"><optgroup label="Generated realms"><option value="sparse">Generated: sparse frontiers</option><option value="balanced" selected>Generated realms and towns</option><option value="dense">Generated: dense old world</option></optgroup><optgroup label="Only the realms I draw"><option value="balanced:authored">Generated towns, only the realms I draw</option><option value="authored:authored">Only the realms and places I make</option></optgroup><option value="none">No peoples — a physical world</option></select>
               </label>
               <div id="nation-brief-realms" class="nation-brief-realms"></div>
@@ -1671,9 +1658,6 @@
               <summary><strong>Language families</strong>
                 <span class="side-note" data-brief-summary="languages"></span>
               </summary>
-              <p class="side-note">How many language families your world has
-                and how closely they're related. A realm can still be given a
-                tongue of its own under Nations.</p>
               <div class="brief-grid">
                 <label class="brief-field"><span>Relationship</span>
                   <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
@@ -1698,8 +1682,6 @@
                   <span id="brief-family-rules-label">Families it may name in</span>
                   <div id="brief-family-rules" class="family-rules-host"
                        aria-labelledby="brief-family-rules-label"></div>
-                  <p class="side-note">For a world you have already built, choose these in
-                    Write › Compendium › Lexicon: only its names are rebuilt.</p>
                   <select id="brief-family-allowed" class="brief-family-select" multiple hidden
                           aria-label="Allowed language families">
                     <option value="" selected>Any installed family</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
@@ -1716,7 +1698,6 @@
                    the world exists; give one to a realm under Nations. -->
               <div class="brief-grid-section">
                 <strong>Tongues you have defined</strong>
-                <span>Give one to a realm under Nations.</span>
               </div>
               <div id="brief-tongues" class="brief-tongues" aria-live="polite"></div>
               <div class="brief-actions brief-tongue-actions">
@@ -1767,7 +1748,7 @@
                 <label class="brief-field"><span>Great rivers</span>
                   <select id="brief-rivers"><option value="few">A few dominant rivers</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
                 </label>
-                <label class="brief-field" title="How readily trees close in where the climate allows them. Deserts stay deserts either way."><span>Forests</span>
+                <label class="brief-field"><span>Forests</span>
                   <select id="brief-forests"><option value="open">Open country</option><option value="natural" selected>As the climate grows them</option><option value="abundant">Heavily forested</option></select>
                 </label>
               </div>
@@ -1780,7 +1761,7 @@
                 <span class="side-note" data-brief-summary="peoples"></span>
               </summary>
               <div class="brief-grid">
-                <label class="brief-field" title="Histories, faiths, governments, rulers, customs and story hooks. Names, capitals and territories are always made, because the maps need them."><span>Generated lore</span>
+                <label class="brief-field" title="Names, capitals and territories are always made."><span>Generated lore</span>
                   <select id="brief-lore"><option value="suggestions" selected>Suggest lore for me</option><option value="none">None: I bring my own</option></select>
                 </label>
                 <label class="brief-field"><span>Maritime life</span>
@@ -1803,9 +1784,8 @@
             <label class="brief-field"><span>Avoid</span>
               <input id="brief-avoid" type="text" placeholder="deserts, one round blob, too much polar land">
             </label>
-            <p class="side-note brief-constraint-note">The search counts these
-              where it can (islands, coasts, peaks, polar or tropical land) and
-              leaves the rest for you to judge.</p>
+            <p class="side-note brief-constraint-note">Counted where measurable:
+              islands, coasts, peaks, polar or tropical land.</p>
             <!-- Author canon, entered before the generator invents over it.
                  Each request is answered with a verdict against the measured
                  ground rather than treated as a wish. -->
@@ -1821,7 +1801,6 @@
               <section class="director-map-editor" aria-label="Tectonic intent map editor">
                 <div class="director-map-head">
                   <strong>Plate map</strong>
-                  <span>Nothing changes until you apply it</span>
                 </div>
                 <div class="director-map-toolbar" role="toolbar"
                      aria-label="Tectonic map tools">
@@ -1846,9 +1825,7 @@
                 <svg id="director-map" class="director-map" viewBox="0 0 1000 500"
                      preserveAspectRatio="none" tabindex="0" role="group"
                      aria-label="World coordinate canvas for plate seeds and craton nuclei"></svg>
-                <p id="director-map-status" class="director-map-status" aria-live="polite">
-                  Drag a plate or shield to move it, or pick a tool above to add one. You can also type positions below.
-                </p>
+                <p id="director-map-status" class="director-map-status" aria-live="polite"></p>
               </section>
               <div id="director-stages" class="director-stages"></div>
               <div class="brief-actions">
@@ -1890,9 +1867,7 @@
                   </button>
                 </div>
                 <div class="candidate-search-commit">
-                  <small id="candidate-search-consequence" data-keep-note>
-                    Previews only · nothing is saved · <span id="candidate-search-cost">about 45 s</span>
-                  </small>
+                  <small id="candidate-search-consequence" data-keep-note><span id="candidate-search-cost">about 45 s</span></small>
                   <!-- The known-seed shortcut: the strip's seed field and the
                        dock's Preview and Build buttons, without a search. -->
                   <button type="button" id="btn-create-seed-shortcut"
@@ -1903,10 +1878,8 @@
             <div id="create-seed-path" class="create-seed-path"
                  role="group" aria-labelledby="create-seed-path-title" hidden>
               <strong id="create-seed-path-title">Building <span id="create-seed-path-seed">this seed</span> without a search</strong>
-              <p>The seed is in the strip above: change it there. <em>Preview this seed</em>
-                 draws a quick rough map and saves nothing;
-                 <em id="create-seed-path-build">Create world</em> makes the saved world.
-                 Both are under the brief.</p>
+              <p>Seed in the strip above; <em>Preview this seed</em> and
+                 <em id="create-seed-path-build">Create world</em> under the brief.</p>
               <button type="button" id="btn-create-seed-exit"
                       class="text-btn">Search for candidates instead</button>
             </div>
@@ -1945,7 +1918,7 @@
                   <option value="seed">Seed number</option>
                 </select>
               </label>
-              <label><span>Taste influence</span>
+              <label title="Favourites and rejections steer the next search; notes stay in this browser."><span>Taste influence</span>
                 <select id="candidate-taste-influence">
                   <option value="off">Off</option>
                   <option value="gentle">Gentle</option>
@@ -1976,10 +1949,7 @@
             <div class="side-head">
               <span class="eyebrow">Geological foundry</span>
               <h1>Begin before the world had a name</h1>
-              <p>Assemble one continent, let persistent plates break it apart
-                 and collide again, then keep the era whose scars tell the
-                 right story.</p>
-              <p class="side-note">Deep Time decides the continents. The Brief on the Create sheet still describes the climate, peoples and names the finished world gets when you generate one from a kept era, and the World tab keeps a door back to this history.</p>
+              <p>Plates break a supercontinent apart; keep the era you like.</p>
             </div>
 
             <div class="history-fields">
@@ -2013,7 +1983,7 @@
                   <button type="button" id="history-lookahead-200" class="pill-btn" role="radio" data-lookahead="200" aria-checked="false">+200 My</button>
                   <button type="button" id="history-lookahead-400" class="pill-btn" role="radio" data-lookahead="400" aria-checked="false">+400 My</button>
                 </div>
-                <small>Keeps the run going past the era the world is built from, so the timeline shows where its plates go next. Keep a future era instead and the world is built there.</small>
+                <small>Runs on past the present, to show where plates go next.</small>
               </div>
               <label class="brief-field"><span>Timeline detail</span>
                 <select id="history-resolution">
@@ -2050,29 +2020,28 @@
                 <option value="ice_isostasy_v1" selected>Ice, isostasy &amp; sea level · v1</option>
                 <option value="legacy">Off · no ice feedbacks</option>
               </select>
-              <small>v1 grows ice in cold eras and feeds it back: glacial loading, Airy isostatic rebound, ice-volume sea level, exposed shelf coastlines, and a linear albedo cooling, one iteration per 5 Myr step. It is not mantle physics or celestial mechanics. Off reproduces the model without ice.</small>
+              <small>Ice sheets load the crust and lower the sea in cold eras.</small>
             </label>
             <label class="switch history-cycle-switch">
               <input type="checkbox" id="history-milankovitch" checked>
               <span class="switch-track"><span class="switch-thumb"></span></span>
               <span class="switch-text">
                 <strong>Milankovitch cycles</strong>
-                <em>Vary obliquity, eccentricity, and climatic precession through deep time.</em>
+                <em>Orbital cycles that pace the ice ages.</em>
               </span>
             </label>
 
             <button id="btn-open-history-editor" class="history-start-summary" type="button">
               <span class="field-label">Starting crust</span>
               <strong id="history-start-summary">Generated outline</strong>
-              <p>Shape it in the large editor beside these controls. A custom
-                 drawing uses its measured land share instead of the generated target.</p>
+              <p>A drawing uses its own land share, not the target.</p>
               <span class="history-start-summary-action">Open drawing editor →</span>
             </button>
 
             <button id="btn-run-history" class="btn btn-primary history-run" type="button">
               Simulate the cycle
             </button>
-            <p id="history-run-status" class="side-note" role="status" aria-live="polite">A default run records 22 inspectable eras. Detailed mode uses a finer tectonic grid and takes longer.</p>
+            <p id="history-run-status" class="side-note" role="status" aria-live="polite"></p>
           </aside>
 
           <div class="history-stage">
@@ -2080,7 +2049,7 @@
               <div>
                 <span id="history-stage-eyebrow" class="eyebrow">Crust workshop</span>
                 <h2 id="history-stage-title">Shape the starting world</h2>
-                <p id="history-stage-copy">Begin from the exact generated outline or draw your own crust, then check its land share before committing to a long simulation.</p>
+                <p id="history-stage-copy" hidden></p>
               </div>
               <span id="history-selected-badge" class="badge hidden">Foundation selected</span>
               <label class="history-saved-field hidden"><span>Saved histories</span>
@@ -2091,10 +2060,7 @@
             <div id="history-editor-closed" class="empty-state history-editor-closed">
               <span class="eyebrow">Optional custom crust</span>
               <h3>Use the generated continent, or draw your own</h3>
-              <p>The generated outline is ready to simulate. Open the drawing
-                 editor when you want to reshape it or place its plates yourself;
-                 closing the editor does not start a run or change an existing
-                 timeline.</p>
+              <p>The generated outline is ready to simulate.</p>
               <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button">Open custom drawing editor</button>
             </div>
 
@@ -2103,11 +2069,6 @@
                 <div>
                   <span class="field-label">1 · Shape the starting crust</span>
                   <h3>Draw a supercontinent at map scale, and place its plates</h3>
-                  <p>White becomes continental crust; dark remains ocean. Draw
-                     an outline and release to fill it, or close a boundary with
-                     the brush and fill its middle with one click. <strong>Place
-                     plates</strong> puts a plate where you click and drags out
-                     the way it moves.</p>
                 </div>
                 <div class="history-authoring-head-actions">
                   <span id="history-mask-state" class="badge">Loading generated outline…</span>
@@ -2120,17 +2081,19 @@
                   <button id="history-brush" class="editor-tool-btn active" type="button"
                           aria-pressed="true">Brush land</button>
                   <button id="history-outline" class="editor-tool-btn" type="button"
-                          aria-pressed="false">Outline + fill</button>
+                          aria-pressed="false"
+                          title="Closes and fills the shape when you release.">Outline + fill</button>
                   <button id="history-fill" class="editor-tool-btn" type="button"
-                          aria-pressed="false">Fill enclosed</button>
+                          aria-pressed="false"
+                          title="Fills the dark area inside a closed boundary.">Fill enclosed</button>
                   <button id="history-eraser" class="editor-tool-btn" type="button"
                           aria-pressed="false">Erase</button>
                   <button id="history-place-plates" class="editor-tool-btn" type="button"
                           aria-pressed="false"
-                          title="Click to place a plate; drag from it to say which way it moves. Click a placed plate to remove it.">Place plates</button>
+                          title="Click to place a plate; drag from it to set its heading.">Place plates</button>
                   <button id="history-paint-plates" class="editor-tool-btn" type="button"
                           aria-pressed="false"
-                          title="Paint each plate in its own colour. Unpainted ground joins the nearest painted plate.">Paint plates</button>
+                          title="One colour per plate; unpainted ground joins the nearest.">Paint plates</button>
                 </div>
                 <label class="history-brush-control" for="history-brush-size">
                   <span>Brush width <output id="history-brush-size-value">32 px</output></span>
@@ -2148,10 +2111,10 @@
               <div id="history-plate-tools" class="history-plate-tools hidden" role="group" aria-label="Plate painting">
                 <div id="history-plate-swatches" class="history-plate-swatches" role="radiogroup" aria-label="Plate to paint"></div>
                 <button id="history-plate-fill" class="editor-tool-btn" type="button" aria-pressed="false"
-                        title="Click inside an area to give all of it the chosen plate.">Fill region</button>
+                        title="Gives a whole area the chosen plate.">Fill region</button>
                 <button id="history-plate-clear" class="editor-tool-btn" type="button">Clear plates</button>
                 <button id="history-show-plates" class="editor-tool-btn" type="button" aria-pressed="false"
-                        title="Lay the plates the run would seed under the drawing.">Show generated plates</button>
+                        title="Lays the run's own plates under the drawing.">Show generated plates</button>
                 <button id="history-adopt-plates" class="editor-tool-btn" type="button" disabled>Paint over the generated plates</button>
               </div>
 
@@ -2179,29 +2142,6 @@
                 <div><span>Plates painted</span><strong id="history-plates-painted">none</strong></div>
                 <p id="history-mask-guidance">Preparing the generated starting continent…</p>
               </div>
-              <details id="history-drawing-help" class="history-drawing-help">
-                <summary>How the drawing tools work</summary>
-                <p><strong>Outline + fill</strong> closes and fills the shape as
-                   soon as you release. <strong>Fill enclosed</strong> paints the
-                   dark area inside an existing closed boundary. The brush wraps
-                   across the left and right map edges; Undo and Redo keep up to
-                   twelve drawing steps.</p>
-                <p><strong>Place plates</strong> marks where a plate is centred:
-                   click to place one, drag from it to set which way it moves,
-                   click it again to remove it. A plate placed on white carries
-                   continental crust; one placed on dark is an ocean plate. Up to
-                   the Major plates count can be placed; the rest are seeded as
-                   usual, and boundaries fall between neighbouring plates.</p>
-                <p><strong>Paint plates</strong> draws the plates themselves:
-                   pick a swatch and brush or fill each plate in its own colour.
-                   Every plate must be one piece; ground left unpainted joins
-                   the nearest painted plate, and the run has exactly the
-                   plates you painted, each keeping its outline as it moves.
-                   <strong>Show generated plates</strong> lays the mosaic the run
-                   would seed under the drawing, to look at or to paint over.
-                   Under painted plates a placed plate only lends its heading to
-                   the plate it stands on.</p>
-              </details>
             </div>
 
             <div id="history-result" class="history-result hidden">
@@ -2227,15 +2167,13 @@
                 <label class="history-loop"><input id="history-play-loop" type="checkbox" checked> Loop</label>
                 <span id="history-play-position">Era 1 of 1</span>
               </div>
-              <p id="history-play-narration" class="history-play-narration" aria-live="polite">
-                Scrub the timeline or play it as a map sequence.
-              </p>
+              <p id="history-play-narration" class="history-play-narration" aria-live="polite"></p>
               <div class="history-timeline">
                 <div class="history-timeline-labels">
                   <span>Initial assembly</span><span id="history-timeline-age">0 Myr</span><span>Future reassembly</span>
                 </div>
                 <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
-                       aria-label="Select a geological era" title="Drag or use the arrow keys to inspect each recorded era">
+                       aria-label="Select a geological era">
               </div>
               <div id="history-metrics" class="history-metrics"></div>
               <div>
@@ -2247,7 +2185,6 @@
                 <button id="btn-select-era" class="btn btn-ghost" type="button">Keep this era as foundation</button>
                 <button id="btn-promote-era" class="btn btn-primary" type="button" disabled>Generate a finished world from it</button>
               </div>
-              <p class="history-disclaimer">Deep Time is a finite-area tectonic history model, not a full mantle-convection solver. The selected era receives the full climate, rivers, biomes, settlement, and lore pipeline when promoted.</p>
             </div>
           </div>
         </div>
@@ -2259,7 +2196,6 @@
           <header class="page-head">
             <div>
               <h1>Compare the shortlist</h1>
-              <p>View the same facts side by side. Add two to six candidates from Create.</p>
             </div>
             <div class="btn-row">
               <button type="button" class="btn btn-ghost" data-open-tab="explorer">Back to Create</button>
@@ -6337,8 +6273,7 @@
       <div class="dock-progress" role="progressbar" aria-label="Build progress"
            aria-valuemin="0" aria-valuemax="100"><div id="dock-progress-bar" class="dock-progress-bar"></div></div>
       <p id="dock-reassurance" class="dock-reassurance">
-        This keeps running while you work elsewhere. Moving around CartoVox will
-        not stop it — only Cancel run does.
+        This keeps running while you work elsewhere; leaving will not stop it.
       </p>
       <p id="dock-live-work" class="dock-live-work hidden" aria-live="polite"></p>
     </div>
@@ -6688,10 +6623,7 @@
                Written by build-workbench.js; empty (and hidden) when nothing
                is live. -->
           <p id="generation-live-work" class="generation-live-work hidden" aria-live="polite"></p>
-          <p id="generation-operation-note" class="interaction-progress-note">
-            CartoVox will report the current stage, elapsed time, estimate confidence,
-            cancellation boundary, and saved output state here.
-          </p>
+          <p id="generation-operation-note" class="interaction-progress-note"></p>
           <div class="log-terminal" id="generation-log-terminal"></div>
         </div>
         <div class="modal-foot">

@@ -2318,8 +2318,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const emptyGrid = renderProductState(elements.seedGrid, {
       kind: 'empty',
       title: 'No worlds yet',
-      detail: 'CartoVox builds real worlds and checks each one against your brief, so the first set takes a moment to make. They are previews: nothing is saved until you build the one you choose.',
-      recovery: 'Quick search takes about 20 seconds on a fast machine and Thorough about 45. Results stay here between visits.',
+      // The cost stands beside the search button, per depth; this says only
+      // the one thing that button cannot: that the answer is kept.
+      detail: 'Results stay here between visits.',
     });
     /* The shape of what a search returns -- six worlds, each with a map and
        a fit against the brief -- drawn as empty slots rather than sample

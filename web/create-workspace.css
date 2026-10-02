@@ -706,6 +706,18 @@ body.create-workspace-ready #app #tab-history .history-run-block > .history-run 
   width: 100%;
 }
 
+/* Status lines that stand empty until there is something to report take
+   no room while they are. They stay rendered, so a live region announces
+   the first thing written into it. */
+#history-run-status:empty,
+#history-play-narration:empty,
+#director-map-status:empty,
+#generation-operation-note:empty {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
 /* The setup guide is a card over the stage, not a band above the work. */
 body.create-workspace-ready #app #tab-explorer > #creation-checklist {
   position: absolute;

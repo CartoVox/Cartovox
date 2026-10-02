@@ -222,7 +222,7 @@ class ResolveTests(unittest.TestCase):
     def test_non_atlas_explanation_promises_a_later_saved_world_render(self):
         joined = " ".join(wf.resolve("generate", "writing")["explanation"])
         self.assertIn("Quick", joined)
-        self.assertIn("without re-running the simulation", joined)
+        self.assertIn("later without re-simulating", joined)
 
     def test_each_path_contributes_its_own_first_step(self):
         for path_id in wf.PATH_INDEX:

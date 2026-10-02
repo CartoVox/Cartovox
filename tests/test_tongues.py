@@ -178,7 +178,6 @@ class DiscoverabilityTests(unittest.TestCase):
         with open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8") as handle:
             index = handle.read()
         self.assertIn("Nations, cultures and tongues", index)
-        self.assertIn("describe your empires here", index)
         self.assertIn('id="brief-tongues"', index)
         self.assertIn('id="btn-add-tongue"', index)
         with open(os.path.join(ROOT, "web", "atlas-command.js"), encoding="utf-8") as handle:

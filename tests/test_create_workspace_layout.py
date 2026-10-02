@@ -431,7 +431,9 @@ def test_deep_time_puts_its_one_action_under_the_title(page):
     head = _rect(page, "#tab-history .history-controls > .side-head")
     assert run["y"] >= head["y"] + head["height"] - 1
     assert run["y"] + run["height"] <= fields["y"]
-    assert page.locator("#history-run-status").is_visible()
+    # The status line is empty until a run says something (2026-10-02
+    # explanation cut), so its place beside the action is what is checked.
+    assert page.locator(".history-run-block #history-run-status").count() == 1
 
 
 def test_compact_create_stacks_the_strip_and_keeps_the_page_scrolling(page):

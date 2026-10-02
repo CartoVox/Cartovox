@@ -74,31 +74,26 @@ VERDICTS = ("satisfied", "compromised", "impossible")
 STAGES: Tuple[Dict[str, Any], ...] = (
     {"id": "cratons", "step": 1, "label": "Ancient shields",
      "what": "Place craton nuclei — the oldest continental crust.",
-     "honest_limit": "Cratons are placed, not sized: the whole inventory is "
-                     "rescaled so continental crust hits the world's target "
-                     "fraction, so your radius is a relative intention."},
+     "honest_limit": "The oldest crust. Placed, not sized: crust is rescaled "
+                     "to the target share."},
     {"id": "plates", "step": 2, "label": "Plate seeds",
      "what": "Place the plates you care about. The rest are filled in.",
-     "honest_limit": "A plate's territory is a noise-warped Voronoi cell, so "
-                     "a seed says where a plate starts, not where it ends."},
+     "honest_limit": "A seed sets where a plate starts, not where it ends."},
     {"id": "margins", "step": 3, "label": "Margins",
      "what": "Say which pairs of plates converge, diverge or slide past.",
-     "honest_limit": "CartoVox classifies boundaries from motion rather than "
-                     "placing them. A margin sets both plates' drift; whether "
-                     "the classifier agrees is checked after the run."},
+     "honest_limit": "A margin sets both plates' drift; the boundary is "
+                     "checked after the run."},
     {"id": "hotspots", "step": 4, "label": "Hotspots",
      "what": "Pin mantle plumes. Their tracks follow the plate above them.",
-     "honest_limit": "The track's direction and age come from the plate "
-                     "motion, which you constrain in the previous stages."},
+     "honest_limit": "Track direction and age follow the plate's motion."},
     {"id": "motion", "step": 5, "label": "Motion and locks",
      "what": "Override a plate's drift bearing or speed by hand, and lock "
              "what must not move.",
-     "honest_limit": "A bearing set by hand overrules any margin that names "
-                     "that plate, and the margin is told so."},
+     "honest_limit": "A bearing set by hand overrules margins naming that "
+                     "plate."},
     {"id": "audit", "step": 6, "label": "Conflict report",
      "what": "Build the world, then read which constraints were met.",
-     "honest_limit": "Measured from the finished world's saved fields, not "
-                     "from the request."},
+     "honest_limit": "Measured from the finished world, not the request."},
 )
 
 STAGE_IDS = tuple(stage["id"] for stage in STAGES)
@@ -115,9 +110,7 @@ def catalog() -> Dict[str, Any]:
         ],
         "verdicts": list(VERDICTS),
         "boundary_names": list(BOUNDARY_NAMES),
-        "note": ("CartoVox constrains causes, not results. Nothing here paints "
-                 "terrain: it sets what the tectonic solver starts from, and "
-                 "the conflict report says what came of it."),
+        "note": "Sets where the tectonic solver starts, not the terrain.",
     }
 
 

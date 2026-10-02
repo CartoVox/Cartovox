@@ -122,7 +122,6 @@
       "history-brush": "MODE:mask",
       "history-brush-size": "MODE:mask",
       "history-clear": "MODE:mask",
-      "history-drawing-help": "MODE:mask",
       "history-duration": "PERSISTENT",
       "history-eraser": "MODE:mask",
       "history-feedback-model": "PERSISTENT",

@@ -185,10 +185,6 @@
           list.appendChild(item);
         });
         limits.appendChild(list);
-        const ontology = doc.createElement('p');
-        ontology.className = 'side-note';
-        ontology.textContent = data.ontology_note;
-        limits.appendChild(ontology);
         card.appendChild(limits);
       }
 

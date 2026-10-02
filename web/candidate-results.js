@@ -133,7 +133,6 @@
             'Your shortlist is ready',
             `${state.candidateWorlds.length} world${
               state.candidateWorlds.length === 1 ? ' is' : 's are'} saved in this browser.`,
-            'Preview one, compare two or more, or generate the one you want to keep.',
           );
           const messages = doc.getElementById?.('brief-messages');
           if (messages) {
@@ -149,9 +148,8 @@
             kind: 'failed',
             title: 'Candidate search did not finish',
             detail: error.message,
-            recovery: 'Your brief, constraints, and generation settings are '
-              + 'unchanged. Check that Studio is still running, then try the '
-              + 'search again.',
+            recovery: 'Your brief is unchanged. Check CartoVox is running, '
+              + 'then search again.',
             action: {
               label: 'Return to search controls',
               className: 'route-step',
@@ -184,7 +182,7 @@
         const reviews = Number(
           contract?.review_required_count || inferredReviews || 0);
         const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
-        const tail = cues ? ` · ${cues} idea${cues === 1 ? '' : 's'} from your description not applied` : '';
+        const tail = cues ? ` · ${cues} idea${cues === 1 ? '' : 's'} not applied` : '';
         const failures = (contract?.checks || []).filter(check => check.hard && check.passed === false);
         const miss = failures.find(check => check.source === 'author') || failures[0];
         if (miss) return `Must-have missed: ${miss.actual || miss.label}; wanted ${miss.target}${tail}`;
@@ -192,7 +190,7 @@
           const count = reviews || 1;
           return `Fits ${score} · ${count} left for you to judge${tail}`;
         }
-        return `${contract?.passed ? 'Meets everything it can measure'
+        return `${contract?.passed ? 'Meets all it can measure'
           : 'Meets some of what it can measure'} · ${score}${tail}`;
       }
 
@@ -235,10 +233,9 @@
          stamped "100% · MEASURED" beside the sentence "Measured constraints
          satisfied · 100%" was saying one thing twice; a candidate with
          nothing left to qualify now says nothing here at all. */
+      /* Unapplied ideas are a fact about the brief, said once by its
+         reading ("5 not applied yet"), not six times across the grid. */
       function contractNote(contract) {
-        const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
-        const tail = cues
-          ? `${cues} idea${cues === 1 ? '' : 's'} from your description not applied` : '';
         const failures = (contract?.checks || [])
           .filter(check => check.hard && check.passed === false);
         const miss = failures.find(check => check.source === 'author')
@@ -255,7 +252,6 @@
           const count = reviews || 1;
           parts.push(`${count} left for you to judge`);
         }
-        if (tail) parts.push(tail);
         return parts.join(' · ');
       }
 
@@ -312,7 +308,7 @@
                       aria-label="Preview candidate #${seed}"
                       data-ui-action="candidate-inspect" data-seed="${seed}">
                 ${world.thumbnail
-                  ? `<img src="${thumbnail}" alt="">`
+                  ? `<img src="${thumbnail}" alt="" title="Approximate preview; the built world is finer">`
                   : '<span class="candidate-image-missing">Preview image expired<br><small>Preview to rebuild it</small></span>'}
                 <span class="contract-stamp ${stamp.tone}"><b>${
                   escapeHtml(stamp.mark)}</b><span>${
@@ -327,15 +323,14 @@
                       data-ui-action="candidate-curate" data-seed="${seed}"
                       data-curation-action="favorite"><svg class="icon"><use href="#i-star"/></svg></button>
             </div>
-            <p class="candidate-preview-note">Approximate structural preview</p>
             <div class="card-body">
               <div class="card-title-row">
                 <span class="card-sub">#${seed}</span>
-                <h3 class="card-title" title="Share of this world's land area held by its single largest landmass">${
+                <h3 class="card-title" title="Share of the land in the largest landmass">${
                   continentCount} ${
-                  continentCount === 1 ? 'continent' : 'continents'} · ${
+                  continentCount === 1 ? 'continent' : 'continents'} · largest ${
                   escapeHtml(value(Math.round((Number(
-                    metrics.largest_land_share) || 0) * 100), '%'))} of land in largest</h3>
+                    metrics.largest_land_share) || 0) * 100), '%'))}</h3>
               </div>
               ${note
                 ? `<p class="contract-badge ${stamp.tone}">${escapeHtml(note)}</p>`
@@ -402,10 +397,10 @@
           renderProductState(elements.seedGrid, {
             kind: 'empty',
             title: conflicts.length ? 'Two of your checks disagree' : 'No world met every must-have',
-            detail: conflicts.length ? conflicts.join(' ') : 'The search finished, but none of the worlds it '
-              + 'tried fit this brief closely enough.',
+            detail: conflicts.length ? conflicts.join(' ')
+              : 'Loosen one must-have or search deeper.',
             recovery: conflicts.length ? 'Keep one exact count in Must have and remove any Avoid rule that forbids it.'
-              : 'Loosen one must-have or search deeper. Your brief stays as it is until you change it.',
+              : '',
             action: {
               label: 'Review the brief',
               className: 'route-step',
@@ -550,9 +545,7 @@
           renderProductState(container, {
             kind: 'empty',
             title: 'No candidates selected for comparison',
-            detail: 'Choose two to six candidates so their maps, contract '
-              + 'checks, and story affordances can align here.',
-            recovery: 'Your shortlist and notes remain in Create.',
+            detail: 'Pick two to six with Compare on their cards.',
             action: {
               label: 'Open the shortlist',
               className: 'btn btn-primary',
@@ -601,10 +594,9 @@
                   escapeHtml(value(metrics.island_count))}</dd>
                 <dt>Enclosed seas</dt><dd>${escapeHtml(displayUnit(
                   'million-area-km2', metrics.inland_sea_area_mkm2, 2))}</dd>
-                <dt>Coast complexity index</dt><dd>${
+                <dt title="Coastline length ÷ √land area; higher is more broken">Coast complexity index</dt><dd>${
                   escapeHtml(rounded(metrics.coast_complexity, 1))}</dd>
               </dl>
-              <p class="compare-scale-help">Coast complexity is coastline length divided by √land area; higher values mean a more broken coast.</p>
               <h3>Why it may be worth writing</h3>
               <ul class="story-affordances">${
                 (item.story_affordances || []).map(story =>

@@ -249,8 +249,7 @@
             return null;
           }
           if (elements.note) {
-            elements.note.textContent = 'That answer could not be applied — CartoVox '
-              + 'did not respond. Try again, or skip and set Create up by hand.';
+            elements.note.textContent = 'That answer could not be applied. Try again, or skip.';
           }
           return null;
         }
@@ -290,7 +289,6 @@
                   data-route-step="${escapeHtml(step.tab)}"
                   data-route-element="${escapeHtml(step.element || '')}"
                   aria-label="Go to ${escapeHtml(step.label)}"
-                  title="${escapeHtml(step.detail || '')}"
                   ><span aria-hidden="true">→</span>${
                     escapeHtml(step.label)}</button>`).join('');
         elements.route?.setAttribute(
@@ -314,9 +312,7 @@
         elements.route?.classList.remove('hidden');
         if (elements.title) elements.title.textContent = 'Set up by hand';
         if (elements.detail) {
-          elements.detail.textContent = 'Nothing has been set for you. Before you build, '
-            + 'look over the generation options behind the gear, Advanced settings, and '
-            + 'whether the illustrated atlas is on.';
+          elements.detail.textContent = 'Nothing has been set for you: check the gear and Advanced settings.';
         }
         if (elements.steps) elements.steps.innerHTML = '';
         setCreateRouteSurface('manual');

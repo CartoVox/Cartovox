@@ -86,8 +86,7 @@
           return `<label class="celestial-switch">
             <input type="checkbox" data-celestial-setting="${spec.name}"
                    data-type="bool" ${value ? 'checked' : ''}>
-            <span><strong>${escapeHtml(spec.label)}</strong>
-              <small>Uses the same setting as Advanced.</small></span>
+            <span><strong>${escapeHtml(spec.label)}</strong></span>
           </label>`;
         }
         if (type === 'str' && schema?.choices?.length) {
@@ -169,13 +168,13 @@
           <article class="celestial-consequence">
             <span>Rotation</span>
             <strong>${numberText(summary.rotation.equatorial_speed_m_s)} m/s at the equator</strong>
-            <p>${escapeHtml(summary.rotation.effect)}</p>
+            <p class="side-note">${escapeHtml(summary.rotation.effect)}</p>
           </article>
           <article class="celestial-consequence${orbitClass}">
             <span>Revolution</span>
             <strong>${numberText(summary.orbit.mean_orbital_speed_km_s)} km/s · ${
               numberText(summary.orbit.kepler_year_earth_days)} Earth days physically</strong>
-            <p>${escapeHtml(summary.orbit.consistency_note)}</p>
+            <p${orbitClass ? '' : ' class="side-note"'}>${escapeHtml(summary.orbit.consistency_note)}</p>
             ${summary.orbit.consistency === 'review' ? `
               <button type="button" class="text-btn" data-use-physical-year>
                 Use ${numberText(summary.orbit.physical_year_local_days)} local days
@@ -185,14 +184,14 @@
             <span>Stellar heating</span>
             <strong>${numberText(summary.star.annual_mean_flux_w_m2)} W/m² · ${
               numberText(summary.star.flux_ratio_to_atlas_reference)}× CartoVox reference</strong>
-            <p>${escapeHtml(summary.star.effect)}</p>
+            <p class="side-note">${escapeHtml(summary.star.effect)}</p>
           </article>
           <article class="celestial-consequence">
             <span>Dominant moon</span>
             <strong>${summary.satellite.enabled
               ? `${numberText(summary.satellite.combined_equilibrium_range_m)} m equilibrium range`
               : 'Tidal model disabled'}</strong>
-            <p>${escapeHtml(summary.satellite.effect)}</p>
+            <p class="side-note">${escapeHtml(summary.satellite.effect)}</p>
           </article>
           <details class="celestial-limits">
             <summary>What CartoVox does not simulate</summary>

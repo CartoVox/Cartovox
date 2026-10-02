@@ -552,7 +552,7 @@
         if (director.mapTool === 'delete') {
           return 'Choose a seed or margin to delete from the draft.';
         }
-        return 'Select and drag a seed. Typed latitude and longitude remain available below.';
+        return '';
       }
 
       function renderMap() {
@@ -791,19 +791,14 @@
           const head = doc.createElement('h5');
           head.innerHTML = `<span class="director-step">${stage.step}</span> `
             + escapeHtml(stage.label);
-          const what = doc.createElement('p');
-          what.className = 'side-note';
-          what.textContent = stage.what;
+          // The stage's limit is the one thing its controls cannot say, so
+          // it is the stage's hover note; what the stage does is its label.
           const limit = doc.createElement('p');
-          limit.className = 'director-limit';
+          limit.className = 'side-note director-limit';
           limit.textContent = stage.honest_limit;
-          block.append(head, what, limit);
+          block.append(head, limit);
 
           if (stage.id === 'audit') {
-            const note = doc.createElement('p');
-            note.className = 'side-note';
-            note.textContent = 'Build the world, then open Tectonics on the map.';
-            block.appendChild(note);
             host.appendChild(block);
             return;
           }

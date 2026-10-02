@@ -58,6 +58,9 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
         "data:button:data-update-dismiss=": "update banner",
         "name:input:auto-updates|occurrence:1": "gated the retired poll",
         "name:input:auto-updates|occurrence:2": "gated the retired poll",
+        # Delta V5 explanation cut (2026-10-02): Deep Time's drawing-help
+        # essay restated its tools; each tool carries its own tip now.
+        "label:summary:How the drawing tools work": "Deep Time drawing help",
     },
     "storage_keys": {
         "cartovox.dismissedUpdateVersion": "remembered a dismissed banner",

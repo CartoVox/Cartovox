@@ -271,7 +271,7 @@
         if (elements.historyRunStatus) {
           const config = history.config || {};
           elements.historyRunStatus.textContent =
-            `Reopened the ${Math.round(Number(config.duration_myr || 0))} million-year history of seed ${config.seed ?? '?'}. Scrub it, keep another era, or generate a world from the kept one.`;
+            `Reopened the ${Math.round(Number(config.duration_myr || 0))} million-year history of seed ${config.seed ?? '?'}.`;
         }
         await refreshSavedHistories(history.id);
         return history;
@@ -282,9 +282,12 @@
           ? 'Crust workshop' : 'Time machine';
         doc.getElementById('history-stage-title').textContent = authoring
           ? 'Shape the starting world' : 'Inspect the consequences';
-        doc.getElementById('history-stage-copy').textContent = authoring
-          ? 'Begin from the exact generated outline or draw your own crust, then check its land share before committing to a long simulation.'
-          : 'Plate identity, crust age, terranes, climate proxies, and geological events persist from one frame to the next.';
+        // The title names the mode; the stage needs no sentence under it.
+        const copy = doc.getElementById('history-stage-copy');
+        if (copy) {
+          copy.textContent = '';
+          copy.hidden = true;
+        }
       }
 
       function showGeologicHistory(history) {
@@ -659,7 +662,7 @@
               ? 'one connected supercontinent'
               : `${audit.componentCount} generated landmasses`;
             maskGuidance.textContent =
-              `Exact generated starting mask: ${arrangement} at ${Math.round(fraction * 100)}% crust. Change the seed or generated target for another outline.`;
+              `Generated outline: ${arrangement} at ${Math.round(fraction * 100)}% crust.`;
           }
           if (!message && !problem) maskGuidance.textContent += plateNote();
           updateRunAvailability();
@@ -1123,8 +1126,8 @@
             ? 'Back to timeline' : 'Close editor';
           updateBrushReadout();
           elements.historyRunStatus.textContent = state.activeGeologicHistory
-            ? 'Adjust the starting crust or settings, then simulate a new cycle. The existing timeline is unchanged until then.'
-            : 'The drawing editor is open. Close it at any time to keep the generated outline without simulating.';
+            ? 'The existing timeline is unchanged until you simulate again.'
+            : '';
           elements.historyAuthoring.scrollIntoView({
             behavior: 'smooth', block: 'start',
           });
@@ -1136,7 +1139,7 @@
             setHistoryStageMode(false);
             elements.historyResult.classList.remove('hidden');
             elements.historyRunStatus.textContent =
-              'Returned to the existing timeline. Unsimulated drawing changes remain available in the editor.';
+              'Unsimulated drawing changes stay in the editor.';
             elements.historyResult.scrollIntoView({
               behavior: 'smooth', block: 'start',
             });
@@ -1144,8 +1147,8 @@
             setHistoryStageMode(true);
             elements.historyEditorClosed.classList.remove('hidden');
             elements.historyRunStatus.textContent = state.historyMaskDirty
-              ? 'Drawing editor closed. Your custom crust is still ready to simulate.'
-              : 'Drawing editor closed. The generated outline is ready to simulate.';
+              ? 'Your custom crust is ready to simulate.'
+              : 'The generated outline is ready to simulate.';
             elements.historyEditorClosed.scrollIntoView({
               behavior: 'smooth', block: 'start',
             });

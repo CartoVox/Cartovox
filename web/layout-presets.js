@@ -138,7 +138,6 @@
     'region:composer-options': 'Generation options',
     'region:create-cost-details': 'Build cost summary',
     'region:create-output-details': 'Build output summary',
-    'region:history-drawing-help': 'Deep Time drawing help',
     'region:explorer-heading': 'Candidate search heading',
     'region:history-heading': 'Deep Time heading',
     'region:compare-heading': 'Comparison heading',

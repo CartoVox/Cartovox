@@ -754,6 +754,19 @@ since Delta V4, which was shared with invited testers on 30 September
   row beside the title, the search moves under the title.
 - **Write says less and trusts you more.** The Manuscript panels, the Compendium's sections and the Chronicle no longer open with paragraphs explaining bold, find and replace, trash, page setup or what a section is for. What stays standing is what you need to decide: counts, why a button is unavailable, and what a step will change in your saved work, each in a line. Your books, lore and history are untouched.
 - **CartoVox's own ideas explain themselves on hover.** Initialize from Lore, the continuity checks, the lexicon's roots, Rename everything and the import review each carry one short sentence behind the small "i" or on the button, instead of a block of text above it.
+- **Create says less and trusts you more.** The route cards, the world brief,
+  the candidate search, Deep Time, Compare and the setup guide lost the
+  sentences that explained what their own buttons do: the empty search now
+  says only that results are kept, the search line says only what it costs
+  ("about 45 s"), and each candidate card no longer repeats the same two
+  notes about your brief. What stays standing is what drives a decision: the
+  time and disk a build costs, why something cannot run, and what you are
+  about to save.
+- **What is unique to CartoVox moved to hover.** The Tectonic Director's
+  limits, the Deep Time drawing tools, taste influence, the planet and land
+  shapes and the purpose choices each keep one short sentence behind their
+  "i" mark or tooltip instead of a paragraph on the sheet. Nothing about how
+  worlds are generated changed.
 
 ## Safety
 

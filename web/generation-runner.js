@@ -203,9 +203,9 @@
         if (note) {
           note.textContent = available
             ? atlasPhase
-              ? 'Stop finishes the current atlas plate, saves completed sheets, and defers the remaining plates for later.'
-              : 'Cancel waits for the current safe simulation unit to finish before stopping; the status will identify any recoverable output.'
-            : 'The run is not currently cancellable. Its terminal status and saved output state appear above.';
+              ? 'Stop saves the plates drawn so far; the rest can follow later.'
+              : 'Cancel stops after the current safe simulation unit.'
+            : '';
         }
         if (!button) return;
         button.classList?.toggle('hidden', !available);

@@ -93,8 +93,7 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 1,
         "name": "Choose how to begin",
         "question": "Where does this world come from?",
-        "why": "Each way in builds the world differently, and it decides "
-               "which of the later settings matter at all.",
+        "why": "It decides which later settings matter.",
         "required": True,
         "settings_step": None,
         "tab": "explorer",
@@ -105,14 +104,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 2,
         "name": "Say what it is for",
         "question": "What are you making this world for, and what is it about?",
-        "why": "What the world is for sets up the run: whether the "
-               "illustrated atlas is drawn is the difference between minutes "
-               "and an afternoon. Your brief is what the seed search looks "
-               "for.",
+        "why": "The purpose decides the atlas; the brief guides the search.",
         "required": False,
-        "optional_note": "Optional. Skipping it builds a world with no "
-                         "description and no seed search, which is a perfectly "
-                         "good world.",
+        "optional_note": "Skip it for a world without a seed search.",
         "settings_step": None,
         "tab": "explorer",
         "element": "brief-thesis",
@@ -122,13 +116,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 3,
         "name": "Name the peoples and their tongues",
         "question": "Who are the empires, and what do their places sound like?",
-        "why": "Realms you describe here are placed, named and checked "
-               "against the ground instead of being invented. A tongue you "
-               "define — French with a little Russian, Old English and "
-               "Cherokee — names every river, city and realm that speaks it.",
+        "why": "Named realms are placed and checked; your tongues name their places.",
         "required": False,
-        "optional_note": "Optional. Skipping it lets CartoVox invent the peoples "
-                         "and pick from its six installed families.",
+        "optional_note": "Skip it and CartoVox invents the peoples.",
         "settings_step": None,
         "tab": "explorer",
         "element": "nation-brief-panel",
@@ -138,13 +128,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 4,
         "name": "Shape the physical world",
         "question": "What kind of planet, and what kind of geography?",
-        "why": "These go into the simulation itself, so they shape the "
-               "terrain, the climate, the water and everything that grows "
-               "from them.",
+        "why": "These feed the simulation itself.",
         "required": False,
-        "optional_note": "Optional. Every one of these has a recommended "
-                         "default, and the planet and geography choices set "
-                         "most of them for you.",
+        "optional_note": "The planet and geography choices set most of them.",
         "settings_step": "physical",
         "tab": "explorer",
         "element": "planet-pills",
@@ -154,11 +140,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 5,
         "name": "Choose society and fantasy",
         "question": "Who lives here, and is the world magical?",
-        "why": "These run after the planet is solved. They move settlements, "
-               "realms, roads and names — and not one metre of terrain.",
+        "why": "These run after the planet; terrain is untouched.",
         "required": False,
-        "optional_note": "Optional. Leaving these alone gives an inhabited, "
-                         "magical world with roads and realms.",
+        "optional_note": "Left alone: an inhabited, magical world.",
         "settings_step": "society",
         "tab": "settings",
         # The dense sheet's group anchors are generated at render time, so a
@@ -172,10 +156,7 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "number": 6,
         "name": "Review before spending time",
         "question": "Is this the run you meant to start?",
-        "why": "A full build is long enough that finding out afterwards is "
-               "expensive. This is where what you changed, what it conflicts "
-               "with, what comes out and roughly how long it takes are all in "
-               "one place.",
+        "why": "Changes, conflicts, outputs and time, in one place.",
         "required": True,
         "settings_step": "output",
         "tab": "explorer",
@@ -443,26 +424,20 @@ def outputs(*, atlas: bool = False, purpose_id: str = "") -> List[Dict[str, str]
     """
     rows = [
         {"id": "maps", "name": "Data maps",
-         "detail": "Relief, biomes, climate, resources and the rest — the "
-                   "measured sheets."},
+         "detail": "Relief, biomes, climate, resources and more."},
         {"id": "vectors", "name": "Vector sheet",
-         "detail": "Coastlines and rivers as real paths, zoomable without "
-                   "blurring."},
+         "detail": "Coastlines and rivers as paths."},
         {"id": "dossier", "name": "Dossier and numeric record",
-         "detail": "Every solved field with its provenance, and the health "
-                   "checks."},
+         "detail": "Every solved field, with health checks."},
         {"id": "lore", "name": "Lore, cultures and history",
-         "detail": "The written world and the linked Obsidian vault."},
+         "detail": "With the linked Obsidian vault."},
     ]
     rows.append(
         {"id": "atlas", "name": "Illustrated atlas plates",
-         "detail": "Hand-drawn sheets of the world, its continents and its "
-                   "regions."}
+         "detail": "World, continent and regional plates."}
         if atlas else
         {"id": "atlas", "name": "No illustrated atlas", "absent": "true",
-         "detail": "The drawn plates are the slowest stage by far. You can "
-                   "turn them on now, or render them later from the finished "
-                   "world."})
+         "detail": "The slowest stage; draw them later if you like."})
     return rows
 
 
@@ -566,11 +541,11 @@ def _settings_summary(resolved: Mapping[str, Any],
                 + ", ".join(changed[:3])
                 + (f" and {len(changed) - 3} more" if len(changed) > 3 else ""))
     else:
-        text = f"{headline} choices, all at their recommended default"
+        text = f"{headline} choices at default"
     if tuning:
-        text += f"; {tuning} finer settings in Expert view"
+        text += f" · {tuning} more in Expert view"
     if hidden:
-        text += f"; {hidden} do not apply on this path"
+        text += f" · {hidden} not on this path"
     return text
 
 
@@ -585,7 +560,7 @@ def _goal_summary(purpose_id: str) -> str:
     row = PURPOSE_INDEX.get(purpose_id)
     if row:
         return row["name"]
-    return "Not set — the world will have no description and no seed search"
+    return "Not set"
 
 
 def validate() -> List[str]:

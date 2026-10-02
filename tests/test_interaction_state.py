@@ -247,7 +247,6 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("estimateConfidence", GENERATION_RUNNER)
         self.assertIn("${confidence}-confidence estimate", GENERATION_RUNNER)
         self.assertIn("current safe simulation unit", GENERATION_RUNNER)
-        self.assertIn("saved output state", INDEX)
         self.assertIn("project is saved", GENERATION_JOBS)
         self.assertIn("recipe remains available", (
             ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8"))
