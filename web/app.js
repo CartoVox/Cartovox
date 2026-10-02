@@ -927,7 +927,20 @@ const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
   loadGallery: () => galleryDomain.load(),
   loadWorldIntoStudio,
   loadRegionalProjects,
+  onTabShown: tabId => embeddedPagesDomain.tabShown(tabId),
 });
+
+/* Scenes and Settlement Studio run in frames inside this window rather than
+   replacing it, so the world stays open behind them (embedded-pages.js). */
+const embeddedPagesDomain = window.AtlasEmbeddedPages.create({
+  document,
+  window,
+  origin: window.location.origin,
+  switchTab,
+  activeWorldId: () => state.activeWorldId,
+  followWorldLink: params => followSceneLink(params),
+  notify: notice => InteractionState?.notify?.(document, notice),
+}).init();
 
 const galleryDomain = window.AtlasGallery.create({
   document,
@@ -2097,7 +2110,7 @@ const worldHotspotsDomain = window.AtlasWorldHotspots.create({
   hint: text => {
     if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = text || defaultMapMouseHint();
   },
-  navigate: url => window.location.assign(url),
+  navigate: url => embeddedPagesDomain.navigate(url),
   // A Compendium page opens where pages are read: the Write workspace's world panel.
   openArticle: target => {
     switchTab('manuscript');
@@ -2190,12 +2203,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/settlement-import.html"]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
     event.preventDefault();
-    // Unsaved map documents are written first; the link shows that instead
-    // of looking like a click that went nowhere. Usually there is nothing to
-    // write, so no held notice.
-    const saved = await trackWork(() => renderStudioDomain.flush(),
+    // The studio opens in its tab; this window, and everything open in it,
+    // stays where it is. Nothing is left, so nothing has to be saved first.
+    await trackWork(() => embeddedPagesDomain.open(link.href),
       { control: link, notice: false });
-    if (saved) location.href = link.href;
   });
   setWorldUIState('empty');
   InteractionState?.setupDisabledExplanations(document);
@@ -2309,28 +2320,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   // restored before this point would be silently thrown away again.
   await restoreSettingsDraft();
   if (sceneWorld && state.activeWorldId === sceneWorld) {
-    switchTab('studio');
-    const feature = sceneNavigation.get('scene_feature');
-    const article = sceneNavigation.get('scene_article');
-    // A scene's hotspot can open a Compendium page, read in the Write workspace.
-    const page = sceneNavigation.get('scene_page');
-    if (feature) openLoreFeature(feature);
-    else if (article) openGazetteerEntry(article);
-    else if (page) { switchTab('manuscript'); manuscriptDomain.openLinkTarget(page, { reveal: true }); }
-    const region = sceneNavigation.get('scene_region');
-    if (!feature && !article && !page && state.regionalProjectData?.projects?.some(row => row.id === region)) {
-      state.regionalProjectData.active_id = region;
-      regionalProjectsDomain.render();
-      switchTab('region-project');
-    }
-    if (sceneNavigation.get('scene_create_region') === '1') {
-      switchTab('studio'); setRegionLensArmed(true);
-    }
+    await followSceneLink(sceneNavigation);
     for (const key of ['scene_world', 'scene_feature', 'scene_article', 'scene_page', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
     history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);
   }
   window.dispatchEvent(new Event('atlas:ready'));
 });
+
+/* Where a scene points in a world: the world itself, one of its places,
+   Compendium pages or regional maps, or the regional lens to make one. A
+   scene in the Scenes tab hands these over in place; an address carrying
+   them (a direct link, a standalone Scenes page) arrives through startup. */
+async function followSceneLink(params) {
+  const sceneWorld = params.get('scene_world');
+  if (!sceneWorld) return false;
+  if (state.activeWorldId !== sceneWorld) {
+    await loadWorldIntoStudio(sceneWorld, { restoreTab: false });
+    if (state.activeWorldId !== sceneWorld) return false;
+  }
+  switchTab('studio');
+  const feature = params.get('scene_feature');
+  const article = params.get('scene_article');
+  // A scene's hotspot can open a Compendium page, read in the Write workspace.
+  const page = params.get('scene_page');
+  if (feature) openLoreFeature(feature);
+  else if (article) openGazetteerEntry(article);
+  else if (page) { switchTab('manuscript'); manuscriptDomain.openLinkTarget(page, { reveal: true }); }
+  const region = params.get('scene_region');
+  if (!feature && !article && !page && state.regionalProjectData?.projects?.some(row => row.id === region)) {
+    state.regionalProjectData.active_id = region;
+    regionalProjectsDomain.render();
+    switchTab('region-project');
+  }
+  if (params.get('scene_create_region') === '1') {
+    switchTab('studio'); setRegionLensArmed(true);
+  }
+  return true;
+}
 
 // ==========================================================================
 // Navigation & Tabs
@@ -4011,7 +4037,6 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       setWorldUIState('saved');
       state.activeSeed = world.seed;
       state.activeWorldData = world;
-      document.getElementById('world-scenes').href = '/scene-studio.html?world_id=' + encodeURIComponent(world.id);
       voxelViewer.syncWorld();
       refreshNationBriefVocabulary(world.id);
       if (changedWorld) setMapMeasureEnabled(false);

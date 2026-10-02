@@ -60,6 +60,11 @@ body[data-active-workspace="home"].layout-hide-submenu:not(.layout-hide-topbar) 
 .tab-view,
 .tab-view > * { min-width: 0; }
 
+/* Scenes and Settlement Studio: a whole page in the workspace's place, with
+   its own scrolling (embedded-pages.js). */
+.embedded-view.active { display: flex; flex-direction: column; }
+.embedded-frame { display: block; flex: 1 1 auto; width: 100%; min-height: 0; border: 0; }
+
 /* Four durable author destinations. Feature modules live in the contextual row. */
 .workspace-nav {
   display: flex;

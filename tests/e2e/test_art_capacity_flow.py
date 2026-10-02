@@ -16,8 +16,7 @@ def open_scene(atlas_page):
     page = atlas_page.page
     shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
     with navigating(atlas_page):
-        page.get_by_role('link', name='Scenes and encounter maps', exact=True).click()
-        page.wait_for_url('**/scene-studio.html')
+        page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")

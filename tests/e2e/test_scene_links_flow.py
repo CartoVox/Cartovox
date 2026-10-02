@@ -5,17 +5,57 @@ import shutil
 import zipfile
 
 import pytest
-from test_standalone_scene_flow import navigating, open_scene_sections
+from test_standalone_scene_flow import navigating, open_scene_sections, studio_frame
 
 pytestmark = pytest.mark.e2e
 
 
-def test_return_from_scenes_shows_world_loading_without_library_flash(atlas_page):
+def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
+    """Scenes runs inside the app window: going there and back is a tab
+    change, not two page loads, so the map the author left stays shown and
+    the scene they left stays open."""
+    page = atlas_page.page
+    shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
+    atlas_page.open_fixture_world()
+    page.evaluate("selectMapView('biomes')")
+    world_url = page.url
+    page.locator('#world-scenes').click()
+    scene = studio_frame(atlas_page)
+    scene.wait_for_url('**/scene-studio.html?world_id=*')
+    assert page.evaluate("document.body.dataset.activeWorkspace") == 'world'
+    # The frame wears the window's appearance.
+    assert scene.locator('html').get_attribute('data-app-theme') \
+        == page.locator('html').get_attribute('data-app-theme')
+    scene.locator('#scene-name').fill('Kept open')
+    scene.get_by_role('button', name='Create scene', exact=True).click()
+    scene.locator('#scene-editor').wait_for(state='visible')
+    scene.locator('#scene-back-world').click()
+    page.locator('#tab-studio.active').wait_for()
+    assert page.url == world_url
+    assert page.evaluate("state.activeLayer") == 'biomes'
+    page.locator('#world-scenes').click()
+    page.locator('#tab-scenes.active').wait_for()
+    assert scene.locator('#scene-editor').is_visible()
+    assert scene.locator('#scene-title').inner_text() == 'Kept open'
+    # The window's shortcuts still answer while the frame has focus.
+    scene.locator('#scene-title').click()
+    page.keyboard.press('ControlOrMeta+k')
+    page.locator('.cmdk:not([hidden])').first.wait_for()
+    page.keyboard.press('Escape')
+    # And World Library goes to the Library, still without a page load.
+    scene.locator('#scene-world-library').click()
+    page.locator('#tab-archive.active').wait_for()
+    assert page.url == world_url
+
+
+def test_return_from_a_standalone_scenes_page_shows_world_loading_without_library_flash(atlas_page):
+    # Scenes opened at its own address (not in the app) still returns by
+    # loading the app at the world, and must not flash the Library first.
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    world = page.evaluate('state.activeWorldId')
     with navigating(atlas_page):
-        page.locator('#world-scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*')
+        page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html?world_id=' + world)
     page.locator('#scene-back-world').wait_for(state='visible')
 
     # Hold the first bootstrap request so the intermediate paint is observable.
@@ -43,62 +83,59 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     (world/'regional_projects.json').write_text(json.dumps({'projects': [{
         'id': 'regional_test', 'title': 'Keep district', 'center': {'lat': 5, 'lon': 10}}]}))
     atlas_page.open_fixture_world()
-    with navigating(atlas_page):
-        page.locator('#world-scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*')
-    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
-    page.locator('#scene-name').fill('Linked keep')
-    page.get_by_role('button', name='Create scene', exact=True).click()
-    page.wait_for_function("document.querySelector('#scene-link-region').options.length > 1")
-    open_scene_sections(page)
-    page.locator('#scene-link-region').select_option('regional_test')
-    options = page.locator('#scene-link-feature option').evaluate_all('rows => rows.map(row => ({id:row.value,name:row.textContent}))')
+    page.locator('#world-scenes').click()
+    scene = studio_frame(atlas_page)
+    scene.wait_for_url('**/scene-studio.html?world_id=*')
+    scene.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    scene.locator('#scene-name').fill('Linked keep')
+    scene.get_by_role('button', name='Create scene', exact=True).click()
+    scene.wait_for_function("document.querySelector('#scene-link-region').options.length > 1")
+    open_scene_sections(scene)
+    scene.locator('#scene-link-region').select_option('regional_test')
+    options = scene.locator('#scene-link-feature option').evaluate_all('rows => rows.map(row => ({id:row.value,name:row.textContent}))')
     feature = next(row for row in options if row['id'])
-    page.locator('#scene-link-feature').select_option(feature['id'])
-    page.locator('#scene-link-save').click()
-    page.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
+    scene.locator('#scene-link-feature').select_option(feature['id'])
+    scene.locator('#scene-link-save').click()
+    scene.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
     # Explicitly saving unchanged choices must reconfirm the current identity/revision.
     with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/link')) as confirmed:
-        page.locator('#scene-link-save').click()
+        scene.locator('#scene-link-save').click()
     assert confirmed.value.json()['revision'] == 2
-    page.screenshot(path=str(tmp_path/'scene-links.png'), full_page=True)
-    with navigating(atlas_page):
-        page.locator('#scene-link-open').click()
-        page.locator('#lore-feature-name').get_by_text(feature['name'], exact=True).wait_for()
+    page.screenshot(path=str(tmp_path/'scene-links.png'))
+    scene.locator('#scene-link-open').click()
+    page.locator('#lore-feature-name').get_by_text(feature['name'], exact=True).wait_for()
     # The place card takes us back to scenes in this world.
-    with navigating(atlas_page):
-        page.locator('#lore-feature-card').get_by_role('link', name='Linked scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*&feature_id=*')
-    page.get_by_role('button', name='Open Linked keep', exact=True).click()
-    open_scene_sections(page)
-    page.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
+    page.locator('#lore-feature-card').get_by_role('link', name='Linked scenes').click()
+    scene.wait_for_url('**/scene-studio.html?world_id=*&feature_id=*')
+    page.locator('#tab-scenes.active').wait_for()
+    scene.get_by_role('button', name='Open Linked keep', exact=True).click()
+    open_scene_sections(scene)
+    scene.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
     # Change context to the regional map and return there with no feature selected.
-    page.locator('#scene-link-feature').select_option('')
-    page.locator('#scene-link-save').click()
-    page.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district', exact=True).wait_for()
-    with navigating(atlas_page):
-        page.locator('#scene-link-open').click()
-        page.locator('#tab-region-project.active').wait_for()
+    scene.locator('#scene-link-feature').select_option('')
+    scene.locator('#scene-link-save').click()
+    scene.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district', exact=True).wait_for()
+    scene.locator('#scene-link-open').click()
+    page.locator('#tab-region-project.active').wait_for()
     assert page.locator('#region-project-select').input_value() == 'regional_test'
-    with navigating(atlas_page):
-        page.locator('#region-project-scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*&region_id=*')
-    page.get_by_role('button', name='Open Linked keep', exact=True).click()
-    open_scene_sections(page)
-    page.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district', exact=True).wait_for()
+    page.locator('#region-project-scenes').click()
+    scene.wait_for_url('**/scene-studio.html?world_id=*&region_id=*')
+    scene.get_by_role('button', name='Open Linked keep', exact=True).click()
+    open_scene_sections(scene)
+    scene.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district', exact=True).wait_for()
     with page.expect_download() as download:
-        page.locator('#scene-backup').click()
+        scene.locator('#scene-backup').click()
     exported = tmp_path/'keep.atlas-scene'; download.value.save_as(exported)
     with zipfile.ZipFile(exported) as archive:
         saved = json.loads(archive.read('scene.json'))
         assert saved['link']['region_id'] == 'regional_test'
-    page.locator('#scene-back').click()
-    page.locator('#scene-import').set_input_files(exported)
-    page.locator('#scene-title').get_by_text('Linked keep (Imported)', exact=True).wait_for()
-    page.get_by_text('Imported scene: choose a world to reconnect its saved context', exact=True).wait_for()
-    assert page.locator('#scene-link-world').input_value() == ''
-    assert not page.locator('#scene-link-open').is_visible()
-    assert page.locator('#scene-link-source').text_content() == 'Original context: Meridian Test World → Keep district'
+    scene.locator('#scene-back').click()
+    scene.locator('#scene-import').set_input_files(exported)
+    scene.locator('#scene-title').get_by_text('Linked keep (Imported)', exact=True).wait_for()
+    scene.get_by_text('Imported scene: choose a world to reconnect its saved context', exact=True).wait_for()
+    assert scene.locator('#scene-link-world').input_value() == ''
+    assert not scene.locator('#scene-link-open').is_visible()
+    assert scene.locator('#scene-link-source').text_content() == 'Original context: Meridian Test World → Keep district'
 
 
 def test_empty_regions_explain_creation_and_refresh_keeps_unsaved_place(atlas_page,tmp_path):
@@ -161,44 +198,44 @@ def test_create_region_waits_for_latest_lens_then_appears_in_scene(atlas_page):
     saved=json.loads((atlas_page.server.world_dir/'regional_projects.json').read_text())
     created=next(row for row in saved['projects'] if row['title']=='UI created region')
     assert created['center']==center
-    with navigating(atlas_page):page.locator('#region-project-scenes').click()
-    page.locator('#scene-name').fill('UI region scene')
-    page.get_by_role('button',name='Create scene',exact=True).click()
-    page.wait_for_function('(id)=>document.querySelector("#scene-link-region").value===id',arg=created['id'])
-    open_scene_sections(page)
-    page.locator('#scene-link-save').click()
-    page.locator('#scene-link-status').get_by_text('Meridian Test World → UI created region',exact=True).wait_for()
+    page.locator('#region-project-scenes').click()
+    scene=studio_frame(atlas_page)
+    scene.wait_for_url('**/scene-studio.html?world_id=*&region_id=*')
+    scene.locator('#scene-name').fill('UI region scene')
+    scene.get_by_role('button',name='Create scene',exact=True).click()
+    scene.wait_for_function('(id)=>document.querySelector("#scene-link-region").value===id',arg=created['id'])
+    open_scene_sections(scene)
+    scene.locator('#scene-link-save').click()
+    scene.locator('#scene-link-status').get_by_text('Meridian Test World → UI created region',exact=True).wait_for()
 
 
 def test_link_scene_to_a_codex_article_and_come_back_from_its_dossier(atlas_page):
     page = atlas_page.page
     shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
     atlas_page.open_fixture_world()
-    with navigating(atlas_page):
-        page.locator('#world-scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*')
-    page.locator('#scene-name').fill('Council hall')
-    page.get_by_role('button', name='Create scene', exact=True).click()
-    page.wait_for_function("document.querySelector('#scene-link-article').options.length > 1")
-    open_scene_sections(page)
-    options = page.locator('#scene-link-article option').evaluate_all(
+    page.locator('#world-scenes').click()
+    scene = studio_frame(atlas_page)
+    scene.wait_for_url('**/scene-studio.html?world_id=*')
+    scene.locator('#scene-name').fill('Council hall')
+    scene.get_by_role('button', name='Create scene', exact=True).click()
+    scene.wait_for_function("document.querySelector('#scene-link-article').options.length > 1")
+    open_scene_sections(scene)
+    options = scene.locator('#scene-link-article option').evaluate_all(
         'rows => rows.map(row => ({id:row.value,name:row.textContent}))')
     article = next(row for row in options if row['id'].startswith('realms:'))
-    page.get_by_label('Linked Compendium article', exact=True).select_option(article['id'])
-    page.locator('#scene-link-save').click()
-    page.locator('#scene-link-status').get_by_text('Meridian Test World → ' + article['name'], exact=True).wait_for()
+    scene.get_by_label('Linked Compendium article', exact=True).select_option(article['id'])
+    scene.locator('#scene-link-save').click()
+    scene.locator('#scene-link-status').get_by_text('Meridian Test World → ' + article['name'], exact=True).wait_for()
     # Open linked world lands on the article's dossier.
-    with navigating(atlas_page):
-        page.locator('#scene-link-open').click()
-        page.locator('.gazetteer-article').wait_for()
+    scene.locator('#scene-link-open').click()
+    page.locator('.gazetteer-article').wait_for()
     name = article['name'].split(' · ')[0]
     assert name in page.locator('.gazetteer-article header').inner_text()
     # And the dossier leads back to the scenes that name it.
-    with navigating(atlas_page):
-        page.locator('.gazetteer-article').get_by_role('link', name='Linked scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*&article_id=*')
-    page.get_by_text('Showing scenes linked to this Compendium article.', exact=True).wait_for()
-    page.get_by_role('button', name='Open Council hall', exact=True).wait_for()
+    page.locator('.gazetteer-article').get_by_role('link', name='Linked scenes').click()
+    scene.wait_for_url('**/scene-studio.html?world_id=*&article_id=*')
+    scene.get_by_text('Showing scenes linked to this Compendium article.', exact=True).wait_for()
+    scene.get_by_role('button', name='Open Council hall', exact=True).wait_for()
 
 
 def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):

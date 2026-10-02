@@ -411,9 +411,9 @@
         <button class="tab-btn" data-workspace="world" data-tab="campaign" aria-label="Campaign" aria-controls="tab-campaign" title="Campaign and player-safe world view">
           <svg class="icon"><use href="#i-target"/></svg><span>Campaign</span>
         </button>
-        <a id="world-scenes" class="tab-btn tab-link" data-workspace="world" href="/scene-studio.html" title="Scenes linked to places in this world">
+        <button id="world-scenes" class="tab-btn" data-workspace="world" data-tab="scenes" aria-label="Scenes" aria-controls="tab-scenes" title="Scenes, encounter maps and settlements">
           <svg class="icon"><use href="#i-lore"/></svg><span>Scenes</span>
-        </a>
+        </button>
         <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations">
           <svg class="icon"><use href="#i-chronicle"/></svg><span>Chronicle</span>
         </button>
@@ -4951,6 +4951,15 @@
       </section>
 
       <!-- ---------------------------------------------- Chronicle ---- -->
+      <!-- Scenes and Settlement Studio are their own pages, shown here in a
+           frame so the open world stays loaded behind them. The frame is
+           given an address when its tab is first opened (embedded-pages.js). -->
+      <section id="tab-scenes" class="tab-view embedded-view">
+        <iframe id="scenes-frame" class="embedded-frame" title="Scenes and encounter maps"></iframe>
+      </section>
+      <section id="tab-settlement" class="tab-view embedded-view">
+        <iframe id="settlement-frame" class="embedded-frame" title="Settlement Studio"></iframe>
+      </section>
       <section id="tab-chronicle" class="tab-view">
         <div class="chronicle-layout">
           <aside class="side-panel chronicle-controls" data-collapsible
@@ -7539,6 +7548,7 @@
   <script src="memory-allowance.js" defer></script>
   <script src="desktop-integration.js" defer></script>
   <script src="workspace-navigation.js" defer></script>
+  <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>
   <script src="climate-lab.js" defer></script>
   <script src="weather-year.js" defer></script>

@@ -166,7 +166,10 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
   node('fog-show').addEventListener('change', draw);
   node('fog-players').addEventListener('click', async () => {
     const address = `/scene-player.html?scene=${encodeURIComponent(sceneId())}&document=${encodeURIComponent(currentDocument())}`;
-    const bridge = window.pywebview?.api;
+    // The desktop bridge is given to the app window only; Scenes runs in a
+    // frame inside it (embedded-page.js).
+    let bridge = window.pywebview?.api;
+    try { bridge = bridge || (window.parent !== window ? window.parent.pywebview?.api : null); } catch (_error) { /* no bridge */ }
     if (bridge?.open_players_view) {
       const result = await bridge.open_players_view(sceneId(), currentDocument());
       message(result?.ok ? "The players' view is open in its own window. Move it to the players' screen." : (result?.error || "The players' view did not open."));

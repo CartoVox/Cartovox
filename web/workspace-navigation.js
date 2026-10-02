@@ -40,6 +40,9 @@
       const loadArchive = context.loadArchive || (() => {});
       const loadWorldIntoStudio = context.loadWorldIntoStudio || (() => {});
       const loadRegionalProjects = context.loadRegionalProjects || (() => {});
+      // Scenes and Settlement Studio load (and unload) their frames as their
+      // tabs come and go (embedded-pages.js).
+      const onTabShown = context.onTabShown || (() => {});
       const ownedListeners = [];
       let initialized = false;
       let manualReturnFocus = null;
@@ -101,6 +104,7 @@
         btn.classList.add('active');
         const targetView = doc.getElementById(`tab-${tabId}`);
         if (targetView) targetView.classList.add('active');
+        onTabShown(tabId);
 
         if (tabId === 'studio') {
           schedule(onPlanetResize, 60);
@@ -193,12 +197,20 @@
         elements.tabViews.forEach(view => view.classList.remove('active'));
         const target = doc.getElementById(`tab-${tabId}`);
         if (target) target.classList.add('active');
+        onTabShown(tabId);
         if (tabId === 'settings') {
           doc.querySelector(
             '.tab-btn[data-tab="explorer"]')?.classList.add('active');
           setSettingsView(options.view === 'import' ? 'import' : 'settings');
           schedule(renderCapabilityTour, 0);
           return loadSettingsSchema(options.settings || {});
+        }
+        // Settlement Studio saves its plans as scenes: it is Scenes' child.
+        if (tabId === 'settlement') {
+          doc.querySelector(
+            '.tab-btn[data-tab="scenes"]')?.classList.add('active');
+          schedule(renderCapabilityTour, 0);
+          return;
         }
         if (tabId === 'region-project') {
           doc.querySelector(

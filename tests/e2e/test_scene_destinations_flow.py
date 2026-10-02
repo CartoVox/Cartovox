@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 from conftest import reveal
 from test_scene_hotspots_flow import preview
 from test_scene_isometric_flow import drawn, settled_views
-from test_standalone_scene_flow import navigating, open_scene_sections
+from test_standalone_scene_flow import navigating, open_scene_sections, studio_frame
 
 pytestmark = pytest.mark.e2e
 BATCH = 'lore-' + 'b' * 32
@@ -233,11 +233,14 @@ def world_viewpoint_journey(atlas_page, tmp_path):
     assert saved['pins'][-1]['target']['kind'] == 'view' and saved['pins'][-1]['target']['view'] == 'bar'
     marker.click()
     card = page.locator('#lore-feature-card')
-    with navigating(atlas_page):
-        card.get_by_role('button', name='Open viewpoint', exact=True).click()
-        page.wait_for_url(re.compile(r'.*/scene-studio\.html\?scene=.*&view=bar'))
-    page.locator('#scene-title').get_by_text('The Crooked Oar', exact=True).wait_for()
-    expect(page.locator('#scene-iso')).to_be_visible()
-    page.wait_for_function("document.querySelector('#scene-iso-corner').textContent === 'Seen from the north-west'",
-                           timeout=20000)
-    page.locator('#scene-iso').screenshot(path=str(tmp_path / 'opened-from-the-world.png'))
+    world_url = page.url
+    card.get_by_role('button', name='Open viewpoint', exact=True).click()
+    # The scene opens in the Scenes tab; the world stays loaded behind it.
+    scene = studio_frame(atlas_page)
+    scene.wait_for_url(re.compile(r'.*/scene-studio\.html\?scene=.*&view=bar'))
+    assert page.url == world_url
+    scene.locator('#scene-title').get_by_text('The Crooked Oar', exact=True).wait_for()
+    expect(scene.locator('#scene-iso')).to_be_visible()
+    scene.wait_for_function("document.querySelector('#scene-iso-corner').textContent === 'Seen from the north-west'",
+                            timeout=20000)
+    scene.locator('#scene-iso').screenshot(path=str(tmp_path / 'opened-from-the-world.png'))

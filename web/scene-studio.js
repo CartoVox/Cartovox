@@ -319,7 +319,7 @@ let renderStudioDomain;
     renderStudioDomain.init();
     hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview(),
       openView: identifier => sceneViews.open(identifier),
-      leave: async href => { if (await renderStudioDomain.flush()) location.href = href; }});
+      leave: async href => { if (await renderStudioDomain.flush()) CartoVoxPage.go(href); }});
     fog = AtlasSceneFog.create({json, sceneId: () => state.activeWorldId, changed: () => isometric?.fogChanged?.()});
     workspace = AtlasSceneWorkspace.init();
     // A picture of the same document, never a copy of it (scene-iso-view.js).
@@ -330,6 +330,10 @@ let renderStudioDomain;
     sceneViews = AtlasSceneViews.create({json, sceneId: () => state.activeWorldId, isometric, track: trackWork});
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
+    // Inside the window this frame is kept, not left; it is only written
+    // before it shows another scene address (embedded-page.js).
+    CartoVoxPage.onFlush(async () => !transferBusy && !navigationBusy && !hierarchyBusy
+      && await renderStudioDomain.flush());
     node('scene-map-open').addEventListener('click', async () => {
       await trackWork(() => renderStudioDomain.preview(), {
         control: node('scene-map-open'), working: 'Drawing…',
@@ -369,7 +373,7 @@ let renderStudioDomain;
     });
     node('scene-region-create').addEventListener('click', async event => {
       event.preventDefault();
-      if (await renderStudioDomain.flush() && !node('scene-region-create').hidden) location.href = node('scene-region-create').href;
+      if (await renderStudioDomain.flush() && !node('scene-region-create').hidden) CartoVoxPage.go(node('scene-region-create').href);
     });
     node('scene-link-save').addEventListener('click', () => { linkDirty = true; saveLink(); });
     node('scene-link-reload').addEventListener('click', async () => {
@@ -378,7 +382,7 @@ let renderStudioDomain;
     });
     node('scene-link-open').addEventListener('click', async event => {
       event.preventDefault();
-      if (await renderStudioDomain.flush() && !node('scene-link-open').hidden) location.href = node('scene-link-open').href;
+      if (await renderStudioDomain.flush() && !node('scene-link-open').hidden) CartoVoxPage.go(node('scene-link-open').href);
     });
     window.addEventListener('beforeunload', event => { if (linkDirty) { event.preventDefault(); event.returnValue = ''; } });
     node('scene-create').addEventListener('submit', async event => {
@@ -431,7 +435,7 @@ let renderStudioDomain;
         link.addEventListener('click', async event => {
           event.preventDefault();
           if (transferBusy) { status('Wait for scene transfer to finish.'); return; }
-          if (await renderStudioDomain.flush()) location.href = href;
+          if (await renderStudioDomain.flush()) CartoVoxPage.go(href);
           else status('Save or export your scene before leaving.');
         });
       }
@@ -439,7 +443,7 @@ let renderStudioDomain;
     node('scene-world-library').addEventListener('click', async event => {
       event.preventDefault();
       if(transferBusy){status('Wait for scene transfer to finish.');return;}
-      if (await renderStudioDomain.flush()) location.href = '/';
+      if (await renderStudioDomain.flush()) CartoVoxPage.go('/');
       else status('Save or export your scene before leaving.');
     });
     node('scene-backup').addEventListener('click', async () => {

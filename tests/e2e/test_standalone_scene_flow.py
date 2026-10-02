@@ -16,6 +16,17 @@ def navigating(atlas_page):
         atlas_page.failures.ignore_navigation_aborts = False
 
 
+def studio_frame(atlas_page, kind='scenes'):
+    """Scenes or Settlement Studio as it runs inside the app window: a frame in
+    its own tab (embedded-pages.js). The Frame survives the frame's own
+    navigations, so one handle serves a whole journey."""
+    page = atlas_page.page
+    page.locator(f'#tab-{kind}.active').wait_for()
+    frame = page.locator(f'#{kind}-frame').element_handle().content_frame()
+    frame.wait_for_load_state('domcontentloaded')
+    return frame
+
+
 def open_scene_sections(page):
     """Expose controls used by legacy workflow regressions through real task navigation."""
     for task in ['Draw & arrange', 'Layers & style', 'Connect scenes', 'Export']:
@@ -38,8 +49,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
     page=atlas_page.page
     with navigating(atlas_page):
-        page.get_by_role('link',name='Scenes and encounter maps',exact=True).click()
-        page.wait_for_url('**/scene-studio.html')
+        page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
     page.locator('#scene-name').fill('Quiet tower')
     page.locator('#scene-canvas').select_option('tall')

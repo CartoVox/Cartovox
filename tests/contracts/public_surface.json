@@ -1507,7 +1507,7 @@
     "id:world-canvas-zoom-fit": "button",
     "id:world-canvas-zoom-in": "button",
     "id:world-canvas-zoom-out": "button",
-    "id:world-scenes": "a",
+    "id:world-scenes": "button",
     "id:writing-import-file": "input",
     "id:writing-import-source": "select",
     "label:a:Join the Discord": "a",

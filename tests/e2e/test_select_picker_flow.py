@@ -40,9 +40,9 @@ def _scene_with_long_lists(atlas_page):
     shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
     _many_articles(page)
     atlas_page.open_fixture_world()
+    world = page.evaluate("state.activeWorldId")
     with navigating(atlas_page):
-        page.locator("#world-scenes").click()
-        page.wait_for_url("**/scene-studio.html?world_id=*")
+        page.goto(atlas_page.server.url.rstrip("/") + "/scene-studio.html?world_id=" + world)
     page.locator("#scene-name").fill("Harbour survey")
     page.get_by_role("button", name="Create scene", exact=True).click()
     page.wait_for_function(f"document.querySelector('#scene-link-article').options.length > {EXTRA}")

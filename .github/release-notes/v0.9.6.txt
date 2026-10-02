@@ -460,3 +460,13 @@ since Delta V4, which was shared with invited testers on 30 September
   map viewer, so it changed as you explored. Every card, the world
   switcher and the home desk now show the biomes map stretched edge to
   edge, without its title band. A book cover you chose still wins.
+- **Scenes and Settlement Studio open inside the app.** Both were separate
+  pages that replaced the whole app, so every trip to a scene and back
+  reloaded your world from nothing. They now open in the Scenes tab, under
+  the usual header, with the world still open behind them: Back to the
+  world is instant and lands on the map you left, and the scene you were
+  editing is still open when you come back. Links from a place, a
+  Compendium page, a regional map or a map hotspot open the right scene in
+  the same tab; the command palette, App settings and theme changes work
+  from inside them. The players' view still opens in its own window, so
+  it can go on the players' screen.

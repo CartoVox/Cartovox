@@ -31,9 +31,9 @@ def test_world_backup_upload_reconnects_parent_and_hotspot_navigation(atlas_page
     assert response.value.status==201
     page.locator('#tab-studio.active').wait_for()
     expect(page.locator('#active-world-title')).to_contain_text('(Imported)')
+    world=page.evaluate('state.activeWorldId')
     with navigating(atlas_page):
-        page.locator('#world-scenes').click()
-        page.wait_for_url('**/scene-studio.html?world_id=*')
+        page.goto(atlas_page.server.url.rstrip('/')+'/scene-studio.html?world_id='+world)
     expect(page.get_by_role('button',name='Open Linked village (Imported)',exact=True)).to_be_visible()
     assert page.locator('#scene-list article').count()==2
     assert page.get_by_role('button',name='Open Outside destination',exact=True).count()==0
