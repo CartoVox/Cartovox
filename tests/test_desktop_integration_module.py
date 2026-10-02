@@ -113,7 +113,6 @@ def test_the_updates_row_opens_discord_rather_than_polling_a_release_feed():
     """)
     assert result["calls"] == ["feedback"]
     assert "Discord opened" in result["summary"]
-    assert "announced there" in result["summary"]
     assert result["isError"] is False
 
 

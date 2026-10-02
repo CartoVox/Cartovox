@@ -129,7 +129,7 @@ def test_app_settings_and_the_welcome_name_it_tools_shown_in_the_same_order():
     fieldset = INDEX[INDEX.index("<legend>Tools shown</legend>"):]
     fieldset = fieldset[:fieldset.index("</fieldset>")]
     assert fieldset.index('value="essentials"') < fieldset.index('value="everything"')
-    assert "The same choice is the first thing in Layout." in fieldset
+    assert "Every map is still made." in fieldset
     tour = INDEX[INDEX.index('id="tour-tools-shown"'):]
     tour = tour[:tour.index("</fieldset>")]
     assert "<legend>Tools shown</legend>" in tour

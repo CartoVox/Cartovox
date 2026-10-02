@@ -305,7 +305,7 @@
         output.textContent = message || (summary.enabled
           ? `On · ${summary.count} of ${summary.max_events} retained events · `
             + `${summary.retention_days}-day limit`
-          : `Off · ${summary.count} retained events remain available to export or delete`);
+          : `Off · ${summary.count} retained events`);
       }
       const exportButton = doc.querySelector('[data-diagnostics-action="export"]');
       const deleteButton = doc.querySelector('[data-diagnostics-action="delete"]');

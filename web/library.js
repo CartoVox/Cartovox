@@ -129,7 +129,6 @@
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
         thumb: coverUrl || `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
         fallback: `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
-        desk: `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
       };
     }
 
@@ -164,15 +163,61 @@
         || usable.slice().sort((a, b) => lastActivity(b) - lastActivity(a))[0];
     }
 
+    /* The Continue readout: the measured figures a card keeps in small
+       print, given the room beside the name. A figure the summary lacks is
+       left out rather than shown as a dash. */
+    function continueFacts(world) {
+      const stats = world.stats || {};
+      const number = value => (typeof context.value === 'function' ? context.value(value) : String(value));
+      const unit = (kind, value, digits) => (typeof context.displayUnit === 'function'
+        ? context.displayUnit(kind, value, digits) : '');
+      const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+      const rows = [];
+      if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
+      if (finite(stats.total_land_mkm2)) {
+        const share = finite(stats.land_fraction_pct) ? ` · ${Math.round(Number(stats.land_fraction_pct))}%` : '';
+        const area = unit('million-area-km2', stats.total_land_mkm2, 2);
+        if (area) rows.push(['Land', `${area}${share}`]);
+      }
+      if (finite(stats.continent_count)) {
+        const continents = Number(stats.continent_count);
+        const islands = finite(stats.island_count) ? Number(stats.island_count) : null;
+        rows.push(['Continents', `${number(continents)}${islands ? ` · ${number(islands)} island${islands === 1 ? '' : 's'}` : ''}`]);
+      }
+      if (finite(stats.highest_peak_m)) {
+        const peak = unit('length-m', stats.highest_peak_m, 0);
+        if (peak) rows.push(['Highest peak', peak]);
+      }
+      if (finite(world.revision_count) && Number(world.revision_count) > 1) {
+        rows.push(['Revisions', number(Number(world.revision_count))]);
+      }
+      const created = Number(world.created_at) || 0;
+      if (created) {
+        let day = '';
+        try { day = new Date(created * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }); } catch (_error) { day = ''; }
+        if (day) rows.push(['Created', day]);
+      }
+      return rows.map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+    }
+
+    /* The Library's secondary actions (Scenes, Map gallery, Import project
+       backup) sit beside Continue when there is a world to continue, and on
+       the shelf's heading otherwise. They are moved, never copied: their ids
+       and listeners stay with them. */
+    function libraryActions() { return doc?.getElementById?.('library-actions') || null; }
+    function libraryHead() { return doc?.getElementById?.('tab-archive')?.querySelector?.('.page-head') || null; }
+
     function renderContinue(worlds) {
       const section = doc?.getElementById?.('library-continue');
       if (!section) return;
+      // Rescue the actions before the hero is redrawn underneath them.
+      const actions = libraryActions();
+      const head = libraryHead();
+      if (actions && head && section.contains?.(actions)) head.appendChild(actions);
       const world = continueWorld(worlds);
       if (!world) {
         section.hidden = true;
         section.innerHTML = '';
-        section.classList.remove('has-desk-map');
-        section.style.removeProperty('--desk-map');
         return;
       }
       const cover = coverFor(world);
@@ -180,6 +225,8 @@
       const name = escapeHtml(world.name || world.id);
       const saved = when(lastActivity(world));
       const openNow = state.activeWorldId === world.id;
+      const thesis = String(world.brief?.thesis || world.manifest?.brief?.thesis || '').trim();
+      const facts = continueFacts(world);
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 aria-label="Resume ${name}" tabindex="-1"
@@ -187,18 +234,21 @@
           ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
         </button>
         <div class="library-continue-body">
-          <img class="library-continue-logo" src="brand-logo.png" alt="" width="64" height="64" decoding="async">
-          <span class="eyebrow">Continue</span>
-          <h2 id="library-continue-name">${name}</h2>
-          <p class="library-continue-when">${openNow ? 'Open now · ' : ''}${saved ? `Last saved ${escapeHtml(saved)}` : escapeHtml(statusLabelFor(world))}</p>
-          <div class="library-continue-actions">
-            <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
+          <div class="library-continue-lead">
+            <img class="library-continue-logo" src="brand-logo.png" alt="" width="64" height="64" decoding="async">
+            <span class="eyebrow">Continue</span>
+            <h2 id="library-continue-name">${name}</h2>
+            ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
+            <p class="library-continue-when">${openNow ? 'Open now · ' : ''}${saved ? `Last saved ${escapeHtml(saved)}` : escapeHtml(statusLabelFor(world))}</p>
+            <div class="library-continue-actions">
+              <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
+            </div>
+          </div>
+          <div class="library-continue-side">
+            ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
+            <div class="library-continue-more" id="library-continue-more"></div>
           </div>
         </div>`;
-      // The ambient desk: the world being resumed, faint and drifting behind
-      // the greeting.
-      section.style.setProperty('--desk-map', `url("${cover.desk}")`);
-      section.classList.add('has-desk-map');
       section.hidden = false;
       wireThumbFallbacks(section);
     }
@@ -218,6 +268,11 @@
       hero.setAttribute('aria-labelledby', returning ? 'home-start-title' : 'home-heading');
       const anchor = returning ? trash : head;
       if (hero.nextElementSibling !== anchor) page.insertBefore(hero, anchor);
+      const actions = libraryActions();
+      const slot = doc?.getElementById?.('library-continue-more');
+      const home = returning && slot ? slot : head;
+      if (actions && actions.parentElement !== home) home.appendChild(actions);
+      tab.classList.toggle('has-continue-actions', home === slot);
     }
 
     function renderArchiveGrid(worlds) {
@@ -228,9 +283,7 @@
         // behind Create's third step.
         elements.archiveGrid.innerHTML = `
           <div class="empty-state">
-            <p>Nothing here yet. Find a few candidates in Create, then
-               build one — finished worlds are kept here with all their plates.</p>
-            <p>Or look at a finished one first:</p>
+            <p>No worlds yet.</p>
             <button type="button" class="btn btn-ghost btn-sm"
                     data-example-world-action>Build the example world</button>
             <p class="side-note" data-example-world-note aria-live="polite"></p>
@@ -269,7 +322,7 @@
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'editing' ? 'The simulation is rewriting this world with your edits. Its maps and archive disagree until it finishes.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first save completed. You can move this incomplete project to Trash.' : w.project_status === 'failed' && w.last_failure?.error ? escapeHtml(failureSentence(w.last_failure)) : 'This project did not reach a usable saved state.'}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? 'Its maps update when the rebuild finishes.' : w.project_status === 'interrupted' ? 'Closed before its first save.' : w.project_status === 'failed' && w.last_failure?.error ? escapeHtml(failureSentence(w.last_failure)) : 'It never reached a usable save.'}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">
@@ -284,7 +337,7 @@
             </div>
             <div class="card-body">
               <div class="card-title-row">
-                <h3 class="card-title">${escapeHtml(w.name)}${isNewest ? ' <span class="card-new" title="The most recently generated world">New</span>' : ''}</h3>
+                <h3 class="card-title">${escapeHtml(w.name)}${isNewest ? ' <span class="card-new">New</span>' : ''}</h3>
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
@@ -327,10 +380,8 @@
       const retention = data?.retention || {};
 
       if (el.policy) {
-        el.policy.textContent = `Deleted worlds are recoverable for `
-          + `${retention.completed_days || 30} days; cancelled or incomplete `
-          + `generations for ${retention.incomplete_days || 7}. Nothing is removed `
-          + `early to save space.`;
+        el.policy.textContent = `Kept ${retention.completed_days || 30} days; `
+          + `unfinished generations ${retention.incomplete_days || 7}.`;
       }
       if (el.warning) {
         el.warning.textContent = data?.warning || '';
@@ -455,7 +506,7 @@
         }, {
           control: feedback.control, working: feedback.working,
           notice: feedback.notice
-            || { title: 'Still working on the trash', detail: 'Moving project folders takes a moment on a slow disk. The trash is being updated.' },
+            || { title: 'Still working on the trash', detail: 'Large folders take a moment.' },
         });
         renderTrash(data.trash);
         return data;
@@ -478,7 +529,7 @@
       })) return;
       const result = await trashCommand('empty', {}, {
         control: el.empty, working: 'Emptying…',
-        notice: { title: 'Still emptying the trash', detail: 'Deleting the project folders takes a moment on a slow disk. Nothing else is touched.' },
+        notice: { title: 'Still emptying the trash', detail: 'Large folders take a moment.' },
       });
       // The busy state hands the button back as it was; the trash it just
       // emptied is what decides whether it stays usable.
@@ -497,7 +548,7 @@
         const result = await trashCommand(
           'restore', { entry_id: restore.getAttribute('data-trash-restore') },
           { control: restore, working: 'Restoring…',
-            notice: { title: 'Still restoring the project', detail: 'Its folder is being moved back into the library.' } });
+            notice: { title: 'Still restoring the project', detail: 'Large folders take a moment.' } });
         if (result) {
           // Both surfaces finish before the result is announced, so the
           // background trash refresh cannot erase the confirmation.
@@ -525,7 +576,7 @@
       })) return;
       await trashCommand('delete', { entry_id: entryId },
         { control: remove, working: 'Deleting…',
-          notice: { title: 'Still deleting the project', detail: 'Its folder is being removed for good.' } });
+          notice: { title: 'Still deleting the project', detail: 'Large folders take a moment.' } });
     }
 
     const handlers = {
@@ -582,7 +633,7 @@
           await context.openWorld(worldId);
         }, {
           control: cardControl('migrate-world', worldId), working: 'Adopting…',
-          notice: { title: 'Still adopting the world', detail: 'Its source files are being backed up and rewritten in the current format, then the world opens.' },
+          notice: { title: 'Still adopting the world', detail: 'It opens when the rewrite finishes.' },
         });
       } catch (error) {
         context.announce(
@@ -609,10 +660,10 @@
     }
 
     async function deleteArchivedWorld(worldId) {
+      const days = state.trashData?.retention?.completed_days || 30;
       if (!await context.requestConfirmation({
         title: 'Move this project to trash?',
-        description: `${worldId} goes to the project's recoverable trash, where it `
-          + 'can be restored until it ages out.',
+        description: `Recoverable from Trash for ${days} days.`,
         confirmLabel: 'Move to trash',
       })) return;
       try {
@@ -632,13 +683,13 @@
           if (section && 'open' in section) section.open = true;
         }, {
           control: cardControl('delete-world', worldId),
-          notice: { title: 'Still moving the project to Trash', detail: 'A large project folder takes a moment to move. It stays recoverable from Trash.' },
+          notice: { title: 'Still moving the project to Trash', detail: 'Large folders take a moment.' },
         });
       } catch (error) {
         context.logError?.('Failed to delete world:', error);
         context.announce(
           'failed', 'Project was not moved to Trash', error.message,
-          'The project remains in the Library. Check the Studio connection and try again.');
+          'It is still in the Library.');
       }
     }
 

@@ -183,7 +183,7 @@
           const result = await callDesktop('open_feedback_page');
           setDesktopUpdateSummary(
             result?.ok
-              ? 'The CartoVox Discord opened in your browser. New builds are announced there.'
+              ? 'The CartoVox Discord opened in your browser.'
               : (result?.error || 'Could not open the Discord invite.'),
             !result?.ok,
           );

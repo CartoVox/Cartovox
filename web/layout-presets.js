@@ -21,7 +21,7 @@
     Object.freeze({
       id: 'beginner',
       label: 'Beginner',
-      description: 'Keeps the core creation and map journey calm while placing recovery and specialist panels one Layout click away.',
+      description: 'The core creation and map path; specialist panels stay quiet.',
       hidden: Object.freeze([
         'home.trash',
         'world.atlas-zoom',
@@ -33,7 +33,7 @@
     Object.freeze({
       id: 'writer',
       label: 'Writer',
-      description: 'Prioritizes briefs, Compendium, and Chronicle by quieting cartographic tool bars and play-analysis results.',
+      description: 'Brief, Compendium and Chronicle first; map tool bars quiet.',
       hidden: Object.freeze([
         'home.trash',
         'world.map-legend',
@@ -47,7 +47,7 @@
     Object.freeze({
       id: 'cartographer',
       label: 'Cartographer',
-      description: 'Keeps maps, legends, drawing controls, and atlas tools prominent while reducing unrelated writing and play detail.',
+      description: 'Maps, legends, drawing and atlas tools first.',
       hidden: Object.freeze([
         'home.welcome',
         'write.chronicle-details',
@@ -58,7 +58,7 @@
     Object.freeze({
       id: 'simulation',
       label: 'Simulation',
-      description: 'Prioritizes generation, Deep Time, diagnostics, and physical map evidence over introductory and campaign detail.',
+      description: 'Generation, Deep Time and diagnostics first.',
       hidden: Object.freeze([
         'home.welcome',
         'create.route',
@@ -70,7 +70,7 @@
     Object.freeze({
       id: CUSTOM_ID,
       label: 'Custom',
-      description: 'Your exact manual visibility choices. The last curated preset remains available as a baseline.',
+      description: 'Your own choices.',
       hidden: Object.freeze([]),
     }),
   ]);

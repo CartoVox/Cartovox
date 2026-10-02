@@ -127,9 +127,8 @@ class UnitIntegrationTests(unittest.TestCase):
     def test_setting_is_explicitly_display_only(self):
         panel = self.index[self.index.index("<legend>Display units</legend>"):]
         panel = panel[:panel.index("</fieldset>")]
-        for promise in ("Saved simulation data", "Advanced Settings inputs",
-                        "generated map artwork", "exports"):
-            self.assertIn(promise, panel)
+        # One line now (explanations cut, 2026-10-02); the promise is the same.
+        self.assertIn("Exports, map artwork and saved data stay metric", panel)
 
     def test_high_value_surfaces_use_the_shared_formatter(self):
         for owner, helper, kind in (

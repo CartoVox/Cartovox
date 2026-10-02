@@ -59,7 +59,7 @@
         if (!control) return;
         interactionState?.setDisabled(
           control, Boolean(running),
-          'CartoVox builds one world at a time. The run in progress has to finish or be cancelled first.');
+          'CartoVox builds one world at a time; finish or cancel the current run.');
         control.classList.toggle('is-blocked-by-job', Boolean(running));
       });
     }
@@ -136,12 +136,12 @@
       el.reassurance.textContent = warning
         ? warning
         : running
-        ? 'This keeps running while you work elsewhere; stop it from Details.'
+        ? 'Keeps running while you work elsewhere.'
         : job.status === 'completed'
-          ? copy.sheets ? copy.completed : 'The project is saved. Open it now, or later from the Library.'
+          ? copy.sheets ? copy.completed : 'Saved. Open it now, or later from the Library.'
           : job.status === 'failed'
             ? copy.recovery
-            : 'Stopped at a safe point. Details says what was kept.';
+            : 'Stopped at a safe point. Details shows any partial project kept.';
       updateConflicts(running);
     }
 

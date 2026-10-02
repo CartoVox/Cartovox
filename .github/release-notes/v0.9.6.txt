@@ -767,6 +767,8 @@ since Delta V4, which was shared with invited testers on 30 September
   shapes and the purpose choices each keep one short sentence behind their
   "i" mark or tooltip instead of a paragraph on the sheet. Nothing about how
   worlds are generated changed.
+- **The app says less.** App settings, the Library, the welcome, the tool tour, Layout, the command palette, the manual and the empty workspaces lost the sentences that explained what every option was. What a setting costs, what it keeps and what cannot be undone still stand in one short line, and the few things only CartoVox does are explained when you hover them. The sheet number in each workspace's corner ("SHEET 2 · BRIEF") is gone too.
+- **Continue shows your world, not empty space.** Beside the map you are resuming, the Library now gives the world's own thesis and its figures (seed, land, continents and islands, highest peak, when it was made), with Scenes, Map gallery and Import project backup as quiet links, so Resume is the one thing that asks. The faded map behind it is gone, and a world card's delete button is red. An empty Library is unchanged.
 
 ## Safety
 

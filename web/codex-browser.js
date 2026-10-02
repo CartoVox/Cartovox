@@ -401,7 +401,7 @@
       if (!lore && !dossier) {
         elements.dossierContent.innerHTML = `
           <div class="empty-state">
-            <p>Open a world from Home, or build one in Create, to begin writing its Compendium.</p>
+            <p>Open a world to write its Compendium.</p>
           </div>
         `;
         return;

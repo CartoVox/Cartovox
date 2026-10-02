@@ -280,7 +280,7 @@ def test_settings_panel_and_module_are_wired():
     for marker in ('id="storage-disclosure"', 'id="btn-storage-preview"',
                    'id="btn-storage-cleanup"', 'id="storage-cache-max-mb"',
                    'id="storage-backups-include-cache"',
-                   "never\n                treated as cache"):
+                   "Only the rebuildable display cache can be removed"):
         assert marker in panel, marker
     assert index.index('src="formatting.js"') < index.index(
         'src="storage-manager.js"') < index.index('src="app.js"')

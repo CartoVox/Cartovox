@@ -86,9 +86,8 @@
            why and the map answers, before they have made anything. */
         id: 'why',
         title: 'Click a place. Ask it why.',
-        text: 'This is a finished world, simulated from its plates up. '
-          + 'Click anywhere on its land and CartoVox tells you why that '
-          + 'place is wet or dry — measured, not written.',
+        text: 'A finished world, simulated from its plates up. Click its '
+          + 'land and it tells you why a place is wet or dry.',
         art: plate('why',
           'A finished world: deserts, grassland and forest around an inland sea. Click its land to ask why it is wet or dry'),
         why: true,
@@ -96,46 +95,40 @@
       {
         id: 'brief',
         title: 'Say what the world is for',
-        text: 'Write a sentence or two about the story you want to tell, and '
-          + 'name the peoples who live there. CartoVox reads it and steers the '
-          + 'simulation toward worlds that could carry it.',
+        text: 'Say what the story needs. CartoVox steers the simulation '
+          + 'toward worlds that could carry it.',
         art: plate('brief',
           'The brief: a world thesis and the cues CartoVox read from it'),
       },
       {
         id: 'seeds',
         title: 'Look before you commit',
-        text: 'Preview a seed in seconds, or search several at once and keep a '
-          + 'shortlist. Only the one you actually like has to be simulated in '
-          + 'full.',
+        text: 'Preview seeds in seconds and keep a shortlist. Only the one '
+          + 'you like is simulated in full.',
         art: plate('seeds',
           'Two candidate worlds shown side by side as globes'),
       },
       {
         id: 'build',
         title: 'Build it at the size you need',
-        text: 'A Sketch is a whole world in about half a minute; Quick is a '
-          + 'minute and a half; Full is the production grid every published '
-          + 'map is drawn from. A coarser world can be rebuilt finer later.',
+        text: 'Sketch takes about half a minute, Quick a minute and a half, '
+          + 'Full is the production grid. Rebuild finer later.',
         art: plate('build',
           'Simulation detail: Sketch, Quick and Full, each the same simulation'),
       },
       {
         id: 'draw',
         title: 'Then draw it properly',
-        text: 'The illustrated atlas turns the simulation into plates that look '
-          + 'like a published fantasy map — relief, labels, borders, a compass '
-          + 'and a scale. You choose the style and what gets named.',
+        text: 'The illustrated atlas draws the simulation as published '
+          + 'map plates, in the style you choose.',
         art: plate('draw',
           'An illustrated atlas plate drawn in ink on parchment, its coasts named'),
       },
       {
         id: 'example',
         title: 'Here is one already finished',
-        text: 'The world you questioned on the first page is the example: '
-          + 'its maps, illustrated plates, dossier, Compendium and gazetteer. '
-          + 'It goes into your library like any other project, so you can '
-          + 'open it, change it, or throw it away.',
+        text: 'The world from the first page is the example. It joins your '
+          + 'library like any other world.',
         art: plate('example',
           'A finished atlas plate with named seas, a compass rose and a legend'),
         final: true,

@@ -178,20 +178,18 @@ def test_the_page_has_a_status_line_under_it(page):
         "el => getComputedStyle(el).display") == "none"
 
 
-def test_the_status_line_ends_before_the_sheet_folio(page):
-    # The survey design prints "SHEET 11 · MANUSCRIPT" 18px in from the tab's
-    # bottom-right corner at z-index 5 — over anything underneath. That is
-    # where the status line now is, and the folio was printing across the
-    # zoom: the minus and plus vanished into the middle of the stamp.
-    folio = page.locator("#tab-manuscript").evaluate(
-        "el => getComputedStyle(el, '::after').width")
-    assert folio.endswith("px"), folio
-    width = float(folio[:-2])
-    assert width > 40, folio
+def test_no_sheet_number_is_stamped_over_the_status_line(page):
+    # The survey design used to print "SHEET 11 · MANUSCRIPT" in the tab's
+    # bottom-right corner, over the zoom. The numbering is gone (user,
+    # 2026-10-02: "its unwanted and doesnt help"), and the zoom keeps the
+    # line's own right margin.
+    content = page.locator("#tab-manuscript").evaluate(
+        "el => getComputedStyle(el, '::after').content")
+    assert content in ("none", "normal"), content
     tab = _rect(page, "#tab-manuscript")
     for control in ("manuscript-zoom-reset", "manuscript-zoom-in"):
         box = _rect(page, f"#{control}")
-        assert box["x"] + box["width"] <= tab["x"] + tab["width"] - 18 - width, control
+        assert box["x"] + box["width"] <= tab["x"] + tab["width"], control
 
 
 def test_a_menu_trigger_carries_one_caret(page):

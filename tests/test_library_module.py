@@ -190,7 +190,7 @@ def test_the_shelf_is_busy_while_listing_and_says_when_listing_failed():
     assert result["busySeen"] == ["true"] and result["busyAfter"] is False
     assert "could not be listed just now: connection refused" in result["failed"]
     assert 'role="alert"' in result["failed"] and "data-library-retry" in result["failed"]
-    assert "Nothing here yet" in result["listed"]
+    assert "No worlds yet." in result["listed"]
     assert result["kept"], "a failed refresh keeps the shelf that was already read"
 
 
@@ -256,7 +256,8 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
     assert "New &lt;one&gt;" in result["latest"] and "Busy" not in result["latest"]
     assert 'data-ui-action="open-world" data-world-id="new">Resume</button>' in result["latest"]
     assert "Last saved" in result["latest"] and "Open now" not in result["latest"]
-    assert "world_" not in result["desk"] and "/api/worlds/new/file/02_biomes.png" in result["desk"]
+    # No map drifts behind the greeting any more (user, 2026-10-02).
+    assert not result.get("desk")
     assert 'data-world-id="old">Resume' in result["open"] and "Open now" in result["open"]
     assert result["emptyHidden"] is True
 

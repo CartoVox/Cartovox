@@ -64,8 +64,7 @@ RECIPE: Dict[str, Any] = {
 COST: Dict[str, Any] = {
     "seconds": [84, 360],
     "bytes": [170 * 1024 * 1024, 200 * 1024 * 1024],
-    "text": ("about a minute and a half on a fast machine, longer on a slower "
-             "one, and about 180 MB of disk"),
+    "text": "1½ to 6 minutes and about 180 MB of disk",
     "measured_on": "macOS arm64, Apple Silicon",
 }
 

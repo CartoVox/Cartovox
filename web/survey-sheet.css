@@ -30,7 +30,7 @@
    three layers:
 
      the desk        the table everything lies on: rail, title block, gutters
-     the sheet       a workspace body, square, with a neatline and a folio
+     the sheet       a workspace body, square, with a neatline
      the instruments floating cards over a map, fixed dark in every theme
 
    The design plan is archived as docs/stale/survey-sheet-design.md.
@@ -1194,7 +1194,6 @@ body {
 #app .app-settings-head { padding: 18px 22px 14px; }
 #app .app-settings-head h2 { font-family: var(--display); font-weight: 500; font-size: var(--text-2xl); letter-spacing: 0; }
 #app .app-settings-head .eyebrow { display: none; }
-#app .app-settings-scope { font-size: var(--text-sm); color: var(--ink-3); }
 #app .app-settings-rail { padding: 10px var(--space-2); gap: 2px; }
 #app .app-settings-tab { min-height: var(--control-h); border-radius: var(--r); font-size: var(--text-base); font-weight: 500; }
 #app .app-settings-tab.is-current { background: var(--accent-dim); color: var(--accent-hi); }
@@ -1522,7 +1521,6 @@ body {
 }
 #app .custom-theme-swatch:hover, #app .custom-theme-swatch:focus-visible { transform: scale(1.08); box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3px var(--accent); outline: none; }
 #app .custom-theme-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-#app .custom-theme-how { margin: 0 0 var(--space-2); }
 #app .custom-theme-hex { border-style: dashed; }
 #app .custom-theme-hex:focus { border-style: solid; }
 #app .custom-theme-picker {
@@ -1695,12 +1693,6 @@ body.cmdk-open .ui-tip { display: none; }
 #app .world-chip-foot { display: flex; gap: 6px; padding: var(--space-2) 10px; border-top: 1px solid var(--line); margin: 6px -6px -6px;
   position: sticky; bottom: -6px; z-index: 1; background: var(--bg-panel); }
 #app .world-chip-foot .btn { flex: 1; }
-
-/* The ambient desk drifts behind Continue now (library-workspace.css). */
-@keyframes desk-drift {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(-2.5%, 1.5%, 0) scale(1.06); }
-}
 
 /* ============================================================ map extras == */
 :where(:root):not(:has(> .scene-page)) {
@@ -3050,31 +3042,6 @@ body {
     background: var(--sheet);
     box-shadow: var(--shadow-sheet);
   }
-  /* the folio in the bottom-right margin */
-  #app .tab-view.active::after {
-    position: absolute;
-    right: 18px; bottom: 11px;
-    z-index: 5;
-    color: var(--ink-3);
-    font: 400 var(--text-xs)/1 var(--mono);
-    letter-spacing: .08em;
-    pointer-events: none;
-  }
-  #app #tab-archive.active::after { content: 'SHEET 1 · LIBRARY'; }
-  #app #tab-explorer.active::after { content: 'SHEET 2 · BRIEF'; }
-  #app #tab-history.active::after { content: 'SHEET 3 · DEEP TIME'; }
-  #app #tab-compare.active::after { content: 'SHEET 4 · COMPARE'; }
-  #app #tab-studio.active::after { content: 'SHEET 5 · MAP'; }
-  #app #tab-atlas.active::after { content: 'SHEET 6 · ATLAS'; }
-  #app #tab-travel.active::after { content: 'SHEET 7 · TRAVEL'; }
-  #app #tab-campaign.active::after { content: 'SHEET 8 · CAMPAIGN'; }
-  #app #tab-chronicle.active::after { content: 'SHEET 9 · CHRONICLE'; }
-  #app #tab-dossier.active::after { content: 'SHEET 10 · COMPENDIUM'; }
-  #app #tab-manuscript.active::after { content: 'SHEET 11 · MANUSCRIPT'; }
-  #app #tab-settings.active::after { content: 'SHEET 12 · SETTINGS'; }
-  #app #tab-gallery.active::after { content: 'SHEET 13 · GALLERY'; }
-  #app #tab-region-project.active::after { content: 'SHEET 14 · REGION'; }
-
   #app .page { padding: 32px 40px 56px; }
 }
 @media (min-width: 821px) and (max-width: 1280px) {

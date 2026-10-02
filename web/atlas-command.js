@@ -1,13 +1,12 @@
 /* CartoVox command surface.
 
-   Four things that make the desk feel like one instrument:
+   Three things that make the desk feel like one instrument:
 
      * the command palette (⌘K / Ctrl+K): type to reach any section, saved
        world, generated map view, map tool, setting or named control;
      * the world switcher chip in the section bar: which world is open, and
        a menu to change it without leaving the workspace;
-     * single-key shortcuts for the map tools, with a cheat sheet on `?`;
-     * the ambient desk: the latest world drifts faintly behind the Library.
+     * single-key shortcuts for the map tools, with a cheat sheet on `?`.
 
    Everything here dispatches to controls that already exist -- it clicks,
    switches tabs and reveals -- so no feature gains a second implementation.
@@ -243,7 +242,8 @@
         { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'Nations, cultures and tongues in the World Brief',
           run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },
         { id: 'act:realms', group: 'Action', label: 'Realms & settlements for a new world',
-          hint: 'Create: which realms, nations, kingdoms and towns the next world invents (civilization, civilisation)',
+          hint: 'Which realms and towns the next world invents',
+          keywords: 'create nations kingdoms civilization civilisation',
           run: () => {
             go('explorer');
             after(() => {
@@ -256,18 +256,21 @@
            the same control the Sculptor's Realm tool and the Lore editor
            answer to. */
         { id: 'act:world-realms', group: 'Action', label: 'Realms & settlements for this world',
-          hint: 'Generated realms or only the realms you draw: nations, kingdoms, borders, towns (civilization, civilisation)',
+          hint: 'Generated realms, or only the ones you draw',
+          keywords: 'nations kingdoms borders towns civilization civilisation',
           needsWorld: true,
           run: () => win.AtlasEditorBridge?.realms?.reveal() },
         { id: 'act:clear-realms', group: 'Action', label: 'Clear generated realms',
-          hint: 'Remove the realms, nations, kingdoms and borders CartoVox made; keep the towns and draw your own (civilization)',
+          hint: 'Keeps the towns; draw your own borders',
+          keywords: 'nations kingdoms borders civilization civilisation',
           needsWorld: true,
           run: () => { win.AtlasEditorBridge?.realms?.reveal(); win.AtlasEditorBridge?.realms?.clear(); } },
         /* Roads on a saved world: the Sculptor's Road tool draws one, and
            Realms & settlements switches the generated ones and the sea
            lanes back on for a world built without them. */
         { id: 'act:draw-road', group: 'Action', label: 'Draw a road',
-          hint: 'The Sculptor\'s Road tool: click its points, an end beside a town joins it (route, path, highway, track, sea lane)',
+          hint: 'The Sculptor\'s Road tool',
+          keywords: 'route path highway track sea lane',
           needsWorld: true,
           run: () => {
             go('studio');
@@ -277,7 +280,8 @@
             }, 80);
           } },
         { id: 'act:world-roads', group: 'Action', label: 'Roads and sea lanes for this world',
-          hint: 'Generated roads, only your own, or none; the same for sea lanes. Rebuilds the peoples only',
+          hint: 'Generated, your own, or none; rebuilds the peoples only',
+          keywords: 'sea lanes routes',
           needsWorld: true,
           run: () => win.AtlasEditorBridge?.realms?.reveal() },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
@@ -298,7 +302,7 @@
           run: () => { go('explorer'); after(() => click('btn-advanced-settings'), 80); } },
         { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',
           run: () => { go('settings'); after(() => click('btn-settings-save-recipe'), 80); } },
-        { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Tools shown, panel arrangement, and hiding panels or controls',
+        { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Tools shown and hidden panels',
           run: () => click('layout-launcher') },
         { id: 'act:help', group: 'Action', label: 'Open the manual',
           run: () => doc.querySelector('[data-open-manual]')?.click() },
@@ -483,7 +487,7 @@
       if (!items.length) {
         const empty = doc.createElement('div');
         empty.className = 'cmdk-empty';
-        empty.textContent = 'Nothing matches. Try a world, a map name, or a setting.';
+        empty.textContent = 'Nothing matches.';
         list.appendChild(empty);
         return;
       }
@@ -567,7 +571,7 @@
       button.className = 'world-chip-button';
       button.setAttribute('aria-haspopup', 'menu');
       button.setAttribute('aria-expanded', 'false');
-      button.setAttribute('data-tip', 'Which world is open. Choose another to open it on the map.');
+      button.setAttribute('data-tip', 'Switch world');
       const dot = doc.createElement('span');
       dot.className = 'world-chip-dot';
       const name = doc.createElement('span');
@@ -687,7 +691,7 @@
         if (pending) {
           row.disabled = true;
           row.classList.add('is-pending');
-          row.title = `${pending}. It opens once its first save completes.`;
+          row.title = 'Opens after its first save';
           const thumb = doc.createElement('span');
           thumb.className = 'world-chip-thumb-pending';
           thumb.setAttribute('aria-hidden', 'true');
@@ -826,7 +830,7 @@
         });
         const note = doc.createElement('p');
         note.className = 'cmdk-cheat-note';
-        note.textContent = 'Map keys work on the Map section while a world is open and nothing is being typed.';
+        note.textContent = 'Map keys work on the Map while you are not typing.';
         box.append(title, grid, note);
         cheat.appendChild(box);
         cheat.addEventListener('click', event => { if (event.target === cheat) showCheat(false); });

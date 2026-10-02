@@ -258,8 +258,7 @@
   <dialog id="atlas-startup-error" aria-labelledby="atlas-startup-error-title"
           aria-describedby="atlas-startup-error-detail">
     <h1 id="atlas-startup-error-title">CartoVox could not finish loading</h1>
-    <p id="atlas-startup-error-detail">The dashboard did not start correctly.
-      Reload to try again. If this continues, close and reopen CartoVox.</p>
+    <p id="atlas-startup-error-detail">Reload to try again.</p>
     <p>Reloading does not delete your saved worlds.</p>
     <button id="atlas-startup-reload" type="button" autofocus>Reload CartoVox</button>
   </dialog>
@@ -381,7 +380,7 @@
           <span>Settings</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-open-manual
-                title="Manual, workflow guide, local files, version and diagnostics">
+                title="Manual and tool tour">
           Help
         </button>
       </div>
@@ -458,8 +457,7 @@
          is already on screen is worse than no Save button. -->
     <div id="app-settings-backdrop" class="app-settings-backdrop" hidden></div>
     <aside id="app-settings" class="app-settings" role="dialog" aria-modal="true"
-           aria-labelledby="app-settings-title"
-           aria-describedby="app-settings-scope" hidden>
+           aria-labelledby="app-settings-title" hidden>
       <header class="app-settings-head">
         <div>
           <span class="eyebrow">This installation</span>
@@ -468,10 +466,6 @@
         <button type="button" class="icon-btn" data-app-settings-close data-panel-close
                 aria-label="Close app settings">&times;</button>
       </header>
-      <p id="app-settings-scope" class="app-settings-scope">
-        These change how CartoVox looks and behaves on this computer. They
-        never change a saved world, its maps, its canon, or anything you export.
-      </p>
 
       <div class="app-settings-body">
         <nav class="app-settings-rail" aria-label="Settings sections">
@@ -520,15 +514,13 @@
 
             <fieldset class="settings-field">
               <legend>Theme</legend>
-              <p class="settings-hint">Chrome only. Maps, plates and exports are
-                drawn from the world and never follow the theme.</p>
+              <p class="settings-hint">Maps and exports keep their own colours.</p>
               <div class="theme-choices">
                 <label class="theme-choice" data-theme-preview="cartovox-dark">
                   <input type="radio" name="app-theme" value="cartovox-dark">
                   <span class="theme-swatch" aria-hidden="true"></span>
                   <span class="theme-choice-copy">
                     <strong>CartoVox Dark</strong>
-                    <small>Ink-slate and brass</small>
                   </span>
                 </label>
                 <label class="theme-choice" data-theme-preview="parchment-light">
@@ -536,7 +528,6 @@
                   <span class="theme-swatch" aria-hidden="true"></span>
                   <span class="theme-choice-copy">
                     <strong>Parchment Light</strong>
-                    <small>Warm paper, not white</small>
                   </span>
                 </label>
                 <label class="theme-choice" data-theme-preview="system">
@@ -544,7 +535,7 @@
                   <span class="theme-swatch" aria-hidden="true"></span>
                   <span class="theme-choice-copy">
                     <strong>Follow system</strong>
-                    <small id="app-theme-system-note">Matches this computer</small>
+                    <small id="app-theme-system-note"></small>
                   </span>
                 </label>
               </div>
@@ -552,8 +543,6 @@
 
             <fieldset class="settings-field">
               <legend>Interface density</legend>
-              <p class="settings-hint">Adjusts chrome spacing and control height.
-                Never map detail, and never below a reachable touch target.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="ui-density" value="comfortable">
@@ -568,9 +557,7 @@
 
             <fieldset class="settings-field">
               <legend>Display units</legend>
-              <p class="settings-hint" data-keep-note>Changes measurements shown throughout
-                the interface. Saved simulation data, Advanced Settings inputs,
-                generated map artwork and exports stay metric.</p>
+              <p class="settings-hint" data-keep-note>Exports, map artwork and saved data stay metric.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="unit-system" value="metric">
@@ -599,10 +586,8 @@
 
             <fieldset class="settings-field">
               <legend>Custom themes</legend>
-              <p class="settings-hint">A theme is a set of colours, saved as
-                JSON. It cannot add styles, fonts, images or scripts, and it
-                never touches maps or exports. Contrast is checked before one
-                can be saved.</p>
+              <p class="settings-hint">Colours only, saved as JSON. Contrast is
+                checked before a theme can be saved.</p>
               <div id="custom-theme-list" class="custom-theme-list"></div>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
@@ -623,12 +608,7 @@
                   <input type="text" id="custom-theme-name" maxlength="48"
                          class="custom-theme-name">
                 </label>
-                <p class="settings-hint">Editing a draft. The dashboard keeps
-                  the theme you already had until you apply this one.</p>
               </div>
-              <p class="settings-hint custom-theme-how">Click a swatch to choose
-                its colour, or type a hex value beside it. The dashboard
-                previews every change at once.</p>
               <div id="custom-theme-fields" class="custom-theme-fields"></div>
               <div id="custom-theme-picker" class="custom-theme-picker" role="dialog"
                    aria-label="Choose a colour" hidden>
@@ -659,7 +639,7 @@
                   <input type="text" id="custom-theme-picker-hex" class="custom-theme-hex"
                          maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value">
                   <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-system
-                          title="Open your operating system's colour dialog instead">System picker…</button>
+                          title="Your system's colour dialog">System picker…</button>
                 </div>
               </div>
               <div class="settings-options">
@@ -687,8 +667,6 @@
 
             <fieldset class="settings-field">
               <legend>Text size</legend>
-              <p class="settings-hint">Scales dashboard text. Map pixels and
-                anything drawn into a map stay where they are.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="text-scale" value="1"><span>100%</span>
@@ -704,8 +682,7 @@
 
             <fieldset class="settings-field">
               <legend>Motion</legend>
-              <p class="settings-hint">If this computer already asks for reduced
-                motion, CartoVox honours that whatever is chosen here.</p>
+              <p class="settings-hint">Your system's reduced-motion setting always wins.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="ui-motion" value="system">
@@ -731,8 +708,6 @@
 
             <fieldset class="settings-field">
               <legend>Startup destination</legend>
-              <p class="settings-hint">Where CartoVox opens. Resume falls back to
-                the Library if the remembered destination is gone.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="startup" value="library"><span>Library</span>
@@ -748,14 +723,8 @@
 
             <fieldset class="settings-field">
               <legend>Tools shown</legend>
-              <p class="settings-hint">CartoVox offers 45 maps, 19 instruments
-                and 22 Compendium sections. Essentials keeps the ones a world is
-                read from and holds back the specialist ones &mdash; the climate
-                laboratories, the planetary panels, the analytical maps. Every
-                place that holds something back ends in a <em>More</em> entry.
-                The same choice is the first thing in Layout.</p>
-              <p class="settings-hint" data-keep-note>It changes nothing about
-                how a world is simulated or saved: every map is still made.</p>
+              <p class="settings-hint">Essentials tucks the specialist labs and
+                analytical maps behind <em>More</em>. Every map is still made.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="surface" value="essentials"><span>Essentials</span>
@@ -768,8 +737,6 @@
 
             <fieldset class="settings-field">
               <legend>Remember the section in each destination</legend>
-              <p class="settings-hint">Off ignores what you had open; it does not
-                erase it, so turning it back on restores your sections.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="remember-tabs" value="on"><span>On</span>
@@ -782,9 +749,7 @@
 
             <fieldset class="settings-field">
               <legend>Panel arrangement</legend>
-              <p class="settings-hint" id="settings-layout-summary">Layout is the
-                fast way to hide dashboard regions. It stays where it is; these
-                open and reset it.</p>
+              <p class="settings-hint" id="settings-layout-summary" data-keep-note></p>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
                         data-settings-layout="open">Open Layout…</button>
@@ -808,16 +773,12 @@
             <!-- These are the controls Create already owns, shown here rather
                  than copied. Editing either surface moves the same record. -->
             <p class="settings-hint app-settings-callout" data-keep-note>
-              <strong>Defaults for new generation runs.</strong> Changing these
-              never alters a world you have already built, its saved
-              configuration, or anything you exported from it.
+              Defaults for new generation runs; built worlds are never changed.
             </p>
 
             <fieldset class="settings-field">
               <legend>First build</legend>
-              <p class="settings-hint">A coarser tier runs the same simulation
-                on fewer cells, and can be rebuilt finer later. The illustrated
-                atlas is most of the run time whichever tier you choose.</p>
+              <p class="settings-hint">A coarser world can be rebuilt finer later.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <span>Simulation detail</span>
@@ -851,9 +812,6 @@
 
             <fieldset class="settings-field">
               <legend>Atlas lettering</legend>
-              <p class="settings-hint">No-label plates keep the same geography,
-                symbols, frame, compass and scale. Internal names and lore are
-                still generated.</p>
               <select name="gen-atlas-label-output">
                 <option value="named">Labeled only</option>
                 <option value="unlabelled">No labels</option>
@@ -863,24 +821,14 @@
 
             <fieldset class="settings-field" id="settings-memory">
               <legend>Memory for atlas plates</legend>
-              <p class="settings-hint">How much of this computer's memory the
-                illustrated atlas may use. Automatic draws one plate at a time,
-                each sized to the memory free when it starts. An allowance draws
-                plates side by side while they fit in it together, and sizes
-                every plate against the allowance, so a world draws the same
-                plates whatever else is open. This belongs to this computer,
-                not to a world.</p>
               <label class="settings-option">
                 <span>Allowance</span>
                 <select id="settings-memory-allowance"
                         aria-describedby="settings-memory-note"></select>
               </label>
-              <p class="settings-hint" id="settings-memory-note"></p>
+              <p class="settings-hint" id="settings-memory-note" data-keep-note></p>
             </fieldset>
 
-            <p class="settings-hint">Seed, physical parameters, climate and
-              tectonics stay in Create and Advanced world settings. They belong
-              to a world, not to this installation.</p>
           </section>
 
           <section id="settings-panel-data" class="app-settings-panel"
@@ -905,27 +853,18 @@
             </div>
             <p id="settings-data-location-status" class="settings-hint"
                role="status" aria-live="polite"></p>
-            <p class="settings-hint">When the installed app changes folders,
-              it copies existing worlds and keeps the old files as a safety
-              copy. CartoVox never deletes the former library automatically.</p>
+            <p class="settings-hint">Changing folders copies your worlds; the old
+              folder is kept.</p>
             <p class="settings-hint" id="settings-data-browser-note" hidden>
-              Folder locations are available in the installed app, which knows
-              where it put them. In a browser tab, CartoVox stores worlds wherever
-              the server was started.
+              Folder locations are shown in the installed app.
             </p>
-            <p class="settings-hint">Preferences on this page are stored by this
-              browser or installation alone. There is no account and no
-              synchronisation, so they do not follow you to another computer.</p>
 
             <details id="storage-disclosure" class="settings-field storage-disclosure">
               <summary>Storage and display cache</summary>
-              <p class="settings-hint" data-keep-note>Where CartoVox keeps bytes on this computer.
-                Simulated fields, saved maps, and author content are never
-                treated as cache. Only the rebuildable display cache can be
-                removed here, and only after you preview the exact files.</p>
-              <p id="storage-library-total" class="settings-hint"></p>
+              <p class="settings-hint" data-keep-note>Only the rebuildable display cache can be removed.</p>
+              <p id="storage-library-total" class="settings-hint" data-keep-note></p>
               <div id="storage-breakdown" class="settings-paths"></div>
-              <p id="storage-cache-note" class="settings-hint"></p>
+              <p id="storage-cache-note" class="settings-hint" data-keep-note></p>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
                         id="btn-storage-refresh">Measure again</button>
@@ -952,7 +891,7 @@
                 </label>
                 <label class="settings-option">
                   <input type="checkbox" id="storage-backups-include-cache">
-                  <span>Include display cache in project backups (larger files; the cache is otherwise rebuilt after import)</span>
+                  <span>Include display cache in project backups</span>
                 </label>
                 <button type="button" class="btn btn-ghost btn-sm"
                         id="btn-storage-save-policy">Save retention preference</button>
@@ -963,11 +902,8 @@
 
             <fieldset class="settings-field">
               <legend>Undo history between sessions</legend>
-              <p class="settings-hint">Undo steps in Render Studio and scenes,
-                Draw, Sculpt, the settlement editor, Deep Time and each
-                manuscript chapter are kept in this browser profile, so Undo
-                still works after a reload or a restart. A history is set aside
-                when its map, drawing or chapter was changed elsewhere since.</p>
+              <p class="settings-hint">Kept in this browser profile, so Undo
+                survives a restart.</p>
               <p id="undo-history-usage" class="settings-hint" role="status"
                  aria-live="polite"></p>
               <div class="settings-options">
@@ -978,14 +914,10 @@
 
             <fieldset class="settings-field">
               <legend>Optional local diagnostics</legend>
-              <p class="settings-hint"><strong>Off by default.</strong> When on,
-                CartoVox keeps up to 500 events for 14 days in this browser profile:
-                stable control IDs, time to first preview, completed/cancelled/
-                failed job states, safe pipeline-stage categories, failed API
-                route shapes and status codes, and JavaScript error types.</p>
-              <p class="settings-hint">It never records world names or IDs,
-                seeds, prose, file paths, map pixels, request/response bodies, or
-                environment values. Nothing is sent anywhere automatically.</p>
+              <p class="settings-hint"><strong>Off by default.</strong> Up to 500
+                events for 14 days in this browser: control IDs, timings, job
+                states and error types. Never names, seeds, prose or paths.
+                Nothing is sent anywhere automatically.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="local-diagnostics" value="off">
@@ -996,9 +928,6 @@
                   <span>On</span>
                 </label>
               </div>
-              <p class="settings-hint"><strong>Location:</strong> browser storage
-                for this local CartoVox address on this computer, under
-                <code>cartovox.localDiagnostics.v1</code>.</p>
               <div class="settings-options">
                 <button type="button" class="btn btn-primary btn-sm"
                         data-diagnostics-action="export">
@@ -1041,13 +970,10 @@
           <div class="desktop-update-row">
             <div>
               <span class="eyebrow">Application updates</span>
-              <p id="desktop-update-summary">New builds are announced on the
-                CartoVox Discord, which is also where the installer is shared.
-                CartoVox never checks for updates by itself.</p>
+              <p id="desktop-update-summary">New builds are announced on Discord.</p>
             </div>
             <div class="desktop-update-actions">
-              <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm"
-                      title="Opens the CartoVox Discord, where new builds are announced">Open Discord</button>
+              <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm">Open Discord</button>
             </div>
           </div>
           <div class="desktop-support-actions">
@@ -1055,21 +981,15 @@
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs">Open logs</button>
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data">Open app data</button>
             <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm">Create diagnostics</button>
-            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm"
-                    title="Opens the CartoVox Discord, where bugs and requests are handled">Report a bug on Discord</button>
+            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm">Report a bug on Discord</button>
           </div>
-          <p class="desktop-privacy">The diagnostics archive contains build details and
-            redacted app logs—never generated worlds, maps, lore, briefs, shortlist notes,
-            or environment variables. You can inspect it before sharing.</p>
+          <p class="desktop-privacy">Diagnostics hold build details and redacted
+            logs, never your worlds or writing.</p>
           <p id="desktop-support-status" class="desktop-support-status" role="status" aria-live="polite"></p>
         </section>
 
             <p class="settings-hint" id="settings-updates-browser-note" hidden>
-              Folder shortcuts and the redacted app-log archive are part of the
-              installed app. In a browser tab CartoVox cannot reach the file
-              system, so those actions are not shown rather than shown broken.
-              The optional browser-local journal remains under Data &amp;
-              privacy.
+              Folder shortcuts and app logs are in the installed app.
             </p>
 
             <fieldset class="settings-field">
@@ -1079,9 +999,7 @@
                       data-open-app-settings-section="releases">Read release notes</button>
               <button type="button" class="btn btn-ghost btn-sm"
                       data-settings-copy-app-info>Copy app info</button>
-              <p class="settings-hint">Copies name, version, build mode and
-                platform for a bug report. Never paths, keys, environment
-                variables, world names or anything you have written.</p>
+              <p class="settings-hint">Version and platform only, for a bug report.</p>
             </fieldset>
 
             <!-- The terms a tester accepted before the app would start. An
@@ -1129,9 +1047,6 @@
                    data-settings-panel="releases"
                    aria-labelledby="settings-heading-releases" hidden>
             <h3 id="settings-heading-releases">Release notes</h3>
-            <p class="settings-hint">Browse what changed in each version. Every
-              version's notes ship inside this build, so they work offline and
-              need no connection.</p>
             <div class="release-notes-toolbar">
               <label for="release-notes-version">Version</label>
               <select id="release-notes-version" disabled>
@@ -2308,8 +2223,7 @@
               </span>
               <div>
                 <span class="eyebrow">World workspace</span>
-                <h1 id="world-empty-title">Open a world before inspecting it</h1>
-                <p>Return to a saved project from Home, or build a new world from a brief. Map tools appear when there is something real to inspect.</p>
+                <h1 id="world-empty-title">No world open</h1>
               </div>
               <div class="btn-row">
                 <button type="button" class="btn btn-primary" data-open-workspace="home">Open World Library</button>
@@ -6108,27 +6022,28 @@
             <div class="home-hero-intro">
               <span class="eyebrow">Your worldbuilding desk</span>
               <h1 id="home-heading">Begin a new world.</h1>
-              <p>Start from a generated seed, an existing map, a drawing of
-                 your own, or a geological history. Finished worlds are kept
-                 here with all their plates.</p>
             </div>
             <h2 id="home-start-title" class="home-start-title">Start something new</h2>
             <div class="home-start-actions" data-extension-slot="home-start-actions">
-              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="generate">
+              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="generate"
+                      title="Brief, shortlist, then build">
                 <svg class="icon"><use href="#i-generate"/></svg>
-                <span><strong>Generate a world</strong><small>Brief, shortlist, then build</small></span>
+                <span><strong>Generate a world</strong></span>
               </button>
-              <button type="button" class="home-start-card" data-open-import>
+              <button type="button" class="home-start-card" data-open-import
+                      title="Keep its coasts; simulate the rest">
                 <svg class="icon"><use href="#i-open"/></svg>
-                <span><strong>Import a map</strong><small>Keep its coasts; simulate the rest</small></span>
+                <span><strong>Import a map</strong></span>
               </button>
-              <button type="button" class="home-start-card" data-open-draw>
+              <button type="button" class="home-start-card" data-open-draw
+                      title="Paint the coasts; simulate the rest">
                 <svg class="icon"><use href="#i-sculpt"/></svg>
-                <span><strong>Draw a world</strong><small>Paint the coasts; simulate the rest</small></span>
+                <span><strong>Draw a world</strong></span>
               </button>
-              <button type="button" class="home-start-card" data-open-tab="history">
+              <button type="button" class="home-start-card" data-open-tab="history"
+                      title="Simulate a geological history first">
                 <svg class="icon"><use href="#i-rotate"/></svg>
-                <span><strong>Begin with Deep Time</strong><small>Build a geological history first</small></span>
+                <span><strong>Begin with Deep Time</strong></span>
               </button>
             </div>
           </section>
@@ -6136,13 +6051,11 @@
             <div>
               <span class="eyebrow">Recent and saved</span>
               <h1>World Library</h1>
-              <p>Committed worlds with stable identities, saved history, canon,
-                 atlas plates, and recoverable deletion.</p>
             </div>
-            <div class="btn-row">
-              <a class="btn btn-primary" href="/scene-studio.html">Scenes and encounter maps</a>
-              <button id="btn-open-gallery" type="button" class="btn btn-ghost"
-                      title="Every drawn sheet across every world">Map gallery</button>
+            <!-- Beside Continue when there is a world to continue (library.js). -->
+            <div class="btn-row library-actions" id="library-actions">
+              <a class="btn btn-ghost" href="/scene-studio.html">Scenes and encounter maps</a>
+              <button id="btn-open-gallery" type="button" class="btn btn-ghost">Map gallery</button>
               <button id="btn-import-project" type="button" class="btn btn-ghost">Import project backup</button>
               <input id="project-backup-file" class="hidden" type="file" accept=".cartovox,.zip,application/zip">
             </div>
@@ -6178,8 +6091,6 @@
             <div>
               <span class="eyebrow">Every world</span>
               <h1>Map gallery</h1>
-              <p>The plates, style renders and city plans of every saved world,
-                 newest first. Open any sheet in its world's Atlas.</p>
             </div>
             <div class="btn-row">
               <button id="btn-gallery-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
@@ -7306,8 +7217,7 @@
           <div class="tour-why hidden" id="tour-why">
             <p class="tour-why-try">Try
               <button type="button" class="text-btn" data-tour-why-pick="dry">a dry place</button>
-              or <button type="button" class="text-btn" data-tour-why-pick="wet">a wet place</button>,
-              or click the map.</p>
+              or <button type="button" class="text-btn" data-tour-why-pick="wet">a wet place</button>.</p>
             <div class="tour-why-reading" id="tour-why-reading" aria-live="polite"></div>
           </div>
           <p class="side-note tour-note" id="tour-example-note"
@@ -7322,8 +7232,7 @@
                    name="tour-tools-shown" value="essentials"> Essentials</label>
             <label data-tools-shown="everything"><input type="radio"
                    name="tour-tools-shown" value="everything"> Everything</label>
-            <small>Essentials holds the specialist labs and analytical maps
-              behind a More entry. Change it any time in Layout.</small>
+            <small>Essentials tucks the specialist labs behind More.</small>
           </fieldset>
         </div>
 
@@ -7354,10 +7263,7 @@
         </div>
         <div class="modal-body manual-body">
           <p class="manual-intro"><strong>CartoVox is a desktop instrument.</strong>
-             Use quick candidates to discover a geography first; spend the long build only
-             on a seed whose story possibilities you already like. The responsive mobile
-             layout supports review and light navigation, not the primary generation,
-             sculpting, drawing, writing, or publishing workflow.</p>
+             Preview candidates first; spend the long build on a seed you like.</p>
 
           <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
                    aria-label="Workspace tour">
@@ -7536,14 +7442,8 @@
           </div>
 
           <section class="manual-limits">
-            <h3>Installed app &amp; support</h3>
-            <p>Version, folders, diagnostics and bug reporting live in App
-              settings, so there is one place to fix rather than two that drift
-              apart.</p>
-            <p><strong>The Discord server is where everything happens</strong> —
-              bug reports, feature requests, questions, and what other testers
-              are building. Post there rather than anywhere else; it is the only
-              place the beta is actually read.</p>
+            <h3>Support</h3>
+            <p>Bug reports, requests and new builds are on the CartoVox Discord.</p>
             <div class="btn-row">
               <button type="button" class="btn btn-ghost btn-sm"
                       data-open-app-settings-section="updates">
@@ -7554,53 +7454,6 @@
               <a class="btn btn-ghost btn-sm" href="https://cartovox.org/"
                  target="_blank" rel="noopener noreferrer">cartovox.org</a>
             </div>
-          </section>
-
-          <section class="manual-limits">
-            <h3>App settings</h3>
-            <p>The gear beside <strong>Help</strong>, or
-              <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>,</kbd>. It changes how CartoVox
-              looks and behaves on this computer, and nothing else.</p>
-            <ul>
-              <li><strong>Appearance</strong> — CartoVox Dark, Parchment Light, or
-                follow the system. Custom themes live here too.</li>
-              <li><strong>Accessibility</strong> — text size and reduced motion.
-                If this computer already asks for reduced motion, CartoVox honours
-                that whatever is set here.</li>
-              <li><strong>Workspace &amp; layout</strong> — where CartoVox opens,
-                whether it remembers the section in each destination, and the
-                buttons that open or reset Layout.</li>
-              <li><strong>Creation defaults</strong> — the same generation
-                choices Create owns, shown in one more place. They apply to the
-                next run and never alter a world you have already built.</li>
-              <li><strong>Data &amp; privacy</strong> — where things are stored,
-                and what CartoVox does and does not send.</li>
-              <li><strong>Updates &amp; support</strong> — version, folders,
-                diagnostics, reporting a bug, and where new builds are
-                announced.</li>
-              <li><strong>Release notes</strong> — previous, current and
-                upcoming changes, all bundled in this build.</li>
-            </ul>
-            <p><strong>Three kinds of memory, kept apart.</strong> App settings
-              belong to this installation. Layout and remembered sections belong
-              to this browser or app. A world's seed, physical settings,
-              climate, tectonics, lore and canon belong to the world, and stay
-              in Create and Advanced world settings where a world can own them.
-              <em>Reset all app settings</em> clears the first two and never
-              touches the third: your worlds, maps, lore, saved history, drafts,
-              unsaved sculpt edits and project backups all survive it.</p>
-            <p><strong>Themes change chrome only.</strong> Maps, illustrated
-              plates, vector and scientific exports, and project backups are
-              drawn from the world, never from the theme. Panels that float over
-              a map keep a dark backing in every theme, because what they have
-              to stay readable against is the map.</p>
-            <p><strong>Custom themes are colours, not stylesheets.</strong> A
-              theme is a small JSON file of named colours. It cannot add styles,
-              fonts, images, links or scripts, and it cannot reach the file
-              system or a world. CartoVox checks contrast before a theme can be
-              applied and will refuse one whose text cannot be read, naming the
-              pair to correct. Up to twelve themes, 64&nbsp;KB each. Exporting a
-              theme carries its name and colours and nothing else.</p>
           </section>
 
           <section class="manual-limits">
@@ -7615,21 +7468,14 @@
               <li>Treat generated lore as a proposal and physical outputs as a worldbuilding model, not scientific forecasting.</li>
               <li>Drawn artwork, lettering and lighting sit on top of the simulation; they never change the world's saved data.</li>
               <li>Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.</li>
-              <li>0.8.3 does not read worlds, settings or files saved under the old Atlas Studio name. Move them across by hand if you want them.</li>
               <li>Finished projects stay in your local CartoVox worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>
-            <p>Report a bug or suggest a feature on
-              <a href="https://discord.gg/Y5aRPkk8g2" target="_blank"
-                 rel="noopener noreferrer">the CartoVox Discord</a>. Include the
-              seed, preset, Quick/Full mode and any Advanced Settings overrides —
-              <em>Copy app info</em> in App settings gathers the build details for
-              you. News, guides and downloads live at
-              <a href="https://cartovox.org/" target="_blank"
-                 rel="noopener noreferrer">cartovox.org</a>.</p>
+            <p>With a bug report, include the seed, preset, Quick/Full mode and
+              any Advanced Settings overrides; <em>Copy app info</em> in App
+              settings adds the build details.</p>
           </section>
         </div>
         <div class="modal-foot manual-foot">
-          <span>Your current brief and Advanced Settings overrides are preserved.</span>
           <div class="btn-row">
             <button type="button" class="btn btn-ghost"
                     data-start-capability-tour>Take the tool tour</button>

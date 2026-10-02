@@ -401,12 +401,9 @@
         }
       }
 
-      /* Three measurements the stylesheet cannot make: the fixed workspace
-         nav a phone's menu sheets have to stand on, the status line a narrow
-         window's side panel has to stop above, and the sheet folio — the
-         `SHEET 11 · MANUSCRIPT` the survey design prints in the tab's
-         bottom-right corner, which is where the status line now is. The
-         folio is drawn above it and was sitting on the zoom. */
+      /* Two measurements the stylesheet cannot make: the fixed workspace
+         nav a phone's menu sheets have to stand on, and the status line a
+         narrow window's side panel has to stop above. */
       function syncMetrics() {
         const nav = doc.querySelector?.('.workspace-nav');
         const rect = nav?.getBoundingClientRect?.();
@@ -414,14 +411,10 @@
           && win.getComputedStyle?.(nav)?.position === 'fixed'
           && rect.bottom >= (win.innerHeight || 0) - 2;
         const status = node('write-status')?.getBoundingClientRect?.();
-        const tab = node('tab-manuscript');
-        const folio = tab && win.getComputedStyle?.(tab, '::after')?.width;
         doc.body?.style?.setProperty(
           '--write-sheet-floor', fixed ? `${Math.round(rect.height)}px` : '0px');
         doc.body?.style?.setProperty(
           '--write-status-h', status ? `${Math.round(status.height)}px` : '0px');
-        doc.body?.style?.setProperty(
-          '--write-folio-w', /^[\d.]+px$/.test(folio || '') ? folio : '0px');
       }
 
       function observePanel() {
@@ -481,7 +474,6 @@
         sizes = null;
         doc.body?.style?.removeProperty('--write-sheet-floor');
         doc.body?.style?.removeProperty('--write-status-h');
-        doc.body?.style?.removeProperty('--write-folio-w');
         doc.body?.classList.remove('write-workspace-ready');
         active = false;
       }

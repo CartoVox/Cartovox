@@ -280,7 +280,8 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   color: var(--accent-hi);
 }
 .layout-preset-description {
-  min-height: 30px;
+  /* One line held open, so switching presets never moves what follows. */
+  min-height: 16px;
   color: var(--ink-3);
   font-size: var(--text-xs);
   line-height: 1.4;

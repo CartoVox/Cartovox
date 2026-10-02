@@ -38,7 +38,9 @@ class LayoutPresetContractTests(unittest.TestCase):
         )
         descriptions = [preset["description"] for preset in presets]
         self.assertEqual(len(descriptions), len(set(descriptions)))
-        self.assertTrue(all(len(description.split()) >= 8 for description in descriptions))
+        # One short line each: the buttons are the preset, the line only
+        # says what it favours (user, 2026-10-02).
+        self.assertTrue(all(3 <= len(description.split()) <= 12 for description in descriptions))
 
     def test_legacy_hidden_preferences_migrate_losslessly(self):
         state = run_node("""

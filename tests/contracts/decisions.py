@@ -216,6 +216,11 @@ RENAMED: dict[str, tuple[str, str]] = {
         "label:summary:Nations, cultures and tongues none yet",
         "Delta V5 explanation cut (2026-10-02): the summary's empty count "
         "says \"none yet\"; the heading already names where empires go."),
+    "label:a:cartovox.org|occurrence:1": (
+        "label:a:cartovox.org",
+        "Delta V5 (explanations cut, 2026-10-02): the manual's closing "
+        "paragraph repeated the support links in prose; the one cartovox.org "
+        "link left is the Support section's button."),
     "data:button:data-checklist-shortcut=variations": (
         "data:button:data-checklist-shortcut=seed",
         "Delta V5 (design audit, 2026-10-02): variations act on results and "
@@ -274,9 +279,10 @@ RENAMED: dict[str, tuple[str, str]] = {
         "v0.8.4: the settings mirror of the Quick switch became the tier "
         "select; the choice itself is unchanged."),
     "label:a:Report a bug or suggest a feature on GitHub": (
-        "label:a:the CartoVox Discord",
+        "label:a:Join the Discord",
         "v0.8.4: beta support is the Discord server and nothing else; GitHub "
-        "Issues is no longer read."),
+        "Issues is no longer read. Delta V5 cut the manual's inline Discord "
+        "link, so the rename lands on the Support section's Join the Discord."),
     "realm_max_cost": (
         "realm_reach_km",
         "v0.8.5: a realm's ceiling in travel-cost units was a different "
@@ -335,6 +341,14 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "label:a:cartovox.org|occurrence:2": (
+        "Delta V5 (explanations cut, 2026-10-02): the manual linked "
+        "cartovox.org twice; the prose copy under Limits went with the "
+        "paragraph that repeated the Support section."),
+    "label:a:the CartoVox Discord": (
+        "Delta V5 (explanations cut, 2026-10-02): an inline Discord link in "
+        "the manual's Limits prose; Join the Discord in the Support section "
+        "is the same invite."),
     "cartovox.hintSessions.v1": (
         "Delta V5: explanations no longer fold after five launches. Under "
         "Auto a note folds once its own control has been used, read from the "
@@ -363,6 +377,12 @@ RETIRED: dict[str, str] = {
 #: why). tests/test_world_surface_reachability.py checks every entry has a
 #: reason and that the new label is really what the app says.
 RELABELLED: dict[str, tuple[str, str, str]] = {
+    "storage-backups-include-cache": (
+        "Include display cache in project backups (larger files; the cache "
+        "is otherwise rebuilt after import)",
+        "Include display cache in project backups",
+        "Delta V5 (explanations cut, 2026-10-02): the bracket explained a "
+        "cache; the label wrapped to three lines in App settings."),
     "world-task:world": (
         "World", "World overview",
         "Delta V5 (design audit, 2026-10-02): the World/Maps pill sat under a "

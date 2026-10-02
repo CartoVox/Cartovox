@@ -35,11 +35,11 @@
     return {
       title, atlas: false, sheets: true,
       completed: paused
-        ? 'The plates already drawn are kept; download again to carry on.'
+        ? 'Drawn plates are kept; download again to carry on.'
         : deferred
           ? `${deferred} plate${deferred === 1 ? '' : 's'} did not fit in memory and ${deferred === 1 ? 'was' : 'were'} left out. Download it from the campaign, or try again for smaller plates.`
-          : 'The player atlas is drawn. Download it from the campaign.',
-      recovery: 'The plates already drawn are kept. Review the error and download again to retry.',
+          : 'Download it from the campaign.',
+      recovery: 'Drawn plates are kept; download again to retry.',
       openLabel: 'Open campaign',
       destination: 'campaign',
     };
@@ -63,15 +63,15 @@
       completed: atlas
         ? deferred
           ? `${deferred} atlas plate${deferred === 1 ? '' : 's'} remain deferred. Completed sheets are saved; render the rest later from Atlas.`
-          : 'Requested atlas sheets are saved. View them in Atlas; the simulation was not re-run.'
+          : 'Atlas sheets saved; the simulation was not re-run.'
         : job.kind === 'city_plans'
-          ? 'City plans are saved. View them in Atlas; the simulation was not re-run.'
+          ? 'City plans saved; the simulation was not re-run.'
           : job.kind === 'living_history'
-            ? 'The run is in the Chronicle: scrub its years to watch the borders move. The simulation was not re-run.'
-            : 'Requested outputs are saved.',
+            ? 'Scrub the Chronicle\'s years to watch the borders move.'
+            : 'Saved.',
       recovery: sheets
-        ? 'Completed sheets remain saved. Review the error and retry the rendering action.'
-        : 'Review the error and saved output status before retrying. Your recipe remains available.',
+        ? 'Completed sheets remain saved.'
+        : 'Your recipe is kept.',
       openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open in studio',
       destination: atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
     };
@@ -87,10 +87,10 @@
     const available = Number(worker.available_bytes || 0);
     const total = Number(worker.total_bytes || 0);
     if (total > 0 && available < Math.max(1e9, total * 0.04)) {
-      return 'Memory is nearly full, so the machine may be paging; every step is then many times slower. Close other applications or choose Draft plates.';
+      return 'Memory is nearly full; the machine may be paging. Close other apps or choose Draft plates.';
     }
     if (idle >= WORKER_IDLE_WARNING_SECONDS) {
-      return 'Nothing has been reported for a while. If the worker is also idle in the system monitor, the run may be stalled: copy the log from this dialog into a report.';
+      return 'Nothing has been reported for a while. If the worker is idle too, copy the log from this dialog into a report.';
     }
     return '';
   }

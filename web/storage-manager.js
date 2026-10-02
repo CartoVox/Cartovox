@@ -114,8 +114,7 @@
         cacheNote.textContent = `${formatBytes(cache.bytes, formatting)} of rebuildable display cache`
           + (cache.over_budget_bytes > 0
             ? ` — ${formatBytes(cache.over_budget_bytes, formatting)} over your retention limit`
-            : ' — within your retention limit')
-          + '. ' + (cache.note || '');
+            : ' — within your retention limit');
       }
       const policy = report.policy || {};
       const size = element('storage-cache-max-mb');
@@ -138,7 +137,7 @@
         const report = await response.json();
         if (!response.ok) throw new Error(report.error || 'Could not read storage');
         renderTable(report);
-        say('Nothing is removed until you preview and confirm a cleanup.');
+        say('');
         return report;
       } catch (error) {
         logError('Storage report failed:', error);

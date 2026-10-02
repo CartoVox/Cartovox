@@ -740,11 +740,8 @@
       const atlas = doc.getElementById('header-atlas');
       if (cost) {
         cost.textContent = atlas && atlas.checked
-          ? 'The illustrated atlas is on. It is by far the slowest stage — '
-            + 'often twenty minutes or more on its own.'
-          : 'The illustrated atlas is off. A first build is the '
-            + 'one-minute-class Quick loop; plates can be added later from the '
-            + 'saved world without re-running the simulation.';
+          ? 'The atlas is the slowest stage: often 20+ minutes.'
+          : 'Plates can be added later without re-simulating.';
       }
     }
 
@@ -1198,10 +1195,8 @@
       const hidden = context.atlasLayout?.hiddenCount?.();
       if (layoutNote && typeof hidden === 'number') {
         layoutNote.textContent = hidden
-          ? `${hidden} ${hidden === 1 ? 'item is' : 'items are'} hidden. `
-            + 'Layout stays the fast way to change that; these open and reset it.'
-          : 'Nothing is hidden. Layout is the fast way to hide dashboard '
-            + 'regions; these open and reset it.';
+          ? `${hidden} ${hidden === 1 ? 'item' : 'items'} hidden.`
+          : 'Nothing hidden.';
       }
       // Following the system is only honest if it says what it resolved to.
       const note = doc.getElementById('app-theme-system-note');
@@ -1209,7 +1204,7 @@
         note.textContent = prefs.appearance.theme === 'system'
           ? `Currently ${controller.resolvedTheme() === 'parchment-light'
             ? 'Parchment Light' : 'CartoVox Dark'}`
-          : 'Matches this computer';
+          : '';
       }
     }
 

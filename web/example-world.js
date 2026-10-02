@@ -65,21 +65,17 @@
       const COPY = {
         building: {
           label: 'Building the example world…',
-          note: 'This runs in the background. You can keep working, or watch '
-            + 'it in the generation panel.',
+          note: 'Runs in the background; you can keep working.',
           disabled: true,
         },
         ready: {
           label: 'Open the example world',
-          note: 'A finished world with its maps, illustrated plates, dossier '
-            + 'and Compendium. It is an ordinary project: change it, or throw it '
-            + 'away.',
+          note: '',
           disabled: false,
         },
         unusable: {
           label: 'Review the incomplete example',
-          note: 'An earlier attempt did not finish. Open it in the Library, '
-            + 'move it to Trash, then return here to build a fresh example.',
+          note: 'An earlier attempt did not finish; move it to Trash to rebuild.',
           disabled: false,
         },
       };
@@ -97,9 +93,7 @@
         const copy = COPY[status] || {
           label: 'Build the example world',
           /* The cost is stated before the click, not after it. */
-          note: state?.cost?.text
-            ? `See what CartoVox produces without designing one first. Takes ${state.cost.text}.`
-            : 'See what CartoVox produces without designing one first.',
+          note: state?.cost?.text ? `Takes ${state.cost.text}.` : '',
           disabled: false,
         };
         buttons().forEach(action => {

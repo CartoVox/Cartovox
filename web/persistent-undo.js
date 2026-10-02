@@ -463,7 +463,7 @@
       const { records, bytes } = await store().usage();
       usageLine.textContent = records
         ? `${records} undo histor${records === 1 ? 'y' : 'ies'} kept, about ${formatBytes(bytes)}.`
-        : 'No undo history is kept at the moment.';
+        : 'No undo history kept.';
       button.disabled = !records;
     };
     button.addEventListener('click', async () => {

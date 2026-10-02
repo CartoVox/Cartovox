@@ -4937,8 +4937,7 @@ function renderCapabilityTourCard() {
     `${capabilityTour.index + 1} of ${tasks.length}`;
   document.getElementById('capability-tour-task').textContent = task.label;
   const needsWorld = Boolean(task.requires_world && !state.activeWorldId);
-  document.getElementById('capability-tour-summary').textContent = task.summary
-    + (needsWorld ? ' Open or create a world first; this step will stay ready.' : '');
+  document.getElementById('capability-tour-summary').textContent = task.summary;
   const back = document.getElementById('capability-tour-back');
   const go = document.getElementById('capability-tour-go');
   const next = document.getElementById('capability-tour-next');

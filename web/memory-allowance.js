@@ -13,10 +13,10 @@
     let saved = null;
     const describe = value => {
       const machine = value.installed_gb
-        ? `This computer has ${Math.round(value.installed_gb)} GB (${Math.round(value.available_gb || 0)} GB free now) and ${value.processors} processors.`
-        : `This computer did not say how much memory it has.`;
+        ? `${Math.round(value.installed_gb)} GB installed, ${Math.round(value.available_gb || 0)} GB free, ${value.processors} processors.`
+        : 'Installed memory unknown.';
       const chosen = value.memory_allowance_gb
-        ? ` Up to ${value.plate_workers} plates at once, as long as their estimated memory fits in ${value.memory_allowance_gb} GB together; a plate that needs more than that is drawn smaller.`
+        ? ` Up to ${value.plate_workers} plates at once while their memory fits in ${value.memory_allowance_gb} GB together.`
         : ' Automatic: one plate at a time.';
       note.textContent = machine + chosen;
     };

@@ -91,9 +91,12 @@ def test_every_door_is_a_host_of_the_one_control():
     command = (WEB / "atlas-command.js").read_text(encoding="utf-8")
     for label in ("Realms & settlements for this world", "Clear generated realms"):
         assert f"label: '{label}'" in command
+    # The hint shows; the synonyms it used to carry in brackets are search
+    # keywords now (user, 2026-10-02: no essays on a palette row).
+    found = re.search(r"id: 'act:world-realms'.*?hint: '([^']*)',\s*keywords: '([^']*)'", command, re.S)
+    words = (found.group(1) + " " + found.group(2)).lower()
     for word in ("realms", "nations", "kingdoms", "borders", "civilization"):
-        hint = re.search(r"id: 'act:world-realms'.*?hint: '([^']*)'", command, re.S).group(1)
-        assert word in hint.lower(), word
+        assert word in words, word
     editor = (WEB / "editor.js").read_text(encoding="utf-8")
     assert "window.AtlasEditorBridge?.realms?.clear()" in editor
     assert 'id="feature-selection-clear-realms"' in INDEX

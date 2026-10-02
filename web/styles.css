@@ -153,7 +153,7 @@
   /* =====================================================================
      The Survey Sheet (2026-09-16). Three layers, always in this order:
        the desk  -- the table everything lies on; rail, title block, gutters
-       the sheet -- a workspace body, square, with a neatline and a folio
+       the sheet -- a workspace body, square, with a neatline
        the instruments -- floating cards over a map, fixed dark in every theme
      Old token names stay defined as aliases of the new ones so the forty
      sheets and any custom theme keep resolving. New rules use the new names.
@@ -5113,8 +5113,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   font-size: var(--text-xs);
 }
 .desktop-support-status.is-error { color: var(--danger); }
-.manual-foot { align-items: center; justify-content: space-between; gap: var(--space-4); }
-.manual-foot > span { color: var(--ink-3); font-size: var(--text-xs); }
+.manual-foot { align-items: center; justify-content: flex-end; gap: var(--space-4); }
 
 .progress-bar-container {
   height: 4px;

@@ -64,12 +64,9 @@
      settings also edits (`workspace.surface`). Fixed order, fixed words. */
   const TOOLS_SHOWN = Object.freeze([
     Object.freeze({ id: 'essentials', label: 'Essentials',
-      description: 'Holds back the specialist labs, analytical maps, planetary '
-        + 'panels and provenance sections. Each place that holds something ends '
-        + 'in a More entry. Your worlds are the same either way.' }),
+      description: 'Specialist labs and analytical maps wait behind More.' }),
     Object.freeze({ id: 'everything', label: 'Everything',
-      description: 'Every tool, map and Compendium section is shown. Your '
-        + 'worlds are the same either way.' }),
+      description: '' }),
   ]);
   const MAP_TOOL_PANELS = Object.freeze({
     'btn-lore-overlay': 'lore-overlay-panel',
@@ -739,7 +736,7 @@
       label: 'Workspace rail',
       group: 'app',
       kind: 'chrome',
-      note: 'Create, World, Write and Library; the phone bar stays available',
+      note: 'Create, World, Write and Library',
       bodyClass: 'layout-hide-topbar',
     });
     registerLayoutZone({
@@ -747,7 +744,7 @@
       label: 'Section bar',
       group: 'app',
       kind: 'chrome',
-      note: 'The row of section tabs above the work',
+      note: 'The section tabs above the work',
       bodyClass: 'layout-hide-submenu',
     });
     registerLayoutRegions();
@@ -834,8 +831,8 @@
     });
     if (summary) {
       summary.textContent = count
-        ? `${layoutName} · ${count} ${count === 1 ? 'item is' : 'items are'} hidden. Layout always stays available here.`
-        : `${layoutName} · every panel is visible.`;
+        ? `${layoutName} · ${count} hidden`
+        : `${layoutName} · every panel is visible`;
     }
     renderLayoutPresetPicker();
   }
@@ -866,12 +863,10 @@
     copy.className = 'layout-option-copy';
     const strong = document.createElement('strong');
     strong.textContent = zone.label;
-    const note = document.createElement('small');
-    note.textContent = zone.note || (zone.kind === 'control'
-      ? 'Individual control' : zone.kind === 'expert'
-        ? 'Advanced setting group' : zone.kind === 'chrome'
-          ? 'App chrome' : 'Workspace area');
-    copy.append(strong, note);
+    /* What a zone holds is a tip, not a line under every switch; it still
+       feeds the search below. */
+    if (zone.note) row.setAttribute('data-tip', zone.note);
+    copy.append(strong);
     row.append(track, copy);
     return row;
   }
@@ -1168,7 +1163,6 @@
         <div class="layout-preset-head">
           <div><span class="eyebrow">Tools shown</span>
             <strong id="layout-tools-shown-title">How much of CartoVox to show</strong></div>
-          <small>Also in App settings</small>
         </div>
         <div class="layout-preset-options" role="radiogroup"
              aria-labelledby="layout-tools-shown-title">
@@ -1201,16 +1195,16 @@
         </div>
       </section>
       <div class="layout-drawer-intro">
-        <p id="layout-summary">Every panel is visible. Hide only what you do not need.</p>
+        <p id="layout-summary">Every panel is visible</p>
         <button type="button" class="btn btn-ghost btn-sm" data-layout-reset>Show all panels</button>
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
         <input id="layout-search" type="search" placeholder="Find a panel or control" autocomplete="off">
       </label>
-      <label class="layout-detail-toggle">
+      <label class="layout-detail-toggle" data-tip="Include individual buttons, fields, and Advanced Settings groups.">
         <input id="layout-show-controls" type="checkbox">
-        <span><strong>Expert customization</strong><small>Include individual buttons, fields, and Advanced Settings groups.</small></span>
+        <span><strong>Expert customization</strong></span>
       </label>
       <div id="layout-groups" class="layout-groups"></div>
       <footer class="layout-drawer-foot">

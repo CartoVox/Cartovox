@@ -313,12 +313,8 @@ CAPABILITY_TOUR: tuple = (
         # stuff. There should be a basic tools overview."
         "id": "tools_overview",
         "label": "See what the tools are",
-        "summary": "Open the Tools menu on the map. Change the world "
-                   "holds Sculpt, where you reshape the ground, place "
-                   "settlements and describe regions (Edit map on the dock "
-                   "opens it too); the rest look closer, simulate and check. "
-                   "Nothing changes the world until you apply it, so it is "
-                   "safe to open each one and look.",
+        "summary": "Sculpt reshapes the ground; the other tools look "
+                   "closer and check. Nothing changes until you apply it.",
         "tab": "studio",
         # The static container, not the `<details>` the dock builds at
         # runtime: a task has to name a control that can be verified to
@@ -331,8 +327,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "import_map",
         "label": "Bring in an existing map",
-        "summary": "Choose a heightfield or simple land-and-water image, then "
-                   "let CartoVox simulate everything downstream.",
+        "summary": "A heightfield or land-and-water image; CartoVox "
+                   "simulates the rest.",
         "tab": "settings",
         "element": "heightfield-drop",
         "requires_world": False,
@@ -342,9 +338,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "saved_recipes",
         "label": "Save a tuned world recipe",
-        "summary": "Adjust Advanced Settings, save the changed values as a "
-                   "named recipe, then reuse or export that recipe without "
-                   "copying a whole world.",
+        "summary": "Save changed Advanced Settings as a named recipe to "
+                   "reuse or export.",
         "tab": "settings",
         "element": "btn-settings-save-recipe",
         "requires_world": False,
@@ -353,9 +348,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "scientific_maps",
         "label": "Explore the newer scientific maps",
-        "summary": "Open natural regions, domestication, aquifers, Köppen "
-                   "climate, sea ice, soil properties, and crust history "
-                   "from the live map library.",
+        "summary": "Natural regions, aquifers, Köppen climate, sea ice, "
+                   "soils and crust history.",
         "tab": "studio",
         # The library, not the layer bar. A tester followed these two steps
         # and could not find what they named: "It should open the Map Library
@@ -372,11 +366,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "decision_maps",
         "label": "Explore the decision maps",
-        "summary": "Open water security, growing windows, floodplain "
-                   "exposure, maritime accessibility, border friction, the "
-                   "sea-level scenario, moisture provenance, ridge systems, "
-                   "and the landmark and route sheet from the live map "
-                   "library.",
+        "summary": "Water security, growing windows, floods, border "
+                   "friction, sea level and routes.",
         "tab": "studio",
         # The library, not the layer bar. A tester followed these two steps
         # and could not find what they named: "It should open the Map Library
@@ -391,10 +382,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "lands_gazetteer",
         "label": "Explore the land itself",
-        "summary": "Open the Lands gazetteer: every natural region the "
-                   "simulation found, named, measured, and linked to its "
-                   "neighbours. A region is the ground; a realm is who claims "
-                   "it.",
+        "summary": "Every natural region the simulation found. A region "
+                   "is the ground; a realm is who claims it.",
         "tab": "dossier",
         "prepare": "codex_view",
         "codex_view": "lands",
@@ -405,8 +394,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "explain_climate",
         "label": "Explain a local climate",
-        "summary": "Arm the explanation tool, then choose a map cell to see "
-                   "the measured causes of its temperature and rainfall.",
+        "summary": "The measured causes of one place's temperature and "
+                   "rainfall.",
         "tab": "studio",
         "element": "btn-climate-explain",
         "requires_world": True,
@@ -415,10 +404,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "regional_lens",
         "label": "Study one region closely",
-        "summary": "Choose a centre and open a measured regional brief with "
-                   "a sharper local crop. A temporary close view, not a saved "
-                   "place: the Lands gazetteer holds the regions the "
-                   "simulation found.",
+        "summary": "A measured brief and sharper crop: a temporary close "
+                   "view, not a saved place.",
         "tab": "studio",
         "element": "btn-region-lens",
         "requires_world": True,
@@ -427,10 +414,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "regional_project",
         "label": "Author a regional child map",
-        "summary": "Open a saved child map for its own notes, pins, and "
-                   "routes, or follow its prompt to create one from a "
-                   "Regional Lens. Yours to annotate, unlike a natural "
-                   "region, which the simulation measured.",
+        "summary": "A child map with its own notes, pins and routes. "
+                   "Yours to annotate.",
         "tab": "region-project",
         "element": "region-project-select",
         "requires_world": True,
@@ -439,8 +424,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "vector_export",
         "label": "Take out a clean vector base",
-        "summary": "Open the export menu on the scalable SVG so coastlines "
-                   "and rivers stay editable paths.",
+        "summary": "An SVG whose coastlines and rivers stay editable "
+                   "paths.",
         "tab": "studio",
         "element": "btn-dl-svg",
         "prepare": "export_menu",
@@ -450,8 +435,8 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "render_studio",
         "label": "Compose a large finished map",
-        "summary": "Open Render Studio for honest large-format size, layer, "
-                   "texture and bundle controls.",
+        "summary": "Render Studio: large-format size, layers, texture and "
+                   "bundles.",
         "tab": "studio",
         "element": "render-studio-summary",
         "prepare": "render_studio",

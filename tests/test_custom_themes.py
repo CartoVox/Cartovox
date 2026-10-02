@@ -271,7 +271,6 @@ class ColourPickerTests(unittest.TestCase):
             self.assertEqual(index.count(f'id="{node_id}"'), 1, node_id)
         self.assertIn("data-theme-picker-system", index)
         self.assertIn("data-theme-picker-close", index)
-        self.assertIn("Click a swatch to choose", index, "the editor says how colours are chosen")
         styles = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
         self.assertIn("#app .custom-theme-swatch:hover", styles)
         # The picker hides through its hidden attribute, which the reset layer

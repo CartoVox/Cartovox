@@ -620,15 +620,14 @@ class SettingsSurfaceTests(unittest.TestCase):
 
     def test_it_is_a_modal_dialog_with_a_name_and_a_description(self):
         for attribute in ('role="dialog"', 'aria-modal="true"',
-                          'aria-labelledby="app-settings-title"',
-                          'aria-describedby="app-settings-scope"'):
+                          'aria-labelledby="app-settings-title"'):
             self.assertIn(attribute, self.dialog)
 
-    def test_it_says_what_it_does_and_does_not_touch(self):
-        scope = self.index[self.index.index('id="app-settings-scope"'):]
-        scope = scope[:scope.index("</p>")]
-        for promise in ("this computer", "never change a saved world"):
-            self.assertIn(promise, scope)
+    def test_it_names_its_scope_without_an_essay(self):
+        # The eyebrow says whose settings these are; the standing paragraph
+        # that repeated it on every section was cut (user, 2026-10-02).
+        self.assertIn('<span class="eyebrow">This installation</span>', self.dialog)
+        self.assertNotIn('id="app-settings-scope"', self.dialog)
 
     def test_it_is_not_a_workspace(self):
         # It must not appear in the workspace navigation or the layout
@@ -749,9 +748,7 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         panel = self.index[self.index.index('data-settings-panel="creation"'):]
         panel = panel[:panel.index("</section>")]
         self.assertIn("Defaults for new generation runs", panel)
-        self.assertIn("never alters a world you have already built", panel)
-        # The reproducible fields stay where a world can own them.
-        self.assertIn("stay in Create and Advanced world settings", panel)
+        self.assertIn("built worlds are never changed", panel)
 
     def test_reset_names_the_fields_it_owns_not_the_record_shape(self):
         # Accessibility shows text size and motion, which live under

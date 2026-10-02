@@ -131,7 +131,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
         script = open("web/library.js", encoding="utf-8").read()
         self.assertIn("'interrupted'", script)
         self.assertIn("Generation interrupted", script)
-        self.assertIn("You can move this incomplete project to Trash", script)
+        self.assertIn("Closed before its first save", script)
 
     def test_chronicle_strips_obsidian_markup(self):
         with tempfile.TemporaryDirectory() as world_dir:

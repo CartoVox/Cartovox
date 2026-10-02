@@ -247,8 +247,8 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("estimateConfidence", GENERATION_RUNNER)
         self.assertIn("${confidence}-confidence estimate", GENERATION_RUNNER)
         self.assertIn("current safe simulation unit", GENERATION_RUNNER)
-        self.assertIn("project is saved", GENERATION_JOBS)
-        self.assertIn("recipe remains available", (
+        self.assertIn("Saved. Open it now", GENERATION_JOBS)
+        self.assertIn("Your recipe is kept", (
             ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8"))
         self.assertIn("dataset.interactionState = 'retrying'", GENERATION_RUNNER)
 
