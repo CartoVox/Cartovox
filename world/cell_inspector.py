@@ -1081,6 +1081,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
             for field in ("tidal_range_m", "coastal_tidal_range_m",
                           "intertidal_fraction"):
                 result["hydrology"][field] = None
+        try:
+            from .hazard_maps import cell_hazards
+            result["hazards"] = cell_hazards(world_dir, row, col)
+        except (OSError, KeyError, LookupError, ValueError):
+            result["hazards"] = {}
         from .why_here import build_why_here
         result["why_here"] = build_why_here(result)
         return result

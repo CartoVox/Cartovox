@@ -237,48 +237,72 @@ PRODUCT_SURFACES = {
     "moisture_unresolved_fraction": ("cell inspector", "climate lab"),
     "season_midwinter_temperature": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:maritime_accessibility"),
+        "map:koppen", "map:maritime_accessibility", "map:monsoon",
+        "map:snow_depth", "map:snow_season", "map:storm_climate",
+        "map:tropical_cyclones"),
     "season_spring_temperature": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:maritime_accessibility"),
+        "map:koppen", "map:maritime_accessibility", "map:monsoon",
+        "map:snow_depth", "map:snow_season", "map:storm_climate",
+        "map:tropical_cyclones"),
     "season_midsummer_temperature": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:maritime_accessibility"),
+        "map:koppen", "map:maritime_accessibility", "map:monsoon",
+        "map:snow_depth", "map:snow_season", "map:storm_climate",
+        "map:tropical_cyclones"),
     "season_autumn_temperature": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:maritime_accessibility"),
-    "season_midwinter_pressure": ("climate lab seasonal scrubber",),
-    "season_spring_pressure": ("climate lab seasonal scrubber",),
-    "season_midsummer_pressure": ("climate lab seasonal scrubber",),
-    "season_autumn_pressure": ("climate lab seasonal scrubber",),
+        "map:koppen", "map:maritime_accessibility", "map:monsoon",
+        "map:snow_depth", "map:snow_season", "map:storm_climate",
+        "map:tropical_cyclones"),
+    "season_midwinter_pressure": (
+        "climate lab seasonal scrubber", "map:tropical_cyclones"),
+    "season_spring_pressure": (
+        "climate lab seasonal scrubber", "map:tropical_cyclones"),
+    "season_midsummer_pressure": (
+        "climate lab seasonal scrubber", "map:tropical_cyclones"),
+    "season_autumn_pressure": (
+        "climate lab seasonal scrubber", "map:tropical_cyclones"),
     "season_midwinter_wind_u": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_spring_wind_u": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_midsummer_wind_u": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_autumn_wind_u": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_midwinter_wind_v": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_spring_wind_v": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_midsummer_wind_v": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_autumn_wind_v": (
-        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+        "climate lab seasonal scrubber", "map:maritime_accessibility",
+        "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
     "season_midwinter_precip_raw": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:water_security"),
+        "map:koppen", "map:monsoon", "map:snow_depth", "map:snow_season",
+        "map:storm_climate", "map:tropical_cyclones", "map:water_security"),
     "season_spring_precip_raw": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:water_security"),
+        "map:koppen", "map:monsoon", "map:snow_depth", "map:snow_season",
+        "map:storm_climate", "map:tropical_cyclones", "map:water_security"),
     "season_midsummer_precip_raw": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:water_security"),
+        "map:koppen", "map:monsoon", "map:snow_depth", "map:snow_season",
+        "map:storm_climate", "map:tropical_cyclones", "map:water_security"),
     "season_autumn_precip_raw": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
-        "map:koppen", "map:water_security"),
+        "map:koppen", "map:monsoon", "map:snow_depth", "map:snow_season",
+        "map:storm_climate", "map:tropical_cyclones", "map:water_security"),
 }
 
 # Saved values that are intentionally not cell rasters or product readbacks.

@@ -177,7 +177,8 @@ def _value(field, row: int, col: int, shape) -> Optional[float]:
 
 
 def read_point(world_dir: str, latitude: float, longitude: float,
-               season: Optional[str] = None) -> Dict[str, Any]:
+               season: Optional[str] = None,
+               layer: Optional[str] = None) -> Dict[str, Any]:
     """Everything a hover line needs about one place."""
     fields = _load_fields(world_dir)
     elevation = fields["elevation"]
@@ -243,4 +244,12 @@ def read_point(world_dir: str, latitude: float, longitude: float,
             "belt": belt,
             "why": why,
         }
+    from .hazard_maps import HAZARD_VIEW_IDS, reading as hazard_reading
+    if layer in HAZARD_VIEW_IDS:
+        # The hazard maps are read only when one is on screen: their first
+        # reading solves the whole map, which no other layer should pay for.
+        try:
+            reading["hazard"] = hazard_reading(world_dir, str(layer), row, col)
+        except (KeyError, LookupError, ValueError):
+            pass
     return reading

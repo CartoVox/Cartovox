@@ -367,7 +367,8 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
         lat = _finite_query(query, "lat", "0")
         lon = _finite_query(query, "lon", "0")
         season = query_value(query, "season", "") or None
-        return JsonResponse(read_point(world_dir, lat, lon, season))
+        layer = query_value(query, "layer", "") or None
+        return JsonResponse(read_point(world_dir, lat, lon, season, layer))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:

@@ -1150,6 +1150,14 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Aridity index", f"{_fmt(aridity, 2)} ({word})", DERIVED))
     if _num(climate.get("ice_fraction")):
         facts.append(_fact("Ice cover", _pct(climate.get("ice_fraction"))))
+    # The hazard maps' reading at this place (world/hazard_maps.py).
+    hazards = (cell or {}).get("hazards") or {}
+    for key, label in (("seismic", "Earthquake hazard"), ("tsunami", "Tsunami"),
+                       ("snow", "Snow"), ("monsoon", "Monsoon"),
+                       ("cyclones", "Tropical cyclones"),
+                       ("storms", "Frequent storms")):
+        if hazards.get(key):
+            facts.append(_fact(label, str(hazards[key]), DERIVED))
     ground = climate.get("ground") or {}
     summer = ground.get("summer") or {}
     if summer.get("midday_c") is not None:

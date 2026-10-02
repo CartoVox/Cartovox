@@ -58,6 +58,10 @@ _REQUIRED_FIELDS = {
     view_id: set(scaled_view_required_fields(view_id))
     for view_id in DYNAMIC_VIEW_IDS
 }
+_HAZARD_CATEGORY_VIEWS = frozenset({
+    "seismic_hazard", "tsunami_exposure", "snow_depth", "snow_season",
+    "monsoon",
+})
 
 
 def _hex(rgb: Iterable[int]) -> str:
@@ -274,6 +278,9 @@ def _view_categories(world_dir: str, view_id: str,
     if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
             "scalar", "variants"}:
         return []
+    if view_id in _HAZARD_CATEGORY_VIEWS:
+        from .hazard_maps import categories
+        return categories(world_dir, view_id)
     if view_id == "soils":
         return [_category(row[0], row[1], row[2], index)
                 for index, row in enumerate(SOILS) if row[0] != "water"]
@@ -547,6 +554,8 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                         "vmax", 1.0)),
                     "gradient": list(row.get("gradient") or ()),
                     "default": index == 0,
+                    **({"description": str(row["description"])}
+                       if row.get("description") else {}),
                 }
                 for index, row in enumerate(rows)
             ]
@@ -655,7 +664,8 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "default": view_id not in {
                 "river_regimes", "stream_order", "domestication", "koppen",
                 "sea_ice", "groundwater", "geological_survey",
-                "marine_zones", "fisheries", "languages", "faiths"},
+                "marine_zones", "fisheries", "languages", "faiths",
+                *_HAZARD_CATEGORY_VIEWS},
         })
     if "lake" in fields:
         overlays.append({
@@ -1244,8 +1254,15 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
     normalized = np.clip(
         (values - float(vmin)) / (float(vmax) - float(vmin)), 0.0, 1.0)
     colors = scalar.get("colors")
-    colormap = (ListedColormap(list(colors)) if colors
-                else colormaps[str(scalar.get("cmap") or "viridis")])
+    # A listed ramp paints its colours as steps; a smooth one blends them.
+    if colors and scalar.get("smooth"):
+        from matplotlib.colors import LinearSegmentedColormap
+        colormap = LinearSegmentedColormap.from_list(
+            f"{view_id}-ramp", list(colors))
+    elif colors:
+        colormap = ListedColormap(list(colors))
+    else:
+        colormap = colormaps[str(scalar.get("cmap") or "viridis")]
     from .map_appearance import grade_colors
     painted = grade_colors(np.asarray(colormap(normalized)[..., :3]) * 255.0, map_style)
     valid = np.isfinite(values)
@@ -1406,7 +1423,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         wanted = {"elevation", "land", str(variant["field"])}
     if computed in {"koppen", "sea_ice", "marine_zones", "fisheries",
                     "vegetation_types", "biodiversity", "uv_exposure",
-                    "languages", "faiths"}:
+                    "languages", "faiths", "hazard"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
@@ -1421,6 +1438,33 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     elevation = np.asarray(data["elevation"], dtype=float)
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
+
+    if computed == "hazard":
+        # Solved once on the saved grid, then enlarged: categories
+        # nearest-neighbour so a class edge never moves with the density,
+        # indices smoothly because they are smooth fields.
+        if not world_dir:
+            raise ValueError("a saved world path is required for hazard maps")
+        from . import hazard_maps
+        if view_id in _HAZARD_CATEGORY_VIEWS:
+            fields[_VIEW_ARRAY[view_id]] = upsample_categorical(
+                hazard_maps.native_classes(world_dir, view_id), scale)
+        else:
+            component = str(variant["field"])
+            native = hazard_maps.native_scalar(
+                world_dir, view_id, str(variant["key"]))
+            fields[component] = upsample_continuous(
+                np.nan_to_num(np.asarray(native, dtype=float), nan=0.0), scale)
+        for name in ("lake", "is_river", "drainage_km2"):
+            if name in data.files:
+                source = np.asarray(data[name])
+                kind = field_resampling_kind(name)
+                fields[name] = (upsample_continuous(source.astype(float), scale)
+                                if kind == "continuous"
+                                else upsample_categorical(source, scale)
+                                if kind == "categorical"
+                                else upsample_mask(source.astype(bool), scale))
+        return _FieldBundle(fields)
 
     if computed == "sea_level_scenario":
         from .sea_level_scenario import scenario_fields
@@ -1653,6 +1697,12 @@ def _render_cached(data_path: str, data_mtime_ns: int,
             rgb = _paint_groundwater(
                 rgb, shade, render_data, categories, selected, land,
                 world_dir, arid_support=arid_support_enabled)
+        elif view_id in _HAZARD_CATEGORY_VIEWS:
+            from .hazard_maps import paint as paint_hazard
+            values = np.asarray(
+                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+            rgb = paint_hazard(
+                rgb, shade, values, categories, selected, land, view_id)
         elif view_id == "natural_regions":
             values = np.asarray(
                 render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
@@ -1705,6 +1755,9 @@ def _render_cached(data_path: str, data_mtime_ns: int,
             _draw_domestication_cradles(image, world_dir, scale)
         if view_id == "maritime_accessibility":
             _draw_maritime_ports(image, world_dir, origin_key, scale)
+        if view_id in _HAZARD_CATEGORY_VIEWS:
+            from .hazard_maps import draw_marks
+            draw_marks(image, world_dir, view_id, selected, scale)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)

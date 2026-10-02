@@ -27,6 +27,9 @@
     biomes: 'biome', biome_key: 'biome',
     temperature: 'temperature', precipitation: 'precipitation', aridity: 'aridity',
     relief: 'relief', drainage: 'drainage',
+    seismic_hazard: 'hazard', tsunami_exposure: 'hazard', snow_depth: 'hazard',
+    snow_season: 'hazard', monsoon: 'hazard', tropical_cyclones: 'hazard',
+    storm_climate: 'hazard',
   });
   const WIND_SEASON = Object.freeze({
     wind_midwinter: 'midwinter', wind_spring: 'spring', wind_midsummer: 'midsummer', wind_autumn: 'autumn',
@@ -41,6 +44,7 @@
   /* The line for a layer, from a reading. Exported for tests. */
   function readingText(kind, reading) {
     if (!reading) return '';
+    if (kind === 'hazard') return reading.hazard ? reading.hazard.line : '';
     if (kind === 'koppen') {
       if (!reading.land) return reading.biome ? reading.biome.name : 'Sea';
       const k = reading.koppen;
@@ -190,9 +194,9 @@
       reading.removeAttribute('title');
     }
 
-    async function fetchReading(worldId, key, lat, lon, season) {
+    async function fetchReading(worldId, key, lat, lon, season, layer) {
       try {
-        const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/reading?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}${season ? `&season=${season}` : ''}`);
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/reading?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}${season ? `&season=${season}` : ''}${layer ? `&layer=${encodeURIComponent(layer)}` : ''}`);
         const data = await response.json();
         const value = response.ok ? data : null;
         remember(key, value);
@@ -234,7 +238,8 @@
       }
       last = now;
       show(baseText, '…', overrideBase);
-      fetchReading(st.activeWorldId, key, point.lat, point.lon, season).then(reading => {
+      fetchReading(st.activeWorldId, key, point.lat, point.lon, season,
+        kind === 'hazard' ? layer : '').then(reading => {
         if (current?.key !== key) return;
         show(current.base, readingText(kind, reading), current.overrideBase);
       });

@@ -153,6 +153,18 @@
         ];
       }
 
+      /* Hazard and weather-climate readings, only the ones that apply here. */
+      function hazardRows(hz) {
+        return [
+          ['Earthquakes', hz.seismic],
+          ['Tsunami', hz.tsunami],
+          ['Snow', hz.snow],
+          ['Monsoon', hz.monsoon],
+          ['Tropical cyclones', hz.cyclones],
+          ['Frequent storms', hz.storms],
+        ].filter(([, value]) => value).map(([label, value]) => [label, cellValue(value)]);
+      }
+
       function cellRows(rows) {
         return rows.map(([label, value]) =>
           `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
@@ -519,6 +531,7 @@
         const gh = data.glacial_history || {};
         const gr = data.geological_resources || {};
         const e = data.ecology || {};
+        const hazards = hazardRows(data.hazards || {});
         const civ = data.civilization || {};
         const d = data.domestication || null;
         const f = data.fantasy || {};
@@ -599,6 +612,7 @@
             ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
             ...(!isWater && c.ground ? groundRows(c.ground) : []),
           ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}</section>
+          ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4>Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}
           <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
             ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),
             ['Bedrock', cellValue(sg.bedrock)],

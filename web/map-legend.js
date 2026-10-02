@@ -367,7 +367,7 @@
                 <div class="map-property-options" role="radiogroup"
                      aria-label="${escape(view.title)} property shown">
                   ${variants.map(variant => `
-                    <label class="map-filter-chip map-property-chip">
+                    <label class="map-filter-chip map-property-chip"${variant.description ? ` title="${escape(variant.description)}"` : ''}>
                       <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
                              ${variant.key === active.key ? 'checked' : ''}>
                       <span>${escape(variant.label)}</span>
@@ -428,7 +428,7 @@
               <div class="map-property-options" role="radiogroup"
                    aria-label="${escape(view.title)} property shown">
                 ${variants.map(variant => `
-                  <label class="map-filter-chip map-property-chip">
+                  <label class="map-filter-chip map-property-chip"${variant.description ? ` title="${escape(variant.description)}"` : ''}>
                     <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
                            ${variant.key === active.key ? 'checked' : ''}>
                     <span>${escape(variant.label)}</span>

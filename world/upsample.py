@@ -41,6 +41,7 @@ from types import MappingProxyType, SimpleNamespace
 import numpy as np
 from PIL import Image
 
+from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS
 from .sphere import Grid
 
 
@@ -823,6 +824,105 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_drainage_basins.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "drainage_basin_id"),
         "primary_field": "drainage_basin_id", "dynamic_filter": True,
+    },
+    # Hazard and weather-climate maps (world/hazard_maps.py): stated rules
+    # over saved fields, computed on request and never written back.
+    "seismic_hazard": {
+        "output": "__scaled_seismic_hazard.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["seismic_hazard"],
+        "primary_field": "seismic_hazard_class", "dynamic_filter": True,
+        "computed": "hazard", "recipe_version": 1,
+    },
+    "tsunami_exposure": {
+        "output": "__scaled_tsunami_exposure.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["tsunami_exposure"],
+        "primary_field": "tsunami_exposure_class", "dynamic_filter": True,
+        "computed": "hazard", "recipe_version": 1,
+    },
+    "snow_depth": {
+        "output": "__scaled_snow_depth.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["snow_depth"],
+        "primary_field": "snow_depth_class", "dynamic_filter": True,
+        "computed": "hazard", "recipe_version": 1,
+    },
+    "snow_season": {
+        "output": "__scaled_snow_season.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["snow_season"],
+        "primary_field": "snow_season_class", "dynamic_filter": True,
+        "computed": "hazard", "recipe_version": 1,
+    },
+    "monsoon": {
+        "output": "__scaled_monsoon.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["monsoon"],
+        "primary_field": "monsoon_class", "dynamic_filter": True,
+        "computed": "hazard", "recipe_version": 1,
+    },
+    "tropical_cyclones": {
+        "output": "__scaled_tropical_cyclones.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["tropical_cyclones"],
+        "primary_field": "cyclone_passages", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "hazard",
+        "recipe_version": 1,
+        "cache_dependencies": ("weather_sheet.json",),
+        "variants": (
+            {
+                "key": "passages", "label": "All tropical cyclones",
+                "field": "cyclone_passages", "unit": "a decade within 250 km",
+                "description": "Tropical storms and stronger passing within 250 km.",
+                "scalar": {"vmin": 0.0, "vmax": 30.0, "blend_start": 0.5,
+                           "blend_full": 5.0, "smooth": True,
+                           "colors": ("#f4e7c6", "#f0b36a", "#e0703f",
+                                      "#b8392f", "#6e1f3a")},
+                "gradient": ("#f4e7c6", "#f0b36a", "#e0703f", "#b8392f",
+                             "#6e1f3a"),
+            },
+            {
+                "key": "severe", "label": "Hurricane strength",
+                "field": "cyclone_severe_passages",
+                "unit": "a decade within 250 km",
+                "description": "Only while winds reach 33 m/s or more.",
+                "scalar": {"vmin": 0.0, "vmax": 20.0, "blend_start": 0.3,
+                           "blend_full": 3.0, "smooth": True,
+                           "colors": ("#f4e7c6", "#f0b36a", "#e0703f",
+                                      "#b8392f", "#6e1f3a")},
+                "gradient": ("#f4e7c6", "#f0b36a", "#e0703f", "#b8392f",
+                             "#6e1f3a"),
+            },
+        ),
+    },
+    "storm_climate": {
+        "output": "__scaled_storm_climate.png", "renderer": "dynamic",
+        "required_fields": _HAZARD_FIELDS["storm_climate"],
+        "primary_field": "storm_thunderstorms", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "hazard",
+        "recipe_version": 1,
+        "variants": tuple(
+            {
+                "key": key, "label": label, "field": f"storm_{key}",
+                "unit": "relative likelihood", "description": description,
+                "scalar": {"vmin": 0.0, "vmax": 1.0, "blend_start": 0.04,
+                           "blend_full": 0.35, "colors": colors,
+                           "smooth": True, "mask_ocean": key != "fog"},
+                "gradient": colors,
+            }
+            for key, label, description, colors in (
+                ("thunderstorms", "Thunderstorms",
+                 "Seasons both warm and wet; storms build over land.",
+                 ("#efe6f3", "#c2a5d6", "#8e63b8", "#5b2f8f", "#2e1550")),
+                ("tornadoes", "Tornado-prone plains",
+                 "Flat mid-latitude land, humid spring, desert or highland upwind.",
+                 ("#f8e3d6", "#eea98a", "#d8654b", "#a8302f", "#5f1424")),
+                ("dust", "Dust & sandstorms",
+                 "Dry, bare, windy ground; dry lake beds feed the dust.",
+                 ("#f6ead0", "#e6c58a", "#cf9a4d", "#a66a2a", "#6b3f16")),
+                ("blizzards", "Blizzards",
+                 "Strong cold-season wind over open ground, with snow falling or lying.",
+                 ("#cfdcec", "#a8c0de", "#7c9fcd", "#4f73b0", "#26427e")),
+                ("fog", "Fog",
+                 "Coasts over cold water, and calm, humid, cool lowlands and valleys.",
+                 ("#e4ecef", "#c4d3da", "#9fb5c1", "#7894a5", "#557286")),
+            )
+        ),
     },
     # Life, culture and resources (tester round 2026-10-02): readings over
     # saved fields, computed on request, so every saved world has them.

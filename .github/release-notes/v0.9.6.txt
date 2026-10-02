@@ -674,6 +674,8 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Every mineral and gem you already had stays exactly where it was**,
   with the same name, grade and size.
 - **Layer tints, the flat atlas look.** Map look › Layer tints colours land in stepped height bands and the sea in stepped depth bands, flat, with no hill shading or shelf glow, as a classic atlas does; "Layer tints, fine" uses twice as many bands. The bands match the vector map's own, and the scale under the map steps with them.
+- **Earthquakes and tsunamis.** A new *Seismic hazard* map shades the ground by how hard it shakes, from the kind and speed of each plate seam: collisions and subduction high, transform faults close behind, rifts and ridges lower. Representative earthquake zones sit along every seam, and behind a subduction seam they deepen inland, shallow to intermediate to deep, the way a sinking slab does. *Tsunami exposure* marks the low coasts that open sea links to those seams. Both work on every saved world, without a rebuild.
+- **Snow, monsoons and storms.** *Snow depth* and *Snow season* show peak snow (in the classes testers asked for, from under 3 cm to over 200 cm) and the months the ground lies under it, replayed from the world's own snow rule. *Tropical cyclones* counts cyclone tracks from many seeded years of the weather year, *Monsoons* shows where the wet season and the wind both turn round, with arrows for the rain-bearing wind, and *Storms & fog* switches between thunderstorms, tornado-prone plains, dust storms, blizzards and fog. Each map has a key, says on hover what made a place what it is, and adds a *Hazards & weather* reading to the cell inspector and the gazetteer. Nothing about the world changes.
 
 ## Look and feel
 

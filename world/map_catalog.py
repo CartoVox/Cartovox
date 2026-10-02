@@ -241,6 +241,13 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "domestication": "heuristic",
     "agricultural_calendar": "proxy",
     "species_ranges": "proxy",
+    "seismic_hazard": "heuristic",
+    "tsunami_exposure": "heuristic",
+    "snow_depth": "deterministic_derivative",
+    "snow_season": "deterministic_derivative",
+    "monsoon": "deterministic_derivative",
+    "tropical_cyclones": "heuristic",
+    "storm_climate": "heuristic",
     "vegetation_types": "heuristic",
     "biodiversity": "heuristic",
     "uv_exposure": "heuristic",
@@ -292,6 +299,13 @@ MAP_SPECIFIC_LIMITATIONS = {
     "landmarks_routes": "Generated routes and author landmarks do not imply observed traffic or historical fact.",
     "domestication": "Modelled crop packages and spread ancestry are not a historical reconstruction.",
     "agricultural_calendar": "Four seasonal samples are not a monthly calendar, crop yield, or farm forecast.",
+    "seismic_hazard": "Relative hazard from modelled plate seams; no fault catalogue, magnitudes or return periods.",
+    "tsunami_exposure": "Relative exposure; no wave heights, run-up or warning times.",
+    "snow_depth": "Read from four solved seasons; a single storm's snowfall is not modelled.",
+    "snow_season": "Months are interpolated between four solved seasons.",
+    "monsoon": "Solstice seasons only; onset dates are not modelled.",
+    "tropical_cyclones": "Counts from 32 seeded years of the weather-year storm model; not a forecast.",
+    "storm_climate": "Relative likelihood from stated rules; no storm is simulated.",
     "vegetation_types": "Biomes split by climate thresholds; not a survey of species or stand ages.",
     "biodiversity": "Counts the app's wild species and crop ancestors; not a census of life.",
     "uv_exposure": "A rule over sun height and saved climate; assumes Earth-like ozone and a Sun-like spectrum.",
@@ -361,6 +375,17 @@ STATIC_MAP_VIEWS = (
         "description": "Named contiguous landscapes derived from landform and climate character, with regional boundaries and river corridors.",
     },
     {
+        "id": "seismic_hazard", "group": "terrain", "title": "Seismic hazard",
+        "filename": "__dynamic_seismic_hazard.png", "inspectable": True,
+        "description": "Earthquake hazard from plate seams, with shallow, intermediate and deep focal zones.",
+    },
+    {
+        "id": "tsunami_exposure", "group": "terrain",
+        "title": "Tsunami exposure",
+        "filename": "__dynamic_tsunami_exposure.png", "inspectable": True,
+        "description": "Low coasts that open sea links to subduction and island-arc seams.",
+    },
+    {
         "id": "temperature", "group": "climate", "title": "Annual temperature",
         "filename": "06_temperature_annual.png", "inspectable": True, "framed": True,
         "description": "Mean annual surface temperature in degrees Celsius.",
@@ -404,6 +429,21 @@ STATIC_MAP_VIEWS = (
         "title": "Sea ice & winter extent",
         "filename": "__dynamic_sea_ice.png", "inspectable": True,
         "description": "The freezing boundary, plus the annual ice cap inside it. The fringe comes from the coldest-phase temperature, which carries the ocean-current signal, so it bends with warm and cold currents. The inner annual cover is the solver's albedo field, solved before ocean heat transport, so its edges follow latitude. This is not a seasonal ice-dynamics simulation.",
+    },
+    {
+        "id": "snow_depth", "group": "climate", "title": "Snow depth",
+        "filename": "__dynamic_snow_depth.png", "inspectable": True,
+        "description": "Peak seasonal snow depth, from the hydrology's own snow rule.",
+    },
+    {
+        "id": "snow_season", "group": "climate", "title": "Snow season",
+        "filename": "__dynamic_snow_season.png", "inspectable": True,
+        "description": "Months each year the ground lies under snow.",
+    },
+    {
+        "id": "monsoon", "group": "climate", "title": "Monsoons",
+        "filename": "__dynamic_monsoon.png", "inspectable": True,
+        "description": "Seasonal rain swing and wind reversal, with the wet-season wind.",
     },
     {
         "id": "seasonal_temperature", "group": "climate",
@@ -504,6 +544,17 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_maritime_accessibility.png",
         "inspectable": True,
         "description": "Select a port, season, and outbound or inbound passage to compare sailing time, wind/current assistance, sea-ice constraints, shelf/coast connection, and reachable settlement/resource opportunity. This is an authoring aid, not a navigation chart or population model.",
+    },
+    {
+        "id": "tropical_cyclones", "group": "water_air",
+        "title": "Tropical cyclones",
+        "filename": "__dynamic_tropical_cyclones.png", "inspectable": True,
+        "description": "Cyclone passages a decade, from many seeded years of the weather model.",
+    },
+    {
+        "id": "storm_climate", "group": "water_air", "title": "Storms & fog",
+        "filename": "__dynamic_storm_climate.png", "inspectable": True,
+        "description": "Thunderstorms, tornado plains, dust storms, blizzards and fog, each a stated rule.",
     },
     {
         "id": "wind_midwinter", "group": "water_air", "title": "Midwinter winds",
@@ -874,6 +925,13 @@ VIEW_INVALIDATION_STAGES = {
     "border_trade": (
         "climate", "surface", "resources", "civilization", "settlement",
         "render"),
+    "seismic_hazard": ("tectonics", "render"),
+    "tsunami_exposure": ("tectonics", "render"),
+    "snow_depth": ("climate", "render"),
+    "snow_season": ("climate", "render"),
+    "monsoon": ("climate", "render"),
+    "tropical_cyclones": ("climate", "render"),
+    "storm_climate": ("climate", "hydrology", "biomes", "render"),
 }
 
 UNAVAILABLE_REASON_MESSAGES = {
