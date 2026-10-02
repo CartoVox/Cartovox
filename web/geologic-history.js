@@ -214,9 +214,13 @@
       }
 
       function historyLabel(row) {
-        const when = row.modified_at
-          ? new Date(Number(row.modified_at) * 1000).toLocaleDateString(undefined, {
-            year: 'numeric', month: 'short', day: 'numeric' })
+        // The year only when it is not this one: the whole label has to fit
+        // its list at laptop width (no text is ever cut off).
+        const saved = row.modified_at ? new Date(Number(row.modified_at) * 1000) : null;
+        const when = saved
+          ? saved.toLocaleDateString(undefined, saved.getFullYear() === new Date().getFullYear()
+            ? { month: 'short', day: 'numeric' }
+            : { year: 'numeric', month: 'short', day: 'numeric' })
           : '';
         const ahead = Number(row.lookahead_myr || 0);
         return [

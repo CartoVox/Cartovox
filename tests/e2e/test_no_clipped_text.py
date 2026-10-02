@@ -297,6 +297,11 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
     if unreached:
         problems.append("Surfaces this journey could not reach (so could not "
                         "check):\n  " + "\n  ".join(unreached))
+    # Let the last surface's requests finish: the walk moves on faster than
+    # an author does, and a fetch cut off by the page closing is not an app
+    # error (the gate once saw "Failed to load plates: Failed to fetch").
+    # (Not "networkidle": the app keeps a heartbeat going, so it never is.)
+    atlas_page.page.wait_for_timeout(1500)
     assert not problems, "\n\n".join(problems)
     # Deliberate shortening is only for the author's own words, and only
     # where the whole of them is a hover away.
