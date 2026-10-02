@@ -54,6 +54,16 @@ window.AtlasSceneWorkspace = {init() {
   const exportRow = node('btn-render-preview').parentElement;
   // Preview is always reachable, even when export options are closed.
   const previewButton = node('btn-render-preview');
+  /* One brass action per screen. In a scene that is Preview composition, the
+     drawing of the finished scene, so the Render Studio's own primaries
+     (they lead their panels in the world editor) step down to secondary
+     here, including the View buttons it writes into the bundle list. */
+  const stepDown = root => {
+    for (const control of root.querySelectorAll('.btn-primary')) control.classList.replace('btn-primary', 'btn-secondary');
+  };
+  stepDown(editor);
+  new MutationObserver(() => stepDown(node('render-list'))).observe(node('render-list'), {childList: true, subtree: true});
+  previewButton.classList.replace('btn-ghost', 'btn-primary');
   const outputControls = node('render-resolution').closest('.render-row');
   const exportPanel = group('scene-export', 'Export and backups', [outputControls, editor.querySelector('.render-recipes'),
     node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), node('scene-vtt'), editor.querySelector('.scene-backup-help')],

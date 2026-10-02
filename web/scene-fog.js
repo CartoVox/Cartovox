@@ -29,7 +29,7 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
       <button type="button" id="fog-cover-all" class="btn btn-ghost">Cover everything</button>
     </div>
     <div class="btn-row">
-      <button type="button" id="fog-players" class="btn btn-primary">Open the players' view</button>
+      <button type="button" id="fog-players" class="btn btn-secondary">Open the players' view</button>
       <button type="button" id="fog-download" class="btn btn-ghost">Download the players' picture</button>
     </div>
     <details><summary>How the fog works</summary><p>A point sees until a wall or a closed door stops it: shapes at least 1.5 m tall and doors that are not open, as in Check line of sight and a tabletop export. Sight uses the saved map, so save the map after moving walls or opening doors. Each saved map and each floor keeps its own fog. The players' view renders the saved map and follows every change here; put it on a second screen. Fog is not included in scene backups or PNG exports.</p></details>

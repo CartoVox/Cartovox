@@ -570,6 +570,31 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Text fields, searches and lists use 16px text on phone-width screens,**
   so a phone browser no longer zooms the whole page in when one takes
   focus. Desktop sizes are unchanged.
+- **Scenes and Settlement Studio look like the rest of the app.** Now
+  that they open inside the window, they use its titles (Newsreader, at
+  the shell's sizes; Settlement Studio's title was Archivo at 28px), its
+  fields and its two button sizes: page actions at the same height as the
+  rest of the app, in-panel controls one step smaller, and Compact density
+  reaches both pages. The 44px buttons are kept for phone widths, where
+  every control and field grows to a 44px touch target and text entry to
+  16px. Sections, settings groups and folds are a line of text with a
+  chevron rather than a box each; the scene editor's tool rail, inspector
+  and task panels are set apart by tone instead of outlines.
+- **One brass button per screen in Scenes.** The scene library's brass
+  action is Create scene; Back to the world is a quiet link-button now,
+  and New settlement from your world is a plain button beside the
+  imports. In an open scene the brass action is Preview composition, the
+  drawing of the finished scene; the fog, hotspot, parent, link, child
+  scene, isometric export and Render Studio buttons that were brass are
+  ordinary buttons there.
+- **Settlement Studio shows its path.** Under the title, a quiet line
+  reads Place, Review inherited conditions, Generate plan, Edit, Save as
+  scene, and marks where you are. The brass button follows it: Generate
+  settlement until there is a plan, Save as new scene while you edit it,
+  Open saved scene once it is saved. The recipe, file, report,
+  compatibility and import folds sit after the path under their own
+  heading, and where the water and roads came from (the saved world or a
+  street-level design assumption) is still said in words on the fold.
 
 ## Safety
 

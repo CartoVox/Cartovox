@@ -1,32 +1,43 @@
 .scene-page { overflow: auto; background: var(--desk) var(--desk-tile); }
-.scene-page main { max-width: 1480px; min-height: 100%; margin: 0 auto; padding: var(--space-5); background: var(--sheet); border-inline: 1px solid var(--rule); box-shadow: var(--shadow-sheet); }
-.scene-page h1, .scene-page h2 { font-family: var(--serif); font-weight: 500; font-optical-sizing: auto; }
-.scene-page h1 { font-size: var(--text-4xl); }
-.scene-page h2 { font-size: var(--text-2xl); }
-.scene-header, .scene-create { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: 20px; }
-.scene-page > main > .scene-header { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
-.scene-create label { display: grid; gap: 6px; }
-.scene-create input, .scene-create select { max-width: 100%; }
-.scene-page input:not([type="checkbox"]):not([type="range"]):not([type="file"]):not([type="color"]), .scene-page select { min-width: 0; max-width: 100%; min-height: 30px; padding: var(--space-1) var(--space-2); border: 1px solid var(--control-border); border-radius: 0; background: var(--control-bg); color: var(--control-ink); font: inherit; }
-.scene-page input:disabled, .scene-page select:disabled { background: var(--control-bg-disabled); color: var(--control-ink-muted); }
-.scene-page input:focus-visible, .scene-page select:focus-visible { border-color: var(--control-focus); }
-.scene-list { display: grid; gap: var(--space-3); margin: 20px 0; }
-.scene-card { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; border: 1px solid var(--rule); padding: 14px; border-radius: 0; background: var(--sheet-2); }
-.scene-page #render-studio { width: 100%; margin: 0; }
-.scene-page #scene-context { margin-bottom: 20px; padding: var(--space-3); border: 1px solid var(--line); border-radius: 0; }
+/* Headings, fields, disclosures and control tiers come from studio-page.css,
+   the shell's anatomy for both studio pages. */
+.scene-page main { max-width: 1480px; min-height: 100%; margin: 0 auto; padding: var(--space-5); background: var(--sheet); box-shadow: var(--shadow-sheet); }
+/* Inside the window the frame is already the sheet: no desk around it. */
+html.embedded-page .scene-page { background: var(--sheet); }
+html.embedded-page .scene-page main { box-shadow: none; }
+.scene-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: 20px; }
+.scene-header h2 { margin: 0; }
+/* The create row: the scene's own fields and Create scene together, the
+   other ways to start a scene gathered after them. */
+.scene-create { display: flex; align-items: flex-end; justify-content: flex-start; gap: var(--space-3); flex-wrap: wrap; margin-bottom: 20px; }
+.scene-create label:not(.btn) { flex: 0 1 220px; }
+#scene-create > #scene-settlement-from-world { margin-inline-start: auto; }
+#scene-filter { color: var(--ink-2); }
+.scene-list { display: grid; gap: var(--space-2); margin: 20px 0; }
+.scene-card { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) 14px; background: var(--sheet-2); }
+.scene-card > strong { font-family: var(--serif); font-size: var(--text-lg); font-weight: 500; }
+.scene-card .side-note { margin: 0; }
+.scene-page #render-studio { width: 100%; margin: 0; border: 0; background: transparent; }
+.scene-page #render-studio > summary { padding-inline: 0; }
+/* The icon sprite lives in index.html; on this page the icon would be an empty gap. */
+.scene-page #render-studio > summary > .icon { display: none; }
+.scene-page #render-studio > summary::before { display: none; }
+.scene-page #render-studio > .render-studio-body { padding-inline: 0; }
+.scene-page #scene-context { margin-bottom: 20px; }
 .scene-page #scene-link-fields { margin: var(--space-3) 0; padding: 0; border: 0; align-items: end; }
 .scene-page #scene-link-status { overflow-wrap: anywhere; }
 .scene-page #render-studio > summary { pointer-events: none; }
 .scene-page #render-object-viewport { max-height: 65vh; }
 .scene-page #scene-output { display: block; max-width: 100%; max-height: 80vh; margin: 20px auto; object-fit: contain; }
-.scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: var(--space-5); }
-@media (max-width: 620px) { .scene-page main { padding: var(--space-3); border-inline: 0; } .scene-create label { width: 100%; } }
+.scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 0; box-shadow: var(--shadow-sheet); padding: var(--space-5); }
+.scene-page dialog h2 { margin-top: 0; }
+@media (max-width: 620px) { .scene-page main { padding: var(--space-3); } .scene-create label:not(.btn) { flex-basis: 100%; } #scene-create > #scene-settlement-from-world { margin-inline-start: 0; } }
 
 /* Once a scene is open, keep its title and canvas ahead of page-level chrome.
    Connections and backups remain in the existing contextual task panels. */
 .scene-page:has(#scene-editor:not([hidden])) main { padding-top: var(--space-3); }
 .scene-page:has(#scene-editor:not([hidden])) > main > .scene-header { margin-bottom: var(--space-2); padding-bottom: var(--space-2); }
-.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header h1 { font-family: var(--sans); font-size: var(--text-md); font-weight: 650; }
+.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header h1 { font-family: var(--sans); font-size: var(--text-sm); font-weight: 600; color: var(--ink-3); }
 .scene-page:has(#scene-editor:not([hidden])) > main > .scene-header p { display: none; }
 .scene-page:has(#scene-editor:not([hidden])) #scene-status { min-height: 1.25em; margin-bottom: 6px; color: var(--ink-3); }
 .scene-page:has(#scene-editor:not([hidden])) #scene-editor > .scene-header { margin-bottom: var(--space-2); }
@@ -37,7 +48,7 @@
 .scene-context-actions { flex-wrap: wrap; }
 .scene-context-actions .btn { white-space: normal; }
 
-#scene-navigation { margin-bottom:20px; padding:var(--space-3); border:1px solid var(--line); border-radius: 0; }
+#scene-navigation { margin-bottom:20px; }
 #scene-ancestors, #scene-children { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin:10px 0; }
 #scene-ancestors > :not(:last-child)::after { content:' →'; }
 #scene-navigation .btn { white-space:normal; overflow-wrap:anywhere; }
@@ -51,22 +62,22 @@
 #scene-editor > .scene-header .btn-row { flex-wrap:wrap; }
 .scene-backup-help { margin-bottom:var(--space-3); }
 
-#scene-hotspots { margin:var(--space-4) 0; padding:var(--space-3); border:1px solid var(--line); border-radius: 0; }
+#scene-hotspots { margin:var(--space-4) 0; }
 /* Viewpoints sit with the hotspots that open them; a child's following
    sits with its parent. */
-#scene-viewpoints { margin:var(--space-4) 0; padding:var(--space-3); border:1px solid var(--line); border-radius: 0; }
+#scene-viewpoints { margin:var(--space-4) 0; }
 #scene-viewpoints .btn-row { flex-wrap:wrap; }
 #scene-viewpoints .scene-create { align-items:end; justify-content:flex-start; margin:var(--space-3) 0; }
 #scene-viewpoints .scene-create label { min-width:0; flex:1; }
-.scene-inherit { margin:10px 0; padding:var(--space-2) var(--space-3); border:1px solid var(--line); display:flex; flex-wrap:wrap; gap:6px 18px; }
-.scene-inherit legend { padding:0 var(--space-1); }
+.scene-inherit { margin:10px 0; display:flex; flex-wrap:wrap; gap:6px 18px; }
+.scene-inherit legend { font-family:var(--sans); font-size:var(--text-sm); font-weight:600; color:var(--ink-2); }
 .scene-inherit p { flex-basis:100%; margin:0; }
 #scene-hotspots p, .hotspot-row { overflow-wrap:anywhere; }
 #scene-hotspots .btn-row { flex-wrap:wrap; }
 #scene-hotspots .scene-create { align-items:end; justify-content:flex-start; margin:var(--space-3) 0; }
 #scene-hotspots .scene-create label { min-width:0; flex:1; }
 #scene-hotspots .btn { white-space:normal; }
-.hotspot-row { padding:var(--space-2) 0; border-bottom:1px solid var(--line); }
+.hotspot-row { padding:var(--space-2) 0; }
 .hotspot-row .btn-row { margin-top:6px; }
 .hotspot-stage { position:relative; max-width:760px; margin:var(--space-2) 0; }
 .hotspot-stage #render-preview-img { margin:0; max-width:100%; }
@@ -82,19 +93,22 @@
 .hotspot-draft { position:absolute; transform:translate(-50%,-50%); font:bold 24px sans-serif; color:#ffcf58; text-shadow:0 1px 3px #000; }
 
 /* Task hierarchy is local to scenes; shared world editor layout is unchanged. */
-.scene-task { border:1px solid var(--line); border-radius: 0; padding:var(--space-3); margin:var(--space-3) 0; }
-.scene-task > summary { font-weight:650; cursor:pointer; padding:var(--space-1) 0; }
-.scene-task-help, #scene-search-help { color:var(--ink-2, var(--ink)); font-size:var(--text-md); margin:var(--space-2) 0 var(--space-3); }
-.scene-tool-finder { padding:14px; border:1px solid var(--line); border-radius: 0; margin-bottom:var(--space-4); }
+.scene-task { padding:var(--space-1) 0; margin:var(--space-2) 0; }
+.scene-task[open] { padding-bottom:var(--space-3); }
+.scene-task > summary { font-weight:600; }
+.scene-task-help, #scene-search-help { color:var(--ink-2); font-size:var(--text-base); margin:var(--space-2) 0 var(--space-3); }
+.scene-tool-finder { padding:14px; background:var(--bg-raised); margin-bottom:var(--space-4); }
 .scene-tool-finder > label { display:block; font-weight:650; margin-bottom:6px; }
 #scene-tool-search { width:100%; }
 .scene-tool-finder .btn-row, .scene-preview-actions { flex-wrap:wrap; }
 #scene-search-results { display:grid; gap:6px; }
 #scene-search-results button { text-align:left; white-space:normal; }
 .scene-field-help { align-self:center; max-width:28rem; font-size:var(--text-md); }
-.scene-field-help > summary { cursor:pointer; text-decoration:underline; padding:6px; }
+.scene-field-help > summary { min-height:0; padding:6px; color:var(--ink-3); font-size:var(--text-sm); }
+.scene-field-help > summary::before { display:none; }
+.scene-field-help > summary:hover { background:transparent; color:var(--ink); }
 .scene-field-help p { margin:var(--space-1) 0 var(--space-3); }
-.scene-page summary:focus-visible, .scene-page button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.scene-page summary:focus-visible, .scene-page button:focus-visible { outline:var(--focus-width) solid var(--focus-ring); outline-offset:var(--focus-offset); }
 .scene-page .render-row { flex-wrap:wrap; }
 .scene-page .render-row > label { min-width:0; }
 .scene-page .render-studio-body, .scene-page #render-composition-controls { min-width:0; }
@@ -134,33 +148,33 @@
    page content, so it is neither constant nor knowable in advance. */
 .scene-canvas-column { min-width:0; display:flex; flex-direction:column; gap:10px; position:sticky; top:12px; max-height:calc(100vh - 24px); }
 .scene-canvas-column > * { flex:none; }
-.scene-tool-rail { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:var(--space-2); border:1px solid var(--line); border-radius: 0; background:var(--bg-sunken); }
-.scene-tool-button, .scene-inspector-tab { min-width:0; border:1px solid var(--line); border-radius: 0; background:var(--bg-panel); color:var(--ink); cursor:pointer; font:inherit; }
-.scene-tool-button { min-height:42px; padding:6px var(--space-2); font-size:var(--text-base); font-weight:650; }
-.scene-tool-button:hover, .scene-inspector-tab:hover { border-color:var(--accent); color:var(--accent); }
-.scene-tool-button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-dim); color:var(--accent-hi, var(--accent)); box-shadow:inset 0 0 0 1px var(--accent); }
-.scene-canvas-column > .render-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,1fr); gap:10px; margin:0; padding:10px; border:1px solid var(--line); border-radius: 0; }
+.scene-tool-rail { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:var(--space-1); padding:var(--space-1); background:var(--bg-sunken); }
+.scene-tool-button, .scene-inspector-tab { min-width:0; border:0; border-radius:var(--r); background:transparent; color:var(--ink-2); cursor:pointer; font:inherit; }
+.scene-tool-button { min-height:var(--control-h); padding:var(--space-1) var(--space-2); font-size:var(--text-base); font-weight:550; }
+.scene-tool-button:hover, .scene-inspector-tab:hover { background:var(--bg-hover); color:var(--ink); }
+.scene-tool-button[aria-pressed="true"] { background:var(--accent-dim); color:var(--accent-hi); font-weight:650; }
+.scene-canvas-column > .render-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,1fr); gap:10px; margin:0; padding:10px; background:var(--bg-raised); }
 .scene-canvas-column > .render-row > label { display:grid; gap:var(--space-1); }
 .scene-canvas-column #scene-tool-help { min-height:1.4em; margin:0; }
 .scene-canvas-column #render-object-viewport { flex:1 1 auto; min-height:0; max-height:none; margin:0; background:var(--bg-sunken); }
-.scene-canvas-actions { align-items:center; padding:var(--space-2); margin:0 !important; border:1px solid var(--line); border-radius: 0; background:color-mix(in srgb,var(--bg-panel) 94%,transparent); box-shadow:0 5px 18px color-mix(in srgb, var(--shadow-ink) 18%, transparent); }
+.scene-canvas-actions { align-items:center; padding:var(--space-2); margin:0 !important; background:var(--bg-raised); }
 .scene-canvas-status { min-height:1.25rem; }
 .scene-canvas-status > :empty { display:none; }
-.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; overflow:clip; display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; border:1px solid var(--line); border-radius: 0; background:var(--bg-panel); box-shadow:0 8px 24px color-mix(in srgb, var(--shadow-ink) 16%, transparent); }
-.scene-inspector-head { min-width:0; padding:var(--space-3) var(--space-3) 0; border-bottom:1px solid var(--line); }
+.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; overflow:clip; display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; background:var(--bg-raised); }
+.scene-inspector-head { min-width:0; padding:var(--space-3) var(--space-3) var(--space-2); }
 .scene-inspector-head > div:first-child { display:grid; gap:2px; }
-.scene-inspector-head span { color:var(--ink-2,var(--ink)); font-size:var(--text-sm); letter-spacing:.08em; text-transform:uppercase; }
-.scene-inspector-head strong { font-size:var(--text-lg); }
+.scene-inspector-head span { color:var(--ink-3); font-size:var(--text-2xs); font-weight:650; letter-spacing:.1em; text-transform:uppercase; }
+.scene-inspector-head strong { font-family:var(--serif); font-size:var(--text-xl); font-weight:500; }
 .scene-inspector-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--space-1); width:100%; min-width:0; max-width:100%; margin-top:10px; }
-.scene-inspector-tab { min-height:36px; padding:var(--space-1) var(--space-1); border-radius: 0 0 0 0; font-size:var(--text-sm); }
-.scene-inspector-tab[aria-selected="true"] { border-color:var(--accent); border-bottom-color:var(--bg-panel); background:var(--accent-dim); color:var(--accent-hi,var(--accent)); font-weight:700; }
-.scene-inspector-summary { margin:0; padding:10px var(--space-3); border-bottom:1px solid var(--line); color:var(--ink-2,var(--ink)); font-size:var(--text-base); line-height:1.45; overflow-wrap:anywhere; }
+.scene-inspector-tab { min-height:var(--control-h-sm); padding:var(--space-1) var(--space-1); font-size:var(--text-sm); }
+.scene-inspector-tab[aria-selected="true"] { background:var(--accent-dim); color:var(--accent-hi); font-weight:650; }
+.scene-inspector-summary { margin:0; padding:var(--space-2) var(--space-3) 10px; color:var(--ink-2); font-size:var(--text-base); line-height:1.45; overflow-wrap:anywhere; }
 .scene-inspector-panel { min-width:0; overflow:auto; padding:0 var(--space-3) var(--space-4); scrollbar-gutter:stable stable; }
 .scene-inspector-panel.is-inactive { display:none; }
-.scene-inspector-help { margin:var(--space-3) 0; color:var(--ink-2,var(--ink)); font-size:var(--text-base); }
+.scene-inspector-help { margin:var(--space-3) 0; color:var(--ink-2); font-size:var(--text-base); }
 .scene-inspector-panel > *, .scene-inspector-panel > .scene-task { margin-block:10px; }
-.scene-inspector-panel > details, .scene-inspector-panel > .scene-task { padding:var(--space-2); border:1px solid var(--line); border-radius: 0; }
-.scene-inspector-panel > details > summary { cursor:pointer; font-weight:650; }
+.scene-inspector-panel > details, .scene-inspector-panel > .scene-task { padding:var(--space-1) 0; }
+.scene-inspector-panel > details > summary { font-weight:600; }
 .scene-inspector-panel .render-row, .scene-inspector-panel #render-object-fields .render-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); }
 .scene-inspector-panel .render-row > label, .scene-inspector-panel #render-object-fields label { min-width:0; }
 .scene-inspector-panel input:not([type="checkbox"]):not([type="range"]):not([type="color"]), .scene-inspector-panel select { width:100%; }
@@ -181,3 +195,8 @@
   .scene-inspector-tab { flex:1 0 74px; }
   .scene-inspector-panel .render-row, .scene-inspector-panel #render-object-fields .render-row { grid-template-columns:1fr; }
 }
+
+/* The library's create row is the page's main form: its fields stand at the
+   primary tier so they line up with Create scene beside them. */
+#scene-create > label:not(.btn) > :is(input, select) { width: 100%; }
+@media (min-width: 621px) { #scene-create > label:not(.btn) > :is(input, select) { min-height: var(--control-h); } }

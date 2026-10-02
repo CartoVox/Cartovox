@@ -1,0 +1,209 @@
+/* ==========================================================================
+   CartoVox — the shell's anatomy for Scenes and Settlement Studio
+
+   Both pages run inside the CartoVox window as tabs (embedded-pages.js) and
+   still open on their own. Neither has the shell's #app, so the Survey
+   Sheet's heading, field and disclosure rules never reached them: the
+   Settlement Studio title was set in Archivo at 28px beside Newsreader
+   shell headings, its actions were 44px beside 34px primary controls, and
+   every fieldset and summary was a box of its own.
+
+   This sheet restates the shell's rules for the two pages, so they follow
+   the same tiers rather than page-specific defaults:
+
+     * titles in the reading serif, sentence case, at the shell's steps;
+     * two control tiers: `.btn` at --control-h for a page's actions, and
+       every field and in-panel button at --control-h-sm (both follow the
+       Comfortable/Compact density the window hands the frame);
+     * disclosures are a chevron and a line of text, fieldsets a heading:
+       tone, not boxes;
+     * 44px touch targets only at phone widths, as in the rest of the app
+       (styles.css adds the 16px text entry there).
+
+   The page scope is a `:where(...)`, so it adds no specificity: a rule here
+   weighs what its own selector weighs, and each page's sheet, loaded after
+   it, still has the last word on anything it states as specifically.
+   ========================================================================== */
+
+/* ---- page ---------------------------------------------------------------- */
+:where(.scene-page, .settlement-page) {
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+
+/* Titles: the reading serif, sentence case, medium weight -- the shell's
+   page-head and side-head steps. */
+:where(.scene-page, .settlement-page) :is(h1, h2, h3) {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-optical-sizing: auto;
+  letter-spacing: -.005em;
+  text-transform: none;
+  color: var(--ink);
+}
+:where(.scene-page, .settlement-page) h1 { margin: 0; font-size: var(--text-4xl); line-height: 1.2; }
+:where(.scene-page, .settlement-page) h2 { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-xl); line-height: 1.25; }
+:where(.scene-page, .settlement-page) h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-lg); line-height: 1.3; }
+
+/* The page head: one title, one useful subtitle, quiet navigation beside. */
+:where(.scene-page, .settlement-page) .studio-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  flex-wrap: wrap; gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+:where(.scene-page, .settlement-page) .studio-head p {
+  max-width: 62ch; margin: 6px 0 0;
+  color: var(--ink-3); font-size: var(--text-md);
+}
+
+/* ---- fields: one recipe, the small tier --------------------------------- */
+:where(.scene-page, .settlement-page) :is(
+    select:not([multiple]):not([size]),
+    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+    textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background-color: var(--bg-sunken);
+  color: var(--ink);
+  font: 400 var(--text-base)/1.4 var(--sans);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shadow-ink) 20%, transparent);
+  transition: border-color .12s, box-shadow .12s;
+}
+:where(.scene-page, .settlement-page) :is(select[multiple], select[size]) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: 400 var(--text-base)/1.4 var(--sans);
+}
+:where(.scene-page, .settlement-page) select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239299a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 13px 13px;
+}
+:where(.scene-page, .settlement-page) select option { background: var(--bg-panel); color: var(--ink); }
+:where(.scene-page, .settlement-page) textarea { min-height: 84px; resize: vertical; line-height: 1.5; padding: var(--space-2) 10px; }
+:where(.scene-page, .settlement-page) :is(select, input, textarea):focus {
+  border-color: var(--accent-line); outline: none; box-shadow: 0 0 0 3px var(--accent-dim);
+}
+:where(.scene-page, .settlement-page) :is(select, input, textarea):disabled { opacity: .5; cursor: not-allowed; }
+:where(.scene-page, .settlement-page) :is(input[type=checkbox], input[type=radio]) { accent-color: var(--accent); }
+
+/* Field captions: sentence case, small, quiet; the field below them. */
+:where(.settlement-page) label:not(.btn),
+:where(.scene-page) .scene-create label:not(.btn) {
+  display: grid; gap: var(--space-1);
+  min-width: 0; max-width: 100%;
+  color: var(--ink-2); font-size: var(--text-sm); font-weight: 550;
+}
+:where(.scene-page, .settlement-page) label:is(:has(> input[type=checkbox]), :has(> input[type=radio])) {
+  display: flex; align-items: center; gap: var(--space-2);
+  color: var(--ink); font-size: var(--text-base); font-weight: 400;
+}
+
+/* ---- buttons ------------------------------------------------------------- */
+/* `.btn` keeps the primary tier from styles.css. A plain button inside a
+   panel takes the small tier, as the shell's in-panel controls do. */
+:where(.settlement-page) button:not([class]),
+:where(.scene-page, .settlement-page) :is(details, fieldset) .btn:not(.btn-primary) {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  height: auto;
+  min-height: var(--control-h-sm);
+  padding: 0 10px;
+  font-size: var(--text-sm);
+}
+:where(.settlement-page) button:not([class]) {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit; font-weight: 550;
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+:where(.settlement-page) button:not([class]):hover:not(:disabled) { background: var(--bg-hover); color: var(--ink); }
+:where(.settlement-page) button:not([class]):disabled { opacity: .42; cursor: not-allowed; }
+
+/* ---- disclosures: one header style for every summoned group -------------- */
+:where(.scene-page, .settlement-page) details { border: 0; }
+:where(.scene-page, .settlement-page) details > summary {
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5);
+  position: relative;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 550;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+:where(.scene-page, .settlement-page) details > summary::-webkit-details-marker { display: none; }
+:where(.scene-page, .settlement-page) details > summary::before {
+  content: '';
+  position: absolute;
+  left: 8px; top: 50%;
+  width: 12px; height: 12px;
+  transform: translateY(-50%) rotate(-90deg);
+  background: currentColor;
+  opacity: .6;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+  transition: transform .15s;
+}
+:where(.scene-page, .settlement-page) details[open] > summary::before { transform: translateY(-50%) rotate(0deg); }
+:where(.scene-page, .settlement-page) details > summary:hover { background: var(--bg-hover); }
+:where([data-motion="reduced"]) :where(.scene-page, .settlement-page) details > summary::before { transition: none; }
+
+/* ---- fieldsets: a heading, not a frame ----------------------------------- */
+:where(.scene-page, .settlement-page) fieldset {
+  min-width: 0; margin: 0; padding: 0; border: 0;
+}
+:where(.scene-page, .settlement-page) legend {
+  padding: 0; margin-bottom: var(--space-2);
+  font-family: var(--serif); font-size: var(--text-lg); font-weight: 500; color: var(--ink);
+}
+
+/* ---- the main path, as a line of steps ---------------------------------- */
+:where(.scene-page, .settlement-page) .studio-steps {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5);
+  margin: 0 0 var(--space-5); padding: 0;
+  list-style: none; counter-reset: studio-step;
+  color: var(--ink-3); font-size: var(--text-sm);
+}
+:where(.scene-page, .settlement-page) .studio-steps li { counter-increment: studio-step; white-space: nowrap; }
+:where(.scene-page, .settlement-page) .studio-steps li::before {
+  content: counter(studio-step, decimal-leading-zero);
+  margin-right: 6px;
+  font-family: var(--mono); font-size: var(--text-xs);
+}
+:where(.scene-page, .settlement-page) .studio-steps li[data-done] { color: var(--ink-2); }
+:where(.scene-page, .settlement-page) .studio-steps li[aria-current] { color: var(--ink); font-weight: 600; }
+:where(.scene-page, .settlement-page) .studio-steps li[aria-current]::before { color: var(--accent-hi); }
+
+/* ---- phone widths: touch targets (16px text entry is styles.css's) ------ */
+@media (max-width: 620px) {
+  :where(.scene-page, .settlement-page) :is(.btn, button:not(.hotspot-pin), summary,
+      select:not([multiple]):not([size]),
+      input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color])) {
+    height: auto;
+    min-height: 44px;
+  }
+  :where(.scene-page, .settlement-page) .studio-steps { gap: var(--space-1) var(--space-4); }
+}

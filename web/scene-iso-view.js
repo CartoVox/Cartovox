@@ -64,7 +64,7 @@
       title: 'See the scene from the next corner to the left'});
     const turnRight = make('button', {id: 'scene-iso-turn-right', type: 'button', class: 'btn btn-ghost', text: 'Turn right',
       title: 'See the scene from the next corner to the right'});
-    const exportButton = make('button', {id: 'scene-iso-export', type: 'button', class: 'btn btn-primary', text: 'Export isometric PNG'});
+    const exportButton = make('button', {id: 'scene-iso-export', type: 'button', class: 'btn btn-secondary', text: 'Export isometric PNG'});
     const panel = make('section', {id: 'scene-iso', class: 'scene-iso', hidden: true, 'aria-label': 'Isometric view'}, [
       make('div', {class: 'scene-iso-bar'}, [turnLeft, turnRight, corner,
         select('scene-iso-frame', 'Show', [['content', 'Drawn area'], ['canvas', 'Whole canvas']], 'content'),
