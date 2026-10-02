@@ -66,12 +66,20 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
         # tray's Compare is the rail's Compare (N).
         "id:btn-toggle-shortlist-filters": "filters stand in step 2's rail",
         "id:shortlist-tray-compare": "the rail's Compare (N) opens it",
+        # Advanced settings in Describe (2026-10-02): the settings sheet is a
+        # section of Describe, so its own workspace and the bar that led back
+        # to Create are gone, with the bar's duplicate of Help's manual link.
+        "data:button:data-return-create=": "nothing to return from",
+        "data:button:data-open-manual=|occurrence:4": "Help opens the manual",
     },
     # Delta V5 Create flow, track 2: Compare is a view of Create's step 2,
     # opened over the candidate grid, not a tab of its own. The capability --
     # two to six candidates side by side -- is intact.
     "html_tabs": {
         "compare": "comparison opens over step 2's grid",
+        # Advanced settings in Describe (2026-10-02): every setting is in
+        # Describe's Advanced section, beside what it does to the world.
+        "settings": "Describe's Advanced section",
     },
     "contextual_tabs": {
         "create:compare": "comparison opens over step 2's grid",

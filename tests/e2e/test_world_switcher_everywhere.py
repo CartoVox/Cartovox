@@ -134,8 +134,8 @@ def _open_create(atlas_page, tab="explorer"):
 
 def _advanced(atlas_page):
     _open_create(atlas_page)
-    atlas_page.page.locator("#btn-advanced-settings").click()
-    atlas_page.page.locator("#tab-settings.active").wait_for(state="visible")
+    atlas_page.page.locator("#brief-tab-advanced").click()
+    atlas_page.page.locator("#brief-section-advanced").wait_for(state="visible")
 
 
 def _setup_checklist(atlas_page):

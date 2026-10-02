@@ -52,7 +52,6 @@
     { key: 'world.map-tools', selector: '#tab-studio .map-hud-tools', label: 'Map inspection tools', note: 'Measure, inspect, and analysis-tool launchers' },
     { key: 'world.map-toolbar', selector: '#tab-studio .map-head .btn-row', label: 'Map style and export tools', note: 'Presentation style, export, and display controls' },
     { key: 'world.atlas-zoom', selector: '#tab-atlas .panel-head .btn-row', label: 'Atlas viewing tools', note: 'Plate zoom, fit, and viewing controls' },
-    { key: 'create.settings-return', selector: '#tab-settings .settings-return-bar', label: 'Return-to-Create bar', note: 'Preset context and generation return action' },
     { key: 'create.settings-groups', selector: '#settings-body', label: 'All advanced setting groups', note: 'Expert simulation and rendering controls', kind: 'expert' },
     { key: 'write.codex-content', selector: '#dossier-content', label: 'Compendium writing content', note: 'Generated and authored world reference material' },
     { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline', note: 'Era sequence and timeline navigation' },
@@ -208,8 +207,7 @@
 
   function workspaceForTab(tabId) {
     const tab = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
-    return tab?.dataset.workspace || (tabId === 'settings' ? 'create'
-      : tabId === 'region-project' || tabId === 'settlement' ? 'world'
+    return tab?.dataset.workspace || (tabId === 'region-project' || tabId === 'settlement' ? 'world'
       : tabId === 'gallery' ? 'home' : null);
   }
 
@@ -303,18 +301,11 @@
     }));
   }
 
-  /* The blank canvas lives beside the map import in Advanced settings; the
-     desk offers it as a first step of its own, the way it offers Import. */
+  /* The blank canvas is the Import/Draw path's second door; the desk
+     offers it as a first step of its own, the way it offers Import. */
   function openBlankCanvas() {
     openTab('explorer');
-    window.setTimeout(() => {
-      const draw = document.getElementById('btn-draw-world');
-      // The Create shell hosts the canvas door on its own sheet; the hop
-      // through Advanced settings was only ever to reach the button.
-      if (draw?.closest('#tab-explorer')) { draw.click(); return; }
-      document.getElementById('btn-advanced-settings')?.click();
-      window.setTimeout(() => draw?.click(), 40);
-    }, 0);
+    window.setTimeout(() => document.getElementById('btn-draw-world')?.click(), 0);
   }
 
   function resetWorkspaceScroll(workspaceId) {

@@ -48,7 +48,6 @@ def test_names_are_read_reviewed_and_handed_to_generation(atlas_page, tmp_path):
         route.fulfill(status=200, content_type="application/json", body=json.dumps(reading))
 
     page.route("**/api/import-workshop/labels", answer)
-    page.locator('#btn-advanced-settings').click()
     with page.expect_response('**/api/import-workshop/inspect', timeout=60000) as pending:
         page.locator('#terrain-heightfield-file').set_input_files({
             'name': 'aldmere.png', 'mimeType': 'image/png', 'buffer': _png(image)})

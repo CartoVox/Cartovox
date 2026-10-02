@@ -50,6 +50,8 @@
       const syncPresetUI = context.syncPresetUI || (() => {});
       const loadSettingsSchema = context.loadSettingsSchema || (async () => {});
       const switchTab = context.switchTab || (() => {});
+      const openAdvancedSettings = context.openAdvancedSettings
+        || (() => switchTab('explorer'));
       const requestConfirmation = context.requestConfirmation
         || (async () => false);
       const collectWorldRecipe = context.collectWorldRecipe || null;
@@ -758,7 +760,7 @@
           entry => entry.id === AUTO_RECIPE_ID);
         if (!record) return;
         elements.generationModal?.classList.add('hidden');
-        switchTab('settings');
+        await openAdvancedSettings();
         await applyRecipe(record.id);
       }
 

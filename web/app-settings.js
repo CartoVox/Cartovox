@@ -576,7 +576,7 @@
       'cartovox.mapClassesCollapsed',
       'cartovox.worldPlanetVisible',
       'cartovox.worldPlanetFolded',
-      'cartovox.openSettingsGroups',
+      'cartovox.advancedGroup.v1',
       'cartovox.generationOptions',
       'cartovox.creationChecklist',
       'cartovox.createRoute',

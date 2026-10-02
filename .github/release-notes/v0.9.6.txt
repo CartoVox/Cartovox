@@ -580,6 +580,8 @@ since Delta V4, which was shared with invited testers on 30 September
   going back. On the "I have a seed" path, the seed you type is previewed
   once you stop typing. The seed and Copy, the figures, the checks and
   Preview on the map are unchanged.
+- **Advanced settings open in Describe, beside what they do.** Advanced is now the brief's last section, under Limits, instead of a separate screen. Its groups are listed down the side with how many settings you changed in each; search still reads across all of them, and Undo, Redo, Reset group and the recipe actions are where you would look. While it is open, "Your world so far" becomes a live preview: a quick map of one seed redrawn a moment after you stop changing things, a Preset / Yours switch to compare against the preset, every changed setting with a one-click way back, and what a build with these settings would cost. Nothing was removed from the sheet; every setting, hint, definition and cost badge is still there.
+- **Every way into Advanced settings lands in the same place.** The command palette, the setup guide's Expert view, a health check's suggested repair, the orbit designer's link and a generated recipe's Adjust all open Describe › Advanced, at the setting or group they were about.
 
 ## Simpler, steadier panels
 

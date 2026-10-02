@@ -47,8 +47,6 @@ def test_reading_keeps_coastline_controls_open(atlas_page):
     ImageDraw.Draw(image).ellipse((50, 20, 190, 110), fill=(190, 170, 90))
     stream = io.BytesIO()
     image.save(stream, format='PNG')
-    # Open the existing import sheet through its navigation control.
-    page.locator('#btn-advanced-settings').click()
     page.locator('#terrain-heightfield-file').set_input_files({
         'name': 'test.png', 'mimeType': 'image/png', 'buffer': stream.getvalue()})
     page.locator('.import-corrections summary').click()
@@ -72,7 +70,6 @@ def test_reading_keeps_coastline_controls_open(atlas_page):
 
 def test_geojson_import_opens_inspection(atlas_page):
     page = open_create(atlas_page)
-    page.locator('#btn-advanced-settings').click()
     data = {'type':'Polygon','coordinates':[[[-90,-40],[90,-40],[90,40],[-90,40],[-90,-40]]]}
     page.locator('#terrain-heightfield-file').set_input_files({
         'name':'land.geojson','mimeType':'application/geo+json','buffer':json.dumps(data).encode()})
@@ -117,7 +114,6 @@ def test_drawing_save_formats_download(atlas_page):
 
 def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
     page = open_create(atlas_page)
-    page.locator('#btn-advanced-settings').click()
     data = {'type': 'Polygon', 'coordinates': [[[-90, -40], [90, -40], [90, 40], [-90, 40], [-90, -40]]]}
     first = {'name': 'first.geojson', 'mimeType': 'application/geo+json', 'buffer': json.dumps(data).encode()}
     second = dict(first, name='replacement.geojson')

@@ -101,12 +101,16 @@ class DestructiveSettingsActionTests(unittest.TestCase):
         self.assertIn("if (count && !await requestConfirmation", block)
 
     def test_the_side_actions_offer_save_where_load_used_to_be(self):
+        # Advanced settings in Describe: Save leads the Recipes group's
+        # actions; Clear overrides stands with Undo and Redo at its head.
         markup = _markup()
-        actions = markup[markup.index('<div class="side-actions">'):]
+        actions = markup[markup.index('<div class="advanced-recipe-actions">'):]
         actions = actions[:actions.index("</div>")]
         self.assertIn('id="btn-settings-save-recipe"', actions)
         self.assertIn("Save as recipe", actions)
-        self.assertIn('id="btn-settings-reset"', actions)
+        head = markup[markup.index('<div class="advanced-head-tools"'):]
+        head = head[:head.index("</div>")]
+        self.assertIn('id="btn-settings-reset"', head)
 
 
 class RecipeStoreTests(unittest.TestCase):
@@ -516,7 +520,7 @@ class GenerationFinishNoteTests(unittest.TestCase):
     def test_the_way_back_goes_through_the_recipe_path(self):
         block = _fn("adjustGeneratedRecipe", "\n}")
         self.assertIn("AUTO_RECIPE_ID", block)
-        self.assertIn("switchTab('settings')", block)
+        self.assertIn("await openAdvancedSettings()", block)
         self.assertIn("await applyRecipe(record.id)", block)
         # And closes the modal it was clicked from.
         self.assertIn("generationModal?.classList.add('hidden')", block)

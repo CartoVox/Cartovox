@@ -24,7 +24,6 @@ def _shots(tmp_path):
 
 
 def _upload(page, raw, name):
-    page.locator('#btn-advanced-settings').click()
     with page.expect_response('**/api/import-workshop/inspect', timeout=90000) as pending:
         page.locator('#terrain-heightfield-file').set_input_files({
             'name': name, 'mimeType': 'image/jpeg', 'buffer': raw})

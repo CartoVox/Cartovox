@@ -21,7 +21,6 @@ def test_painted_map_review_and_trace(atlas_page, tmp_path, source):
     else:
         raw, name = _png(framed_painted_map()[0]), "painted-map.png"
     page = open_create(atlas_page)
-    page.locator('#btn-advanced-settings').click()
     with page.expect_response('**/api/import-workshop/inspect', timeout=60000) as pending:
         page.locator('#terrain-heightfield-file').set_input_files({
             'name': name, 'mimeType': 'image/png', 'buffer': raw})

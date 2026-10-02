@@ -174,6 +174,15 @@ CREATE = {
         "#brief-section-tongues": "NESTED:brief-tab-tongues",
         "#brief-section-tectonics": "NESTED:brief-tab-tectonics",
         "#brief-section-limits": "NESTED:brief-tab-limits",
+        # Advanced settings in Describe (2026-10-02): the whole settings
+        # sheet is the brief's eighth section, opened from its index entry
+        # under Limits; while it is open "Your world so far" is what the
+        # settings do (preview map, what changed, the build's cost).
+        "#brief-section-advanced": "NESTED:brief-tab-advanced",
+        "#advanced-consequence": "NESTED:brief-tab-advanced",
+        # The Import/Draw path's two doors and the map review, which the
+        # shell composes into that path's first two steps at boot.
+        "#create-doors-source": "MODE:own",
         "#brief-group-land": "NESTED",
         "#brief-group-climate": "NESTED",
         "#brief-group-peoples": "NESTED",
@@ -222,6 +231,9 @@ CREATE = {
         "MODE:build": "create-step-build",
         "MODE:mask": "history-mask-canvas",
         "MODE:playback": "btn-run-history",
+        # The strip's Import/Draw segment (built by create-workspace.js) and
+        # the route chooser behind Change both open the doors.
+        "MODE:own": "create-route-change",
     },
 }
 
@@ -235,6 +247,21 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "btn-advanced-settings": (
+        "brief-tab-advanced",
+        "Advanced settings in Describe (2026-10-02): the step head's link opened "
+        "a separate workspace where the author could not see what the settings "
+        "did. Advanced is the brief's eighth section now, opened from its entry "
+        "under Limits, whose word says how many settings differ from the preset."),
+    # The same control in the v0.7.6 baseline's public surface.
+    "id:btn-advanced-settings": (
+        "id:brief-tab-advanced",
+        "Advanced settings in Describe: see btn-advanced-settings."),
+    "cartovox.openSettingsGroups": (
+        "cartovox.advancedGroup.v1",
+        "Advanced settings in Describe: the sheet shows one group at a time "
+        "beside the list of groups, so it remembers the group on screen rather "
+        "than which folds were open."),
     "cartovox.createBriefFolds.v1": (
         "cartovox.createBriefSection.v1",
         "Delta V5 Create reimagined (2026-10-02): the brief's five folds became "
@@ -396,6 +423,13 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "btn-settings-view-import": (
+        "Advanced settings in Describe (2026-10-02): the switch between the map "
+        "review and the settings sheet had nothing left to switch. The review is "
+        "the Import/Draw path's Confirm coastline step and the sheet is "
+        "Describe's Advanced section."),
+    "btn-settings-view-settings": (
+        "Advanced settings in Describe: see btn-settings-view-import."),
     "create-output-details": (
         "Delta V5 Create flow, track 3 (2026-10-02): the Output fold restated "
         "what the build makes. On the Build sheet that is one choice, What to "

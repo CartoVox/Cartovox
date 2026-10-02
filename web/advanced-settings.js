@@ -10,7 +10,12 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
-    const OPEN_GROUPS_KEY = 'cartovox.openSettingsGroups';
+    // The group on screen, so the sheet reopens on it. Recipes is the
+    // list's first entry and is shown like a group.
+    const GROUP_KEY = 'cartovox.advancedGroup.v1';
+    const RECIPES = 'recipes';
+    // The group a first visit opens on: the planet, not the one-field grid.
+    const FIRST_GROUP = 'THE PLANET';
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -165,9 +170,9 @@
             searchInput.value = '';
             applySettingsSearch();
           } else if (event.key === 'Enter') {
-            // Enter takes you to the first match.
+            // Enter takes you to the first match, in its own group.
             const first = doc.querySelector?.('#settings-body [data-setting-row]:not([hidden])');
-            if (first) revealSetting(first.dataset.settingRow);
+            if (first) revealSetting(first.dataset.settingRow, { clearSearch: true });
           }
         };
         searchInput.addEventListener('input', onSearch);
@@ -183,12 +188,11 @@
       state.settingsHelp = {};
       state.settingsHelpMeta = null;
       state.settingsHelpOpen = new Set();
-      state.settingsGroupOpen = new Set();
+      state.settingsGroup = null;
       try {
-        state.settingsGroupOpen = new Set(JSON.parse(
-          storage.getItem?.(OPEN_GROUPS_KEY) || '[]'));
+        state.settingsGroup = storage.getItem?.(GROUP_KEY) || null;
       } catch (_error) {
-        // Use the compact default when storage is unavailable.
+        // Without storage the sheet opens on its first group.
       }
 
       async function loadSettingsSchema(options = {}) {
@@ -271,38 +275,74 @@
         }
       }
 
+      /* Group names arrive as the config's own section banners, in
+         capitals ("IDENTITY AND GRID", "TECTONICS — plates"). The sheet
+         reads them in sentence case: every word lowered, the first raised.
+         Lowering only the long words left "Identity And Grid" and
+         "Presentation OF The Sphere". */
+      function groupTitle(name) {
+        const text = String(name || '').trim().toLowerCase();
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      }
+
+      function changedIn(group) {
+        return group.fields.filter(field => String(state.settingsValues[field.name])
+          !== String(state.settingsBaseline[field.name])).length;
+      }
+
+      function groupCountText(group) {
+        const changed = changedIn(group);
+        return changed ? `${changed} changed` : String(group.fields.length);
+      }
+
+      /* The sheet: the list of groups beside one group's settings. Every
+         group is rendered and one is shown; a search shows every match. */
       function renderSettings() {
         const body = doc.getElementById?.('settings-body');
         const nav = doc.getElementById?.('settings-group-nav');
+        const select = doc.getElementById?.('settings-group-select');
         if (!body) return;
         const groups = state.settingsSchema || [];
-        /* Group names arrive as the config's own section banners, in
-           capitals ("IDENTITY AND GRID", "TECTONICS — plates"). The sheet
-           reads them in sentence case: every word lowered, the first raised.
-           Lowering only the long words left "Identity And Grid" and
-           "Presentation OF The Sphere". */
-        const groupTitle = name => {
-          const text = String(name || '').trim().toLowerCase();
-          return text.charAt(0).toUpperCase() + text.slice(1);
-        };
+        const navItem = (id, title, count) => `<button type="button" class="settings-nav-link"
+            data-settings-group-link="${escapeHtml(id)}" tabindex="-1"><span class="settings-nav-name">${
+            escapeHtml(title)}</span><span class="settings-nav-count" data-group-count="${
+            escapeHtml(id)}">${escapeHtml(count)}</span></button>`;
         if (nav) {
-          nav.innerHTML = groups.map(group =>
-            `<a href="#sg-${cssId(group.id)}" class="settings-nav-link">${
-              escapeHtml(groupTitle(group.name))} <span>${group.fields.length}</span></a>`
-          ).join('');
+          nav.innerHTML = navItem(RECIPES, 'Recipes', String(readRecipes().length || ''))
+            + groups.map(group => navItem(group.id, groupTitle(group.name),
+              groupCountText(group))).join('');
         }
+        if (select) {
+          select.innerHTML = `<option value="${RECIPES}">Recipes</option>${
+            groups.map(group => `<option value="${escapeHtml(group.id)}">${
+              escapeHtml(groupTitle(group.name))}</option>`).join('')}`;
+        }
+        // A group's own extras (the year kept in step with the orbit) are
+        // markup that stands under that group's heading; they are lifted
+        // out before the groups are redrawn and put back after.
+        const extras = [...(doc.querySelectorAll?.('[data-settings-extra]') || [])];
+        extras.forEach(extra => body.parentElement?.appendChild?.(extra));
         body.innerHTML = groups.map(group => `
-          <details class="settings-group" id="sg-${cssId(group.id)}"
+          <section class="settings-group" id="sg-${cssId(group.id)}"
                    data-settings-group="${escapeHtml(group.id)}"
                    data-layout-label="${escapeHtml(groupTitle(group.name))}"
-                   ${state.settingsGroupOpen.has(group.id) ? 'open' : ''}>
-            <summary><h3>${escapeHtml(groupTitle(group.name))}</h3><span class="settings-group-count">${
-              group.fields.length} options</span></summary>
+                   aria-labelledby="sg-title-${cssId(group.id)}" hidden>
+            <header class="settings-group-head">
+              <h3 id="sg-title-${cssId(group.id)}">${escapeHtml(groupTitle(group.name))}</h3>
+              <span class="settings-group-count">${group.fields.length}</span>
+              <button type="button" class="text-btn settings-group-reset"
+                      data-settings-reset-group="${escapeHtml(group.id)}" hidden>Reset group</button>
+            </header>
             <div class="settings-fields">
               ${group.fields.map(renderSettingField).join('')}
             </div>
-          </details>
+          </section>
         `).join('');
+        extras.forEach(extra => {
+          const head = body.querySelector?.(`[data-settings-group="${
+            cssApi.escape(extra.dataset.settingsExtra)}"] > .settings-group-head`);
+          head?.insertAdjacentElement?.('afterend', extra);
+        });
         body.querySelectorAll('[data-setting]').forEach(control => {
           control.addEventListener('change', onSettingChange);
           control.addEventListener('input', onSettingChange);
@@ -322,45 +362,169 @@
         });
         body.querySelectorAll('[data-jump-setting]').forEach(button => {
           button.addEventListener('click', () =>
-            revealSetting(button.dataset.jumpSetting));
+            revealSetting(button.dataset.jumpSetting, { clearSearch: true }));
         });
-        applySettingsSearch();
-        body.querySelectorAll('[data-settings-group]').forEach(disclosure => {
-          disclosure.addEventListener('toggle', () => {
-            const id = disclosure.dataset.settingsGroup;
-            if (disclosure.open) state.settingsGroupOpen.add(id);
-            else state.settingsGroupOpen.delete(id);
-            try {
-              storage.setItem?.(OPEN_GROUPS_KEY,
-                JSON.stringify(Array.from(state.settingsGroupOpen)));
-            } catch (_error) {
-              // Persistence is optional.
-            }
-          });
+        body.querySelectorAll('[data-settings-reset-group]').forEach(button => {
+          button.addEventListener('click', () =>
+            resetGroup(button.dataset.settingsResetGroup));
         });
-        nav?.querySelectorAll('.settings-nav-link').forEach(link => {
+        nav?.querySelectorAll('[data-settings-group-link]').forEach(link => {
           link.addEventListener('click', () => {
-            const group = doc.querySelector?.(link.getAttribute('href'));
-            if (group?.tagName === 'DETAILS') group.open = true;
+            clearSearch();
+            showGroup(link.dataset.settingsGroupLink);
           });
+          link.addEventListener('keydown', onGroupKey);
         });
+        if (select && select.dataset && !select.dataset.wired) {
+          select.dataset.wired = 'true';
+          select.addEventListener?.('change', () => {
+            clearSearch();
+            showGroup(select.value);
+          });
+        }
+        applySettingsSearch();
         updateOverrideCount();
       }
 
-      /* Scroll to a setting, open its group and its explanation, and mark it
-         for a moment: where a "Works with" chip or a search result leads. */
-      function revealSetting(name) {
+      /* The group on screen: the remembered one if the schema still has it,
+         else the planet, else the first. */
+      function currentGroup() {
+        const groups = state.settingsSchema || [];
+        const wanted = state.settingsGroup;
+        if (wanted === RECIPES) return RECIPES;
+        if (groups.some(group => group.id === wanted)) return wanted;
+        return (groups.find(group => group.id === FIRST_GROUP) || groups[0])?.id || RECIPES;
+      }
+
+      function isSearching() {
+        return Boolean(String(doc.getElementById?.('settings-search')?.value || '').trim());
+      }
+
+      function clearSearch() {
+        const search = doc.getElementById?.('settings-search');
+        if (search && search.value) {
+          search.value = '';
+          applySettingsSearch();
+        }
+      }
+
+      /* Show one group, or Recipes. The list marks it; the pane starts at
+         its top unless the same group is only being redrawn. While a search
+         runs every group with a match stays shown and none is marked. */
+      function showGroup(id, options = {}) {
+        const groups = state.settingsSchema || [];
+        const target = id === RECIPES || groups.some(group => group.id === id)
+          ? id : currentGroup();
+        const changed = state.settingsGroup !== target;
+        state.settingsGroup = target;
+        const searching = isSearching();
+        doc.querySelectorAll?.('#settings-body [data-settings-group]')?.forEach?.(section => {
+          if (!searching) section.hidden = section.dataset.settingsGroup !== target;
+        });
+        const recipes = doc.getElementById?.('settings-recipes');
+        if (recipes) recipes.hidden = searching || target !== RECIPES;
+        // Extras stand inside their group; a search shows rows only.
+        doc.querySelectorAll?.('[data-settings-extra]')?.forEach?.(extra => {
+          extra.hidden = searching || extra.dataset.settingsExtra !== target;
+        });
+        doc.querySelectorAll?.('#settings-group-nav [data-settings-group-link]')?.forEach?.(link => {
+          const mine = link.dataset.settingsGroupLink === target;
+          if (mine && !searching) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+          link.tabIndex = mine ? 0 : -1;
+        });
+        const select = doc.getElementById?.('settings-group-select');
+        if (select && select.value !== target) select.value = target;
+        if (changed && !options.keepScroll) {
+          const pane = doc.getElementById?.('settings-body')?.closest?.('.advanced-pane');
+          if (pane) pane.scrollTop = 0;
+        }
+        if (options.remember !== false) {
+          try { storage.setItem?.(GROUP_KEY, target); } catch (_error) {
+            // The group holds for the session.
+          }
+        }
+        if (options.focus) {
+          doc.querySelector?.(`#settings-group-nav [data-settings-group-link="${
+            cssApi.escape(target)}"]`)?.focus?.();
+        }
+        context.onGroupShown?.(target);
+        return target;
+      }
+
+      function onGroupKey(event) {
+        const links = [...(doc.querySelectorAll?.('#settings-group-nav [data-settings-group-link]') || [])];
+        const index = links.indexOf(event.currentTarget);
+        const next = {
+          ArrowDown: links[index + 1], ArrowUp: links[index - 1],
+          Home: links[0], End: links[links.length - 1],
+        }[event.key];
+        if (!next) return;
+        event.preventDefault?.();
+        clearSearch();
+        showGroup(next.dataset.settingsGroupLink, { focus: true });
+      }
+
+      /* Every setting of one group back to what the preset asks for: one
+         step of Undo. */
+      function resetGroup(id) {
+        const group = (state.settingsSchema || []).find(item => item.id === id);
+        if (!group) return [];
+        const names = group.fields.map(field => field.name).filter(name =>
+          String(state.settingsValues[name]) !== String(state.settingsBaseline[name]));
+        if (!names.length) return names;
+        noteChange(`resetting ${groupTitle(group.name)}`);
+        names.forEach(name => { state.settingsValues[name] = state.settingsBaseline[name]; });
+        renderSettings();
+        names.forEach(name => context.onSettingChange?.(name, state.settingsValues[name]));
+        if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
+        return names;
+      }
+
+      /* One setting back to the preset's value, from the changed list. */
+      function revertSetting(name) {
+        if (state.settingsBaseline[name] === undefined) return false;
+        if (String(state.settingsValues[name]) === String(state.settingsBaseline[name])) return false;
+        noteChange(`returning ${settingLabel(name)} to the preset`);
+        state.settingsValues[name] = state.settingsBaseline[name];
+        if (doc.getElementById?.('settings-body')?.children?.length) renderSettings();
+        else updateOverrideCount();
+        context.onSettingChange?.(name, state.settingsValues[name]);
+        if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
+        return true;
+      }
+
+      /* What differs from the preset, in the sheet's order. */
+      function changes() {
+        const out = [];
+        (state.settingsSchema || []).forEach(group => group.fields.forEach(field => {
+          const value = state.settingsValues[field.name];
+          const preset = state.settingsBaseline[field.name];
+          if (preset === undefined || String(value) === String(preset)) return;
+          out.push({
+            name: field.name, label: settingLabel(field.name), group: group.id,
+            groupTitle: groupTitle(group.name), preset, value,
+            unit: state.settingsHelp?.[field.name]?.unit?.label || '',
+            choices: field.choices || null,
+            // What the setting reaches, from the measured help (empty until
+            // it has loaded).
+            affects: (state.settingsHelp?.[field.name]?.affects || []).map(item => item.name),
+          });
+        }));
+        return out;
+      }
+
+      /* Show a setting's group, open its explanation, and mark it for a
+         moment: where a "Works with" chip or a search result leads. */
+      function revealSetting(name, options = {}) {
         const row = doc.querySelector?.(
           `[data-setting-row="${cssApi.escape(name)}"]`);
         if (!row) return false;
-        if (row.hidden) {
-          const search = doc.getElementById?.('settings-search');
-          if (search) { search.value = ''; applySettingsSearch(); }
-        }
-        const group = row.closest?.('details.settings-group');
-        if (group && !group.open) group.open = true;
+        if (row.hidden || options.clearSearch) clearSearch();
+        const group = row.closest?.('[data-settings-group]');
+        if (group) showGroup(group.dataset.settingsGroup);
         const help = row.querySelector?.('details.setting-help');
-        if (help && !help.open) help.open = true;
+        if (help && !help.open && options.help !== false) help.open = true;
         row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
         row.classList.add('is-revealed');
         (context.setTimeout || setTimeout)(() => row.classList.remove('is-revealed'), 1800);
@@ -385,15 +549,16 @@
           row.hidden = !match;
           if (match) shown += 1;
         });
-        body.querySelectorAll('details.settings-group').forEach(group => {
+        // A search reads across every group: each one with a match shows,
+        // under its heading. Clearing it returns to the group that was open.
+        body.querySelectorAll('[data-settings-group]').forEach(group => {
           const any = group.querySelector('[data-setting-row]:not([hidden])');
-          group.hidden = Boolean(words.length) && !any;
-          if (words.length && any) group.open = true;
-          else if (!words.length) {
-            group.open = state.settingsGroupOpen.has(group.dataset.settingsGroup);
-          }
+          if (words.length) group.hidden = !any;
         });
         body.classList.toggle('is-searching', Boolean(words.length));
+        doc.getElementById?.('settings-layout')?.classList?.toggle(
+          'is-searching', Boolean(words.length));
+        showGroup(currentGroup(), { remember: false, keepScroll: true });
         if (count) {
           count.textContent = words.length
             ? `${shown} setting${shown === 1 ? '' : 's'} match` : '';
@@ -859,15 +1024,29 @@
               ? `${count} override${count === 1 ? '' : 's'} will apply to the next generate.`
               : 'No overrides — using preset defaults.';
         }
+        // The index entry's word: the preset's, or how many differ from it.
         const badge = doc.getElementById?.('advanced-settings-count');
         if (badge) {
-          badge.textContent = count ? String(count) : '';
-          badge.hidden = !count;
+          const text = count ? `${count} changed` : 'preset';
+          if (badge.textContent !== text) badge.textContent = text;
         }
+        (state.settingsSchema || []).forEach(group => {
+          const changed = changedIn(group);
+          const id = cssApi.escape(group.id);
+          const slot = doc.querySelector?.(`#settings-group-nav [data-group-count="${id}"]`);
+          if (slot) {
+            const text = changed ? `${changed} changed` : String(group.fields.length);
+            if (slot.textContent !== text) slot.textContent = text;
+            slot.classList?.toggle('is-changed', Boolean(changed));
+          }
+          const reset = doc.querySelector?.(`#settings-body [data-settings-reset-group="${id}"]`);
+          if (reset) reset.hidden = !changed;
+        });
         trackHistory();
         queueSettingsDraft();
         renderResolvedSettings();
         renderCreateContractInputs();
+        context.onOverridesChanged?.();
       }
 
       function renderResolvedSettings() {
@@ -957,6 +1136,13 @@
         updateOverrideCount,
         applyValues,
         renderResolvedSettings,
+        revealSetting,
+        showGroup,
+        currentGroup,
+        resetGroup,
+        revertSetting,
+        changes,
+        groupTitle,
         noteChange,
         noteSettingChange: name => noteChange(`changing ${settingLabel(name)}`),
         undo: () => stepHistory('undo'),

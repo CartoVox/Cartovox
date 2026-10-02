@@ -8,16 +8,29 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
-def test_builtin_preset_shows_only_deliberate_recipe_actions(atlas_page):
+def _open_advanced(atlas_page):
+    """Describe's Advanced section: the brief's eighth, under Limits."""
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
-    if not page.locator("#btn-advanced-settings").is_visible():
+    if not page.locator("#brief-tab-advanced").is_visible():
         page.get_by_role("button", name="Generate a new world").click()
         page.get_by_role(
             "button", name="Writing and world building").click()
-        page.locator("#btn-advanced-settings").wait_for(state="visible")
-    page.locator("#btn-advanced-settings").click()
-    page.locator("#tab-settings.active").wait_for(state="visible")
+        page.locator("#brief-tab-advanced").wait_for(state="visible")
+    page.locator("#brief-tab-advanced").click()
+    page.locator("#brief-section-advanced").wait_for(state="visible")
+    page.locator("#settings-body [data-setting-row]").first.wait_for(state="attached")
+    return page
+
+
+def test_builtin_preset_shows_only_deliberate_recipe_actions(atlas_page):
+    page = _open_advanced(atlas_page)
+    # A desk lists the groups; a phone picks one from a select.
+    recipes = page.locator('#settings-group-nav [data-settings-group-link="recipes"]')
+    if recipes.is_visible():
+        recipes.click()
+    else:
+        page.locator('#settings-group-select').select_option('recipes')
 
     assert page.locator("#btn-settings-save-recipe").is_visible()
     assert page.locator("#btn-settings-import-recipe").is_visible()
@@ -478,16 +491,10 @@ def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
 
 
 def test_advanced_settings_edits_undo_redo_and_survive_a_reset(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_workspace("create", "explorer")
-    if not page.locator("#btn-advanced-settings").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
-        page.get_by_role(
-            "button", name="Writing and world building").click()
-        page.locator("#btn-advanced-settings").wait_for(state="visible")
-    page.locator("#btn-advanced-settings").click()
-    page.locator("#tab-settings.active").wait_for(state="visible")
-    control = page.locator('#settings-body input[type="number"][data-setting]').first
+    page = _open_advanced(atlas_page)
+    # The group on screen; the list beside it opens the others.
+    control = page.locator(
+        '#settings-body [data-settings-group]:not([hidden]) input[type="number"][data-setting]').first
     control.wait_for(state="attached")
     name = control.get_attribute("data-setting")
     undo, redo = page.locator("#btn-settings-undo"), page.locator("#btn-settings-redo")
@@ -495,8 +502,6 @@ def test_advanced_settings_edits_undo_redo_and_survive_a_reset(atlas_page):
     original = control.input_value()
     changed = str(int(float(control.get_attribute("min") or 0)) + 1) if original != str(
         int(float(control.get_attribute("min") or 0)) + 1) else str(int(float(original)) + 1)
-    # Groups start folded; open the one that holds the control.
-    control.evaluate("el => { for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; }")
     control.scroll_into_view_if_needed()
     control.fill(changed)
     control.dispatch_event("change")

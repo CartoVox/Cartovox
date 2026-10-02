@@ -772,11 +772,6 @@ body {
 #app .candidate-controls .btn { height: var(--control-h-sm); }
 
 /* --- advanced world settings ------------------------------------------ */
-#app .settings-return-bar { min-height: 44px; padding: 6px 20px; gap: var(--space-3); background: var(--bg-raised); border-bottom: 1px solid var(--line); }
-#app .settings-return-bar .btn-sm { height: 28px; }
-#app .settings-return-bar strong { font-size: var(--text-base); }
-#app .settings-return-bar span { font-size: var(--text-sm); }
-#app .settings-layout .side-panel .side-head h2 { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xl); }
 #app .side-actions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 #app .side-actions .btn-block { height: var(--control-h-sm); }
 #app .side-actions #btn-settings-generate { height: var(--control-h); }

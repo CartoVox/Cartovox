@@ -45,11 +45,10 @@ def test_navigation_lifecycle_registers_tabs_panel_and_help_once():
           changes.push(['remove', id, type, this.handlers?.[type] === handler]);
         }});
       const tabs = [control('world', 'studio'), control('write', 'dossier')];
-      const returns = [control('return')], toggle = control('panel-toggle');
+      const toggle = control('panel-toggle');
       const modal = control('manual');
       const document = control('document');
-      document.querySelectorAll = selector =>
-        selector === '[data-return-create]' ? returns : [];
+      document.querySelectorAll = () => [];
       document.getElementById = () => null;
       const controller = navigation.create({document, state:{},
         storage:{getItem(){return null;}, setItem(){}},
@@ -69,7 +68,6 @@ def test_navigation_lifecycle_registers_tabs_panel_and_help_once():
         ["add", "panel-toggle", "click"],
         ["add", "world", "click"],
         ["add", "write", "click"],
-        ["add", "return", "click"],
         ["add", "document", "click"],
         ["add", "manual", "click"],
         ["add", "document", "keydown"],
@@ -119,18 +117,18 @@ def test_primary_and_child_workspace_navigation_preserves_handoffs():
       const calls = [];
       const item = id => ({id, classList:{add(name){calls.push(['add', id, name]);},
         remove(name){calls.push(['remove', id, name]);}}});
-      const studio = item('studio'), settingsParent = item('explorer');
-      const settings = item('tab-settings'), regional = item('tab-region-project');
+      const studio = item('studio'), scenes = item('scenes');
+      const settlement = item('tab-settlement'), regional = item('tab-region-project');
       const document = {
         querySelector(selector) {
-          if (selector === '.tab-btn[data-tab="settings"]') return null;
+          if (selector === '.tab-btn[data-tab="settlement"]') return null;
           if (selector === '.tab-btn[data-tab="region-project"]') return null;
-          if (selector === '.tab-btn[data-tab="explorer"]') return settingsParent;
+          if (selector === '.tab-btn[data-tab="scenes"]') return scenes;
           if (selector === '.tab-btn[data-tab="studio"]') return studio;
           return null;
         },
         getElementById(id) {
-          return id === 'tab-settings' ? settings
+          return id === 'tab-settlement' ? settlement
             : id === 'tab-region-project' ? regional : null;
         },
       };
@@ -138,18 +136,18 @@ def test_primary_and_child_workspace_navigation_preserves_handoffs():
         setTimeout(callback, delay){calls.push(['timer', delay]); callback();},
         closeCompactWorldPanelsAfterNavigation(tab){calls.push(['close', tab]);},
         renderCapabilityTour(){calls.push('tour');},
-        loadSettingsSchema(options){calls.push(['settings', options]);},
         loadRegionalProjects(){calls.push('regional');},
-        elements:{tabs:[studio, settingsParent], tabViews:[settings, regional]}});
-      controller.switchTab('settings', {settings:{focus:'climate'}});
+        elements:{tabs:[studio, scenes], tabViews:[settlement, regional]}});
+      controller.switchTab('settlement');
       controller.switchTab('region-project');
       return calls;
     """)
-    assert ["settings", {"focus": "climate"}] in result
+    # Advanced settings is a section of Describe now, not a child workspace;
+    # the two that remain keep their parent's tab lit.
     assert "regional" in result
-    assert ["add", "explorer", "active"] in result
+    assert ["add", "scenes", "active"] in result
     assert ["add", "studio", "active"] in result
-    assert ["close", "settings"] in result
+    assert ["close", "settlement"] in result
     assert ["close", "region-project"] in result
 
 
@@ -181,112 +179,31 @@ def test_closing_first_run_help_records_version_and_restores_focus():
     assert "focus-return" in result["calls"]
 
 
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_advanced_settings_shows_one_panel_and_arrives_on_the_sheet():
-    """The map review and the settings sheet take turns, never share a column.
-
-    Stacked, the review's own height left the sheet with none: an author who
-    imported a map could not reach Advanced settings at all, because the
-    button opened a workspace whose settings were zero pixels tall.
-    """
-    result = _run("""
-      const attrs = {}, classes = {};
-      const button = (id, view) => ({id, dataset:{settingsView:view}, attrs:{},
-        classList:{toggle(name, on){classes[id] = on;}},
-        setAttribute(name, value){this.attrs[name] = value;}});
-      const review = button('btn-settings-view-import', 'import');
-      const sheet = button('btn-settings-view-settings', 'settings');
-      const tab = {id:'tab-settings',
-        setAttribute(name, value){attrs[name] = value;},
-        classList:{add(){}, remove(){}}};
-      const bar = {hidden:null};
-      bar.classList = {toggle(name, on){bar.hidden = on;}};
-      const document = {
-        querySelector(){return null;},
-        querySelectorAll(selector){
-          return selector === '#settings-view-switch [data-settings-view]'
-            ? [review, sheet] : [];
-        },
-        getElementById(id){
-          return id === 'tab-settings' ? tab
-            : id === 'settings-view-switch' ? bar : null;
-        },
-      };
-      const seen = [];
-      const controller = navigation.create({document, state:{},
-        setTimeout(callback){callback();},
-        loadSettingsSchema(){seen.push('schema');},
-        elements:{tabs:[], tabViews:[]}});
-      const steps = [];
-      const snapshot = note => steps.push({note, view:attrs['data-settings-view'],
-        switchHidden:bar.hidden, review:classes[review.id],
-        sheet:classes[sheet.id], selected:[review.attrs['aria-selected'],
-          sheet.attrs['aria-selected']]});
-      controller.setSettingsViewsAvailable(true);
-      controller.setSettingsView('import');
-      snapshot('map arrives');
-      controller.switchTab('settings');
-      snapshot('advanced settings opened');
-      controller.setSettingsViewsAvailable(false);
-      snapshot('map removed');
-      return {steps, settingsView:controller.settingsView(), seen};
-    """)
-    arrival, opened, removed = result["steps"]
-    # A map arriving puts its review in front, with the switch to leave it.
-    assert arrival == {"note": "map arrives", "view": "import",
-                       "switchHidden": False, "review": True, "sheet": False,
-                       "selected": ["true", "false"]}
-    # The button named "Advanced settings" opens the settings.
-    assert opened["view"] == "settings"
-    assert opened["selected"] == ["false", "true"]
-    assert opened["switchHidden"] is False
-    assert result["seen"] == ["schema"]
-    # With no map to review there is nothing to switch between.
-    assert removed["view"] == "settings"
-    assert removed["switchHidden"] is True
-    assert result["settingsView"] == "settings"
-
-
-def test_advanced_settings_panels_never_share_the_workspace_column():
-    """The stacking that hid the settings sheet must stay undone."""
+def test_advanced_settings_live_in_describe_not_a_workspace_of_their_own():
+    """The settings used to be a workspace of their own, where the author could
+    not see what they did; the map review shared it and had to take turns.
+    Now the sheet is Describe's Advanced section and the review is the
+    Import/Draw path's Confirm coastline step, so neither needs a switch."""
     index = (WEB / "index.html").read_text(encoding="utf-8")
-    styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+    navigation_source = (WEB / "workspace-navigation.js").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    workshop = (WEB / "import-workshop.js").read_text(encoding="utf-8")
-    assert 'id="settings-view-switch"' in index
-    assert 'data-settings-view="import"' in index
-    assert 'data-settings-view="settings"' in index
-    assert 'class="settings-layout" id="settings-layout"' in index
-    for rule in (
-        '#tab-settings[data-settings-view="settings"] > .import-workshop'
-        ' { display: none; }',
-        '#tab-settings[data-settings-view="import"] > .settings-layout'
-        ' { display: none; }',
-    ):
-        assert rule in styles
-    # The review scrolls inside the column rather than overflowing past it.
-    assert "flex: 1 1 auto; min-height: 0; overflow-y: auto;" in styles
-    # And each of its two columns ends inside the panel. A column sized from
-    # the viewport while the panel scrolled behind it finished below the
-    # window, so the last question could only be reached by scrolling the
-    # panel as well -- which took the previews it explains off the screen.
-    bounded = styles[styles.index(
-        "#tab-settings > .import-workshop { display: flex;"):]
-    bounded = bounded[:bounded.index("@media (max-width: 620px) {")]
-    assert "flex: 1 1 auto; min-height: 18rem; align-items: stretch;" in bounded
-    assert "100dvh" not in bounded
-    # The stacked fallback gives the height back to the panel, and says so at
-    # the same depth: a bare `.import-controls` could not outrank the scoped
-    # rule that made the column a scroller.
-    stacked = bounded[bounded.index("@media (max-width: 1099px) {"):]
-    assert "#tab-settings > .import-workshop { display: block; }" in stacked
-    assert stacked.count("#tab-settings > .import-workshop .import-visuals") == 1
-    # A map arriving shows its review; losing the map gives the sheet the
-    # whole workspace back.
-    assert "context.showMapReview?.();" in workshop
-    assert workshop.count("context.hideMapReview?.();") == 2
-    assert "showMapReview: () => {" in app
-    assert "hideMapReview: () => setSettingsViewsAvailable(false)," in app
+    assert 'id="tab-settings"' not in index
+    assert 'id="settings-view-switch"' not in index
+    describe = index[index.index('id="create-stage-describe"'):
+                     index.index('data-create-stage="candidates"')]
+    for control in ('id="brief-section-advanced"', 'id="settings-body"',
+                    'id="settings-search"', 'id="settings-group-nav"',
+                    'id="btn-settings-undo"', 'id="btn-settings-save-recipe"',
+                    'id="advanced-consequence"'):
+        assert control in describe, control
+    # The map review is in the Import/Draw path's own holder.
+    doors = index[index.index('id="create-doors-source"'):]
+    assert doors.index('id="import-workshop"') < doors.index('</div>\n            <header')
+    assert "setSettingsView" not in navigation_source
+    assert "tabId === 'settings'" not in navigation_source
+    # Every way in goes through one function.
+    assert "async function openAdvancedSettings(options = {}) {" in app
+    assert "switchTab('settings'" not in app
 
 
 def test_workspace_navigation_loads_before_app_and_keeps_private_shims():

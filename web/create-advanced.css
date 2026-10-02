@@ -1,0 +1,650 @@
+/* Advanced settings, a section of Describe.
+
+   The sheet sits in Describe's main area like any other section of the
+   brief: a list of its groups beside the one group on screen, a search that
+   reads across all of them above. Each pane scrolls inside itself; the sheet
+   never does. While it is open, "Your world so far" becomes what the
+   settings do (advanced-preview.js): a quick map with the preset's settings
+   or yours, what changed, what a build costs.
+
+   Quiet like the rest of the brief: tone rather than lines, no frames; the
+   one brass mark on the sheet stays the search's. */
+
+/* The index entry, after a gap: the brief's seven sections, then this. */
+body.create-workspace-ready #app #tab-explorer .brief-index-advanced {
+  margin-top: var(--space-4);
+}
+
+/* The section fills its pane; the list and the group scroll on their own. */
+body.create-workspace-ready #app #tab-explorer[data-brief-section="advanced"] .create-describe-grid > .brief-panel {
+  overflow: hidden;
+  padding-right: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-advanced {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-head {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-head > h2 {
+  flex: 1 1 auto;
+}
+
+/* The draft's state sits at the end of the search row; a search's count
+   takes its place while there is one. */
+body.create-workspace-ready #app #tab-explorer .advanced-draft-status {
+  flex: 0 0 auto;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-search-count:not(:empty) + .advanced-draft-status {
+  display: none;
+}
+
+/* Nothing to say until there is a draft. */
+body.create-workspace-ready #app #tab-explorer .advanced-draft-status[data-state="empty"] {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-head-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-search {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-search > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-h-sm);
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-search-count {
+  flex: 0 0 auto;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1 var(--mono);
+  white-space: nowrap;
+}
+
+/* The list of groups beside the group on screen. */
+body.create-workspace-ready #app #tab-explorer .advanced-sheet {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--space-4);
+  min-height: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-sheet > .settings-group-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-sheet .settings-nav-link {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 0;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: 400 var(--text-sm)/1.2 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Recipes heads the list and stands a little apart from the groups. */
+body.create-workspace-ready #app #tab-explorer .advanced-sheet .settings-nav-link[data-settings-group-link="recipes"] {
+  margin-bottom: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-sheet .settings-nav-link:hover,
+body.create-workspace-ready #app #tab-explorer .advanced-sheet .settings-nav-link:focus-visible {
+  background: var(--bg-hover);
+  color: var(--ink);
+  outline-offset: -2px;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-sheet .settings-nav-link[aria-current="true"] {
+  background: var(--sheet-3);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-nav-name {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-nav-count {
+  flex: 0 0 auto;
+  color: var(--ink-3);
+  font: 400 var(--text-2xs)/1 var(--mono);
+  white-space: nowrap;
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-nav-count.is-changed {
+  color: var(--accent-hi);
+}
+
+/* The phone's group picker; a desk has the list. */
+body.create-workspace-ready #app #tab-explorer .settings-group-select {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane {
+  min-width: 0;
+  min-height: 0;
+  padding-right: var(--space-2);
+}
+
+/* The group on screen: its name, how many settings, Reset group when any
+   differ, then its settings in as many columns as fit. */
+body.create-workspace-ready #app #tab-explorer .advanced-pane > .settings-body {
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane > .settings-body > * {
+  max-width: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .settings-group {
+  margin: 0 0 var(--space-5);
+  border: 0;
+  scroll-margin-top: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .settings-group[hidden] {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .settings-group-head > h3,
+body.create-workspace-ready #app #tab-explorer .advanced-recipes > h3 {
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font: 500 var(--text-base)/1.3 var(--serif);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .settings-group-count {
+  padding: 0;
+  border: 0;
+  color: var(--ink-3);
+  font: 400 var(--text-2xs)/1 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-group-reset {
+  margin-left: auto;
+  font-size: var(--text-xs);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  align-items: start;
+  column-gap: var(--space-5);
+  padding: 0;
+}
+
+/* A setting is two lines: its name over its cost, the control beside both.
+   Opened, the explanation takes the row's whole width under them. */
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row {
+  grid-template-columns: minmax(0, 1fr) 10rem;
+  grid-template-rows: auto auto;
+  gap: 2px var(--space-3);
+  padding: 6px var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row > .setting-meta {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row > :is(input, select) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row > .setting-help {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row > .setting-help[open] {
+  grid-column: 1 / -1;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row:has(> .setting-help[open]) > :is(input, select) {
+  grid-row: 1;
+}
+
+/* A choice's answers can be long ("Retrograde: against its orbit, as
+   Venus"), so it takes the row's width under its name and reads whole. */
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row:has(> select) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row > select {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  width: auto;
+  min-width: 10rem;
+  max-width: 100%;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row:has(> select) > .setting-help {
+  grid-row: 3;
+}
+
+/* A search shows each group that has a match, headed; the list stands back
+   while it does. */
+body.create-workspace-ready #app #tab-explorer #settings-layout.is-searching .settings-nav-link {
+  color: var(--ink-3);
+}
+
+/* Recipes: the whole Create sheet saved, exported and brought back, and
+   what the preset set against what was changed. */
+body.create-workspace-ready #app #tab-explorer .advanced-recipes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 36rem;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-recipes[hidden] {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-override-count,
+body.create-workspace-ready #app #tab-explorer .advanced-recipe-status,
+body.create-workspace-ready #app #tab-explorer .advanced-link-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-recipe-status:empty,
+body.create-workspace-ready #app #tab-explorer .advanced-link-note:empty {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-recipe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-recipes .settings-resolved {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-recipes .recipe-saved {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* With The planet's group: the year in step with the orbit. */
+body.create-workspace-ready #app #tab-explorer .settings-link-year-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-link-year-row[hidden] {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .settings-link-year {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* "Your world so far", while Advanced is open, is what the settings do. ---- */
+body.create-workspace-ready #app #tab-explorer[data-advanced-open="true"] .brief-reading > :is(#brief-reading-title, .brief-reading-pictures, .brief-reading-shape, .brief-reading-body, .brief-reading-counts, .brief-reading-search) {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-consequence {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-consequence[hidden] {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-consequence > .eyebrow {
+  align-self: flex-start;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview {
+  display: grid;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* A reserved 2:1 box: the map that lands replaces the last one in place. */
+body.create-workspace-ready #app #tab-explorer .advanced-preview-map {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  background: var(--sheet-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-map > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity .2s ease-out;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-consequence[data-preview="loading"] .advanced-preview-map > img {
+  opacity: .72;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-state {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  padding: 2px 6px;
+  background: var(--sheet-2);
+  color: var(--ink-2);
+  font: 400 var(--text-2xs)/1.3 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-state:empty {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-consequence[data-preview="failed"] .advanced-preview-state {
+  color: var(--danger);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--well);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-toggle > button {
+  min-height: 0;
+  height: auto;
+  padding: var(--space-1) 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-toggle > button[aria-checked="true"] {
+  background: var(--sheet-3);
+  color: var(--ink);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-seed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-seed > input {
+  width: 7.5rem;
+  height: var(--control-h-sm);
+  margin: 0;
+  font: 400 var(--text-xs)/1 var(--mono);
+  text-align: right;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-seed > input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-reach {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-preview-reach:empty {
+  display: none;
+}
+
+/* What changed: each setting, the preset's value to yours, and a way back. */
+body.create-workspace-ready #app #tab-explorer .advanced-changes {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-changes-count {
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-changes-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-change-name {
+  grid-column: 1;
+  justify-self: start;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 var(--text-sm)/1.3 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-change-name:hover {
+  text-decoration: underline;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-change-values {
+  grid-column: 1;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.4 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-change-yours {
+  color: var(--accent-hi);
+}
+
+/* A change the quick map cannot show reads quieter. */
+body.create-workspace-ready #app #tab-explorer .advanced-change.is-off-map .advanced-change-yours {
+  color: var(--ink-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-change-revert {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 28px;
+  height: 28px;
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-changes-none {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-cost {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--text-xs)/1.4 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .advanced-generate {
+  flex: 0 0 auto;
+  align-self: flex-start;
+}
+
+/* A laptop: the list and the controls give up a little width to the names. */
+@media (max-width: 1280px) {
+  body.create-workspace-ready #app #tab-explorer .advanced-sheet {
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+    column-gap: var(--space-3);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-pane .setting-row {
+    grid-template-columns: minmax(0, 1fr) 8rem;
+  }
+}
+
+/* Laptop and tablet: the index is a row; the gap goes sideways. */
+@media (max-width: 1099px) {
+  body.create-workspace-ready #app #tab-explorer .brief-index-advanced {
+    margin-top: 0;
+    margin-left: var(--space-4);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-sheet {
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+  }
+}
+
+/* Compact: the group list becomes a picker, the sheet and the page scroll
+   as one, and what the settings do sits above the sheet. */
+@media (max-width: 899px) {
+  body.create-workspace-ready #app #tab-explorer[data-brief-section="advanced"] .create-describe-grid > .brief-panel {
+    overflow: visible;
+  }
+
+  body.create-workspace-ready #app #tab-explorer[data-advanced-open="true"] .create-describe-grid > .brief-index { order: 0; }
+  body.create-workspace-ready #app #tab-explorer[data-advanced-open="true"] .create-describe-grid > .brief-reading { order: 1; }
+  body.create-workspace-ready #app #tab-explorer[data-advanced-open="true"] .create-describe-grid > .brief-panel { order: 2; }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-head {
+    flex-wrap: wrap;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-search {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-search > input {
+    flex-basis: 100%;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-sheet > .settings-group-nav {
+    display: none;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .settings-group-select {
+    display: block;
+    width: 100%;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-pane {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-pane .settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .advanced-changes-list {
+    max-height: 12rem;
+  }
+}

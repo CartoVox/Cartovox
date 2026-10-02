@@ -316,7 +316,7 @@ def test_the_thesis_reading_suggests_and_applies_cues():
         'brief-maritime','brief-magic','brief-magic-source','brief-magic-cost','brief-name-length',
         'brief-apostrophes','brief-family-relation','brief-family-min','brief-family-max',
         'brief-family-allowed','brief-family-forbidden','brief-must-have','brief-avoid',
-        'brief-domestication-hearths','btn-advanced-settings','btn-generation-adjust',
+        'brief-domestication-hearths','btn-generation-adjust',
         'brief-thesis-reading','btn-brief-example'];
       ids.forEach(node);
       node('brief-temperature').value='temperate';node('brief-maritime').value='mixed';

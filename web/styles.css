@@ -4105,53 +4105,8 @@ input[type=range]::-moz-range-thumb {
 
 /* ============================================================= settings == */
 
-#tab-settings.active { display: flex; flex-direction: column; }
-
-.settings-return-bar {
-  flex: none;
-  min-height: 50px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-panel);
-}
-.settings-return-bar > div { min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); }
-.settings-return-bar strong { font-size: var(--text-base); font-weight: 600; white-space: nowrap; }
-.settings-return-bar span { color: var(--ink-3); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings-return-bar:has(> .settings-history) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-.settings-return-bar > div.settings-history { display: flex; align-items: center; gap: 6px; }
-
-/* The map review and the settings sheet are views of one workspace, not a
-   stack: only one is in the flex column at a time, so neither can squeeze
-   the other out of it. */
-.settings-view-switch {
-  flex: none; display: flex; gap: 2px;
-  padding: 6px 14px 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-panel);
-}
-.settings-view-btn {
-  padding: 6px var(--space-3);
-  border: 0; border-bottom: 2px solid transparent; background: none;
-  color: var(--ink-3); font-size: var(--text-sm); font-weight: 600;
-  cursor: pointer;
-}
-.settings-view-btn:hover { color: var(--ink); }
-.settings-view-btn.active { color: var(--ink); border-bottom-color: var(--accent); }
-#tab-settings[data-settings-view="settings"] > .import-workshop { display: none; }
-#tab-settings[data-settings-view="import"] > .settings-layout { display: none; }
-
-.settings-layout {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
-  height: auto;
-  min-height: 0;
-}
-
+/* Advanced settings is a section of Describe (create-advanced.css lays it
+   out); these are the sheet's own rows and groups. */
 .settings-group-nav { display: flex; flex-direction: column; gap: 1px; margin-top: 18px; }
 .heightfield-upload {
   display: grid;
@@ -7089,7 +7044,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 
 @media (max-width: 1099px) {
   .app-header { grid-template-columns: auto 1fr auto; gap: var(--space-3); }
-  .studio-layout, .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .settings-layout, .dossier-layout {
+  .studio-layout, .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .dossier-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: auto;
     align-content: start;
@@ -7244,7 +7199,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
     flex: none;
     overflow: visible;
   }
-  .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .settings-layout, .dossier-layout { display: block; }
+  .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .dossier-layout { display: block; }
   .globe-panel { min-height: auto; }
   .globe-viewport { max-height: none; width: 100%; }
   .measurements { max-height: none; overflow: visible; }
@@ -7314,11 +7269,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   body.campaign-player-presenting #app { padding-bottom: 0; }
   body.campaign-player-presenting .campaign-stage { padding: 14px 10px 32px; }
   .side-panel { max-height: none; overflow: visible; }
-  .settings-layout .settings-group-nav { display: none; }
-  .settings-return-bar { grid-template-columns: minmax(0, 1fr) auto; }
-  .settings-return-bar > div { display: none; }
-  .settings-return-bar:has(> .settings-history) { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .settings-return-bar > div.settings-history { display: flex; }
   .settings-body { padding: 22px 14px 72px; }
   .setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-block: var(--space-3); }
   .dossier-content { padding: var(--space-5) var(--space-4) 72px; }
@@ -7701,54 +7651,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .import-names-language select { width: auto; max-width: 100%; min-height: 0; }
 .import-visuals .import-reading-figure { max-width: 480px; }
 .import-visuals .import-reading-block { margin-top: 20px; }
-#tab-settings > .import-workshop {
-  padding: var(--space-5); margin: 0; border: 1px solid var(--line);
-  border-radius: 0;
-  /* Its own scroller within the workspace column. The section used to take
-     its content height in a column that does not scroll, so anything past
-     the fold — the reading, the extent choices — was simply cut off. */
-  flex: 1 1 auto; min-height: 0; overflow-y: auto;
-}
-#tab-settings > .import-workshop .import-workshop-head h5 { font-size: var(--text-2xl); }
-#tab-settings > .import-workshop .import-preview-pair { gap: var(--space-4); }
-#tab-settings > .import-workshop .import-preview-pair figcaption { font-size: var(--text-base); }
-/* Two columns, each reaching its own end inside the panel.
-   The questions column used to carry a guessed `100dvh - 20rem` height while
-   the panel scrolled behind it, so its box ended below the window: the last
-   question could only be reached by scrolling the panel as well, which slid
-   the previews it was meant to be read against out from beside it. The panel
-   holds the height here and hands the rest to the two columns, so neither
-   number is guessed and one wheel scrolls one thing. The floor keeps a window
-   too short for both columns honest: the panel's own scroller above takes
-   over rather than crushing them to nothing. */
-#tab-settings > .import-workshop { display: flex; flex-direction: column; }
-#tab-settings > .import-workshop > .import-review-layout {
-  flex: 1 1 auto; min-height: 18rem; align-items: stretch;
-}
-#tab-settings > .import-workshop .import-visuals,
-#tab-settings > .import-workshop .import-controls {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
-  padding-right: var(--space-2);
-}
-/* One column below the two-column breakpoint, and one scroller with it: the
-   panel scrolls, the columns do not. Scoped to the same depth as the rules
-   above, which a bare class selector could not outrank. */
+/* One column below the two-column breakpoint, and one scroller with it. */
 @media (max-width: 1099px) {
   .import-review-layout { grid-template-columns: minmax(0, 1fr); }
-  #tab-settings > .import-workshop { display: block; }
-  #tab-settings > .import-workshop .import-visuals,
-  #tab-settings > .import-workshop .import-controls,
   .import-controls {
     max-height: none; overflow-y: visible; overscroll-behavior-y: auto;
     scrollbar-gutter: auto; padding-right: 0;
   }
-}
-@media (max-width: 620px) {
-  #tab-settings > .import-workshop { padding: var(--space-3); }
-  #tab-settings > .import-workshop .import-preview-pair { grid-template-columns: minmax(0, 1fr); }
 }
 .import-preview-pair figure { min-width: 0; margin: 0; }
 .import-preview-pair img {

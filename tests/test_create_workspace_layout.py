@@ -434,19 +434,22 @@ def test_the_search_ends_the_summary_and_the_bar(page):
 
 
 def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
-    """The guide, Reset all and Advanced settings are ways around the sheet,
-    not what it is for: one line, no fill, quieter than the search."""
+    """The guide and Reset all are ways around the sheet, not what it is
+    for: one line, no fill, quieter than the search. Advanced settings is
+    not among them: it is the brief's own section, under Limits."""
     guide = _rect(page, "#btn-open-checklist")
     reset = _rect(page, "#btn-reset-create-defaults")
-    advanced = _rect(page, "#btn-advanced-settings")
     search = _rect(page, "#btn-roll-batch")
-    assert abs(guide["y"] - advanced["y"]) < 2 and abs(reset["y"] - advanced["y"]) < 2, "one line"
-    assert guide["x"] < reset["x"] < advanced["x"]
-    assert advanced["y"] < search["y"]
-    assert advanced["height"] < search["height"], "quieter than what commits"
-    for control in ("btn-open-checklist", "btn-reset-create-defaults", "btn-advanced-settings"):
+    assert abs(guide["y"] - reset["y"]) < 2, "one line"
+    assert guide["x"] < reset["x"]
+    assert reset["y"] < search["y"]
+    assert reset["height"] < search["height"], "quieter than what commits"
+    for control in ("btn-open-checklist", "btn-reset-create-defaults"):
         fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")
         assert fill in ("rgba(0, 0, 0, 0)", "transparent"), (control, fill)
+    assert page.locator("#create-stage-describe .create-stage-head #brief-tab-advanced").count() == 0
+    limits, advanced = _rect(page, "#brief-tab-limits"), _rect(page, "#brief-tab-advanced")
+    assert advanced["y"] > limits["y"] + limits["height"] + 8, "after a quiet gap"
 
 
 # --------------------------------------------------------------------------
@@ -665,7 +668,7 @@ def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
           '#create-steps [data-steps-for="search"] .create-step-name')]
           .map(name => name.getBoundingClientRect().width > 2)""")
         assert shown == [True, False, False, False]
-        for control in ("btn-open-checklist", "btn-advanced-settings",
+        for control in ("btn-open-checklist",
                         "btn-roll-batch", "btn-create-seed-shortcut"):
             box = _rect(page, f"#{control}")
             assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control
@@ -685,7 +688,8 @@ def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
 # The brief, the doors, Deep Time and the assets
 # --------------------------------------------------------------------------
 
-SECTIONS = ("story", "planet", "land", "peoples", "tongues", "tectonics", "limits")
+SECTIONS = ("story", "planet", "land", "peoples", "tongues", "tectonics", "limits",
+            "advanced")
 
 
 def _section(page):
@@ -693,11 +697,12 @@ def _section(page):
       .filter(section => !section.hidden).map(section => section.dataset.briefSection)""")
 
 
-def test_the_brief_is_seven_sections_one_on_screen(page):
+def test_the_brief_is_eight_sections_one_on_screen(page):
     """Every control of the brief lives in one section, by id; the index
-    opens one at a time, by click or by arrow key, and remembers it."""
+    opens one at a time, by click or by arrow key, and remembers it. The
+    eighth is Advanced settings, the whole sheet."""
     tabs = page.locator("#brief-index [role='tab']")
-    assert tabs.count() == 7
+    assert tabs.count() == 8
     assert [t.get_attribute("data-brief-section") for t in tabs.all()] == list(SECTIONS)
     assert _section(page) == ["story"]
     homes = {
@@ -715,6 +720,13 @@ def test_the_brief_is_seven_sections_one_on_screen(page):
         "tectonics": ("director-panel", "director-map", "btn-director-apply",
                       "director-stages"),
         "limits": ("brief-must-have", "brief-avoid"),
+        "advanced": ("settings-search", "settings-group-nav", "settings-group-select",
+                     "settings-body", "btn-settings-undo", "btn-settings-redo",
+                     "btn-settings-reset", "settings-recipes", "btn-settings-save-recipe",
+                     "btn-settings-import-recipe", "btn-settings-export-recipe",
+                     "btn-settings-delete-recipe", "settings-recipe-list",
+                     "settings-override-count", "settings-resolved",
+                     "settings-link-year", "settings-draft-status"),
     }
     for name, ids in homes.items():
         for control in ids:
@@ -729,8 +741,8 @@ def test_the_brief_is_seven_sections_one_on_screen(page):
     assert _section(page) == ["peoples"]
     assert page.evaluate("document.activeElement.id") == "brief-tab-peoples"
     page.locator("#brief-tab-peoples").press("End")
-    assert _section(page) == ["limits"]
-    page.locator("#brief-tab-limits").press("Home")
+    assert _section(page) == ["advanced"]
+    page.locator("#brief-tab-advanced").press("Home")
     assert _section(page) == ["story"]
     page.locator("#brief-tab-tongues").click()
     assert page.evaluate("window.localStorage.getItem('cartovox.createBriefSection.v1')") == "tongues"
@@ -742,6 +754,67 @@ def test_the_brief_is_seven_sections_one_on_screen(page):
     # The summary's pictures open their sections.
     page.locator("#btn-brief-go-planet").click()
     assert _section(page) == ["planet"]
+
+
+def test_advanced_turns_the_summary_into_what_the_settings_do(browser):
+    """Advanced opens in Describe's own frame: the sheet in the main area,
+    and "Your world so far" becomes its consequence -- a map with the
+    preset's settings or yours, what changed, and what a build costs. The
+    sheet never scrolls; the list and the group scroll in their own panes."""
+    for width, height in ((1440, 900), (1280, 720)):
+        page = _open(browser, width=width, height=height)
+        try:
+            events = page.evaluate("""() => { window.advancedEvents = [];
+              document.getElementById('tab-explorer').addEventListener('cartovox:advanced',
+                event => window.advancedEvents.push(event.detail.open)); }""")
+            assert page.locator("#advanced-consequence").is_hidden()
+            page.locator("#brief-tab-advanced").click()
+            assert _section(page) == ["advanced"]
+            assert page.locator("#tab-explorer").get_attribute("data-advanced-open") == "true"
+            assert page.locator("#advanced-consequence").is_visible()
+            for hidden in ("#brief-reading-title", ".brief-reading-pictures",
+                           ".brief-reading-search"):
+                assert page.locator(f"#brief-reading {hidden}").is_hidden(), hidden
+            preview = _rect(page, ".advanced-preview-map")
+            assert abs(preview["width"] / preview["height"] - 2) < 0.05, "a reserved 2:1 box"
+            side, main = _rect(page, "#brief-reading"), _rect(page, "#brief-section-advanced")
+            assert main["x"] + main["width"] <= side["x"], "the sheet beside, not under"
+            sheet = _rect(page, "#settings-layout")
+            assert sheet["y"] + sheet["height"] <= side["y"] + side["height"] + 1
+            assert page.evaluate("""() => {
+              const se = document.scrollingElement;
+              const stage = document.getElementById('create-stage-describe');
+              return se.scrollHeight <= se.clientHeight + 1
+                && stage.scrollHeight <= stage.clientHeight + 1; }""")
+            # Leaving the section, or the step, gives the summary back.
+            page.locator("#brief-tab-story").click()
+            assert page.locator("#advanced-consequence").is_hidden()
+            assert page.locator("#tab-explorer").get_attribute("data-advanced-open") is None
+            assert page.evaluate("window.advancedEvents") == [True, False]
+            # Every way in lands here, from any step.
+            _publish(page, "describe candidates", progress="choose")
+            page.locator("#create-step-candidates").click()
+            page.evaluate("window.AtlasCreateWorkspaceController.openAdvanced()")
+            assert _shown_stage(page) == ["describe"]
+            assert _section(page) == ["advanced"]
+            assert page.evaluate("document.activeElement.id") == "brief-tab-advanced"
+            assert page.script_errors == []
+        finally:
+            page.close()
+
+
+def test_advanced_on_a_phone_puts_what_it_does_above_the_sheet(browser):
+    page = _open(browser, width=390, height=844)
+    try:
+        page.locator("#brief-tab-advanced").scroll_into_view_if_needed()
+        page.locator("#brief-tab-advanced").click()
+        assert page.locator("#settings-group-select").is_visible()
+        assert page.locator("#settings-group-nav").is_hidden()
+        consequence, sheet = _rect(page, "#advanced-consequence"), _rect(page, "#settings-layout")
+        assert consequence["y"] + consequence["height"] <= sheet["y"]
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    finally:
+        page.close()
 
 
 def test_revealing_a_brief_control_opens_its_section(page):
@@ -811,7 +884,9 @@ def test_import_and_draw_keep_their_doors_on_this_sheet(page):
     assert page.locator("#tab-explorer #heightfield-drop").count() == 1
     assert page.locator("#tab-explorer #btn-draw-world").count() == 1
     assert page.locator("#tab-explorer #import-workshop").count() == 1
-    assert page.locator("#tab-settings #heightfield-drop").count() == 0
+    # The holder they stand in until the shell composes the path is gone.
+    assert page.locator("#create-doors-source").count() == 0
+    assert page.locator("#create-doors #heightfield-drop").count() == 1
     assert page.locator("#heightfield-drop").is_visible()
     assert page.locator("#btn-draw-world").is_visible()
     assert not page.locator("#create-candidates-title").is_visible()

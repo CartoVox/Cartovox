@@ -300,7 +300,7 @@
         // scroll to the foundation row and focus its "Review map" button,
         // which only pointed at the panel below; reviewImportMap lands on
         // the control that clears the block.
-        if (!context.reviewImportMap?.()) context.switchTab?.('settings');
+        context.reviewImportMap?.();
         return false;
       }
 

@@ -23,7 +23,6 @@ def close_viewer(page):
 
 def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
     page = open_create(atlas_page)
-    page.locator('#btn-advanced-settings').click()
     page.locator('#terrain-heightfield-file').set_input_files({
         'name': 'long-project.png', 'mimeType': 'image/png',
         'buffer': (Path(os.environ['ATLAS_IMPORT_REFERENCE_FILE']).read_bytes()

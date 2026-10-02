@@ -35,7 +35,6 @@
       const flushManuscript = context.flushManuscript || (() => {});
       const restoreSettingsDraft = context.restoreSettingsDraft || (() => {});
       const renderActiveCodexView = context.renderActiveCodexView || (() => {});
-      const loadSettingsSchema = context.loadSettingsSchema || (() => {});
       const loadArchive = context.loadArchive || (() => {});
       const loadWorldIntoStudio = context.loadWorldIntoStudio || (() => {});
       const loadRegionalProjects = context.loadRegionalProjects || (() => {});
@@ -45,7 +44,6 @@
       const ownedListeners = [];
       let initialized = false;
       let manualReturnFocus = null;
-      let settingsView = 'settings';
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -122,7 +120,6 @@
         else flushManuscript();
         if (tabId === 'explorer') restoreSettingsDraft();
         if (tabId === 'dossier') renderActiveCodexView();
-        if (tabId === 'settings') loadSettingsSchema();
         if (tabId === 'archive') loadArchive();
         if (tabId !== 'studio' && state.previewReturnWorldId) {
           const returnWorldId = state.previewReturnWorldId;
@@ -136,48 +133,6 @@
         elements.tabs.forEach(btn => {
           listen(btn, 'click', () => activatePrimaryTab(btn));
         });
-        doc.querySelectorAll?.('[data-return-create]').forEach(control => {
-          listen(control, 'click', event => {
-            event.preventDefault();
-            switchTab('explorer');
-          });
-        });
-      }
-
-      /* Advanced settings holds two panels that each want the whole column:
-         the map review an import or a drawing lands in, and the settings
-         sheet. Show one at a time. Arriving at the workspace shows the
-         sheet, because that is what its button promises; a map arriving
-         shows the review, because a coastline wants checking first. */
-      function setSettingsView(view) {
-        const wanted = view === 'import' ? 'import' : 'settings';
-        settingsView = wanted;
-        const tab = doc.getElementById?.('tab-settings');
-        tab?.setAttribute?.('data-settings-view', wanted);
-        doc.querySelectorAll?.(
-          '#settings-view-switch [data-settings-view]')?.forEach?.(button => {
-          const selected = button.dataset?.settingsView === wanted;
-          button.classList?.toggle('active', selected);
-          button.setAttribute?.('aria-selected', selected ? 'true' : 'false');
-        });
-        return wanted;
-      }
-
-      /* The switch is only meaningful while there is a map to review; with
-         no import pending the sheet is the whole workspace. */
-      function setSettingsViewsAvailable(available) {
-        doc.getElementById?.('settings-view-switch')
-          ?.classList?.toggle('hidden', !available);
-        if (!available) setSettingsView('settings');
-        return Boolean(available);
-      }
-
-      function setupSettingsViews() {
-        listen(doc.getElementById?.('settings-view-switch'), 'click', event => {
-          const button = event.target?.closest?.('[data-settings-view]');
-          if (!button) return;
-          setSettingsView(button.dataset.settingsView);
-        });
       }
 
       function switchTab(tabId, options = {}) {
@@ -189,20 +144,14 @@
           return;
         }
         closeCompactWorldPanels(tabId);
-        // Advanced Settings and Regional Projects are child workspaces, not
-        // primary lifecycle tabs, but preserve their parent navigation cue.
+        // Regional Projects, Settlement Studio and the gallery are child
+        // workspaces, not primary lifecycle tabs, but preserve their parent
+        // navigation cue.
         elements.tabs.forEach(button => button.classList.remove('active'));
         elements.tabViews.forEach(view => view.classList.remove('active'));
         const target = doc.getElementById(`tab-${tabId}`);
         if (target) target.classList.add('active');
         onTabShown(tabId);
-        if (tabId === 'settings') {
-          doc.querySelector(
-            '.tab-btn[data-tab="explorer"]')?.classList.add('active');
-          setSettingsView(options.view === 'import' ? 'import' : 'settings');
-          schedule(renderCapabilityTour, 0);
-          return loadSettingsSchema(options.settings || {});
-        }
         // Settlement Studio saves its plans as scenes: it is Scenes' child.
         if (tabId === 'settlement') {
           doc.querySelector(
@@ -277,7 +226,6 @@
         initialized = true;
         setupWorldPanel();
         setupTabs();
-        setupSettingsViews();
         setupManual();
         return controller;
       }
@@ -300,10 +248,6 @@
         setupWorldPanel,
         setupTabs,
         switchTab,
-        setSettingsView,
-        setSettingsViewsAvailable,
-        setupSettingsViews,
-        settingsView: () => settingsView,
         openManual: setManualOpen,
         setupManual,
         isInitialized: () => initialized,

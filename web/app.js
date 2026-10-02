@@ -1040,7 +1040,53 @@ const advancedSettingsDomain = window.AtlasAdvancedSettings.create({
   queueSettingsDraft,
   renderCreateContractInputs,
   onSettingChange: () => celestialSettingsDomain?.syncFromState(),
+  // What the settings do, beside them, follows every change.
+  onOverridesChanged: () => advancedPreviewDomain?.settingsChanged(),
 });
+
+/* While Describe's Advanced section is open, "Your world so far" shows what
+   the settings do: a quick map of one seed, what changed, what a build
+   costs. create-workspace.js says when the section opens and closes. */
+let advancedPreviewDomain = null;
+advancedPreviewDomain = window.AtlasAdvancedPreview.create({
+  document,
+  window,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  Image: window.Image,
+  escapeHtml,
+  settings: advancedSettingsDomain,
+  collectBrief: () => collectBrief(),
+  collectSettingsOverrides,
+  refreshCost: () => scheduleChecklistRefresh(),
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+}).init();
+
+document.getElementById('tab-explorer')?.addEventListener('cartovox:advanced', event => {
+  const open = Boolean(event.detail?.open);
+  if (open && !state.settingsSchema?.length) loadSettingsSchema();
+  advancedPreviewDomain.setActive(open);
+});
+
+/* Every way into Advanced settings: Describe's Advanced section, at a group
+   or a setting when one is named. `settings` is what loadSettingsSchema
+   takes (values to apply as it loads). */
+async function openAdvancedSettings(options = {}) {
+  switchTab('explorer');
+  const shell = window.AtlasCreateWorkspaceController;
+  const named = Boolean(options.group || options.setting);
+  shell?.openAdvanced?.({ focus: !named });
+  if (options.settings || !state.settingsSchema?.length) {
+    await loadSettingsSchema(options.settings || {});
+  }
+  if (options.setting) {
+    advancedSettingsDomain.revealSetting(options.setting, { clearSearch: true });
+  } else if (options.group) {
+    advancedSettingsDomain.showGroup(options.group, { focus: true });
+  }
+  return true;
+}
 
 celestialSettingsDomain = window.AtlasCelestialSettings.create({
   document,
@@ -1052,17 +1098,14 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   renderAdvanced: () => advancedSettingsDomain.renderSettings(),
   updateOverrideCount: () => advancedSettingsDomain.updateOverrideCount(),
   noteSettingChange: name => advancedSettingsDomain.noteSettingChange(name),
-  openAdvanced: () => {
-    if (!openImportBench()) document.getElementById('btn-advanced-settings')?.click();
-  },
+  openAdvanced: () => openAdvancedSettings({ group: 'THE PLANET' }),
 });
 
-/* The map review bench used to be a panel of the Advanced settings sheet.
-   When the Create shell hosts it on the Create sheet, "open the bench" means
-   that sheet; the shell shows the doors around it. */
+/* The map review bench is the Import/Draw path's review step on the Create
+   sheet; the shell shows the doors around it. */
 function openImportBench() {
   const workshop = document.getElementById('import-workshop');
-  if (!workshop?.closest('#tab-explorer')) return false;
+  if (!workshop) return false;
   switchTab('explorer');
   // The bench is the Import/Draw path's review step; open its stage.
   window.AtlasCreateWorkspaceController?.revealStageOf?.(workshop);
@@ -1099,17 +1142,10 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
 });
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
-  openAdvanced: () => {
-    if (!openImportBench()) document.getElementById('btn-advanced-settings')?.click();
-  },
+  // The review step of the Import/Draw path.
+  openAdvanced: () => openImportBench(),
   continueToCreate: () => switchTab('explorer'),
-  // Which of the Advanced settings workspace's two panels is on screen.
-  showMapReview: () => {
-    if (openImportBench()) return;
-    setSettingsViewsAvailable(true);
-    setSettingsView('import');
-  },
-  hideMapReview: () => setSettingsViewsAvailable(false),
+  showMapReview: () => openImportBench(),
   document,
   state,
   fetch: (...args) => window.fetch(...args),
@@ -1188,11 +1224,15 @@ const creationChecklistDomain = window.AtlasCreationChecklist.create({
   onSettingChange,
   renderSettings,
   switchTab,
+  openAdvancedSettings: () => openAdvancedSettings(),
   revealControl,
   openCreateRouteChooser,
   skipCreateRoute,
   // The build step's details read the same preflight as the cost strip.
-  onGenerationPreflight: () => createGenerationControlsDomain?.syncPrimaryAction?.(),
+  onGenerationPreflight: () => {
+    createGenerationControlsDomain?.syncPrimaryAction?.();
+    advancedPreviewDomain?.renderCost();
+  },
 });
 
 const generationRecipesDomain = window.AtlasGenerationRecipes.create({
@@ -1214,6 +1254,7 @@ const generationRecipesDomain = window.AtlasGenerationRecipes.create({
   syncPresetUI,
   loadSettingsSchema,
   switchTab,
+  openAdvancedSettings: () => openAdvancedSettings(),
   requestConfirmation,
   collectWorldRecipe,
   applyWorldRecipe: (recipe, options) => worldRecipeDomain.apply(recipe, options),
@@ -2479,14 +2520,6 @@ function switchTab(tabId, options = {}) {
   return workspaceNavigationDomain.switchTab(tabId, options);
 }
 
-function setSettingsView(view) {
-  return workspaceNavigationDomain.setSettingsView(view);
-}
-
-function setSettingsViewsAvailable(available) {
-  return workspaceNavigationDomain.setSettingsViewsAvailable(available);
-}
-
 function setManualOpen(open) {
   return workspaceNavigationDomain.openManual(open);
 }
@@ -3416,15 +3449,11 @@ function prepareHealthRepair(encodedCheckId) {
     const value = finding.repair.value;
     if (!setting) return;
     state.settingsValues[setting] = value;
-    // The settings schema is loaded lazily when its tab opens. Load with an
-    // explicit value so a preset transition cannot clear the prepared repair.
-    const loaded = switchTab('settings', {
+    // Load with an explicit value so a preset transition cannot clear the
+    // prepared repair, then show the setting in its group.
+    openAdvancedSettings({
       settings: { values: { [setting]: value } },
-    });
-    Promise.resolve(loaded).then(() => {
-      const input = document.querySelector(`[data-setting="${CSS.escape(setting)}"]`);
-      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      input?.focus();
+      setting,
     });
     return;
   }
@@ -4931,15 +4960,14 @@ function revealControl(elementId) {
     // Create shows one step's stage at a time; open the one holding it.
     window.AtlasCreateWorkspaceController?.revealStageOf?.(target);
 
-    // Advanced settings shows one of two panels — the map review or the
-    // settings sheet. Revealing a control means showing the panel it is in;
-    // otherwise the walk below measures a display:none box and gives up.
-    const workshop = document.getElementById('import-workshop');
-    const reviewing = workshop && !workshop.classList.contains('hidden');
-    if (reviewing && (workshop === target || workshop.contains(target))) {
-      setSettingsView('import');
-    } else if (document.getElementById('settings-layout')?.contains(target)) {
-      setSettingsView('settings');
+    // Advanced settings shows one group at a time, Recipes being one of
+    // them. Revealing a control means showing the group it is in; otherwise
+    // the walk below measures a display:none box and gives up.
+    if (document.getElementById('settings-recipes')?.contains(target)) {
+      advancedSettingsDomain.showGroup('recipes');
+    } else {
+      const group = target.closest?.('#settings-body [data-settings-group]');
+      if (group) advancedSettingsDomain.showGroup(group.dataset.settingsGroup);
     }
 
     // Open every collapsed disclosure between here and the page.

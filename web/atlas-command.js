@@ -42,7 +42,7 @@
     'tab-studio': 'studio', 'tab-atlas': 'atlas', 'tab-travel': 'travel',
     'tab-campaign': 'campaign', 'tab-chronicle': 'chronicle', 'tab-dossier': 'dossier',
     'tab-manuscript': 'manuscript',
-    'tab-archive': 'archive', 'tab-settings': 'settings', 'tab-region-project': 'region-project',
+    'tab-archive': 'archive', 'tab-region-project': 'region-project',
   });
   /* Map tools and their keys. The letter is the first sound of the tool
      wherever that was free. */
@@ -130,6 +130,8 @@
     }
 
     function go(tab) { g('switchTab')?.(tab); }
+    // Advanced settings is a section of Describe (app.js opens it).
+    function advanced(options) { g('openAdvancedSettings')?.(options); }
     function click(id) { doc.getElementById(id)?.click(); }
     function after(fn, ms = 40) { win.setTimeout(fn, ms); }
     // The brief shows one section at a time; open the one a control is in.
@@ -182,7 +184,7 @@
         });
       });
       out.push({ id: 'go:settings', group: 'Go to', label: 'Create · Advanced settings',
-        hint: 'Every simulation and rendering setting', run: () => go('settings') });
+        hint: 'Every simulation and rendering setting', run: () => advanced() });
       out.push({ id: 'go:region-project', group: 'Go to', label: 'World · Regional project',
         hint: 'Child maps cut from a regional lens', run: () => go('region-project') });
       return out;
@@ -312,9 +314,9 @@
         { id: 'act:deep-time', group: 'Action', label: 'Simulate a Deep Time cycle',
           run: () => { go('history'); after(() => click('btn-run-history'), 80); } },
         { id: 'act:advanced', group: 'Action', label: 'Open Advanced world settings',
-          run: () => { go('explorer'); after(() => click('btn-advanced-settings'), 80); } },
+          run: () => advanced() },
         { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',
-          run: () => { go('settings'); after(() => click('btn-settings-save-recipe'), 80); } },
+          run: () => { advanced({ group: 'recipes' }); after(() => click('btn-settings-save-recipe'), 80); } },
         { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Tools shown and hidden panels',
           run: () => click('layout-launcher') },
         { id: 'act:help', group: 'Action', label: 'Open the manual',

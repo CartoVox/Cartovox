@@ -85,7 +85,6 @@
         || (() => {});
       const updateOverrideCount = context.updateOverrideCount || (() => {});
       const loadCreationChecklist = context.loadCreationChecklist || (() => {});
-      const switchTab = context.switchTab || (() => {});
       const adjustGeneratedRecipe = context.adjustGeneratedRecipe || (() => {});
       const logError = context.logError || (() => {});
       const escapeHtml = context.escapeHtml || (value => String(value));
@@ -1001,8 +1000,6 @@
         listen(doc.getElementById?.('brief-vocabulary'), 'click', onKeywordClick);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
           onDomesticationChange);
-        listen(doc.getElementById?.('btn-advanced-settings'), 'click',
-          () => switchTab('settings'));
         listen(doc.getElementById?.('btn-generation-adjust'), 'click',
           adjustGeneratedRecipe);
         return controller;

@@ -52,7 +52,7 @@
     const SECTION_KEY = 'cartovox.createBriefSection.v1';
     /* The brief's sections, in the order the index lists them. */
     const BRIEF_SECTIONS = Object.freeze(
-      ['story', 'planet', 'land', 'peoples', 'tongues', 'tectonics', 'limits']);
+      ['story', 'planet', 'land', 'peoples', 'tongues', 'tectonics', 'limits', 'advanced']);
     // The step on screen for each path family, so a reload lands on it.
     const STEP_KEY = 'cartovox.createStep.v1';
     const ROUTE_KEY = 'cartovox.createRoute';
@@ -91,7 +91,7 @@
     const DOOR_PATHS = Object.freeze(['import', 'draw']);
     // Both doors, no route chosen: what the merged segment opens.
     const DOORS_ANY = 'any';
-    // The settings-sheet elements each door's next action used to reveal.
+    // The door controls a next action or a tour step can name.
     const DOOR_ELEMENTS = Object.freeze({
       'terrain-heightfield-file': 'import',
       'heightfield-drop': 'import',
@@ -585,6 +585,7 @@
         if (model.ready) writeSteps(model);
         if (changed) measureStrip();
         if (stage === 'describe') queueBrief();
+        syncAdvanced();
         // The control the author asked for, now that its stage is shown.
         if (focusAfter && !focusAfter.closest?.('[hidden]')) {
           focusAfter.focus?.({ preventScroll: true });
@@ -799,15 +800,17 @@
         return card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
       }
 
-      /* The two cards and the workshop are the settings sheet's own
-         elements, moved. They show for the Import and Draw routes, whenever
-         a map is on the bench, and whenever a door was asked for from
-         elsewhere (the tour, the Library's start cards). */
+      /* The two cards and the workshop stand in the markup's holder
+         (#create-doors-source) and are composed here into the path's first
+         two steps. They show for the Import and Draw routes, whenever a map
+         is on the bench, and whenever a door was asked for from elsewhere
+         (the tour, the Library's start cards). */
       function buildDoors() {
         const stage = doc.querySelector?.('#tab-explorer .candidate-stage');
         if (!stage) return false;
-        const upload = doc.querySelector?.('#tab-settings .heightfield-upload:not(.blank-canvas-entry)');
-        const canvas = doc.querySelector?.('#tab-settings .blank-canvas-entry');
+        const source = node('create-doors-source');
+        const upload = source?.querySelector?.('.heightfield-upload:not(.blank-canvas-entry)') || null;
+        const canvas = source?.querySelector?.('.blank-canvas-entry') || null;
         const workshop = node('import-workshop');
         if (!upload && !canvas && !workshop) return false;
         doors = element('section', 'create-doors');
@@ -837,6 +840,7 @@
         doors.appendChild(first);
         if (workshop) doors.appendChild(workshop);
         stage.insertBefore(doors, stage.firstChild);
+        source?.remove?.();
         // A card is the route, and so is acting on one. Clicking a card
         // switches to it; reaching for its own control does the same without
         // making the author say so first. Removing a map is not an answer.
@@ -962,16 +966,9 @@
         chooseSegment(kind);
       }
 
-      /* The capability tour catalogues its steps by the sheet the control
-         sits on in the markup, and this shell moves two of them: the
-         existing-map door and the blank canvas left Advanced settings for
-         the Create stage. A task naming either one therefore opens it here.
-
-         Without this the tour's "Bring in an existing map" switched to the
-         settings sheet and revealed a control that was no longer on it —
-         329 controls, none of them the door, and nothing focused. The
-         catalogue stays as it is, because it is still right when this shell
-         has not built the doors. */
+      /* A tour task naming either door opens the pair with that card
+         claimed, rather than revealing a control inside a stage that the
+         route does not show. */
       function claimCapabilityTask(task) {
         const kind = DOOR_ELEMENTS[task?.element];
         if (!kind || !doors) return false;
@@ -979,12 +976,11 @@
         return true;
       }
 
-      /* The routing controller asks before it leaves for a next action. The
-         settings sheet used to hold both doors; they are in the stage now,
-         so those two actions stay on this sheet. */
+      /* The routing controller asks before it leaves for a next action. A
+         door's action opens the pair on this sheet. */
       function claimNextAction(next) {
         const kind = DOOR_ELEMENTS[next?.element];
-        if (!kind || next?.tab !== 'settings') return false;
+        if (!kind) return false;
         if (adopting) {
           // The author opened this door themselves a moment ago; scrolling
           // and focusing it now would pull them back out of it.
@@ -1060,6 +1056,39 @@
           doc.getElementById?.(`brief-tab-${name}`)?.focus?.({ preventScroll: true });
         }
         queueBrief();
+        syncAdvanced();
+        return true;
+      }
+
+      /* Advanced is on screen when Describe is and its section is chosen.
+         "Your world so far" turns into what the settings do for exactly as
+         long; app.js hears the change and wakes the preview. */
+      let advancedOpen = false;
+      function syncAdvanced() {
+        const host = tab();
+        const open = Boolean(host) && host.dataset.createView === 'describe'
+          && briefSection === 'advanced';
+        if (open === advancedOpen) return;
+        advancedOpen = open;
+        const consequence = node('advanced-consequence');
+        if (consequence) consequence.hidden = !open;
+        if (host) {
+          if (open) host.dataset.advancedOpen = 'true';
+          else delete host.dataset.advancedOpen;
+        }
+        if (typeof win.CustomEvent === 'function') {
+          host?.dispatchEvent?.(new win.CustomEvent('cartovox:advanced', { detail: { open } }));
+        }
+      }
+
+      /* Every way into Advanced settings lands here: Describe, its Advanced
+         section, from any step or path (on Import/Draw the brief is a
+         detour that Back returns from). */
+      function openAdvanced(options = {}) {
+        if (stageNamed('describe')?.hidden || tab()?.dataset.createView !== 'describe') {
+          go('describe');
+        }
+        showBriefSection('advanced', { focus: options.focus !== false });
         return true;
       }
 
@@ -1375,6 +1404,8 @@
         revealStageOf,
         setStepStatus,
         showBriefSection,
+        openAdvanced,
+        isAdvancedOpen: () => advancedOpen,
         briefSection: () => briefSection,
         currentStep: () => {
           const model = readModel();

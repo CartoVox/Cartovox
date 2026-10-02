@@ -82,21 +82,36 @@ def test_recipe_selection_resolves_to_real_preset_and_unknown_values_are_dropped
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_disclosure_state_is_restored_and_each_toggle_is_persisted():
+def test_the_group_on_screen_is_restored_and_each_choice_is_remembered():
+    """One group is shown beside the list of groups (Describe's Advanced
+    section); the sheet reopens on the group that was on screen."""
     result = _run("""
-      saved.set('cartovox.openSettingsGroups',JSON.stringify(['physical']));
-      const disclosure=node('physical');disclosure.dataset.settingsGroup='physical';
-      body.querySelectorAll=selector=>selector==='[data-settings-group]'?[disclosure]:[];
-      state.settingsSchema=[{id:'physical',name:'Physical',fields:[]}];
-      const controller=settingsModule.create(base);state.settingsSchema=[
-        {id:'physical',name:'Physical',fields:[]}];controller.renderSettings();
-      const opened=body.innerHTML.includes('data-settings-group="physical"')
-        && body.innerHTML.includes('open');
-      disclosure.open=false;disclosure.listeners.toggle();
-      process.stdout.write(JSON.stringify({opened,
-        stored:JSON.parse(saved.get('cartovox.openSettingsGroups'))}));
+      saved.set('cartovox.advancedGroup.v1','physical');
+      const schema=[{id:'IDENTITY AND GRID',name:'IDENTITY AND GRID',fields:[]},
+        {id:'THE PLANET',name:'THE PLANET',fields:[]},
+        {id:'physical',name:'PHYSICAL',fields:[]}];
+      const controller=settingsModule.create(base);state.settingsSchema=schema;
+      controller.renderSettings();
+      const restored=controller.currentGroup();
+      const html=body.innerHTML;
+      controller.showGroup('IDENTITY AND GRID');
+      const stored=saved.get('cartovox.advancedGroup.v1');
+      controller.showGroup('recipes');
+      const recipes=saved.get('cartovox.advancedGroup.v1');
+      controller.showGroup('gone');
+      const kept=controller.currentGroup();
+      saved.clear();
+      const fresh=settingsModule.create(base);state.settingsSchema=schema;
+      const sections=html.split('<section class="settings-group"').length - 1;
+      process.stdout.write(JSON.stringify({restored,stored,recipes,kept,
+        first:fresh.currentGroup(),sections,
+        title:html.includes('>The planet</h3>'),
+        nav:nav.innerHTML.includes('data-settings-group-link="recipes"')}));
     """)
-    assert result == {"opened": True, "stored": []}
+    assert result == {"restored": "physical", "stored": "IDENTITY AND GRID",
+                      "recipes": "recipes", "kept": "recipes",
+                      "first": "THE PLANET", "sections": 3, "title": True,
+                      "nav": True}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -123,7 +138,8 @@ def test_numeric_inputs_clamp_and_gate_help_refresh_is_debounced():
     assert result["delays"] == [200, 900]
     assert result["dirty"] is True
     assert result["status"] == "1 override will apply to the next generate."
-    assert result["badge"] == "1"
+    # The index entry's word for Advanced: how many differ from the preset.
+    assert result["badge"] == "1 changed"
     assert result["timers"] == 1  # the transient clamp highlight remains
     assert result["calls"] == ["draft", "contract"]
 

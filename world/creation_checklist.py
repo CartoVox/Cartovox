@@ -144,7 +144,7 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "required": False,
         "optional_note": "Left alone: an inhabited, magical world.",
         "settings_step": "society",
-        "tab": "settings",
+        "tab": "explorer",
         # The dense sheet's group anchors are generated at render time, so a
         # step pointing at one could not be checked against the markup and
         # would break silently. This step shows its own decisions inline
@@ -535,7 +535,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
             "label": "Expert view",
             "detail": "Every setting, including the ones no step offers as a "
                       "choice. Nothing here is removed from there.",
-            "tab": "settings",
+            "tab": "explorer",
             "element": "settings-body",
         },
         "note": "Which settings belong to which step is derived from the same "

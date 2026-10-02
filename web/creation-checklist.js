@@ -601,9 +601,11 @@
           });
         });
         list.querySelectorAll?.('[data-step-expert]').forEach(button => {
+          // The whole sheet is Describe's Advanced section; the guide card
+          // steps aside so it does not stand over it.
           button.addEventListener('click', () => {
-            context.switchTab?.('settings');
-            context.revealControl?.('settings-body');
+            setChecklistOpen(false);
+            context.openAdvancedSettings?.();
           });
         });
         list.querySelectorAll?.('[data-setting]').forEach(input => {
@@ -683,7 +685,8 @@
           checklist.open = null;
           saveChecklistState();
           renderCreationChecklist();
-          context.switchTab?.('settings');
+          setChecklistOpen(false);
+          context.openAdvancedSettings?.();
         });
         doc.querySelectorAll?.('[data-checklist-shortcut]').forEach(button => {
           listen(button, 'click', () => {

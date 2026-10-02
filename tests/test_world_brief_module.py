@@ -45,8 +45,7 @@ def _run(script):
           'brief-name-length','brief-apostrophes','brief-family-relation',
           'brief-family-min','brief-family-max','brief-family-allowed',
           'brief-family-forbidden','brief-must-have','brief-avoid',
-          'brief-domestication-hearths','btn-advanced-settings',
-          'btn-generation-adjust'];
+          'brief-domestication-hearths','btn-generation-adjust'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         controls['brief-family-allowed'].options=[
           {{value:'',selected:true}},{{value:'motu',selected:false}},
@@ -118,7 +117,6 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
         controls['brief-family-relation'].emit('change');
         controls['brief-domestication-hearths'].checked=false;
         controls['brief-domestication-hearths'].emit('change');
-        controls['btn-advanced-settings'].emit('click');
         controls['btn-generation-adjust'].emit('click');
         state.activePreset='pangaea';
         const switched=controller.applyStarter('pangaea',false);
@@ -146,11 +144,13 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert result["familyMinDisabled"] is True
     assert result["formThesis"] == "A coast shaped by living vows"
     assert result["domestication"] is False
-    # 24 change fields + 3 live text fields + domestication + 2 buttons, and
+    # 24 change fields + 3 live text fields + domestication + Adjust, and
     # again 24 change fields + all 3 live text inputs for the thesis reading.
-    assert result["firstListeners"] == result["secondListeners"] == 57
-    assert result["removed"] == 57
-    assert result["calls"]["tabs"] == ["settings"]
+    # Advanced settings is the brief's own section, opened from its index
+    # (create-workspace.js), so the brief no longer switches tabs for it.
+    assert result["firstListeners"] == result["secondListeners"] == 56
+    assert result["removed"] == 56
+    assert result["calls"]["tabs"] == []
     assert result["calls"]["adjust"] == 1
     assert result["calls"]["override"] == result["calls"]["checklist"] == 1
     assert result["calls"]["contract"] >= 3

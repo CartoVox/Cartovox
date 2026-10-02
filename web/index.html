@@ -241,6 +241,7 @@
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/create-workspace.css">
+  <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
   <link rel="stylesheet" href="/library-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
@@ -1215,9 +1216,6 @@
                       title="Return every Create input to its default">
                 Reset all
               </button>
-              <button id="btn-advanced-settings" class="btn btn-ghost btn-sm">Advanced settings<span
-                id="advanced-settings-count" class="count-badge"
-                aria-label="settings changed from the preset" hidden></span></button>
             </div>
           </header>
           <div class="create-frame create-describe-grid">
@@ -1254,6 +1252,13 @@
                     data-brief-section="limits" aria-controls="brief-section-limits"
                     aria-selected="false" tabindex="-1"><span class="brief-index-name">Limits</span><span
                     class="brief-index-state" data-brief-state="limits"></span></button>
+            <!-- Advanced: every setting, in the same frame as the brief, so
+                 "Your world so far" can show what they do. Its state says
+                 how many differ from the preset (advanced-settings.js). -->
+            <button type="button" role="tab" id="brief-tab-advanced" class="brief-index-tab brief-index-advanced"
+                    data-brief-section="advanced" aria-controls="brief-section-advanced"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Advanced</span><span
+                    id="advanced-settings-count" class="brief-index-state">preset</span></button>
           </nav>
           <div class="brief-panel create-frame-pane">
 
@@ -1604,6 +1609,72 @@
                 islands, coasts, peaks, polar or tropical land.</p>
             </section>
 
+            <!-- Advanced: every setting the preset and the brief resolve to,
+                 one group at a time beside the list of groups (search reads
+                 across all of them). advanced-settings.js renders the groups;
+                 while this is open "Your world so far" shows what they do
+                 (advanced-preview.js). Recipes are the list's first entry. -->
+            <section id="brief-section-advanced" class="brief-section brief-advanced" role="tabpanel"
+                     data-brief-section="advanced" aria-labelledby="brief-tab-advanced" hidden>
+              <header class="brief-section-head advanced-head">
+                <h2>Advanced settings</h2>
+                <div class="advanced-head-tools" role="group" aria-label="Advanced settings history">
+                  <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
+                  <button type="button" id="btn-settings-redo" class="btn btn-ghost btn-sm" disabled>Redo</button>
+                  <button type="button" id="btn-settings-reset" class="btn btn-ghost btn-sm">Clear overrides</button>
+                </div>
+              </header>
+              <div class="settings-search advanced-search" role="search">
+                <input type="search" id="settings-search" placeholder="Search settings — rain, orbit, realm"
+                       aria-label="Search the advanced settings" autocomplete="off" spellcheck="false">
+                <span id="settings-search-count" class="advanced-search-count" aria-live="polite"></span>
+                <span id="settings-draft-status" class="advanced-draft-status" role="status" aria-live="polite"></span>
+              </div>
+              <div class="advanced-sheet" id="settings-layout">
+                <nav id="settings-group-nav" class="settings-group-nav" aria-label="Setting groups"></nav>
+                <select id="settings-group-select" class="settings-group-select" aria-label="Setting group"></select>
+                <div class="advanced-pane create-frame-pane">
+                  <!-- Recipes: the whole Create sheet saved, exported, brought
+                       back; and what the preset set against what you did. -->
+                  <section id="settings-recipes" class="advanced-recipes" aria-labelledby="settings-recipes-title" hidden>
+                    <h3 id="settings-recipes-title">Recipes</h3>
+                    <div id="settings-override-count" class="advanced-override-count" role="status">No overrides — using preset defaults.</div>
+                    <div id="settings-resolved" class="settings-resolved"></div>
+                    <!-- "Load from preset" used to stand among these. It loaded
+                         nothing: it discarded every override and re-read the
+                         preset, which Clear overrides already does. -->
+                    <div class="advanced-recipe-actions">
+                      <button id="btn-settings-save-recipe" class="btn btn-ghost btn-sm"
+                              data-tip="Saves the whole Create sheet, not just these settings">Save as recipe</button>
+                      <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
+                              data-tip="A recipe exported from Create or from a saved world">Import from file</button>
+                      <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden>Export recipe</button>
+                      <button id="btn-settings-delete-recipe" class="btn btn-ghost btn-sm" hidden>Delete this recipe</button>
+                      <input type="file" id="settings-recipe-file" accept="application/json,.json"
+                             aria-label="Choose a recipe file to import" hidden>
+                    </div>
+                    <p id="settings-recipe-status" class="advanced-recipe-status" role="status" aria-live="polite"></p>
+                    <div class="recipe-saved">
+                      <span class="eyebrow">Your recipes</span>
+                      <ul id="settings-recipe-list" class="recipe-list" aria-label="Your saved recipes"></ul>
+                    </div>
+                  </section>
+                  <!-- Shown with The planet's group: the year follows the
+                       orbit until a year is typed. -->
+                  <div class="settings-link-year-row" data-settings-extra="THE PLANET" hidden>
+                    <label class="settings-link-year" data-tip="Typing a year yourself turns this off">
+                      <input type="checkbox" id="settings-link-year" checked>
+                      <span>Keep the year in step with the orbit</span>
+                    </label>
+                    <p id="settings-link-year-note" class="advanced-link-note" aria-live="polite"></p>
+                  </div>
+                  <div class="settings-body" id="settings-body">
+                    <div class="empty-state"><p>Loading settings…</p></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
             <div id="brief-messages" class="brief-messages" aria-live="polite"></div>
           </div>
           <!-- Your world so far: the land and the planet as pictures, what
@@ -1629,6 +1700,37 @@
               <p class="brief-reading-empty">Nothing read yet.</p>
             </div>
             <p id="brief-reading-counts" class="brief-reading-counts"></p>
+            <!-- While Advanced is open: what the settings do. A quick map of
+                 one seed with your settings or the preset's, what changed
+                 with a way back, and what a build would cost. -->
+            <section id="advanced-consequence" class="advanced-consequence"
+                     aria-labelledby="advanced-consequence-title" hidden>
+              <span id="advanced-consequence-title" class="eyebrow">What your settings do</span>
+              <figure class="advanced-preview">
+                <div class="advanced-preview-map">
+                  <img id="advanced-preview-image" alt="" width="720" height="360" decoding="async" hidden>
+                  <span id="advanced-preview-state" class="advanced-preview-state" role="status" aria-live="polite"></span>
+                </div>
+                <figcaption class="advanced-preview-bar">
+                  <span class="advanced-preview-toggle" role="radiogroup" aria-label="Map drawn with">
+                    <button type="button" role="radio" id="btn-advanced-preview-preset"
+                            data-advanced-preview="preset" aria-checked="false" tabindex="-1">Preset</button>
+                    <button type="button" role="radio" id="btn-advanced-preview-yours"
+                            data-advanced-preview="yours" aria-checked="true">Yours</button>
+                  </span>
+                  <label class="advanced-preview-seed"><span id="advanced-preview-seed-label">Search seed</span>
+                    <input id="advanced-preview-seed" type="text" inputmode="numeric" autocomplete="off"
+                           spellcheck="false"></label>
+                </figcaption>
+                <p id="advanced-preview-reach" class="advanced-preview-reach" role="status"></p>
+              </figure>
+              <div class="advanced-changes">
+                <span class="eyebrow">Changed <span id="advanced-changes-count" class="advanced-changes-count"></span></span>
+                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" aria-label="Changed from the preset"></ul>
+              </div>
+              <p class="advanced-cost"><span class="eyebrow">Build</span><span id="advanced-cost"></span></p>
+              <button id="btn-settings-generate" type="button" class="text-btn advanced-generate">Generate with these</button>
+            </section>
             <div class="brief-reading-search">
               <div class="search-budget">
                 <span class="field-label" id="brief-budget-label">Search depth</span>
@@ -1671,6 +1773,55 @@
                the set, the chosen world's detail and the shortlist; the foot
                the way on. -->
           <div class="candidate-stage create-stage create-framed" data-create-stage="candidates" hidden>
+            <!-- The two doors of the Import/Draw path and the map review they
+                 lead to. create-workspace.js composes them into step 1 and
+                 step 2 of that path (#create-doors) when it starts. -->
+            <div id="create-doors-source" class="create-doors-source" hidden>
+              <!-- Each door: a picture CartoVox made (tools/build_door_art.py),
+                   a name, one action, and the rarer ways in as quiet links. -->
+              <div class="heightfield-upload">
+                <img class="door-art" src="assets/create/door-import.webp" alt=""
+                     width="880" height="400" decoding="async">
+                <span class="eyebrow">Existing map</span>
+                <strong>Build a world from your map</strong>
+                <label class="btn btn-ghost btn-sm heightfield-file-label"
+                       id="heightfield-drop" tabindex="0" role="button"
+                       title="Image, GeoTIFF, height grid, GeoJSON, shapefile, Azgaar .json, STL or OBJ, or drop one">
+                  Choose a map file…
+                  <input id="terrain-heightfield-file" type="file" multiple
+                         accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.stl,.obj,.shp,.zip" hidden>
+                </label>
+                <div id="terrain-heightfield-status" class="heightfield-status"></div>
+                <!-- Several files of one map (scanned quarters, a continent drawn
+                     across sheets): arranged and combined into one picture that
+                     this same import then reads (import-mosaic.js). -->
+                <div class="door-links">
+                  <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
+                          title="Parts of one map; overlapping files place themselves">Combine several files…</button>
+                  <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing…</button>
+                  <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
+                </div>
+                <input id="terrain-mosaic-files" type="file" multiple hidden
+                       accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
+                       aria-label="Choose the map files to combine">
+                <!-- The bench between choosing a file and getting a planet.
+                     Without it a coastline read the wrong way round only
+                     surfaced minutes later, in a world the author had not
+                     drawn. -->
+              </div>
+              <!-- The other way to own a coastline: draw it. The canvas leaves
+                   through the same workshop as an upload, so the drawn world
+                   gets the same coastline check and provenance as an import. -->
+              <div class="heightfield-upload blank-canvas-entry">
+                <img class="door-art" src="assets/create/door-draw.webp" alt=""
+                     width="880" height="400" decoding="async">
+                <span class="eyebrow">Blank canvas</span>
+                <strong>Draw a world from scratch</strong>
+                <button type="button" class="btn btn-ghost btn-sm btn-block"
+                        id="btn-draw-world">Open the blank canvas</button>
+              </div>
+              <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1"></section>
+            </div>
             <header class="create-stage-head candidate-stage-head">
               <h2 id="create-candidates-title" tabindex="-1">Candidates</h2>
               <p id="candidate-search-summary" class="candidate-rail-count" role="status"></p>
@@ -5261,143 +5412,6 @@
       </section>
 
       <!-- ------------------------------------------------ Settings ---- -->
-      <section id="tab-settings" class="tab-view" data-settings-view="settings">
-        <div class="settings-return-bar">
-          <button type="button" class="btn btn-ghost btn-sm" data-return-create>
-            <span aria-hidden="true">←</span> Back to Create
-          </button>
-          <div>
-            <strong>Advanced world settings</strong>
-            <span id="settings-draft-status" role="status" aria-live="polite">No unsaved Advanced changes.</span>
-          </div>
-          <div class="settings-history">
-            <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
-            <button type="button" id="btn-settings-redo" class="btn btn-ghost btn-sm" disabled>Redo</button>
-          </div>
-          <button type="button" class="text-btn" data-open-manual>Manual</button>
-        </div>
-        <!-- Two panels share this workspace: the map review that an import
-             and the blank canvas both land in, and the settings sheet
-             itself. They used to be stacked in one flex column, which gave
-             the sheet zero height for as long as a map was open — the
-             settings were not merely below the fold, they were unreachable,
-             and Advanced settings looked like it reopened the map review.
-             They are views of the workspace now, and this is the switch.
-             It appears only while there is a map to review. -->
-        <div id="settings-view-switch" class="settings-view-switch hidden"
-             role="tablist" aria-label="Advanced settings view">
-          <button type="button" id="btn-settings-view-import"
-                  class="settings-view-btn active" role="tab"
-                  aria-selected="true" aria-controls="import-workshop"
-                  data-settings-view="import">Map review</button>
-          <button type="button" id="btn-settings-view-settings"
-                  class="settings-view-btn" role="tab" aria-selected="false"
-                  aria-controls="settings-layout"
-                  data-settings-view="settings">World settings</button>
-        </div>
-        <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1"></section>
-        <div class="settings-layout" id="settings-layout">
-          <aside class="side-panel" data-collapsible data-collapse-label="Advanced settings">
-            <div class="side-head">
-              <h2>World settings</h2>
-              <p>Shapes the next world only; saved worlds are untouched.</p>
-            </div>
-            <div class="side-actions">
-              <button id="btn-settings-generate" class="btn btn-primary btn-block">Generate with these</button>
-              <!-- "Load from preset" used to sit here. It loaded nothing: it
-                   discarded every override and re-read the selected preset,
-                   which is what "Clear overrides" beside it already did. Two
-                   identical buttons, one of them named as though it restored
-                   something, at exactly the spot an author goes looking for
-                   Save. -->
-              <button id="btn-settings-save-recipe" class="btn btn-ghost btn-block"
-                      title="Saves the whole Create sheet, not just these settings">Save as recipe</button>
-              <button id="btn-settings-reset" class="btn btn-ghost btn-block">Clear overrides</button>
-              <button id="btn-settings-delete-recipe" class="btn btn-ghost btn-block" hidden>Delete this recipe</button>
-              <div class="recipe-transfer">
-                <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden>Export recipe</button>
-                <!-- One Import for both kinds of file: a recipe exported here
-                     or from a saved world (seed, brief, nations, plates, map
-                     and output choices), or an older settings-only file. -->
-                <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
-                        title="A recipe exported from Create or from a saved world">Import from file</button>
-                <input type="file" id="settings-recipe-file" accept="application/json,.json"
-                       aria-label="Choose a recipe file to import" hidden>
-              </div>
-              <p id="settings-recipe-status" class="side-note" role="status" aria-live="polite"></p>
-              <!-- The saved recipes, right where they are saved. The World
-                   shape picker lists the same recipes; testers who saved one
-                   here and found nothing here thought the save had failed. -->
-              <div class="recipe-saved">
-                <span class="eyebrow">Your recipes</span>
-                <ul id="settings-recipe-list" class="recipe-list" aria-label="Your saved recipes"></ul>
-              </div>
-            </div>
-            <!-- Each door: a picture CartoVox made (tools/build_door_art.py),
-                 a name, one action, and the rarer ways in as quiet links. -->
-            <div class="heightfield-upload">
-              <img class="door-art" src="assets/create/door-import.webp" alt=""
-                   width="880" height="400" decoding="async">
-              <span class="eyebrow">Existing map</span>
-              <strong>Build a world from your map</strong>
-              <label class="btn btn-ghost btn-sm heightfield-file-label"
-                     id="heightfield-drop" tabindex="0" role="button"
-                     title="Image, GeoTIFF, height grid, GeoJSON, shapefile, Azgaar .json, STL or OBJ, or drop one">
-                Choose a map file…
-                <input id="terrain-heightfield-file" type="file" multiple
-                       accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.stl,.obj,.shp,.zip" hidden>
-              </label>
-              <div id="terrain-heightfield-status" class="heightfield-status"></div>
-              <!-- Several files of one map (scanned quarters, a continent drawn
-                   across sheets): arranged and combined into one picture that
-                   this same import then reads (import-mosaic.js). -->
-              <div class="door-links">
-                <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
-                        title="Parts of one map; overlapping files place themselves">Combine several files…</button>
-                <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing…</button>
-                <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
-              </div>
-              <input id="terrain-mosaic-files" type="file" multiple hidden
-                     accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
-                     aria-label="Choose the map files to combine">
-              <!-- The bench between choosing a file and getting a planet.
-                   Without it a coastline read the wrong way round only
-                   surfaced minutes later, in a world the author had not
-                   drawn. -->
-            </div>
-            <!-- The other way to own a coastline: draw it. The canvas leaves
-                 through the same workshop as an upload, so the drawn world
-                 gets the same coastline check and provenance as an import. -->
-            <div class="heightfield-upload blank-canvas-entry">
-              <img class="door-art" src="assets/create/door-draw.webp" alt=""
-                   width="880" height="400" decoding="async">
-              <span class="eyebrow">Blank canvas</span>
-              <strong>Draw a world from scratch</strong>
-              <button type="button" class="btn btn-ghost btn-sm btn-block"
-                      id="btn-draw-world">Open the blank canvas</button>
-            </div>
-            <div id="settings-override-count" class="side-note" role="status">No overrides — using preset defaults.</div>
-            <!-- What the preset supplied versus what you changed, and how far
-                 those changes reach. Filled from /api/settings-help. -->
-            <div id="settings-resolved" class="settings-resolved"></div>
-            <div class="settings-search" role="search">
-              <input type="search" id="settings-search" placeholder="Search settings — e.g. rain, desert, orbit, realm"
-                     aria-label="Search the advanced settings" autocomplete="off" spellcheck="false">
-              <span id="settings-search-count" class="side-note" aria-live="polite"></span>
-            </div>
-            <label class="settings-link-year" title="The orbit sets the year; typing a year yourself turns this off.">
-              <input type="checkbox" id="settings-link-year" checked>
-              <span>Keep the year in step with the orbit</span>
-            </label>
-            <p id="settings-link-year-note" class="side-note" aria-live="polite"></p>
-            <nav id="settings-group-nav" class="settings-group-nav"></nav>
-          </aside>
-          <div class="settings-body" id="settings-body">
-            <div class="empty-state"><p>Loading settings…</p></div>
-          </div>
-        </div>
-      </section>
-
       <!-- ---------------------------------------------------- Lore ---- -->
       <section id="tab-dossier" class="tab-view">
         <div class="dossier-layout">
@@ -7821,6 +7835,7 @@
   <script src="map-catalog.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>
+  <script src="advanced-preview.js" defer></script>
   <script src="celestial-settings.js" defer></script>
   <script src="import-viewer.js" defer></script>
   <script src="tracing-drafts.js" defer></script>

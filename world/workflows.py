@@ -33,7 +33,7 @@ SCHEMA_VERSION = 5
 #: Tabs the client can be routed to. Named here so a path pointing somewhere
 #: that does not exist is a failing test rather than a dead button.
 TABS = ("explorer", "history", "studio", "region-project",
-        "atlas", "travel", "campaign", "chronicle", "settings",
+        "atlas", "travel", "campaign", "chronicle",
         "dossier", "manuscript", "archive", "gallery", "scenes",
         "settlement")
 
@@ -96,7 +96,10 @@ RUNTIME_MAP_VIEW_ROUTES = {
 # that brings an author there; they are intentionally inspectable strings, not
 # another navigation implementation.
 WORKSPACE_ROUTES = {
-    "explorer": "path:generate",
+    # Import/Draw's doors and Advanced settings (a section of Describe) are
+    # Create's too.
+    "explorer": "path:generate, path:import, path:draw and "
+                "capability_tour:saved_recipes",
     "history": "path:deep_time",
     "studio": "purpose tools and capability tour",
     "region-project": "capability_tour:regional_project",
@@ -104,7 +107,6 @@ WORKSPACE_ROUTES = {
     "travel": "purpose:campaign",
     "campaign": "purpose:campaign",
     "chronicle": "purpose:writing",
-    "settings": "path:import, path:draw and capability_tour:saved_recipes",
     "dossier": "purpose:writing",
     "manuscript": "purpose:writing",
     "archive": "world prerequisite and purpose:writing",
@@ -148,8 +150,8 @@ PATHS: tuple = (
         "summary": "Climate, rivers and peoples built on your map.",
         "detail": "Your coastline is kept; everything derived from it is "
                   "simulated.",
-        "tab": "settings",
-        "first_action": _action("Choose a heightfield", "settings",
+        "tab": "explorer",
+        "first_action": _action("Choose a heightfield", "explorer",
                                 "Import terrain from an image or height grid",
                                 "terrain-heightfield-file"),
     },
@@ -158,8 +160,8 @@ PATHS: tuple = (
         "name": "Draw my own world",
         "summary": "Paint the land; CartoVox simulates the rest.",
         "detail": "What you paint becomes the coastline and relief.",
-        "tab": "settings",
-        "first_action": _action("Open the blank canvas", "settings",
+        "tab": "explorer",
+        "first_action": _action("Open the blank canvas", "explorer",
                                 "Raise land and relief with brushes on an "
                                 "empty ocean",
                                 "btn-draw-world"),
@@ -328,7 +330,7 @@ CAPABILITY_TOUR: tuple = (
         "label": "Bring in an existing map",
         "summary": "A heightfield or land-and-water image; CartoVox "
                    "simulates the rest.",
-        "tab": "settings",
+        "tab": "explorer",
         "element": "heightfield-drop",
         "requires_world": False,
         # The Create workspace's door, or the file chooser itself.
@@ -339,7 +341,7 @@ CAPABILITY_TOUR: tuple = (
         "label": "Save a tuned world recipe",
         "summary": "Save changed Advanced Settings as a named recipe to "
                    "reuse or export.",
-        "tab": "settings",
+        "tab": "explorer",
         "element": "btn-settings-save-recipe",
         "requires_world": False,
         "used_by": ("control:btn-settings-save-recipe",),
@@ -492,7 +494,7 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
             "explorer", "Keep your map's land and let CartoVox work out the rest",
             "btn-generate-full"))
     elif path["id"] == "draw":
-        steps.append(_action("Review the drawn coastline", "settings",
+        steps.append(_action("Review the drawn coastline", "explorer",
                              "Check the coastline CartoVox read from your "
                              "drawing before you build",
                              "import-workshop"))

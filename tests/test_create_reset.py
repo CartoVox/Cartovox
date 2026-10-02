@@ -12,9 +12,10 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
     block = app[app.index("async function resetAllCreateInputs"):
                 app.index("async function loadSettingsSchema")]
 
+    # In Describe's step head, outside the Advanced section.
     assert 'id="btn-reset-create-defaults"' in html
     assert html.index('id="btn-reset-create-defaults"') < \
-        html.index('id="tab-settings"')
+        html.index('id="brief-section-advanced"')
     for action in (
         "createGenerationControlsDomain.resetPreferences()",
         "syncPresetUI('balanced')",
