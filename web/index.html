@@ -5033,84 +5033,87 @@
       </section>
       <section id="tab-chronicle" class="tab-view">
         <div class="chronicle-layout">
-          <aside class="side-panel chronicle-controls" data-collapsible
-                 data-collapse-label="Chronicle controls">
-            <div class="side-head">
-              <span class="eyebrow">Human history on the map</span>
-              <h2>Turn eras into visible change</h2>
-              <p>Author wars, migrations, borders, settlement changes and routes above the simulated world.</p>
+          <!-- The Chronicle reads first (web/chronicle.js, "Three contexts").
+               One panel switch: Read is the default and holds no editing
+               control; Edit follows the selected event or era; Run history
+               is the one way into a new run. Every control keeps its id. -->
+          <aside id="chronicle-panel" class="side-panel chronicle-controls" data-collapsible data-collapse-icon-only="true"
+                 data-collapse-label="Chronicle panel" data-chronicle-context="read">
+            <div id="chronicle-context-tabs" class="chronicle-context-tabs" role="tablist" aria-label="Chronicle panel">
+              <button type="button" role="tab" id="chronicle-context-read" data-chronicle-context="read"
+                      aria-controls="chronicle-read" aria-selected="true">Read</button>
+              <button type="button" role="tab" id="chronicle-context-edit" data-chronicle-context="edit"
+                      aria-controls="chronicle-edit" aria-selected="false" tabindex="-1">Edit<i id="chronicle-draft-dot" class="chronicle-draft-dot hidden" aria-hidden="true"></i></button>
+              <button type="button" role="tab" id="chronicle-context-run" data-chronicle-context="run"
+                      aria-controls="chronicle-run" aria-selected="false" tabindex="-1">Run history…</button>
             </div>
-            <div class="chronicle-seed-actions">
-              <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
-              <button type="button" id="chronicle-add-era"
-                      class="btn btn-ghost btn-sm" aria-label="Add historical era">
-                <span aria-hidden="true">＋</span> Add authored era
-              </button>
-              <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
-            </div>
-            <section id="chronicle-history" class="chronicle-history" aria-labelledby="chronicle-history-title">
-              <span class="eyebrow">Living history</span>
-              <h3 id="chronicle-history-title">Run history</h3>
-              <p class="side-note">Press run and centuries happen to this world, decided by its own harvests, droughts, roads and neighbours. Nothing changes until you run it, and the simulation is never touched.</p>
-              <div class="chronicle-history-settings">
-                <label class="travel-field"><span>Years</span><input id="chronicle-history-span" type="number" min="100" max="600" step="50" value="400" inputmode="numeric"></label>
-                <label class="travel-field"><span>Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are"><option value="calm">Calm</option><option value="steady" selected>Steady</option><option value="turbulent">Turbulent</option></select></label>
-                <label class="travel-field"><span>From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
+
+            <section id="chronicle-read" class="chronicle-context" role="tabpanel" aria-labelledby="chronicle-context-read">
+              <div class="chronicle-read-head">
+                <span class="eyebrow" id="chronicle-events-heading">Events in this era</span>
+                <button type="button" id="chronicle-edit-era" class="text-btn">Edit this era</button>
               </div>
-              <div class="chronicle-history-actions">
-                <button type="button" id="chronicle-history-run" class="btn btn-primary btn-sm">Run history</button>
-                <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled>Try another history</button>
-                <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden">Stop</button>
-              </div>
-              <div id="chronicle-history-progress" class="chronicle-history-progress" role="progressbar" aria-label="History run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-              <p id="chronicle-history-status" class="side-note" role="status"></p>
-              <p id="chronicle-history-summary" class="side-note chronicle-history-summary">Nothing has been run.</p>
-              <div id="chronicle-history-health" class="chronicle-history-health"></div>
-              <details class="chronicle-history-pins">
-                <summary>Pins · facts every run must keep</summary>
-                <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
-                <div id="chronicle-pin-form" class="chronicle-pin-form">
-                  <label class="travel-field"><span>Pin</span><select id="chronicle-pin-kind"></select></label>
-                  <label class="travel-field" data-pin-field="realm"><span>Realm</span><select id="chronicle-pin-realm"></select></label>
-                  <label class="travel-field" data-pin-field="other"><span>Other realm</span><select id="chronicle-pin-other"></select></label>
-                  <label class="travel-field" data-pin-field="settlement"><span>Settlement</span><select id="chronicle-pin-settlement"></select></label>
-                  <label class="travel-field" data-pin-field="name"><span>New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
-                  <label class="travel-field" data-pin-field="year"><span>Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
-                  <div class="chronicle-years">
-                    <label class="travel-field" data-pin-field="from_year"><span>From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start"></label>
-                    <label class="travel-field" data-pin-field="to_year"><span>To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end"></label>
-                  </div>
-                  <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm">Add pin</button>
-                </div>
-              </details>
+              <p id="chronicle-read-line" class="chronicle-read-line">No history yet</p>
+              <p id="chronicle-draft-note" class="chronicle-draft-note hidden" role="status"><span id="chronicle-draft-text"></span>
+                <button type="button" id="chronicle-draft-resume" class="text-btn">Continue editing</button></p>
+              <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
+                <div class="chronicle-why-head"><span class="eyebrow" id="chronicle-why-title">Why is this border here?</span>
+                  <button type="button" id="chronicle-why-close" class="icon-btn" data-panel-close aria-label="Close border's story">×</button></div>
+                <div id="chronicle-why-body" class="chronicle-why-body"></div>
+              </section>
+              <div id="chronicle-events" class="chronicle-event-list" role="list" aria-labelledby="chronicle-events-heading"></div>
             </section>
-            <div id="chronicle-editor" class="hidden">
-              <div class="chronicle-branch-row">
-                <label class="travel-field"><span>History</span><select id="chronicle-branch" aria-label="Which line of history"></select></label>
-                <div class="chronicle-branch-actions">
-                  <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm">Branch from here</button>
-                  <button type="button" id="chronicle-branch-adopt" class="btn btn-ghost btn-sm">Make this canon</button>
-                  <button type="button" id="chronicle-branch-delete" class="btn btn-ghost btn-sm">Delete branch</button>
+
+            <section id="chronicle-run" class="chronicle-context hidden" role="tabpanel" aria-labelledby="chronicle-context-run">
+              <section id="chronicle-history" class="chronicle-history" aria-labelledby="chronicle-history-title">
+                <span class="eyebrow">Living history</span>
+                <h3 id="chronicle-history-title" tabindex="-1">Run history</h3>
+                <p class="side-note">Press run and centuries happen to this world, decided by its own harvests, droughts, roads and neighbours. Nothing changes until you run it, and the simulation is never touched.</p>
+                <p id="chronicle-history-consequences" class="side-note chronicle-consequences">A run writes its years into the canon history as eras of their own, replacing the last run’s. Your own eras stay, events you edited stay as you wrote them, events you deleted stay deleted, and branches are not touched.</p>
+                <div class="chronicle-history-settings">
+                  <label class="travel-field"><span>Years</span><input id="chronicle-history-span" type="number" min="100" max="600" step="50" value="400" inputmode="numeric"></label>
+                  <label class="travel-field"><span>Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are"><option value="calm">Calm</option><option value="steady" selected>Steady</option><option value="turbulent">Turbulent</option></select></label>
+                  <label class="travel-field"><span>From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
                 </div>
-              </div>
-              <div class="campaign-profile-row">
-                <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
-              </div>
-              <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
-              <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
-              <div class="chronicle-years">
-                <label class="travel-field"><span>From year</span><input id="chronicle-era-start" type="number" step="1" inputmode="numeric"></label>
-                <label class="travel-field"><span>To year</span><input id="chronicle-era-end" type="number" step="1" inputmode="numeric"></label>
-              </div>
-              <label class="travel-field"><span>Era summary</span><textarea id="chronicle-era-summary" rows="3" maxlength="3000"></textarea></label>
-              <label class="travel-field"><span>Base map</span><select id="chronicle-base-map"></select></label>
-              <div class="chronicle-era-actions">
-                <button type="button" id="chronicle-save-era" class="btn btn-primary btn-block">Save era</button>
-                <button type="button" id="chronicle-delete-era" class="btn btn-ghost btn-sm">Delete era</button>
-              </div>
-              <details class="chronicle-event-editor" open>
-                <summary>Add or edit an event</summary>
-                <div>
+                <div class="chronicle-history-actions">
+                  <button type="button" id="chronicle-history-run" class="btn btn-primary btn-sm">Run history</button>
+                  <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled>Try another history</button>
+                  <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden">Stop</button>
+                </div>
+                <div id="chronicle-history-progress" class="chronicle-history-progress" role="progressbar" aria-label="History run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+                <p id="chronicle-history-status" class="side-note" role="status"></p>
+                <p id="chronicle-history-summary" class="side-note chronicle-history-summary">Nothing has been run.</p>
+                <div id="chronicle-history-health" class="chronicle-history-health"></div>
+                <details class="chronicle-history-pins">
+                  <summary>Pins · facts every run must keep</summary>
+                  <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
+                  <div id="chronicle-pin-form" class="chronicle-pin-form">
+                    <label class="travel-field"><span>Pin</span><select id="chronicle-pin-kind"></select></label>
+                    <label class="travel-field" data-pin-field="realm"><span>Realm</span><select id="chronicle-pin-realm"></select></label>
+                    <label class="travel-field" data-pin-field="other"><span>Other realm</span><select id="chronicle-pin-other"></select></label>
+                    <label class="travel-field" data-pin-field="settlement"><span>Settlement</span><select id="chronicle-pin-settlement"></select></label>
+                    <label class="travel-field" data-pin-field="name"><span>New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
+                    <label class="travel-field" data-pin-field="year"><span>Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
+                    <div class="chronicle-years">
+                      <label class="travel-field" data-pin-field="from_year"><span>From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start"></label>
+                      <label class="travel-field" data-pin-field="to_year"><span>To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end"></label>
+                    </div>
+                    <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm">Add pin</button>
+                  </div>
+                </details>
+              </section>
+            </section>
+
+            <section id="chronicle-edit" class="chronicle-context hidden" role="tabpanel" aria-labelledby="chronicle-context-edit">
+              <p id="chronicle-edit-lead" class="side-note chronicle-consequences">Your eras and events sit above the simulated world; editing them never changes the simulation.</p>
+              <div id="chronicle-editor" class="hidden">
+                <div class="chronicle-edit-switch" role="group" aria-label="What to edit">
+                  <button type="button" id="chronicle-edit-focus-event" aria-pressed="true">Event</button>
+                  <button type="button" id="chronicle-edit-focus-era" aria-pressed="false">Era</button>
+                </div>
+                <section id="chronicle-event-block" class="chronicle-edit-block chronicle-event-editor" aria-labelledby="chronicle-event-heading">
+                  <h3 id="chronicle-event-heading" tabindex="-1">New event</h3>
+                  <p id="chronicle-event-provenance" class="chronicle-provenance-line"></p>
                   <label class="travel-field"><span>Event kind</span><select id="chronicle-event-type"></select></label>
                   <label class="travel-field"><span>Title</span><input id="chronicle-event-title" maxlength="180"></label>
                   <div class="chronicle-years">
@@ -5133,9 +5136,47 @@
                     <button type="button" id="chronicle-cancel-event" class="btn btn-ghost btn-sm">Clear</button>
                   </div>
                   <p id="chronicle-draw-status" class="side-note" role="status">Add a title, then draw its location or path.</p>
-                </div>
-              </details>
-            </div>
+                  <div class="chronicle-event-actions">
+                    <button type="button" id="chronicle-accept-event" class="btn btn-ghost btn-sm hidden">Accept into the history</button>
+                    <button type="button" id="chronicle-delete-event" class="btn btn-ghost btn-sm hidden">Delete event</button>
+                  </div>
+                </section>
+                <section id="chronicle-era-block" class="chronicle-edit-block hidden" aria-labelledby="chronicle-era-heading">
+                  <h3 id="chronicle-era-heading" tabindex="-1">Era</h3>
+                  <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
+                  <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
+                  <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
+                  <div class="chronicle-years">
+                    <label class="travel-field"><span>From year</span><input id="chronicle-era-start" type="number" step="1" inputmode="numeric"></label>
+                    <label class="travel-field"><span>To year</span><input id="chronicle-era-end" type="number" step="1" inputmode="numeric"></label>
+                  </div>
+                  <label class="travel-field"><span>Era summary</span><textarea id="chronicle-era-summary" rows="3" maxlength="3000"></textarea></label>
+                  <div class="chronicle-era-actions">
+                    <button type="button" id="chronicle-save-era" class="btn btn-primary btn-block">Save era</button>
+                    <button type="button" id="chronicle-delete-era" class="btn btn-ghost btn-sm">Delete era</button>
+                  </div>
+                </section>
+                <section class="chronicle-edit-block chronicle-line-block" aria-labelledby="chronicle-line-title">
+                  <span class="eyebrow" id="chronicle-line-title">Line of history</span>
+                  <label class="travel-field"><span>History</span><select id="chronicle-branch" aria-label="Which line of history"></select></label>
+                  <p id="chronicle-branch-note" class="side-note chronicle-consequences"></p>
+                  <div class="chronicle-branch-actions">
+                    <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm">Branch from here</button>
+                    <button type="button" id="chronicle-branch-adopt" class="btn btn-ghost btn-sm">Make this canon</button>
+                    <button type="button" id="chronicle-branch-delete" class="btn btn-ghost btn-sm">Delete branch</button>
+                  </div>
+                  <label class="travel-field"><span>Base map</span><select id="chronicle-base-map"></select></label>
+                </section>
+              </div>
+              <div class="chronicle-seed-actions">
+                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
+                <button type="button" id="chronicle-add-era"
+                        class="btn btn-ghost btn-sm" aria-label="Add historical era">
+                  <span aria-hidden="true">＋</span> Add authored era
+                </button>
+                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
+              </div>
+            </section>
             <p id="chronicle-status" class="side-note" role="status">Open a world to build its historical map.</p>
           </aside>
 
@@ -5185,12 +5226,6 @@
               <p id="chronicle-history-hint" class="side-note chronicle-history-hint hidden">The political map follows the year. Click a border to ask why it is there.</p>
             </div>
             <div class="chronicle-lower">
-              <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
-                <div class="chronicle-why-head"><span class="eyebrow" id="chronicle-why-title">Why is this border here?</span>
-                  <button type="button" id="chronicle-why-close" class="icon-btn" data-panel-close aria-label="Close border's story">×</button></div>
-                <div id="chronicle-why-body" class="chronicle-why-body"></div>
-              </section>
-              <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
               <section id="chronicle-changes-panel" class="hidden"><span class="eyebrow" id="chronicle-changes-heading">Between the years</span><div id="chronicle-changes" class="chronicle-changes"></div></section>
               <section><span class="eyebrow">Playback legend</span><div id="chronicle-legend" class="chronicle-legend"></div></section>
             </div>

@@ -20,7 +20,10 @@ def test_a_history_that_never_was(province_page, tmp_path):
     page = open_chronicle_with_a_war(province_page)
     page.locator("#chronicle-scale").select_option("year")
     page.locator("#chronicle-timeline").fill("25")
+    # Branching is editing: it lives in Edit, beside what it changes.
+    province_page.open_chronicle_context("edit")
     expect(page.locator("#chronicle-branch")).to_have_value("canon")
+    expect(page.locator("#chronicle-branch-note")).to_contain_text("Your edits change the canon history")
     expect(page.locator("#chronicle-branch-delete")).to_be_disabled()
 
     page.locator("#chronicle-branch-add").click()
@@ -29,10 +32,17 @@ def test_a_history_that_never_was(province_page, tmp_path):
     page.get_by_role("button", name="Make the branch", exact=True).click()
     page.locator("#chronicle-status").filter(has_text="branches from here").wait_for()
     expect(page.locator("#chronicle-branch")).not_to_have_value("canon")
+    expect(page.locator("#chronicle-branch-note")).to_contain_text("canon is not touched")
 
-    # In the branch the war never happens; canon keeps it.
-    page.locator("#chronicle-events").get_by_role("button", name="Delete The Salt War").click()
+    # In the branch the war never happens; canon keeps it. Read names the
+    # branch being read; selecting the war opens it, and it is deleted there.
+    province_page.open_chronicle_context("read")
+    expect(page.locator("#chronicle-read-line")).to_contain_text("The branch “The salt stayed cheap”")
+    page.locator("#chronicle-events").get_by_role("button", name="The Salt War").click()
+    expect(page.locator("#chronicle-event-provenance")).to_contain_text("Your event.")
+    page.locator("#chronicle-delete-event").click()
     confirm(page, "Delete the event", "Delete event")
+    expect(page.locator("#chronicle-read")).to_be_visible()
     expect(page.locator("#chronicle-events")).not_to_contain_text("The Salt War")
     world = province_page.server.data_root / "worlds" / WORLD_ID
     saved = json.loads((world / "historical_map.json").read_text())
@@ -46,6 +56,7 @@ def test_a_history_that_never_was(province_page, tmp_path):
     expect(page.locator("#chronicle-map-overlay .chronicle-war.is-ended")).to_have_count(1)
     page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "chronicle-branches.png"))
 
+    province_page.open_chronicle_context("edit")
     page.locator("#chronicle-branch-adopt").click()
     confirm(page, "the canon history?", "Make it canon")
     page.locator("#chronicle-status").filter(has_text="is the canon history now").wait_for()

@@ -185,6 +185,32 @@ class AtlasBrowserPage:
         library.wait_for(state="visible")
         return library
 
+    def open_chronicle_context(self, name: str):
+        """Reach one of the Chronicle panel's three contexts.
+
+        The panel reads first: Read holds the year's events and the border
+        tracer, Edit the event and era editors and the line of history, Run
+        history the run, its pins and its health. A control in a context that
+        is not shown is still in the page but hidden, and clicking it where it
+        used to sit is a 30-second timeout, not a broken feature.
+        """
+        self.page.locator(f"#chronicle-context-{name}").click()
+        section = self.page.locator(f"#chronicle-{name}")
+        section.wait_for(state="visible")
+        return section
+
+    def open_chronicle_era_editor(self):
+        """Select the era being read, which opens its editor in Edit."""
+        self.open_chronicle_context("read")
+        self.page.locator("#chronicle-edit-era").click()
+        self.page.locator("#chronicle-era-block").wait_for(state="visible")
+
+    def open_chronicle_event_editor(self):
+        """Edit's Event side: a new event, or the one already selected."""
+        self.open_chronicle_context("edit")
+        self.page.locator("#chronicle-edit-focus-event").click()
+        self.page.locator("#chronicle-event-block").wait_for(state="visible")
+
     def open_workspace(self, name: str, tab_id: str) -> None:
         self.page.locator(
             f'.workspace-btn[data-workspace="{name}"]').click()

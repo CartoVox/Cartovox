@@ -81,7 +81,7 @@ CRITICAL_CONTROLS = (
         "an active campaign", "downloads an Obsidian vault with only what players may know",
         "none"),
     ControlContract(
-        "#chronicle-save-era", "chronicle", "Save era", "persistence",
+        "#chronicle-save-era", "chronicle-edit", "Save era", "persistence",
         "active historical era", "saves authored era metadata",
         "historical_map.json"),
     ControlContract(

@@ -287,6 +287,11 @@ RENAMED: dict[str, tuple[str, str]] = {
         "v0.8.5: the Updates row no longer polls a dead GitHub release feed; "
         "its one action now looks on the Discord server that distributes "
         "every build."),
+    "label:summary:Add or edit an event": (
+        "id:chronicle-edit-focus-event",
+        "Delta V5 (design audit, 2026-10-02): the Chronicle reads first; the "
+        "event editor is no longer a fold under the era form but the Event "
+        "side of Edit, opened by selecting an event or by this switch."),
     # Delta V5 panel contract: every title-row close carries
     # `data-panel-close`, which modal-focus.js presses on Escape and
     # tests/test_panel_contract.py checks. Same buttons, one more attribute.

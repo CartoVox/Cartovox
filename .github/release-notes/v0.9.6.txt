@@ -73,6 +73,39 @@ since Delta V4, which was shared with invited testers on 30 September
   The card shows the two to four findings that are most unusual for this
   world, so two worlds show different cards; a world whose saved data
   cannot support a finding simply leaves it out.
+- **The Chronicle reads as a timeline first.** Its column used to stack
+  Run history, the line of history, the era form and the event form one
+  under the other, so reading a year meant scrolling past the controls for
+  making and changing it. The column now has one switch with three
+  contexts. **Read** is where it opens: the year's (or the era's) events
+  beside the map and its year scale, which history and era you are
+  reading, and the border tracer's answer when you click a border, with no
+  editing control in view. **Edit** follows what you select: click an event
+  and its editor opens, with its kind, years, places and drawing, and
+  Delete and Accept beside it; **Edit this era** opens the era's. The line
+  of history (Branch from here, Make this canon, Delete branch) and the
+  base map live there too, under a sentence that says what your edits
+  change: canon, or only the branch you are on. **Run history…** is the one
+  way into a run, and says before you press it what a run changes: it
+  writes its years into the canon history, your own eras stay, events you
+  edited stay as you wrote them, events you deleted stay deleted, and
+  branches are not touched. Escape returns to Read, and focus goes back to
+  the event or button you came from; the arrow keys move along the switch.
+- **Every event says where it came from, in the same words.** The list and
+  the editor both read **From your history run**, **Your event** or
+  **From the lore** (with "awaiting acceptance" on a lore proposal). An
+  event you save is yours whatever it began as; the editor says when it was
+  edited from a run, and that it will stay as you wrote it when history is
+  run again. Deleting a run's event says it stays deleted.
+- **Unsaved work stays where you can see it.** Leaving Edit no longer
+  throws a half-written event away: Edit carries a dot, Read says which
+  event or era has unsaved changes with a **Continue editing** link, and
+  scrubbing the year keeps the draft in the era it was begun in. Choosing
+  another event, era or line of history while something is unsaved asks
+  first. Drawing stops when you leave Edit, so a click on the map in Read
+  asks the border's story instead of adding a point.
+- **On a phone the map comes first.** The Chronicle's map and year scale
+  now sit above its panel, rather than under a column of controls.
 
 ## Realms, towns and roads
 
@@ -765,3 +798,11 @@ since Delta V4, which was shared with invited testers on 30 September
   the same tab; the command palette, App settings and theme changes work
   from inside them. The players' view still opens in its own window, so
   it can go on the players' screen.
+- **Choosing an era in the era form works when reading by year.** It read
+  the year back and snapped to the era it had just left; it now reads the
+  year the chosen era begins.
+- **A draft's event kind survives the year scale.** Every redraw refilled
+  the kind list and reset an unsaved event to the first kind.
+- The Chronicle's status line says "1 era · 1 mapped or recorded event"
+  rather than "1 eras · 1 mapped or recorded events".
+

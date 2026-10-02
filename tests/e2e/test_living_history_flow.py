@@ -64,7 +64,13 @@ def _open_chronicle(history_page):
     page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
     history_page.open_workspace("write", "dossier")
     history_page.open_tab("chronicle")
+    # The Chronicle opens on Read; the run is reached from its own entry.
+    expect(page.locator("#chronicle-context-read")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#chronicle-history-run")).to_be_hidden()
+    history_page.open_chronicle_context("run")
     expect(page.locator("#chronicle-history-summary")).to_contain_text("Nothing has been run")
+    expect(page.locator("#chronicle-history-consequences")).to_contain_text(
+        "events you edited stay as you wrote them")
     return page
 
 
@@ -94,8 +100,48 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     told = next(row for row in run["events"] if row["prominence"] >= 2)
     timeline.fill(str(told["year"]))
     expect(overlay.locator(".history-political")).to_have_attribute("data-year", str(told["year"]))
-    expect(page.locator("#chronicle-events")).to_contain_text("from the history run")
+    # Reading the year: its events, each saying where it came from, and no
+    # editing control in view.
+    history_page.open_chronicle_context("read")
+    events = page.locator("#chronicle-events")
+    expect(events).to_be_visible()
+    chosen = f'lh_{told["id"]}'
+    run_row = events.locator(f'[data-chronicle-edit-event="{chosen}"]')
+    expect(run_row.locator(".chronicle-provenance")).to_have_text("From your history run")
+    # The fixture's own road is the author's, and says so in the same place.
+    expect(events.get_by_role("button", name="Meridian Road opened").locator(
+        ".chronicle-provenance")).to_have_text("Your event")
+    read = page.locator("#chronicle-read")
+    assert read.locator("input:visible, select:visible, textarea:visible").count() == 0
+    expect(page.locator("#chronicle-save-event")).to_be_hidden()
+    expect(page.locator("#chronicle-branch")).to_be_hidden()
     page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "living-history-year.png"))
+
+    # Selecting an event opens its editor, which says where it came from;
+    # Escape returns to Read and to the event that was selected.
+    first = run_row
+    first.click()
+    expect(page.locator("#chronicle-context-edit")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#chronicle-event-title")).to_be_focused()
+    expect(page.locator("#chronicle-event-provenance")).to_contain_text("From your history run.")
+    expect(page.locator("#chronicle-delete-event")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(read).to_be_visible()
+    expect(page.locator(f'[data-chronicle-edit-event="{chosen}"]')).to_be_focused()
+
+    # Unsaved work survives leaving Edit, and Read says it is there.
+    first.click()
+    page.locator("#chronicle-event-description").fill("Told again by the author.")
+    page.locator("#chronicle-context-read").click()
+    expect(page.locator("#chronicle-draft-note")).to_contain_text("Unsaved changes to the event")
+    expect(page.locator("#chronicle-draft-dot")).to_be_visible()
+    page.locator("#chronicle-draft-resume").click()
+    expect(page.locator("#chronicle-event-description")).to_have_value("Told again by the author.")
+    page.locator("#chronicle-cancel-event").click()
+    page.get_by_role("dialog").get_by_role("button", name="Discard changes", exact=True).click()
+    expect(page.locator("#chronicle-draft-dot")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(read).to_be_visible()
 
     # Why is this border here? Click the start of the first border drawn.
     point = page.evaluate("""() => {
@@ -118,6 +164,7 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     expect(why).to_be_hidden()
 
     # Pin a realm, run again: the pin is reported, and the edited history keeps it.
+    history_page.open_chronicle_context("run")
     page.locator(".chronicle-history-pins summary").click()
     page.locator("#chronicle-pin-kind").select_option("realm_endures")
     page.locator("#chronicle-pin-realm").select_option("realm_2")

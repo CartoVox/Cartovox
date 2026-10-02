@@ -410,9 +410,11 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
 
     atlas_page.open_workspace("write", "dossier")
     atlas_page.open_tab("chronicle")
+    # Read is where the era's events are; its editor opens on selecting it.
+    page.locator("#chronicle-events").get_by_text(
+        "Meridian Road opened", exact=True).wait_for(state="visible")
+    atlas_page.open_chronicle_era_editor()
     assert page.locator("#chronicle-era-title").input_value() == "Founding Era"
-    assert page.locator("#chronicle-events").get_by_text(
-        "Meridian Road opened", exact=True).count() == 1
 
     era_summary = page.locator("#chronicle-era-summary")
     original_era_summary = era_summary.input_value()
@@ -430,6 +432,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_workspace("write", "dossier")
     atlas_page.open_tab("chronicle")
+    atlas_page.open_chronicle_era_editor()
     assert era_summary.input_value() == saved_era_summary
 
     # Adding an era uses both steps of the accessible modal, then permanent

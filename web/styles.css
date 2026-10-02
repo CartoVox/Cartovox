@@ -6625,9 +6625,6 @@ circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
   justify-content: center;
   gap: var(--space-2);
 }
-.chronicle-event-editor { margin-top: var(--space-4); border: 1px solid var(--line); border-radius: var(--r); }
-.chronicle-event-editor summary { padding: var(--space-3); color: var(--ink-2); cursor: pointer; font-size: var(--text-xs); font-weight: 600; }
-.chronicle-event-editor > div { padding: 2px var(--space-3) 14px; }
 .chronicle-persistent { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 var(--space-3); color: var(--ink-2); font-size: var(--text-xs); }
 .chronicle-persistent input { width: auto; min-height: 0; }
 .chronicle-draw-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -6665,7 +6662,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-changes { display: grid; gap: 6px; font-size: var(--text-sm); }
 .chronicle-changes p { margin: 0; }
 /* Branches: alternate histories beside the canon one. */
-.chronicle-branch-row { display: grid; gap: 6px; margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
 .chronicle-branch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .chronicle-compare select { width: auto; min-height: 0; }
 /* The realms growing from their seats, read by year (web/chronicle.js). */
@@ -6679,10 +6675,10 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-unheld { fill: var(--map-scrim-strong); fill-opacity: .72; stroke: none; }
 .chronicle-held { fill: none; stroke: var(--accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .chronicle-draft-point { fill: #fff; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-/* Living History (web/chronicle-history.js): the run panel sits flat in the
-   controls, ruled off from the authored eras below it; the political map of
-   a year and its tracer are map content drawn over the base sheet. */
-.chronicle-history { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
+/* Living History (web/chronicle-history.js): the run panel is the Run
+   history context of the Chronicle panel; the political map of a year and
+   its tracer are map content drawn over the base sheet. */
+.chronicle-history { display: grid; gap: var(--space-2); }
 .chronicle-history h3 { margin: 0; color: var(--ink); font-family: var(--display); font-size: var(--text-md); }
 .chronicle-history p { margin: 0; }
 .chronicle-history-settings { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: var(--space-2); }
@@ -6730,8 +6726,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   font-size: var(--text-2xs); font-weight: 600; pointer-events: none; text-anchor: middle;
 }
 .history-why-edge { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.chronicle-lower > .chronicle-why { grid-column: 1 / -1; }
-.chronicle-lower > .chronicle-why.hidden { display: none; }
 .chronicle-why-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chronicle-why-body > p { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--text-xs); }
 .chronicle-why-body > .history-why-lead { color: var(--ink); font-size: var(--text-sm); }
@@ -6752,35 +6746,93 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-timeline-panel span { color: var(--ink-3); font-size: var(--text-2xs); }
 .chronicle-timeline-panel strong { margin-top: var(--space-1); color: var(--ink); font-family: var(--display); font-size: var(--text-lg); }
 .chronicle-timeline-panel input { width: 100%; }
-.chronicle-lower { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--space-3); margin-top: 14px; }
+.chronicle-lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin-top: 14px; }
 .chronicle-lower > section { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); }
-.chronicle-event-list { margin-top: var(--space-2); }
-.chronicle-event-list article { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
-.chronicle-event-list article > button:first-child { display: flex; min-width: 0; flex: 1; align-items: center; gap: var(--space-2); padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
-.chronicle-event-list i,
 .chronicle-legend i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--event-colour); }
+.chronicle-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 10px; }
+.chronicle-legend span { display: flex; align-items: center; gap: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
+
+/* The Chronicle reads first (web/chronicle.js, "Three contexts"). One panel
+   switch heads the column: Read, beside the map, holds the year's events and
+   the border tracer and nothing that edits; Edit follows the selected event
+   or era; Run history is a context of its own. Tone, not rules: the switch
+   is marked by its ink and an underline, a selected event by a raised tone. */
+.chronicle-controls { padding-top: 0; }
+/* The panel's collapse button sits on the switch's line rather than taking
+   a row of its own above it. */
+#app #tab-chronicle .chronicle-controls:not(.is-panel-collapsed) > .panel-collapse-bar {
+  position: sticky; top: 0; z-index: 3;
+  height: 0; min-height: 0; margin: 0; padding: 0;
+  align-items: flex-start; overflow: visible;
+  border: 0; background: none;
+}
+#app #tab-chronicle .chronicle-controls:not(.is-panel-collapsed) > .panel-collapse-bar .panel-collapse-toggle { margin: 6px -6px 0 0; }
+.chronicle-context-tabs {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: flex-end; gap: var(--space-1);
+  margin: 0 -14px var(--space-3); padding: var(--space-2) 48px 0 10px;
+  background: var(--bg-raised);
+}
+.chronicle-context-tabs button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: var(--space-2); border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--ink-3);
+  font: 600 var(--text-sm)/1.2 var(--sans); cursor: pointer;
+}
+.chronicle-context-tabs button:hover { color: var(--ink); }
+.chronicle-context-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.chronicle-draft-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--warning); }
+.chronicle-context { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2); }
+.chronicle-context p { margin: 0; }
+.chronicle-consequences { color: var(--ink-2); }
+
+/* Read: what is being read, then what happened in it. */
+.chronicle-read-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.chronicle-read-head .text-btn { flex: none; font-size: var(--text-xs); }
+.chronicle-read-line { color: var(--ink-2); font-family: var(--display); font-size: var(--text-md); line-height: 1.3; }
+.chronicle-draft-note {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3); border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  color: var(--ink); font-size: var(--text-xs);
+}
+.chronicle-draft-note .text-btn { font-size: var(--text-xs); }
+.chronicle-why { display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: var(--r-sm); background: var(--bg-hover); }
+.chronicle-event-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 calc(-1 * var(--space-2)); }
+.chronicle-event-list > .side-note { margin: 0 var(--space-2); }
+.chronicle-event-list article > button {
+  display: flex; width: 100%; min-width: 0; align-items: baseline; gap: var(--space-2);
+  padding: var(--space-2); border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.chronicle-event-list article > button:hover { background: var(--bg-hover); }
+.chronicle-event-list article.is-selected > button { background: var(--bg-active); }
+.chronicle-event-list i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--event-colour); }
 .chronicle-event-list span { min-width: 0; }
 .chronicle-event-list strong,
 .chronicle-event-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chronicle-event-list strong { font-size: var(--text-xs); }
-.chronicle-event-list small { margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
-.chronicle-event-list .chronicle-accept {
-  flex: none;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--text-2xs);
-  cursor: pointer;
+.chronicle-event-list strong { font-size: var(--text-sm); font-weight: 600; }
+.chronicle-event-list small { margin-top: 2px; color: var(--ink-3); font-size: var(--text-2xs); }
+/* Where an event came from reads the same in the list and the editor. */
+.chronicle-provenance { color: var(--ink-2); font-style: normal; font-weight: 600; }
+.chronicle-provenance[data-provenance="proposal"] { color: var(--warning); }
+
+/* Edit: the selected event or era, then the line of history. */
+.chronicle-edit-switch { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: var(--bg-hover); }
+.chronicle-edit-switch button {
+  flex: 1; padding: 6px var(--space-2); border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-3); font: 600 var(--text-xs)/1.2 var(--sans); cursor: pointer;
 }
-.chronicle-event-list .chronicle-accept:hover {
-  background: color-mix(in srgb, var(--accent) 17%, transparent);
-  color: var(--ink);
-}
-.chronicle-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 10px; }
-.chronicle-legend span { display: flex; align-items: center; gap: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
+.chronicle-edit-switch button[aria-pressed="true"] { background: var(--control-bg-selected); color: var(--ink); }
+.chronicle-edit-block { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.chronicle-edit-block h3 { margin: 0; color: var(--ink); font-family: var(--display); font-size: var(--text-md); }
+.chronicle-provenance-line { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.5; }
+.chronicle-provenance-line[data-provenance="proposal"] { color: var(--warning); }
+.chronicle-event-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chronicle-event-actions:not(:has(> :not(.hidden))) { display: none; }
+.chronicle-line-block { margin-top: var(--space-5); }
+.chronicle-edit-block .travel-field,
+.chronicle-edit-block .chronicle-years { margin: 0; }
 
 /* ======================================================= world dashboard == */
 
@@ -7387,7 +7439,11 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .regional-project-ledger { grid-template-columns: minmax(0, 1fr); }
   .region-project-actions { grid-template-columns: minmax(0, 1fr); }
   .chronicle-stage { padding: 22px 14px 72px; }
-  
+  /* The Chronicle reads as a timeline first on a phone too: the map and its
+     year scale, then the panel with the year's events. A block layout would
+     ignore the stage's order and put the panel above the map. */
+  #tab-chronicle .chronicle-layout { display: flex; flex-direction: column; }
+  #tab-chronicle .chronicle-layout > * { flex: none; }
   .chronicle-head .chronicle-playback-controls { width: 100%; justify-content: space-between; }
   .chronicle-timeline-panel { grid-template-columns: minmax(0, 1fr); }
   .chronicle-lower { grid-template-columns: minmax(0, 1fr); }
