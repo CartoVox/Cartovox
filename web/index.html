@@ -125,7 +125,7 @@
       var TEXT_SCALES = [1, 1.1, 1.25];
       var MOTIONS = ['system', 'reduced'];
       var UNIT_SYSTEMS = ['metric', 'imperial'];
-      var EXPLANATIONS = ['auto', 'always', 'folded'];
+      var EXPLANATIONS = ['folded', 'always'];
       var THEME_COLORS = {
         'cartovox-dark': '#131417',
         'parchment-light': '#f4ece0'
@@ -176,7 +176,7 @@
       root.setAttribute('data-unit-system',
         pick(UNIT_SYSTEMS, appearance.units, 'metric'));
       root.setAttribute('data-explanations',
-        pick(EXPLANATIONS, appearance.explanations, 'auto'));
+        pick(EXPLANATIONS, appearance.explanations, 'folded'));
       root.style.colorScheme = resolved === 'parchment-light' ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');
@@ -585,22 +585,14 @@
 
             <fieldset class="settings-field">
               <legend>Explanations</legend>
-              <p class="settings-hint">Most controls carry a sentence saying
-                what they do. It can stand under the control, or fold behind
-                the small <strong>i</strong> beside its label. Costs, what is
-                saved, and what cannot be undone always stand.</p>
               <div class="settings-options">
                 <label class="settings-option">
-                  <input type="radio" name="explanations" value="auto">
-                  <span>Until you have used the control · then fold it</span>
+                  <input type="radio" name="explanations" value="folded">
+                  <span>On hover</span>
                 </label>
                 <label class="settings-option">
                   <input type="radio" name="explanations" value="always">
-                  <span>Always show them</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="explanations" value="folded">
-                  <span>Always fold them</span>
+                  <span>Always show</span>
                 </label>
               </div>
             </fieldset>

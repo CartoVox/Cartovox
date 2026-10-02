@@ -42,13 +42,9 @@
   const MOTIONS = Object.freeze(['system', 'reduced']);
   const UNIT_SYSTEMS = Object.freeze(['metric', 'imperial']);
   const STARTUPS = Object.freeze(['library', 'create', 'resume']);
-  /* Whether the explanation under a control stands where it was written, or is
-     folded behind the small "i" beside its label. `auto` stands until the
-     author has used that control, and folds it from the next launch: the
-     explanations exist for someone who has not met the control before, and a
-     hover-only mark is invisible on a first pass and unreachable on a touch
-     screen. Familiarity is per control, never a count of launches. */
-  const EXPLANATIONS = Object.freeze(['auto', 'always', 'folded']);
+  /* Whether the explanation under a control folds behind the small "i"
+     beside its label (the default: on hover) or stands where it was written. */
+  const EXPLANATIONS = Object.freeze(['folded', 'always']);
   /* How much of the app to show at once. CartoVox offers forty-five maps,
      nineteen instruments and sixteen Compendium sections, which is the right
      answer for someone studying a planet and the wrong one for someone whose
@@ -75,7 +71,7 @@
       textScale: 1,
       motion: 'system',
       units: 'metric',
-      explanations: 'auto',
+      explanations: 'folded',
     }),
     workspace: Object.freeze({
       startup: 'library',

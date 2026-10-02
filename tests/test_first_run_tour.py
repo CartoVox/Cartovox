@@ -388,7 +388,7 @@ def test_the_arrow_keys_walk_the_panels_and_stop_at_the_ends():
     assert result["seen"] == [0, 5]
 
 
-# --- explanations that stand until their control is familiar ---------------
+# --- explanations live on hover ---------------------------------------------
 
 HINTS = (WEB / "ui-hints.js").read_text(encoding="utf-8")
 SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
@@ -396,7 +396,7 @@ SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
 
 def test_the_explanations_preference_is_a_published_choice_not_a_constant():
     assert "'appearance.explanations': EXPLANATIONS" in SETTINGS
-    assert "['auto', 'always', 'folded']" in SETTINGS
+    assert "['folded', 'always']" in SETTINGS
     # The first paint must agree with the module, or the notes flash.
     assert "data-explanations" in INDEX
     assert "data-explanations" in SETTINGS
@@ -404,29 +404,17 @@ def test_the_explanations_preference_is_a_published_choice_not_a_constant():
 
 def test_the_preference_is_reachable_without_reading_the_source():
     assert 'name="explanations"' in INDEX
-    for value in ("auto", "always", "folded"):
+    for value in ("folded", "always"):
         assert f'name="explanations" value="{value}"' in INDEX
 
 
-def test_the_notes_stand_by_default_and_fold_once_their_control_is_familiar():
-    """`auto` is the default, so a newcomer sees the explanations standing,
-    and a note folds when its own control has been used -- never after a
-    number of launches (design audit 2026-10-01: "Help folds according to
-    application opens")."""
-    assert "explanations: 'auto'," in SETTINGS
-    assert "OPEN_SESSIONS" not in HINTS and "hintSessions" not in HINTS
-    assert "familiar.has(name)" in HINTS
-    # The record of what was used is the untried-tools record, in the usage
-    # counter's names: no third scheme.
-    assert "win.AtlasUntriedTools?.familiarNames" in HINTS
-    assert "win.AtlasUsage?.nameFor" in HINTS
-
-
-def test_an_explicit_choice_is_not_overridden_by_familiarity():
-    block = HINTS[HINTS.index("function shouldFold(note)"):]
-    block = block[:block.index("\n    }")]
-    assert block.index("if (choice === 'always') return false;") < block.index("familiar")
-    assert block.index("if (choice === 'folded') return true;") < block.index("familiar")
+def test_notes_fold_by_default_and_always_show_is_the_one_override():
+    """Delta V5: "If we have something unique, explain them on hover, not
+    blasting text at their faces all the time." No familiarity scheme."""
+    assert "explanations: 'folded'," in SETTINGS
+    assert "'auto'" not in SETTINGS[SETTINGS.index("const EXPLANATIONS"):][:80]
+    assert "familiar" not in HINTS
+    assert "!== 'always'" in HINTS
 
 
 def test_changing_the_preference_moves_the_page_rather_than_the_next_launch():

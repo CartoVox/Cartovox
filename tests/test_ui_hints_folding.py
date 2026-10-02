@@ -41,9 +41,7 @@ def page(browser):
     markup = re.sub(r'<link\b[^>]*>', '', markup)
     page.route("**/*", lambda route: route.abort())
     page.set_content(markup)
-    # The preference the settings dialog writes, as the page would carry it
-    # for someone who has been here before. 'auto' would leave the notes
-    # standing and there would be nothing to measure.
+    # The default preference since Delta V5: explanations on hover.
     page.evaluate(
         "() => document.documentElement.setAttribute('data-explanations', 'folded')")
     page.add_script_tag(content=(ROOT / "web/ui-hints.js").read_text())
@@ -235,10 +233,9 @@ def test_a_note_that_is_the_only_caption_in_its_label_folds_once_and_stays(page)
         "markInsideNote": False, "markBesideNote": True}
 
 
-def _auto_page(browser, familiar, choice="auto"):
-    """The shipped page under the Explanations preference `choice`, with
-    `familiar` as the controls this author had used when it loaded -- the
-    untried-tools record, in the usage counter's own names."""
+def _page_with(browser, choice=None):
+    """The shipped page under the Explanations preference `choice` (None:
+    the attribute unset, as before the preference loads)."""
     page = browser.new_page(viewport={"width": 1600, "height": 1000})
     page.set_default_timeout(5000)
     markup = (ROOT / "web/index.html").read_text()
@@ -246,13 +243,10 @@ def _auto_page(browser, familiar, choice="auto"):
     markup = re.sub(r'<link\b[^>]*>', '', markup)
     page.route("**/*", lambda route: route.abort())
     page.set_content(markup)
-    page.evaluate(
-        "choice => document.documentElement.setAttribute('data-explanations', choice)",
-        choice)
-    page.add_script_tag(content=(ROOT / "web/usage.js").read_text())
-    page.evaluate(
-        "names => { window.AtlasUntriedTools = { familiarNames: () => names }; }",
-        familiar)
+    if choice:
+        page.evaluate(
+            "choice => document.documentElement.setAttribute('data-explanations', choice)",
+            choice)
     page.add_script_tag(content=(ROOT / "web/ui-hints.js").read_text())
     page.wait_for_function("() => window.AtlasUiHints")
     page.wait_for_timeout(SETTLE_MS)
@@ -266,68 +260,23 @@ def _folded(page, selector):
 HISTORY_NOTE = "#btn-open-history-editor > p"
 
 
-def test_a_newcomer_sees_every_explanation_however_often_the_app_opens(browser):
-    """Auto with nothing used: nothing folds. There is no launch count any
-    more, so the hundredth launch of an author who never opened Deep Time
-    still explains Deep Time."""
-    page = _auto_page(browser, [])
+def test_explanations_live_on_hover_unless_the_author_asks_to_see_them(browser):
+    """Delta V5: notes fold behind their mark from the first visit ("explain
+    them on hover, not blasting text at their faces"). Always show is the
+    one way back; a cost stands either way."""
+    folded = _page_with(browser, "folded")
+    always = _page_with(browser, "always")
     try:
-        assert page.evaluate(
-            "() => document.querySelectorAll('.hint-collapsed').length") == 0
-        assert page.evaluate("() => 'OPEN_SESSIONS' in AtlasUiHints") is False
-    finally:
-        page.close()
-
-
-def test_an_explanation_folds_once_its_own_control_has_been_used(browser):
-    """The usage counter names the editor button `control:btn-open-history-editor`.
-    Once that name is in the record, its note folds onto the button; notes
-    about controls never used keep standing."""
-    page = _auto_page(browser, ["control:btn-open-history-editor"])
-    try:
-        assert _folded(page, HISTORY_NOTE)
-        assert "large editor" in page.get_attribute(
-            "#btn-open-history-editor", "data-tip")
-        assert page.evaluate(
-            "() => document.querySelectorAll('.hint-collapsed').length") == 1
-        standing = page.evaluate("""() => Array.from(
-            document.querySelectorAll(AtlasUiHints.HINT_SELECTOR))
-            .filter(note => AtlasUiHints.isHintSource(note)).length""")
-        assert standing > 100, "the page should carry many other explanations"
-    finally:
-        page.close()
-
-
-def test_a_note_in_a_floating_tool_folds_once_the_tool_has_been_opened(browser):
-    """A note with no control of its own inside a floating panel belongs to
-    the tool: the button that opens the panel (`aria-controls`) is its
-    subject -- not the first button in the panel, which is its close. The
-    Erosion Lab's note folds once the lab has been used."""
-    before = _auto_page(browser, [])
-    closed = _auto_page(browser, ["control:btn-close-erosion-lab"])
-    after = _auto_page(browser, ["control:btn-erosion-lab"])
-    try:
-        assert not _folded(before, "#erosion-note")
-        assert not _folded(closed, "#erosion-note")
-        assert _folded(after, "#erosion-note")
-        # Its status line carries live state and is never folded.
-        assert not _folded(after, "#erosion-status")
-    finally:
-        for page in (before, closed, after):
-            page.close()
-
-
-def test_the_explicit_choice_wins_over_familiarity_in_both_directions(browser):
-    always = _auto_page(browser, ["control:btn-open-history-editor"], "always")
-    folded = _auto_page(browser, [], "folded")
-    try:
-        assert not _folded(always, HISTORY_NOTE)
         assert _folded(folded, HISTORY_NOTE)
-        # And a cost stays standing under Folded as well.
+        assert folded.get_attribute("#btn-open-history-editor", "data-tip")
+        assert not _folded(always, HISTORY_NOTE)
+        assert always.evaluate(
+            "() => document.querySelectorAll('.hint-collapsed').length") == 0
         assert not _folded(folded, "#settings-generation-cost")
+        assert not _folded(always, "#settings-generation-cost")
     finally:
-        always.close()
         folded.close()
+        always.close()
 
 
 def test_asking_a_control_to_explain_itself_is_not_using_it():

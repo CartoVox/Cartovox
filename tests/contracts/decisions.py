@@ -341,6 +341,11 @@ RETIRED: dict[str, str] = {
         "tester: \"can be merged and made one\"). Focus is fullscreen now, "
         "and a browser only grants fullscreen to a click, so focus cannot be "
         "restored on load and the remembered preference has no reader."),
+    "name:input:explanations|occurrence:3": (
+        "Delta V5: Explanations has two answers, On hover (the default) and "
+        "Always show. The third radio (\"until you have used the control\") "
+        "went with the familiarity scheme: a user asked for explanations on "
+        "hover rather than standing text."),
 }
 
 

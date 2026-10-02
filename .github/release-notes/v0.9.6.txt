@@ -739,6 +739,11 @@ since Delta V4, which was shared with invited testers on 30 September
   are now a two-column grid whose icons line up with everything else.
   **Borders and places** folds away at the bottom of the menu and says
   how many are shown, so its boxes are there when you want them.
+- **Explanations are on hover.** The sentence under a control now waits
+  behind the small **i** beside its label from the first visit, instead of
+  standing until you had used the control. Costs, what is saved and what
+  cannot be undone still stand. **Settings › Explanations › Always show**
+  brings the sentences back.
 - **Create's step line and search are tidier.** The steps on the Create
   strip are numbered and joined by a line: Describe, Preview candidates,
   Choose, Build. The current step is marked in brass. The strip's fold

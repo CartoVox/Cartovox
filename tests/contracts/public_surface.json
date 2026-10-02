@@ -1633,7 +1633,6 @@
     "name:input:app-theme|occurrence:3": "input",
     "name:input:explanations|occurrence:1": "input",
     "name:input:explanations|occurrence:2": "input",
-    "name:input:explanations|occurrence:3": "input",
     "name:input:gen-atlas": "input",
     "name:input:gen-atlas-continents": "input",
     "name:input:gen-atlas-regions": "input",

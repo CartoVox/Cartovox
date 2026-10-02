@@ -365,7 +365,7 @@ class PreferenceSchemaTests(unittest.TestCase):
         """)
         self.assertEqual(result, {"theme": "cartovox-dark", "density": "compact",
                                   "textScale": 1.25, "motion": "reduced",
-                                  "units": "metric", "explanations": "auto"})
+                                  "units": "metric", "explanations": "folded"})
 
     def test_unknown_and_future_values_fall_back_but_are_not_destroyed(self):
         result = _run_settings("""
@@ -453,7 +453,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             "data-text-scale": "1.1",
             "data-motion": "reduced",
             "data-unit-system": "imperial",
-            "data-explanations": "auto",
+            "data-explanations": "folded",
         })
         self.assertEqual(result["scheme"], "light")
         self.assertEqual(result["color"], "#f4ece0")

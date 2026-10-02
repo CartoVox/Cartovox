@@ -72,33 +72,14 @@
   const CONTROL_ANCHOR_SELECTOR = 'button, a, .btn';
   const TIP_DELAY_MS = 220;
 
-  /* When an explanation folds under Auto: once the author has used the
-     control it explains. The notes exist for someone meeting a control for
-     the first time, and a hover-only mark is invisible on a first pass and
-     unreachable on a touch screen -- so a note stands until its own control
-     has been clicked or changed, and folds from the next time CartoVox opens.
-
-     Until Delta V5 every note folded together after five launches. Opening
-     the app five times is not meeting the Erosion Lab; it took explanations
-     away from tools the author had never touched and left them on ones used
-     daily. What was used is the untried-tools record (`used`, in the usage
-     counter's own `nameFor` names), so there is one record of what an author
-     has touched, not a third scheme beside the usage counter and the tour.
-
-     The fold is decided from the record as it stood when the page loaded, so
-     nothing folds under the pointer: using a control never moves the page.
-     `Settings > Explanations` overrides this in either direction, and notes
-     with `data-keep-note` -- costs, what is saved and where, what cannot be
-     undone -- never fold at all. */
-  const FIELD_SELECTOR = [
-    'label', 'fieldset', '.settings-field', '.setting-row', '[data-setting-row]',
-    '.brief-field', '.switch', '.create-action-choice', '.candidate-search-commit',
-    '.popover-help', '.brief-grid-section', '.checklist-step', '.cartographer-pack',
-    '.history-start-summary', '.create-choice',
-  ].join(', ');
-  const SUBJECT_SELECTOR = 'button:not(.hint-mark), a[href], input, select, textarea, summary';
-  /* Closing a panel is not using what the panel explains. */
-  const CLOSE_SELECTOR = '[data-panel-close], .close-modal, .icon-btn';
+  /* Explanations live on hover (Delta V5: "trust people to understand
+     options automatically ... if we have something unique, explain them on
+     hover, not blasting text at their faces"). Every note folds behind its
+     mark unless `Settings > Explanations` says Always show; notes with
+     `data-keep-note` -- costs, what is saved and where, what cannot be
+     undone -- never fold. Until then a note stood until its own control had
+     been used, which meant every first visit to a panel opened onto
+     paragraphs. */
   const PREFERENCES_EVENT = 'atlas:preferences-changed';
 
   function isHintSource(element) {
@@ -162,8 +143,6 @@
 
   function createApi(doc, win) {
     let tip = null;
-    /* The controls this author had used when the page loaded. */
-    let familiar = new Set();
     let tipTimer = 0;
     let tipOwner = null;
     let observer = null;
@@ -171,75 +150,8 @@
     let active = false;
     let lastNavKeyAt = 0;
 
-    function store() {
-      try { return win.localStorage; } catch (_error) { return null; }
-    }
-
-    /* Read once per load, never live: a note that folded the moment its
-       control was clicked would move the page under the pointer. A blocked
-       or missing record means nothing is familiar, which leaves the
-       explanations standing -- the safer of the two failures. */
-    function loadFamiliar() {
-      const read = win.AtlasUntriedTools?.familiarNames;
-      try {
-        familiar = new Set(typeof read === 'function' ? read(store()) : []);
-      } catch (_error) { familiar = new Set(); }
-      return familiar;
-    }
-
-    function nameOf(element) {
-      const nameFor = win.AtlasUsage?.nameFor;
-      if (!element || typeof nameFor !== 'function') return null;
-      try { return nameFor(element) || null; } catch (_error) { return null; }
-    }
-
-    /* The control a note explains, named as the usage counter names it. In
-       order: the control the note is folded onto or labelled by; the first
-       named control in the note's own field; the button that opens the
-       floating panel the note sits in; the disclosure the note sits in.
-       A note with none of these has no subject and stands under Auto. */
-    function subjectName(note) {
-      if (note.hintSubject !== undefined) return note.hintSubject;
-      const candidates = [];
-      const anchor = note.hintControl || findAnchor(note);
-      if (anchor?.matches?.(CONTROL_ANCHOR_SELECTOR)) candidates.push(anchor);
-      if (anchor?.matches?.('label')) candidates.push(anchor.control);
-      const openerOf = panel => {
-        if (!panel?.id) return null;
-        const id = win.CSS?.escape ? win.CSS.escape(panel.id) : panel.id;
-        const opener = doc.querySelector(`[aria-controls="${id}"]:not([data-collapse-toggle])`);
-        return opener && !panel.contains(opener) ? opener : null;
-      };
-      const firstControl = scope => scope && Array.from(scope.querySelectorAll(SUBJECT_SELECTOR))
-        .find(element => !note.contains(element) && !element.matches(CLOSE_SELECTOR)
-          && nameOf(element));
-      candidates.push(firstControl(note.closest(FIELD_SELECTOR)));
-      /* A note standing directly in a panel describes the panel, not the
-         first button in it -- which is often the panel's own close. */
-      if (!openerOf(note.parentElement)) candidates.push(firstControl(note.parentElement));
-      let panel = note.parentElement?.closest('[id]');
-      while (panel && !candidates.some(nameOf)) {
-        const opener = openerOf(panel);
-        if (opener) { candidates.push(opener); break; }
-        panel = panel.parentElement?.closest('[id]');
-      }
-      candidates.push(note.closest('details'));
-      const named = candidates.map(nameOf).find(Boolean) || null;
-      /* Kept on the note: the page rescans on every mutation, and a subject
-         does not change while its note stands in the same place. */
-      note.hintSubject = named;
-      return named;
-    }
-
-    /* `always` and `folded` are the author's explicit answer and always win;
-       `auto` folds a note once its own control has been used. */
-    function shouldFold(note) {
-      const choice = doc.documentElement?.getAttribute('data-explanations');
-      if (choice === 'always') return false;
-      if (choice === 'folded') return true;
-      if (!familiar.size || !note) return false;
-      const name = subjectName(note);
-      return Boolean(name && familiar.has(name));
+    function shouldFold() {
+      return doc.documentElement?.getAttribute('data-explanations') !== 'always';
     }
 
     function onPreferences() { scan(); }
@@ -573,7 +485,6 @@
     function init() {
       if (active || !doc.body) return;
       active = true;
-      loadFamiliar();
       scan();
       /* Changing the preference must move the page, not the next launch. */
       win.addEventListener?.(PREFERENCES_EVENT, onPreferences);
@@ -624,7 +535,6 @@
   const api = {
     HINT_SELECTOR,
     KEEP_SELECTOR,
-    FIELD_SELECTOR,
     isHintSource,
     findAnchor,
     create: createApi,
