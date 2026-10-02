@@ -342,7 +342,7 @@
         if (state.activeWorldId !== world) return;
         message = done;
         await load();
-        announce('completed', done, 'Kept with the world; regenerating it does not change your lore.');
+        announce('completed', done, '');
       } catch (error) {
         message = `Not saved. ${error.message}`;
       } finally {
@@ -429,8 +429,7 @@
       const cancel = element('button', 'Cancel', { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { composing = null; render(); });
       box.append(field('Title', title), field('Category', category), scope, field('Text', text));
-      box.append(element('p', 'Kept with the world as your own canon; regenerating the world never touches it.',
-                         { class: 'side-note' }), save, cancel);
+      box.append(save, cancel);
       return box;
     }
 
@@ -516,9 +515,8 @@
         page.append(element('p', 'Open a world to file its lore.'));
         return;
       }
-      page.append(element('p', 'Everything you imported or wrote, filed by what it is and what it applies to: '
-        + 'the whole world, some of its realms, provinces, peoples, regions and places, or a point on the map. '
-        + 'Change either at any time. Regenerating the world never touches any of it.', { class: 'lore-catalog-intro' }));
+      page.append(element('p', 'Regenerating the world never touches your lore.',
+        { class: 'lore-catalog-intro', 'data-hint': '' }));
       const bar = element('div', null, { class: 'btn-row lore-catalog-bar' });
       const write = element('button', 'Write a new entry', { type: 'button', class: 'btn btn-primary btn-sm',
                                                              id: 'lore-catalog-write' });
@@ -545,8 +543,7 @@
         return;
       }
       if (!rows.length) {
-        page.append(element('p', 'Nothing of yours yet. Write a new entry, or import pages from Markdown, '
-          + 'spreadsheets or a CartoVox export and choose what each one is.', { class: 'empty-state' }));
+        page.append(element('p', 'Nothing of yours yet.', { class: 'empty-state' }));
         return;
       }
       const jump = element('nav', null, { class: 'lore-catalog-jump', 'aria-label': 'Categories' });

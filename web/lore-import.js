@@ -360,8 +360,7 @@
     function renderReview(parent){
       const panel=element('section',null,{'aria-label':'Lore import review'});panel.append(element('h3','Review pages before import'));
       summary(review,panel);
-      panel.append(element('p','Choose a category for each row, and what it applies to: the whole world, some of the world’s realms, provinces, peoples, regions and places, or a point on the map (placed after import). Both can be changed later from Your lore. Note keeps a page only. Every other category (place, character, faction, event, item, creature or species, faith, phenomenon, magic or law, era) creates a separate authored record with a stable ID and structured export. Title becomes name; aliases become a list; text stays Markdown; extra CSV columns and front matter keys become the record’s custom fields. Source kind is advisory. Relationships and dates stay text. Generated canon is not changed.'));
-      panel.append(element('p','A CSV’s or spreadsheet’s columns (every sheet of an .xlsx or .ods workbook, each read or left out below; cells as they hold them, dates as dates) are read by their names — title or name, kind or type, body or notes, aliases (separated by ;), links (wiki syntax), latitude and longitude — and any column can be given another role below. Other columns are kept as text and as a record’s custom fields, unless you leave them out. Markdown front matter can give the title, aliases, kind and coordinates. Choose the pages to keep. Invalid rows remain in the report and originals.'));
+      panel.append(element('p','Note keeps a page only; other categories become records with stable IDs.',{'data-hint':''}));
       for(const row of review.columns||[]){
         const key=row.key??String(row.source),slug=key.replace('#','-');
         const set=element('fieldset',null,{class:'lore-import-columns'});set.append(element('legend',`Columns in ${row.name}`));
@@ -421,9 +420,9 @@
       const root=host();if(!root)return;root.replaceChildren();
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
       if(!owner){main.append(element('p','Open a saved world to import lore into its Compendium.'));return;}
-      main.append(element('p','Bring CSV notes, Markdown pages or typed lore records exported from CartoVox into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
-      const label=element('label','Choose CSV, spreadsheets (.xlsx, .ods, .tsv), Markdown, GeoJSON or exported lore records (JSON), with any images the pages embed and files to attach to them '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
-      main.append(element('p','UTF-8 text. Up to 50 files, 512 KiB each (2 MiB for exported lore records), 2 MiB of text in total and 200 pages per import, plus PNG, JPEG, GIF or WebP images the pages embed and PDF, text, document or audio files to attach to them (8 MiB each, 16 MiB per import; a page carries the files it embeds or links, and more can be attached after import). No archives. Up to 100 batches and 256 MiB per world, including trash.'));
+      main.append(element('p','Originals are kept; generated lore is not changed.'));
+      const label=element('label','Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      main.append(element('p','Up to 50 files and 200 pages per import; attachments 8 MiB each.'));
       main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
       if(review)renderReview(main);

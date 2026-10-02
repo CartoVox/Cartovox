@@ -35,7 +35,7 @@
       const button=(text,fn,off=false)=>{const node=el('button',text,{type:'button',class:'btn btn-ghost btn-sm'});node.disabled=disabled||off;node.addEventListener('click',fn);return node;};
       const section=el('section',null,{class:'lore-location','aria-label':'Imported note location'});host.append(section);
       section.append(el('h4','Location on this world'),el('p',saved?`${saved.lat.toFixed(4)}° latitude, ${saved.lon.toFixed(4)}° longitude`:'This note has no world location yet.',{role:'status','data-location-saved':''}));
-      section.append(el('p','Place a note without changing terrain or creating a simulated settlement. Its pin appears under Imported lore notes in the world’s lore overlay. A note can be pinned in up to '+MAX_PINS+' places — a road through several towns, a people in two valleys; the first is its location.'));
+      section.append(el('p','Up to '+MAX_PINS+' pins; the first is its location. Terrain is not changed.',{'data-hint':''}));
       const where=(point)=>`${point.lat.toFixed(4)}°, ${point.lon.toFixed(4)}°`;
       if(placed.length>1){const list=el('ol',null,{class:'lore-location-pins','aria-label':'Other pins for this note',start:'2'});
         placed.slice(1).forEach((point,offset)=>{const index=offset+1,item=el('li',where(point)+' ');
@@ -60,7 +60,7 @@
       const choose=button(saved?'Move note on world map':'Place note on world map',()=>open('set'));section.append(choose,button('Show note on world map',()=>showMap(saved),!saved),button('Remove note location',()=>save('set',null),!saved));
       if(saved)section.append(button('Pin this note in another place',()=>open('add'),placed.length>=MAX_PINS));
       section.append(button('Undo note location change',()=>save('undo'),!record.locations?.undo?.length),button('Redo note location change',()=>save('redo'),!record.locations?.redo?.length));
-      picker.append(el('p','Click to choose; arrow keys move 1° (Shift: 10°), Enter saves, Escape cancels. This is a flat whole-world map, independent of the main map projection. Zoom for smaller locations.'));
+      picker.append(el('p','Arrow keys move 1° (Shift: 10°).',{'data-hint':''}));
       const zoom=el('select',null,{'aria-label':'Note map zoom'});for(const value of [1,2,4])zoom.append(el('option',value+'×',{value:String(value)}));zoom.addEventListener('change',()=>{canvas.style.width=(Number(zoom.value)*100)+'%';});picker.append(zoom,viewport,status);
       const exact=el('details',null);exact.append(el('summary','Exact note coordinates (optional)'));const latLabel=el('label','Latitude '),lonLabel=el('label','Longitude ');latLabel.append(lat);lonLabel.append(lon);exact.append(latLabel,lonLabel,button('Use note coordinates',()=>{const a=lat.value.trim(),b=lon.value.trim(),x=Number(a),y=Number(b);if(!a||!b||!Number.isFinite(x)||!Number.isFinite(y)||x < -90||x>90||y < -180||y>180){status.textContent='Enter latitude -90 to 90 and longitude -180 to 180.';return;}draft={lat:x,lon:y};update();}));picker.append(exact,saveButton,button('Cancel note placement',cancel));section.append(picker);
       canvas.addEventListener('click',event=>{if(!ready||disabled)return;const point=pointAt(canvas.getBoundingClientRect(),event.clientX,event.clientY);if(point){draft=point;update();}});

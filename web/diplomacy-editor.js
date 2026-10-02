@@ -53,7 +53,7 @@
       group.id = 'le-diplomacy';
       group.innerHTML = `
         <label>Relations of the chosen realm</label>
-        <p class="side-note">Its stance toward each realm, and its overlord. The world's own come from its borders and peoples; yours are marked.</p>
+        <p class="side-note">The world's own come from borders and peoples; yours are marked.</p>
         <label class="le-diplomacy-overlord">Overlord <select id="le-diplomacy-overlord" aria-label="Overlord"></select></label>
         <div id="le-diplomacy-rows" class="le-diplomacy-rows"></div>
         <div class="btn-row">

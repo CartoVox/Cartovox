@@ -236,8 +236,8 @@ function syncGeneratedLore() {
   button.textContent = off ? 'Suggest lore again' : 'Remove suggested lore';
   if (note) {
     note.textContent = off
-      ? 'This world writes no lore of its own: the histories, faiths, governments and story hooks are yours to add.'
-      : 'The histories, faiths, governments, rulers, customs and story hooks CartoVox suggested. Names, capitals, territories and your own edits stay.';
+      ? 'No suggested lore; histories, faiths and hooks are yours to add.'
+      : 'Removes suggested histories, faiths and hooks; names and your edits stay.';
   }
 }
 

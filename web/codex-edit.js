@@ -187,7 +187,7 @@
           class: 'land-rename-button codex-edit-button',
           'data-codex-edit': found.bucket, 'data-codex-edit-id': found.id,
           'aria-label': `Edit ${found.name}`,
-          'data-tip': 'Change what the world wrote here, or write what it left blank. Kept with the world; regenerating it keeps your words.',
+          'data-tip': 'Your words survive regeneration',
         });
         const rename = heading.querySelector?.('[data-codex-rename]');
         if (rename) heading.insertBefore(edit, rename); else heading.append(edit);

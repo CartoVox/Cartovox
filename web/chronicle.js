@@ -133,14 +133,14 @@
     if (!event) return 'A new event of your own.';
     const from = provenance(event);
     if (from.kind === 'run') {
-      return `${PROVENANCE.run}. Saving a change makes it your event, and it stays as you wrote it when history is run again.`;
+      return `${PROVENANCE.run}. Saving a change makes it yours; reruns keep it.`;
     }
     if (from.kind === 'proposal') {
-      return `${PROVENANCE.lore}, awaiting acceptance: it is not part of the history until you accept it.`;
+      return `${PROVENANCE.lore}, not in the history until accepted.`;
     }
     if (from.kind === 'lore') return `${PROVENANCE.lore}. Saving a change makes it your event.`;
     return from.fromRun
-      ? `${PROVENANCE.yours}, edited from your history run. It stays as you wrote it when history is run again.`
+      ? `${PROVENANCE.yours}, edited from a run; reruns keep it.`
       : `${PROVENANCE.yours}.`;
   }
 
@@ -617,9 +617,7 @@ function renderChronicleMap() {
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
       ? 'Start this world’s Chronicle' : 'Open a generated world first';
-    if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
-      ? 'Initialize from Lore to preserve its timeline identities, or add an authored era from scratch. Either choice adds history without changing the simulation.'
-      : 'Chronicle adds authored history above a committed world; it never changes the simulation.';
+    if (el.emptyDetail) { el.emptyDetail.textContent = ''; el.emptyDetail.hidden = true; }
     el.emptyActions?.classList.toggle('hidden', !state.activeWorldId);
     el.empty?.classList.remove('hidden');
     return;
@@ -638,7 +636,7 @@ function renderChronicleMap() {
     el.empty?.classList.add('hidden');
   } else {
     if (el.emptyTitle) el.emptyTitle.textContent = 'No whole-world base map is available';
-    if (el.emptyDetail) el.emptyDetail.textContent = 'The era is preserved. Add or restore a whole-world map before presenting it.';
+    if (el.emptyDetail) { el.emptyDetail.textContent = 'The era is kept.'; el.emptyDetail.hidden = false; }
     el.emptyActions?.classList.add('hidden');
     el.empty?.classList.remove('hidden');
   }
@@ -759,9 +757,9 @@ function renderGrowthNote() {
   if (!el.growthNote) return;
   const now = currentGrowth();
   let text = '';
-  if (now.missing) text = 'This world was built before its realms’ growth was recorded. Rebuild it to watch them grow.';
+  if (now.missing) text = 'Rebuild this world to watch its realms grow.';
   else if (now.setting && now.reach !== null && now.reach !== undefined) {
-    text = `Each realm holds the ground within ${formatKm(now.reach)} of its seat, in the order the simulation’s realms took it. The shaded ground is nobody’s yet.`;
+    text = `Realms hold ground within ${formatKm(now.reach)} of their seats; shaded ground is unclaimed.`;
   } else if (now.setting && !now.pending) text = 'The realms stand at their borders.';
   el.growthNote.textContent = text;
   el.growthNote.classList.toggle('hidden', !text);
@@ -817,22 +815,20 @@ function renderChronicle() {
     el.addEra.disabled = !hasWorld;
     el.sync.disabled = !hasWorld;
     el.heading.textContent = 'No historical eras yet';
-    el.summary.textContent = hasWorld
-      ? 'Initialize from Lore to keep its timeline identities, or add a first authored era without changing the simulation.'
-      : 'Open a generated world to create historical-map playback.';
+    el.summary.textContent = '';
     el.play.disabled = true;
     el.timeline.min = '0'; el.timeline.max = '0'; el.timeline.value = '0';
     if (el.scale) { el.scale.value = 'era'; el.scale.disabled = true; }
     el.compare?.closest('.chronicle-compare')?.classList.add('hidden');
     el.changesPanel?.classList.add('hidden');
     el.position.textContent = 'Era 0 of 0'; el.year.textContent = 'Undated';
-    el.events.innerHTML = '<p class="side-note">No events mapped yet.</p>';
+    el.events.innerHTML = '';
     if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
     renderReadLine(null);
     renderDrafts();
     el.legend.innerHTML = '';
     renderChronicleMap();
-    setChronicleStatus(hasWorld ? 'Initialize from Lore to preserve its eras and event IDs.' : 'Open a world to build its historical map.');
+    setChronicleStatus('');
     return;
   }
   el.editor?.classList.remove('hidden');
@@ -920,7 +916,7 @@ function renderChronicle() {
     return `
     <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button></article>`;
   }).join('')
-    : `<p class="side-note">${byYear() ? 'Nothing recorded holds in this year.' : 'No events in this era. Add one in Edit.'}</p>`;
+    : `<p class="side-note" data-keep-note>${byYear() ? 'Nothing recorded in this year.' : 'No events in this era.'}</p>`;
   renderReadLine(era);
   renderDrafts();
   el.legend.innerHTML = (data.event_types || []).map(row =>
@@ -954,8 +950,8 @@ function renderChronicleBranches() {
   if (el.branchNote) {
     const line = lines.find(row => row.id === data?.branch_id);
     el.branchNote.textContent = !data || data.branch_id === 'canon'
-      ? 'Your edits change the canon history. Branch from here to try a change without touching it.'
-      : `Your edits change only “${line?.title || 'this branch'}”; canon is not touched. Make this canon to adopt it, and the canon it replaces is kept as a branch.`;
+      ? 'Edits change the canon history.'
+      : `Edits change only “${line?.title || 'this branch'}”; canon is not touched.`;
   }
   if (el.branch) {
     el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.title)}${row.id === 'canon' ? '' : ` · ${row.event_count} events`}</option>`).join('');
@@ -1051,7 +1047,7 @@ function clearChronicleEventForm() {
   if (el.eventEnds) el.eventEnds.value = '';
   if (el.eventRenames) el.eventRenames.value = '';
   if (el.saveEvent) el.saveEvent.disabled = true;
-  if (el.drawStatus) el.drawStatus.textContent = 'Add a title, then draw its location or path.';
+  if (el.drawStatus) el.drawStatus.textContent = 'Needs a title and a place on the map.';
   state.chronicleEventDirty = false;
   markSelectedEvent();
   renderEventHeading();
@@ -1130,7 +1126,7 @@ function editChronicleEvent(event, era = null) {
   el.saveEvent.disabled = !state.historicalDrawPoints.length;
   el.drawStatus.textContent = state.historicalDrawPoints.length
     ? `${state.historicalDrawPoints.length} existing point${state.historicalDrawPoints.length === 1 ? '' : 's'} · draw again to replace geometry`
-    : 'This event is unplaced. Draw it on the map.';
+    : 'Not on the map yet.';
   state.chronicleEventDirty = false;
   markSelectedEvent();
   renderEventHeading();
@@ -1149,11 +1145,11 @@ async function initializeChronicle() {
 async function addChronicleEra() {
   if (!state.activeWorldId) return;
   const title = await requestTextInput({ title: 'Add historical era',
-    description: 'Name a period whose events and map state belong together.',
+    description: 'Era title',
     initial: 'New era', confirmLabel: 'Add era' });
   if (!title) return;
   const year = await requestTextInput({ title,
-    description: 'Give it a date, range or age label.',
+    description: 'Date or age',
     initial: 'Undated', confirmLabel: 'Create era' });
   if (year === null) return;
   const el = chronicleElements();
@@ -1225,7 +1221,7 @@ function setupChronicle() {
     if (!era) return;
     if (!await requestConfirmation({
       title: `Delete the “${era.title}” historical era?`,
-      description: 'Its events go with it. The simulated world is not changed.',
+      description: 'Its events go with it.',
       confirmLabel: 'Delete era',
     })) return;
     try {
@@ -1422,13 +1418,13 @@ function setupChronicle() {
     if (!state.historicalMapData) return;
     const year = byYear() ? chronicleYearNow() : null;
     const title = await requestTextInput({ title: 'Branch the history here',
-      description: `A copy of this history${year !== null ? ` from year ${year}` : ''}, to change without touching it. Name what differs.`,
+      description: `Branch name${year !== null ? ` · from year ${year}` : ''}`,
       initial: 'What if…', confirmLabel: 'Make the branch' });
     if (!title) return;
     try {
       await historicalMapCommand({ action: 'create_branch', title, fork_year: year },
         { control: el.branchAdd, working: 'Branching…' });
-      setChronicleStatus(`“${title}” branches from here; edits now change it, not the history it came from.`);
+      setChronicleStatus(`Editing the branch “${title}”.`);
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.branchAdopt, 'click', async () => {

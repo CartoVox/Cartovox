@@ -304,7 +304,7 @@
       if (!box) return;
       const scene = selectedScene();
       if (!scene || !contextParams()) {
-        setHtml(box, scene ? '<p class="ms-world-note">Pick a place from the world to see its weather, daylight, season and people on the scene\'s day.</p>' : '');
+        setHtml(box, scene ? '<p class="ms-world-note">Give the scene a place to see its weather and daylight.</p>' : '');
         return;
       }
       if (context.busy) { setHtml(box, '<p class="ms-world-note">Asking the world…</p>'); return; }
@@ -328,7 +328,7 @@
         const next = (data.weather.next || []).map(row => `<li>Day ${row.day}: ${escapeHtml(row.sky)}, ${escapeHtml(row.water)}, ${row.temperature_c} °C</li>`).join('');
         parts.push(`<div class="ms-world-group"><h5>Weather</h5>${fact('Sky', `${data.weather.sky}, ${data.weather.water}`)}${fact('Temperature', `${data.weather.temperature_c} °C`)}${fact('Wind', `${data.weather.wind} from the ${data.weather.wind_from}`)}
           ${(data.weather.storms || []).map(storm => fact('Storm', `${storm.name || storm.kind} ${storm.distance_km} km away, winds ${storm.wind} m/s`)).join('')}
-          ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note">From the four saved seasons; re-simulate the world for day-by-day weather.</p>' : ''}</div>`);
+          ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note">From the four saved seasons, not day by day.</p>' : ''}</div>`);
       }
       if (data.place && (data.place.facts || []).length) {
         parts.push(`<div class="ms-world-group"><h5>The place</h5>${data.place.facts.map(row => fact(row.label, row.value)).join('')}</div>`);
@@ -515,7 +515,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-scene-move="1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene down"${index === rows.length - 1 ? ' disabled' : ''}>▼</button>
             </span>
           </li>`).join('')
-          : '<li class="manuscript-scene-empty">One scene so far. Add a scene break where the next one begins.</li>');
+          : '<li class="manuscript-scene-empty">One scene so far.</li>');
       }
       const form = el(ids.sceneForm);
       if (form) form.classList?.toggle?.('hidden', !selected);

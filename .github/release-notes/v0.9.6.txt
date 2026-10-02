@@ -752,6 +752,8 @@ since Delta V4, which was shared with invited testers on 30 September
   sit on one row. Under them, one line gives the cost of a search,
   followed by **I have a seed**. When the window is too narrow for that
   row beside the title, the search moves under the title.
+- **Write says less and trusts you more.** The Manuscript panels, the Compendium's sections and the Chronicle no longer open with paragraphs explaining bold, find and replace, trash, page setup or what a section is for. What stays standing is what you need to decide: counts, why a button is unavailable, and what a step will change in your saved work, each in a line. Your books, lore and history are untouched.
+- **CartoVox's own ideas explain themselves on hover.** Initialize from Lore, the continuity checks, the lexicon's roots, Rename everything and the import review each carry one short sentence behind the small "i" or on the button, instead of a block of text above it.
 
 ## Safety
 

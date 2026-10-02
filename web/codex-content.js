@@ -144,7 +144,7 @@ function worldLoreMarkdown() {
 
 ${rows.length
     ? rows.map(row => `- ${loreLink(row)} — ${escapeHtml(row.category_label.toLowerCase())}${row.excerpt ? `. ${escapeHtml(row.excerpt)}` : ''}`).join('\n')
-    : '> Nothing of yours applies to the whole world yet: a faith held everywhere, a magic system, an age, a plague.'}
+    : '> Nothing of yours applies to the whole world yet.'}
 
 ${write}${count ? ` · ${viewLink('lore', `All ${count} entr${count === 1 ? 'y' : 'ies'} of your lore`)}` : ''}
 `;
@@ -240,7 +240,7 @@ function generateAuthorQuestionsMarkdown(lore) {
   if (!questions.length) return `
 # Questions this world raises
 
-> This legacy world has no measured author questions yet. Its existing lore remains unchanged.
+> No questions for this world yet.
   `;
   const grouped = new Map();
   questions.forEach(question => {
@@ -251,7 +251,7 @@ function generateAuthorQuestionsMarkdown(lore) {
   return `
 # Questions this world raises
 
-> These are decisions for you, not generated answers. Each question is tied to saved map evidence; answering one changes canon only when you save it in the override layer.
+> An answer becomes canon when you save it.
 
 ${[...grouped.entries()].map(([realm, rows]) => `## [[${realm}]]
 
@@ -303,7 +303,7 @@ function openInlineAnswer(question, slug) {
   form.innerHTML = `
     <label class="author-answer-field">
       <span>Your answer</span>
-      <textarea rows="4" data-author-answer-text placeholder="Decide it here. Markdown is fine; this becomes an author note kept with the world."></textarea>
+      <textarea rows="4" data-author-answer-text placeholder="Decide it here"></textarea>
     </label>
     <div class="author-answer-actions">
       <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}">Save answer</a>
@@ -401,10 +401,6 @@ function generateOverviewMarkdown(lore) {
   return `
 # ${lore.world_name}
 
-> ${Helpers.PROVENANCE.measured} geography, ${Helpers.PROVENANCE.suggested.toLowerCase()} lore and
-> ${Helpers.PROVENANCE.canon.toLowerCase()}, gathered in one place. Questions invite
-> you to choose what becomes true in this world.
-
 ${questions.length ? `## Questions this world raises
 
 ${questionPreview.map(question => authorQuestionCard(question, { compact: true })).join('\n\n')}
@@ -418,9 +414,7 @@ ${presentation.detailed.map(r => kv([
 
 ${presentation.compact.length ? `## Other polities
 
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'}`).join('\n')}
-
-${presentation.compact.length} secondary political regions remain available in political maps and structured world data.` : ''}
+${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'}`).join('\n')}` : ''}
 
 ## Cultures
 ${lore.cultures.map(c => kv([
@@ -432,13 +426,12 @@ ${interpretations.map(item => `- **${item.subject}:** suggested ${item.current_s
 
 ## Elsewhere in the Compendium
 ${kv([
-  [viewLink('timeline', 'History'), `${(lore.timeline || []).length} eras, from deep time to the present day.`],
-  [viewLink('religions', 'Faith questions'),
-    `${(lore.religions || []).length} evidence-backed decisions; none asserts doctrine.`],
-  [viewLink('trade', 'Trade'), 'Strategic resources, caravan roads and sea lanes.'],
-  [viewLink('places_of_power', 'Places of power'), `${lore.places_of_power ? lore.places_of_power.length : 0} places where the world stops behaving.`],
-  [viewLink('story_hooks', 'Story hooks'), `${lore.story_hooks.length} plot seeds, ready to write.`],
-  [viewLink('lore', 'Your lore'), 'Everything you imported or wrote, by category and by what it applies to.'],
+  [viewLink('timeline', 'History'), `${(lore.timeline || []).length} eras`],
+  [viewLink('religions', 'Faith questions'), `${(lore.religions || []).length} questions`],
+  [viewLink('trade', 'Trade'), 'Resources, roads and sea lanes'],
+  [viewLink('places_of_power', 'Places of power'), `${lore.places_of_power ? lore.places_of_power.length : 0} places`],
+  [viewLink('story_hooks', 'Story hooks'), `${lore.story_hooks.length} hooks`],
+  [viewLink('lore', 'Your lore'), 'Everything you imported or wrote'],
 ])}
   `;
 }
@@ -449,8 +442,7 @@ function generateNotesMarkdown(lore) {
   const back = focus?.worldId === state.activeWorldId
     ? `<a href="#atlas-canon-place">Back to ${escapeHtml(focus.subject || 'the selected place')} on the map</a>\n\n` : '';
   if (!notes.length) return '# Your canon\n\n' + back
-    + 'Your decisions will appear here. Select a place in World and choose **Add to Compendium**, '
-    + 'or answer a question below.\n\n' + viewLink('questions', 'Choose a question to answer');
+    + 'No decisions yet.\n\n' + viewLink('questions', 'Choose a question to answer');
   const questions = new Map((lore.author_questions || []).map(question => [
     question.override_target?.note_slug, question,
   ]));
@@ -563,7 +555,7 @@ ${r.disputes && r.disputes.length ? '**Border disputes**\n' + r.disputes.map(d =
 
 ${presentation.compact.length ? `## Other polities
 
-> These secondary political regions remain on political maps and in structured world data. Promote one in the Lore editor to give it a full Compendium section and handbook.
+> Promote one in the Lore editor for a full section.
 
 ${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
 ${authoredLoreMarkdown(['faction'], 'Your factions')}
@@ -618,7 +610,7 @@ function generateTimelineMarkdown(lore) {
   return `
 # History
 
-> ${words.measured} entries are facts. ${words.suggested} ones stay outside ${words.canon.toLowerCase()} until you accept, revise, or replace them.
+> ${words.suggested} entries stay out of ${words.canon.toLowerCase()} until you accept them.
 
 ${(lore.timeline || []).map(era => `
 ## ${era.era}
@@ -655,8 +647,6 @@ ${authoredLoreMarkdown(['era', 'event'], 'Your eras and events')}
 function generateReligionsMarkdown(lore) {
   return `
 # Faith questions and constrained suggestions
-
-> Nothing here asserts a religion, clergy, doctrine, character, or sacred law. These are decisions constrained by the saved World Brief and map.
 
 ${(lore.religions || []).map(r => {
     const commandment = loreFieldValue(r, 'commandment');
@@ -848,13 +838,12 @@ ${trustedActionLink(actionTargets, {
   const groupedReview = groups.filter(group => group.records.length).map((group, index) => `<details class="name-review-group" ${index === 0 ? 'open' : ''}>
 <summary><strong>${escapeHtml(group.title)}</strong><span>${group.records.length}</span></summary>
 <div class="name-studio-grid">${group.records.slice(0, 40).map(recordCard).join('')}</div>
-${group.records.length > 40 ? `<p class="name-review-overflow">Showing the first 40 of ${group.records.length}; resolve these and the next group will surface automatically.</p>` : ''}
+${group.records.length > 40 ? `<p class="name-review-overflow">Showing 40 of ${group.records.length}.</p>` : ''}
 </details>`).join('');
   const released = releasedNamesSection(world, actionTargets);
   return `# Naming studio
 
-${released}> Names are decisions independent of terrain. Locking one records it by stable
-> feature identity, so later regeneration cannot silently replace it.
+${released}> Locked names survive regeneration.
 
 ${kv([
   ['Tracked names', audit.total || records.length],
@@ -873,7 +862,7 @@ ${groupedReview ? `<section class="name-review-dashboard">
       uiAction: 'apply-name-batch',
     }, `Apply ${state.nameBatchSuggestions.length} high-priority alternatives`, 'btn btn-primary btn-sm') : ''}
   </div>
-  <p>Names are grouped by severity and narrative scope. Batch suggestions never replace an already locked choice and remain recoverable through saved history.</p>
+  <p>Batch suggestions never replace a locked name.</p>
   ${groupedReview}
 </section>` : '<div class="world-health good"><span>No reader-confusion groups need review.</span></div>'}
 

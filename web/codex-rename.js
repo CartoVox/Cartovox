@@ -96,7 +96,7 @@
         chip.setAttribute('data-codex-target', entity.target);
         chip.setAttribute('data-codex-name', entity.name);
         chip.setAttribute('aria-label', `Rename the ${entity.kind} ${entity.name}`);
-        chip.setAttribute('data-tip', `Rename this ${entity.kind}. The change is kept with the world and survives regeneration.`);
+        chip.setAttribute('data-tip', 'The new name survives regeneration');
         heading.append(chip);
         count += 1;
       });

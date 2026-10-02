@@ -348,7 +348,7 @@
       }
       replaceText(changed.text);
       announceInteraction('completed', `${changed.count} replacement${changed.count === 1 ? '' : 's'} ready`,
-        'Review the chapter; CartoVox will save the change and keep the previous text in history.');
+        'The previous text stays in Versions.');
       return changed.count;
     }
 
@@ -539,9 +539,7 @@
       if (!body) return;
       const report = view.checks;
       if (!report || report.book !== book?.id) {
-        body.innerHTML = `<p class="manuscript-checks-note">${book
-          ? 'Checks wiki links, names, journeys, distances, seasons, realms and scenes against the world, with chapter word-target progress. A line in your Continuity Log that names a place and says what the book says settles a finding.'
-          : 'Open a book to check it.'}</p>`;
+        body.innerHTML = book ? '' : '<p class="manuscript-checks-note">Open a book to check it.</p>';
         return;
       }
       const showLow = Boolean(view.checksShowLow);

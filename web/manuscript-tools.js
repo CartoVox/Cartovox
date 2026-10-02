@@ -208,7 +208,7 @@
       }
       replaceText(next);
       announceInteraction('completed', `${count} replacement${count === 1 ? '' : 's'} ready`,
-        'Review the chapter; CartoVox will save the change and keep the previous text in history.');
+        'The previous text stays in Versions.');
       return count;
     }
 
@@ -221,7 +221,7 @@
       const confirmed = await requestConfirmation({
         eyebrow: 'Replace in book',
         title: `Replace “${find}” with “${replacement}” in every chapter of “${book.title}”?`,
-        description: 'Every changed chapter keeps its previous text in history. Chapter cards are not touched.',
+        description: 'Each chapter keeps its previous text in Versions.',
         confirmLabel: 'Replace everywhere',
       });
       if (!confirmed) return null;
@@ -274,7 +274,7 @@
       if (!view.chapter || !editor.surface?.addNote) return null;
       const id = nextNoteId();
       if (!editor.surface.addNote(id)) {
-        announceInteraction('unavailable', 'Select the words first', 'A note sits on a stretch of prose; select it, then add the note.');
+        announceInteraction('unavailable', 'Select the words first', '');
         return null;
       }
       setSideTab('plan');
@@ -331,7 +331,7 @@
           <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
           <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…">${escapeHtml(row.body)}</textarea>
           <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor">Remove</button>
-        </li>`).join('') : '<li class="manuscript-scene-empty">Select some words and press Note to leave yourself a note here.</li>');
+        </li>`).join('') : '<li class="manuscript-scene-empty">No notes yet.</li>');
     }
 
     // ------------------------------------------------------------------
@@ -349,7 +349,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}">Compare</button>
             <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}">Restore</button>
           </span>
-        </li>`).join('') : '<li class="manuscript-scene-empty">Every save keeps the previous copy here.</li>');
+        </li>`).join('') : '<li class="manuscript-scene-empty">No earlier versions yet.</li>');
     }
 
     async function nameVersion(stamp, name) {
@@ -459,7 +459,7 @@
       if (view.sprint) { stopSprint(); return null; }
       const answer = await requestTextInput({
         title: 'Sprint', initial: '25 minutes, 500 words', confirmLabel: 'Start',
-        description: 'Minutes and a word goal. The status bar counts down and counts the words you add.',
+        description: 'Minutes and a word goal',
       });
       if (!answer) return null;
       const numbers = String(answer).match(/\d+/g) || [];

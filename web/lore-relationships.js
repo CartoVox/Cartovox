@@ -40,7 +40,7 @@
       const el=(tag,text,attrs={})=>{const node=doc.createElement(tag);if(text!==null)node.textContent=text;for(const[k,v]of Object.entries(attrs))node.setAttribute(k,v);return node;};
       const button=(text,fn,off=false)=>{const node=el('button',text,{type:'button',class:'btn btn-ghost btn-sm'});node.disabled=disabled||off;node.addEventListener('click',fn);return node;};
       const panel=el('section',null,{'aria-label':'Typed record relationships',class:'lore-relationships'});host.append(panel);panel.append(el('h4','Relationships'));if(feedback)panel.append(el('p',feedback,{role:'status','aria-live':'polite'}));
-      panel.append(el('p','Links are directed and can connect imported batches in this world. Each link belongs to its source batch. Missing or trashed targets keep their identity; restoring the original batch reconnects them. Choose the exact target, review the sentence, then save. Duplicate names and aliases never select a target automatically. Wiki links remain unchanged. Undo/Redo applies to this whole batch, which can hold up to 500 relationships.'));
+      panel.append(el('p','Each link belongs to its source batch; Undo covers the whole batch.',{'data-hint':''}));
       const local=record.report.pages.filter(p=>record.report.selected.includes(p.id)&&(p.entity_type||'note')!=='note');
       const graph=record.relationship_context||{batches:[],links:[],warnings:[]};
       const available=graph.batches.filter(b=>!b.trash&&b.records.length).sort((a,b)=>Number(b.id===record.report.id)-Number(a.id===record.report.id)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));

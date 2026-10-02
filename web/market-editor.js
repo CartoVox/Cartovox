@@ -154,7 +154,7 @@
       group.id = 'le-markets';
       group.innerHTML = `
         <label>Markets of the chosen realm</label>
-        <p class="side-note">What each market's towns make; prices elsewhere follow how far a good must travel. Add or strike goods, and say what a market is famous for.</p>
+        <p class="side-note">Prices elsewhere follow how far a good must travel.</p>
         <div id="le-markets-rows" class="le-markets-rows"></div>
         <div class="btn-row">
           <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled>Keep these markets</button>
@@ -226,7 +226,7 @@
       node('le-markets-world').disabled = !markets.some(row => row.authored);
       if (!realm) { rows.innerHTML = ''; return; }
       if (lore() && !Array.isArray(lore().markets)) {
-        rows.innerHTML = '<p class="side-note le-markets-none">This world has no markets yet. They open when it is divided into provinces, above.</p>';
+        rows.innerHTML = '<p class="side-note le-markets-none">No markets until the world has provinces.</p>';
         return;
       }
       if (!markets.length) {

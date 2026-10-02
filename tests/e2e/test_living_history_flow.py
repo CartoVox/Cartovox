@@ -70,7 +70,7 @@ def _open_chronicle(history_page):
     history_page.open_chronicle_context("run")
     expect(page.locator("#chronicle-history-summary")).to_contain_text("Nothing has been run")
     expect(page.locator("#chronicle-history-consequences")).to_contain_text(
-        "events you edited stay as you wrote them")
+        "Your own edits stay")
     return page
 
 

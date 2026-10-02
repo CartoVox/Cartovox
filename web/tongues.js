@@ -206,11 +206,11 @@
           </div>
           <div class="tongue-chips" role="group" aria-label="Flavours">${chips}</div>
           <div class="tongue-row">
-            <input data-tongue-field="samples" placeholder="Words or names you like, comma-separated (optional)"
+            <input data-tongue-field="samples" placeholder="Sample words you like (optional)"
                    value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words">
           </div>
           <details class="tongue-sounds"${hasSounds(tongue) ? ' open' : ''}>
-            <summary>Sounds <span class="side-note">your own letters and syllables (optional)</span></summary>
+            <summary>Sounds <span class="side-note">optional</span></summary>
             <div class="tongue-sounds-grid">
               ${soundField('consonants', 'Consonants', 'k t str sh r l n m', 'Separate letters with spaces; a letter may be several characters, like str')}
               ${soundField('vowels', 'Vowels', 'a e i o ei', 'Separate letters with spaces; ei can be one vowel')}
@@ -219,7 +219,7 @@
               ${choice('roots', 'Syllables per root', ROOT_CHOICES, rootsKey(sounds))}
               ${choice('stress', 'Stress', STRESS_CHOICES, sounds.stress || '')}
             </div>
-            <p class="side-note">Every name is spelled from these letters in these shapes; letters listed first are used most. The flavours above still decide what names mean.</p>
+            <p class="side-note">Letters listed first are used most; flavours still decide what names mean.</p>
           </details>
           <div class="tongue-preview">
             <div class="tongue-preview-head">
@@ -238,7 +238,7 @@
       const rows = tongues();
       host.innerHTML = rows.length
         ? rows.map(card).join('')
-        : '<p class="side-note tongue-empty">No tongues yet. Define one to name an empire\'s places in a language you shaped.</p>';
+        : '<p class="side-note tongue-empty" data-keep-note>No tongues yet.</p>';
       const add = doc.getElementById?.('btn-add-tongue');
       if (add) add.disabled = rows.length >= MAX_TONGUES;
       syncFamilySelects();
@@ -363,7 +363,7 @@
         confirmThen({
           eyebrow: 'Tongues',
           title: `Remove the tongue${tongue.name ? ` “${tongue.name}”` : ''}?`,
-          description: 'Its description, flavours and sample words go, and realms that spoke it fall back to the default.',
+          description: 'Realms that spoke it fall back to the default.',
           confirmLabel: 'Remove tongue',
         }, () => {
           const list = tongues();

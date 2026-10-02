@@ -229,10 +229,6 @@
         createLandElement('p', 'eyebrow', 'Measured natural regions'),
         createLandElement('h1', '', 'Lands'),
         createLandElement(
-          'p', 'lands-intro',
-          'A gazetteer of contiguous landscapes the saved simulation found. These are physical regions, not political realms or author-drawn child maps.',
-        ),
-        createLandElement(
           'p', 'lands-count',
           state.codexSearchQuery
             ? `${visibleCount.toLocaleString()} of ${regions.length.toLocaleString()} regions match this search.`
@@ -292,10 +288,6 @@
       header.append(
         createLandElement('p', 'eyebrow', humanizeLandValue(detail.label)),
         createLandElement('h1', '', landRegionName(detail)),
-        createLandElement(
-          'p', 'lands-intro',
-          'A natural region measured from the saved world. Its boundary follows the simulated ground; it is not a realm, a regional lens, or an author annotation.',
-        ),
       );
       if (renameRegion) header.append(createRenameButton(detail, 'Rename this region'));
       root.append(header);

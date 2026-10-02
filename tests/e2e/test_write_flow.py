@@ -763,7 +763,7 @@ def test_insights_credit_dialogue_to_the_characters_tags_name(atlas_page):
         expect(row).to_be_visible()
         cells = row.locator('td').all_inner_texts()
         assert cells[:3] == ['Mara Venn', '3', '9'], cells
-        expect(view).to_contain_text('are not guessed')
+        expect(view).to_contain_text('of the dialogue has a named speaker')
         page.locator('#manuscript-insights-close').click()
     finally:
         _remove_manuscript_fixture(atlas_page, book)

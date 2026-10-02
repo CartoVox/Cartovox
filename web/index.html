@@ -5097,8 +5097,8 @@
               <section id="chronicle-history" class="chronicle-history" aria-labelledby="chronicle-history-title">
                 <span class="eyebrow">Living history</span>
                 <h3 id="chronicle-history-title" tabindex="-1">Run history</h3>
-                <p class="side-note">Press run and centuries happen to this world, decided by its own harvests, droughts, roads and neighbours. Nothing changes until you run it, and the simulation is never touched.</p>
-                <p id="chronicle-history-consequences" class="side-note chronicle-consequences">A run writes its years into the canon history as eras of their own, replacing the last run’s. Your own eras stay, events you edited stay as you wrote them, events you deleted stay deleted, and branches are not touched.</p>
+                <p class="side-note">Centuries decided by this world's own harvests, droughts, roads and neighbours.</p>
+                <p id="chronicle-history-consequences" class="side-note chronicle-consequences" data-keep-note>Replaces the last run’s eras. Your own edits stay.</p>
                 <div class="chronicle-history-settings">
                   <label class="travel-field"><span>Years</span><input id="chronicle-history-span" type="number" min="100" max="600" step="50" value="400" inputmode="numeric"></label>
                   <label class="travel-field"><span>Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are"><option value="calm">Calm</option><option value="steady" selected>Steady</option><option value="turbulent">Turbulent</option></select></label>
@@ -5111,7 +5111,7 @@
                 </div>
                 <div id="chronicle-history-progress" class="chronicle-history-progress" role="progressbar" aria-label="History run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
                 <p id="chronicle-history-status" class="side-note" role="status"></p>
-                <p id="chronicle-history-summary" class="side-note chronicle-history-summary">Nothing has been run.</p>
+                <p id="chronicle-history-summary" class="side-note chronicle-history-summary" data-keep-note>Nothing has been run.</p>
                 <div id="chronicle-history-health" class="chronicle-history-health"></div>
                 <details class="chronicle-history-pins">
                   <summary>Pins · facts every run must keep</summary>
@@ -5134,7 +5134,7 @@
             </section>
 
             <section id="chronicle-edit" class="chronicle-context hidden" role="tabpanel" aria-labelledby="chronicle-context-edit">
-              <p id="chronicle-edit-lead" class="side-note chronicle-consequences">Your eras and events sit above the simulated world; editing them never changes the simulation.</p>
+              <p id="chronicle-edit-lead" class="side-note chronicle-consequences" hidden></p>
               <div id="chronicle-editor" class="hidden">
                 <div class="chronicle-edit-switch" role="group" aria-label="What to edit">
                   <button type="button" id="chronicle-edit-focus-event" aria-pressed="true">Event</button>
@@ -5146,8 +5146,8 @@
                   <label class="travel-field"><span>Event kind</span><select id="chronicle-event-type"></select></label>
                   <label class="travel-field"><span>Title</span><input id="chronicle-event-title" maxlength="180"></label>
                   <div class="chronicle-years">
-                    <label class="travel-field"><span>Year</span><input id="chronicle-event-year" type="number" step="1" inputmode="numeric" placeholder="when the era begins"></label>
-                    <label class="travel-field"><span>Until</span><input id="chronicle-event-end" type="number" step="1" inputmode="numeric" placeholder="its era's end"></label>
+                    <label class="travel-field"><span>Year</span><input id="chronicle-event-year" type="number" step="1" inputmode="numeric" placeholder="era start"></label>
+                    <label class="travel-field"><span>Until</span><input id="chronicle-event-end" type="number" step="1" inputmode="numeric" placeholder="era end"></label>
                   </div>
                   <label class="travel-field"><span>Description</span><textarea id="chronicle-event-description" rows="4" maxlength="3000"></textarea></label>
                   <label class="travel-field"><span>Participants · comma separated</span><input id="chronicle-event-participants" maxlength="800"></label>
@@ -5164,7 +5164,7 @@
                     <button type="button" id="chronicle-save-event" class="btn btn-primary btn-sm" disabled>Save event</button>
                     <button type="button" id="chronicle-cancel-event" class="btn btn-ghost btn-sm">Clear</button>
                   </div>
-                  <p id="chronicle-draw-status" class="side-note" role="status">Add a title, then draw its location or path.</p>
+                  <p id="chronicle-draw-status" class="side-note" role="status">Needs a title and a place on the map.</p>
                   <div class="chronicle-event-actions">
                     <button type="button" id="chronicle-accept-event" class="btn btn-ghost btn-sm hidden">Accept into the history</button>
                     <button type="button" id="chronicle-delete-event" class="btn btn-ghost btn-sm hidden">Delete event</button>
@@ -5198,20 +5198,20 @@
                 </section>
               </div>
               <div class="chronicle-seed-actions">
-                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
+                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block" data-tip="Copies the Compendium's History into eras you can edit">Initialize from Lore timeline</button>
                 <button type="button" id="chronicle-add-era"
                         class="btn btn-ghost btn-sm" aria-label="Add historical era">
                   <span aria-hidden="true">＋</span> Add authored era
                 </button>
-                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
+                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm" data-tip="Brings in new Compendium History events; your drawings stay">Refresh Lore events</button>
               </div>
             </section>
-            <p id="chronicle-status" class="side-note" role="status">Open a world to build its historical map.</p>
+            <p id="chronicle-status" class="side-note" role="status"></p>
           </aside>
 
           <div class="chronicle-stage">
             <header class="page-head compact chronicle-head">
-              <div><span class="eyebrow">Historical atlas</span><h1 id="chronicle-heading">No historical eras yet</h1><p id="chronicle-summary">Initialize from Lore or add the first authored era.</p></div>
+              <div><span class="eyebrow">Historical atlas</span><h1 id="chronicle-heading">No historical eras yet</h1><p id="chronicle-summary"></p></div>
               <div class="chronicle-playback-controls">
                 <button type="button" id="chronicle-play" class="btn btn-primary btn-sm" disabled>▶ Play</button>
                 <label><input id="chronicle-cumulative" type="checkbox" checked> Persistent consequences</label>
@@ -5226,10 +5226,10 @@
               <div id="chronicle-map-empty" class="travel-map-empty">
                 <div class="chronicle-empty-content">
                   <strong id="chronicle-empty-title">Open a generated world first</strong>
-                  <p id="chronicle-empty-detail">Chronicle adds authored history above a committed world; it never changes the simulation.</p>
+                  <p id="chronicle-empty-detail" hidden></p>
                   <div id="chronicle-empty-actions" class="chronicle-empty-actions hidden">
                     <button type="button" id="chronicle-empty-initialize"
-                            class="btn btn-primary btn-sm">Initialize from Lore</button>
+                            class="btn btn-primary btn-sm" data-tip="Copies the Compendium's History into eras you can edit">Initialize from Lore</button>
                     <button type="button" id="chronicle-empty-add-era"
                             class="btn btn-ghost btn-sm">Add first authored era</button>
                     <button type="button" id="chronicle-empty-run-history"
@@ -5252,7 +5252,7 @@
                        aria-label="The year the realms reached their borders"></label>
                 <p id="chronicle-growth-note" class="side-note hidden" role="status"></p>
               </div>
-              <p id="chronicle-history-hint" class="side-note chronicle-history-hint hidden">The political map follows the year. Click a border to ask why it is there.</p>
+              <p id="chronicle-history-hint" class="side-note chronicle-history-hint hidden">Click a border to ask why it is there.</p>
             </div>
             <div class="chronicle-lower">
               <section id="chronicle-changes-panel" class="hidden"><span class="eyebrow" id="chronicle-changes-heading">Between the years</span><div id="chronicle-changes" class="chronicle-changes"></div></section>
@@ -5478,8 +5478,7 @@
                 <span class="badge" id="lore-editor-status">survives regeneration</span>
               </summary>
               <div class="lore-editor-body" id="lore-editor-body">
-                <p class="side-note" id="le-no-world">Open a world from the library
-                   first — edits apply to the active world.</p>
+                <p class="side-note" id="le-no-world" data-keep-note>Open a world first.</p>
                 <div class="btn-row le-history">
                   <button id="le-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo canon edit</button>
                   <button id="le-redo" type="button" class="btn btn-ghost btn-sm" disabled>Redo</button>
@@ -5487,7 +5486,7 @@
 
                 <div class="le-group" id="le-generated-lore">
                   <label>Suggested lore</label>
-                  <p class="side-note" id="le-generated-lore-note">The histories, faiths, governments, rulers, customs and story hooks CartoVox suggested. Names, capitals, territories and your own edits stay.</p>
+                  <p class="side-note" id="le-generated-lore-note">Removes suggested histories, faiths and hooks; names and your edits stay.</p>
                   <div class="le-row">
                     <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove suggested lore</button>
                   </div>
@@ -5603,9 +5602,7 @@
                   </div>
                   <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
                   <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
-                  <p id="vault-sync-status" class="side-note" role="status">
-                    Pages you changed in Obsidian are listed for you to review before anything is written.
-                  </p>
+                  <p id="vault-sync-status" class="side-note" role="status">You review each change before it is saved.</p>
                   <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
                 </div>
                 <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
@@ -5627,9 +5624,7 @@
                   </div>
                   <input id="writing-import-file" type="file" hidden
                          accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
-                  <p id="writing-import-status" class="side-note" role="status">
-                    Originals are kept; imported text becomes an author-owned Compendium page.
-                  </p>
+                  <p id="writing-import-status" class="side-note" role="status">Originals are kept.</p>
                 </div>
               </div>
             </div>
@@ -5637,7 +5632,7 @@
 
           <div class="dossier-content" id="dossier-content">
             <div class="empty-state">
-              <p>Generate a world, or open one from the library, to read its Compendium.</p>
+              <p>Open a world to read its Compendium.</p>
             </div>
           </div>
         </div>
@@ -5651,7 +5646,6 @@
             <div class="side-head">
               <span class="eyebrow">Write in the vault</span>
               <h2>Manuscript</h2>
-              <p>Plan the book, draft each chapter, and keep the world within reach.</p>
             </div>
             <label class="travel-field"><span>Book</span>
               <select id="manuscript-book-select" aria-label="Book"></select>
@@ -5659,24 +5653,24 @@
             <div class="manuscript-book-actions">
               <button type="button" id="manuscript-new-book" class="btn btn-ghost btn-sm">New book</button>
               <button type="button" id="manuscript-import-book" class="btn btn-ghost btn-sm"
-                      title="Bring in a whole manuscript: CartoVox reads its chapter breaks and makes a book of them">Import book</button>
+                      title="Chapters are split from the file's own breaks">Import book</button>
               <input id="manuscript-import-file" type="file" hidden
                      accept=".pdf,.docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
               <button type="button" id="manuscript-import-scrivener" class="btn btn-ghost btn-sm"
-                      title="Choose your Scrivener project (.scriv): its chapters, scenes, synopses and notes come with it">Import Scrivener</button>
+                      title="Choose the .scriv folder">Import Scrivener</button>
               <input id="manuscript-import-folder" type="file" hidden webkitdirectory multiple>
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm">Rename</button>
               <button type="button" id="manuscript-delete-book" class="btn btn-ghost btn-sm">Trash book</button>
             </div>
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
             <div class="manuscript-book-tools">
-              <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Read the whole book and print it with your book settings">Read book</button>
-              <button type="button" id="manuscript-insights-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Counts, sentence rhythm, reused words, dialogue and tags for the chapter, the book or the series">Insights</button>
-              <button type="button" id="manuscript-outline-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Every chapter and scene of the book on one page">Outline</button>
+              <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Read book</button>
+              <button type="button" id="manuscript-insights-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Counts, rhythm, reused words and dialogue">Insights</button>
+              <button type="button" id="manuscript-outline-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Outline</button>
               <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
                 <option value="">Export book…</option>
                 <option value="docx">Word document (.docx)</option>
-                <option value="docx-insights">Word, with the Insights report as an appendix (.docx)</option>
+                <option value="docx-insights">Word + Insights report (.docx)</option>
                 <option value="markdown">Markdown (.md)</option>
                 <option value="scrivener">Scrivener package (.zip)</option>
                 <option value="html">Web page (.html)</option>
@@ -5688,7 +5682,7 @@
             <div class="manuscript-chapter-actions">
               <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block">＋ Add chapter</button>
               <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-block"
-                      title="Add one file to this book as a single chapter">Import chapter</button>
+>Import chapter</button>
             </div>
             <button type="button" id="manuscript-trash-open" class="btn btn-ghost btn-block manuscript-trash-open">Trash <span id="manuscript-trash-count"></span></button>
           </aside>
@@ -5711,7 +5705,7 @@
               <div class="manuscript-empty-copy">
                 <span class="eyebrow">Manuscript</span>
                 <h3 class="manuscript-empty-title">Write inside your world</h3>
-                <p class="manuscript-empty-message">Open a world from the library to write in its vault.</p>
+                <p class="manuscript-empty-message" hidden></p>
                 <button type="button" class="btn btn-primary manuscript-empty-action"
                         data-manuscript-empty-action="library">Open the Library</button>
               </div>
@@ -5728,25 +5722,25 @@
                 </div>
                 <div class="manuscript-tools">
                   <button type="button" id="manuscript-plan-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Chapter</button>
-                  <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show the world panel beside the chapter">World</button>
-                  <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Search this book">Find</button>
-                  <button type="button" id="manuscript-style-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Typography, editor zoom, and page setup">Style</button>
+                  <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">World</button>
+                  <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Find</button>
+                  <button type="button" id="manuscript-style-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Style</button>
                   <button type="button" id="manuscript-save" class="btn btn-ghost btn-sm" disabled>Save</button>
                 </div>
               </header>
               <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Format">
                 <button type="button" class="btn btn-ghost btn-sm" data-format="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="heading1" title="Chapter-level heading">H1</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="heading" title="Section heading">H2</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="heading3" title="Minor heading">H3</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="paragraph" title="Plain paragraph">¶</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="heading1">H1</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="heading">H2</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="heading3">H3</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="paragraph" title="Paragraph">¶</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="quote" title="Quote">“ ”</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="list" title="List">•</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="numbered" title="Numbered list">1.</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="scene" title="Start a new scene here (a marker CartoVox tracks)">Scene</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Plain rule (* * *)">* * *</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a vault page: type [[ and a name">[[ ]]</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="scene" title="Scene break; Plan tracks each scene's place and day">Scene</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Rule">* * *</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a world page; or type [[ and a name">[[ ]]</button>
                 <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm">Link…</button>
                 <details class="ms-layout-menu"><summary>Place text</summary><div>
                   <button type="button" data-format="align-left">Align left</button>
@@ -5762,9 +5756,9 @@
                   <button type="button" data-format="style-letter">Style: letter</button>
                   <button type="button" data-format="style-epigraph">Style: epigraph</button>
                 </div></details>
-                <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Leave a note on the selected words (Ctrl/Cmd+Alt+N)">Note</button>
-                <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Only the writing: dim other paragraphs and hide the rails (Ctrl/Cmd+Shift+F)">Focus</button>
-                <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="A timed sprint with a word goal">Sprint</button>
+                <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Ctrl/Cmd+Alt+N">Note</button>
+                <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Ctrl/Cmd+Shift+F">Focus</button>
+                <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="Timed writing with a word goal">Sprint</button>
                 <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)">?</button>
                 <details class="ms-lens-menu" id="manuscript-lens-menu"><summary>Lenses</summary><div>
                   <label><input type="checkbox" id="manuscript-lens-rhythm" data-lens="rhythm">Sentence rhythm</label>
@@ -5796,10 +5790,10 @@
                      head names its chapter, and the active pane's head is marked. -->
                 <div class="manuscript-beside-pane hidden" id="manuscript-beside-pane" data-pane="beside" aria-label="Chapter open beside">
                   <div class="manuscript-pane-head" id="manuscript-beside-head">
-                    <select id="manuscript-beside-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" title="Which chapter this pane holds; it never offers the chapter open in the other pane"></select>
+                    <select id="manuscript-beside-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" ></select>
                     <span class="manuscript-pane-words" id="manuscript-beside-words"></span>
                     <span class="manuscript-save-state manuscript-pane-state" id="manuscript-beside-status" role="status" aria-live="polite"></span>
-                    <button type="button" id="manuscript-beside-close" class="btn btn-ghost btn-sm" data-panel-close aria-label="Close chapter beside" title="Close this pane; its chapter is saved first">×</button>
+                    <button type="button" id="manuscript-beside-close" class="btn btn-ghost btn-sm" data-panel-close aria-label="Close chapter beside">×</button>
                   </div>
                   <aside class="manuscript-conflict hidden" id="manuscript-beside-conflict" role="alert">
                     <strong>This chapter changed since you opened it.</strong>
@@ -5815,12 +5809,12 @@
                 </div>
                 <div class="manuscript-editor-pane" id="manuscript-editor-pane">
                   <div class="manuscript-pane-head" id="manuscript-main-head">
-                    <select id="manuscript-main-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" title="Which chapter this pane holds; it never offers the chapter open in the other pane"></select>
+                    <select id="manuscript-main-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" ></select>
                     <span class="manuscript-pane-words" id="manuscript-main-words"></span>
                     <span class="manuscript-save-state manuscript-pane-state" id="manuscript-main-status" role="status" aria-live="polite"></span>
                   </div>
                   <div id="manuscript-editor-mount" class="manuscript-editor-mount hidden"></div>
-                  <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter. Markdown is welcome: *italics*, **bold**, # headings, and [[Place]] links resolve in the vault."></textarea>
+                  <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter."></textarea>
                   <ul id="manuscript-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
                 </div>
                 <aside id="manuscript-side" class="manuscript-side hidden" aria-label="Manuscript panel">
@@ -5837,7 +5831,7 @@
                     <button type="button" role="tab" data-side-tab="trash" aria-selected="false">Trash</button>
                   </div>
                   <form id="manuscript-side-plan" class="manuscript-side-plan" aria-label="Chapter plan" onsubmit="return false">
-                    <p class="manuscript-side-lead">Keep the scene-level intent beside the prose. These notes stay in the manuscript manifest and do not appear in exports.</p>
+                    <p class="manuscript-side-lead">Plan notes never appear in exports.</p>
                     <div class="manuscript-goal">
                       <label><span>Daily goal (words)</span><input id="manuscript-goal-words" type="number" min="0" step="50" inputmode="numeric" placeholder="No daily goal"></label>
                       <div id="manuscript-goal-progress" class="manuscript-goal-progress" role="status" aria-live="polite"></div>
@@ -5862,11 +5856,11 @@
                     <label><span>Private notes</span><textarea id="manuscript-plan-notes" maxlength="8000" rows="4" placeholder="Questions, edits, research"></textarea></label>
                     <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-scenes-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm" title="Start a new scene at the cursor">＋ Scene break</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm" >＋ Scene break</button></div>
                       <div class="manuscript-scene-figures btn-row">
-                        <button type="button" id="manuscript-figure-journey" class="btn btn-ghost btn-sm" title="Join the chapter's scene places in order on the relief map, and insert it at the cursor">Journey figure</button>
-                        <button type="button" id="manuscript-figure-calendar" class="btn btn-ghost btn-sm" title="The world's year with each scene's day marked, inserted at the cursor">Calendar strip</button>
-                        <button type="button" id="manuscript-figure-weather" class="btn btn-ghost btn-sm" title="Each scene's weather at its place and day, as a table inserted at the cursor">Weather table</button>
+                        <button type="button" id="manuscript-figure-journey" class="btn btn-ghost btn-sm" title="The scenes' places joined in order on the relief map">Journey figure</button>
+                        <button type="button" id="manuscript-figure-calendar" class="btn btn-ghost btn-sm" title="The world's year with each scene's day marked">Calendar strip</button>
+                        <button type="button" id="manuscript-figure-weather" class="btn btn-ghost btn-sm" title="Each scene's weather at its place and day">Weather table</button>
                       </div>
                       <ol id="manuscript-scenes-list"></ol>
                       <div id="manuscript-scene-form" class="manuscript-scene-form hidden">
@@ -5889,7 +5883,7 @@
                       </div>
                     </section>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-notes-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-notes-title">Notes</h3><button type="button" id="manuscript-note-add" class="btn btn-ghost btn-sm" title="Leave a note on the selected words (Ctrl/Cmd+Alt+N)">＋ Note</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-notes-title">Notes</h3><button type="button" id="manuscript-note-add" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+Alt+N">＋ Note</button></div>
                       <ol id="manuscript-notes-list"></ol>
                     </section>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-versions-title">
@@ -5920,7 +5914,7 @@
                     <ul id="manuscript-side-results" class="manuscript-side-results"></ul>
                   </div>
                   <div class="manuscript-side-empty" id="manuscript-side-empty">
-                    <p>Search any named thing in the world, type <span class="manuscript-wikilink">[[</span> in the chapter, or click a linked name. The world answers with its climate, seasons, people, roads and story material beside the draft.</p>
+                    <p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>
                   </div>
                   <article class="manuscript-side-article hidden" id="manuscript-side-article">
                     <header>
@@ -5928,10 +5922,10 @@
                       <h3 id="manuscript-side-title"></h3>
                       <p class="manuscript-side-subtitle hidden" id="manuscript-side-subtitle"></p>
                       <div class="manuscript-side-page-actions">
-                        <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm" title="Insert a [[link]] to this name at the cursor">Insert link</button>
-                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Append this brief to the chapter's private notes">Pin to notes</button>
-                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="Copy the brief as Markdown">Copy brief</button>
-                        <button type="button" id="manuscript-side-map" class="btn btn-ghost btn-sm" title="Show this place on the world map">Show on map</button>
+                        <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm" >Insert link</button>
+                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Adds this brief to the chapter's private notes">Pin to notes</button>
+                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="As Markdown">Copy brief</button>
+                        <button type="button" id="manuscript-side-map" class="btn btn-ghost btn-sm" >Show on map</button>
                         <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Compendium</button>
                       </div>
                     </header>
@@ -5940,7 +5934,6 @@
                   </article>
                   </div>
                   <section id="manuscript-side-find" class="manuscript-side-search hidden" aria-label="Find in book">
-                    <p class="manuscript-side-lead">Search every chapter, synopsis, point of view, setting, label, and private note in this book.</p>
                     <label><span>Find in book</span><input id="manuscript-book-search" type="search" autocomplete="off" placeholder="A name, phrase, place…"></label>
                     <div class="manuscript-find-options" role="group" aria-label="Find options">
                       <label><input type="checkbox" id="manuscript-find-case">Match case</label>
@@ -5950,18 +5943,17 @@
                     <div id="manuscript-search-summary" class="manuscript-search-summary" role="status" aria-live="polite"></div>
                     <ol id="manuscript-search-results" class="manuscript-search-results"></ol>
                     <hr>
-                    <p class="manuscript-side-lead">Replace in the open chapter (you see the result before it saves) or across the whole book (every changed chapter keeps its previous text in history).</p>
+                    <p class="manuscript-side-lead">Whole-book replace keeps each chapter's old text in Versions.</p>
                     <label><span>Find</span><input id="manuscript-replace-find" type="text"></label>
                     <label><span>Replace with</span><input id="manuscript-replace-with" type="text"></label>
                     <div class="manuscript-find-actions">
-                      <button type="button" id="manuscript-find-next" class="btn btn-ghost btn-sm" title="Select the next match in this chapter (Ctrl/Cmd+G)">Find next</button>
-                      <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm" title="Replace the selected match and find the next">Replace</button>
+                      <button type="button" id="manuscript-find-next" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+G">Find next</button>
+                      <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm">Replace</button>
                       <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm">Replace all in chapter</button>
                       <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm danger">Replace in whole book…</button>
                     </div>
                   </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false">
-                    <p class="manuscript-side-lead">Set the writing view and the pages readers will see. Editor zoom and the reading face stay on this computer; the other choices travel with the book.</p>
                     <fieldset class="manuscript-style-group">
                       <legend>Writing view</legend>
                       <div class="manuscript-zoom-row">
@@ -5973,7 +5965,7 @@
                           <button type="button" id="manuscript-zoom-reset" class="btn btn-ghost btn-sm">Reset</button>
                         </div>
                       </div>
-                      <label title="Only this computer's writing view changes. The book's pages, Read view and exports keep the book's font."><span>Reading face</span>
+                      <label title="This computer's writing view only; pages and exports keep the book's font"><span>Reading face</span>
                         <select id="manuscript-screen-font" aria-label="Reading face for the writing view on this computer">
                           <option value="">The book's font</option>
                           <option value="atkinson">Atkinson Hyperlegible (easy to read)</option>
@@ -6023,7 +6015,6 @@
                       <legend>Text placement</legend>
                       <label><span>Default paragraph alignment</span><select data-style-key="text_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justified</option></select></label>
                       <label><span>Chapter headings</span><select data-style-key="heading_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-                      <p class="manuscript-side-lead">Use Place text under More, above the draft, for individual paragraphs, indentation and page breaks.</p>
                     </fieldset>
                     <fieldset class="manuscript-style-group">
                       <legend>Page and export</legend>
@@ -6062,7 +6053,7 @@
                       <label><span>Custom footer</span><input data-style-key="footer_text" maxlength="200" placeholder="{title} · {page}"></label>
                       <label><span>Footer placement</span><select data-style-key="footer_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
                       <label><span>First chapter page number</span><input type="number" data-style-key="page_start" min="1" max="9999"></label>
-                      <p class="manuscript-side-lead">Custom text accepts {title}, {author}, {chapter} and {page}. The cover has no running header or footer. The reader flows continuously; page numbers are assigned when printing.</p>
+                      <p class="manuscript-side-lead">Custom text accepts {title}, {author}, {chapter} and {page}.</p>
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
                     </fieldset>
                     <fieldset class="manuscript-style-group" id="manuscript-cover-settings">
@@ -6070,8 +6061,7 @@
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="cover_enabled"> Include a cover page</label>
                       <div id="manuscript-cover-preview" aria-label="Cover preview"></div>
                       <label><span>Cover title</span><input data-style-key="cover_title" maxlength="200" placeholder="Use the book name"></label>
-                      <p class="manuscript-side-lead">Author and subtitle come from the fields above.</p>
-                      <label><span>Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image"><option value="">No image · typography only</option></select></label>
+                      <label><span>Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image"><option value="">No image</option></select></label>
                       <label><span>Image fit</span><select data-style-key="cover_fit"><option value="cover">Fill cover (crop edges)</option><option value="contain">Show entire map</option></select></label>
                       <label><span>Text position</span><select data-style-key="cover_position"><option value="top">Top</option><option value="center">Middle</option><option value="bottom">Bottom</option></select></label>
                       <label><span>Text alignment</span><select data-style-key="cover_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
@@ -6083,21 +6073,20 @@
                     </fieldset>
                   </form>
                   <div id="manuscript-side-insights" class="manuscript-side-insights hidden">
-                    <p class="manuscript-side-lead">How the prose reads: counts, sentence rhythm, reused words, dialogue and its tags, for this chapter, the book or every book.</p>
                     <div id="manuscript-insights-scope" class="manuscript-insights-scope" role="group" aria-label="Insights scope"></div>
                     <div id="manuscript-insights-body" class="manuscript-insights-body"></div>
                     <div id="manuscript-side-checks" class="manuscript-side-checks ms-insights-section">
                       <h4>Continuity</h4>
-                      <p class="manuscript-side-lead">Check links, names, journeys and scenes against the world, and review chapter word-target progress.</p>
+                      <p class="manuscript-side-lead" data-hint>Links, names, journeys and scene days checked against the world.</p>
                       <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm">Run checks</button>
                       <div id="manuscript-checks-body" class="manuscript-checks-body"></div>
                     </div>
                   </div>
                   <section id="manuscript-side-trash" class="manuscript-side-trash hidden" aria-label="Manuscript trash">
-                    <p class="manuscript-side-lead">Books and chapters remain here until you restore them. CartoVox never empties this trash automatically.</p>
+                    <p class="manuscript-side-lead">Kept until you restore them or empty the trash.</p>
                     <div class="manuscript-trash-actions">
                       <button type="button" id="manuscript-trash-empty" class="btn btn-ghost btn-sm danger" disabled
-                              title="Delete everything in this trash for good">Empty trash</button>
+>Empty trash</button>
                     </div>
                     <ol id="manuscript-trash-list"></ol>
                   </section>
@@ -6108,7 +6097,7 @@
                   <button type="button" id="manuscript-read-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <span class="manuscript-read-info" id="manuscript-read-info" role="status" aria-live="polite"></span>
                   <button type="button" id="manuscript-edit-cover" class="btn btn-ghost btn-sm">Edit cover</button>
-                  <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm" title="Print the whole book or save it as a PDF">Print / PDF</button>
+                  <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm">Print / PDF</button>
                 </div>
                 <div class="manuscript-read-pages" id="manuscript-read-pages" aria-label="The whole book"></div>
               </div>
@@ -6117,7 +6106,7 @@
                   <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <div id="manuscript-insights-scope-view" class="manuscript-insights-scope" role="group" aria-label="Insights scope"></div>
                   <span class="manuscript-insights-info" id="manuscript-insights-info" role="status" aria-live="polite"></span>
-                  <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="Write the tables as CSV, Markdown and JSON under renders/manuscript in the world folder" disabled>Save report</button>
+                  <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="CSV, Markdown and JSON in the world folder" disabled>Save report</button>
                 </div>
                 <div class="manuscript-insights-view" id="manuscript-insights-view"></div>
               </div>
@@ -6157,7 +6146,7 @@
         </header>
         <div id="manuscript-figure-fields">
           <img id="manuscript-figure-preview" alt="Selected map preview">
-          <label><span>Caption</span><textarea id="manuscript-caption" rows="3" maxlength="1000" placeholder="Describe what this map shows…"></textarea></label>
+          <label><span>Caption</span><textarea id="manuscript-caption" rows="3" maxlength="1000" placeholder="Caption"></textarea></label>
           <label><span>Width on the page</span><select id="manuscript-figure-width"><option value="25">Quarter width</option><option value="50">Half width</option><option value="75">Three-quarter width</option><option value="100">Full width</option></select></label>
           <label><span>Placement</span><select id="manuscript-figure-align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
         </div>

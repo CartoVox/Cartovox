@@ -254,7 +254,7 @@
           const mentions = chapterLinks(view.text);
           empty.innerHTML = (mentions.length
             ? `<p>World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
-            : '<p>Search any city, realm, river, range, sea, desert, region, biome, culture or tongue above; type <span class="manuscript-wikilink">[[</span> in the chapter; or click a linked name. The world answers with its climate, seasons, people, roads and story material beside the draft.</p>')
+            : '<p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>')
             + quickStartHtml();
           if (!view.gazetteer && view.worldId && view.gazetteerWorld !== view.worldId) {
             loadGazetteer().then(() => {
@@ -301,7 +301,7 @@
       if (!body) return;
       if (page.missing) {
         body.textContent = dossier ? ''
-          : 'Nothing in the Compendium answers to this name. The link still saves as written; a page with this name in the vault will resolve it.';
+          : 'No page by this name yet. The link keeps until one exists.';
         return;
       }
       if (page.loading || page.failed) {

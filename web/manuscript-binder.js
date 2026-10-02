@@ -42,7 +42,7 @@
     async function newBook() {
       if (!view.worldId) return null;
       const title = await requestTextInput({
-        title: 'New book', description: 'A folder with this name is created in the Compendium vault.',
+        title: 'New book', description: 'Title',
         confirmLabel: 'Create book',
       });
       if (!title) return null;
@@ -63,7 +63,7 @@
       if (!book) return null;
       const title = await requestTextInput({
         title: 'Rename book', initial: book.title, confirmLabel: 'Rename',
-        description: 'The vault folder is renamed with the book.',
+        description: 'Title',
       });
       if (!title || title === book.title) return null;
       if (!await flush()) return null;
@@ -88,7 +88,7 @@
       const confirmed = await requestConfirmation({
         eyebrow: 'Move to trash',
         title: `Move “${book.title}” to the manuscript trash?`,
-        description: `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} and their history move to codex/novels/.trash inside the world folder. Nothing is deleted.`,
+        description: `${book.chapters.length} chapter${book.chapters.length === 1 ? ' goes' : 's go'} with it.`,
         confirmLabel: 'Move to trash',
       });
       if (!confirmed) return null;
@@ -131,7 +131,7 @@
       const book = currentBook();
       if (!book) return null;
       const title = await requestTextInput({
-        title: 'New chapter', description: 'A Markdown file with this name is created in the book folder.',
+        title: 'New chapter', description: 'Title',
         confirmLabel: 'Create chapter',
       });
       if (!title) return null;
@@ -206,9 +206,7 @@
       // saying out loud: the chapters are still in there, the file just does
       // not mark them in any way this can read.
       const unsplit = mode === 'book' && count === 1
-        ? '\n\nNo chapter breaks were found in this file, so it arrives as one '
-          + 'chapter. Marking chapters with a heading style, “Chapter 3”, a bare '
-          + 'number or a repeated viewpoint title lets CartoVox split it.'
+        ? '\n\nNo chapter breaks found. Headings or “Chapter 3” lines would split it.'
         : '';
       return requestConfirmation({
         eyebrow: mode === 'book' ? 'Import book' : 'Import writing',
@@ -216,7 +214,7 @@
           ? `One chapter from ${file.name}`
           : `${count} chapters from ${file.name}`,
         description: `${shown.join('\n')}\n\n${words.toLocaleString()} words in all. `
-          + `${destination} The original file is kept in the world either way.${unsplit}`,
+          + `${destination} The original is kept.${unsplit}`,
         confirmLabel: count === 1 ? 'Add chapter' : `Import ${count} chapters`,
       });
     }
@@ -311,7 +309,7 @@
       if (!view.chapter) return null;
       const title = await requestTextInput({
         title: 'Rename chapter', initial: view.chapter.title, confirmLabel: 'Rename',
-        description: 'The chapter file and its history are renamed together.',
+        description: 'Title',
       });
       if (!title || title === view.chapter.title) return null;
       if (!await flush()) return null;
@@ -338,7 +336,6 @@
       const confirmed = await requestConfirmation({
         eyebrow: 'Move to trash',
         title: `Move “${view.chapter.title}” to the manuscript trash?`,
-        description: 'The chapter and its history move to codex/novels/.trash inside the world folder. Nothing is deleted.',
         confirmLabel: 'Move to trash',
       });
       if (!confirmed) return null;
@@ -473,7 +470,7 @@
       if (!view.chapter) return null;
       const title = await requestTextInput({
         title: 'Duplicate chapter', initial: `${view.chapter.title} copy`,
-        description: 'Copies the prose, synopsis, point of view, setting, labels, and notes.',
+        description: 'Title',
         confirmLabel: 'Duplicate',
       });
       if (!title) return null;
@@ -529,10 +526,8 @@
           ? `Delete “${row.title}” for good?`
           : `Delete ${rows.length} trashed item${rows.length === 1 ? '' : 's'} for good?`,
         description: item
-          ? 'This removes the trashed copy and its history from the world folder. '
-            + 'It cannot be restored afterwards.'
-          : 'Everything in this manuscript trash — its books, chapters and their history — '
-            + 'is removed from the world folder. Nothing here can be restored afterwards.',
+          ? 'It cannot be restored.'
+          : 'Every book and chapter in the trash, with its history. It cannot be restored.',
         confirmLabel: item ? 'Delete for good' : 'Empty trash',
       });
       if (!confirmed) return null;
@@ -586,8 +581,7 @@
       // would be an error page, so say what to do instead.
       if (format === 'docx-insights' && !book.insights_report) {
         announceInteraction?.('unavailable', 'No Insights report saved yet',
-          'Open Book → Insights, choose the Book scope and press Save report. '
-          + 'The Word export then adds the latest saved report as an appendix.');
+          'Save a Book report in Insights first.');
         return null;
       }
       if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
@@ -664,7 +658,7 @@
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
-          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" title="Open this chapter beside the one you are writing, to write in both">Open beside</button>` : ''}</li>`;
+          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}">Open beside</button>` : ''}</li>`;
       }).join(''));
     }
 

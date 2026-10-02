@@ -471,21 +471,21 @@
       if (state === 'no-world') {
         return { title: 'Write inside your world', action: 'library',
           label: 'Open the Library',
-          message: 'Open a world from the library to write in its vault.' };
+          message: '' };
       }
       if (state === 'no-book') {
         return { title: 'Start a book', action: 'new-book', label: 'New book',
-          message: 'Create a book to start writing. Each chapter is a Markdown file in the Compendium vault.' };
+          message: '' };
       }
       const resume = resumeTarget();
       if (resume) {
         return { title: 'Pick up where you left off', action: 'resume',
           label: resume.title ? `Resume “${resume.title}”` : 'Resume the chapter',
-          message: 'Open the chapter you were writing, or choose another from the list.' };
+          message: '' };
       }
       return { title: 'Choose a chapter', action: 'new-chapter',
         label: 'Add chapter',
-        message: 'Add a chapter, or choose one from the list.' };
+        message: '' };
     }
 
     function onEmptyAction(event) {
@@ -521,7 +521,10 @@
         if (title) title.textContent = step.title;
         const message = empty.querySelector?.('.manuscript-empty-message')
           || empty.querySelector?.('p');
-        if (message) message.textContent = step.message;
+        if (message) {
+          message.textContent = step.message;
+          message.hidden = !step.message;
+        }
         const action = empty.querySelector?.('[data-manuscript-empty-action]');
         if (action) {
           action.textContent = step.label;

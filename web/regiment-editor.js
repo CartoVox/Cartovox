@@ -71,7 +71,7 @@
       group.id = 'le-regiments';
       group.innerHTML = `
         <label>Armies of the chosen realm</label>
-        <p class="side-note">The world suggests them from the realm's towns and ground: about one in a hundred of its people under arms, at its capital and provincial seats, with a fleet at its greatest port. Make them yours.</p>
+        <p class="side-note">Suggested from the realm's towns: about one in a hundred under arms.</p>
         <div id="le-regiments-rows" class="le-regiments-rows"></div>
         <div class="btn-row">
           <button type="button" id="le-regiments-raise" class="btn btn-ghost btn-sm">Raise a regiment</button>
@@ -144,7 +144,7 @@
       if (!realm) { rows.innerHTML = ''; return; }
       if (lore() && !Array.isArray(lore().regiments)) {
         // A world saved before armies existed raises them with its provinces.
-        rows.innerHTML = '<p class="side-note le-regiments-none">This world has no armies yet. They are raised when it is divided into provinces, above.</p>';
+        rows.innerHTML = '<p class="side-note le-regiments-none">No armies until the world has provinces.</p>';
         node('le-regiments-raise').disabled = node('le-regiments-raise-fleet').disabled = true;
         return;
       }

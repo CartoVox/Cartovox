@@ -98,7 +98,7 @@ def test_the_realms_grow_from_their_seats(province_page, tmp_path):
     expect(growth.locator(".chronicle-unheld")).to_have_count(1)
     expect(growth.locator(".chronicle-held")).to_have_count(2)
     assert int(growth.get_attribute("data-reach-km")) > 0
-    expect(page.locator("#chronicle-growth-note")).to_contain_text("of its seat")
+    expect(page.locator("#chronicle-growth-note")).to_contain_text("of their seats")
     page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "realms-growing.png"))
     reach_early = int(growth.get_attribute("data-reach-km"))
     timeline.fill("75")

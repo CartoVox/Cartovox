@@ -23,14 +23,14 @@ def test_a_history_that_never_was(province_page, tmp_path):
     # Branching is editing: it lives in Edit, beside what it changes.
     province_page.open_chronicle_context("edit")
     expect(page.locator("#chronicle-branch")).to_have_value("canon")
-    expect(page.locator("#chronicle-branch-note")).to_contain_text("Your edits change the canon history")
+    expect(page.locator("#chronicle-branch-note")).to_contain_text("Edits change the canon history")
     expect(page.locator("#chronicle-branch-delete")).to_be_disabled()
 
     page.locator("#chronicle-branch-add").click()
     page.locator("#text-input-title").filter(has_text="Branch the history here").wait_for(state="visible")
     page.locator("#text-input-value").fill("The salt stayed cheap")
     page.get_by_role("button", name="Make the branch", exact=True).click()
-    page.locator("#chronicle-status").filter(has_text="branches from here").wait_for()
+    page.locator("#chronicle-status").filter(has_text="Editing the branch").wait_for()
     expect(page.locator("#chronicle-branch")).not_to_have_value("canon")
     expect(page.locator("#chronicle-branch-note")).to_contain_text("canon is not touched")
 

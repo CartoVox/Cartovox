@@ -171,9 +171,9 @@ def test_every_event_says_where_it_came_from_in_one_set_of_words():
     assert result["lore"]["label"] == result["measured"]["label"] == "From the lore"
     assert result["proposal"]["label"] == "From the lore · awaiting acceptance"
     assert result["notes"]["run"].startswith("From your history run.")
-    assert "stays as you wrote it when history is run again" in result["notes"]["run"]
-    assert result["notes"]["editedRun"].startswith("Your event, edited from your history run.")
-    assert "not part of the history until you accept it" in result["notes"]["proposal"]
+    assert "reruns keep it" in result["notes"]["run"]
+    assert result["notes"]["editedRun"].startswith("Your event, edited from a run")
+    assert "not in the history until accepted" in result["notes"]["proposal"]
     assert result["notes"]["fresh"] == "A new event of your own."
     # Read is first: it is the context the Chronicle opens on.
     assert result["contexts"] == ["read", "edit", "run"]
@@ -213,7 +213,7 @@ def test_the_chronicle_panel_reads_first_and_editing_controls_live_in_edit():
                     "chronicle-history-consequences"):
         assert f'id="{control}"' in run, control
     # The run says what it changes before it is pressed.
-    assert "events you edited stay as you wrote them" in run
+    assert "Your own edits stay" in run
     assert 'class="chronicle-context hidden"' in edit and 'class="chronicle-context hidden"' in run
     # Each id exists once: moved, never copied.
     for control in re.findall(r'id="(chronicle-[\w-]+)"', panel):

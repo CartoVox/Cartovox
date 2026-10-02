@@ -91,7 +91,7 @@
       target.innerHTML = `
         <section class="reader-view" aria-label="Reader's companion">
           <h2>A reader’s companion</h2>
-          <p class="side-note">Choose what your readers get: each place, people and person as its dossier page, without story material, your notes or the armies; and, if you like, the map, how to say the names, and the history. A folder of linked Markdown pages, ready for a wiki, an appendix or an Obsidian vault.</p>
+          <p class="side-note">Dossier pages without story material, your notes or armies.</p>
           <label class="travel-field"><span>Title</span><input id="reader-title" maxlength="120" value="${escapeHtml(title)}" placeholder="A reader’s companion"></label>
           <div class="reader-parts">${PARTS.map(([id, label]) => `<label><input type="checkbox" data-reader-part="${id}"${parts.has(id) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}</div>
           <label class="travel-field"><span>Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name"></label>

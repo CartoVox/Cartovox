@@ -271,7 +271,7 @@
           : outcome.status === 'broken' ? `could not hold · ${outcome.reason}`
           : outcome.status === 'outside' ? 'outside the years run' : 'held without help';
         return `<article class="chronicle-pin is-${escapeHtml(outcome?.status || 'new')}"><span><strong>${escapeHtml(pinText(pin))}</strong><small>${escapeHtml(said)}</small></span><button type="button" class="icon-btn" data-history-unpin="${escapeHtml(pin.id)}" aria-label="Remove the pin “${escapeHtml(pinText(pin))}”">×</button></article>`;
-      }).join('') : '<p class="side-note">No pins. A pin is a fact every run must keep: a realm that never falls, a border that holds, a city that endures.</p>';
+      }).join('') : '<p class="side-note" data-keep-note>No pins yet.</p>';
     }
 
     function renderPinForm() {
@@ -317,7 +317,7 @@
       if (!target) return;
       const status = data.status;
       if (!status?.has_run) {
-        target.textContent = 'Nothing has been run. The world stays as the simulation drew it until you press Run.';
+        target.textContent = 'Nothing has been run.';
         return;
       }
       const params = status.params || {};
@@ -325,7 +325,7 @@
       const stale = (status.stale || []).map(why => why === 'world' ? 'the world was rebuilt since' : 'your pins changed since').join(' and ');
       target.textContent = `${params.span} years from year ${params.start_year} · ${tempo} · ${status.event_count} events · `
         + `${status.realms_alive} realms standing at the end.`
-        + (stale ? ` Out of date: ${stale}. Run it again to bring it up to date; the same world and pins always give the same history.` : '');
+        + (stale ? ` Out of date: ${stale}. Run it again to update.` : '');
       target.classList?.toggle('is-stale', Boolean(stale));
     }
 
@@ -406,7 +406,7 @@
             await onRun(data);
           } else {
             setStatus(job.status === 'cancelled'
-              ? 'Stopped. Run again with the same settings to carry on from the last checkpoint.'
+              ? 'Stopped. Run again to carry on.'
               : (job.error || 'The run failed.'), job.status !== 'cancelled');
           }
           render();
@@ -438,7 +438,7 @@
                        stale: [...new Set([...(data.status?.stale || []).filter(why => why !== 'pins'),
                                            ...(data.status?.has_run ? ['pins'] : [])])]};
         render();
-        setStatus(data.status.has_run ? 'Pin saved. Run history again for it to take hold.' : 'Pin saved.');
+        setStatus(data.status.has_run ? 'Pin saved. It holds from the next run.' : 'Pin saved.');
       } catch (error) { setStatus(error.message, true); }
     }
 
@@ -519,14 +519,14 @@
         if (!data.status?.has_run) { run(0); return; }
         Promise.resolve(requestConfirmation({
           eyebrow: 'Living history', title: 'Run the history again?',
-          description: 'The run’s events in the Chronicle are replaced by the new run’s. Events you edited stay as you wrote them, events you deleted stay deleted, and your pins hold.',
+          description: 'The last run’s events are replaced. Your edits, deletions and pins stay.',
           confirmLabel: 'Run history',
         })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0)); });
       });
       listen(e.another, 'click', () => {
         Promise.resolve(requestConfirmation({
           eyebrow: 'Living history', title: 'Try another history?',
-          description: 'The same world and pins, another roll of the years. Events you edited stay as you wrote them.',
+          description: 'Another roll of the years. Your edits stay.',
           confirmLabel: 'Run another history',
         })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0) + 1); });
       });

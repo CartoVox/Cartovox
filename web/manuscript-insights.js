@@ -638,12 +638,8 @@
               num(row.grade, 1), `${num(row.passive, 1)}%`]))}`;
         }
       }
-      const caveat = '<p class="ms-insights-note">Syllables are estimated, not '
-        + 'looked up, so the two Flesch scores carry a point or two of slack — '
-        + 'most of it on invented names. The Readability Index counts letters '
-        + 'instead and is the check on them. Passive voice is found by rule, '
-        + 'and a rule cannot always tell a participle from an adjective: '
-        + '“she was tired” is a state, not a passive.</p>';
+      const caveat = '<p class="ms-insights-note" data-hint>Flesch scores estimate syllables; '
+        + 'passive voice is found by rule, so treat both as close.</p>';
       return `${scores}${voice}${forms}${chapters}${caveat}`;
     }
 
@@ -700,13 +696,13 @@
         viewpoints = `<h4>By point of view</h4>${table(['Point of view', 'Scenes', 'Words', 'Share', 'Dialogue', 'Words a sentence'],
           data.viewpoints.map(row => [row.pov, row.scenes, row.words, `${num(row.words / total * 100, 1)}%`,
             `${num(row.dialogue, 1)}%`, num(row.sentence, 1)]))}
-          <p class="ms-insights-note">From the scenes whose point of view is set in the Plan tab; share is of those scenes' words, and scenes without a point of view are not counted here.</p>`;
+          <p class="ms-insights-note" data-hint>Only scenes with a point of view set in Plan.</p>`;
       }
       let speakers = '';
       if (!compact && (data.summary.speakers || []).length) {
         speakers = `<h4>By speaker</h4>${table(['Speaker', 'Lines', 'Words', 'Share of dialogue'],
           data.summary.speakers.map(row => [row.name, row.lines, row.words, `${num(row.share, 1)}%`]))}
-          <p class="ms-insights-note">From speech tags that name a character — “said Mara”, “Mara asked” — or one of their aliases or an unshared first name; a paragraph of dialogue is its first named speaker's. ${num(d.attributedShare, 1)}% of the dialogue is attributed; lines tagged “she said”, or not tagged, are not guessed.</p>`;
+          <p class="ms-insights-note">${num(d.attributedShare, 1)}% of the dialogue has a named speaker.</p>`;
       }
       return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${speakers}${viewpoints}${chapters}`;
     }
@@ -739,7 +735,7 @@
       const actions = compact || !unknown.length ? '' : `<div class="ms-insights-controls ms-character-actions">${unknown.slice(0, 20).map(row =>
         `<button type="button" class="btn btn-ghost btn-sm" data-create-character="${escapeHtml(row.key)}" title="Make a character page so the world knows this name">＋ ${escapeHtml(row.key)}</button>`).join('')}</div>`;
       return `<h4>World names</h4>${table(['Name', 'Mentions', ...heads], named)}`
-        + (others.length ? `<h4>Other capitalised names</h4>${table(['Name', 'Mentions', ...heads], others)}<p class="ms-insights-note">Add one as a character to give it a page, a dossier and a place in the Names table.</p>${actions}` : '');
+        + (others.length ? `<h4>Other capitalised names</h4>${table(['Name', 'Mentions', ...heads], others)}${actions}` : '');
     }
 
     function extrasHtml(data) {
@@ -769,7 +765,7 @@
       const body = el(ids.insightsBody);
       if (!body) return;
       if (!view.chapter && view.insightsScope === 'chapter') {
-        setHtml(body, '<p class="ms-insights-empty">Open a chapter to measure it, or choose Book or Series.</p>');
+        setHtml(body, '<p class="ms-insights-empty">Open a chapter, or choose Book or Series.</p>');
         return;
       }
       const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;

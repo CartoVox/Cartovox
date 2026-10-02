@@ -230,8 +230,7 @@
         /* Chapter tools, beside the chapter's name: what can be done to it,
            then what is used on it while writing, then the trash. */
         const [chapter, chapterBody] = menu(
-          GROUP_LABELS.chapter, 'write-chapter',
-          'Rename, duplicate, reorder or restore this chapter; notes, sprints and lenses');
+          GROUP_LABELS.chapter, 'write-chapter');
         chapter.id = 'write-chapter-menu';
         chapterBody.setAttribute('aria-label', GROUP_LABELS.chapter);
         adopt(chapterBody, CHAPTER_CONTROLS.filter(id => id !== 'manuscript-delete-chapter'));
@@ -249,8 +248,7 @@
            pressed — so a control moved out of it would look right and do
            nothing. Only the Chapter tools above leave it. */
         const [more, moreBody] = menu(
-          GROUP_LABELS.format, 'write-more',
-          'Headings, lists, rules, links, text placement and maps');
+          GROUP_LABELS.format, 'write-more');
         more.id = 'write-more';
         moreBody.setAttribute('aria-label', GROUP_LABELS.format);
         const keep = new Set(KEEP_MARKS);
@@ -266,7 +264,7 @@
         strip.appendChild(format);
 
         const [book, bookBody] = menu(
-          GROUP_LABELS.book, 'write-book', 'Read, outline, measure or export the whole book');
+          GROUP_LABELS.book, 'write-book');
         book.id = 'write-book-menu';
         bookBody.setAttribute('aria-label', GROUP_LABELS.book);
         adopt(bookBody, BOOK_CONTROLS);

@@ -182,8 +182,7 @@
       const row = selectedRoot();
       if (!row) {
         return `<aside class="lexicon-detail">
-            <p class="side-note">Choose a root to see every name built on it, change what it means,
-              respell it, or lock it. Add one of your own with Add a root.</p>
+            <p class="side-note" data-keep-note>Choose a root.</p>
             ${statusLine()}
           </aside>`;
       }
@@ -238,9 +237,7 @@
       const changed = JSON.stringify(ui.rules) !== JSON.stringify({ allowed: rules.allowed, forbidden: rules.forbidden });
       return `<details class="lexicon-rules" data-lexicon-rules${ui.rulesOpen ? ' open' : ''}>
           <summary>Families this world names in</summary>
-          <p class="side-note">A family on Never, or left out while others are Allowed, takes its names
-            with it: every generated name in a tongue the world no longer speaks is named again, and a place
-            whose realm now speaks another tongue is named in it. Names you chose stay yours.</p>
+          <p class="side-note">Generated names in a dropped family are renamed; names you chose stay.</p>
           <div data-lexicon-family-rules></div>
           <div class="brief-actions">
             <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rules-apply"${changed && !ui.busy ? '' : ' disabled'}>Rename the world</button>
@@ -280,10 +277,7 @@
       target.innerHTML = `
         <div class="lexicon" data-lexicon>
           <h1>Lexicon</h1>
-          <p class="lexicon-intro">Every name in this world is two or three roots of one tongue.
-            Here is each tongue’s dictionary: what a root means, where it goes in a name, and every
-            name built on it. Change a meaning and the tongue says it from now on; respell a root and
-            the names built on it are renamed, after you have seen each one.</p>
+          <p class="lexicon-intro" data-hint>Every name is built from roots; respell a root and its names follow.</p>
           ${rulesMarkup()}
           <div class="lexicon-bar">
             <label><span>Tongue</span><select data-lexicon-family aria-label="Tongue">${families.map(row =>
@@ -309,8 +303,8 @@
                 <thead><tr><th>Root</th><th>Meaning</th><th>Goes</th><th>Names built on it</th></tr></thead>
                 <tbody>${rows.slice(0, VISIBLE_LIMIT).map(rootRow).join('')}</tbody>
               </table>
-              ${rows.length ? '' : '<p class="side-note">Nothing matches that.</p>'}
-              ${rows.length > VISIBLE_LIMIT ? `<p class="side-note">Showing ${VISIBLE_LIMIT} of ${rows.length}; search to reach the rest.</p>` : ''}
+              ${rows.length ? '' : '<p class="side-note" data-keep-note>Nothing matches that.</p>'}
+              ${rows.length > VISIBLE_LIMIT ? `<p class="side-note" data-keep-note>Showing ${VISIBLE_LIMIT} of ${rows.length}.</p>` : ''}
             </div>
             ${detail()}
           </div>

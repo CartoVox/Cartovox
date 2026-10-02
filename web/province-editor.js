@@ -88,7 +88,7 @@
       group.id = 'le-provinces';
       group.innerHTML = `
         <label>Provinces of the chosen realm</label>
-        <p class="side-note">Each realm's land divided among its towns, grown from every seat the way the realms were. Name them and say what they are; yours are kept through rebuilds.</p>
+        <p class="side-note">Each realm's land divided among its towns; your names survive rebuilds.</p>
         <nav id="le-provinces-path" class="le-provinces-path hidden" aria-label="Which division's parts are shown"></nav>
         <div id="le-provinces-rows" class="le-provinces-rows"></div>
         <label class="le-provinces-size">Every realm <select id="le-provinces-size" aria-label="How finely every realm is divided">${SIZES.map(([id, label]) =>
@@ -97,7 +97,7 @@
           `<option value="${id}">${label}</option>`).join('')}</select></label>
         <label class="le-provinces-size">This realm <select id="le-provinces-realm-depth" aria-label="How many levels below the chosen realm"><option value="">As every realm</option>${DEPTHS.map(([id, label]) =>
           `<option value="${id}">${label}</option>`).join('')}</select></label>
-        <p class="side-note">Deeper levels divide each province again, in the realm's own words: a duchy into counties, a county into baronies, a barony into domains.</p>
+        <p class="side-note">Deeper levels divide each province again: duchy, county, barony, domain.</p>
         <div class="btn-row">
           <button type="button" id="le-provinces-keep" class="btn btn-primary btn-sm" disabled>Keep these provinces</button>
           <button type="button" id="le-provinces-world" class="btn btn-ghost btn-sm">Use the world's names</button>

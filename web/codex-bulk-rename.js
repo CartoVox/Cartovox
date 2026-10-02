@@ -191,8 +191,7 @@
         if (!target) return;
         const all = records();
         if (!all.length) {
-          target.innerHTML = '<div class="empty-state"><p>Open a world with a '
-            + 'name registry to rename everything in it at once.</p></div>';
+          target.innerHTML = '<div class="empty-state"><p>This world has no name registry yet.</p></div>';
           return;
         }
         const shown = rows();
@@ -202,13 +201,7 @@
         target.innerHTML = `
           <div class="bulk-rename" data-bulk-rename>
             <h1>Rename everything</h1>
-            <p class="bulk-rename-intro">Every named thing in this world, in one
-              place. Type over any name, or what it means, and apply them
-              together — each one is recorded against its feature, so
-              regenerating the world cannot take it back. A suggested name
-              keeps the meaning it came with; a name of your own means what
-              you say it does. The Naming studio beside this is for names that
-              clash; this is for names you already have.</p>
+            <p class="bulk-rename-intro" data-hint>Applied names are kept against their feature and survive regeneration.</p>
             <div class="bulk-rename-bar">
               <label class="bulk-rename-filter">
                 <span>Show</span>
@@ -238,8 +231,7 @@
               <tbody>${shown.slice(0, VISIBLE_LIMIT).map(rowHtml).join('')}</tbody>
             </table>
             ${shown.length > VISIBLE_LIMIT ? `<p class="bulk-rename-overflow">Showing
-              ${VISIBLE_LIMIT} of ${shown.length}. Narrow it with the filter or the
-              search to reach the rest; anything you have already changed is kept.</p>` : ''}
+              ${VISIBLE_LIMIT} of ${shown.length}.</p>` : ''}
             ${shown.length ? '' : '<p class="bulk-rename-overflow">Nothing matches that.</p>'}
           </div>`;
       }
@@ -353,8 +345,7 @@
           }
           await context.refreshWorldData?.();
           announce('completed', `${done} name${done === 1 ? '' : 's'} applied`,
-                   'Every one is recorded against its own feature, so a later '
-                   + 'regeneration keeps it.');
+                   'They survive regeneration.');
         } catch (error) {
           announce('failed', 'Those names were not all saved', error.message,
                    `${done} of ${selections.length} were applied; the rest are `

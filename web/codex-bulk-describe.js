@@ -523,9 +523,7 @@
         const places = settlements();
         const byKind = tally(world, places);
         if (!byKind.size) {
-          target.innerHTML = '<div class="empty-state"><p>Open a world with '
-            + 'lore in it to describe its realms, cultures, faiths and places '
-            + 'of power on one sheet.</p></div>';
+          target.innerHTML = '<div class="empty-state"><p>This world has no lore to describe.</p></div>';
           return;
         }
         const shown = cards();
@@ -546,20 +544,9 @@
               <button type="button" class="btn btn-ghost btn-sm" data-describe-all>Show everything</button>` : ''}
             </div>` : ''}
             <h1>${focused ? `Edit ${escapeHtml(focused.name)}` : 'Describe everything'}</h1>
-            ${focused ? `<p class="bulk-describe-intro">Change what the world wrote, or
-              write what it left blank. Your words are kept with the world, so
-              regenerating it keeps them.</p>` : `<p class="bulk-describe-intro">The prose of this world in one place:
-              every realm, culture, faith, place of power, city and town, with
-              the fields the world wrote and the ones it left for you. Type
-              over any of it and apply together — each line is recorded against
-              its own entry, so regenerating the world cannot take it back.
-              ${open ? `<strong>${open} field${open === 1 ? ' is' : 's are'} still
-              blank</strong> — those are questions the world left open, not
-              missing data.` : 'Nothing is left blank.'}
-              ${places.length ? ` The world measures its ${places.length}
-              settlements and writes none of their story: ${written
-                ? `you have described ${written} so far.`
-                : 'all of them are yours.'}` : ''}</p>`}
+            ${focused ? '' : `<p class="bulk-describe-intro">${open
+              ? `${open} field${open === 1 ? ' is' : 's are'} still blank.` : 'Nothing is left blank.'}
+              ${places.length ? ` ${written} of ${places.length} settlements described.` : ''}</p>`}
             <div class="bulk-describe-bar">
               <label class="bulk-describe-filter">
                 <span>Show</span>
@@ -592,9 +579,7 @@
             <div class="bulk-describe-cards">${
               shown.slice(0, CARD_LIMIT).map(cardHtml).join('')}</div>
             ${shown.length > CARD_LIMIT ? `<p class="bulk-describe-overflow">Showing
-              ${CARD_LIMIT} of ${shown.length}. Narrow it with the filter or the
-              search to reach the rest; anything you have already changed is
-              kept.</p>` : ''}
+              ${CARD_LIMIT} of ${shown.length}.</p>` : ''}
             ${shown.length ? '' : `<p class="bulk-describe-overflow">Nothing
               matches that${blanksOnly ? ' — try turning off “Only what is blank”' : ''}.</p>`}
           </div>`;
@@ -698,8 +683,7 @@
           await context.refreshWorldData?.();
           announce('completed',
                    `${count} description${count === 1 ? '' : 's'} applied`,
-                   'Each one is recorded against its own entry, so a later '
-                   + 'regeneration keeps it.');
+                   'They survive regeneration.');
         } catch (error) {
           announce('failed', 'Those descriptions were not saved', error.message,
                    'Nothing was changed; what you wrote is still in the boxes.');

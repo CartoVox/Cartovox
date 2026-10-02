@@ -191,7 +191,7 @@
         const via = row.route ? ` · by ${row.route.kind}${row.route.length_km ? ` (${Math.round(row.route.length_km)} km)` : ''}` : '';
         return `<li>${chipHtml(row, '')}<span>${esc(row.tier || '')}${row.realm ? `, ${esc(row.realm)}` : ''} · ${row.distance_km} km ${esc(row.bearing || '')}${via}</span>${travel ? `<small>${esc(travel)}</small>` : ''}</li>`;
       }).join('');
-      return `<details class="ms-section" open><summary>Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note">Days are straight estimates from distance and pace; the Journey Laboratory routes over the real ground.</p></details>`;
+      return `<details class="ms-section" open><summary>Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note">Days are straight-line estimates; Travel routes the real ground.</p></details>`;
     }
 
     function chipsSectionHtml(title, rows, noteOf, open) {
@@ -681,7 +681,7 @@
       if (!target) return;
       const worldId = forWorld();
       if (!worldId) {
-        target.innerHTML = '<div class="empty-state"><p>Open a world from Home, or build one in Create, to read its gazetteer.</p></div>';
+        target.innerHTML = '<div class="empty-state"><p>Open a world to read its gazetteer.</p></div>';
         return;
       }
       // The Compendium side search box searches the gazetteer too while this
@@ -698,7 +698,6 @@
       const parts = [`<div class="gazetteer-view">
         <div class="gazetteer-head">
           <span class="eyebrow">Gazetteer${worldName ? ` · ${escapeHtml(worldName)}` : ''}</span>
-          <p class="gazetteer-lead">Every named thing the world generated, with what the simulation knows about it. Search, or pick a place; click any chip to follow the world from one entry to the next.</p>
           <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off">
           <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search">${draw.groupsHtml(view.group)}</div>
           <ul id="gazetteer-results" class="manuscript-side-results"></ul>

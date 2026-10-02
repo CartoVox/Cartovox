@@ -81,7 +81,7 @@
       target.innerHTML = `
         <section class="impact-view" aria-label="Old names in your books">
           <h2>Old names in your books</h2>
-          <p class="side-note">A name you changed is changed everywhere in the world at once, but a chapter written before still says the old one. These are the names this world was made with and has since changed, where your books still use them (whole words, as written). Change them book by book, or leave them where a character still says the old name on purpose.</p>
+          <p class="side-note">Renamed places your chapters still call by the old name.</p>
           ${review.error ? `<p class="side-note">${escapeHtml(review.error)}</p>` : ''}
           ${rows.length ? rows.map((row, index) => `
             <article class="impact-row">
