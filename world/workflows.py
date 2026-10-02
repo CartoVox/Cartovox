@@ -34,7 +34,8 @@ SCHEMA_VERSION = 5
 #: that does not exist is a failing test rather than a dead button.
 TABS = ("explorer", "history", "compare", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle", "settings",
-        "dossier", "manuscript", "archive", "gallery")
+        "dossier", "manuscript", "archive", "gallery", "scenes",
+        "settlement")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -111,6 +112,12 @@ WORKSPACE_ROUTES = {
     # The Library's child view: every drawn sheet across every world,
     # reached from the Library heading and left by its own Back.
     "gallery": "purpose:atlas",
+    # Scenes and Settlement Studio became in-app tabs in Delta V5
+    # (c3afb495): Scenes is the World workspace's Scenes tab, and Settlement
+    # Studio opens from Scenes' New settlement or a map place's Plan this
+    # settlement -- both the campaign purpose's encounter-map road.
+    "scenes": "purpose:campaign and the World Scenes tab",
+    "settlement": "purpose:campaign via Scenes, New settlement",
 }
 
 
