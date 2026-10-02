@@ -1555,6 +1555,35 @@ body.create-workspace-ready #app #tab-explorer .candidate-numbers i {
   font-style: normal;
 }
 
+/* The card's first story hook, where the screen is tall enough to have
+   room under the three rows (1440x900 left ~170px empty below the grid);
+   on shorter screens the side panel's detail carries it. */
+body.create-workspace-ready #app #tab-explorer .candidate-hook {
+  display: none;
+}
+
+@media (min-width: 1100px) and (min-height: 860px) {
+  body.create-workspace-ready #app #tab-explorer .candidate-pick {
+    grid-template-areas:
+      "map map"
+      "name fit"
+      "numbers numbers"
+      "hook hook";
+  }
+
+  body.create-workspace-ready #app #tab-explorer .candidate-hook {
+    grid-area: hook;
+    display: -webkit-box;
+    min-width: 0;
+    padding: 0 var(--space-2);
+    overflow: hidden;
+    color: var(--ink-3);
+    font: 400 var(--text-xs)/1.4 var(--sans);
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
 /* A card narrower than its three numbers' words shortens the words. */
 @container (max-width: 199px) {
   body.create-workspace-ready #app #tab-explorer .candidate-numbers i[data-short] {

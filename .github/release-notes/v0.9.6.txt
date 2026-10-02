@@ -460,6 +460,11 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Create
 
+- **On a tall screen each candidate says what sets it apart.** Where
+  there is room under the twelve (1440 by 900 and taller), every card adds
+  the one story hook the fewest of the others share, such as "two comparable
+  continental powers" or "a broad tropical belt", so the cards differ in
+  words as well as maps.
 - **Create shows one next step at a time.** A quiet line on the Create
   strip says where you are on the way to a saved world: **Describe ›
   Preview candidates › Choose › Build**. It reads the same answer as the

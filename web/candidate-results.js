@@ -487,6 +487,8 @@
                 <span data-tip="Share of the land in the largest landmass">largest <b>${
                   escapeHtml(facts.largest)}</b></span>
               </span>
+              ${distinctHook(world)
+                ? `<span class="candidate-hook">${escapeHtml(distinctHook(world))}</span>` : ''}
               <span class="candidate-fit contract-badge ${fit.tone}"${fit.detail
                 ? ` data-tip="${escapeHtml(fit.detail)}"` : ''}>${escapeHtml(fit.text)}</span>
             </button>
@@ -521,6 +523,18 @@
               : decision.note
                 ? `<p class="candidate-note" data-tip="${escapeHtml(decision.note)}">Note</p>` : ''}
           </article>`;
+      }
+
+      /* The story hook that sets this world apart: the one fewest of the
+         others share. The brief drives the first hook, so it is usually the
+         same sentence on all twelve and says nothing about the choice. */
+      function distinctHook(world) {
+        const hooks = world?.story_affordances || [];
+        if (!hooks.length) return '';
+        const others = (currentWorlds() || []).filter(item => item !== world);
+        const shared = hook => others.filter(item =>
+          (item.story_affordances || []).includes(hook)).length;
+        return hooks.reduce((best, hook) => (shared(hook) < shared(best) ? hook : best));
       }
 
       /* The set on screen, as the grid shows it: filtered and sorted by the
