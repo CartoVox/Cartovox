@@ -207,6 +207,7 @@
     }
 
     const ids = Object.freeze({
+      tab: 'tab-manuscript',
       bookSelect: 'manuscript-book-select',
       newBook: 'manuscript-new-book',
       importWriting: 'manuscript-import-writing',
@@ -437,18 +438,50 @@
       }
     }
 
+    /* Where the author is, in the order the desk fills: no world, no book,
+       a book with no chapter open, or writing. The one primary (brass)
+       action follows it -- Open the Library, New book, Add chapter or
+       Resume, all on the empty desk -- and while a chapter is open nothing
+       in the column or the strip is brass: the page is the work, and Save
+       shows its state rather than asking to be pressed. The Write shell
+       reads the same word from `data-write-state` to decide what the
+       column shows. */
+    function writeState() {
+      if (!view.worldId) return 'no-world';
+      if (!store.currentBook()) return 'no-book';
+      if (!view.chapter) return 'no-chapter';
+      return 'writing';
+    }
+
+    /* The chapter to pick up: the one this world last had open in this
+       book, else the book's first. */
+    function resumeTarget() {
+      const book = store.currentBook();
+      if (!book?.chapters?.length) return null;
+      const remembered = store.recallSelection?.(view.worldId);
+      const wanted = remembered?.book === book.id ? remembered.chapter : null;
+      return book.chapters.find(row => row.file === wanted) || book.chapters[0];
+    }
+
     /* The empty desk says what is missing and offers the one step that
        fills it; that step is the same button the column already carries,
        pressed for the author, so it cannot behave differently. */
     function emptyStep() {
-      if (!view.worldId) {
+      const state = writeState();
+      if (state === 'no-world') {
         return { title: 'Write inside your world', action: 'library',
           label: 'Open the Library',
           message: 'Open a world from the library to write in its vault.' };
       }
-      if (!store.currentBook()) {
+      if (state === 'no-book') {
         return { title: 'Start a book', action: 'new-book', label: 'New book',
           message: 'Create a book to start writing. Each chapter is a Markdown file in the Compendium vault.' };
+      }
+      const resume = resumeTarget();
+      if (resume) {
+        return { title: 'Pick up where you left off', action: 'resume',
+          label: resume.title ? `Resume “${resume.title}”` : 'Resume the chapter',
+          message: 'Open the chapter you were writing, or choose another from the list.' };
       }
       return { title: 'Choose a chapter', action: 'new-chapter',
         label: 'Add chapter',
@@ -462,9 +495,16 @@
       if (action === 'library') deps.switchTab('archive');
       else if (action === 'new-book') el(ids.newBook)?.click?.();
       else if (action === 'new-chapter') el(ids.newChapter)?.click?.();
+      else if (action === 'resume') {
+        const book = store.currentBook();
+        const target = resumeTarget();
+        if (book && target) store.openChapter(book.id, target.file);
+      }
     }
 
     function renderEditor() {
+      const tab = el(ids.tab);
+      if (tab?.dataset) tab.dataset.writeState = writeState();
       const empty = el(ids.empty);
       const workspace = el(ids.workspace);
       const open = Boolean(view.chapter);
@@ -721,6 +761,7 @@
       loadLinkTargets: store.loadLinkTargets,
       loadFigures: store.loadFigures,
       surface: () => editor.surface,
+      writeState,
       view,
       linkMenu,
       isDirty: store.isDirty,

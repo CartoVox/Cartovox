@@ -4317,6 +4317,16 @@ input[type=range]::-moz-range-thumb {
 }
 .codex-nav-link:hover { background: var(--bg-hover); color: var(--ink); }
 .codex-nav-link.active { background: var(--bg-active); color: var(--ink); font-weight: 500; }
+/* Five groups in a fixed order, told apart by space and a quiet heading
+   rather than rules: Overview & questions, World reference, Your writing,
+   Names & canon, and -- last, after the lore editor -- Import & export. */
+.codex-nav-group + .codex-nav-group { margin-top: var(--space-4); }
+.codex-nav-heading { margin-bottom: var(--space-1); color: var(--ink-3); font-size: var(--text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.codex-transfer-group { margin-top: 22px; }
+.codex-transfer-group > .toc-list { margin-bottom: var(--space-1); }
+/* Under Essentials a group whose every section is set aside keeps no
+   heading of its own. */
+#app[data-surface="essentials"] .codex-nav-group:not(:has(li:not([data-depth="advanced"]))):not(:has(.codex-export-actions)) { display: none; }
 
 /* --- lore editor ------------------------------------------------------ */
 .lore-editor { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -10397,6 +10407,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-season-notes td { padding-top: 0; color: var(--ink-3); font-style: italic; border-bottom: 1px solid var(--line); }
 .ms-note, .ms-caveat { margin: 0 10px 10px; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.45; }
 .ms-caveat { margin: var(--space-1) 0 0; font-style: italic; }
+.ms-provenance-key { margin: 0 0 var(--space-2); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.6; }
 .ms-senses { list-style: none; margin: 0 10px 10px; padding: 0; display: grid; gap: var(--space-1); }
 .ms-senses li { padding-left: 2px; color: var(--ink-2); }
 .ms-senses b { display: inline-block; min-width: 42px; color: var(--ink-3); font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: .04em; }

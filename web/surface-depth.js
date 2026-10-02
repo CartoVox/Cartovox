@@ -181,7 +181,12 @@
          appended after it, removed when the place holds nothing back. */
       function syncMore(scope) {
         const items = scopeElements(scope);
-        const host = items[0]?.parentElement || null;
+        /* The Compendium's sections sit in five groups, and the ones held
+           back are spread across them; their entry ends the whole list of
+           sections rather than whichever group the first one is in. */
+        const host = (scope === 'codex' && items.length
+          && doc.getElementById?.('codex-category-list'))
+          || items[0]?.parentElement || null;
         const existing = doc.querySelector?.(`[data-depth-more="${scope}"]`) || null;
         const holder = existing?.closest?.('.surface-more-item') || existing;
         if (!isEssentials(surface) || !host || !items.length) {

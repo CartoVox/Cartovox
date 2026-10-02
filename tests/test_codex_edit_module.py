@@ -67,8 +67,13 @@ def test_each_section_says_whose_words_it_holds():
     """)
     assert result["mixed"] == "mixed" and result["generated"] == "generated"
     assert result["author"] == "author" and result["blank"] == "blank"
-    assert result["labels"]["author"] == "Written by you"
-    assert result["labels"]["generated"] == "Generated"
+    # Delta V5: the shared provenance words (shared-helpers.js PROVENANCE),
+    # the ones the Gazetteer and the Manuscript's world reference print.
+    # They were "Written by you" and "Generated" here, "canon" and
+    # "suggested" there, for the same two things.
+    assert result["labels"]["author"] == "Your canon"
+    assert result["labels"]["generated"] == "Suggested"
+    assert result["labels"]["mixed"] == "Suggested, partly your canon"
 
 
 def test_a_codex_page_heads_the_entries_the_describe_sheet_can_open():

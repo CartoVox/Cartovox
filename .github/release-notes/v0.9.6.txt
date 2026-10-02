@@ -298,6 +298,53 @@ since Delta V4, which was shared with invited testers on 30 September
   Undo then refused because it could not find what it had written. The
   sync now writes to the file that is there, whichever way its name is
   spelled.
+- **The brass button is the one thing to do next.** With no world open,
+  the empty desk offers Open the Library; with no book, New book; with a
+  book and no chapter open, Resume the chapter you were last writing (or
+  Add chapter, if the book has none yet). While a chapter is open nothing
+  around the page is brass: New book stopped pulling the eye away from
+  the chapter you are in the middle of, and Save is a quiet button, since
+  an idle pause saves on its own.
+- **The book has one place in the column.** The selector and, beside it,
+  a **Manage** menu that starts, imports (a manuscript or a Scrivener
+  project), renames and trashes books — the same buttons, with the same
+  names and shortcuts, moved. Five chips no longer sit above the chapters,
+  so the chapter list starts just under the selector. With no book yet,
+  New book, Import book and Import Scrivener stand open under the
+  selector rather than behind the menu: a first book is not something to
+  go looking for.
+- **One toolbar, three labelled groups.** **Chapter tools** beside the
+  chapter's name (rename, duplicate, move, earlier copies, then the tools
+  you use while writing it — a note, a sprint, the reading lenses — and
+  Move to trash, last and set apart); **Format** (the marks you use
+  constantly, and a Format menu for headings, lists, rules, links, text
+  placement and maps); **Book tools** (read, outline, insights, export).
+  Every control keeps its name and its keyboard shortcut.
+- **Larger, easier toolbar text.** The toolbar's buttons and the focus and
+  zoom controls under the page were 11–12 px on 22–28 px; in Comfortable
+  density they are body-size text on 30–32 px controls. Compact density
+  keeps the tighter set.
+- **Save state in one place.** "Saved", "Unsaved changes" and "Saving…"
+  are shown on the status line under the page, after the word counts,
+  where nothing moves when the words change.
+- **The Compendium's sections are grouped.** The 22 sections sat in one
+  flat list with the export buttons running on underneath. They are now
+  under five headings in a fixed order — Overview & questions, World
+  reference, Your writing, Names & canon, and, last, Import & export,
+  which holds Import lore and every transfer in and out (the Obsidian
+  vault, Scrivener and Ellipsus transfers, realm handbooks,
+  WORLDBOOK.md). Every section keeps its place and its address; the one
+  search still reads across all of them.
+- **One set of words for where a fact came from.** The Compendium and the
+  Manuscript's world reference now say **Measured**, **Suggested** and
+  **Your canon** everywhere: the dossier badges (which said "derived",
+  "suggested" and "canon"), the mark on each Compendium entry ("Generated",
+  "Written by you"), Describe everything ("generated", "yours"), History
+  ("Measured foundation", "Author canon") and the lore editor's Suggested
+  lore switch. A dossier opens on the key to its marks: what the
+  simulation measured, or worked out from what it measured, is the
+  unmarked default, so a capital's dossier lost 33 "derived" badges and
+  the few marks left are the ones that matter.
 
 ## Terrain
 

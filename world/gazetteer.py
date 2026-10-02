@@ -36,11 +36,14 @@ SUGGESTION = "suggestion"
 AUTHORED = "authored"
 PROMPT = "prompt"
 
+# What a badge's tooltip says. The badge words themselves are the app's
+# shared provenance vocabulary (web/shared-helpers.js PROVENANCE: Measured,
+# Suggested, Your canon); each explanation starts with its word.
 STATUS_LABELS = {
     MEASURED: "Measured by the simulation",
-    DERIVED: "Derived from measured fields",
-    SUGGESTION: "Generated suggestion; yours to accept or change",
-    AUTHORED: "Author canon",
+    DERIVED: "Measured: derived from measured fields",
+    SUGGESTION: "Suggested by CartoVox; yours to accept or change",
+    AUTHORED: "Your canon: written or accepted by you",
     PROMPT: "Writing prompt that follows from the measurements",
 }
 

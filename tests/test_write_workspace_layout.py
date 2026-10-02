@@ -1,10 +1,13 @@
 """Browser contracts for the sheet-first Write workspace.
 
-The manuscript is the page and its chrome is one line. The marks a writer
-uses constantly stay on the strip; everything rarer is one popover away but
-still named and still there. Making a book stays in plain sight in the
-column; the chapter's own actions move up beside its title. The side panel's
-own tabs are the only panel switch, so nothing is offered twice.
+The manuscript is the page and its chrome is one line, in three labelled
+groups: Chapter tools beside the chapter's name, Format (the marks a writer
+uses constantly and a Format menu for the rest), Book tools. Everything
+rarer than a mark is one popover away but still named and still there. The
+column's Book group keeps the selector and a Manage menu; with no book yet
+the ways in stand open instead. The side panel's own tabs are the only panel
+switch, so nothing is offered twice. The save state is shown in one place,
+the status line under the page.
 """
 from __future__ import annotations
 
@@ -79,6 +82,16 @@ def _rect(page, selector):
         "el => { const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; }")
 
 
+def _settle(page):
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+
+
+def _write_state(page, state):
+    """What manuscript.js writes once it has rendered."""
+    page.evaluate(f"document.getElementById('tab-manuscript').dataset.writeState = '{state}'")
+    _settle(page)
+
+
 def test_the_chrome_above_the_page_is_one_line(page):
     strip = _rect(page, "#write-strip")
     assert strip["height"] <= 64
@@ -90,6 +103,16 @@ def test_the_chrome_above_the_page_is_one_line(page):
     # The old second row is the strip's marks area now, not a row of its own.
     assert page.locator("#manuscript-format").evaluate(
         "el => el.parentElement.id") == "write-strip"
+    # Three groups, each named where it is opened and named again for a
+    # screen reader: Chapter tools, Format, Book tools.
+    assert [page.locator(f"#{menu} > summary").inner_text() for menu in (
+        "write-chapter-menu", "write-more", "write-book-menu")] == [
+        "Chapter tools", "Format", "Book tools"]
+    assert page.locator("#manuscript-format").get_attribute("aria-label") == "Format"
+    for menu, label in (("write-chapter-menu", "Chapter tools"),
+                        ("write-more", "Format"), ("write-book-menu", "Book tools")):
+        assert page.locator(f"#{menu} .write-menu-body").get_attribute(
+            "aria-label") == label, menu
 
 
 def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
@@ -103,16 +126,25 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
                  "undo", "redo"):
         assert page.locator(
             f'#manuscript-format > [data-format="{name}"]').count() == 1, name
-    # Everything else the old toolbar carried is one popover away, not gone.
+    # The rest of the formatting is one popover away in Format, not gone.
     more = page.locator("#write-more .write-menu-body")
-    for control in ("manuscript-link-edit", "manuscript-note-add-toolbar",
-                    "manuscript-sprint-toggle",
-                    "manuscript-shortcuts-open", "manuscript-lens-menu",
+    for control in ("manuscript-link-edit", "manuscript-shortcuts-open",
                     "manuscript-figure"):
         assert more.locator(f"#{control}").count() == 1, control
     for name in ("heading1", "heading3", "paragraph", "numbered", "break",
                  "align-left", "pagebreak", "indent", "style-verse"):
         assert more.locator(f'[data-format="{name}"]').count() == 1, name
+    # What is used on the chapter while writing it -- a note, a sprint, the
+    # lenses -- is a chapter tool, not formatting. Each is bound by its id,
+    # so it may leave the format row's delegated listener.
+    chapter = page.locator("#write-chapter-menu .write-menu-body")
+    for control in ("manuscript-note-add-toolbar", "manuscript-sprint-toggle",
+                    "manuscript-lens-menu"):
+        assert chapter.locator(f"#{control}").count() == 1, control
+        assert more.locator(f"#{control}").count() == 0, control
+    surface = (WEB / "manuscript-surface.js").read_text(encoding="utf-8")
+    assert "listen(el('manuscript-note-add-toolbar'), 'click'" in surface
+    assert 'data-tool="note"' not in surface
 
 
 def test_the_page_has_a_status_line_under_it(page):
@@ -173,31 +205,134 @@ def test_a_menu_trigger_carries_one_caret(page):
         assert marks[1] not in ("none", ""), (menu, marks)
 
 
-def test_the_book_is_read_from_the_strip_and_made_in_the_column(page):
+BOOK_MANAGEMENT = ("manuscript-new-book", "manuscript-import-book",
+                   "manuscript-import-scrivener", "manuscript-rename-book",
+                   "manuscript-delete-book")
+
+
+def test_the_book_is_read_from_the_strip_and_managed_from_its_group(page):
     # Ways of looking at the whole book sit above the page they act on.
     book = page.locator("#write-book-menu .write-menu-body")
     for control in ("manuscript-read-toggle", "manuscript-outline-toggle",
                     "manuscript-insights-toggle", "manuscript-export"):
         assert book.locator(f"#{control}").count() == 1, control
-    # Making, importing and managing a book is how a writer starts, so it
-    # stays visible in the column beside the selector rather than in a menu.
-    rail = page.locator("#tab-manuscript .manuscript-rail")
-    for control in ("manuscript-new-book", "manuscript-import-writing",
-                    "manuscript-rename-book", "manuscript-delete-book"):
-        assert rail.locator(f"#{control}").count() == 1, control
+    # Delta V5: with a book open, making, importing, renaming and trashing
+    # books is one Book group in the column -- the selector and its Manage
+    # menu -- so the chapter list rises to just under the selector. The
+    # buttons are the same buttons, moved, ids and names intact.
+    _write_state(page, "writing")
+    group = page.locator("#write-rail-book")
+    assert group.get_attribute("role") == "group"
+    assert group.get_attribute("aria-label") == "Book"
+    assert group.locator("#manuscript-book-select").count() == 1
+    manage = page.locator("#write-rail-book-menu")
+    assert manage.locator("> summary").inner_text() == "Manage"
+    for control in BOOK_MANAGEMENT:
+        assert manage.locator(f"#{control}").count() == 1, control
+        assert not page.locator(f"#{control}").is_visible(), control
+    manage.locator("> summary").click()
+    for control in BOOK_MANAGEMENT:
         assert page.locator(f"#{control}").is_visible(), control
-    assert rail.locator("#manuscript-book-select").count() == 1
+    assert [page.locator(f"#{control}").inner_text() for control in BOOK_MANAGEMENT] == [
+        "New book", "Import book", "Import Scrivener", "Rename", "Trash book"]
+    # Trash book is last, in the danger ink Move to trash carries.
+    assert page.locator("#manuscript-delete-book").evaluate(
+        "el => getComputedStyle(el).color") == page.locator(
+        "#manuscript-delete-chapter").evaluate("el => getComputedStyle(el).color")
+    manage.locator("> summary").click()
+    rail = page.locator("#tab-manuscript .manuscript-rail")
     assert rail.locator("#manuscript-chapter-list").count() == 1
     assert rail.locator("#manuscript-new-chapter").count() == 1
     assert rail.locator("#manuscript-trash-open").count() == 1
-    # The chapter list still starts near the top of its column. 248, not
-    # 240: the type scale (Delta V5) set the column's 17px title at 18px and
-    # its spacing on the grid, which moved the list 2px; still one screenful
-    # of book controls above it, not a second one.
+    # The chapter list starts under the selector now. It was 248 px down the
+    # column with five book chips above it (and 387 before the first
+    # workspace pass); one row of selector and menu leaves it at 160.
     rail_box = _rect(page, "#tab-manuscript .manuscript-rail")
     list_box = _rect(page, "#manuscript-chapter-list")
-    assert list_box["y"] - rail_box["y"] <= 248
+    assert list_box["y"] - rail_box["y"] <= 160
     assert page.locator(".write-emptied").count() >= 1
+
+
+def test_with_no_book_the_ways_in_stand_open(page):
+    """A first book is not something to look for in a menu.
+
+    The 2026-09-18 round put Import behind a menu and the writer read it as
+    a feature removed. With no book (or no world) the group's buttons stand
+    open under the selector; Rename and Trash book wait for a book.
+    """
+    for state in ("no-world", "no-book"):
+        _write_state(page, state)
+        manage = page.locator("#write-rail-book-menu")
+        assert manage.evaluate("el => el.open"), state
+        assert not manage.locator("> summary").is_visible(), state
+        for control in ("manuscript-new-book", "manuscript-import-book",
+                        "manuscript-import-scrivener"):
+            assert page.locator(f"#{control}").is_visible(), (state, control)
+        for control in ("manuscript-rename-book", "manuscript-delete-book"):
+            assert not page.locator(f"#{control}").is_visible(), (state, control)
+        # A click elsewhere, or Escape, does not fold the way in away.
+        page.locator("#manuscript-title").click()
+        page.keyboard.press("Escape")
+        assert manage.evaluate("el => el.open"), state
+        # And nothing in the column is brass: the desk carries the one
+        # primary action for this state.
+        assert page.locator("#tab-manuscript .manuscript-rail .btn-primary").count() == 0
+    # A book arrives: the buttons fold into Manage.
+    _write_state(page, "writing")
+    assert not page.locator("#write-rail-book-menu").evaluate("el => el.open")
+    assert not page.locator("#manuscript-new-book").is_visible()
+
+
+def test_while_writing_nothing_is_brass_and_save_state_is_shown_once(page):
+    # The page is the work: no primary button in the column or on the strip.
+    _write_state(page, "writing")
+    assert page.locator("#tab-manuscript .manuscript-rail .btn-primary").count() == 0
+    assert page.locator("#write-strip .btn-primary").count() == 0
+    assert "btn-primary" not in page.locator("#manuscript-save").get_attribute("class")
+    # The save state has one home: the status line, after the counts.
+    status = page.locator("#manuscript-status")
+    assert status.evaluate("el => el.parentElement.classList.contains('write-status-counts')")
+    assert page.locator("#write-strip #manuscript-status").count() == 0
+    # The empty desk is where the brass is.
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'class="btn btn-primary manuscript-empty-action"' in index
+    controller = (WEB / "manuscript.js").read_text(encoding="utf-8")
+    for state in ("'no-world'", "'no-book'", "'no-chapter'", "'writing'"):
+        assert state in controller, state
+    assert "action: 'resume'" in controller
+
+
+def test_functional_text_is_body_size_in_comfortable_and_tighter_in_compact(page):
+    """The audit measured 12px/28px controls on the strip and 11px under the
+    page. Comfortable density sets them at the body size (13px) on 30-32px;
+    Compact keeps the tighter set. Targeted: nothing outside the manuscript
+    toolbar and its status line moves."""
+    controls = ('#manuscript-format > [data-format="bold"]', "#write-more > summary",
+                "#write-chapter-menu > summary", "#write-book-menu > summary",
+                "#write-panel-toggle", "#manuscript-save")
+    under = ("#manuscript-focus-toggle", "#manuscript-zoom-in", "#manuscript-zoom-reset")
+
+    def measure(selector):
+        return page.locator(selector).evaluate(
+            "el => [parseFloat(getComputedStyle(el).fontSize), el.getBoundingClientRect().height]")
+
+    for selector in controls:
+        size, height = measure(selector)
+        assert size == 13 and 32 <= height <= 34, (selector, size, height)
+    for selector in under:
+        size, height = measure(selector)
+        assert size == 13 and 30 <= height <= 32, (selector, size, height)
+    page.evaluate("document.documentElement.dataset.uiDensity = 'compact'")
+    _settle(page)
+    for selector in controls:
+        size, height = measure(selector)
+        assert size == 12 and height <= 30, (selector, size, height)
+    for selector in under:
+        size, height = measure(selector)
+        assert size == 12 and height <= 26, (selector, size, height)
+    page.evaluate("delete document.documentElement.dataset.uiDensity")
+    # The strip still holds one line at 1440 in Comfortable.
+    assert _rect(page, "#write-strip")["height"] <= 64
 
 
 def test_both_doors_into_a_book_stand_next_to_what_they_fill(page):
@@ -278,20 +413,30 @@ def test_a_menu_closes_when_it_is_used(page):
     assert not page.locator("#write-more").evaluate("el => el.open")
     page.locator("#manuscript-title").click()
     assert not page.locator("#write-book-menu").evaluate("el => el.open")
-    # A nested menu inside More is a choice being made, not a choice made.
-    page.locator("#write-more > summary").click()
+    # A nested menu inside a menu is a choice being made, not a choice made.
+    page.locator("#write-chapter-menu > summary").click()
     page.locator("#manuscript-lens-menu > summary").click()
-    assert page.locator("#write-more").evaluate("el => el.open")
+    assert page.locator("#write-chapter-menu").evaluate("el => el.open")
     page.evaluate("""() => document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))""")
+    assert not page.locator("#write-chapter-menu").evaluate("el => el.open")
+    # The column's Manage menu is one of them: opening it closes the strip's.
+    _write_state(page, "writing")
+    page.locator("#write-more > summary").click()
+    page.locator("#write-rail-book-menu > summary").click()
     assert not page.locator("#write-more").evaluate("el => el.open")
+    assert page.locator("#write-rail-book-menu").evaluate("el => el.open")
+    page.locator("#manuscript-title").click()
+    assert not page.locator("#write-rail-book-menu").evaluate("el => el.open")
 
 
 def test_every_menu_stays_on_screen_at_every_width(page):
     for width, height in ((1440, 900), (1280, 720), (390, 844)):
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-        for menu in ("write-more", "write-book-menu", "write-chapter-menu"):
+        _write_state(page, "writing")
+        for menu in ("write-more", "write-book-menu", "write-chapter-menu",
+                     "write-rail-book-menu"):
             page.evaluate(f"document.getElementById('{menu}').open = true")
             page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
             box = _rect(page, f"#{menu} .write-menu-body")

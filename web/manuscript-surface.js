@@ -1262,8 +1262,10 @@
         listen(el(pane.ids.editor), 'input', onInput);
         listen(el(pane.ids.editor), 'blur', () => { flush(); });
       }
+      /* Bound by id, not through the format row: the Write shell files
+         Note under Chapter tools, outside that row. */
+      listen(el('manuscript-note-add-toolbar'), 'click', () => { hub.addNote?.(); });
       listen(el(ids.format), 'click', event => {
-        if (event?.target?.closest?.('[data-tool="note"]')) { hub.addNote?.(); return; }
         const button = event?.target?.closest?.('[data-format]');
         const surface = editor.surface;
         if (!button || !surface || surface.kind !== 'prosemirror') return;

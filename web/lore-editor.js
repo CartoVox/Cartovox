@@ -233,7 +233,7 @@ function syncGeneratedLore() {
   const note = document.getElementById('le-generated-lore-note');
   if (!button) return;
   const off = generatedLoreIsOff();
-  button.textContent = off ? 'Suggest lore again' : 'Remove generated lore';
+  button.textContent = off ? 'Suggest lore again' : 'Remove suggested lore';
   if (note) {
     note.textContent = off
       ? 'This world writes no lore of its own: the histories, faiths, governments and story hooks are yours to add.'
@@ -258,7 +258,7 @@ async function toggleGeneratedLore() {
     if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
     if (status) {
       status.textContent = mode === 'none'
-        ? 'Rebuilding the story without generated lore. The terrain, climate and places stay as they are.'
+        ? 'Rebuilding the story without suggested lore. The terrain, climate and places stay as they are.'
         : 'Rebuilding the story with suggested lore.';
     }
     announceInteraction(status?.textContent || '');

@@ -371,6 +371,59 @@ def test_the_empty_desk_names_the_missing_step_and_presses_the_real_button():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_primary_action_follows_where_the_author_is():
+    """Delta V5 design audit: emphasis follows the state.
+
+    The controller names the state on the tab (`data-write-state`) for the
+    Write shell, and the empty desk's one brass action follows it: with
+    chapters but none open it resumes the chapter last written rather than
+    offering to add another.
+    """
+    result = _run(HARNESS.replace(
+        "const controller", "let confirmAnswer = false; const announcements = []; "
+        "const state = { activeWorldId: null }; const controller") + """
+        const parts = {};
+        const empty = control('manuscript-empty');
+        empty.querySelector = selector => parts[selector] ||= {
+          textContent: '', attrs: {},
+          setAttribute(name, value) { this.attrs[name] = value; },
+          getAttribute(name) { return this.attrs[name]; },
+          closest() { return this; },
+        };
+        const tab = control('tab-manuscript');
+        const action = () => parts['[data-manuscript-empty-action]'];
+        const seen = [];
+        controller.init();
+        await controller.load();
+        seen.push([tab.dataset.writeState, controller.writeState()]);
+        state.activeWorldId = 'w1';
+        server.books = [];
+        await controller.load();
+        seen.push([tab.dataset.writeState, action().getAttribute('data-manuscript-empty-action')]);
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 },
+                     { file: 'Two', title: 'The ford', status: 'draft', words: 0, target_words: 0 }] }];
+        await controller.load({ force: true });
+        seen.push([tab.dataset.writeState, controller.view.chapter?.chapter]);
+        // The author was last in chapter Two; nothing is open now.
+        await controller.openChapter('Book', 'Two');
+        controller.view.chapter = null;
+        controller.render();
+        seen.push([tab.dataset.writeState, action().getAttribute('data-manuscript-empty-action'),
+                   action().textContent, parts['.manuscript-empty-title'].textContent]);
+        handlers.get('manuscript-empty:click')({ target: action() });
+        for (let i = 0; i < 5; i += 1) await new Promise(resolve => setTimeout(resolve, 0));
+        seen.push([tab.dataset.writeState, controller.view.chapter?.chapter]);
+        return seen;
+    """)
+    assert result[0] == ["no-world", "no-world"]
+    assert result[1] == ["no-book", "new-book"]
+    assert result[2] == ["writing", "One"]
+    assert result[3] == ["no-chapter", "resume", "Resume “The ford”", "Pick up where you left off"]
+    assert result[4] == ["writing", "Two"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_empty_manuscript_can_import_a_whole_book_without_setup():
     result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
         server.books = [];
@@ -942,7 +995,12 @@ def test_world_panel_opens_a_dossier_beside_the_vault_page_and_pins_it():
           hasRoad: html.includes('data-gazetteer-id="cities:t1"') && html.includes('by road (250 km)'),
           hasRelated: html.includes('data-gazetteer-id="realms:C1"'),
           hasFigure: html.includes('src="/api/worlds/w1/file/city_plans/C1-zhargundbar.png"'),
-          hasBadge: html.includes('class="ms-badge ms-badge-derived"'),
+          // Delta V5: a measured or derived fact is the unmarked default and
+          // the dossier opens on the key that says so, in the shared
+          // provenance words; "derived" was a badge on almost every fact.
+          hasBadge: html.includes('class="ms-provenance-key">Measured unless marked')
+            && html.includes('>Suggested</span>') && html.includes('>Your canon</span>')
+            && !html.includes('ms-badge-derived'),
           hasCaveat: html.includes('One cell of many kilometres.'),
           entryUrl: calls.find(row => row.url.includes('/gazetteer/entry')).url,
           fileUrl: calls.find(row => row.url.includes('/file/')).url,

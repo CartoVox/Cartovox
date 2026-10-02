@@ -135,10 +135,15 @@
     /* What the world says about a field it wrote itself, in the author's
        words rather than the schema's. `unset` is the interesting one: it is
        not missing data, it is a question left open. */
+    /* Where a field's words came from is said in the shared provenance
+       vocabulary (shared-helpers.js), the words every Compendium page and
+       the Manuscript's world reference use. */
+    const Words = (typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers).PROVENANCE;
     const STATUS_LABELS = Object.freeze({
-      unset: 'blank', generated: 'generated',
-      generated_suggestion: 'suggested', measured: 'measured',
-      author: 'yours', author_intent: 'yours',
+      unset: 'blank', generated: Words.suggested,
+      generated_suggestion: Words.suggested, measured: Words.measured,
+      author: Words.canon, author_intent: Words.canon,
     });
 
     function kindLabel(kind) {

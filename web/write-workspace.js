@@ -4,20 +4,28 @@
    moves the original controls and never clones one, so manuscript.js and its
    parts remain the only owners of their state.
 
-   - One strip: the chapter's identity and save state, a Chapter menu for
-     what can be done to the chapter itself, the marks a writer uses
-     constantly, a More popover for the rest of the old two-row toolbar, a
-     Book menu for reading and exporting the whole book, one Panel toggle,
-     and Save.
-   - The left column is the book: its selector, the four buttons that make
-     and manage books, its chapters, and the two buttons under them.
+   - One strip, in three labelled groups: Chapter tools beside the
+     chapter's name (what can be done to the chapter, and the tools used
+     while writing it), Format (the marks a writer uses constantly, and a
+     Format menu for the rarer ones), Book tools (reading, measuring and
+     exporting the whole book). Then one Panel toggle, and the save state
+     beside Save -- the one place it is shown.
+   - The left column is the book: one Book group (its selector and a
+     Manage menu that makes, imports, renames and trashes books), its
+     chapters, and the two buttons under them. With no book yet, the ways
+     in stand open under the selector instead of behind the menu.
    - The side panel keeps its own tabs. They are the only panel switch; the
      four head buttons that did the same job are gone.
 
-   Nothing is put behind a menu that has nowhere else to be found: starting
-   and importing a book sit in the column beside the book selector, and the
-   chapter's own actions are one click from its title rather than only at
-   the foot of a panel that has to be opened first. */
+   Emphasis follows the state manuscript.js writes to `data-write-state`:
+   the empty desk carries the one brass action (Open the Library, New book,
+   Add chapter or Resume), and while a chapter is open nothing here is
+   brass -- the page is the work.
+
+   Nothing is put behind a menu that has nowhere else to be found: the way
+   into a first book stays open, and the chapter's own actions are one
+   click from its title rather than only at the foot of a panel that has to
+   be opened first. */
 (function attachAtlasWriteWorkspace(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -27,33 +35,54 @@
   function writeWorkspaceModule() {
     'use strict';
 
-    /* The marks that stay on the strip. Everything else in the old toolbar
-       moves into More, in the order it was written. Undo and redo are here
-       because they are pressed as often as bold is, and a menu is a poor
-       place for a mistake. */
+    /* The marks that stay on the strip. The rest of the formatting moves
+       into the Format menu, in the order it was written. Undo and redo are
+       here because they are pressed as often as bold is, and a menu is a
+       poor place for a mistake. */
     const KEEP_MARKS = Object.freeze([
       'bold', 'italic', 'heading', 'quote', 'list', 'scene', 'link',
       'undo', 'redo',
     ]);
-    /* Ways of looking at the whole book, and of getting it out. They belong
-       above the page they act on, not in the chapter column.
-
-       What makes and manages books — New book, Import writing, Rename,
-       Trash book — stays visible in the column beside the book selector.
-       That row is how a writer starts, and a menu is the wrong place for
-       the way in. */
+    /* Book tools: ways of looking at the whole book, and of getting it
+       out. They belong above the page they act on, not in the column. */
     const BOOK_CONTROLS = Object.freeze([
       'manuscript-read-toggle', 'manuscript-outline-toggle',
       'manuscript-insights-toggle', 'manuscript-export',
     ]);
-    /* What can be done to the chapter being written. These were only at the
-       foot of the Chapter panel, which had to be opened first; on the strip
-       they sit beside the title they act on. */
+    /* Chapter tools, first half: what can be done to the chapter being
+       written. These were only at the foot of the Chapter panel, which had
+       to be opened first; on the strip they sit beside the title they act
+       on. Move to trash is last and set apart. */
     const CHAPTER_CONTROLS = Object.freeze([
       'manuscript-rename-chapter', 'manuscript-duplicate-chapter',
       'manuscript-move-up', 'manuscript-move-down',
       'manuscript-history', 'manuscript-delete-chapter',
     ]);
+    /* Chapter tools, second half: what is used on the chapter while it is
+       being written -- a note on the selected words, a timed sprint, the
+       reading lenses. They sat among the marks in the old More popover,
+       where a writer looking for formatting had to read past them. Each is
+       bound by id, never through the format row's delegated listener. */
+    const CHAPTER_WRITING_TOOLS = Object.freeze([
+      'manuscript-note-add-toolbar', 'manuscript-sprint-toggle',
+      'manuscript-lens-menu',
+    ]);
+    /* The column's Book group: what makes and manages books. With a book
+       open they sit behind the group's Manage menu so the chapter list
+       rises; with no book they stand open, because that row is the way in. */
+    const BOOK_MANAGEMENT = Object.freeze([
+      'manuscript-new-book', 'manuscript-import-book',
+      'manuscript-import-scrivener', 'manuscript-rename-book',
+      'manuscript-delete-book',
+    ]);
+    /* The states in which the column has no book to manage, so the ways
+       into one stand open. `data-write-state` is written by manuscript.js;
+       before it has rendered, there is no book either. */
+    const OPEN_BOOK_STATES = Object.freeze(['', 'no-world', 'no-book']);
+    const GROUP_LABELS = Object.freeze({
+      format: 'Format', chapter: 'Chapter tools', book: 'Book tools',
+      manage: 'Manage',
+    });
     /* The head buttons the side panel's own tabs already carry. */
     const DUPLICATE_TOGGLES = Object.freeze({
       'manuscript-plan-toggle': 'plan',
@@ -75,6 +104,7 @@
       let strip = null;
       let panelToggle = null;
       let observer = null;
+      let stateObserver = null;
       let sizes = null;
 
       function listen(target, type, handler, options) {
@@ -90,20 +120,25 @@
         return item;
       }
 
-      function menu(label, className, hint) {
+      /* A labelled menu. `body` is an existing container to adopt whole
+         (the column's row of book buttons); otherwise a new one. */
+      function menu(label, className, hint, body = null) {
         const details = element('details', `write-menu ${className}`);
         const summary = element('summary', 'write-menu-trigger', label);
         if (hint) summary.title = hint;
-        const body = element('div', 'write-menu-body');
+        if (body) body.classList.add('write-menu-body');
+        else body = element('div', 'write-menu-body');
         details.append(summary, body);
         // A menu closes when it is used: the control the author just chose
         // often puts something else on screen, and a popover left open sits
         // over it. A nested summary and a checkbox are still choices being
-        // made inside the menu, so they leave it open.
+        // made inside the menu, so they leave it open, and a menu standing
+        // open as a plain row is not a popover at all.
         listen(body, 'click', event => {
           const control = event.target?.closest?.('button, a');
           if (!control || control.tagName === 'SUMMARY') return;
           if (event.target.closest('label')) return;
+          if (details.classList.contains('is-inline')) return;
           details.open = false;
         });
         listen(body, 'change', event => {
@@ -124,9 +159,11 @@
         }
       }
 
+      const MENUS = '#write-strip .write-menu, #write-rail-book .write-menu';
+
       function closeMenus(except) {
-        for (const details of doc.querySelectorAll?.('#write-strip .write-menu') || []) {
-          if (details !== except) details.open = false;
+        for (const details of doc.querySelectorAll?.(MENUS) || []) {
+          if (details !== except && !details.classList.contains('is-inline')) details.open = false;
         }
       }
 
@@ -190,27 +227,38 @@
         heading.classList.add('write-strip-identity');
         strip.appendChild(heading);
 
-        /* Beside the chapter's name, what can be done to it. */
+        /* Chapter tools, beside the chapter's name: what can be done to it,
+           then what is used on it while writing, then the trash. */
         const [chapter, chapterBody] = menu(
-          'Chapter', 'write-chapter',
-          'Rename, duplicate, reorder, restore or trash this chapter');
+          GROUP_LABELS.chapter, 'write-chapter',
+          'Rename, duplicate, reorder or restore this chapter; notes, sprints and lenses');
         chapter.id = 'write-chapter-menu';
-        chapterBody.setAttribute('aria-label', 'This chapter');
-        adopt(chapterBody, CHAPTER_CONTROLS);
+        chapterBody.setAttribute('aria-label', GROUP_LABELS.chapter);
+        adopt(chapterBody, CHAPTER_CONTROLS.filter(id => id !== 'manuscript-delete-chapter'));
+        const writing = element('p', 'write-menu-label', 'While writing');
+        writing.setAttribute('aria-hidden', 'true');
+        chapterBody.appendChild(writing);
+        adopt(chapterBody, CHAPTER_WRITING_TOOLS);
+        adopt(chapterBody, ['manuscript-delete-chapter']);
         strip.appendChild(chapter);
 
-        /* The format row itself becomes the marks area, and More lives
-           inside it. Every `[data-format]` control is handled by one
-           delegated listener on this container — including the mousedown
-           that keeps the editor's selection while a button is pressed — so
-           a control moved out of it would look right and do nothing. */
-        const [more, moreBody] = menu('More', 'write-more');
+        /* Format: the format row itself becomes the marks area, and the
+           Format menu lives inside it. Every `[data-format]` control is
+           handled by one delegated listener on this container — including
+           the mousedown that keeps the editor's selection while a button is
+           pressed — so a control moved out of it would look right and do
+           nothing. Only the Chapter tools above leave it. */
+        const [more, moreBody] = menu(
+          GROUP_LABELS.format, 'write-more',
+          'Headings, lists, rules, links, text placement and maps');
         more.id = 'write-more';
-        moreBody.setAttribute('aria-label', 'More writing tools');
+        moreBody.setAttribute('aria-label', GROUP_LABELS.format);
         const keep = new Set(KEEP_MARKS);
+        const leaving = new Set(CHAPTER_WRITING_TOOLS);
         for (const child of [...format.children]) {
           if (child.classList?.contains('manuscript-format-gap')) { child.remove(); continue; }
           if (keep.has(child.dataset?.format)) continue;
+          if (leaving.has(child.id)) continue;
           moreBody.appendChild(child);
         }
         format.classList.add('write-strip-marks');
@@ -218,9 +266,9 @@
         strip.appendChild(format);
 
         const [book, bookBody] = menu(
-          'Book', 'write-book', 'Read, outline, measure or export the whole book');
+          GROUP_LABELS.book, 'write-book', 'Read, outline, measure or export the whole book');
         book.id = 'write-book-menu';
-        bookBody.setAttribute('aria-label', 'The whole book');
+        bookBody.setAttribute('aria-label', GROUP_LABELS.book);
         adopt(bookBody, BOOK_CONTROLS);
         strip.appendChild(book);
 
@@ -234,6 +282,9 @@
         listen(panelToggle, 'click', togglePanel);
         strip.appendChild(panelToggle);
 
+        /* Save is quiet: an idle pause saves on its own, so the button is
+           the exception, not the task. Its state is shown on the status
+           line under the page (buildStatus), not shouted from here. */
         const save = node('manuscript-save');
         if (save) strip.appendChild(save);
 
@@ -274,6 +325,14 @@
           const control = node(id);
           if (control) counts.appendChild(control);
         }
+        /* The save state, in the one place it is shown: after the counts,
+           where a writer already glances, so its words changing moves
+           nothing that comes before it. */
+        const saveState = node('manuscript-status');
+        if (saveState) {
+          saveState.classList.add('write-save-state');
+          counts.appendChild(saveState);
+        }
         status.appendChild(counts);
         const views = element('div', 'write-status-views');
         const focus = node('manuscript-focus-toggle');
@@ -288,13 +347,51 @@
         desk.appendChild(status);
       }
 
-      /* The left column is the book: its selector, the row that makes and
-         manages books, its chapters, and the two buttons under them. */
+      /* The column's Book group: the selector and, beside it, a Manage menu
+         holding the row of book buttons -- moved whole, file inputs and
+         all, so every button keeps its id, its name and its listener. */
+      function buildBookGroup(rail) {
+        const select = node('manuscript-book-select');
+        const field = select?.closest?.('label') || select;
+        const actions = rail.querySelector('.manuscript-book-actions');
+        if (!field || !actions || node('write-rail-book')) return;
+        const group = element('div', 'write-rail-book');
+        group.id = 'write-rail-book';
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', 'Book');
+        rail.insertBefore(group, field);
+        group.appendChild(field);
+        actions.classList.add('write-rail-books');
+        actions.setAttribute('aria-label', 'Manage books');
+        const [manage] = menu(
+          GROUP_LABELS.manage, 'write-rail-book-menu',
+          'Start, import, rename or trash a book', actions);
+        manage.id = 'write-rail-book-menu';
+        group.appendChild(manage);
+        syncBookGroup();
+      }
+
+      /* With no book to manage, the ways into one stand open under the
+         selector: a first book is not something to look for in a menu. */
+      function syncBookGroup() {
+        const manage = node('write-rail-book-menu');
+        if (!manage) return;
+        const state = node('tab-manuscript')?.dataset?.writeState || '';
+        const inline = OPEN_BOOK_STATES.includes(state);
+        const was = manage.classList.contains('is-inline');
+        manage.classList.toggle('is-inline', inline);
+        node('write-rail-book')?.classList.toggle('is-open-row', inline);
+        if (inline) manage.open = true;
+        else if (was) manage.open = false;
+      }
+
+      /* The left column is the book: its Book group, its chapters, and the
+         two buttons under them. */
       function trimRail() {
         const rail = doc.querySelector?.('#tab-manuscript .manuscript-rail');
         if (!rail) return;
         rail.classList.add('write-rail');
-        rail.querySelector('.manuscript-book-actions')?.classList.add('write-rail-books');
+        buildBookGroup(rail);
         // A row the strip emptied leaves its box, its padding and its rule
         // behind.
         for (const row of doc.querySelectorAll?.(
@@ -332,6 +429,11 @@
       function observePanel() {
         const panel = side();
         const tabs = node('manuscript-side-tabs');
+        const tab = node('tab-manuscript');
+        if (tab && win.MutationObserver) {
+          stateObserver = new win.MutationObserver(syncBookGroup);
+          stateObserver.observe(tab, { attributes: true, attributeFilter: ['data-write-state'] });
+        }
         if (!panel || !win.MutationObserver) return;
         observer = new win.MutationObserver(syncPanelToggle);
         observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
@@ -375,6 +477,8 @@
         }
         observer?.disconnect?.();
         observer = null;
+        stateObserver?.disconnect?.();
+        stateObserver = null;
         sizes?.disconnect?.();
         sizes = null;
         doc.body?.style?.removeProperty('--write-sheet-floor');
@@ -390,6 +494,7 @@
         togglePanel,
         syncPanelToggle,
         syncMetrics,
+        syncBookGroup,
         activeTab,
         isInitialized: () => active,
       });
@@ -397,7 +502,8 @@
     }
 
     return {
-      create, KEEP_MARKS, BOOK_CONTROLS, CHAPTER_CONTROLS,
+      create, KEEP_MARKS, BOOK_CONTROLS, CHAPTER_CONTROLS, CHAPTER_WRITING_TOOLS,
+      BOOK_MANAGEMENT, OPEN_BOOK_STATES, GROUP_LABELS,
       DUPLICATE_TOGGLES, PANEL_NAMES,
     };
   }));

@@ -32,8 +32,16 @@
     places_of_power: 'Places of power', timeline: 'History', trade: 'Trade', story_hooks: 'Story hooks',
     notes: 'Your canon', gazetteer: 'the Gazetteer',
   });
+  /* The words are the shared provenance vocabulary (shared-helpers.js), so
+     a page says of an entry exactly what the Gazetteer and the Manuscript's
+     world reference say of a fact. */
+  const Words = (typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers).PROVENANCE;
   const PROVENANCE = Object.freeze({
-    author: 'Written by you', mixed: 'Partly yours', generated: 'Generated', blank: 'Yours to write',
+    author: Words.canon,
+    mixed: `${Words.suggested}, partly ${Words.canon.toLowerCase()}`,
+    generated: Words.suggested,
+    blank: 'Yours to write',
   });
 
   function normalise(text) {

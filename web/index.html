@@ -5359,75 +5359,53 @@
               <input type="text" id="codex-search" placeholder="Search the Compendium and lands">
             </div>
 
-            <nav class="codex-nav">
-              <span class="side-label">Sections</span>
-              <ul class="toc-list" id="codex-category-list">
-                <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lore">Your lore</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lore_import">Import lore</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="relations">Web of relations</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="companion">Reader’s companion</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="names">Naming studio</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="renames">Rename everything</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lexicon">Lexicon</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="impact">Old names in your books</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="descriptions">Describe everything</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="raw_dossier">Physical dossier</a></li>
-              </ul>
+            <!-- Five groups in a fixed order; a section never moves because
+                 of what it holds. The search above reads across all of
+                 them. Bringing pages in and taking the world out is its
+                 own group, last, after the lore editor. -->
+            <nav class="codex-nav" id="codex-category-list" aria-label="Compendium sections">
+              <div class="codex-nav-group" data-codex-group="overview" role="group" aria-labelledby="codex-group-overview">
+                <span class="side-label codex-nav-heading" id="codex-group-overview">Overview &amp; questions</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
+                </ul>
+              </div>
+              <div class="codex-nav-group" data-codex-group="reference" role="group" aria-labelledby="codex-group-reference">
+                <span class="side-label codex-nav-heading" id="codex-group-reference">World reference</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="relations">Web of relations</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="raw_dossier">Physical dossier</a></li>
+                </ul>
+              </div>
+              <div class="codex-nav-group" data-codex-group="writing" role="group" aria-labelledby="codex-group-writing">
+                <span class="side-label codex-nav-heading" id="codex-group-writing">Your writing</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link" data-view="lore">Your lore</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="companion">Reader’s companion</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="impact">Old names in your books</a></li>
+                </ul>
+              </div>
+              <div class="codex-nav-group" data-codex-group="canon" role="group" aria-labelledby="codex-group-canon">
+                <span class="side-label codex-nav-heading" id="codex-group-canon">Names &amp; canon</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="names">Naming studio</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="lexicon">Lexicon</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="renames">Rename everything</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="descriptions">Describe everything</a></li>
+                </ul>
+              </div>
             </nav>
-
-            <div class="side-actions codex-export-actions">
-              <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
-              </button>
-              <div class="writing-transfer vault-sync" id="vault-sync">
-                <label for="btn-vault-sync-folder">Bring your edited vault back</label>
-                <div class="writing-transfer-row">
-                  <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm">Choose folder</button>
-                  <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm">Choose .zip</button>
-                </div>
-                <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
-                <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
-                <p id="vault-sync-status" class="side-note" role="status">
-                  Pages you changed in Obsidian are listed for you to review before anything is written.
-                </p>
-                <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
-              </div>
-              <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
-              </button>
-              <button id="btn-export-ellipsus" class="btn btn-ghost btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
-              </button>
-              <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block">Realm handbooks (.zip)</button>
-              <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
-              <div class="writing-transfer">
-                <label for="writing-import-source">Bring writing back into CartoVox</label>
-                <div class="writing-transfer-row">
-                  <select id="writing-import-source" aria-label="Writing app source">
-                    <option value="scrivener">From Scrivener</option>
-                    <option value="ellipsus">From Ellipsus</option>
-                  </select>
-                  <button id="btn-import-writing" class="btn btn-ghost btn-sm">Choose file</button>
-                </div>
-                <input id="writing-import-file" type="file" hidden
-                       accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
-                <p id="writing-import-status" class="side-note" role="status">
-                  Originals are kept; imported text becomes an author-owned Compendium page.
-                </p>
-              </div>
-            </div>
 
             <!-- Lore editor: author edits that survive regeneration -->
             <details class="lore-editor" id="lore-editor">
@@ -5444,10 +5422,10 @@
                 </div>
 
                 <div class="le-group" id="le-generated-lore">
-                  <label>Generated lore</label>
+                  <label>Suggested lore</label>
                   <p class="side-note" id="le-generated-lore-note">The histories, faiths, governments, rulers, customs and story hooks CartoVox suggested. Names, capitals, territories and your own edits stay.</p>
                   <div class="le-row">
-                    <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove generated lore</button>
+                    <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove suggested lore</button>
                   </div>
                   <p class="side-note" id="le-generated-lore-status" role="status" aria-live="polite"></p>
                 </div>
@@ -5544,6 +5522,53 @@
                 </details>
               </div>
             </details>
+            <div class="codex-nav-group codex-transfer-group" data-codex-group="transfer" role="group" aria-labelledby="codex-group-transfer">
+              <span class="side-label codex-nav-heading" id="codex-group-transfer">Import &amp; export</span>
+              <ul class="toc-list">
+                <li><a href="#" class="codex-nav-link" data-view="lore_import">Import lore</a></li>
+              </ul>
+              <div class="side-actions codex-export-actions">
+                <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
+                </button>
+                <div class="writing-transfer vault-sync" id="vault-sync">
+                  <label for="btn-vault-sync-folder">Bring your edited vault back</label>
+                  <div class="writing-transfer-row">
+                    <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm">Choose folder</button>
+                    <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm">Choose .zip</button>
+                  </div>
+                  <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
+                  <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
+                  <p id="vault-sync-status" class="side-note" role="status">
+                    Pages you changed in Obsidian are listed for you to review before anything is written.
+                  </p>
+                  <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
+                </div>
+                <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
+                </button>
+                <button id="btn-export-ellipsus" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
+                </button>
+                <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block">Realm handbooks (.zip)</button>
+                <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
+                <div class="writing-transfer">
+                  <label for="writing-import-source">Bring writing back into CartoVox</label>
+                  <div class="writing-transfer-row">
+                    <select id="writing-import-source" aria-label="Writing app source">
+                      <option value="scrivener">From Scrivener</option>
+                      <option value="ellipsus">From Ellipsus</option>
+                    </select>
+                    <button id="btn-import-writing" class="btn btn-ghost btn-sm">Choose file</button>
+                  </div>
+                  <input id="writing-import-file" type="file" hidden
+                         accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
+                  <p id="writing-import-status" class="side-note" role="status">
+                    Originals are kept; imported text becomes an author-owned Compendium page.
+                  </p>
+                </div>
+              </div>
+            </div>
           </aside>
 
           <div class="dossier-content" id="dossier-content">
@@ -5568,7 +5593,7 @@
               <select id="manuscript-book-select" aria-label="Book"></select>
             </label>
             <div class="manuscript-book-actions">
-              <button type="button" id="manuscript-new-book" class="btn btn-primary btn-sm">New book</button>
+              <button type="button" id="manuscript-new-book" class="btn btn-ghost btn-sm">New book</button>
               <button type="button" id="manuscript-import-book" class="btn btn-ghost btn-sm"
                       title="Bring in a whole manuscript: CartoVox reads its chapter breaks and makes a book of them">Import book</button>
               <input id="manuscript-import-file" type="file" hidden
@@ -5642,10 +5667,10 @@
                   <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show the world panel beside the chapter">World</button>
                   <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Search this book">Find</button>
                   <button type="button" id="manuscript-style-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Typography, editor zoom, and page setup">Style</button>
-                  <button type="button" id="manuscript-save" class="btn btn-primary btn-sm" disabled>Save</button>
+                  <button type="button" id="manuscript-save" class="btn btn-ghost btn-sm" disabled>Save</button>
                 </div>
               </header>
-              <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Formatting">
+              <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Format">
                 <button type="button" class="btn btn-ghost btn-sm" data-format="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="heading1" title="Chapter-level heading">H1</button>

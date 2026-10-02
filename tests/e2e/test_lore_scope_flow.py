@@ -97,7 +97,8 @@ def test_a_generated_realms_history_is_written_from_its_page_and_kept_through_a_
     codex_view(page, "realms")
     content = page.locator("#dossier-content")
     heading = content.get_by_role("heading", name="Westreach")
-    expect(heading.locator(".codex-provenance")).to_have_text("Generated")
+    # The shared provenance words (Delta V5): Suggested, Your canon.
+    expect(heading.locator(".codex-provenance")).to_have_text("Suggested")
     heading.get_by_role("button", name="Edit Westreach", exact=True).click()
 
     history = content.get_by_label("History for Westreach", exact=True)
@@ -108,7 +109,7 @@ def test_a_generated_realms_history_is_written_from_its_page_and_kept_through_a_
     expect(content.get_by_role("button", name="Apply changes", exact=True)).to_be_disabled()
     content.get_by_role("button", name="Back to Realms", exact=True).click()
     heading = content.get_by_role("heading", name="Westreach")
-    expect(heading.locator(".codex-provenance")).to_have_text("Partly yours")
+    expect(heading.locator(".codex-provenance")).to_have_text("Suggested, partly your canon")
     expect(content).to_contain_text("The harbour council was founded by exiles from the drowned east.")
     content.screenshot(path=str(tmp_path / "realm-history.png"))
 
