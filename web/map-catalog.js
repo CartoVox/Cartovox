@@ -19,6 +19,11 @@
 
 
     const MAP_CLASSES_COLLAPSE_KEY = 'cartovox.mapClassesCollapsed';
+    // Which map each world was left on, for this window only. Scenes,
+    // Settlement Studio and the other separate pages hand the author back to
+    // the world with a full page load; without this the world reopened on
+    // Physical relief whatever map they had left it showing.
+    const MAP_VIEW_SESSION_KEY = 'cartovox.mapView';
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -30,6 +35,7 @@
         getItem: () => null,
         setItem: () => {},
       };
+      const sessionStorage = context.sessionStorage || null;
       const workspace = context.mapWorkspace;
       const interactionState = context.interactionState;
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
@@ -46,6 +52,22 @@
 
       function node(id) {
         return doc.getElementById?.(id) || null;
+      }
+
+      function rememberedViews() {
+        try {
+          const saved = JSON.parse(
+            sessionStorage?.getItem(MAP_VIEW_SESSION_KEY) || '{}');
+          return saved && typeof saved === 'object' ? saved : {};
+        } catch (_error) { return {}; }
+      }
+
+      function rememberView(worldId, viewId) {
+        if (!worldId || !viewId || !sessionStorage) return;
+        try {
+          sessionStorage.setItem(MAP_VIEW_SESSION_KEY, JSON.stringify(
+            { ...rememberedViews(), [worldId]: viewId }));
+        } catch (_error) { /* a full or blocked store only costs the memory */ }
       }
 
       function setMapFiltering(image, filtering) {
@@ -979,6 +1001,7 @@
         if (!view || !view.available) return false;
         state.activeLayer = view.id;
         state.activeMapGroup = view.group;
+        rememberView(state.activeWorldId, view.id);
         renderMapCatalog();
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title || view.id;
@@ -1256,11 +1279,15 @@
                   row => row.id === state.mapEvidenceFilter)) {
               state.mapEvidenceFilter = 'all';
             }
-            const homeView = homeViewShownFor !== worldId
-              ? catalog.presentation?.home_view : null;
+            // Arriving at a world -- a page load, or a switch from another
+            // one -- opens the map it was last left on in this window, then
+            // its home view. After that the open view stands.
+            const arriving = homeViewShownFor !== worldId;
+            const leftOn = arriving ? rememberedViews()[worldId] : null;
+            const homeView = arriving ? catalog.presentation?.home_view : null;
             homeViewShownFor = worldId;
             const resolved = workspace?.catalogueSelection?.(
-              catalog, homeView || state.activeLayer) || {
+              catalog, leftOn || homeView || state.activeLayer) || {
               views: [], groups: [], selected: null,
             };
             state.mapCatalog = resolved.views;

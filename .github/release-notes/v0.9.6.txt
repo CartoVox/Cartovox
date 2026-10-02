@@ -450,3 +450,13 @@ since Delta V4, which was shared with invited testers on 30 September
   own artwork could come out a pixel shorter. Both now round the same way,
   so what you paint is what you export.
 
+- **Coming back from Scenes keeps your map.** Scenes is its own page, so
+  "Back to the world" reloaded the app, and the world reopened on Physical
+  relief whatever map you had left it showing. Each world now remembers
+  the map it was left on for as long as the window is open, so a return
+  from Scenes, Settlement Studio or any other page lands where you were.
+- **Library cards show the same picture every time.** A card drew the
+  world's relief in whatever projection and style you last tried in the
+  map viewer, so it changed as you explored. Every card, the world
+  switcher and the home desk now show the biomes map stretched edge to
+  edge, without its title band. A book cover you chose still wins.

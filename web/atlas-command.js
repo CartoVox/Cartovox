@@ -705,7 +705,7 @@
         let thumb = doc.createElement('img');
         thumb.alt = '';
         thumb.loading = 'lazy';
-        thumb.src = `/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png?projection=world&caption=0`;
+        thumb.src = `/api/worlds/${encodeURIComponent(world.id)}/file/02_biomes.png?caption=0`;
         if (world.showcase && design) {
           if (world.showcase.kind === 'book') {
             thumb = doc.createElement('div'); thumb.className = 'world-chip-cover';
@@ -768,7 +768,7 @@
       if (key === deskKey) return;
       deskKey = key;
       if (!world) { hero.style.removeProperty('--desk-map'); hero.classList.remove('has-desk-map'); return; }
-      hero.style.setProperty('--desk-map', `url("/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png?projection=world&caption=0")`);
+      hero.style.setProperty('--desk-map', `url("/api/worlds/${encodeURIComponent(world.id)}/file/02_biomes.png?caption=0")`);
       hero.classList.add('has-desk-map');
     }
 

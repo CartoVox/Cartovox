@@ -364,6 +364,44 @@ def test_the_projection_control_shows_the_worlds_presentation_and_changes_it():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_returning_from_scenes_reopens_the_map_the_world_was_left_on():
+    # Scenes is its own page: "Back to the world" is a full page load, so the
+    # map shown must come from the window's session, not the page's memory.
+    result = _run("""
+      const views=[{id:'relief',group:'terrain',title:'Relief',available:true,
+          inspectable:true,layout:'world-map',url:'/relief.png'},
+        {id:'biomes',group:'climate',title:'Biomes',available:true,
+          inspectable:true,layout:'world-map',url:'/biomes.png'}];
+      const catalog={views,groups:[{id:'terrain'},{id:'climate'}],evidence_classes:[]};
+      const store=new Map();
+      const sessionStorage={getItem:key=>store.has(key)?store.get(key):null,
+        setItem:(key,value)=>store.set(key,String(value))};
+      const page=state=>mapCatalog.create({document,elements,state,sessionStorage,
+        fetch:async()=>({ok:true,status:200,text:async()=>JSON.stringify(catalog)}),
+        mapWorkspace:{catalogueSelection:(payload,id)=>({views:payload.views,
+          groups:payload.groups,selected:payload.views.find(v=>v.id===id)||payload.views[0]}),
+          catalogueEntries:()=>[]},
+        setTimeout:(fn)=>fn(),logError(){}});
+      (async()=>{
+        const first={...baseState};
+        const before=page(first); before.init();
+        await before.loadMapCatalog();
+        const opened=first.activeLayer;
+        before.selectMapView('biomes');
+        const back={...baseState};
+        const after=page(back); after.init();
+        await after.loadMapCatalog();
+        const other={...baseState,activeWorldId:'world-b'};
+        const elsewhere=page(other); elsewhere.init();
+        await elsewhere.loadMapCatalog();
+        process.stdout.write(JSON.stringify({opened,returned:back.activeLayer,
+          otherWorld:other.activeLayer}));
+      })();
+    """)
+    assert result == {"opened": "relief", "returned": "biomes", "otherWorld": "relief"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_atlas_card_is_one_target_so_its_blank_ground_opens_the_plate():
     result = _run("""
       const views=[{id:'atlas_world_named',group:'atlas',title:'Illustrated world',available:true,

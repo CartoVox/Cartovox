@@ -1642,6 +1642,7 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
   state,
   surfaceDepth: surfaceDepthDomain,
   storage: localStorage,
+  sessionStorage,
   fetch: (...args) => window.fetch(...args),
   mapWorkspace: window.AtlasMapWorkspace,
   interactionState: InteractionState,

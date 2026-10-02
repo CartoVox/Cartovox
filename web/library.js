@@ -118,14 +118,16 @@
         const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
         const encodedWorldId = encodeURIComponent(w.id);
         const worldId = escapeHtml(w.id);
-        // The card shows the world as its own presentation shows it, without
-        // the data sheet's title band: a silhouette, not a spreadsheet.
+        // Every card shows the same picture of its world: the biomes sheet,
+        // stretched edge to edge and without its title band. It used to be
+        // the relief in the world's chosen projection and style, so the card
+        // changed whenever the author tried another lens in the map viewer.
         const showcase = w.showcase;
         const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
         const thumbUrl = escapeHtml(coverUrl ||
-          `/api/worlds/${encodedWorldId}/file/01_relief.png?projection=world&caption=0`);
+          `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`);
         const fallbackUrl = escapeHtml(
-          `/api/worlds/${encodedWorldId}/file/02_biomes.png?projection=world&caption=0`);
+          `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`);
         const pending = ['generating', 'editing', 'interrupted', 'failed',
           'incomplete'].includes(w.project_status);
         const statusLabel = w.project_status === 'generating'

@@ -463,8 +463,12 @@ class WorldsOwnProjectionTests(unittest.TestCase):
             with Image.open(shown.path) as image:
                 self.assertAlmostEqual(image.width / image.height, pr.sheet_aspect("robinson"), delta=0.05)
                 self.assertEqual(image.getpixel((5, 5))[3], 0)
-        library = open(os.path.join(ROOT, "web", "library.js"), encoding="utf-8").read()
-        self.assertEqual(library.count("?projection=world&caption=0"), 2)
+        # The Library card is the one picture that must not follow the lens:
+        # it shows the stretched biomes sheet whatever the world's projection.
+        for name in ("library.js", "atlas-command.js"):
+            source = open(os.path.join(ROOT, "web", name), encoding="utf-8").read()
+            self.assertNotIn("01_relief.png?projection=world", source, name)
+            self.assertIn("/file/02_biomes.png?caption=0", source, name)
 
 
 class PixelRegistrationTests(unittest.TestCase):
