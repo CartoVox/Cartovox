@@ -1,8 +1,16 @@
-CartoVox Delta V5 — in development
+CartoVox Delta V5 — 2 October 2026
 
-Delta V5 is the fifth Delta release. Everything below is new or fixed
-since Delta V4, which was shared with invited testers on 30 September
-2026. This note grows as the work lands.
+Delta V5 is the fifth Delta release, shared with invited testers on 2
+October 2026. Your Delta access code and the licence carry over as they
+are. Everything below is new or fixed since Delta V4. Three things look
+different the moment you open it: Create is four steps now — Describe,
+Candidates, Choose, Build — with Advanced settings as a section of
+Describe; the sentence under a control waits behind the small **i**
+beside its label (Settings › Explanations › Always show brings them all
+back); and the World map's toolbar floats, with zoom and Focus at the
+bottom right. A world made with Delta V4 rebuilds with slightly different
+ground near the poles (see Terrain), and the app says so before an edit
+rebuilds it.
 
 ## Living History and what your world means
 
