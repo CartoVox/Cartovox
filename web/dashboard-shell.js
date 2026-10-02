@@ -40,7 +40,7 @@
     { key: 'create.route', selector: '#create-route', label: 'Build output and creation path', note: 'What the build is for, how it starts, and its next steps' },
     { key: 'create.checklist', selector: '#creation-checklist', label: 'Optional setup guide', note: 'Guided creation steps and expert-mode entry' },
     { key: 'create.generation', selector: '#tab-explorer .create-toolbar', label: 'Generation contract', note: 'Seed, shape, output, and measured run cost' },
-    { key: 'create.candidates', selector: '#seed-grid', label: 'Candidate world results', note: 'Scored previews, curation, and commit actions' },
+    { key: 'create.candidates', selector: '#seed-grid', label: 'Candidate world results', note: 'Scored previews to choose from, and curation' },
     { key: 'create.history-results', selector: '#history-result', label: 'Deep Time results', note: 'Generated eras and promotion controls' },
     { key: 'create.comparison', selector: '#compare-grid', label: 'Candidate comparison', note: 'Side-by-side shortlisted world evidence' },
     { key: 'world.empty-state', selector: '#world-empty-state', label: 'Empty-world guidance', note: 'Recovery path when no committed world is open' },

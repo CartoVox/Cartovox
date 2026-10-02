@@ -61,6 +61,20 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
         # Delta V5 explanation cut (2026-10-02): Deep Time's drawing-help
         # essay restated its tools; each tool carries its own tip now.
         "label:summary:How the drawing tools work": "Deep Time drawing help",
+        # Delta V5 Create flow, track 2 (2026-10-02): the shortlist filters
+        # stand in step 2's rail, so their fold button went; the floating
+        # tray's Compare is the rail's Compare (N).
+        "id:btn-toggle-shortlist-filters": "filters stand in step 2's rail",
+        "id:shortlist-tray-compare": "the rail's Compare (N) opens it",
+    },
+    # Delta V5 Create flow, track 2: Compare is a view of Create's step 2,
+    # opened over the candidate grid, not a tab of its own. The capability --
+    # two to six candidates side by side -- is intact.
+    "html_tabs": {
+        "compare": "comparison opens over step 2's grid",
+    },
+    "contextual_tabs": {
+        "create:compare": "comparison opens over step 2's grid",
     },
     "storage_keys": {
         "cartovox.dismissedUpdateVersion": "remembered a dismissed banner",

@@ -13,6 +13,12 @@
     const SORTS = new Set(['score', 'diversity', 'land', 'seed']);
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
 
+    /* Results saved before candidates had names get them by position. */
+    function named(results, nameOf) {
+      return results.map((item, index) => (item && !item.label
+        ? Object.assign({}, item, { label: nameOf(index) }) : item));
+    }
+
     function supported(value, choices, fallback) {
       return choices.has(value) ? value : fallback;
     }
@@ -41,6 +47,8 @@
         listeners.push({ target, type, handler, options });
       }
 
+      /* How many seeds met the brief, out of how many were tried. When fewer
+         passed than the grid holds, the rest are near misses and say so. */
       function searchSummary(result) {
         const checked = Math.max(0, Number(result?.budget) || 0);
         const passed = Math.max(0, Number(result?.pass_count) || 0);
@@ -48,11 +56,9 @@
           ? result.results.length
           : Math.max(0, Number(result?.result_count)
             || state.candidateWorlds?.length || 0);
-        const checkedText = `${passed} of ${checked} seeds met the brief`;
-        if (!shown) return checkedText;
-        return shown === checked
-          ? `${checkedText} · showing all ${shown}`
-          : `${checkedText} · showing ${shown} best matches`;
+        const text = `${passed} of ${checked} passed`;
+        const misses = Math.max(0, shown - passed);
+        return misses ? `${text} · ${misses} near miss${misses === 1 ? '' : 'es'}` : text;
       }
 
       function tasteExample(candidate) {
@@ -109,6 +115,13 @@
             parent_seed: state.searchResult.parent_seed,
             messages: state.searchResult.messages,
           } : null,
+          // The 24 variations of one world, which world, and which set the
+          // grid shows; the chosen world, so a reload lands on it again.
+          variations: state.candidateVariations || [],
+          variationResult: state.variationResult || null,
+          variationParent: state.candidateVariationParent ?? null,
+          view: state.candidateView === 'variations' ? 'variations' : 'matches',
+          selected: state.candidateSelected ?? null,
           curation: state.candidateCuration || {},
           compareSeeds: Array.from(state.compareSeeds || []),
           filter: state.candidateFilter,
@@ -122,6 +135,8 @@
           // Embedded previews may exceed private-storage quotas. Authored
           // decisions and lineage matter more than regenerable thumbnails.
           payload.results = payload.results.map(item =>
+            Object.assign({}, item, { thumbnail: null }));
+          payload.variations = payload.variations.map(item =>
             Object.assign({}, item, { thumbnail: null }));
           try {
             storage.setItem(
@@ -137,9 +152,20 @@
         try {
           const saved = JSON.parse(
             storage.getItem(CANDIDATE_WORKSPACE_STORE) || '{}');
-          state.candidateWorlds = Array.isArray(saved.results)
-            ? saved.results : [];
+          state.candidateWorlds = named(Array.isArray(saved.results)
+            ? saved.results : [], index => `World ${String.fromCharCode(65 + (index % 26))}`);
           state.searchResult = saved.searchResult || null;
+          state.candidateVariations = named(Array.isArray(saved.variations)
+            ? saved.variations : [], index => `Variation ${index + 1}`);
+          state.variationResult = saved.variationResult || null;
+          state.candidateVariationParent = Number.isFinite(Number(saved.variationParent))
+            && saved.variationParent !== null ? Number(saved.variationParent) : null;
+          state.candidateView = saved.view === 'variations'
+            && state.candidateVariations.length ? 'variations' : 'matches';
+          const seeds = new Set([...state.candidateWorlds, ...state.candidateVariations]
+            .map(item => Number(item.seed)));
+          state.candidateSelected = saved.selected !== null && saved.selected !== undefined
+            && seeds.has(Number(saved.selected)) ? Number(saved.selected) : null;
           state.candidateCuration = saved.curation
             && typeof saved.curation === 'object' ? saved.curation : {};
           state.compareSeeds = new Set(
@@ -160,6 +186,11 @@
           });
         } catch (error) {
           state.candidateWorlds = [];
+          state.candidateVariations = [];
+          state.variationResult = null;
+          state.candidateVariationParent = null;
+          state.candidateView = 'matches';
+          state.candidateSelected = null;
           state.searchResult = null;
           state.candidateCuration = {};
           state.compareSeeds = new Set();

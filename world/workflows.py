@@ -32,7 +32,7 @@ SCHEMA_VERSION = 5
 
 #: Tabs the client can be routed to. Named here so a path pointing somewhere
 #: that does not exist is a failing test rather than a dead button.
-TABS = ("explorer", "history", "compare", "studio", "region-project",
+TABS = ("explorer", "history", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle", "settings",
         "dossier", "manuscript", "archive", "gallery", "scenes",
         "settlement")
@@ -98,7 +98,6 @@ RUNTIME_MAP_VIEW_ROUTES = {
 WORKSPACE_ROUTES = {
     "explorer": "path:generate",
     "history": "path:deep_time",
-    "compare": "purpose:climate",
     "studio": "purpose tools and capability tour",
     "region-project": "capability_tour:regional_project",
     "atlas": "purpose:atlas",
@@ -217,7 +216,7 @@ PURPOSES: tuple = (
         "atlas": False,
         "nation_brief": False,
         "domestication_intent": False,
-        "tools": ("studio", "compare", "dossier"),
+        "tools": ("studio", "dossier"),
         "actions": (
             _action("Inspect seasonal winds", "studio",
                     "Winds, pressure and currents through the year"),
@@ -513,7 +512,7 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         # such as Open the Compendium are useful only after a world exists and
         # belong in `after_create`.
         steps.extend((
-            _action("Find 6 strong matches", "explorer",
+            _action("Find 12 strong matches", "explorer",
                     "Preview candidate worlds that fit your brief",
                     "btn-roll-batch"),
             _action(

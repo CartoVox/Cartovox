@@ -84,7 +84,7 @@ def _diverse_shortlist(pool: List[Dict[str, Any]], count: int) -> List[Dict[str,
     return selected
 
 
-def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
+def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
                       budget: int = 30, search_seed: int = 60613,
                       width: int = 240, height: int = 120,
                       expert_overrides: Optional[Dict[str, Any]] = None,
@@ -94,9 +94,9 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
     brief = normalize_brief(raw_brief)
     archetype, compiled = brief_overrides(brief)
     compiled.update(expert_overrides or {})
-    # The standard search still asks for six, but controlled variations show
-    # the complete 24-member neighbourhood. Keep that distinction in the
-    # result instead of evaluating 24 structures and silently discarding 18.
+    # The standard search asks for twelve (full rows at 2, 3, 4 or 6 across);
+    # controlled variations show the complete 24-member neighbourhood rather
+    # than evaluating 24 structures and silently discarding twelve.
     count = max(1, min(int(count), 24))
     budget = max(count, min(int(budget), 120))
     rng = np.random.default_rng(int(search_seed))
@@ -110,10 +110,14 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
                 "result_count": 0, "results": [], "messages": validate_brief(brief),
                 "compiled_overrides": compiled, "search_contract": plan}
 
+    # Every seed is drawn on the way: the picture costs about 10 ms against
+    # the 0.75 s structure, and drawing only the shortlist later meant
+    # solving each of its seeds a second time -- 4.5 s more for twelve
+    # matches than for six at Quick depth, for pictures identical to these.
     pool: List[Dict[str, Any]] = []
     for seed in seeds:
         candidate = _cached_preview(seed, archetype, width, height, compiled,
-                                    include_image=False)
+                                    include_image=True)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"])
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(
@@ -128,9 +132,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
         alternatives = [item for item in pool if not item["contract"]["passed"]]
         selected.extend(_diverse_shortlist(alternatives, count - len(selected)))
     for candidate in selected:
-        rendered = _cached_preview(candidate["seed"], archetype, width, height,
-                                   compiled, include_image=True)
-        candidate["thumbnail"] = rendered.get("thumbnail")
+        candidate.setdefault("thumbnail", None)
 
     return {
         "brief": brief,

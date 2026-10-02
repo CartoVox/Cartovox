@@ -1348,8 +1348,6 @@ body {
 /* Compare */
 #app #compare-grid > .interaction-state,
 #app #compare-grid > .empty-state { grid-column: 1 / -1; }
-#app .compare-page > .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
-#app .compare-page > .page-head .eyebrow { display: none; }
 
 /* Settings help: the reach row is a single quiet line. */
 #app .setting-help { margin-top: 2px; }

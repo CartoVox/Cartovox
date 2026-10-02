@@ -31,10 +31,9 @@ def _run(script):
           }};
         }}
         const ids=['brief-budget','candidate-search-summary','brief-messages',
-          'compare-grid','shortlist-tray','shortlist-tray-items',
-          'shortlist-tray-compare','candidate-filter'];
+          'compare-grid','candidate-filter'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
-        controls['brief-budget'].value='18';
+        controls['brief-budget'].value='24';
         const first=node('first-result');
         const elements={{headerSeedInput:node('seed'),seedScanStatus:node('scan'),
           scanStatusText:node('scan-text'),seedGrid:node('grid'),
@@ -113,7 +112,7 @@ def test_cards_curation_and_comparison_share_one_render_owner():
           visible:visible.map(row=>row.seed),curation:state.candidateCuration,
           compare:Array.from(state.compareSeeds),selected:selected.map(row=>row.seed),
           grid:elements.seedGrid.innerHTML,comparison:controls['compare-grid'].innerHTML,
-          tray:controls['shortlist-tray-items'].innerHTML,
+          names:state.candidateWorlds.map(row=>row.label||null),
           compareCount:elements.compareCount.textContent,calls}}));
       }});
     """)
@@ -131,7 +130,18 @@ def test_cards_curation_and_comparison_share_one_render_owner():
     assert "Remember the western coast" in result["comparison"]
     assert result["calls"]["saved"] == 5
     assert result["calls"]["taste"] == 3
-    assert result["calls"]["disabled"][-1][0] is True
+    # A card is a radio of one choice: a short name, no seed, and nothing
+    # that builds -- building is step 4's.
+    assert result["grid"].count('role="radio"') == 2
+    assert 'class="candidate-pick"' in result["grid"]
+    assert "candidate-generate" not in result["grid"]
+    assert "#22" not in result["grid"] and "#11" not in result["grid"]
+    assert "1 of 1 ✓" in result["grid"]
+    # The comparison is facts in rows, one column a candidate.
+    assert "<table" in result["comparison"]
+    assert result["comparison"].count('<th scope="col">') == 1
+    assert "Major continents" in result["comparison"]
+    assert "candidate-generate" not in result["comparison"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -154,8 +164,9 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         announce:(...args)=>calls.announced.push(args),
         renderProductState:()=>{{}},figure:()=>'',value:String,rounded:String,
         displayUnit:String,generationAction:()=>({{label:'Generate'}})}});
-      controller.init();controller.search(6).then(data=>process.stdout.write(JSON.stringify({{
+      controller.init();controller.search().then(data=>process.stdout.write(JSON.stringify({{
         data,calls,isScanning:state.isScanning,candidates:state.candidateWorlds.length,
+        names:state.candidateWorlds.map(row=>row.label),view:state.candidateView,
         summary:controls['candidate-search-summary'].textContent,
         messages:controls['brief-messages'].innerHTML,
         scanHidden:elements.seedScanStatus.classList.contains('hidden'),
@@ -163,8 +174,8 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
     """)
     assert result["calls"]["requests"] == [["/api/search", {
         "brief": {"thesis": "A measured world"},
-        "count": 6,
-        "budget": 18,
+        "count": 12,
+        "budget": 24,
         "search_seed": 60613,
         "width": 240,
         "height": 120,
@@ -176,6 +187,8 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
     assert result["calls"]["announced"][0][1] == "Your shortlist is ready"
     assert result["isScanning"] is False
     assert result["candidates"] == 1
+    assert result["names"] == ["World A"]
+    assert result["view"] == "matches"
     assert result["summary"] == "7 of 18 structures"
     assert "Measured" in result["messages"]
     assert result["scanHidden"] is True
@@ -232,7 +245,9 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
       process.stdout.write(JSON.stringify({{seeds:rows.map(row=>row.seed),html:elements.seedGrid.innerHTML}}));
     """)
     assert result['seeds'] == [11, 22]
+    # The fit line says it missed; its tip says what, and what was wanted.
     assert 'Must-have missed: 5 major continents; wanted exactly 3 major continents' in result['html']
+    assert '0 of 1 · missed' in result['html']
     assert 'contract-badge failed' in result['html']
     assert 'from your description not applied' not in result['html']
 
@@ -253,7 +268,6 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
         ("toggleCompare", "toggleCompare"),
         ("curateCandidate", "curate"),
         ("renderCompareGrid", "renderCompare"),
-        ("renderShortlistTray", "renderTray"),
         ("clearCandidateComparison", "clearComparison"),
         ("resetCandidateFilter", "resetFilter"),
     ):

@@ -35,7 +35,6 @@
       const flushManuscript = context.flushManuscript || (() => {});
       const restoreSettingsDraft = context.restoreSettingsDraft || (() => {});
       const renderActiveCodexView = context.renderActiveCodexView || (() => {});
-      const renderCompareGrid = context.renderCompareGrid || (() => {});
       const loadSettingsSchema = context.loadSettingsSchema || (() => {});
       const loadArchive = context.loadArchive || (() => {});
       const loadWorldIntoStudio = context.loadWorldIntoStudio || (() => {});
@@ -123,7 +122,6 @@
         else flushManuscript();
         if (tabId === 'explorer') restoreSettingsDraft();
         if (tabId === 'dossier') renderActiveCodexView();
-        if (tabId === 'compare') renderCompareGrid();
         if (tabId === 'settings') loadSettingsSchema();
         if (tabId === 'archive') loadArchive();
         if (tabId !== 'studio' && state.previewReturnWorldId) {

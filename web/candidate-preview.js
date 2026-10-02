@@ -31,6 +31,8 @@
       const switchTab = context.switchTab || (() => {});
       const announce = context.announce || (() => {});
       const logError = context.logError || (() => {});
+      // Choose shows the seed it last previewed, map and fit, in place.
+      const onPreview = context.onPreview || (() => {});
       let initialized = false;
       let previewVersion = 0;
 
@@ -184,6 +186,8 @@
           await decodeThumbnail(data.thumbnail);
           if (!isCurrent(version)) return null;
           state.activeWorldData = data;
+          state.lastPreview = { seed: Number(seed), preset: String(preset), data };
+          onPreview(state.lastPreview);
           if (elements.activeMapImg) elements.activeMapImg.src = data.thumbnail;
           win.planetGlobe?.updateTexture?.(data.thumbnail);
           if (previewStatus) {

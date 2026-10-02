@@ -268,16 +268,40 @@
       const BUILD_STAGES = Object.freeze(
         ['build-candidate', 'seed-build', 'build-foundation']);
 
-      /* The candidate the seed field holds, if the shortlist it came from
-         still answers the brief. */
-      function chosenCandidate() {
+      /* The candidate the author chose on step 2, while the shortlist it
+         came from still answers the brief. Choosing is explicit -- a click
+         on a card -- so a seed typed on the "I have a seed" path or left by
+         opening a saved world never counts as one. */
+      function chosenSeed() {
         const thesis = node('brief-thesis')?.value?.trim() || '';
-        const seed = seedValue();
-        if (!thesis || seed === null) return false;
+        const selected = state.candidateSelected;
+        if (!thesis || state.createSeedShortcut) return null;
+        if (selected === null || selected === undefined) return null;
+        const seed = Number(selected);
+        if (!Number.isFinite(seed)) return null;
         const candidateBrief = state.createCandidateBrief;
-        if (candidateBrief && candidateBrief !== briefSignature()) return false;
-        return (Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [])
-          .some(candidate => Number(candidate?.seed) === seed);
+        if (candidateBrief && candidateBrief !== briefSignature()) return null;
+        const pool = [
+          ...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
+          ...(Array.isArray(state.candidateVariations) ? state.candidateVariations : []),
+        ];
+        return pool.some(candidate => Number(candidate?.seed) === seed) ? seed : null;
+      }
+
+      function chosenCandidate() {
+        return chosenSeed() !== null;
+      }
+
+      /* Build reads the seed field, and opening a saved world writes that
+         world's seed into it. While a candidate is chosen the field follows
+         the choice, so step 4 can only ever build the world on Choose. */
+      function followChosenSeed() {
+        const seed = chosenSeed();
+        const input = elements.headerSeedInput;
+        if (seed === null || !input || seedValue() === seed) return false;
+        input.value = String(seed);
+        state.activeSeed = seed;
+        return true;
       }
 
       /* Which steps of the bar can be opened. Going back never loses
@@ -415,6 +439,7 @@
       }
 
       function syncPrimaryAction() {
+        if (followChosenSeed()) renderContract();
         const model = primaryActionModel();
         const targets = {
           preview: elements.btnQuickPreview,
@@ -428,6 +453,9 @@
         };
         Object.entries(targets).forEach(([name, button]) =>
           setPrimary(button, model.target === name));
+        // Choose's way on wears the brass once building is what is left.
+        setPrimary(node('btn-create-to-build'), model.target === 'generate'
+          && model.path !== 'own');
         const contract = node('create-contract');
         if (contract?.dataset) contract.dataset.createPrimaryStage = model.stage;
         node('brief-thesis')?.classList?.toggle(
@@ -470,16 +498,22 @@
         return model;
       }
 
+      /* Measured on an Apple Silicon Mac, 2026-10-02: 24 seeds 17.4 s,
+         36 seeds 26 s, 72 seeds 52 s, the same for twelve matches as for
+         six -- every seed tried is drawn on the way. */
       function searchCost() {
         const depth = node('brief-budget')?.value || '36';
-        return { 18: 'about 20 s', 36: 'about 45 s', 72: 'about 1½ min' }[depth]
-          || 'about 45 s';
+        return { 24: 'about 20 s', 36: 'about 25 s', 72: 'about 50 s' }[depth]
+          || 'about 25 s';
       }
 
       function renderSearchCost() {
-        const cost = node('candidate-search-cost');
-        if (cost) cost.textContent = searchCost();
-        return cost?.textContent || '';
+        const text = searchCost();
+        for (const id of ['candidate-search-cost', 'candidate-rail-cost']) {
+          const cost = node(id);
+          if (cost) cost.textContent = text;
+        }
+        return text;
       }
 
       function syncAction() {
@@ -791,16 +825,25 @@
         listen(elements.btnRollBatch, 'click', () => {
           state.createSeedShortcut = false;
           syncPrimaryAction();
-          rollBatch(6);
+          rollBatch(12);
         });
+        // The 24 variations are of the candidate chosen on step 2.
         listen(elements.btnRollSimilar, 'click', () => {
-          const seed = seedValue();
-          if (seed === null) return focusInvalidSeed();
+          const seed = Number(state.candidateSelected);
+          if (state.candidateSelected === null || state.candidateSelected === undefined
+              || !Number.isFinite(seed)) return null;
           state.createSeedShortcut = false;
           syncPrimaryAction();
-          rollBatch(24, seed);
+          return rollBatch(24, seed);
         });
         listen(elements.headerSeedInput, 'input', () => {
+          // The field follows the chosen candidate without an event, so an
+          // input that leaves it is someone choosing a different seed.
+          const chosen = chosenSeed();
+          if (chosen !== null && seedValue() !== chosen) {
+            state.candidateSelected = null;
+            context.onSelectionDropped?.();
+          }
           renderContract();
           syncPrimaryAction();
         });
@@ -882,6 +925,8 @@
         syncPrimaryAction,
         stepModel,
         reachableSteps,
+        chosenSeed,
+        chosenCandidate,
         setSeedShortcut,
         searchCost,
         briefSignature,

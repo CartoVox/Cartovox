@@ -21,6 +21,8 @@ def test_controlled_variations_request_and_describe_all_24_cards():
 
 def test_candidate_summary_distinguishes_checked_from_shown():
     assert "function searchSummary(result)" in CANDIDATES
-    assert "showing all ${shown}" in CANDIDATES
-    assert "showing ${shown} best matches" in CANDIDATES
+    # How many of the seeds tried met the brief; when fewer met it than the
+    # grid holds, the rest are said to be near misses.
+    assert "`${passed} of ${checked} passed`" in CANDIDATES
+    assert "near miss${misses === 1 ? '' : 'es'}" in CANDIDATES
     assert "passed measurable hard checks" not in CANDIDATES

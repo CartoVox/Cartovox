@@ -51,7 +51,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator(
         '#create-route-steps [aria-label="Go to Preview this seed"]').count() == 0
     assert page.locator(
-        '#create-route-steps [aria-label="Go to Find 6 strong matches"]').count() == 1
+        '#create-route-steps [aria-label="Go to Find 12 strong matches"]').count() == 1
     assert page.locator(
         '#create-route-steps [aria-label="Go to Create Quick world"]').count() == 1
     setup_progress = page.locator("#checklist-progress-chip").inner_text()

@@ -357,14 +357,14 @@ def world_control_sites(markup: str | None = None) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Create (#tab-explorer, #tab-history, #tab-compare)
+# Create (#tab-explorer, #tab-history)
 # ---------------------------------------------------------------------------
 
-#: Create's three tabs, each bounded by the next section (these nest, so
-#: matching `</section>` fails).
+#: Create's two tabs, each bounded by the next section (these nest, so
+#: matching `</section>` fails). Compare was a third until Delta V5; it is a
+#: view of the brief tab's step 2 now, so its controls are the brief's.
 CREATE_TABS = (("brief", "tab-explorer", "tab-history"),
-               ("deep-time", "tab-history", "tab-compare"),
-               ("compare", "tab-compare", "tab-studio"))
+               ("deep-time", "tab-history", "tab-studio"))
 
 #: What counts as a stable identity. An id is the usual one; the rest are
 #: attributes the app already dispatches on. Widening this list is how a

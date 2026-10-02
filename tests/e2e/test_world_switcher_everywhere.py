@@ -159,6 +159,25 @@ def _preview(atlas_page):
         "preview ready", timeout=60_000)
 
 
+def _compare(atlas_page):
+    """The comparison opens over Create's step 2 (Delta V5), not as a tab."""
+    page = atlas_page.page
+    _open_create(atlas_page)
+    if page.locator("#create-start").is_visible():
+        page.locator("#create-start-skip").click()
+    page.evaluate("""() => {
+      state.candidateWorlds = [11, 12].map((seed, index) => ({ seed,
+        label: `World ${'AB'[index]}`, preset: 'balanced', stats: {},
+        metrics: {}, contract: { checks: [] } }));
+      state.compareSeeds = new Set([11, 12]);
+      renderSeedGrid(state.candidateWorlds);
+      syncGenerationAction();
+      window.AtlasCreateWorkspaceController.go('candidates');
+    }""")
+    page.locator("#btn-open-compare").click()
+    page.locator("#candidate-compare").wait_for(state="visible")
+
+
 def _scrolled_brief(atlas_page):
     _open_create(atlas_page)
     atlas_page.page.evaluate("""() => {
@@ -186,7 +205,7 @@ SURFACES = {
     "create-brief": _open_create,
     "create-brief-scrolled": _scrolled_brief,
     "create-deep-time": lambda p: _open_create(p, "history"),
-    "create-compare": lambda p: _open_create(p, "compare"),
+    "create-compare": _compare,
     "create-advanced-settings": _advanced,
     "create-setup-checklist": _setup_checklist,
     "create-seed-preview": _preview,

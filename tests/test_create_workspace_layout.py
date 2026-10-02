@@ -242,7 +242,10 @@ def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):
     assert page.locator("#create-candidates-title").is_visible()
     back = page.locator("#btn-create-back-candidates")
     assert back.inner_text() == "← Describe"
-    assert not page.locator("#btn-create-to-choose").is_visible(), "nothing chosen yet"
+    # The way on stands at the foot's end whether or not a world is chosen
+    # yet (candidate-choice.js disables it, with the reason, until one is).
+    onward = _rect(page, "#btn-create-to-choose")
+    assert onward["x"] > _rect(page, "#btn-create-back-candidates")["x"] + 200
     back.click()
     assert _shown_stage(page) == ["describe"]
     assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
@@ -415,12 +418,19 @@ def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
 # Steps 3 and 4 until tracks 2 and 3 land
 # --------------------------------------------------------------------------
 
-def test_choose_holds_the_seed_and_its_preview(page):
+def test_choose_holds_the_seed_beside_its_map_and_its_preview(page):
+    """On the "I have a seed" path Choose is the same view a chosen
+    candidate gets: the map large, and beside it the seed (here the field),
+    the facts and Preview this seed."""
     _publish(page, "describe choose build", path="seed", progress="preview")
     page.locator("#create-step-choose").click()
     seed, preview = _rect(page, "#header-seed-input"), _rect(page, "#btn-quick-preview")
-    assert abs((seed["y"] + seed["height"]) - (preview["y"] + preview["height"])) < 3, "level"
+    picture = _rect(page, ".create-choose-map")
+    assert picture["width"] >= 600, "the world large"
+    assert picture["x"] + picture["width"] <= seed["x"], "the seed beside it"
+    assert seed["y"] < preview["y"]
     assert page.locator("#btn-create-to-build").is_visible()
+    assert page.locator("#btn-create-to-build").inner_text() == "Continue to Build →"
 
 
 def test_build_states_what_it_makes_above_the_button_that_builds(page):
@@ -740,3 +750,325 @@ def test_every_land_shape_choice_has_its_own_picture():
         image = WEB / "shapes" / f"{row['id']}.jpg"
         assert image.is_file(), f"run python3 -m tools.build_shape_thumbnails ({row['id']})"
         assert f'.pill-btn[data-preset="{row["id"]}"]::before {{ background-image: url("shapes/{row["id"]}.jpg"); }}' in css, row["id"]
+
+
+# --------------------------------------------------------------------------
+# Step 2 · Candidates and step 3 · Choose, with the real cards
+# --------------------------------------------------------------------------
+
+def _cards(page, count=12, selected=None, compare=()):
+    """Render `count` candidates with candidate-results.js and wire
+    candidate-choice.js to them, the way app.js does."""
+    _publish(page, "describe candidates", progress="choose")
+    page.locator("#create-step-candidates").click()
+    page.add_script_tag(path=str(WEB / "candidate-results.js"))
+    page.add_script_tag(path=str(WEB / "candidate-choice.js"))
+    page.evaluate("""([count, selected, compare]) => {
+      const worlds = Array.from({ length: count }, (_, i) => ({
+        seed: 1000 + i, preset: 'balanced', thumbnail: '',
+        stats: { continent_count: 3, land_fraction_pct: 31 },
+        metrics: { island_count: 12 + i, largest_land_share: .4,
+          major_continent_count: 3 + (i % 3), coast_complexity: 40 },
+        contract: { score: 100, passed: true,
+          checks: [{ scored: true, passed: true, label: 'Major continent variety' }] },
+        story_affordances: ['An enclosed sea binds rival shores'],
+        quality_score: 100 - i,
+        label: `World ${String.fromCharCode(65 + i)}` }));
+      const state = { candidateWorlds: worlds, candidateVariations: [],
+        candidateCuration: {}, compareSeeds: new Set(compare),
+        candidateFilter: 'all', candidateSort: 'score',
+        candidateSelected: selected, searchResult: { budget: 36, pass_count: 30, results: worlds } };
+      document.getElementById('tab-explorer').dataset.createResults = 'true';
+      const elements = { seedGrid: document.getElementById('seed-grid'),
+        compareCount: document.getElementById('compare-count'),
+        headerSeedInput: document.getElementById('header-seed-input') };
+      const results = AtlasCandidateResults.create({ document, state, elements,
+        escapeHtml: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          .replaceAll('"', '&quot;'),
+        value: (number, suffix = '') => `${number ?? '—'}${suffix}`,
+        rounded: number => String(number), displayUnit: () => '1.5 M km²',
+        onChange: () => window.choice?.sync() });
+      results.init();
+      window.choice = AtlasCandidateChoice.create({ document, window, state, elements,
+        results, chosenSeed: () => state.candidateSelected ?? null,
+        briefSignature: () => window.briefNow || '',
+        seedValue: () => Number(elements.headerSeedInput.value),
+        // The disabled control keeps its reason where a test can read it.
+        interactionState: { setDisabled(control, disabled, reason) {
+          control.disabled = Boolean(disabled);
+          if (disabled) control.dataset.reason = reason; else delete control.dataset.reason;
+        } },
+        searchSummary: result => `${result.pass_count} of ${result.budget} passed` });
+      window.choice.init();
+      results.render();
+      window.candidateState = state;
+      window.results = results;
+    }""", [count, selected, list(compare)])
+    _frames(page)
+
+
+def _rows(page, selector="#seed-grid .candidate-card"):
+    """How many cards stand in each row, top to bottom."""
+    return page.evaluate("""selector => {
+      const rows = new Map();
+      for (const card of document.querySelectorAll(selector)) {
+        const top = Math.round(card.getBoundingClientRect().top);
+        rows.set(top, (rows.get(top) || 0) + 1);
+      }
+      return [...rows.values()];
+    }""", selector)
+
+
+@pytest.mark.parametrize("width,height,across", [
+    (1440, 900, 4), (1280, 720, 4), (1000, 800, 3), (820, 1000, 3), (390, 844, 2)])
+def test_twelve_and_twenty_four_fill_every_row(browser, width, height, across):
+    page = _open(browser, width=width, height=height)
+    try:
+        _cards(page, 12)
+        assert _rows(page) == [across] * (12 // across)
+        page.evaluate("() => { const s = window.candidateState;"
+                      " s.candidateVariations = Array.from({ length: 24 }, (_, i) =>"
+                      " ({ ...s.candidateWorlds[i % 12], seed: 5000 + i, label: `World A·${i + 1}` }));"
+                      " s.candidateVariationParent = 1000; s.candidateView = 'variations'; }")
+        page.evaluate("() => AtlasCandidateResults")  # loaded
+        page.evaluate("() => window.choice.sync()")
+        page.evaluate("() => document.getElementById('seed-grid').innerHTML = ''")
+        page.evaluate("""() => { const s = window.candidateState;
+          const results = AtlasCandidateResults.create({ document, state: s,
+            elements: { seedGrid: document.getElementById('seed-grid') },
+            escapeHtml: String, value: (n, x = '') => `${n}${x}`, rounded: String,
+            displayUnit: String });
+          results.init(); results.render(); }""")
+        assert _rows(page) == [across] * (24 // across)
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_the_rail_stands_beside_the_grid_and_folds_under_it_when_narrow(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        grid, rail = _rect(page, "#seed-grid"), _rect(page, ".candidate-rail")
+        assert rail["x"] >= grid["x"] + grid["width"], "beside"
+        assert rail["width"] <= 220, "a rail, not a column"
+        for control in ("candidate-search-depth", "btn-search-again", "btn-roll-similar",
+                        "candidate-filter", "candidate-sort", "candidate-taste-influence",
+                        "btn-open-compare", "candidate-search-summary"):
+            assert page.locator(f".candidate-rail #{control}").count() == 1, control
+        assert page.locator("#candidate-search-summary").inner_text() == "30 of 36 passed"
+        # No frames: the rail is type and space.
+        style = page.locator(".candidate-rail").evaluate(
+            "el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.backgroundColor]; }")
+        assert style[0] == "0px" and style[1] in ("rgba(0, 0, 0, 0)", "transparent")
+        page.set_viewport_size({"width": 820, "height": 1000})
+        _frames(page)
+        grid, rail = _rect(page, "#seed-grid"), _rect(page, ".candidate-rail")
+        assert rail["y"] >= grid["y"] + grid["height"], "under the grid"
+        # The way on stays at the foot of the screen.
+        foot = _rect(page, "#btn-create-to-choose")
+        assert foot["y"] + foot["height"] <= 1000
+    finally:
+        page.close()
+
+
+def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        onward = page.locator("#btn-create-to-choose")
+        assert onward.inner_text() == "Continue →"
+        assert onward.is_disabled()
+        assert page.locator("#seed-grid").get_attribute("role") == "radiogroup"
+        picks = page.locator("#seed-grid .candidate-pick")
+        assert picks.count() == 12
+        # One tab stop in the group until a card is chosen.
+        assert page.evaluate("""() => [...document.querySelectorAll('#seed-grid .candidate-pick')]
+          .filter(pick => pick.tabIndex === 0).length""") == 1
+        # Map, a short name, three numbers and one fit line; no seed, and
+        # nothing that builds.
+        card = page.locator("#seed-grid .candidate-card").nth(2)
+        assert card.locator(".candidate-name").inner_text() == "World C"
+        assert card.locator(".candidate-numbers > span").count() == 3
+        assert card.locator(".candidate-fit").inner_text() == "1 of 1 ✓"
+        assert "1002" not in card.inner_text()
+        assert page.locator("#seed-grid .candidate-generate").count() == 0
+        for kept in (".compare-choice", ".card-fav", ".candidate-more"):
+            assert card.locator(kept).count() == 1, kept
+        picks.nth(2).click()
+        assert picks.nth(2).get_attribute("aria-checked") == "true"
+        assert onward.inner_text() == "Continue with World C →"
+        assert not onward.is_disabled()
+        assert page.locator("#header-seed-input").input_value() == "1002"
+        outline = card.evaluate("el => getComputedStyle(el).outlineStyle")
+        assert outline == "solid", "the chosen card wears the outline"
+        # Arrows move the choice along the grid as it is laid out.
+        picks.nth(2).focus()
+        page.keyboard.press("ArrowRight")
+        assert picks.nth(3).get_attribute("aria-checked") == "true"
+        assert page.evaluate("document.activeElement.dataset.seed") == "1003"
+        page.keyboard.press("ArrowDown")
+        assert picks.nth(7).get_attribute("aria-checked") == "true"
+        assert picks.nth(3).get_attribute("aria-checked") == "false"
+        assert page.locator("#candidate-variations-label").inner_text() == (
+            "Show 24 variations of World H")
+        # Nothing moved: choosing marks the card, it does not redraw the grid.
+        before = _rect(page, "#seed-grid .candidate-card:nth-child(8)")
+        picks.nth(7).click()
+        assert _rect(page, "#seed-grid .candidate-card:nth-child(8)") == before
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_compare_opens_over_the_grid_and_returns_to_it(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page, selected=1001, compare=(1000, 1001, 1004))
+        assert page.locator("#btn-open-compare").inner_text().replace("\n", " ").startswith("Compare")
+        assert page.locator("#compare-count").inner_text() == "3"
+        page.locator("#btn-open-compare").click()
+        _frames(page)
+        assert not page.locator("#seed-grid").is_visible()
+        assert page.locator("#candidate-compare").is_visible()
+        assert page.locator("#create-candidates-title").inner_text() == "Compare 3"
+        table = page.locator("#compare-grid .compare-table")
+        assert table.locator("thead th[scope=col]").count() == 3
+        rows = table.locator("tbody th[scope=row]").all_inner_texts()
+        assert rows[:7] == ["Fit", "Major continents", "Largest landmass", "Land",
+                            "Islands", "Inner seas", "Coast complexity"]
+        # Agreeing rows step back; differing rows stand.
+        assert "is-same" in (table.locator("tbody tr").nth(3).get_attribute("class") or "")
+        assert "is-same" not in (table.locator("tbody tr").nth(1).get_attribute("class") or "")
+        # The chosen world is marked in its column too, and a column header
+        # chooses.
+        assert table.locator(".compare-pick.is-selected").count() == 1
+        table.locator(".compare-pick").nth(2).click()
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World E →"
+        back = page.locator("#btn-candidates-back")
+        assert back.inner_text() == "← Back to the grid"
+        back.click()
+        _frames(page)
+        assert page.locator("#seed-grid").is_visible()
+        assert not page.locator("#candidate-compare").is_visible()
+        assert page.locator("#create-candidates-title").inner_text() == "12 matches"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_choose_shows_the_chosen_world_and_its_seed_first_here(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page, selected=1002)
+        page.evaluate("() => window.choice.renderChoose()")
+        _publish(page, "describe candidates choose build", progress="build")
+        page.locator("#create-step-choose").click()
+        assert page.locator("#create-choose-title").inner_text() == "World C"
+        assert page.locator("#create-chosen-seed").inner_text() == "1002"
+        assert page.locator("#btn-copy-chosen-seed").is_visible()
+        assert not page.locator("#header-seed-input").is_visible()
+        assert page.locator("#create-choose-checks li").count() == 1
+        assert page.locator("#create-choose-figures dt").count() == 6
+        assert page.locator("#btn-choose-preview").is_visible()
+        assert page.locator("#btn-choose-preview").get_attribute("data-seed") == "1002"
+        assert not page.locator("#btn-quick-preview").is_visible()
+        family = page.locator("#create-chosen-seed").evaluate(
+            "el => getComputedStyle(el).fontFamily")
+        assert "Mono" in family
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_the_variations_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page, selected=1001)
+        assert page.locator("#candidate-variations-label").inner_text() == (
+            "Show 24 variations of World B")
+        page.evaluate("""() => { const s = window.candidateState;
+          s.candidateVariations = Array.from({ length: 24 }, (_, i) =>
+            ({ ...s.candidateWorlds[i % 12], seed: 5000 + i, label: `World B·${i + 1}` }));
+          s.candidateVariationParent = 1001; s.candidateView = 'variations';
+          window.results.render(); }""")
+        _frames(page)
+        assert page.locator("#seed-grid .candidate-card").count() == 24
+        assert page.locator("#create-candidates-title").inner_text() == "24 variations of World B"
+        back = page.locator("#btn-candidates-back")
+        assert back.inner_text() == "← Back to the 12"
+        # The chosen world is still the one on the way on, though it is not
+        # one of the 24.
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B →"
+        page.locator("#seed-grid .candidate-pick", has_text="World B·5").click()
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B·5 →"
+        back.click()
+        _frames(page)
+        assert page.locator("#seed-grid .candidate-card").count() == 12
+        assert page.locator("#create-candidates-title").inner_text() == "12 matches"
+        assert not back.is_visible()
+        # The variation stays chosen behind the twelve.
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B·5 →"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_a_stale_shortlist_says_why_it_cannot_go_on(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page, selected=1003)
+        onward = page.locator("#btn-create-to-choose")
+        assert not onward.is_disabled()
+        page.evaluate("() => { window.candidateState.createCandidateBrief = 'the brief searched';"
+                      " window.briefNow = 'a different brief'; window.choice.sync(); }")
+        assert onward.is_disabled()
+        assert onward.get_attribute("data-reason") == "The brief changed since this search"
+        page.evaluate("() => { window.candidateState.candidateSelected = null;"
+                      " window.briefNow = 'the brief searched'; window.choice.sync(); }")
+        assert onward.get_attribute("data-reason") == "Pick a candidate first"
+        assert page.locator("#btn-roll-similar").get_attribute("data-reason") == (
+            "Pick a candidate first")
+        assert page.locator("#btn-open-compare").get_attribute("data-reason") == (
+            "Pick two to six with Compare")
+    finally:
+        page.close()
+
+
+def test_a_typed_seed_gets_the_same_view_once_previewed(browser):
+    """"I have a seed": Choose shows the seed field where a chosen world
+    shows its seed, and once the seed is previewed, the same map, numbers
+    and fit a candidate gets."""
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        _publish(page, "describe candidates choose build", path="seed", progress="build")
+        page.locator("#create-step-choose").click()
+        page.locator("#header-seed-input").fill("60613")
+        page.evaluate("() => window.choice.renderChoose()")
+        assert page.locator("#create-choose-title").inner_text() == "Your seed"
+        assert page.locator("#header-seed-input").is_visible()
+        assert not page.locator("#create-chosen-seed-row").is_visible()
+        assert page.locator("#create-choose-empty").is_visible()
+        assert page.locator("#btn-quick-preview").is_visible()
+        assert not page.locator("#btn-choose-preview").is_visible()
+        pixel = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                 "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        page.evaluate("""pixel => { window.candidateState.lastPreview = { seed: 60613,
+          data: { thumbnail: pixel, stats: { continent_count: 4, land_fraction_pct: 30 },
+            metrics: { island_count: 9, largest_land_share: .5, major_continent_count: 4 },
+            contract: { checks: [{ scored: true, passed: false, label: 'Three continents',
+              actual: '4 major continents', target: 'exactly 3' }] },
+            story_affordances: ['Four rival shores'] } };
+          window.choice.renderChoose(); }""", pixel)
+        assert page.locator("#create-choose-image").is_visible()
+        assert not page.locator("#create-choose-empty").is_visible()
+        assert page.locator("#create-choose-figures dt").count() == 6
+        assert page.locator("#create-choose-checks li.miss").count() == 1
+        # A different seed in the field is not the one previewed.
+        page.locator("#header-seed-input").fill("60614")
+        page.evaluate("() => window.choice.renderChoose()")
+        assert not page.locator("#create-choose-image").is_visible()
+        assert page.script_errors == []
+    finally:
+        page.close()

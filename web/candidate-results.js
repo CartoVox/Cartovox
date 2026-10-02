@@ -27,14 +27,15 @@
       const tasteExample = context.tasteExample || (() => null);
       const announce = context.announce || (() => {});
       const requestTextInput = context.requestTextInput || (async () => null);
-      const figure = context.figure || (() => '');
       const value = context.value || (() => '—');
       const rounded = context.rounded || (() => '—');
       const displayUnit = context.displayUnit || (() => '—');
-      const generationAction = context.generationAction
-        || (() => ({ label: 'Generate full world' }));
       const interactionState = context.interactionState;
       const logError = context.logError || (() => {});
+      // The choosing layer (candidate-choice.js): told whenever the grid,
+      // the comparison or the result sets change, so the rail, the step's
+      // heading and Choose follow.
+      const onChange = context.onChange || (() => {});
       let initialized = false;
       let searchVersion = 0;
       let curationVersion = 0;
@@ -57,15 +58,84 @@
          the consequence of the action, so move focus there immediately. */
       function reveal() {
         const grid = elements.seedGrid || doc.getElementById?.('seed-grid');
-        if (!grid || !state.candidateWorlds?.length) return false;
-        grid.scrollIntoView?.({ block: 'start', behavior: 'auto' });
-        const first = grid.querySelector?.(
-          '.candidate-card button, .candidate-card a');
+        if (!grid || !currentWorlds().length) return false;
+        // The step's heading names the set, so it stays in view above it.
+        (doc.getElementById?.('create-candidates-title') || grid)
+          .scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+        const first = grid.querySelector?.('.candidate-pick[tabindex="0"]')
+          || grid.querySelector?.('.candidate-card button');
         first?.focus?.({ preventScroll: true });
         return true;
       }
 
-      async function search(count = 6, baseSeed = null) {
+      /* The twelve matches and the variations of one of them are two sets;
+         the grid shows one at a time and every lookup reads both. */
+      function pool() {
+        return [...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
+          ...(Array.isArray(state.candidateVariations) ? state.candidateVariations : [])];
+      }
+
+      function currentWorlds() {
+        const variations = Array.isArray(state.candidateVariations)
+          ? state.candidateVariations : [];
+        return state.candidateView === 'variations' && variations.length
+          ? variations : (Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []);
+      }
+
+      function findCandidate(seed) {
+        const numeric = Number(seed);
+        if (seed === null || seed === undefined || !Number.isFinite(numeric)) return null;
+        return pool().find(item => Number(item.seed) === numeric) || null;
+      }
+
+      /* A short name in place of the seed: World A to World L by the
+         search's own ranking, and a variation by its parent's name. The seed
+         is first shown on Choose. */
+      function matchName(index) {
+        return `World ${String.fromCharCode(65 + (index % 26))}`;
+      }
+
+      function candidateName(world) {
+        if (world?.label) return String(world.label);
+        const index = (state.candidateWorlds || []).indexOf(world);
+        return index >= 0 ? matchName(index) : 'This world';
+      }
+
+      function byBriefMatch(left, right) {
+        return Number(right.contract?.passed === true) - Number(left.contract?.passed === true)
+          || Number(right.quality_score || right.contract?.score || 0)
+          - Number(left.quality_score || left.contract?.score || 0);
+      }
+
+      /* Named in the order the grid first shows them (best brief match), so
+         the default view reads A, B, C; a name never changes after that. */
+      function nameResults(results, nameOf) {
+        const list = Array.isArray(results) ? results : [];
+        const ranked = list.map((item, index) => ({ item, index }))
+          .sort((left, right) => byBriefMatch(left.item, right.item)
+            || left.index - right.index);
+        const names = new Map(ranked.map((entry, rank) => [entry.index, nameOf(rank)]));
+        return list.map((item, index) =>
+          Object.assign({}, item, { label: names.get(index) }));
+      }
+
+      /* A selection or a comparison that names a world no longer in either
+         set says nothing true, so it goes with the set. */
+      function pruneToPool() {
+        const seeds = new Set(pool().map(item => Number(item.seed)));
+        if (state.candidateSelected !== null && state.candidateSelected !== undefined
+            && !seeds.has(Number(state.candidateSelected))) {
+          state.candidateSelected = null;
+        }
+        for (const seed of Array.from(state.compareSeeds || [])) {
+          if (!seeds.has(Number(seed))) state.compareSeeds.delete(seed);
+        }
+        if (elements.compareCount) {
+          elements.compareCount.textContent = state.compareSeeds?.size || 0;
+        }
+      }
+
+      async function search(count = 12, baseSeed = null) {
         if (!initialized || state.isScanning) return null;
         const contractSeed = generationSeedValue();
         if (baseSeed === null && contractSeed === null) {
@@ -112,11 +182,29 @@
           }
           const data = await response.json();
           if (!initialized || version !== searchVersion) return null;
-          state.searchResult = data;
-          state.candidateWorlds = data.results || [];
+          if (baseSeed === null) {
+            state.searchResult = data;
+            state.candidateWorlds = nameResults(data.results, matchName);
+            state.candidateVariations = [];
+            state.candidateVariationParent = null;
+            state.candidateView = 'matches';
+          } else {
+            const parent = findCandidate(baseSeed);
+            const parentName = parent ? candidateName(parent) : 'Variation';
+            state.variationResult = {
+              budget: data.budget, pass_count: data.pass_count,
+              parent_seed: data.parent_seed ?? baseSeed,
+            };
+            state.candidateVariations = nameResults(
+              data.results, index => `${parentName}·${index + 1}`);
+            state.candidateVariationParent = Number(baseSeed);
+            state.candidateView = 'variations';
+          }
+          state.candidateCompareOpen = false;
+          pruneToPool();
           // Seed-keyed decisions deliberately survive a rerun.
           saveWorkspace();
-          render(state.candidateWorlds);
+          render();
           reveal();
           const summary = doc.getElementById?.('candidate-search-summary');
           if (summary) summary.textContent = searchSummary(data);
@@ -130,12 +218,15 @@
             control?.focus?.({ preventScroll: true });
             announce('warning', 'Two of your checks disagree', conflicts.join(' '),
               'Edit Must have or Avoid, then search again.');
-          } else announce(
-            'completed',
-            'Your shortlist is ready',
-            `${state.candidateWorlds.length} world${
-              state.candidateWorlds.length === 1 ? ' is' : 's are'} saved in this browser.`,
-          );
+          } else {
+            const shown = currentWorlds().length;
+            announce(
+              'completed',
+              baseSeed === null ? 'Your shortlist is ready'
+                : `${shown} variation${shown === 1 ? ' is' : 's are'} ready`,
+              `${shown} world${shown === 1 ? ' is' : 's are'} saved in this browser.`,
+            );
+          }
           const messages = doc.getElementById?.('brief-messages');
           if (messages) {
             messages.innerHTML = (data.messages || []).map(item =>
@@ -194,13 +285,6 @@
         }
         return `${contract?.passed ? 'Meets all it can measure'
           : 'Meets some of what it can measure'} · ${score}${tail}`;
-      }
-
-      function contractTone(contract) {
-        if (contract?.passed === false) return 'failed';
-        return contract?.status === 'review' || contract?.status === 'near'
-          || Number(contract?.unapplied_cue_count ?? unappliedCues()) > 0
-          ? 'review' : 'match';
       }
 
       /* The stamp on the plate: a score and one word. The sentence that
@@ -284,116 +368,127 @@
           saysTarget ? ` <em>${escapeHtml(check.target)}</em>` : ''}</li>`;
       }
 
-      function cardMarkup(world) {
-        const stats = world.stats || {};
-        const metrics = world.metrics || {};
+      /* The fit in one line, and the checks it counts for the tooltip:
+         "2 of 2 ✓", "1 of 2 · missed", "2 of 2 · 1 to judge". What each
+         check measured is the full list on Choose. */
+      function fitSummary(contract) {
+        const checks = Array.isArray(contract?.checks) ? contract.checks : [];
+        const scored = checks.filter(check => check?.scored !== false);
+        const passed = scored.filter(check => check.passed).length;
+        const judge = reviewCount(contract) || (contract?.fully_evaluated === false ? 1 : 0);
+        const stamp = contractStamp(contract);
+        const count = scored.length
+          ? `${passed} of ${scored.length}` : `${value(contract?.score, '%')} fit`;
+        const text = stamp.tone === 'failed' ? `${count} · missed`
+          : judge ? `${count} · ${judge} to judge` : `${count} ✓`;
+        const lines = checks.map(check => `${check.scored === false ? '?'
+          : check.passed ? '✓' : '!'} ${check.label}${check.passed === false
+          && check.actual ? `: ${check.actual}, wanted ${check.target}` : ''}`);
+        const note = contractNote(contract);
+        return {
+          tone: stamp.tone,
+          text,
+          detail: [note, ...lines].filter(Boolean).join(' · '),
+        };
+      }
+
+      function figures(world) {
+        const stats = world?.stats || {};
+        const metrics = world?.metrics || {};
+        const continents = Number.isFinite(Number(metrics.major_continent_count))
+          ? Number(metrics.major_continent_count)
+          : Number.isFinite(Number(stats.continent_count))
+            ? Number(stats.continent_count) : null;
+        return {
+          continents,
+          land: value(stats.land_fraction_pct, '%'),
+          islands: value(metrics.island_count ?? stats.island_count),
+          largest: value(Math.round((Number(metrics.largest_land_share) || 0) * 100), '%'),
+          seas: displayUnit('million-area-km2', metrics.inland_sea_area_mkm2, 2),
+          coast: rounded(metrics.coast_complexity, 1),
+        };
+      }
+
+      function isSelected(world) {
+        return state.candidateSelected !== null && state.candidateSelected !== undefined
+          && Number(state.candidateSelected) === Number(world?.seed);
+      }
+
+      /* A card is one radio of the step's choice: the map, a short name,
+         three numbers and the fit. Clicking it chooses the world. Compare,
+         the favourite star and the "…" menu sit beside the radio, never in
+         it. Building is step 4's, so no card carries a build button. */
+      function cardMarkup(world, focusable = false) {
         const contract = world.contract || {};
         const checked = state.compareSeeds.has(Number(world.seed));
         const decision = state.candidateCuration[String(world.seed)] || {};
-        const taste = world.taste || {};
-        const checks = (contract.checks || []).map(checkRow).join('');
-        const stamp = contractStamp(contract);
-        const note = contractNote(contract);
-        const stories = (world.story_affordances || []).map(item =>
-          `<li>${escapeHtml(item)}</li>`).join('');
+        const selected = isSelected(world);
+        const fit = fitSummary(contract);
+        const facts = figures(world);
         const seed = escapeHtml(world.seed);
-        const preset = escapeHtml(world.preset || '');
+        const name = escapeHtml(candidateName(world));
         const thumbnail = escapeHtml(world.thumbnail || '');
-        const continentCount = Number.isFinite(Number(stats.continent_count))
-          ? Number(stats.continent_count) : 0;
+        const continents = facts.continents === null ? '—' : facts.continents;
         return `
-          <article class="world-card candidate-card ${
-            checked ? 'selected-compare' : ''} ${
-            decision.rejected ? 'candidate-rejected' : ''}" data-seed="${seed}">
-            <div class="card-media">
-              <button class="card-media-open" type="button"
-                      aria-label="Preview candidate #${seed}"
-                      data-ui-action="candidate-inspect" data-seed="${seed}">
-                ${world.thumbnail
-                  ? `<img src="${thumbnail}" alt="" title="Approximate preview; the built world is finer">`
-                  : '<span class="candidate-image-missing">Preview image expired<br><small>Preview to rebuild it</small></span>'}
-                <span class="contract-stamp ${stamp.tone}"><b>${
-                  escapeHtml(stamp.mark)}</b><span>${
-                  escapeHtml(stamp.word)}</span></span>
-              </button>
-              <button class="card-fav ${decision.favorite ? 'starred' : ''}"
-                      type="button"
-                      aria-label="${decision.favorite
-                        ? 'Remove favourite' : 'Favourite candidate'}"
-                      title="${decision.favorite
-                        ? 'Remove favourite' : 'Favourite candidate'}"
-                      data-ui-action="candidate-curate" data-seed="${seed}"
-                      data-curation-action="favorite"><svg class="icon"><use href="#i-star"/></svg></button>
+          <article class="world-card candidate-card${selected ? ' is-selected' : ''}${
+            checked ? ' selected-compare' : ''}${
+            decision.rejected ? ' candidate-rejected' : ''}" data-seed="${seed}">
+            <button type="button" class="candidate-pick" role="radio"
+                    aria-checked="${selected}" tabindex="${selected || focusable ? 0 : -1}"
+                    data-seed="${seed}">
+              <span class="card-media">${world.thumbnail
+                ? `<img src="${thumbnail}" alt="">`
+                : '<span class="candidate-image-missing">Preview image expired</span>'}</span>
+              <span class="candidate-name">${name}</span>
+              <span class="candidate-numbers">
+                <span><b>${escapeHtml(continents)}</b> ${continents === 1 ? 'continent' : 'continents'}</span>
+                <span><b>${escapeHtml(facts.islands)}</b> islands</span>
+                <span data-tip="Share of the land in the largest landmass">largest <b>${
+                  escapeHtml(facts.largest)}</b></span>
+              </span>
+              <span class="candidate-fit contract-badge ${fit.tone}"${fit.detail
+                ? ` data-tip="${escapeHtml(fit.detail)}"` : ''}>${escapeHtml(fit.text)}</span>
+            </button>
+            <button class="card-fav ${decision.favorite ? 'starred' : ''}"
+                    type="button"
+                    aria-label="${decision.favorite
+                      ? 'Remove favourite' : 'Favourite'} ${name}"
+                    aria-pressed="${decision.favorite ? 'true' : 'false'}"
+                    data-ui-action="candidate-curate" data-seed="${seed}"
+                    data-curation-action="favorite"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></button>
+            <div class="candidate-card-tools">
+              <button class="compare-choice" type="button"
+                      aria-pressed="${checked ? 'true' : 'false'}"
+                      aria-label="Compare ${name}"
+                      data-ui-action="candidate-compare" data-seed="${seed}">Compare</button>
+              <details class="candidate-more">
+                <summary aria-label="More for ${name}"><svg
+                  class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>
+                <button class="btn btn-ghost" type="button" data-ui-action="candidate-curate"
+                        data-seed="${seed}" data-curation-action="note">${
+                  decision.note ? 'Edit note' : 'Add note'}</button>
+                <button class="btn btn-ghost ${
+                  decision.rejected ? 'danger-soft' : ''}" type="button"
+                        data-ui-action="candidate-curate" data-seed="${seed}"
+                        data-curation-action="reject">${
+                  decision.rejected ? 'Restore candidate' : 'Reject candidate'}</button>
+              </div></details>
             </div>
-            <div class="card-body">
-              <div class="card-title-row">
-                <span class="card-sub">#${seed}</span>
-                <h3 class="card-title" title="Share of the land in the largest landmass">${
-                  continentCount} ${
-                  continentCount === 1 ? 'continent' : 'continents'} · largest ${
-                  escapeHtml(value(Math.round((Number(
-                    metrics.largest_land_share) || 0) * 100), '%'))}</h3>
-              </div>
-              ${note
-                ? `<p class="contract-badge ${stamp.tone}">${escapeHtml(note)}</p>`
-                : ''}
-              <ul class="contract-checks">${checks}</ul>
-              <ul class="story-affordances">${stories}</ul>
-              ${decision.note
-                ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>`
-                : ''}
-              ${decision.rejected
-                ? `<p class="candidate-reason"><strong>Rejected:</strong> ${escapeHtml(decision.reason || 'No reason recorded')}</p>`
-                : ''}
-              ${taste.applied
-                ? `<p class="candidate-taste ${Number(taste.affinity) > .12
-                  ? 'is-positive' : Number(taste.affinity) < -.12
-                    ? 'is-negative' : ''}"><strong>Taste signal:</strong> ${
-                  escapeHtml(taste.explanation || '')}<span>${
-                  Number(taste.bonus) > 0 ? '+' : ''}${
-                  escapeHtml(value(taste.bonus))} ranking</span></p>`
-                : ''}
-              <div class="figures compact-figures">
-                ${figure('Land', value(stats.land_fraction_pct, '%'))}
-                ${figure('Islands', value(
-                  metrics.island_count ?? stats.island_count))}
-                ${figure('Inner seas', displayUnit(
-                  'million-area-km2', metrics.inland_sea_area_mkm2, 2))}
-              </div>
-              <!-- Four controls that do four different things used to be four
-                   different kinds of element — a button, a checkbox in a
-                   label, a summary and a second button — each styled to
-                   imitate the others in a different stylesheet. They are all
-                   buttons now, and Compare says it is pressed the way every
-                   other toggle in the app does. -->
-              <div class="card-actions">
-                <button class="btn" type="button" data-ui-action="candidate-inspect"
-                        data-seed="${seed}">Preview</button>
-                <button class="btn compare-choice" type="button"
-                        aria-pressed="${checked ? 'true' : 'false'}"
-                        data-ui-action="candidate-compare" data-seed="${seed}"><span>Compare</span></button>
-                <details class="candidate-more">
-                  <summary class="btn" title="More actions"
-                           aria-label="More actions for candidate #${seed}"><svg
-                    class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>
-                  <button class="btn btn-ghost" data-ui-action="candidate-curate"
-                          data-seed="${seed}" data-curation-action="note">Add note</button>
-                  <button class="btn btn-ghost ${
-                    decision.rejected ? 'danger-soft' : ''}"
-                          data-ui-action="candidate-curate" data-seed="${seed}"
-                          data-curation-action="reject">${
-                    decision.rejected ? 'Restore candidate' : 'Reject candidate'}</button>
-                </div></details>
-                <button class="btn candidate-generate" type="button"
-                        data-ui-action="candidate-generate" data-seed="${seed}"
-                        data-preset="${preset}">${
-                  escapeHtml(generationAction().label)}</button>
-              </div>
-            </div>
+            ${decision.rejected
+              ? `<p class="candidate-reason">Rejected${decision.reason
+                ? `: ${escapeHtml(decision.reason)}` : ''}</p>`
+              : decision.note
+                ? `<p class="candidate-note">${escapeHtml(decision.note)}</p>` : ''}
           </article>`;
       }
 
-      function render(worlds) {
+      /* The grid shows the twelve, or the 24 variations, filtered and sorted
+         by the rail. The argument is accepted for old callers; the set on
+         screen is always the one the step is showing. */
+      function render() {
+        const worlds = currentWorlds();
+        const grid = elements.seedGrid;
+        grid?.removeAttribute?.('role');
         if (!worlds || !worlds.length) {
           const conflicts = state.searchResult?.search_contract?.conflicts || [];
           renderProductState(elements.seedGrid, {
@@ -411,6 +506,7 @@
               },
             },
           });
+          onChange();
           return [];
         }
         let visible = worlds.slice().filter(world => {
@@ -432,29 +528,53 @@
           if (state.candidateSort === 'seed') {
             return Number(left.seed) - Number(right.seed);
           }
-          return Number(right.contract?.passed === true) - Number(left.contract?.passed === true)
-            || Number(right.quality_score || right.contract?.score || 0)
-            - Number(left.quality_score || left.contract?.score || 0);
+          return byBriefMatch(left, right);
         });
         if (!visible.length) {
           renderProductState(elements.seedGrid, {
             kind: 'empty',
             title: 'No candidates match this filter',
-            detail: 'The shortlist is still saved; this view has no matching '
-              + 'candidates.',
-            recovery: 'Show every candidate to return to the complete shortlist.',
+            detail: 'The shortlist is still saved.',
             action: {
               label: 'Show all candidates',
               className: 'btn btn-primary',
               dataset: { uiAction: 'reset-candidate-filter' },
             },
           });
+          onChange();
           return [];
         }
-        if (elements.seedGrid) {
-          elements.seedGrid.innerHTML = visible.map(cardMarkup).join('');
+        if (grid) {
+          // One tab stop in the group: the chosen card, or the first.
+          const tabStop = visible.some(isSelected) ? -1 : 0;
+          grid.innerHTML = visible.map((world, index) =>
+            cardMarkup(world, index === tabStop)).join('');
+          grid.setAttribute?.('role', 'radiogroup');
         }
+        onChange();
         return visible;
+      }
+
+      /* Choosing a card changes three attributes, not the grid: focus and
+         the scroll position stay where the author left them. */
+      function markSelected() {
+        const grid = elements.seedGrid;
+        const cards = [...(grid?.querySelectorAll?.('.candidate-card') || [])];
+        const anySelected = cards.some(card => isSelected({ seed: card.dataset.seed }));
+        cards.forEach((card, index) => {
+          const selected = isSelected({ seed: card.dataset.seed });
+          card.classList.toggle('is-selected', selected);
+          const pick = card.querySelector('.candidate-pick');
+          pick?.setAttribute('aria-checked', String(selected));
+          pick?.setAttribute('tabindex',
+            selected || (!anySelected && index === 0) ? '0' : '-1');
+        });
+        for (const pick of doc.querySelectorAll?.('#compare-grid .compare-pick') || []) {
+          const selected = isSelected({ seed: pick.dataset.seed });
+          pick.classList.toggle('is-selected', selected);
+          pick.setAttribute('aria-pressed', String(selected));
+        }
+        return cards.length;
       }
 
       function toggleCompare(seed) {
@@ -469,7 +589,7 @@
           elements.compareCount.textContent = state.compareSeeds.size;
         }
         saveWorkspace();
-        render(state.candidateWorlds);
+        render();
         renderCompare();
         return state.compareSeeds.has(numericSeed);
       }
@@ -480,8 +600,7 @@
         if (!Number.isFinite(numericSeed)) return false;
         const key = String(numericSeed);
         const decision = Object.assign({}, state.candidateCuration[key] || {});
-        const candidate = state.candidateWorlds.find(
-          item => Number(item.seed) === numericSeed);
+        const candidate = findCandidate(numericSeed);
         if (candidate?.metrics) decision.example = tasteExample(candidate);
         if (action === 'favorite') {
           decision.favorite = !decision.favorite;
@@ -491,7 +610,7 @@
           }
         } else if (action === 'note') {
           const note = await requestTextInput({
-            title: `Note for candidate #${seed}`,
+            title: `Note for ${candidate ? candidateName(candidate) : 'this world'}`,
             description: 'What do you want to remember about this world?',
             initial: decision.note || '',
             confirmLabel: 'Save note',
@@ -507,7 +626,7 @@
             decision.reason = '';
           } else {
             const reason = await requestTextInput({
-              title: `Reject candidate #${seed}`,
+              title: `Reject ${candidate ? candidateName(candidate) : 'this world'}`,
               description: 'Why is this world not right? This helps future '
                 + 'searches avoid circling back to it.',
               initial: decision.reason || '',
@@ -531,115 +650,93 @@
         if (elements.compareCount) {
           elements.compareCount.textContent = state.compareSeeds.size;
         }
-        render(state.candidateWorlds);
+        render();
         renderCompare();
         renderTaste();
         return true;
       }
 
+      /* Two to six candidates side by side: one column each, the same facts
+         in rows. A row where every column says the same thing steps back, so
+         what tells them apart is what reads first. */
       function renderCompare() {
-        renderTray();
         const container = doc.getElementById?.('compare-grid');
-        if (!container) return [];
-        const selected = (state.candidateWorlds || []).filter(item =>
+        if (!container) {
+          onChange();
+          return [];
+        }
+        const selected = pool().filter(item =>
           state.compareSeeds.has(Number(item.seed)));
         if (!selected.length) {
           renderProductState(container, {
             kind: 'empty',
-            title: 'No candidates selected for comparison',
+            title: 'Nothing to compare yet',
             detail: 'Pick two to six with Compare on their cards.',
             action: {
-              label: 'Open the shortlist',
+              label: 'Back to the grid',
               className: 'btn btn-primary',
-              dataset: { openTab: 'explorer' },
+              dataset: { uiAction: 'close-comparison' },
             },
           });
+          onChange();
           return [];
         }
-        container.innerHTML = selected.map(item => {
-          const metrics = item.metrics || {};
-          const contract = item.contract || {};
-          const decision = state.candidateCuration[String(item.seed)] || {};
+        const facts = selected.map(figures);
+        const rows = [
+          ['Fit', index => fitSummary(selected[index].contract || {}).text,
+            index => fitSummary(selected[index].contract || {}).detail],
+          ['Major continents', index => facts[index].continents ?? '—'],
+          ['Largest landmass', index => facts[index].largest,
+            () => 'Share of the land in the single largest landmass'],
+          ['Land', index => facts[index].land],
+          ['Islands', index => facts[index].islands],
+          ['Inner seas', index => facts[index].seas],
+          ['Coast complexity', index => facts[index].coast,
+            () => 'Coastline length ÷ √land area; higher is more broken'],
+        ];
+        const cell = (text, tip) => `<td${tip
+          ? ` data-tip="${escapeHtml(tip)}"` : ''}>${escapeHtml(text)}</td>`;
+        const body = rows.map(([label, read, tip]) => {
+          const values = selected.map((_, index) => String(read(index)));
+          const same = values.every(text => text === values[0]);
+          return `<tr${same && selected.length > 1 ? ' class="is-same"' : ''}><th scope="row">${
+            escapeHtml(label)}</th>${values.map((text, index) =>
+            cell(text, tip?.(index))).join('')}</tr>`;
+        });
+        body.push(`<tr class="compare-stories"><th scope="row">Worth writing</th>${
+          selected.map(item => `<td><ul class="story-affordances">${
+            (item.story_affordances || []).map(story =>
+              `<li>${escapeHtml(story)}</li>`).join('')}</ul></td>`).join('')}</tr>`);
+        const notes = selected.map(item =>
+          state.candidateCuration[String(item.seed)]?.note || '');
+        if (notes.some(Boolean)) {
+          body.push(`<tr class="compare-notes"><th scope="row">Your note</th>${
+            notes.map(note => `<td>${escapeHtml(note)}</td>`).join('')}</tr>`);
+        }
+        body.push(`<tr class="compare-actions"><th scope="row"></th>${
+          selected.map(item => `<td><button type="button" class="text-btn compare-remove"
+            data-ui-action="candidate-compare" data-seed="${escapeHtml(item.seed)}"
+            aria-label="Remove ${escapeHtml(candidateName(item))} from the comparison">Remove</button></td>`).join('')}</tr>`);
+        container.innerHTML = `<table class="compare-table"><thead><tr><td></td>${selected.map(item => {
           const seed = escapeHtml(item.seed);
-          const preset = escapeHtml(item.preset || '');
-          const thumbnail = escapeHtml(item.thumbnail || '');
-          return `<article class="compare-column">
-            ${item.thumbnail
-              ? `<img src="${thumbnail}" alt="Candidate ${seed}">`
-              : '<div class="candidate-image-missing">Preview image expired</div>'}
-            <div class="compare-column-body">
-              <div class="card-title-row"><h2>#${seed}</h2>
-                <span class="contract-badge ${
-                  contractTone(contract)}">${
-                  escapeHtml(contractBadge(contract))}</span></div>
-              <button type="button" class="text-btn compare-remove"
-                      data-ui-action="candidate-compare" data-seed="${seed}">Remove from comparison</button>
-              <!-- The same two actions as the card, in the same order and
-                   with the same weight: looking is quiet, committing wears
-                   the brass. They used to be emphasised the other way round
-                   here, one tab away from the cards they came from. -->
-              <div class="card-actions compare-primary-actions">
-                <button class="btn" type="button" data-ui-action="candidate-inspect"
-                        data-seed="${seed}">Preview</button>
-                <button class="btn candidate-generate" type="button"
-                        data-ui-action="candidate-generate" data-seed="${seed}"
-                        data-preset="${preset}">${
-                  escapeHtml(generationAction().label)}</button>
-              </div>
-              <dl class="compare-facts">
-                <dt>Major continents</dt><dd>${
-                  escapeHtml(value(metrics.major_continent_count))}</dd>
-                <dt title="Share of this world's land area held by its single largest landmass">Land in largest landmass</dt><dd>${
-                  escapeHtml(value(Math.round(
-                    (Number(metrics.largest_land_share) || 0) * 100), '%'))}</dd>
-                <dt>Substantial islands</dt><dd>${
-                  escapeHtml(value(metrics.island_count))}</dd>
-                <dt>Enclosed seas</dt><dd>${escapeHtml(displayUnit(
-                  'million-area-km2', metrics.inland_sea_area_mkm2, 2))}</dd>
-                <dt title="Coastline length ÷ √land area; higher is more broken">Coast complexity index</dt><dd>${
-                  escapeHtml(rounded(metrics.coast_complexity, 1))}</dd>
-              </dl>
-              <h3>Why it may be worth writing</h3>
-              <ul class="story-affordances">${
-                (item.story_affordances || []).map(story =>
-                  `<li>${escapeHtml(story)}</li>`).join('')}</ul>
-              ${decision.note
-                ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>`
-                : ''}
-            </div>
-          </article>`;
-        }).join('');
+          const chosen = isSelected(item);
+          return `<th scope="col"><button type="button" class="compare-pick${
+            chosen ? ' is-selected' : ''}" aria-pressed="${chosen}"
+            data-seed="${seed}">${item.thumbnail
+            ? `<img src="${escapeHtml(item.thumbnail)}" alt="">`
+            : '<span class="candidate-image-missing">Preview image expired</span>'}<span>${
+            escapeHtml(candidateName(item))}</span></button></th>`;
+        }).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
+        onChange();
         return selected;
-      }
-
-      function renderTray() {
-        const tray = doc.getElementById?.('shortlist-tray');
-        const items = doc.getElementById?.('shortlist-tray-items');
-        const compare = doc.getElementById?.('shortlist-tray-compare');
-        if (!tray || !items || !compare) return [];
-        const seeds = Array.from(state.compareSeeds || []);
-        tray.classList.toggle('hidden', seeds.length === 0);
-        items.innerHTML = seeds.map(seed => `
-          <span class="shortlist-tray-chip">Candidate #${escapeHtml(seed)}
-            <button type="button" data-ui-action="candidate-compare"
-                    data-seed="${escapeHtml(seed)}"
-                    aria-label="Remove candidate #${
-                      escapeHtml(seed)} from comparison">×</button>
-          </span>`).join('');
-        interactionState?.setDisabled?.(
-          compare, seeds.length < 2,
-          'Select at least two candidates before opening comparison.');
-        compare.textContent = seeds.length < 2
-          ? 'Choose one more to compare'
-          : `Compare ${seeds.length} candidates`;
-        return seeds;
       }
 
       function clearComparison() {
         state.compareSeeds.clear();
+        state.candidateCompareOpen = false;
         if (elements.compareCount) elements.compareCount.textContent = '0';
         saveWorkspace();
-        render(state.candidateWorlds);
+        render();
         renderCompare();
       }
 
@@ -648,7 +745,7 @@
         const filter = doc.getElementById?.('candidate-filter');
         if (filter) filter.value = 'all';
         saveWorkspace();
-        render(state.candidateWorlds);
+        render();
       }
 
       const controller = Object.freeze({
@@ -659,11 +756,18 @@
         contractBadge,
         cardMarkup,
         render,
+        markSelected,
         toggleCompare,
         curate,
         renderCompare,
-        renderTray,
         clearComparison,
+        fitSummary,
+        checkRow,
+        figures,
+        candidateName,
+        findCandidate,
+        currentWorlds,
+        pool,
         resetFilter,
         isInitialized: () => initialized,
       });

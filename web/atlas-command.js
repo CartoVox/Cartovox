@@ -27,7 +27,7 @@
     create: 'Create', world: 'World', write: 'Write', home: 'Library',
   });
   const TAB_LABELS = Object.freeze({
-    explorer: 'Brief', history: 'Deep Time', compare: 'Compare', studio: 'Map',
+    explorer: 'Brief', history: 'Deep Time', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
     dossier: 'Compendium', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
     'region-project': 'Regional project',
@@ -38,7 +38,7 @@
     dossier: 'codex lore encyclopedia',
   });
   const TAB_OF_SECTION = Object.freeze({
-    'tab-explorer': 'explorer', 'tab-history': 'history', 'tab-compare': 'compare',
+    'tab-explorer': 'explorer', 'tab-history': 'history',
     'tab-studio': 'studio', 'tab-atlas': 'atlas', 'tab-travel': 'travel',
     'tab-campaign': 'campaign', 'tab-chronicle': 'chronicle', 'tab-dossier': 'dossier',
     'tab-manuscript': 'manuscript',
@@ -235,10 +235,18 @@
           run: () => { go('explorer'); after(() => click('btn-generate-full'), 80); } },
         { id: 'act:preview', group: 'Action', label: 'Preview this seed', hint: 'Approximate map, nothing saved',
           run: () => { go('explorer'); after(() => click('btn-quick-preview'), 80); } },
-        { id: 'act:candidates', group: 'Action', label: 'Find candidate worlds', hint: 'Score seeds against the brief',
+        { id: 'act:candidates', group: 'Action', label: 'Find 12 strong matches', hint: 'Score seeds against the brief',
           run: () => { go('explorer'); after(() => click('btn-roll-batch'), 80); } },
-        { id: 'act:variations', group: 'Action', label: 'Show 24 controlled variations',
+        { id: 'act:variations', group: 'Action', label: 'Show 24 variations of the chosen world',
           run: () => { go('explorer'); after(() => click('btn-roll-similar'), 80); } },
+        { id: 'act:compare', group: 'Action', label: 'Compare candidates', hint: 'Two to six side by side',
+          run: () => {
+            go('explorer');
+            after(() => {
+              globalThis.AtlasCreateWorkspaceController?.go?.('candidates');
+              click('btn-open-compare');
+            }, 80);
+          } },
         { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'Nations, cultures and tongues in the World Brief',
           run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },
         { id: 'act:realms', group: 'Action', label: 'Realms & settlements for a new world',

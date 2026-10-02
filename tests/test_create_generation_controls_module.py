@@ -259,7 +259,12 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
       const choose=snapshot();
       elements.headerSeedInput.value='41';
       controller.syncPrimaryAction();
+      const typed=snapshot();
+      elements.headerSeedInput.value='17';
+      state.candidateSelected=41;
+      controller.syncPrimaryAction();
       const build=snapshot();
+      build.field=elements.headerSeedInput.value;
       controls['brief-thesis'].value='A changed brief needs fresh evidence';
       controller.syncPrimaryAction();
       const changedBrief=snapshot();
@@ -273,7 +278,7 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
       controls['tab-explorer'].dataset.createPath='import';
       controller.syncPrimaryAction();
       const bringMap=snapshot();
-      process.stdout.write(JSON.stringify({brief,search,choose,build,
+      process.stdout.write(JSON.stringify({brief,search,choose,typed,build,
         changedBrief,review,foundation,bringMap}));
     """)
     assert result["brief"] == {
@@ -292,7 +297,11 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
     assert result["choose"]["results"] == "true"
     assert not any(result["choose"][key] for key in (
         "preview", "search", "generate", "review"))
+    # A seed that happens to be a candidate's is not a choice; a click is.
+    assert result["typed"]["stage"] == "choose-candidate"
     assert result["build"]["stage"] == "build-candidate"
+    # Build reads the field, so it follows the chosen world.
+    assert result["build"]["field"] == "41"
     assert result["build"]["generate"] is True
     assert result["build"]["step"] == "build"
     assert result["build"]["building"] is True
@@ -340,7 +349,7 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
       state.candidateWorlds=[{seed:41}];
       state.createCandidateBrief=controller.briefSignature();
       rows.results=reach();
-      elements.headerSeedInput.value='41';
+      state.candidateSelected=41;
       rows.chosen=reach();
       controls['brief-thesis'].value='A changed brief';
       rows.changed=reach();
@@ -447,7 +456,7 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
 def test_the_build_step_names_outputs_cost_and_where_the_world_is_saved():
     result = _run("""
       const state={activePreset:'balanced',candidateWorlds:[{seed:41}],
-        settingsValues:{},settingsBaseline:{},
+        candidateSelected:41,settingsValues:{},settingsBaseline:{},
         createPreflight:{storage:{location:'~/CartoVox/worlds',
           free:{available:true,free_text:'120 GiB'}}}};
       controls['brief-thesis'].value='An inner sea';
@@ -517,7 +526,7 @@ def test_init_is_idempotent_and_every_static_action_has_one_owner():
     result = _run("""
       const calls={preview:[],tabs:[],search:[],generate:[],opened:[]};
       const state={activePreset:'balanced',activeWorldId:'world-7',
-        settingsValues:{},settingsBaseline:{}};
+        candidateSelected:17,settingsValues:{},settingsBaseline:{}};
       elements.headerSeedInput.value='17';
       const controller=createControls.create({document,state,elements,storage,
         workflow:createWorkflow,previewSeed:(...args)=>calls.preview.push(args),
@@ -546,7 +555,7 @@ def test_init_is_idempotent_and_every_static_action_has_one_owner():
     assert before["listenerCount"] > 0
     assert before["calls"]["preview"] == [[17, "archipelago"]]
     assert before["calls"]["generate"] == [[17, "archipelago"]]
-    assert before["calls"]["search"] == [[6], [24, 17]]
+    assert before["calls"]["search"] == [[12], [24, 17]]
     assert before["calls"]["tabs"] == ["studio", "studio"]
     assert before["calls"]["opened"] == [[
         "/api/worlds/world-7/file/WORLDBOOK.md", "_blank"]]
@@ -620,3 +629,39 @@ def test_module_loads_after_policy_before_app_and_keeps_compatibility_shims():
     assert "request('/api/generate/cancel'" in source
     assert "removeEventListener" in source
     assert "version !== cancelVersion" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_chosen_candidate_holds_the_seed_until_a_seed_is_entered_on_purpose():
+    """Opening a saved world writes its seed into the field without an
+    event; the chosen candidate takes it back. An input event that leaves the
+    candidate (a recipe's seed, a typed seed) ends the choice instead."""
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[{seed:41},{seed:52}],
+        candidateSelected:41,settingsValues:{},settingsBaseline:{}};
+      let dropped=0;
+      controls['brief-thesis'].value='An inner sea divides rival shores';
+      elements.headerSeedInput.value='41';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,previewSeed:()=>{},rollBatch:()=>{},
+        onSelectionDropped:()=>{dropped+=1;}});
+      controller.init();
+      state.createCandidateBrief=controller.briefSignature();
+      elements.headerSeedInput.value='9001';
+      controller.syncPrimaryAction();
+      const followed=elements.headerSeedInput.value;
+      elements.headerSeedInput.value='777';
+      elements.headerSeedInput.dispatch('input');
+      process.stdout.write(JSON.stringify({followed,dropped,
+        selected:state.candidateSelected,field:elements.headerSeedInput.value,
+        chosen:controller.chosenSeed(),
+        reach:controls['create-steps'].dataset.createReachable}));
+    """)
+    assert result == {
+        "followed": "41",
+        "dropped": 1,
+        "selected": None,
+        "field": "777",
+        "chosen": None,
+        "reach": "describe candidates",
+    }

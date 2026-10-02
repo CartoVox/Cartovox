@@ -110,6 +110,17 @@ const state = {
   activeWorldData: null,
   loreOverrides: null,
   candidateWorlds: [],
+  // Step 2's second set: 24 variations of one chosen world, and its parent.
+  candidateVariations: [],
+  candidateVariationParent: null,
+  variationResult: null,
+  candidateView: 'matches',
+  // The candidate chosen on step 2 (a seed), and whether the comparison is
+  // open over the grid.
+  candidateSelected: null,
+  candidateCompareOpen: false,
+  // The last approximate preview, which Choose shows for a typed seed.
+  lastPreview: null,
   compareSeeds: new Set(),
   activeBrief: null,
   briefSaveFailed: false,
@@ -941,13 +952,17 @@ const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
   flushManuscript,
   restoreSettingsDraft,
   renderActiveCodexView,
-  renderCompareGrid,
   loadSettingsSchema,
   loadArchive,
   loadGallery: () => galleryDomain.load(),
   loadWorldIntoStudio,
   loadRegionalProjects,
-  onTabShown: tabId => embeddedPagesDomain.tabShown(tabId),
+  onTabShown: tabId => {
+    embeddedPagesDomain.tabShown(tabId);
+    // Opening a saved world writes its seed into Create's field; on the way
+    // back the chosen candidate takes it again.
+    if (tabId === 'explorer') syncGenerationAction();
+  },
 });
 
 /* Scenes and Settlement Studio run in frames inside this window rather than
@@ -1439,6 +1454,7 @@ const createGenerationControlsDomain =
     reviewImportMap: () => importWorkshopDomain.reviewMap(),
     removeImportMap: () => importWorkshopDomain.requestRemoveMap(),
     openExternal: openAppFile,
+    onSelectionDropped: () => candidateChoiceDomain.selectionDropped(),
   });
 
 const generationRunnerDomain = window.AtlasGenerationRunner.create({
@@ -1934,13 +1950,34 @@ const candidateResultsDomain = window.AtlasCandidateResults.create({
   tasteExample: candidateTasteExample,
   announce: announceInteraction,
   requestTextInput,
-  figure,
   value: num,
   rounded,
   displayUnit,
-  generationAction: currentGenerationActionModel,
   interactionState: InteractionState,
   logError: (...args) => console.error(...args),
+  onChange: () => candidateChoiceDomain.sync(),
+});
+
+/* Choosing on Create's steps 2 and 3: the selection, the rail, Choose. */
+const candidateChoiceDomain = window.AtlasCandidateChoice.create({
+  document,
+  window,
+  state,
+  elements: {
+    headerSeedInput: elements.headerSeedInput,
+    seedGrid: elements.seedGrid,
+  },
+  results: candidateResultsDomain,
+  escapeHtml,
+  interactionState: InteractionState,
+  saveWorkspace: saveCandidateWorkspace,
+  syncPresetUI,
+  syncGenerationAction,
+  chosenSeed: () => createGenerationControlsDomain.chosenSeed(),
+  briefSignature: () => createGenerationControlsDomain.briefSignature(),
+  searchSummary: candidateSearchSummary,
+  seedValue: generationSeedValue,
+  copyText: text => navigator.clipboard.writeText(text),
 });
 
 const candidatePreviewDomain = window.AtlasCandidatePreview.create({
@@ -1974,6 +2011,7 @@ const candidatePreviewDomain = window.AtlasCandidatePreview.create({
   switchTab,
   announce: announceInteraction,
   logError: (...args) => console.error(...args),
+  onPreview: () => candidateChoiceDomain.sync(),
 });
 
 const storageManagerDomain = window.AtlasStorageManager.create({
@@ -2285,6 +2323,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBriefComposer();
   setupCandidateWorkspace();
   setupCandidateResults();
+  candidateChoiceDomain.init();
   setupCandidatePreview();
   setupGeologicHistory();
   
@@ -2324,13 +2363,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       // the one thing that button cannot: that the answer is kept.
       detail: 'Results stay here between visits.',
     });
-    /* The shape of what a search returns -- six worlds, each with a map and
-       a fit against the brief -- drawn as empty slots rather than sample
+    /* The shape of what a search returns -- twelve worlds, each with a map
+       and a fit against the brief -- drawn as empty slots rather than sample
        pictures, which would be candidates that are not candidates. */
     emptyGrid?.insertAdjacentHTML?.('afterbegin',
       '<div class="candidate-ghosts" aria-hidden="true">'
-      + [1, 2, 3, 4, 5, 6].map(n => '<span class="candidate-ghost">'
-        + `<span class="candidate-ghost-map"><b>0${n}</b></span>`
+      + Array.from({ length: 12 }, (_, i) => i + 1).map(n => '<span class="candidate-ghost">'
+        + `<span class="candidate-ghost-map"><b>${String(n).padStart(2, '0')}</b></span>`
         + '<span class="candidate-ghost-fit"></span></span>').join('')
       + '</div>');
   }
@@ -2549,6 +2588,9 @@ function setupDelegatedActions() {
       event.preventDefault();
     }
     switch (action) {
+      case 'close-comparison':
+        candidateChoiceDomain.closeCompare();
+        break;
       case 'candidate-inspect':
         selectAndInspectWorld(control.dataset.seed);
         break;
@@ -2822,7 +2864,7 @@ function revealCandidateResults() {
   return candidateResultsDomain.reveal();
 }
 
-async function rollBatch(count = 6, baseSeed = null) {
+async function rollBatch(count = 12, baseSeed = null) {
   const submittedBrief = createGenerationControlsDomain.briefSignature();
   const result = await candidateResultsDomain.search(count, baseSeed);
   if (result) state.createCandidateBrief = submittedBrief;
@@ -2937,10 +2979,6 @@ async function curateCandidate(seed, action) {
 
 function renderCompareGrid() {
   return candidateResultsDomain.renderCompare();
-}
-
-function renderShortlistTray() {
-  return candidateResultsDomain.renderTray();
 }
 
 function clearCandidateComparison() {

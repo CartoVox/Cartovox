@@ -575,43 +575,423 @@ body.create-workspace-ready #app #tab-explorer .create-seed-shortcut:focus-visib
 
 body.create-workspace-ready #app #tab-explorer .create-seed-shortcut[hidden] { display: none; }
 
-/* Step 2 · Candidates ----------------------------------------------------- */
-body.create-workspace-ready #app #tab-explorer .candidate-stage > .page-head {
+/* Step 2 · Candidates -----------------------------------------------------
+   The grid of twelve (or 24 variations) beside a quiet rail; the way on in
+   the stage's foot. Tone, not frames: a card is a shade lighter than the
+   sheet, the chosen one carries the brass outline. Nothing moves on hover or
+   click. */
+body.create-workspace-ready #app #tab-explorer .candidate-stage-head {
+  min-height: 30px;
   margin-bottom: var(--space-3);
 }
 
-/* Variations and the shortlist filters act on results, so before there are
-   any the stage holds only its empty state. */
-body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) :is(
-  .roll-actions, #candidate-controls, #candidate-taste-summary
-) {
+body.create-workspace-ready #app #tab-explorer .candidate-stage-head > h2 {
+  flex: 0 1 auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-view-back,
+body.create-workspace-ready #app #tab-explorer .candidate-rail-action,
+body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
+  min-height: 24px;
+  color: var(--ink-2);
+  font: 500 var(--text-sm)/1.3 var(--sans);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.candidate-view-back, .candidate-rail-action, .candidate-compare-clear):is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-stage-head, .create-choose) [hidden] {
+  display: none !important;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 196px;
+  align-items: start;
+  gap: var(--space-5);
+  width: 100%;
+}
+
+/* Variations and the shortlist act on results, so before there are any
+   the stage holds only the search's progress and its empty state. */
+body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-board {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-rail {
   display: none;
 }
 
-/* Candidate cards: three to a row, a shorter picture. */
+body.create-workspace-ready #app #tab-explorer .candidate-main {
+  min-width: 0;
+}
+
+/* Twelve fills every row at four, three or two across, and so do 24. */
 body.create-workspace-ready #app #tab-explorer .candidate-grid {
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card .card-media {
-  max-height: 160px;
+body.create-workspace-ready #app #tab-explorer .candidate-grid > :not(.candidate-card) {
+  grid-column: 1 / -1;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: var(--sheet-2);
+  box-shadow: none;
+  transform: none;
+  transition: background-color .12s ease;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card:hover {
+  border: 0;
+  background: var(--sheet-3);
+  box-shadow: none;
+  transform: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card.is-selected {
+  outline: 2px solid var(--brass, var(--accent));
+  outline-offset: 2px;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "map map"
+    "name fit"
+    "numbers numbers";
+  align-items: baseline;
+  gap: 6px var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media {
+  grid-area: map;
+  display: block;
+  aspect-ratio: 2 / 1;
+  max-height: none;
+  cursor: inherit;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-name {
+  grid-area: name;
+  min-width: 0;
+  padding-left: 10px;
   overflow: hidden;
+  font: 600 var(--text-sm)/1.25 var(--sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card .card-media img {
-  height: 160px;
+body.create-workspace-ready #app #tab-explorer .candidate-fit {
+  grid-area: fit;
+  margin: 0;
+  padding: 0 10px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--ok);
+  font: 500 var(--text-xs)/1.25 var(--mono);
+  white-space: nowrap;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-fit.review { color: var(--warning); }
+body.create-workspace-ready #app #tab-explorer .candidate-fit.failed { color: var(--danger); }
+
+body.create-workspace-ready #app #tab-explorer .candidate-numbers {
+  grid-area: numbers;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 0 10px;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.35 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-numbers b {
+  color: var(--ink-2);
+  font: 500 var(--text-xs)/1.35 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card .card-fav {
+  top: 6px;
+  right: 6px;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 6px 0 10px;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card :is(.candidate-note, .candidate-reason) {
+  margin: 0;
+  padding: 0 10px var(--space-2);
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The rail: the search, the shortlist and Compare, in type and space. */
+body.create-workspace-ready #app #tab-explorer .candidate-rail {
+  position: sticky;
+  top: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-group {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-field {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.2 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-count {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--text-xs)/1.35 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-count:empty { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-action small {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1 var(--mono);
+  text-decoration: none;
+}
+
+body.create-workspace-ready #app #tab-explorer #btn-roll-similar {
+  gap: 6px;
+  text-align: left;
+}
+
+body.create-workspace-ready #app #tab-explorer #btn-roll-similar .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-action[aria-disabled="true"] {
+  color: var(--ink-3);
+  text-decoration: none;
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-taste-summary {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-taste-summary:empty { display: none; }
+
+body.create-workspace-ready #app #tab-explorer #btn-open-compare .candidate-compare-count {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer #btn-open-compare.is-open {
+  color: var(--ink);
+}
+
+/* The way on: the one brass button on the step, named for the world. */
+body.create-workspace-ready #app #tab-explorer .candidate-stage .create-stage-foot > .candidate-continue {
+  margin-left: auto;
+}
+
+/* Compare: one column per candidate, the same facts in rows. A row where
+   all of them agree steps back in tone. */
+body.create-workspace-ready #app #tab-explorer #compare-grid {
+  display: block;
+  overflow-x: auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table :is(th, td) {
+  padding: 6px var(--space-3) 6px 0;
+  vertical-align: top;
+  text-align: left;
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table thead :is(th, td):first-child,
+body.create-workspace-ready #app #tab-explorer .compare-table tbody th {
+  width: 136px;
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table tbody th {
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.35 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table tbody td {
+  color: var(--ink);
+  font: 400 var(--text-sm)/1.35 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table tbody tr:nth-child(odd) {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table tbody tr.is-same td {
+  color: var(--ink-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table tbody tr :is(th, td):first-child {
+  padding-left: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table .story-affordances {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 0 14px;
+  color: var(--ink-2);
+  font: 400 var(--text-xs)/1.35 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table :is(.compare-notes, .compare-actions) td {
+  font-family: var(--sans);
+  font-size: var(--text-xs);
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-table .compare-actions {
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-pick {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--text-sm)/1.25 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .compare-pick img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
   object-fit: cover;
 }
 
-/* A card in the shortlist is for choosing between worlds, so it carries only
-   what one is compared on. What each world is *for* is prose, and it is read
-   in Preview and in the comparison column, where there is room for it. */
-body.create-workspace-ready #app #tab-explorer .candidate-card .story-affordances {
-  display: none;
+body.create-workspace-ready #app #tab-explorer .compare-pick.is-selected img {
+  outline: 2px solid var(--brass, var(--accent));
+  outline-offset: 2px;
 }
 
-/* Step 3 · Choose ---------------------------------------------------------- */
+body.create-workspace-ready #app #tab-explorer .compare-remove {
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
+  margin-top: var(--space-3);
+}
+
+/* Step 3 · Choose ----------------------------------------------------------
+   The chosen world large, beside its seed, its numbers and its whole fit. */
+body.create-workspace-ready #app #tab-explorer .create-choose {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+  width: 100%;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-map {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  aspect-ratio: 2 / 1;
+  background: var(--sheet-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-map img {
+  display: block;
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-empty {
+  grid-area: 1 / 1;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-facts {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
 body.create-workspace-ready #app #tab-explorer .create-choose-seed {
   display: flex;
   align-items: flex-end;
@@ -626,12 +1006,118 @@ body.create-workspace-ready #app #tab-explorer .create-seed-field {
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-seed .create-action-choice {
-  display: grid;
-  gap: var(--space-1);
+body.create-workspace-ready #app #tab-explorer #header-seed-input {
+  font-family: var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-seed .create-action-choice small {
+body.create-workspace-ready #app #tab-explorer .create-chosen-seed {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-chosen-seed > span {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-chosen-seed-value {
+  color: var(--ink);
+  font: 500 var(--text-xl)/1.1 var(--mono);
+  letter-spacing: .02em;
+  user-select: all;
+}
+
+body.create-workspace-ready #app #tab-explorer #btn-copy-chosen-seed {
+  min-width: 52px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-figures:empty,
+body.create-workspace-ready #app #tab-explorer .create-choose-checks:empty,
+body.create-workspace-ready #app #tab-explorer .create-choose-stories:empty {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-figures dt {
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-figures dd {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font: 400 var(--text-base)/1.3 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-checks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-checks li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 18px;
+  border: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-checks li > span {
+  position: absolute;
+  left: 0;
+  font-family: var(--mono);
+  color: var(--ok);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-checks li.miss > span { color: var(--danger); }
+body.create-workspace-ready #app #tab-explorer .create-choose-checks li.unscored > span { color: var(--ink-3); }
+
+body.create-workspace-ready #app #tab-explorer .create-choose-checks em {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font: normal 400 var(--text-xs)/1.35 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-stories {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 0 var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-actions small {
   color: var(--ink-3);
   font-size: var(--text-xs);
 }
@@ -664,6 +1150,68 @@ body.create-workspace-ready #app #tab-explorer .create-seed-path > .text-btn {
   text-decoration: underline;
   text-decoration-color: var(--rule-2);
   text-underline-offset: 3px;
+}
+
+/* Choose's way on is a button, brass once building is what is left. */
+body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn:is(.create-stage-next, .candidate-continue) {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  text-decoration: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-primary:is(.create-stage-next, .candidate-continue) {
+  color: var(--ink-inverse);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-ghost.create-stage-next {
+  color: var(--ink-2);
+}
+
+/* Laptop and tablet: three across; the rail folds under the grid below
+   900px, where the step's foot keeps the way on in reach. */
+@media (max-width: 1099px) {
+  body.create-workspace-ready #app #tab-explorer .candidate-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 899px) {
+  body.create-workspace-ready #app #tab-explorer .candidate-board,
+  body.create-workspace-ready #app #tab-explorer .create-choose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .candidate-rail {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--space-4);
+  }
+}
+
+/* Phone: two across. */
+@media (max-width: 760px) {
+  body.create-workspace-ready #app #tab-explorer .candidate-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) 10px;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .candidate-numbers {
+    gap: 0 6px;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .compare-table {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .compare-table :is(th, td) {
+    width: 150px;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .compare-table tbody th,
+  body.create-workspace-ready #app #tab-explorer .compare-table thead :is(th, td):first-child {
+    width: 96px;
+  }
 }
 
 /* Step 4 · Build ------------------------------------------------------------
@@ -1323,7 +1871,7 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
   line-height: 1.35;
 }
 
-/* An unsearched brief: six empty slots in the shape a search fills -- a map
+/* An unsearched brief: twelve empty slots in the shape a search fills -- a map
    and a fit against the brief for each -- so the panel shows what is coming
    instead of only saying it. Tone, no frames; the bars vary so the row does
    not read as one repeated tile. */
@@ -1331,7 +1879,7 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-3);
-  width: min(100%, 720px);
+  width: min(100%, 760px);
   margin: 0 auto var(--space-5);
 }
 #app .candidate-ghost { display: grid; gap: var(--space-2); }
@@ -1356,7 +1904,7 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
 #app .candidate-ghost:nth-child(5) .candidate-ghost-fit { --fit: 46%; }
 #app .candidate-ghost:nth-child(6) .candidate-ghost-fit { --fit: 63%; }
 @media (max-width: 760px) {
-  #app .candidate-ghosts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #app .candidate-ghosts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* Laptop: the reading narrows before the brief does. */

@@ -323,9 +323,10 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             "generated markup must use delegated events rather than inline code",
         )
         self.assertIn("function setupDelegatedActions", self.app)
+        # A candidate card no longer builds (step 4 does), so the generate
+        # action is only the World preview's, in index.html.
         for action in (
-            "candidate-inspect", "candidate-generate", "candidate-compare",
-            "candidate-curate", "restore-revision", "health-focus",
+            "candidate-compare", "candidate-curate", "restore-revision", "health-focus",
             "health-repair", "open-codex-view",
             "create-checkpoint", "open-world",
             "favorite-world", "migrate-world", "delete-world",
@@ -348,7 +349,9 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         stamp = self.candidate_results.split("function contractStamp")[1]
         stamp = stamp.split("\n      function ")[0]
         compare = self.candidate_results.split("function renderCompare")[1]
-        compare = compare.split("\n      function renderTray")[0]
+        compare = compare.split("\n      function clearComparison")[0]
+        fit = self.candidate_results.split("function fitSummary")[1]
+        fit = fit.split("\n      function ")[0]
         figure = self.app.split("function figure")[1].split("\nfunction ")[0]
 
         # Together these values exercise double quotes, apostrophes, angle
@@ -356,18 +359,21 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         for expression in (
             "escapeHtml(world.seed)",
             "escapeHtml(world.thumbnail",
-            "escapeHtml(world.preset",
-            "escapeHtml(item)",
+            "escapeHtml(candidateName(world))",
             "escapeHtml(decision.note)",
-            "escapeHtml(decision.reason",
-            "escapeHtml(taste.explanation",
-            # The stamp is built from a fixed vocabulary and a measured score;
-            # both are escaped on the way into the plate anyway.
-            "escapeHtml(stamp.mark)",
-            "escapeHtml(stamp.word)",
-            "escapeHtml(note)",
+            "escapeHtml(decision.reason)",
+            # The fit line and its tip carry check labels and targets, which
+            # come from the brief: escaped in both places.
+            "escapeHtml(fit.detail)",
+            "escapeHtml(fit.text)",
+            "escapeHtml(continents)",
+            "escapeHtml(facts.islands)",
+            "escapeHtml(facts.largest)",
         ):
             self.assertIn(expression, candidate)
+        # The fit's words are counts and a fixed vocabulary; its detail is
+        # built here and escaped where it is written.
+        self.assertNotIn("innerHTML", fit)
         for expression in (
             "escapeHtml(check.label)",
             "escapeHtml(check.target)",
@@ -377,10 +383,15 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         # The stamp's own words are chosen here, never taken from the search.
         self.assertNotIn("contract.status}", stamp)
         self.assertIn("escapeHtml(item.thumbnail", compare)
-        self.assertIn("escapeHtml(item.preset", compare)
-        # Status is now mapped to a fixed visual class, never interpolated.
+        self.assertIn("escapeHtml(item.seed)", compare)
+        self.assertIn("escapeHtml(candidateName(item))", compare)
+        self.assertIn("escapeHtml(story)", compare)
+        self.assertIn("escapeHtml(note)", compare)
+        # Every cell goes through one writer that escapes its text and tip.
+        self.assertIn("escapeHtml(text)", compare)
+        self.assertIn("escapeHtml(tip)", compare)
+        # Status is mapped to a fixed visual class, never interpolated.
         self.assertNotIn("escapeHtml(contract.status", compare)
-        self.assertIn("contractTone(contract)", compare)
         self.assertIn("escapeHtml(label)", figure)
         self.assertIn("escapeHtml(value)", figure)
 

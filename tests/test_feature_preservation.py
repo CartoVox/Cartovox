@@ -207,6 +207,12 @@ def test_every_retirement_is_recorded_against_a_baseline_identity_and_a_reason()
                          set(current["storage_keys"])),
         "desktop_bridge_methods": (set(baseline["desktop_bridge_methods"]),
                                    set(current["desktop_bridge_methods"])),
+        # A tab can leave too (Delta V5: Compare became a view of Create's
+        # step 2); it is held to the same three questions.
+        "html_tabs": (set(baseline["html"]["html_tabs"]),
+                      set(current["html"]["html_tabs"])),
+        "contextual_tabs": (set(baseline["html"]["contextual_tabs"]),
+                            set(current["html"]["contextual_tabs"])),
     }
     assert set(RETIRED_SINCE_BASELINE) <= set(known)
     for collection, retirements in RETIRED_SINCE_BASELINE.items():

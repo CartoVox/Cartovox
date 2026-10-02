@@ -11,8 +11,9 @@ the whole of World. It also has four nested scrollers, three competing
 primaries, and three actions offered under six buttons. Every one of those is a
 thing a redesign could quietly drop.
 
-So every interactive element in `#tab-explorer`, `#tab-history` and
-`#tab-compare` declares where an author reaches it:
+So every interactive element in `#tab-explorer` and `#tab-history` declares
+where an author reaches it (Compare was a third tab until Delta V5; it is a
+view of step 2 in `#tab-explorer` now):
 
     PERSISTENT   on screen whenever Create has resolved a route
     MODE:<name>  inside a summoned surface, reachable from a named trigger
@@ -82,7 +83,7 @@ def _identified(markup: str) -> set[str]:
 #: test_the_manifest_is_what_the_markup_generates holds it to the source.
 MANIFEST = committed_manifest("create")
 HOME = MANIFEST["tabs"]
-BRIEF, DEEP_TIME, COMPARE = HOME["brief"], HOME["deep-time"], HOME["compare"]
+BRIEF, DEEP_TIME = HOME["brief"], HOME["deep-time"]
 
 #: Every mode must be summonable from something that is itself always on
 #: screen, or from a control reached from one. Hand-written, in decisions.py.
@@ -245,7 +246,11 @@ def test_brief_is_still_the_biggest_surface_in_create():
     164 after the Delta V5 step shell: the step bar's seven steps (four on
     the search path, three on Import/Draw), a Back on each stage and the way
     forward from three of them, Edit brief on Build, and Start from Deep Time
-    beside "I have a seed" -- navigation, not options.
+    beside "I have a seed" -- navigation, not options. 167 from Delta V5's
+    track 2: the Compare tab's two and the shortlist tray's button folded
+    into step 2's rail (Compare N, Back to the grid), the filters' fold
+    button went, and step 2 and 3 gained Search again, the rail's depth,
+    Copy the seed and Preview on the map.
     """
     counts = {name: len(_identified(_tab_markup(a, b))) for name, a, b in TABS}
     committed = sum(len(table) for table in HOME.values())
@@ -534,10 +539,10 @@ def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
     assert "btn-primary" not in boot
     assert "routeElement: 'btn-roll-batch'" not in boot
     css = (ROOT / "web" / "create-workspace.css").read_text(encoding="utf-8")
-    gate = css[css.index(':not([data-create-results="true"]) :is('):]
-    gate = gate[:gate.index("}")]
-    for hidden in (".roll-actions", "#candidate-controls", "#candidate-taste-summary"):
-        assert hidden in gate, f"{hidden} must wait for results"
+    # The rail -- variations, the filters, taste -- arrives with results.
+    rail = css[css.index(':not([data-create-results="true"]) .candidate-rail {'):]
+    rail = rail[:rail.index("}")]
+    assert "display: none" in rail, "the rail must wait for results"
     controls = (ROOT / "web" / "create-generation-controls.js").read_text(
         encoding="utf-8")
     assert "tab.dataset.createResults" in controls
@@ -555,8 +560,10 @@ def test_a_finished_search_shows_what_it_found():
     body = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("function reveal()"):]
     body = body[:body.index("\n      }")]
     assert "scrollIntoView" in body
-    assert "state.candidateWorlds?.length" in body, (
+    assert "currentWorlds().length" in body, (
         "an empty result set must not scroll anywhere")
+    # The step's heading names the set, so it is what stays in view.
+    assert "create-candidates-title" in body
     roll = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("async function search"):]
     roll = roll[:roll.index("function contractBadge")]
     assert "reveal();" in roll
@@ -581,7 +588,9 @@ def test_focus_follows_the_results_for_anyone_not_using_a_mouse():
     """After a 45-second wait the next Tab should land in the results."""
     body = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("function reveal()"):]
     body = body[:body.index("\n      }")]
-    assert ".candidate-card button" in body
+    # The card holding the group's one tab stop: the chosen one, or the
+    # first.
+    assert '.candidate-pick[tabindex="0"]' in body
     assert "preventScroll: true" in body, (
         "focusing must not undo the scroll that just happened")
 
@@ -614,7 +623,7 @@ def test_the_ask_lives_on_the_edge_and_the_answer_owns_the_canvas():
 
     # And the answer's stage keeps what is genuinely about the results.
     for control in ('seed-grid', 'candidate-filter', 'candidate-sort',
-                    'btn-roll-similar'):
+                    'btn-roll-similar', 'candidate-compare', 'btn-open-compare'):
         assert control in answer, f"{control} is about the answer, not the ask"
 
 
@@ -672,24 +681,25 @@ def test_the_way_to_an_existing_map_is_a_segment_not_a_link():
     assert 'data-capability-task="import_map"' not in route
 
 
-def test_the_shortlist_filters_open_from_the_row_above_them():
-    """Collapsed -- which is their default -- the filters' own bar held one
-    button and 41px of nothing else.
-
-    `data-collapse-toggle` is the shell's own way to let a panel's handle live
-    somewhere useful; the World map library already uses it. The generated bar
-    disappears when an authored toggle claims the panel.
-    """
-    roll = INDEX[INDEX.index('<div class="roll-actions">'):]
-    roll = roll[:roll.index("</div>")]
-    assert 'id="btn-toggle-shortlist-filters"' in roll
-    assert 'data-collapse-toggle' in roll
-    assert 'aria-controls="candidate-controls"' in roll
-    # The panel needs the id the toggle points at, or the shell renders its
-    # own bar again and nothing is saved.
-    assert 'class="candidate-controls" id="candidate-controls"' in INDEX
-    shell = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
-    assert "[data-collapse-toggle]" in shell
+def test_the_shortlist_stands_in_the_rail_beside_the_grid():
+    """Step 2's rail (Delta V5): the search's depth and its result, Search
+    again, the variations of the chosen world, the shortlist's filter, sort
+    and taste, and Compare -- type and space beside the grid, nothing folded
+    behind a button, nothing framed. The way on is the stage's foot."""
+    stage = INDEX[INDEX.index('<div class="candidate-stage create-stage"'):]
+    stage = stage[:stage.index('<div id="create-stage-choose"')]
+    rail = stage[stage.index('<aside class="candidate-rail"'):]
+    rail = rail[:rail.index("</aside>")]
+    for control in ("candidate-search-depth", "candidate-search-summary",
+                    "btn-search-again", "btn-roll-similar", "candidate-filter",
+                    "candidate-sort", "candidate-taste-influence",
+                    "btn-clear-curation", "btn-open-compare", "compare-count"):
+        assert f'id="{control}"' in rail, control
+    assert "data-collapsible" not in rail
+    assert 'id="btn-toggle-shortlist-filters"' not in INDEX
+    foot = stage[stage.rindex('<div class="create-stage-foot">'):]
+    assert 'id="btn-create-to-choose"' in foot
+    assert 'btn-primary' in foot[foot.index('id="btn-create-to-choose"') - 40:]
 
 
 def test_the_setup_bands_read_as_one_region():
@@ -707,7 +717,7 @@ def test_the_setup_bands_read_as_one_region():
     assert 'id="create-steps"' in contract
     assert 'class="create-toolbar"' not in contract
     build = INDEX[INDEX.index('<div id="create-stage-build"'):]
-    assert build.index('class="create-toolbar"') < build.index('<aside id="shortlist-tray"')
+    assert build.index('class="create-toolbar"') < build.index('<section id="tab-history"')
 
     base = STYLES[STYLES.index("\n.create-contract {") + 1:]
     base = base[:base.index("}")]

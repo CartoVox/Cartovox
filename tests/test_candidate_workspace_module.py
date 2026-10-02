@@ -101,7 +101,7 @@ def test_restore_migrates_old_decisions_and_controls_are_owned_once():
     assert result["state"]["candidateCuration"] == {}
     assert result["state"]["compareSeeds"] == []
     assert result["controls"]["candidate-search-summary"]["text"].startswith(
-        "6 of 18 seeds met")
+        "6 of 18 passed")
     assert result["controls"]["compare-count"]["text"] == "0"
     # Nothing to say before the first favourite or rejection.
     assert result["controls"]["candidate-taste-summary"]["html"] == ""
@@ -178,3 +178,49 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert source.count("target.addEventListener(") == 1
     assert source.count("listener.target.removeEventListener?.(") == 1
     assert "version !== actionVersion" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_chosen_world_and_the_variations_survive_a_reload():
+    """Step 2's choice is part of the workspace: the chosen seed, the 24
+    variations of one world and which set the grid shows come back after a
+    reload. A choice that names a world in neither set does not."""
+    result = _run("""
+      const rows={};
+      const storage={getItem:key=>rows[key]||null,
+        setItem(key,value){rows[key]=value;},removeItem:key=>delete rows[key]};
+      const state={candidateWorlds:[{seed:11,label:'World A'},{seed:12,label:'World B'}],
+        candidateVariations:[{seed:91,label:'World B·1'},{seed:92,label:'World B·2'}],
+        variationResult:{budget:24,pass_count:20,parent_seed:12},
+        candidateVariationParent:12,candidateView:'variations',candidateSelected:92,
+        searchResult:{budget:36,pass_count:30,results:[{},{}]},candidateCuration:{},
+        compareSeeds:new Set([11,92]),candidateFilter:'all',candidateSort:'score',
+        candidateTasteInfluence:'balanced'};
+      candidates.create({document,state,storage}).save();
+      const fresh={};
+      candidates.create({document,state:fresh,storage,
+        compareCount:controls['compare-count']}).restore();
+      const stale=JSON.parse(rows['fantasymap.candidateWorkspace']);
+      stale.selected=4242;delete stale.results[0].label;
+      rows['fantasymap.candidateWorkspace']=JSON.stringify(stale);
+      const migrated={};
+      candidates.create({document,state:migrated,storage}).restore();
+      process.stdout.write(JSON.stringify({
+        selected:fresh.candidateSelected,view:fresh.candidateView,
+        parent:fresh.candidateVariationParent,
+        variations:fresh.candidateVariations.map(row=>row.label),
+        compare:Array.from(fresh.compareSeeds),
+        count:controls['compare-count'].textContent,
+        staleSelected:migrated.candidateSelected,
+        named:migrated.candidateWorlds.map(row=>row.label)}));
+    """)
+    assert result == {
+        "selected": 92,
+        "view": "variations",
+        "parent": 12,
+        "variations": ["World B·1", "World B·2"],
+        "compare": [11, 92],
+        "count": 2,
+        "staleSelected": None,
+        "named": ["World A", "World B"],
+    }

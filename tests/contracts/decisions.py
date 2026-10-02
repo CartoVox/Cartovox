@@ -152,8 +152,9 @@ CREATE = {
         # --- one stage per step (Delta V5 Create flow, track 1) ---------------
         # Step 1 · Describe: the brief, its reading, and the search beneath.
         "#create-stage-describe": "MODE:brief",
-        # Step 3 · Choose: the seed and its preview, until track 2 brings the
-        # chosen candidate here.
+        # Step 3 · Choose: the chosen candidate large, its seed (shown here
+        # first, with Copy), its fit and the quick look on the map -- or, on
+        # the "I have a seed" path, the seed field and Preview this seed.
         "#create-stage-choose": "MODE:choose",
         # Step 4 · Build: what a build makes and costs, the generation
         # options, the foundation-map row while a map is attached, Generate.
@@ -186,16 +187,19 @@ CREATE = {
         # The known-seed path's card, shown by "I have a seed" beside the
         # search; its one control returns to the search.
         "#create-seed-path": "NESTED:btn-create-seed-shortcut",
-        "#candidate-controls": "NESTED:btn-toggle-shortlist-filters",
-        "#shortlist-tray": "MODE:shortlist",
+        # The rail of step 2 (Delta V5 Create flow, track 2): search depth,
+        # Search again, the variations, the shortlist filters and Compare
+        # stand beside the grid whenever there are results.
+        "#candidate-controls": "MODE:candidates",
+        # Compare: two to six candidates side by side, opened over the grid
+        # from the rail's Compare (N); it replaced the Compare tab.
+        "#candidate-compare": "NESTED:btn-open-compare",
         # --- Deep Time --------------------------------------------------------
         ".history-controls": PERSISTENT,
         "#history-editor-closed": PERSISTENT,
         ".history-saved-field": PERSISTENT,
         "#history-empty": "MODE:mask",
         "#history-result": "MODE:playback",
-        # --- Compare: one page, its head always on screen --------------------
-        "#tab-compare": PERSISTENT,
     },
     "controls": {},
     #: Every mode must be summonable from something that is itself always on
@@ -209,7 +213,6 @@ CREATE = {
         "MODE:candidates": "btn-roll-batch",
         "MODE:choose": "create-step-choose",
         "MODE:build": "create-step-build",
-        "MODE:shortlist": "shortlist-tray",
         "MODE:mask": "history-mask-canvas",
         "MODE:playback": "btn-run-history",
     },
@@ -225,6 +228,27 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "data:button:data-tab=compare;data-workspace=create": (
+        "id:btn-open-compare",
+        "Delta V5 Create flow, track 2 (2026-10-02): Compare stopped being a "
+        "Create tab. The same two-to-six comparison opens over step 2's grid "
+        "from the rail's Compare (N), which carries the tab's count."),
+    "shortlist-tray-compare": (
+        "btn-open-compare",
+        "Delta V5 Create flow, track 2: the floating tray that listed the "
+        "compared candidates and opened the Compare tab went; the cards' own "
+        "Compare toggles show who is in, and the rail's Compare (N) opens the "
+        "comparison over the grid."),
+    "data:button:data-open-tab=explorer|occurrence:1": (
+        "id:btn-candidates-back",
+        "Delta V5 Create flow, track 2: the Compare tab's Back to Create. The "
+        "comparison is a view of step 2 now, and ← Back to the grid returns "
+        "from it."),
+    "data:button:data-open-tab=explorer|occurrence:2": (
+        "data:button:data-open-tab=explorer",
+        "Delta V5 Create flow, track 2: the World preview's Back to shortlist "
+        "is the same button; with the Compare tab's twin gone it is the only "
+        "one, so it lost its occurrence number."),
     "label:summary:Nations, cultures and tongues none yet — describe your empires here": (
         "label:summary:Nations, cultures and tongues none yet",
         "Delta V5 explanation cut (2026-10-02): the summary's empty count "
@@ -354,6 +378,10 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "btn-toggle-shortlist-filters": (
+        "Delta V5 Create flow, track 2 (2026-10-02): the shortlist filters, "
+        "sort and taste influence stand in step 2's rail beside the grid, so "
+        "the button that unfolded them has nothing left to fold."),
     "label:a:cartovox.org|occurrence:2": (
         "Delta V5 (explanations cut, 2026-10-02): the manual linked "
         "cartovox.org twice; the prose copy under Limits went with the "
@@ -396,6 +424,20 @@ RETIRED: dict[str, str] = {
 #: why). tests/test_world_surface_reachability.py checks every entry has a
 #: reason and that the new label is really what the app says.
 RELABELLED: dict[str, tuple[str, str, str]] = {
+    "btn-roll-batch": (
+        "Find 6 strong matches", "Find 12 strong matches",
+        "Delta V5 Create flow, track 2 (2026-10-02): twelve fills every row "
+        "at two, three, four or six across; every seed tried is drawn on the "
+        "way, so twelve costs no more search time than six."),
+    "btn-create-to-choose": (
+        "Choose →", "Continue →",
+        "Delta V5 Create flow, track 2: step 2's one brass button. It names "
+        "the chosen world (Continue with World C →) and stays in place, "
+        "disabled with its reason, until a card is chosen."),
+    "btn-create-to-build": (
+        "Build →", "Continue to Build →",
+        "Delta V5 Create flow, track 2: Choose's way on is a button, brass "
+        "once building is what is left."),
     "storage-backups-include-cache": (
         "Include display cache in project backups (larger files; the cache "
         "is otherwise rebuilt after import)",

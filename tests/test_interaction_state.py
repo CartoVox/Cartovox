@@ -189,7 +189,7 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             "No worlds yet",
             "Candidate search did not finish",
             "No world met every must-have",
-            "No candidates selected for comparison",
+            "Nothing to compare yet",
         ):
             self.assertIn(title, APP + CANDIDATE_RESULTS)
         self.assertIn(

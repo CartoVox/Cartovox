@@ -5714,59 +5714,55 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .search-budget select { width: auto; min-height: 32px; padding-block: var(--space-1); }
 
-/* A candidate reads as a specimen plate: the plate and its stamp, a caption
-   under it, a title block, the measurements, and one row of controls that
-   all belong to the same family. This block is the only place the card's
-   controls are described — they used to be redefined, differently, in four
-   stylesheets, which is why Compare never looked like its neighbours. */
+/* A candidate is one radio of step 2's choice: the map, a short name, three
+   numbers and its fit, then a quiet row of tools -- Compare and More -- that
+   belong to the same family. This block is the only place the card's tools
+   are described; they used to be redefined, differently, in four
+   stylesheets, which is why Compare never looked like its neighbours.
+   Layout (columns, the rail, the chosen card's outline) is the Create
+   stage's, in create-workspace.css. */
 .candidate-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .candidate-card { position: relative; }
-.candidate-card.selected-compare { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line); }
-/* The seed is an eyebrow over the headline. Side by side on one baseline the
-   headline ellipsised at card width and the seed still crowded it. */
-.candidate-card .card-title-row { display: grid; gap: 1px; }
-.candidate-card .card-title { white-space: normal; line-height: 1.25; }
 
-/* Preview | Compare | More, then the commitment across the full width. More
-   is an icon: its label cost a third of a 250px row to say nothing. */
-.candidate-card .card-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 6px;
-  width: 100%;
-}
-.candidate-card .card-actions .btn {
-  width: 100%;
-  min-width: 0;
-  padding: 0 10px;
-}
-.candidate-card .card-actions .candidate-generate { grid-column: 1 / -1; }
-/* The one control that spends an hour of compute wears the brass. It used to
-   be a filled primary button repeated on every card in the grid, so the
-   loudest thing on the page was the choice the author had not made yet. */
-.btn.candidate-generate {
-  border-color: var(--brass-line);
+.candidate-card-tools .compare-choice {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
   background: transparent;
-  color: var(--brass);
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
 }
-.btn.candidate-generate:hover {
-  border-color: var(--brass);
-  background: var(--brass-dim);
-  color: var(--brass);
+.candidate-card-tools .compare-choice:hover,
+.candidate-card-tools .compare-choice:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.compare-choice[aria-pressed="true"] {
-  background: var(--accent-dim);
-  border-color: var(--accent-line);
-  color: var(--accent-hi);
+/* In the comparison: said in ink and a tick, never in the brass the chosen
+   card wears. */
+.candidate-card-tools .compare-choice[aria-pressed="true"] { color: var(--ink); }
+.candidate-card-tools .compare-choice[aria-pressed="true"]::before {
+  content: '✓';
+  margin-right: var(--space-1);
+  font-family: var(--mono);
 }
 
 .candidate-more { position: relative; min-width: 0; }
 .candidate-more > summary {
-  width: var(--control-h);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
   padding: 0;
+  color: var(--ink-3);
   list-style: none;
+  text-decoration: none;
   box-sizing: border-box;
+  cursor: pointer;
 }
+.candidate-more > summary:hover { color: var(--ink); }
 .candidate-more > summary::-webkit-details-marker { display: none; }
 .candidate-more > summary::marker { content: ''; }
 .candidate-more > summary .icon { width: 16px; height: 16px; }
@@ -5883,36 +5879,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 
 /* ================================================================ compare == */
 
-.compare-page { max-width: none; }
-.compare-grid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(280px, 360px);
-  gap: var(--space-4);
-  align-items: start;
-  overflow-x: auto;
-  padding-bottom: 20px;
-}
-.compare-grid .empty-state { min-height: 260px; }
-.compare-column {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--bg-raised);
-}
-.compare-column > img { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; display: block; }
-.compare-column-body { padding: var(--space-4); }
-.compare-column h2 { margin: var(--space-1) 0 var(--space-3); font-family: var(--display); font-size: var(--text-xl); }
-.compare-facts {
-  display: grid;
-  grid-template-columns: minmax(90px, 1fr) auto;
-  gap: var(--space-1) var(--space-3);
-  margin: var(--space-3) 0;
-  font-size: var(--text-sm);
-}
-.compare-facts dt { color: var(--ink-3); }
-.compare-facts dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+/* The comparison is a view of step 2 (create-workspace.css lays it out). */
+#compare-grid .empty-state { min-height: 260px; }
 
 .compare-scale-help {
   margin: -2px 0 14px;
@@ -7431,7 +7399,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .history-mask-audit > div { min-width: 0; }
   .history-mask-audit p { grid-column: 1 / -1; }
   .history-canvas-legend span:last-child { display: none; }
-  .compare-grid { grid-auto-columns: minmax(270px, 88vw); }
   .studio-layout {
     display: flex;
     flex-direction: column;

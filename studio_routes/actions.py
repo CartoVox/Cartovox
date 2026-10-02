@@ -80,7 +80,7 @@ def post_search(body: Body, _params: Mapping[str, str],
 
     return JsonResponse(search_candidates(
         body.get("brief"),
-        count=body.get("count", 6),
+        count=body.get("count", 12),
         budget=body.get("budget", 30),
         search_seed=body.get("search_seed", 60613),
         width=body.get("width", 240),

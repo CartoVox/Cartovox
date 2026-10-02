@@ -521,6 +521,11 @@ since Delta V4, which was shared with invited testers on 30 September
   button that builds. Reset all and the setup guide sit at the head of the
   brief. Nothing was removed: every control is still there, on the step it
   belongs to.
+- **Twelve candidates, and choosing one is a click.** Find 12 strong matches fills the Candidates step with twelve worlds in full rows, each with its map, a short name (World A to World L), three numbers and how well it fits your brief. Click a card to choose it (arrow keys and Enter work too); **Continue with World C →** takes it to Choose. Building happens on the Build step, so the cards no longer carry build buttons. Favourites, rejections, notes, filters, sort and taste influence are all still there, beside the grid.
+- **Compare opens over the candidates.** Compare two to six side by side, the same facts in rows, with the rows where they differ standing out. It opens from Compare (N) beside the grid and returns to it; the separate Compare tab is gone.
+- **Show 24 variations of the chosen world.** The 24 fill the same grid, with a way back to the twelve. Your choice, the variations and which set you were looking at all survive a reload.
+- **Choose shows the world you picked, large, with its seed.** The seed appears here for the first time (with Copy), with every check of your brief and Preview on the map. A seed you bring with "I have a seed" gets the same view once you preview it.
+- **Searches are quicker.** Every seed tried is drawn as it is scored, instead of solving the shortlisted ones a second time: twelve results cost no more than six did, and 24 variations take about half as long. Quick now tries 24 seeds (about 20 s), Thorough 36 (about 25 s), Deep 72 (about 50 s). At the same depth a search finds exactly the worlds it found before.
 
 ## Simpler, steadier panels
 

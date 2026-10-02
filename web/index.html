@@ -395,10 +395,6 @@
         <button class="tab-btn" data-workspace="create" data-tab="history" aria-label="Deep Time geology" aria-controls="tab-history" title="Geological history before people and realms">
           <svg class="icon"><use href="#i-rotate"/></svg><span>Deep Time</span>
         </button>
-        <button class="tab-btn" data-workspace="create" data-tab="compare" aria-label="Compare" aria-controls="tab-compare" title="Compare shortlisted candidates">
-          <svg class="icon"><use href="#i-shuffle"/></svg><span>Compare</span>
-          <span class="tab-count" id="compare-count">0</span>
-        </button>
         <button class="tab-btn" data-workspace="world" data-tab="studio" aria-label="Map" aria-controls="tab-studio" title="Explore the active world">
           <svg class="icon"><use href="#i-globe"/></svg><span>Map</span>
         </button>
@@ -1576,15 +1572,15 @@
               <div class="candidate-search-row">
                 <div class="search-budget">
                   <label for="brief-budget">Search depth</label>
-                  <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+                  <select id="brief-budget"><option value="24">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
                 </div>
                 <button id="btn-roll-batch" class="btn btn-ghost"
                         aria-describedby="candidate-search-consequence">
-                  <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
+                  <svg class="icon"><use href="#i-dice"/></svg> Find 12 strong matches
                 </button>
               </div>
               <div class="candidate-search-commit">
-                <small id="candidate-search-consequence" data-keep-note><span id="candidate-search-cost">about 45 s</span></small>
+                <small id="candidate-search-consequence" data-keep-note><span id="candidate-search-cost">about 25 s</span></small>
                 <!-- The two other ways in: a seed already known (step 3
                      with its seed field), and Deep Time, unchanged. -->
                 <button type="button" id="btn-create-seed-shortcut"
@@ -1601,75 +1597,90 @@
           </div>
           </div>
 
-          <!-- Step 2 · Candidates (and the Import/Draw doors). -->
+          <!-- Step 2 · Candidates (and the Import/Draw doors). The twelve
+               matches -- or 24 variations of one -- as one choice: a card is
+               a radio, the comparison opens over the grid, the rail holds the
+               search and the shortlist, the foot the way on. -->
           <div class="candidate-stage create-stage" data-create-stage="candidates" hidden>
-            <header class="page-head compact">
-              <div>
-                <span class="eyebrow">Find your world</span>
-                <h2 id="create-candidates-title" tabindex="-1">Worlds checked against your brief</h2>
-              </div>
+            <header class="create-stage-head candidate-stage-head">
+              <h2 id="create-candidates-title" tabindex="-1">Candidates</h2>
+              <button type="button" id="btn-candidates-back" class="text-btn candidate-view-back"
+                      hidden>← Back to the 12</button>
             </header>
-            <div class="roll-actions">
-              <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Show 24 variations of this seed</button>
-              <!-- The shortlist filters open from here rather than from a bar
-                   of their own. Collapsed — which is their default — that bar
-                   held one button and 41px of nothing else. `data-collapse-toggle`
-                   is the shell's own way to let a panel's handle live somewhere
-                   useful; the map library in World already uses it. -->
-              <button type="button" id="btn-toggle-shortlist-filters"
-                      class="btn btn-ghost" data-collapse-toggle
-                      aria-controls="candidate-controls">
-                <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
-                <span class="panel-collapse-label">Shortlist filters</span>
-              </button>
-              <span id="candidate-search-summary" class="side-note"></span>
+            <div class="candidate-board">
+              <div class="candidate-main">
+                <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
+                <div id="seed-grid" class="card-grid candidate-grid"
+                     aria-labelledby="create-candidates-title"></div>
+                <!-- Compare: two to six candidates side by side, the same
+                     facts in rows. A view of this step, not a tab. -->
+                <section id="candidate-compare" class="candidate-compare" hidden
+                         aria-labelledby="create-candidates-title">
+                  <div id="compare-grid" class="compare-grid"></div>
+                  <button type="button" class="text-btn candidate-compare-clear"
+                          data-ui-action="clear-comparison">Clear comparison</button>
+                </section>
+              </div>
+              <aside class="candidate-rail" aria-label="Search and shortlist">
+                <div class="candidate-rail-group">
+                  <label class="candidate-rail-field" for="candidate-search-depth">
+                    <span>Search depth</span>
+                    <select id="candidate-search-depth"><option value="24">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+                  </label>
+                  <p id="candidate-search-summary" class="candidate-rail-count" role="status"></p>
+                  <button type="button" id="btn-search-again" class="text-btn candidate-rail-action">Search again <small id="candidate-rail-cost">about 25 s</small></button>
+                  <button type="button" id="btn-roll-similar" class="text-btn candidate-rail-action"
+                          data-tip="24 neighbouring seeds · about 20 s"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label">Show 24 variations of this seed</span></button>
+                </div>
+                <div class="candidate-rail-group candidate-controls" id="candidate-controls"
+                     role="group" aria-label="Shortlist">
+                  <label class="candidate-rail-field"><span>Show</span>
+                    <select id="candidate-filter">
+                      <option value="all">All candidates</option>
+                      <option value="favorites">Favourites</option>
+                      <option value="kept">Not rejected</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </label>
+                  <label class="candidate-rail-field"><span>Sort</span>
+                    <select id="candidate-sort">
+                      <option value="score">Best brief match</option>
+                      <option value="diversity">Most distinctive</option>
+                      <option value="land">Most land</option>
+                      <option value="seed">Seed number</option>
+                    </select>
+                  </label>
+                  <label class="candidate-rail-field" data-tip="Favourites and rejections steer the next search"><span>Taste influence</span>
+                    <select id="candidate-taste-influence">
+                      <option value="off">Off</option>
+                      <option value="gentle">Gentle</option>
+                      <option value="balanced" selected>Balanced</option>
+                      <option value="strong">Strong</option>
+                    </select>
+                  </label>
+                  <div id="candidate-taste-summary" class="candidate-taste-summary" aria-live="polite"></div>
+                  <button id="btn-clear-curation" class="text-btn candidate-rail-action" type="button">Clear decisions</button>
+                </div>
+                <div class="candidate-rail-group">
+                  <button type="button" id="btn-open-compare" class="text-btn candidate-rail-action"
+                          aria-controls="candidate-compare" aria-expanded="false">Compare <span class="candidate-compare-count" id="compare-count">0</span></button>
+                </div>
+              </aside>
             </div>
-            <div class="candidate-controls" id="candidate-controls"
-                 aria-label="Shortlist controls"
-                 data-collapsible data-collapse-default="true"
-                 data-collapse-label="Shortlist filters">
-              <label><span>Show</span>
-                <select id="candidate-filter">
-                  <option value="all">All candidates</option>
-                  <option value="favorites">Favourites</option>
-                  <option value="kept">Not rejected</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </label>
-              <label><span>Sort</span>
-                <select id="candidate-sort">
-                  <option value="score">Best brief match</option>
-                  <option value="diversity">Most distinctive</option>
-                  <option value="land">Most land</option>
-                  <option value="seed">Seed number</option>
-                </select>
-              </label>
-              <label title="Favourites and rejections steer the next search; notes stay in this browser."><span>Taste influence</span>
-                <select id="candidate-taste-influence">
-                  <option value="off">Off</option>
-                  <option value="gentle">Gentle</option>
-                  <option value="balanced" selected>Balanced</option>
-                  <option value="strong">Strong</option>
-                </select>
-              </label>
-              <button id="btn-clear-curation" class="btn btn-ghost btn-sm" type="button">Clear decisions</button>
-            </div>
-            <div id="candidate-taste-summary" class="candidate-taste-summary" aria-live="polite"></div>
-            <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
-            <div id="seed-grid" class="card-grid candidate-grid"></div>
             <div class="create-stage-foot">
               <button type="button" id="btn-create-back-candidates" class="text-btn create-stage-back"
                       data-create-back>← Back</button>
-              <button type="button" id="btn-create-to-choose" class="text-btn create-stage-next"
-                      data-create-go="choose">Choose →</button>
+              <button type="button" id="btn-create-to-choose" class="btn btn-primary candidate-continue"
+                      data-create-go="choose">Continue →</button>
             </div>
           </div>
-          <!-- Step 3 · Choose. Until the candidate stage lands here, the
-               seed and its preview. -->
+          <!-- Step 3 · Choose. The chosen world large, its seed for the first
+               time, its full fit, and the quick look on the map -- or, on
+               the "I have a seed" path, the seed field in the same place. -->
           <div id="create-stage-choose" role="region" class="create-stage create-stage-choose"
                data-create-stage="choose" aria-labelledby="create-choose-title" hidden>
             <header class="create-stage-head">
-              <h2 id="create-choose-title" tabindex="-1">Choose your world</h2>
+              <h2 id="create-choose-title" tabindex="-1">Your seed</h2>
             </header>
             <div id="create-seed-path" class="create-seed-path"
                  role="group" aria-labelledby="create-seed-path-title" hidden>
@@ -1677,24 +1688,44 @@
               <button type="button" id="btn-create-seed-exit"
                       class="text-btn">Search for candidates instead</button>
             </div>
-            <div class="create-choose-seed">
-              <label class="create-seed-field">
-                <span>Seed</span>
-                <input type="number" id="header-seed-input" value="60613"
-                       min="0" max="2147483647" step="1" placeholder="60613"
-                       aria-label="World seed" aria-describedby="create-contract-inputs">
-              </label>
-              <div class="create-action-choice">
-                <button id="btn-quick-preview" class="btn btn-ghost"
-                        aria-describedby="create-preview-consequence">Preview this seed</button>
-                <small id="create-preview-consequence" data-keep-note>A quick rough map · nothing is saved</small>
+            <div id="create-choose" class="create-choose" data-choose-kind="seed">
+              <figure class="create-choose-map">
+                <img id="create-choose-image" alt="" hidden>
+                <figcaption id="create-choose-empty" class="create-choose-empty">Preview the seed to see its map</figcaption>
+              </figure>
+              <div class="create-choose-facts">
+                <div class="create-choose-seed">
+                  <label class="create-seed-field">
+                    <span>Seed</span>
+                    <input type="number" id="header-seed-input" value="60613"
+                           min="0" max="2147483647" step="1" placeholder="60613"
+                           aria-label="World seed" aria-describedby="create-contract-inputs">
+                  </label>
+                  <div class="create-chosen-seed" id="create-chosen-seed-row" hidden>
+                    <span>Seed</span>
+                    <output id="create-chosen-seed" class="create-chosen-seed-value"></output>
+                    <button type="button" id="btn-copy-chosen-seed" class="text-btn"
+                            aria-label="Copy the seed">Copy</button>
+                  </div>
+                </div>
+                <dl id="create-choose-figures" class="create-choose-figures"></dl>
+                <ul id="create-choose-checks" class="create-choose-checks" aria-label="Fit against the brief"></ul>
+                <ul id="create-choose-stories" class="create-choose-stories"></ul>
+                <p id="create-choose-note" class="create-choose-note" hidden></p>
+                <div class="create-choose-actions">
+                  <button id="btn-quick-preview" class="btn btn-ghost"
+                          aria-describedby="create-preview-consequence">Preview this seed</button>
+                  <button type="button" id="btn-choose-preview" class="btn btn-ghost"
+                          data-ui-action="candidate-inspect" hidden>Preview on the map</button>
+                  <small id="create-preview-consequence" data-keep-note>A quick rough map · nothing is saved</small>
+                </div>
               </div>
             </div>
             <div class="create-stage-foot">
               <button type="button" id="btn-create-back-choose" class="text-btn create-stage-back"
                       data-create-back>← Back</button>
-              <button type="button" id="btn-create-to-build" class="text-btn create-stage-next"
-                      data-create-go="build">Build →</button>
+              <button type="button" id="btn-create-to-build" class="btn btn-ghost create-stage-next"
+                      data-create-go="build">Continue to Build →</button>
             </div>
           </div>
 
@@ -1897,12 +1928,6 @@
           </div>
           </div>
         </div>
-        <aside id="shortlist-tray" class="shortlist-tray hidden" aria-live="polite"
-               aria-label="Candidate shortlist">
-          <div id="shortlist-tray-items" class="shortlist-tray-items"></div>
-          <button type="button" id="shortlist-tray-compare" class="btn btn-primary btn-sm"
-                  data-open-tab="compare">Compare candidates</button>
-        </aside>
       </section>
 
       <!-- ----------------------------------------------- Deep Time ---- -->
@@ -2149,24 +2174,6 @@
                 <button id="btn-promote-era" class="btn btn-primary" type="button" disabled>Generate a finished world from it</button>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ------------------------------------------------- Compare ---- -->
-      <section id="tab-compare" class="tab-view">
-        <div class="page compare-page">
-          <header class="page-head">
-            <div>
-              <h1>Compare the shortlist</h1>
-            </div>
-            <div class="btn-row">
-              <button type="button" class="btn btn-ghost" data-open-tab="explorer">Back to Create</button>
-              <button type="button" class="btn btn-ghost" data-ui-action="clear-comparison">Clear comparison</button>
-            </div>
-          </header>
-          <div id="compare-grid" class="compare-grid">
-            <div class="empty-state"><p>Select candidates using “Compare” on their cards.</p></div>
           </div>
         </div>
       </section>
@@ -7257,15 +7264,15 @@
           <div class="manual-grid">
             <section class="manual-section">
               <h3>Create screen</h3>
-              <p>The line on the strip says where you are: Describe, Preview candidates,
-                 Choose, Build. <strong>Find 6 strong matches</strong> searches a batch of
-                 previews against your brief; nothing is saved. Brief constraints decide
-                 eligibility; favourites and rejection reasons gently guide later searches.
-                 Once there are results, <strong>Controlled variations</strong> keeps the
-                 current seed as its parent and shows all 24 neighbouring structures it
-                 evaluates. <strong>I have a seed</strong> skips the search:
-                 <strong>Preview this seed</strong> evaluates that one seed, and building it
-                 makes the saved world.</p>
+              <p>The step bar says where you are: Describe, Candidates, Choose, Build.
+                 <strong>Find 12 strong matches</strong> searches a batch of previews
+                 against your brief; nothing is saved. Click a candidate to choose it, or
+                 compare two to six side by side. Brief constraints decide eligibility;
+                 favourites and rejection reasons gently guide later searches.
+                 <strong>Show 24 variations</strong> shows the neighbouring structures of
+                 the chosen one. Its seed appears on Choose. <strong>I have a seed</strong>
+                 skips the search: <strong>Preview this seed</strong> evaluates that one
+                 seed, and building it makes the saved world.</p>
               <p>Use <strong>Advanced settings</strong> for exact planet, climate, tectonic,
                  hydrology, civilisation, naming, and output values—or to import a heightfield.</p>
             </section>
@@ -7579,6 +7586,7 @@
   <script src="world-brief.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
   <script src="candidate-results.js" defer></script>
+  <script src="candidate-choice.js" defer></script>
   <script src="candidate-preview.js" defer></script>
   <script src="world-dashboard.js" defer></script>
   <script src="realms-control.js" defer></script>

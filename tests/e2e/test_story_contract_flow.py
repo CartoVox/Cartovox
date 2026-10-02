@@ -24,13 +24,13 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
     assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
-    page.locator('#brief-budget').select_option('18')
+    page.locator('#brief-budget').select_option('24')
     with page.expect_response(lambda response: response.url.endswith('/api/search'), timeout=90_000) as pending:
         page.locator('#btn-roll-batch').click()
     data = pending.value.json()
     page.locator('#seed-grid .candidate-card').first.wait_for()
     assert data['brief']['must_have'][0]['rule'] == 'exactly 3 major continents'
-    assert data['budget'] == 18 and data['results']
+    assert data['budget'] == 24 and len(data['results']) == 12
     passed = []
     for candidate in data['results']:
         check = next(row for row in candidate['contract']['checks'] if 'expected_count' in row)
@@ -38,7 +38,11 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
         assert check['passed'] == (candidate['metrics']['major_continent_count'] == 3)
         passed.append(candidate['contract']['passed'])
     assert passed == sorted(passed, reverse=True)
-    assert page.locator('#seed-grid').text_content().count('Must-have missed:') == passed.count(False)
+    # A card's fit line says it missed; its tip says what was wanted.
+    assert page.locator('#seed-grid .candidate-fit.failed').count() == passed.count(False)
+    tips = page.locator('#seed-grid .candidate-fit.failed').evaluate_all(
+        "rows => rows.map(row => row.dataset.tip || '')")
+    assert all('Must-have missed:' in tip for tip in tips)
 
 
 def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page):
