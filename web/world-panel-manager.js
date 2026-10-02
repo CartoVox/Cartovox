@@ -329,6 +329,27 @@
         return true;
       }
 
+      /* Opening a world starts clean: no tool panel open and none
+         remembered to reopen. The arrangement memory only ever served the
+         same sitting (a panel kept while visiting another World tab); kept
+         across opens it reopened the Sculptor -- and its settlement markers
+         -- on every world the author opened afterwards, even after a
+         restart. Layout choices (focus, collapsed sides) are not tools and
+         are left alone. */
+      function closeAllWorldTools() {
+        setWorkbenchOpen(null, false, { persist: false });
+        WORLD_PANEL_ZONES.left.forEach(
+          panelId => hideWorldPanel(panelId, { persist: false }));
+        WORLD_PANEL_ZONES.bottom.forEach(
+          panelId => hideWorldPanel(panelId, { persist: false }));
+        clearRightEdge({ persist: true });
+        // Focus is a layout preference the author chose, not a tool: it
+        // still greets them.
+        if (!focusedWorldWorkspace && mapFocusIsPreferred()) {
+          focusWorldMap({ persist: false });
+        }
+      }
+
       function restoreWorldPanelArrangement() {
         if (focusedWorldWorkspace) return;
         const saved = win.atlasLayout?.panelArrangement?.('world');
@@ -401,6 +422,7 @@
         discardWorldMapFocus,
         focusWorldMap,
         restoreWorldPanelArrangement,
+        closeAllWorldTools,
         setupWorldPanelManager,
         closeCompactWorldPanelsAfterNavigation,
         setupWorkbenchToggles,

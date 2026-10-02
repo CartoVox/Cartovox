@@ -326,13 +326,16 @@ def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldMapFocused')") == "false"
 
-    # A safe, user-chosen workbench arrangement survives a reload through the
-    # same preferences record used by the existing collapse controls.
+    # A tool panel is not an arrangement. It used to survive a reload through
+    # this same preferences record, and testers met the Sculptor (with its
+    # settlement markers) on every world they opened afterwards. Delta V5: a
+    # world opens with no tool open; Focus, a layout preference, still holds.
     atlas_page.open_world_tool("#btn-open-render")
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")
-    page.wait_for_function("document.querySelector('#render-studio').open")
+    page.wait_for_timeout(1000)
+    assert not page.locator("#render-studio").evaluate("element => element.open")
     assert not page.locator("#generated-map-library").is_visible()
 
 

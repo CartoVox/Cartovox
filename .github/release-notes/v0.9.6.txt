@@ -613,6 +613,13 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **A world opens as itself.** Opening a world from the Library, Resume,
+  the world switcher or the command palette reopened whatever tool was last
+  open, usually the Sculptor with its settlements and landmarks marked, and
+  the map layer the last world was left on, even after a restart. A world
+  you open now shows its own home map, with no tool panel, no overlay and
+  nothing switched on. Moving between the World tabs while you work still
+  keeps what you had open.
 - **Seasonal rainfall says what it is.** The Seasonal precipitation map
   and the water-security map listed their source as rainfall in
   millimetres a year, but the saved seasonal values are relative rainfall,
