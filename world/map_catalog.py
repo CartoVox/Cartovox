@@ -1224,9 +1224,26 @@ def _relief_scale(world_dir: str) -> dict | None:
     if not high > low:
         return None
 
-    from .map_appearance import ramp, ramp_stops
+    from .map_appearance import band_ramp_stops, band_table, ramp, ramp_stops, tint_steps
     from .presentation import load_presentation
-    land_stops, sea_stops = ramp_stops(load_presentation(world_dir)["map_style"])
+    style = load_presentation(world_dir)["map_style"]
+    land_stops, sea_stops = ramp_stops(style)
+    if tint_steps(style):
+        # A layer-tint sheet is stepped, so its key is: one flat block per band.
+        land_bands, sea_bands = band_ramp_stops(style)
+        blocks = []
+        for table, floor, ceiling in ((band_table(sea_bands), low, 0.0),
+                                      (band_table(land_bands), 0.0, high)):
+            for index, (start, end, colour) in enumerate(table):
+                start = floor if index == 0 else max(floor, start)
+                end = ceiling if end is None else min(ceiling, end)
+                if end <= start:
+                    continue
+                left = (start - low) / (high - low) * 100.0
+                right = (end - low) / (high - low) * 100.0
+                blocks.append("#%02x%02x%02x %.1f%% %.1f%%" % (*colour, left, right))
+        return {"label": "Elevation, sea floor to summit", "unit": "m",
+                "minimum": low, "maximum": high, "gradient": blocks, "log": False}
 
     # At the ramps' own breakpoints, and positioned. Even sampling walks past
     # whole bands -- the green lowland tint spans 0 to 150 m and covers a

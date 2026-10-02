@@ -136,6 +136,21 @@ MAP_STYLES = {
         "land": [color for _, color in LAND_RAMP_STOPS],
         "sea": [color for _, color in SEA_RAMP_STOPS],
     },
+    # Layer tints: the land in stepped height bands and the sea in stepped
+    # depth bands, flat, as a classic atlas colours them. ``tints`` is how
+    # many bands each step of the ramp is cut into.
+    "tints": {
+        "label": "Layer tints", "note": "Stepped height and depth bands, flat, as in an atlas.",
+        "tints": 1,
+        "land": ["#6e9e62", "#8db470", "#b5c784", "#dcd99a", "#e8cf91", "#d9ac76", "#bf8a60", "#a8806a", "#cfc6c0", "#ffffff"],
+        "sea": ["#1f3f6e", "#2a5288", "#3a67a0", "#5583b8", "#7aa3cd", "#a3c3e0", "#c4daee", "#dbe9f5"],
+    },
+    "tints_fine": {
+        "label": "Layer tints, fine", "note": "Twice as many height and depth bands.",
+        "tints": 2,
+        "land": ["#6e9e62", "#8db470", "#b5c784", "#dcd99a", "#e8cf91", "#d9ac76", "#bf8a60", "#a8806a", "#cfc6c0", "#ffffff"],
+        "sea": ["#1f3f6e", "#2a5288", "#3a67a0", "#5583b8", "#7aa3cd", "#a3c3e0", "#c4daee", "#dbe9f5"],
+    },
     "fantasy": {
         "label": "Pastel fantasy", "note": "Mint plains, lemon uplands and peach peaks above soft blue seas.",
         "land": ["#69bba5", "#88c8aa", "#b7dfa0", "#e6efa0", "#fff2a6", "#fbd18b", "#eeac79", "#df9376", "#f1ded0", "#fffaf0"],
@@ -175,6 +190,58 @@ def ramp_stops(style=DEFAULT_MAP_STYLE, custom=None):
         return ImageColor.getrgb(value) if isinstance(value, str) else value
     return (tuple(zip(_LAND_HEIGHTS, map(rgb, spec["land"]))),
             tuple(zip(_SEA_DEPTHS, map(rgb, spec["sea"]))))
+
+
+def tint_steps(style=DEFAULT_MAP_STYLE) -> int:
+    """How many bands a layer-tint look cuts each ramp step into; 0 when smooth."""
+    return int(MAP_STYLES[normalise_map_style(style)].get("tints") or 0)
+
+
+def cut_stops(stops, steps=1):
+    """Ramp stops with ``steps`` evenly spaced stops per step, colours from the ramp."""
+    stops = tuple(stops)
+    if steps <= 1:
+        return stops
+    out = []
+    for (low, _colour), (high, _next) in zip(stops, stops[1:]):
+        for k in range(steps):
+            height = low + (high - low) * k / steps
+            out.append((height, tuple(ramp(np.array([height]), stops)[0])))
+    out.append(stops[-1])
+    return tuple(out)
+
+
+def band_ramp_stops(style=DEFAULT_MAP_STYLE):
+    """The stops whose bands a sheet in this look is stepped into."""
+    land, sea = ramp_stops(style)
+    steps = tint_steps(style)
+    return cut_stops(land, steps), cut_stops(sea, steps)
+
+
+def band_table(stops):
+    """(low, high, colour) per band of a ramp, each band coloured at its middle.
+
+    The vector map's elevation bands and sea depths and the raster layer tints
+    both read this, so a band is the same colour in either.
+    """
+    heights = [float(height) for height, _colour in stops]
+    out = []
+    for index, low in enumerate(heights):
+        high = heights[index + 1] if index + 1 < len(heights) else None
+        middle = low if high is None else (low + high) / 2.0
+        colour = tuple(int(round(float(v))) for v in ramp(np.array([middle]), stops)[0][:3])
+        out.append((low, high, colour))
+    return out
+
+
+def band_fill(values, stops):
+    """Each value's band colour: flat steps, no blend between them."""
+    table = band_table(stops)
+    lows = np.array([low for low, _high, _colour in table])
+    colours = np.array([colour for _low, _high, colour in table], dtype=np.float64)
+    index = np.clip(np.searchsorted(lows, np.asarray(values, dtype=np.float64), side="right") - 1,
+                    0, len(lows) - 1)
+    return colours[index]
 
 
 #: An author's own colours by height (Render Studio): each ramp is 2-16 stops,
@@ -271,7 +338,7 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
     """Coordinate categorical swatches and continuous map colors."""
     colors = np.asarray(colors, dtype=float)
     style = normalise_map_style(style)
-    if style in {"natural", "classic"}:
+    if style in {"natural", "classic", "tints", "tints_fine"}:
         return colors.copy()
     # Vibrant styles use more chroma with much less of the pale paper wash.
     # Keep the existing styles' grading unchanged for saved worlds.
@@ -305,6 +372,8 @@ def style_options():
     def stops(rows):
         return [[height, "#%02x%02x%02x" % tuple(color)] for height, color in rows]
     return [{"id": key, "label": spec["label"], "note": spec["note"],
+             # Layer tints step the colours and have no shelf glow.
+             "tints": tint_steps(key),
              "swatches": ["#%02x%02x%02x" % tuple(color)
                           for _, color in (ramp_stops(key)[1][2:6:2]
                                            + ramp_stops(key)[0][::3])],

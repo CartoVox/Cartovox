@@ -53,22 +53,35 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("ocean", "Ocean", True),
     ("sea-depths", "Sea depths", True),
     ("land", "Land", True),
+    # Thematic views, each traced from the saved fields; off unless ticked.
+    ("geology", "Bedrock geology", False),
+    ("soils", "Soils", False),
+    ("climate", "Köppen climate", False),
+    ("resources", "Resource provinces", False),
+    ("floodplains", "Floodplains", False),
     ("lakes", "Lakes", True),
     ("realm-fills", "Realm fills", False),
     ("realm-borders", "Realm borders", True),
     ("contours", "Elevation contours", False),
     ("coastline", "Coastline", True),
     ("rivers", "Rivers", True),
+    ("deltas", "Deltas", False),
+    ("currents", "Ocean currents", False),
+    ("winds", "Prevailing winds", False),
     ("routes", "Roads and sea lanes", True),
     ("graticule", "Graticule", True),
     ("settlements", "Settlements", True),
     ("places-of-power", "Places of power", True),
     ("labels", "Labels", True),
+    ("deposits", "Deposits", False),
     ("frame", "Frame", True),
 )
 LAYER_IDS = tuple(layer for layer, _label, _on in LAYERS)
 DEFAULT_LAYERS = tuple(layer for layer, _label, on in LAYERS if on)
 LAYER_LABELS = {layer: label for layer, label, _on in LAYERS}
+#: Which season's winds the wind layer draws; "annual" is the year's mean.
+WIND_SEASONS = ("annual", "midwinter", "spring", "midsummer", "autumn")
+DEFAULT_WIND_SEASON = "annual"
 
 SERIF = "Georgia, 'Times New Roman', Times, serif"
 # The PDF embeds its font, so it uses a face that ships with CartoVox under a
@@ -87,6 +100,12 @@ RANGE_INK = "#5a4632"
 WATER_TEXT = "#2f5f80"
 SALT_PAN = "#e2ded0"
 CONTOUR_INK = "#6b5a48"
+FLOODPLAIN = "#c9ad62"
+WIND_INK = "#2b2621"
+#: Deposit symbols by mineral group.
+DEPOSIT_SHAPES = {"metals": "square", "gems": "diamond", "other": "circle"}
+#: Arrows sit on a lattice this many degrees apart (about 16 points on any sheet).
+ARROW_STEP_DEG = 5.0
 #: Contours drawn when the layer is on, in metres.
 CONTOUR_INTERVAL_M = 1000.0
 
@@ -545,9 +564,13 @@ def cell_degrees(columns: np.ndarray, rows: np.ndarray, shape: Tuple[int, int],
 # ---------------------------------------------------------------------------
 
 def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = None,
-                  layers: Any = None, size: Any = None, fmt: Any = "svg") -> Dict[str, Any]:
+                  layers: Any = None, size: Any = None, fmt: Any = "svg",
+                  wind_season: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason."""
     fmt = str(fmt or "svg").strip().lower()
+    wind_season = str(wind_season or DEFAULT_WIND_SEASON).strip().lower()
+    if wind_season not in WIND_SEASONS:
+        raise ValueError("Winds are drawn for the year or for one of the four seasons.")
     if fmt not in FORMATS:
         raise ValueError("The vector map is written as SVG or PDF.")
     land = str(land or DEFAULT_LAND).strip().lower()
@@ -578,7 +601,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
         raise ValueError(f"Unknown projection: {requested}")
     return {"projection": requested, "centre_lon": _wrap_lon(centre), "land": land,
             "layers": [layer for layer in LAYER_IDS if layer in set(chosen)],
-            "size": size, "format": fmt}
+            "size": size, "format": fmt, "wind_season": wind_season}
 
 
 # ---------------------------------------------------------------------------
@@ -586,15 +609,17 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
 # ---------------------------------------------------------------------------
 
 def _band_colours(stops: Sequence[Tuple[float, Tuple[int, int, int]]]):
-    """(lower bound, colour) per band: each band coloured at its middle."""
-    from .map_appearance import ramp
-    heights = [float(height) for height, _colour in stops]
-    out = []
-    for index, low in enumerate(heights):
-        high = heights[index + 1] if index + 1 < len(heights) else None
-        middle = low if high is None else (low + high) / 2.0
-        out.append((low, high, _hex(ramp(np.array([middle]), stops)[0])))
-    return out
+    """(lower bound, upper bound, colour) per band: each band coloured at its middle."""
+    from .map_appearance import band_table
+    return [(low, high, _hex(colour)) for low, high, colour in band_table(stops)]
+
+
+def delta_name(river: str) -> str:
+    """"The Nakhlahr" -> "Nakhlahr Delta"; "The Water of Urutai" -> "Delta of the Water of Urutai"."""
+    river = str(river).strip()
+    if " of " in river:
+        return "Delta of " + (("the " + river[4:]) if river[:4].lower() == "the " else river)
+    return (river[4:] if river[:4].lower() == "the " else river) + " Delta"
 
 
 def _format_metres(value: float) -> str:
@@ -603,7 +628,7 @@ def _format_metres(value: float) -> str:
 
 class _Builder:
     def __init__(self, world_dir: str, options: Mapping[str, Any]):
-        from .map_appearance import ramp_stops
+        from .map_appearance import band_ramp_stops
         from .render_studio import Source, water_inks
 
         self.world_dir = world_dir
@@ -618,7 +643,8 @@ class _Builder:
         # Only the plain grid turns, as in the viewer.
         self.centre = float(options.get("centre_lon") or 0.0) if self.projection == "equirectangular" else 0.0
         self.style = presentation["map_style"]
-        self.land_stops, self.sea_stops = ramp_stops(self.style)
+        # A layer-tint look's bands, so the file and the sheet agree.
+        self.land_stops, self.sea_stops = band_ramp_stops(self.style)
         self.inks = {key: _hex(value) for key, value in water_inks(self.style).items()}
         self.layers_on = set(options["layers"])
         self.tracer = Tracer(self.shape)
@@ -645,7 +671,13 @@ class _Builder:
         self.tolerance = float(np.clip(cell * 0.35, 0.12, 0.2 * PT_PER_MM))
         self.lens = Lens(self.projection, self.centre, self.box, self.tolerance)
         self.min_area = max(0.02, (cell * 0.6) ** 2)
+        # A thematic class drops specks under about three cells: a lone cell
+        # of one soil inside another is the surrounding soil on paper, and
+        # the file stays a size an editor opens quickly.
+        self.class_min_area = max(self.min_area, 3.0 * cell ** 2)
+        self.cell = cell
         self.occupied: List[Tuple[float, float, float, float]] = []
+        self.legends: List[Tuple[Layer, List[Tuple[str, str, str]]]] = []
 
     # -- helpers --------------------------------------------------------
 
@@ -655,14 +687,16 @@ class _Builder:
             self._elevation_gen = self.tracer.generator(self.source.elevation)
         return self._elevation_gen
 
-    def polygon_rings(self, polygons: Iterable[List[np.ndarray]]) -> List[np.ndarray]:
+    def polygon_rings(self, polygons: Iterable[List[np.ndarray]],
+                      min_area: Optional[float] = None) -> List[np.ndarray]:
+        floor = self.min_area if min_area is None else min_area
         rings: List[np.ndarray] = []
         for polygon in polygons:
-            outer = self.lens.rings(polygon[:1], min_area=self.min_area, orient=True)
+            outer = self.lens.rings(polygon[:1], min_area=floor, orient=True)
             if not outer:
                 continue
             rings.extend(outer)
-            rings.extend(self.lens.rings(polygon[1:], min_area=self.min_area, orient=False))
+            rings.extend(self.lens.rings(polygon[1:], min_area=floor, orient=False))
         return rings
 
     def mask_polygons(self, mask: np.ndarray) -> List[List[np.ndarray]]:
@@ -919,6 +953,297 @@ class _Builder:
                                          opacity=opacity))
         return layer
 
+    # -- thematic views -------------------------------------------------
+
+    def saved(self, name: str) -> Optional[np.ndarray]:
+        """One saved field by name; None when this world has none."""
+        cache = self.__dict__.setdefault("_saved", {})
+        if name not in cache:
+            try:
+                with np.load(os.path.join(self.world_dir, "world_data.npz"),
+                             allow_pickle=False) as data:
+                    cache[name] = np.asarray(data[name]) if name in data.files else None
+            except (OSError, ValueError):
+                cache[name] = None
+        return cache[name]
+
+    def dry_land(self) -> np.ndarray:
+        return (self.source.elevation > 0.0) & ~np.asarray(self.source.lake, dtype=bool)
+
+    def legend(self, layer: Layer, entries: Sequence[Tuple[str, str, str]]) -> None:
+        """A key for this layer under the map: (kind, colour, text) per row."""
+        if entries:
+            self.legends.append((layer, list(entries)))
+
+    def class_areas(self, layer: Layer, values: np.ndarray, names: Sequence[str],
+                    colours: Sequence[Sequence[int]], *, skip: Iterable[int] = (),
+                    name_of=None) -> None:
+        """Each class of a categorical field on land as one filled shape."""
+        values = np.asarray(values, dtype=np.int64)
+        land = self.dry_land()
+        present, counts = np.unique(values[land], return_counts=True)
+        skip = set(skip)
+        keyed = []
+        for value, count in zip(present.tolist(), counts.tolist()):
+            if value in skip or value < 0 or value >= len(names) or count < 2:
+                continue
+            rings = self.polygon_rings(self.mask_polygons((values == value) & land),
+                                       self.class_min_area)
+            if not rings:
+                continue
+            name = name_of(value) if name_of else str(names[value])
+            colour = _hex(colours[value])
+            # Edged in its own colour, so neighbouring classes, each traced
+            # and simplified on its own, meet without a hairline between.
+            layer.items.append(Area(self.ids(name), name, rings, colour, stroke=colour,
+                                    stroke_width=round(self.cell * 0.4, 3)))
+            keyed.append(("swatch", colour, name))
+        self.legend(layer, keyed)
+
+    def geology(self) -> Layer:
+        from .surface import BEDROCK_COLORS, BEDROCK_NAMES
+        layer = Layer(self.ids("Bedrock-geology"), "Bedrock geology")
+        values = self.saved("bedrock_id")
+        if values is not None:
+            self.class_areas(layer, values, BEDROCK_NAMES, BEDROCK_COLORS, skip={0})
+        return layer
+
+    def soils(self) -> Layer:
+        from .surface import SOIL_COLORS, SOIL_NAMES
+        layer = Layer(self.ids("Soils"), "Soils")
+        values = self.saved("soil_id")
+        if values is not None:
+            self.class_areas(layer, values, SOIL_NAMES, SOIL_COLORS, skip={0})
+        return layer
+
+    def climate(self) -> Layer:
+        from .koppen import KOPPEN_CLASSES, classify_saved_world
+        layer = Layer(self.ids("Koppen-climate"), "Köppen climate")
+        try:
+            values = classify_saved_world(self.world_dir)
+        except (OSError, ValueError, KeyError):
+            return layer
+        self.class_areas(layer, values, [row[1] for row in KOPPEN_CLASSES],
+                         [row[2] for row in KOPPEN_CLASSES],
+                         name_of=lambda value: f"{KOPPEN_CLASSES[value][0]} {KOPPEN_CLASSES[value][1]}")
+        return layer
+
+    def resources(self) -> Layer:
+        from .resources import RESOURCE_COLORS, RESOURCE_NAMES
+        layer = Layer(self.ids("Resource-provinces"), "Resource provinces")
+        values = self.saved("resource_primary_id")
+        if values is not None:
+            # Class 0 is "no dominant prospect": the land shows through.
+            self.class_areas(layer, values, RESOURCE_NAMES, RESOURCE_COLORS, skip={0})
+        return layer
+
+    def floodplains(self) -> Layer:
+        layer = Layer(self.ids("Floodplains"), "Floodplains")
+        width = self.saved("floodplain_width_km")
+        if width is None:
+            return layer
+        # Every river cell has some floodplain; the sheet shows the plains at
+        # least a quarter of a cell wide, which read as ground, not as a river.
+        cell_km = 2.0 * math.pi * float(self.source.radius_km) / self.shape[1]
+        mask = (np.asarray(width, dtype=np.float64) >= 0.25 * cell_km) & self.dry_land()
+        if int(mask.sum()) >= 2:
+            rings = self.polygon_rings(self.mask_polygons(mask))
+            if rings:
+                layer.items.append(Area(self.ids("floodplain"), "Floodplain", rings,
+                                        FLOODPLAIN, opacity=0.8))
+                self.legend(layer, [("swatch", FLOODPLAIN, "Floodplain")])
+        return layer
+
+    def deltas(self) -> Layer:
+        from .deltas import distributaries, scaled_sites, summary_rows
+        from .sphere import Grid
+        layer = Layer(self.ids("Deltas"), "Deltas")
+        records = summary_rows(self.source.summary)
+        if not records:
+            return layer
+        sites, _plain = scaled_sites(self.source.summary, 1, self.shape)
+        grid = Grid(self.shape[1], self.shape[0], self.source.radius_km)
+        saved_land = self.saved("land")
+        land = (np.asarray(saved_land, dtype=bool) if saved_land is not None
+                else self.source.elevation > 0.0)
+        blocked = np.asarray(self.source.lake, dtype=bool) | np.asarray(self.source.salt_pan, dtype=bool)
+        channels = Layer(self.ids("Delta-channels"), "Delta channels")
+        names = Layer(self.ids("Delta-names"), "Delta names")
+        rivers = self.names.get("rivers") if isinstance(self.names.get("rivers"), dict) else {}
+        lines = []
+        for site in sites:
+            for arm in distributaries(grid, land, site, blocked=blocked):
+                points = np.asarray(arm, dtype=np.float64)
+                lines.append(cell_degrees(points[:, 0], points[:, 1], self.shape, centred=False))
+        sheet = self.lens.lines(lines, min_length=0.5)
+        if sheet:
+            channels.items.append(Lines(self.ids("distributaries"), "Distributaries", sheet,
+                                        self.inks["river"], self.width_of(0.45)))
+        if "labels" in self.layers_on:
+            self._reserve_symbols()
+            for record in records:
+                river = str(rivers.get(str(record.get("river_id"))) or record.get("river") or "").strip()
+                where = self._place_degrees(record)
+                if not river or where is None or not self.lens.visible(where[1]):
+                    continue
+                text = delta_name(river)
+                x, y = self.lens.point(*where)
+                size = self.size(5.0)
+                spot = self._place(text, x, y, size, 2.5 * self.scale)
+                if spot:
+                    names.items.append(Label(self.ids(f"delta name {text}"), text, spot[0], spot[1],
+                                             size, WATER_TEXT, anchor=spot[2], italic=True))
+        layer.sublayers.extend([channels, names])
+        if not channels.empty():
+            self.legend(layer, [("line", self.inks["river"], "Delta channel")])
+        return layer
+
+    def _arrow_samples(self, u: np.ndarray, v: np.ndarray, mask: np.ndarray
+                       ) -> List[Tuple[float, float, float, float]]:
+        """(lon, lat, east, north): block means on an even lattice."""
+        rows, cols = self.shape
+        u = np.asarray(u, dtype=np.float64)
+        v = np.asarray(v, dtype=np.float64)
+        mask = np.asarray(mask, dtype=bool) & np.isfinite(u) & np.isfinite(v)
+        step = ARROW_STEP_DEG
+        out = []
+        for lat in np.arange(90.0 - step / 2.0, -90.0, -step):
+            if abs(lat) > 80.0 or not self.lens.visible(lat):
+                continue
+            r0 = int(round((90.0 - (lat + step / 2.0)) * rows / 180.0))
+            r1 = max(r0 + 1, int(round((90.0 - (lat - step / 2.0)) * rows / 180.0)))
+            # Fewer arrows towards the poles, so they stay about as far apart.
+            count = max(1, int(round(360.0 / (step / max(math.cos(math.radians(lat)), 0.2)))))
+            for index in range(count):
+                c0 = int(round(index * cols / count))
+                c1 = max(c0 + 1, int(round((index + 1) * cols / count)))
+                block = mask[r0:r1, c0:c1]
+                if block.mean() < 0.5:
+                    continue
+                lon = -180.0 + (index + 0.5) * 360.0 / count
+                out.append((lon, float(lat), float(u[r0:r1, c0:c1][block].mean()),
+                            float(v[r0:r1, c0:c1][block].mean())))
+        return out
+
+    def _arrow_lines(self, samples: Sequence[Tuple[float, float, float, float]]
+                     ) -> List[np.ndarray]:
+        """Shaft and head per sample; longer is faster, calm water draws none."""
+        if not samples:
+            return []
+        speeds = np.array([math.hypot(east, north) for _lon, _lat, east, north in samples])
+        reference = float(np.percentile(speeds, 90)) or 1.0
+        per_degree = self.box[2] / 360.0
+        spacing = ARROW_STEP_DEG * per_degree
+        nudge = 0.25
+        out: List[np.ndarray] = []
+        for (lon, lat, east, north), speed in zip(samples, speeds):
+            if speed < 0.15 * reference:
+                continue
+            target_lat = lat + north / speed * nudge
+            target_lon = lon + east / speed * nudge / max(math.cos(math.radians(lat)), 0.05)
+            x0, y0 = self.lens.point(lon, lat)
+            x1, y1 = self.lens.point(target_lon, target_lat)
+            dx, dy = x1 - x0, y1 - y0
+            reach = math.hypot(dx, dy)
+            if reach <= 1e-9 or reach > nudge * per_degree * 12.0:
+                continue        # across the seam or a cut
+            dx, dy = dx / reach, dy / reach
+            length = spacing * 0.85 * float(np.clip(speed / reference, 0.3, 1.0))
+            tail = np.array([x0 - dx * length / 2, y0 - dy * length / 2])
+            tip = np.array([x0 + dx * length / 2, y0 + dy * length / 2])
+            head = min(length * 0.4, spacing * 0.22)
+            back = tip - np.array([dx, dy]) * head
+            side = np.array([-dy, dx]) * head * 0.5
+            out.append(np.vstack([tail, tip]))
+            out.append(np.vstack([back + side, tip, back - side]))
+        return out
+
+    def currents(self) -> Layer:
+        layer = Layer(self.ids("Ocean-currents"), "Ocean currents")
+        u, v = self.saved("current_u"), self.saved("current_v")
+        if u is None or v is None:
+            return layer
+        sea = (self.source.elevation <= 0.0) & ~np.asarray(self.source.lake, dtype=bool)
+        lines = self._arrow_lines(self._arrow_samples(u, v, sea))
+        if lines:
+            ink = self.current_ink()
+            layer.items.append(Lines(self.ids("current-arrows"), "Currents", lines, ink,
+                                     self.width_of(0.55), opacity=0.9))
+            # A pale arrow is keyed on a patch of its sea, or the paper hides it.
+            from .map_appearance import ramp
+            sea = _hex(ramp(np.array([-2000.0]), self.sea_stops)[0])
+            self.legend(layer, [(f"arrow:{sea}", ink, "Ocean current; longer is faster")])
+        return layer
+
+    def winds(self) -> Layer:
+        season = self.options.get("wind_season") or DEFAULT_WIND_SEASON
+        title = "Prevailing winds" if season == "annual" else f"{season.capitalize()} winds"
+        layer = Layer(self.ids("Prevailing-winds"), title)
+        prefix = "wind" if season == "annual" else f"season_{season}_wind"
+        u, v = self.saved(f"{prefix}_u"), self.saved(f"{prefix}_v")
+        if u is None or v is None:
+            return layer
+        lines = self._arrow_lines(self._arrow_samples(u, v, np.ones(self.shape, dtype=bool)))
+        if lines:
+            layer.items.append(Lines(self.ids("wind-arrows"), title, lines, WIND_INK,
+                                     self.width_of(0.5), opacity=0.85))
+            what = "the year" if season == "annual" else season
+            self.legend(layer, [("arrow", WIND_INK, f"Wind over {what}; longer is stronger")])
+        return layer
+
+    def deposit_rows(self) -> List[Dict[str, Any]]:
+        if hasattr(self, "_deposits"):
+            return self._deposits
+        from .deposits import world_deposits
+        try:
+            records = world_deposits(self.world_dir).get("deposits") or []
+        except (OSError, ValueError, KeyError, TypeError):
+            records = []
+        rows = []
+        for record in records:
+            try:
+                lon, lat = float(record["lon"]), float(record["lat"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not self.lens.visible(lat):
+                continue
+            x, y = self.lens.point(lon, lat)
+            rows.append({"x": x, "y": y, "mineral": str(record.get("mineral") or ""),
+                         "name": str(record.get("mineral_name") or record.get("mineral") or ""),
+                         "label": str(record.get("name") or record.get("label") or ""),
+                         "group": str(record.get("group") or "other")})
+        self._deposits = rows
+        return rows
+
+    def deposits(self) -> Layer:
+        from .deposits import MINERALS_BY_ID
+        layer = Layer(self.ids("Deposits"), "Deposits")
+        rows = self.deposit_rows()
+        if not rows:
+            return layer
+        self._reserve_symbols()
+        marks = Layer(self.ids("Deposit-symbols"), "Deposit symbols")
+        names = Layer(self.ids("Deposit-names"), "Deposit names")
+        size = round(1.5 * self.scale ** 0.8, 2)
+        keyed: Dict[str, Tuple[str, str, str]] = {}
+        for row in rows:
+            colour = str((MINERALS_BY_ID.get(row["mineral"]) or {}).get("colour") or INK)
+            shape = DEPOSIT_SHAPES.get(row["group"], "circle")
+            marks.items.append(Mark(self.ids(f"deposit {row['label'] or row['name']}"),
+                                    row["label"] or row["name"], shape, row["x"], row["y"],
+                                    size, colour, INK, self.width_of(0.25)))
+            keyed.setdefault(row["mineral"], (f"mark:{shape}", colour, row["name"]))
+        if "labels" in self.layers_on:
+            text_size = self.size(4.0)
+            for row in rows:
+                spot = self._place(row["name"], row["x"], row["y"], text_size, 2.2 * self.scale)
+                if spot:
+                    names.items.append(Label(self.ids(f"deposit name {row['name']}"), row["name"],
+                                             spot[0], spot[1], text_size, INK, anchor=spot[2]))
+        layer.sublayers.extend([marks, names])
+        self.legend(layer, sorted(keyed.values(), key=lambda entry: entry[2]))
+        return layer
+
     # -- places ---------------------------------------------------------
 
     def _place_degrees(self, entry: Mapping[str, Any]) -> Optional[Tuple[float, float]]:
@@ -1051,6 +1376,24 @@ class _Builder:
             return True
         return False
 
+    def _reserve_symbols(self) -> None:
+        """Symbols first, so no name sits on a place. Once, before any name."""
+        if getattr(self, "_reserved", False):
+            return
+        self._reserved = True
+        if "settlements" in self.layers_on:
+            for row in self.settlement_rows():
+                r = 2.6 * self.scale
+                self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
+        if "places-of-power" in self.layers_on:
+            for row in self.power_rows():
+                r = 3.2 * self.scale
+                self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
+        if "deposits" in self.layers_on:
+            for row in self.deposit_rows():
+                r = 1.6 * self.scale
+                self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
+
     def labels(self) -> Layer:
         layer = Layer(self.ids("Labels"), "Labels")
         title = Layer(self.ids("World-name"), "World name")
@@ -1069,15 +1412,7 @@ class _Builder:
                                      top * 0.62 + size * 0.3, size, INK, anchor="middle",
                                      bold=True, spacing=round(size * 0.12, 2)))
 
-        # Symbols first, so no name sits on a place.
-        if "settlements" in self.layers_on:
-            for row in self.settlement_rows():
-                r = 2.6 * self.scale
-                self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
-        if "places-of-power" in self.layers_on:
-            for row in self.power_rows():
-                r = 3.2 * self.scale
-                self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
+        self._reserve_symbols()
 
         tiers = {"capital": (7.0, True), "city": (6.0, False), "town": (5.0, False)}
         rows = self.settlement_rows() if "settlements" in self.layers_on else []
@@ -1180,6 +1515,13 @@ class _Builder:
         luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
         return "#dce8ee" if luminance < 0.4 else WATER_TEXT
 
+    def current_ink(self) -> str:
+        """Arrows that stand out from the open water: pale on mid and dark seas."""
+        from .map_appearance import ramp
+        red, green, blue = ramp(np.array([-2000.0]), self.sea_stops)[0] / 255.0
+        luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return "#f2f6f7" if luminance < 0.6 else "#16324a"
+
     def _path_label(self, target: Layer, name: str, degrees: np.ndarray, size: float, fill: str,
                     *, italic: bool = False, caps: bool = False, spacing: float = 0.0) -> None:
         pieces = self.lens.cut_line(degrees)
@@ -1272,6 +1614,79 @@ class _Builder:
                                      self.width_of(0.5), closed=True))
         return layer
 
+    def lay_out_legends(self) -> None:
+        """Each thematic layer's key in a band under the map, left to right.
+
+        The key is a sublayer of its own layer, so hiding the layer in an
+        editor hides its key too. The sheet grows to hold the band.
+        """
+        if not self.legends:
+            return
+        left, top, width, height = self.box
+        margin = left
+        text = self.size(6.5)
+        head = self.size(7.5)
+        row = round(text * 1.7, 2)
+        swatch_w, swatch_h = round(text * 1.8, 2), round(text * 1.1, 2)
+        gap = round(text * 2.5, 2)
+        per_column = 8
+        x = left
+        line_top = top + height + round(self.width * 0.012, 2) + head * 2.2
+        bottom = line_top
+        for layer, entries in self.legends:
+            columns = [entries[i:i + per_column] for i in range(0, len(entries), per_column)]
+            widths = [swatch_w + text * 0.6 + max(self._text_width(entry[2], text) for entry in column)
+                      for column in columns]
+            block = max(sum(widths) + gap * 0.6 * (len(columns) - 1),
+                        self._text_width(layer.label, head))
+            if x > left and x + block > left + width:
+                x = left
+                line_top = bottom + gap
+            key = Layer(self.ids(f"{layer.label} key"), f"{layer.label} key")
+            key.items.append(Label(self.ids(f"{layer.label} key title"), layer.label, x, line_top,
+                                   head, INK, bold=True))
+            cx = x
+            for column, column_width in zip(columns, widths):
+                cy = line_top + head * 0.6
+                for kind, colour, label in column:
+                    middle = cy + swatch_h / 2.0
+                    if kind == "swatch":
+                        ring = np.array([[cx, cy + swatch_h], [cx + swatch_w, cy + swatch_h],
+                                         [cx + swatch_w, cy], [cx, cy]])
+                        key.items.append(Area(self.ids(f"key {label}"), label, [ring], colour,
+                                              stroke="#8a8178", stroke_width=self.width_of(0.2, 0.1)))
+                    elif kind == "line":
+                        key.items.append(Lines(self.ids(f"key {label}"), label,
+                                               [np.array([[cx, middle], [cx + swatch_w, middle]])],
+                                               colour, self.width_of(0.6)))
+                    elif kind.startswith("arrow"):
+                        if ":" in kind:
+                            ring = np.array([[cx, cy + swatch_h], [cx + swatch_w, cy + swatch_h],
+                                             [cx + swatch_w, cy], [cx, cy]])
+                            key.items.append(Area(self.ids(f"key {label} water"), label, [ring],
+                                                  kind.split(":", 1)[1]))
+                        inset = swatch_w * 0.15 if ":" in kind else 0.0
+                        tip = np.array([cx + swatch_w - inset, middle])
+                        barb = swatch_h * 0.45
+                        key.items.append(Lines(self.ids(f"key {label}"), label, [
+                            np.array([[cx + inset, middle], tip]),
+                            np.array([[tip[0] - barb, middle - barb * 0.6], tip,
+                                      [tip[0] - barb, middle + barb * 0.6]])],
+                            colour, self.width_of(0.45)))
+                    elif kind.startswith("mark:"):
+                        key.items.append(Mark(self.ids(f"key {label}"), label, kind[5:],
+                                              cx + swatch_w / 2.0, middle, round(swatch_h * 0.42, 2),
+                                              colour, INK, self.width_of(0.25)))
+                    key.items.append(Label(self.ids(f"key {label} name"), label,
+                                           cx + swatch_w + text * 0.6, middle + text * 0.35, text, INK))
+                    cy += row
+                cx += column_width + gap * 0.6
+            bottom = max(bottom, line_top + head * 0.6 + len(columns[0]) * row)
+            layer.sublayers.append(key)
+            x += block + gap
+        self.height = round(bottom + margin, 2)
+        self.height_mm = self.height / PT_PER_MM
+
     # -- the whole ------------------------------------------------------
 
     def build(self) -> VectorMap:
@@ -1283,6 +1698,10 @@ class _Builder:
             "graticule": self.graticule, "settlements": self.settlements,
             "places-of-power": self.places_of_power, "labels": self.labels,
             "frame": self.frame,
+            "geology": self.geology, "soils": self.soils, "climate": self.climate,
+            "resources": self.resources, "floodplains": self.floodplains,
+            "deltas": self.deltas, "currents": self.currents, "winds": self.winds,
+            "deposits": self.deposits,
         }
         layers = []
         for layer_id in LAYER_IDS:
@@ -1290,6 +1709,7 @@ class _Builder:
                 layer = makers[layer_id]()
                 if not layer.empty():
                     layers.append(layer)
+        self.lay_out_legends()
         spec = PROJECTIONS[self.projection]
         world_name = str(self.names.get("world") or "").strip() or "Untitled world"
         turn = ""
@@ -1401,6 +1821,11 @@ def _star(x: float, y: float, radius: float) -> np.ndarray:
     return np.column_stack([x + radii * np.cos(angles), y + radii * np.sin(angles)])
 
 
+def _diamond(x: float, y: float, radius: float) -> np.ndarray:
+    r = radius * 1.25
+    return np.array([[x, y - r], [x + r, y], [x, y + r], [x - r, y]])
+
+
 def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
     if isinstance(item, Area):
         if not item.rings:
@@ -1435,6 +1860,9 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
         elif item.shape == "star":
             out.append(f"{indent}<path" + _attrs({**common, "stroke-linejoin": "round",
                                                   "d": path_data([_star(item.x, item.y, item.size)], True)}) + "/>")
+        elif item.shape == "diamond":
+            out.append(f"{indent}<path" + _attrs({**common, "stroke-linejoin": "round",
+                                                  "d": path_data([_diamond(item.x, item.y, item.size)], True)}) + "/>")
         else:
             out.append(f"{indent}<circle" + _attrs({**common, "cx": _number(item.x), "cy": _number(item.y),
                                                     "r": _number(item.size)}) + "/>")
@@ -1558,6 +1986,8 @@ def to_pdf(document: VectorMap) -> bytes:
                                              2 * item.size, 2 * item.size, **style))
                 elif item.shape == "star":
                     axes.add_patch(Polygon(_star(item.x, item.y, item.size), closed=True, **style))
+                elif item.shape == "diamond":
+                    axes.add_patch(Polygon(_diamond(item.x, item.y, item.size), closed=True, **style))
                 else:
                     axes.add_patch(Circle((item.x, item.y), item.size, **style))
             elif isinstance(item, Label):

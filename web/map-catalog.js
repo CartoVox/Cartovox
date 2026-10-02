@@ -1128,12 +1128,13 @@
             `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`).join('');
           styleSelect.value = presentation?.map_style || 'natural';
         }
+        const active = options.find(option => option.id === presentation?.map_style);
         const shallowsSelect = node('map-shallows-select');
         if (shallowsSelect) {
-          shallowsSelect.disabled = disabled;
+          // Layer tints are flat bands: there is no shelf glow to choose.
+          shallowsSelect.disabled = disabled || Boolean(active?.tints);
           shallowsSelect.value = presentation?.shallows || 'glow';
         }
-        const active = options.find(option => option.id === presentation?.map_style);
         const swatches = node('map-style-swatches');
         if (swatches) swatches.innerHTML = (active?.swatches || [])
           .filter(color => /^#[0-9a-f]{6}$/i.test(color))
@@ -1241,7 +1242,11 @@
           const styleSelect = node('map-style-select');
           if (styleSelect) styleSelect.disabled = !state.mapPresentation?.style_options?.length || !state.activeWorldId;
           const shallowsSelect = node('map-shallows-select');
-          if (shallowsSelect) shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId;
+          const look = state.mapPresentation?.style_options?.find(
+            option => option.id === state.mapPresentation?.map_style);
+          if (shallowsSelect) {
+            shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId || Boolean(look?.tints);
+          }
           const note = node('map-style-note');
           if (note?.textContent === 'Saving map appearance…') syncProjectionControl();
         }

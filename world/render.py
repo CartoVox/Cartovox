@@ -501,11 +501,51 @@ def _sand_tint(rgb, grid, land, ground_surface, strength):
     return rgb * (1.0 - weight) + mixed * weight
 
 
+def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
+                        pnginfo, map_style):
+    """A classic atlas sheet: stepped height and depth bands, flat.
+
+    No hillshade, no shelf glow and no ground texture; the bands are the
+    vector map's own (map_appearance.band_table), so the two agree. Lakes are
+    the shallow sea band, coasts and rivers are drawn as on every sheet.
+    """
+    from .map_appearance import band_fill, band_ramp_stops
+    land_stops, sea_stops = band_ramp_stops(map_style)
+    rgb = np.where(land[..., None], band_fill(np.maximum(elev, 0.0), land_stops),
+                   band_fill(np.minimum(elev, -1e-6), sea_stops))
+    from .lake_display import select_lakes_for_display
+    displayed = select_lakes_for_display(
+        grid, hydro, names=names,
+        profile=getattr(cfg, "lake_display_profile", "balanced"))
+    lake = band_fill(np.array([-100.0]), sea_stops)[0]
+    rgb = np.where(displayed.lake[..., None], lake, rgb)
+    rgb = np.where(displayed.salt_pan[..., None], np.array([226.0, 222.0, 208.0]), rgb)
+    nb = grid.neighbors8(land.astype(np.int8))
+    coast = land & (nb.min(axis=0) == 0)
+    coast_ink = .6
+    rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
+    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    river = tuple(int(v) for v in band_fill(np.array([-1500.0]), sea_stops)[0]) + (255,)
+    img = _composite_rivers(img, grid, hydro, cfg, color=river, land=land)
+    if cfg.draw_graticule:
+        _graticule(img, grid, cfg.graticule_step_deg)
+    captioned = img.copy()
+    if title and cfg.draw_titles:
+        _caption(captioned, title)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo, clean=img)
+    return img
+
+
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None):
-    sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     map_style = normalise_map_style(map_style)
+    from .map_appearance import tint_steps
+    if tint_steps(map_style):
+        return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,
+                                   pnginfo=pnginfo, map_style=map_style)
+    sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     shallows = normalise_shallows(shallows)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
     sea_relief = sea_relief_shading(shallows)

@@ -156,10 +156,30 @@ def get_projection(world_id: str, world_dir: str, query: Query,
         from world.projection import export_projection_image
         export_projection_image(
             source_path, output_path, projection=projection["id"])
+        # "Greyscale": the same picture as plain luminance.
+        if _query_value(query, "tone") in ("grey", "gray"):
+            from world.heightmap import greyscale_copy
+            output_name = output_name[:-len(".png")] + "_grey.png"
+            output_path = greyscale_copy(output_path, os.path.join(export_dir, output_name))
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
         output_path, download_name=f"{world_id}_{output_name}")
+
+
+def get_heightmap(world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    """The saved elevation as a 16-bit or 8-bit greyscale PNG, scale in its text."""
+    try:
+        from world.heightmap import export_heightmap
+        result = export_heightmap(world_dir, _query_value(query, "bits", "16") or "16")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    bits = result["scale"]["bits"]
+    return FileResponse(result["path"], download_name=f"{world_id}_heightmap_{bits}bit.png",
+                        content_type="image/png")
 
 
 def get_svg(world_id: str, world_dir: str, _query: Query,
@@ -210,7 +230,8 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
             centre_lon=_query_value(query, "centre_lon", "0") or "0",
             land=_query_value(query, "land") or None,
             layers=_query_value(query, "layers") or None,
-            size=_query_value(query, "size") or None)
+            size=_query_value(query, "size") or None,
+            wind_season=_query_value(query, "wind_season") or None)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
@@ -806,6 +827,8 @@ WORLD_EXPORT_ROUTES = (
                  r"export/vector-map/(?P<format>svg)", get_vector_map),
     _world_route("/api/worlds/{world_id}/export/vector-map/pdf",
                  r"export/vector-map/(?P<format>pdf)", get_vector_map),
+    _world_route("/api/worlds/{world_id}/export/heightmap",
+                 "export/heightmap", get_heightmap),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),

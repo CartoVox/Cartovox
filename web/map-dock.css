@@ -309,9 +309,11 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   color: var(--dock-ink-2); font: 500 var(--text-sm)/1 var(--sans); text-decoration: none; white-space: nowrap;
 }
 #app #tab-studio #export-dropdown-menu .export-chip:hover,
-#app #tab-studio #export-dropdown-menu .export-chip:focus-visible {
+#app #tab-studio #export-dropdown-menu .export-chip:focus-visible,
+#app #tab-studio #export-dropdown-menu .export-toggle[aria-checked="true"] {
   border-color: var(--dock-accent-line); background: var(--dock-accent-dim); color: var(--dock-accent-hi);
 }
+#app #tab-studio #export-dropdown-menu .export-toggle { cursor: pointer; }
 #app #tab-studio #export-dropdown-menu .export-menu-more { display: none; }
 #app #tab-studio #export-dropdown-menu.can-scroll-down .export-menu-more {
   position: absolute; right: 0; bottom: 0; left: 0; z-index: 1;

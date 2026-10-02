@@ -4514,6 +4514,11 @@
                                      aria-label="Current map as a Cahill butterfly PNG (sea charts)">Cahill</a>
                                   <a href="#" id="btn-dl-waterman" class="export-chip" role="menuitem"
                                      aria-label="Current map as a Waterman butterfly PNG (sea charts)">Waterman</a>
+                                  <button type="button" id="btn-dl-greyscale" class="export-chip export-toggle"
+                                          role="menuitemcheckbox" aria-checked="false">Greyscale</button>
+                                  <a href="#" id="btn-dl-view-svg" class="export-chip hidden" role="menuitem"
+                                     aria-label="This map as a vector layer (SVG, PDF)"
+                                     data-tip="Opens the vector map with this view ticked">SVG</a>
                                 </span>
                               </div>
                             </section>
@@ -4583,6 +4588,19 @@
                                      aria-label="Terrain surface (OBJ)">OBJ</a>
                                   <a href="#" id="btn-dl-glb" class="export-chip" role="menuitem"
                                      aria-label="Terrain for 3D tools, textured (glTF)">glTF, textured</a>
+                                </span>
+                              </div>
+                              <div class="export-item export-chooser" role="none">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Heightmap</span>
+                                </span>
+                                <span class="export-badge">PNG</span>
+                                <span class="export-chips" role="none">
+                                  <a href="#" id="btn-dl-heightmap-16" class="export-chip" role="menuitem"
+                                     aria-label="Heightmap, 16-bit greyscale PNG"
+                                     data-tip="Scale in the PNG text: metres per grey step">16-bit</a>
+                                  <a href="#" id="btn-dl-heightmap-8" class="export-chip" role="menuitem"
+                                     aria-label="Heightmap, 8-bit greyscale PNG">8-bit</a>
                                 </span>
                               </div>
                               <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem">
@@ -6444,6 +6462,15 @@
             <label><span>Projection</span>
               <output id="vector-map-projection"></output>
             </label>
+            <label><span>Winds</span>
+              <select id="vector-map-wind-season" disabled>
+                <option value="annual" selected>Year</option>
+                <option value="midwinter">Midwinter</option>
+                <option value="spring">Spring</option>
+                <option value="midsummer">Midsummer</option>
+                <option value="autumn">Autumn</option>
+              </select>
+            </label>
           </div>
           <fieldset id="vector-map-layers" class="vector-map-layers">
             <legend>Layers, bottom to top</legend>
@@ -6463,6 +6490,18 @@
               <label><input type="checkbox" name="vector-map-layer" value="places-of-power" checked> Places of power</label>
               <label><input type="checkbox" name="vector-map-layer" value="labels" checked> Names</label>
               <label><input type="checkbox" name="vector-map-layer" value="frame" checked> Frame and title</label>
+          </fieldset>
+          <fieldset id="vector-map-themes" class="vector-map-layers">
+            <legend>Themes</legend>
+              <label><input type="checkbox" name="vector-map-layer" value="geology"> Bedrock geology</label>
+              <label><input type="checkbox" name="vector-map-layer" value="soils"> Soils</label>
+              <label><input type="checkbox" name="vector-map-layer" value="climate"> Köppen climate</label>
+              <label><input type="checkbox" name="vector-map-layer" value="resources"> Resource provinces</label>
+              <label><input type="checkbox" name="vector-map-layer" value="floodplains"> Floodplains</label>
+              <label><input type="checkbox" name="vector-map-layer" value="deltas"> Deltas</label>
+              <label><input type="checkbox" name="vector-map-layer" value="currents"> Ocean currents</label>
+              <label><input type="checkbox" name="vector-map-layer" value="winds"> Prevailing winds</label>
+              <label><input type="checkbox" name="vector-map-layer" value="deposits"> Deposits</label>
           </fieldset>
           <p id="vector-map-note" class="side-note" data-keep-note></p>
           <p id="vector-map-status" class="atlas-pdf-status" role="status"

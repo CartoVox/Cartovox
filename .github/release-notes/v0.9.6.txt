@@ -270,6 +270,8 @@ since Delta V4, which was shared with invited testers on 30 September
   dark and supernatural. None opens by itself.
 - The badge beside a plate's title reads World, Continent, Region, City
   plan, Map style or Reading desk, not the record's key.
+- **Themes in the vector map.** The Vector map (SVG, PDF) now offers bedrock geology, soils, Köppen climate, resource provinces, floodplains, deltas with their names and channels, ocean currents, prevailing winds (for the year or one season) and deposits with their minerals named. Each is its own layer in Illustrator, Affinity or Inkscape, with its key under the map, and all are off until you tick them, so the usual file is unchanged. A view that has a vector layer offers **SVG** beside its picture export, which opens the setup with that layer ticked.
+- **Heightmaps and greyscale pictures.** Export › 3D and printing › Heightmap saves the world's elevation, sea floor and land, as a 16-bit or 8-bit greyscale PNG, with the metres per grey step written into the file. **Greyscale** beside the picture projections saves any map as plain grey.
 
 ## Writing and the Compendium
 
@@ -671,6 +673,7 @@ since Delta V4, which was shared with invited testers on 30 September
   sells pitch and lamp oil in its town's market.
 - **Every mineral and gem you already had stays exactly where it was**,
   with the same name, grade and size.
+- **Layer tints, the flat atlas look.** Map look › Layer tints colours land in stepped height bands and the sea in stepped depth bands, flat, with no hill shading or shelf glow, as a classic atlas does; "Layer tints, fine" uses twice as many bands. The bands match the vector map's own, and the scale under the map steps with them.
 
 ## Look and feel
 

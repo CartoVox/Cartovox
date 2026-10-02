@@ -38,8 +38,9 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # 21, then the GeoPackage and the textured glTF terrain; 24 with a
     # campaign's player vault; 25 with the reader's companion; 26 with a
     # campaign's player atlas; 27 with its token sheet; 29 with the layered
-    # vector map as SVG and as PDF; 30 with the Lexicon as CSV or Markdown.
-    assert len(patterns) == len(set(patterns)) == 30
+    # vector map as SVG and as PDF; 30 with the Lexicon as CSV or Markdown;
+    # 31 with the greyscale heightmap.
+    assert len(patterns) == len(set(patterns)) == 31
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -199,12 +200,46 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
     with patch("world.vector_map.export_vector_map", side_effect=fake):
         response = _dispatch(tmp_path, "export/vector-map/pdf", query={
             "projection": ["robinson"], "land": ["biomes"], "size": ["a2"],
-            "layers": ["land,labels"], "centre_lon": ["30"]})
+            "layers": ["land,labels,winds"], "centre_lon": ["30"],
+            "wind_season": ["midsummer"]})
     assert isinstance(response, FileResponse)
     assert response.download_name == f"{WORLD_ID}_vector_map.pdf"
     assert response.content_type == "application/pdf"
     assert seen == {"fmt": "pdf", "projection": "robinson", "centre_lon": "30",
-                    "land": "biomes", "layers": "land,labels", "size": "a2"}
+                    "land": "biomes", "layers": "land,labels,winds", "size": "a2",
+                    "wind_season": "midsummer"}
+
+
+def test_heightmap_route_writes_a_16_bit_png_with_its_scale(tmp_path):
+    import numpy as np
+    from PIL import Image
+    world = _world(tmp_path)
+    elevation = np.linspace(-4000.0, 3000.0, 12 * 24, dtype=np.float32).reshape(12, 24)
+    np.savez(world / "world_data.npz", elevation=elevation)
+    response = _dispatch(tmp_path, "export/heightmap", query={"bits": ["16"]})
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f"{WORLD_ID}_heightmap_16bit.png"
+    assert response.content_type == "image/png"
+    with Image.open(response.path) as image:
+        assert image.mode in ("I;16", "I;16B", "I")
+        assert image.size == (24, 12)
+        scale = json.loads(image.text["cartovox:heightmap"])
+        levels = np.asarray(image)
+    assert scale["bits"] == 16 and scale["low_m"] == -4000.0 and scale["high_m"] == 3000.0
+    back = scale["low_m"] + levels.astype(np.float64) * scale["metres_per_step"]
+    assert np.abs(back - elevation).max() <= scale["metres_per_step"]
+    assert levels.min() == 0 and levels.max() == 65535
+    eight = _dispatch(tmp_path, "export/heightmap", query={"bits": ["8"]})
+    with Image.open(eight.path) as image:
+        assert image.mode == "L"
+        assert json.loads(image.text["cartovox:heightmap"])["sea_level_grey"] == round(4000 / 7000 * 255)
+    refused = _dispatch(tmp_path, "export/heightmap", query={"bits": ["12"]})
+    assert refused.status == 400
+    empty = tmp_path / "other"
+    empty.mkdir()
+    missing = dispatch_world_export_route("/api/worlds/other/export/heightmap", query={},
+                                          worlds_root=str(tmp_path))
+    assert missing.status == 404
 
 
 def test_vector_map_route_says_why_a_choice_is_refused(tmp_path):

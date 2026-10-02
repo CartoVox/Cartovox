@@ -221,7 +221,8 @@
         listen(doc, 'click', closeMenu);
         listen(doc, 'keydown', onDocumentKey);
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
-        for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-size', 'vector-map-layers']) {
+        for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-size', 'vector-map-layers',
+          'vector-map-themes', 'vector-map-wind-season']) {
           listen(node(id), 'change', renderVectorSetup);
         }
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
@@ -240,6 +241,10 @@
           exportProjection(event, 'cahill'));
         listen(node('btn-dl-waterman'), 'click', event =>
           exportProjection(event, 'waterman'));
+        listen(node('btn-dl-greyscale'), 'click', toggleGreyscale);
+        listen(node('btn-dl-view-svg'), 'click', exportViewSvg);
+        listen(node('btn-dl-heightmap-16'), 'click', event => exportHeightmap(event, 16));
+        listen(node('btn-dl-heightmap-8'), 'click', event => exportHeightmap(event, 8));
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
@@ -321,6 +326,7 @@
         const button = node('btn-export-dropdown');
         if (!menu?.classList) return;
         const opening = menu.classList.contains('hidden');
+        if (opening) offerViewSvg();
         menu.classList[opening ? 'remove' : 'add']('hidden');
         button?.setAttribute?.('aria-expanded', String(opening));
         // A click from the keyboard (Enter or Space on the button) has no
@@ -345,7 +351,7 @@
 
       function menuItems() {
         const menu = node('export-dropdown-menu');
-        return [...(menu?.querySelectorAll?.('[role="menuitem"]') || [])]
+        return [...(menu?.querySelectorAll?.('[role="menuitem"], [role="menuitemcheckbox"]') || [])]
           .filter(item => !item.hidden && item.getClientRects?.().length !== 0);
       }
 
@@ -502,7 +508,7 @@
         }
         const { selected, choices } = source;
         exportWork('the Mercator map', () => openExternal(
-          `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}${choices}`,
+          `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}${choices}${toneQuery()}`,
           '_blank'));
       }
 
@@ -527,8 +533,68 @@
         }
         const { selected, choices } = source;
         exportWork(`the ${label} map`, () => openExternal(
-          `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}${choices}`,
+          `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}${choices}${toneQuery()}`,
           '_blank'));
+      }
+
+      /* Greyscale: the picture export as plain luminance. A toggle, so the
+         menu stays open for the projection that follows. */
+      function toggleGreyscale(event) {
+        event?.preventDefault?.();
+        const chip = node('btn-dl-greyscale');
+        if (!chip) return;
+        chip.setAttribute('aria-checked', String(chip.getAttribute('aria-checked') !== 'true'));
+      }
+
+      function toneQuery() {
+        return node('btn-dl-greyscale')?.getAttribute?.('aria-checked') === 'true' ? '&tone=grey' : '';
+      }
+
+      /* The vector layer that draws the open map, if one does; mirrored from
+         world/vector_map.py LAYERS. */
+      const VECTOR_FOR_VIEW = {
+        bedrock: { layer: 'geology' }, geological_survey: { layer: 'geology' },
+        soils: { layer: 'soils' }, soil_properties: { layer: 'soils' },
+        koppen: { layer: 'climate' }, resources: { layer: 'resources' },
+        floodplain_exposure: { layer: 'floodplains' }, currents: { layer: 'currents' },
+        wind_midwinter: { layer: 'winds', season: 'midwinter' },
+        wind_spring: { layer: 'winds', season: 'spring' },
+        wind_midsummer: { layer: 'winds', season: 'midsummer' },
+        wind_autumn: { layer: 'winds', season: 'autumn' },
+        biomes: { land: 'biomes' }, realms: { layer: 'realm-fills' },
+      };
+
+      function viewVector() {
+        return VECTOR_FOR_VIEW[state.activeLayer || 'relief'] || null;
+      }
+
+      function offerViewSvg() {
+        node('btn-dl-view-svg')?.classList?.toggle('hidden', !viewVector());
+      }
+
+      function exportViewSvg(event) {
+        event?.preventDefault?.();
+        const match = viewVector();
+        if (!showVectorSetup(event)) return;
+        if (match?.layer) {
+          const box = doc.querySelector?.(`input[name="vector-map-layer"][value="${match.layer}"]`);
+          if (box) box.checked = true;
+        }
+        const season = node('vector-map-wind-season');
+        if (match?.season && season) season.value = match.season;
+        const land = node('vector-map-land');
+        if (match?.land && land) land.value = match.land;
+        renderVectorSetup();
+      }
+
+      function exportHeightmap(event, bits) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Heightmap export needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (!worldId) return;
+        exportWork('the heightmap', () => openExternal(
+          `/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}`, '_blank'));
       }
 
       async function saveJsonResponse(response, worldId, suffix) {
@@ -712,6 +778,7 @@
           land: node('vector-map-land')?.value || 'bands',
           size: node('vector-map-size')?.value || 'a3',
           layers: boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
+          windSeason: node('vector-map-wind-season')?.value || 'annual',
         };
       }
 
@@ -720,6 +787,9 @@
           + `&land=${encodeURIComponent(choices.land)}&size=${encodeURIComponent(choices.size)}`;
         if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
         if (choices.layers) query += `&layers=${encodeURIComponent(choices.layers.join(','))}`;
+        if (choices.layers?.includes('winds') && choices.windSeason && choices.windSeason !== 'annual') {
+          query += `&wind_season=${encodeURIComponent(choices.windSeason)}`;
+        }
         return query;
       }
 
@@ -750,6 +820,8 @@
         const note = node('vector-map-note');
         if (note) note.textContent = choices.format === 'pdf'
           ? 'PDF has no layers, and curved names are set straight.' : '';
+        const season = node('vector-map-wind-season');
+        if (season) season.disabled = !choices.layers?.includes('winds');
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
         if (button) {
@@ -1481,6 +1553,9 @@
         closeMenu,
         exportMercator,
         exportProjection,
+        toggleGreyscale,
+        exportViewSvg,
+        exportHeightmap,
         downloadTectonics,
         downloadOrbit,
         downloadHealth,

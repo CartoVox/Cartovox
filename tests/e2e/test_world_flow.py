@@ -220,7 +220,12 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         row = menu.locator(f"#{control}")
         assert row.locator(".export-item-title").inner_text() == title
         assert row.locator(".export-badge").inner_text() == badge
-    assert menu.get_by_role("menuitem").count() == 27
+    # 29 with the two heightmaps; the greyscale toggle is a checkbox item and
+    # the SVG chip shows only on a view that has a vector layer.
+    assert menu.get_by_role("menuitem").count() == 29
+    assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
+        "aria-checked") == "false"
+    assert not page.locator("#btn-dl-view-svg").is_visible()
 
     page.locator("#world-task-rail").click(position={"x": 3, "y": 3})
     menu.wait_for(state="hidden")

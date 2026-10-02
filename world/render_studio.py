@@ -1156,6 +1156,14 @@ def _rgba(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
     return out
 
 
+def _tint_stops(window: _Window, which: int):
+    """A layer-tint look's band stops (0 land, 1 sea); None for a smooth ramp."""
+    from .map_appearance import band_ramp_stops, tint_steps
+    if window.plan.get("appearance", {}).get("custom_ramp") or not tint_steps(window.plan.get("map_style")):
+        return None
+    return band_ramp_stops(window.plan.get("map_style"))[which]
+
+
 def _layer_ocean(window: _Window) -> np.ndarray:
     base = window.plan["base"]
     if base == "mono":
@@ -1170,10 +1178,16 @@ def _layer_ocean(window: _Window) -> np.ndarray:
         if bands:
             # Fixed physical breakpoints keep adjacent tiles identical.
             depths = np.floor(np.clip(depths, -11000, 0) / (11000 / bands)) * (11000 / bands)
-        rgb = ramp(depths, stops)
-        shelf = window.elevation > -260.0
-        rgb = np.where(shelf[..., None],
-                       rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
+        tinted = _tint_stops(window, 1)
+        if tinted is not None:
+            # A layer-tint look: flat depth bands, no shelf glow.
+            from .map_appearance import band_fill
+            rgb = band_fill(np.minimum(depths, -1e-6), tinted)
+        else:
+            rgb = ramp(depths, stops)
+            shelf = window.elevation > -260.0
+            rgb = np.where(shelf[..., None],
+                           rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
         if window.noise is not None:
             rgb = rgb * (1.0 + 0.05 * window.plan["detail"] * window.noise[..., None])
         rgb = window.paint_texture(rgb, "ocean")
@@ -1191,7 +1205,12 @@ def _layer_land(window: _Window) -> np.ndarray:
         from .map_appearance import ramp, ramp_stops
         stops = ramp_stops(window.plan.get("map_style"),
                            window.plan.get("appearance", {}).get("custom_ramp"))[0]
-        rgb = ramp(np.maximum(window.elevation, 0.0), stops)
+        tinted = _tint_stops(window, 0)
+        if tinted is not None:
+            from .map_appearance import band_fill
+            rgb = band_fill(np.maximum(window.elevation, 0.0), tinted)
+        else:
+            rgb = ramp(np.maximum(window.elevation, 0.0), stops)
         if window.noise is not None:
             grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]
             rgb = rgb * grain
