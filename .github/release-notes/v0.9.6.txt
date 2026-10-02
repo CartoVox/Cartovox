@@ -721,6 +721,32 @@ since Delta V4, which was shared with invited testers on 30 September
   Planet card starts folded to its header, so the map has the room. The
   arrow on the header opens it, and CartoVox remembers how you left it.
   Wider windows show it open, as before.
+- **Sculpt terrain is in one place.** It was a button on the map's dock
+  and a second tile in the Tools menu. Now it is only on the dock, and
+  the Tools menu holds the views and Edit artwork.
+- **The Tools menu reads in two columns.** Inspect runs down the first
+  column. Geography, Simulation and Artwork are stacked in the second, so
+  no group is split across a half-filled row.
+- **Focus and Fullscreen are one button.** **Focus** on the World map's
+  dock puts the panels, map key and planet away and takes the map
+  fullscreen. **Exit focus**, Esc or the browser's own exit brings back
+  both, with the panels as you left them. Focus is no longer remembered
+  between sessions, because a browser only allows fullscreen after a
+  click. Other maps keep their own Fullscreen button.
+- **Map appearance is one tidy column.** The look's long description is
+  gone. Map look, Shallows, Projection and Detail use selects of the same
+  width, lined up under each other. **Planet** joins the map aids, which
+  are now a two-column grid whose icons line up with everything else.
+  **Borders and places** folds away at the bottom of the menu and says
+  how many are shown, so its boxes are there when you want them.
+- **Create's step line and search are tidier.** The steps on the Create
+  strip are numbered and joined by a line: Describe, Preview candidates,
+  Choose, Build. The current step is marked in brass. The strip's fold
+  arrow now points up and down, so it no longer reads as a step after
+  Build. Above the results, Search depth and **Find 6 strong matches**
+  sit on one row. Under them, one line gives the cost of a search,
+  followed by **I have a seed**. When the window is too narrow for that
+  row beside the title, the search moves under the title.
 
 ## Safety
 

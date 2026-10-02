@@ -704,9 +704,9 @@
       if (node('editor-toolbar')?.open) return;
       const button = node('btn-open-sculptor');
       if (!button) return;
-      if (!button.checkVisibility?.()) {
-        const menu = doc.querySelector('#map-tools-menu > summary');
-        if (menu && !menu.parentElement.open) menu.click();
+      // Sculpt terrain is on the dock; Focus puts it away with the panels.
+      if (node('btn-focus-map')?.getAttribute?.('aria-pressed') === 'true') {
+        node('btn-focus-map').click();
       }
       button.click();
     }

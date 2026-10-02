@@ -133,7 +133,7 @@ class AtlasBrowserPage:
     DOCK_TOOLS = (
         "btn-map-measure", "btn-lore-overlay", "btn-climate-explain",
         "btn-region-lens", "btn-add-hotspot", "btn-report-map", "btn-turn-world",
-        "btn-open-voxels", "btn-open-sculptor", "btn-open-render",
+        "btn-open-voxels", "btn-open-render",
         "btn-climate-lab", "btn-weather-year", "btn-director-audit",
         "btn-erosion-lab", "btn-planet-advisor",
     )

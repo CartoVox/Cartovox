@@ -31,6 +31,10 @@ def open_view_menu(page):
     menu = page.locator("#map-view-menu")
     if menu.get_attribute("open") is None:
         page.locator("#map-view-menu > summary").click()
+    # Borders and places is a fold, closed until asked for.
+    fold = page.locator("#map-political-layers .map-political-fold")
+    if fold.get_attribute("open") is None:
+        fold.locator("summary").click()
     page.locator("#map-political-layers .map-political-list").wait_for(state="visible")
 
 

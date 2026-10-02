@@ -176,13 +176,6 @@ def _tool(selector):
     return open_tool
 
 
-def _focus(atlas_page):
-    _world(atlas_page)
-    atlas_page.page.locator("#btn-focus-map").click()
-    atlas_page.page.wait_for_function(
-        "document.body.classList.contains('world-map-focused')")
-
-
 SURFACES = {
     "library": lambda p: p.open_workspace("home", "archive"),
     "create-brief": _open_create,
@@ -197,7 +190,9 @@ SURFACES = {
     "world-maps-drawer": lambda p: (_world(p), p.open_map_library()),
     "world-sculptor": _tool("#btn-open-sculptor"),
     "world-render-studio": _tool("#btn-open-render"),
-    "world-focus-mode": _focus,
+    # No "world-focus-mode": Focus is the map's fullscreen since Delta V5, so
+    # the section bar and its chip are off screen until Esc, as they were
+    # under Fullscreen.
     "world-atlas": lambda p: _world(p, "atlas"),
     "world-travel": lambda p: _world(p, "travel"),
     "world-campaign": lambda p: _world(p, "campaign"),

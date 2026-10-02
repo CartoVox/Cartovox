@@ -41,7 +41,8 @@ CRITICAL_CONTROLS = (
         "per-panel layout"),
     ControlContract(
         "#btn-focus-map", "map", "Focus map", "view_state",
-        "active world", "temporarily hides panels and restores their state",
+        "active world",
+        "takes the map fullscreen with panels put away; restores both",
         "session only"),
     ControlContract(
         "#btn-open-voxels", "map", "3D terrain", "presentation",
@@ -56,10 +57,6 @@ CRITICAL_CONTROLS = (
     ControlContract(
         "#btn-zoom-in", "map", "Zoom in", "view_state", "active map",
         "increases map scale", "session only"),
-    ControlContract(
-        '#map-viewport > .map-hud .map-fullscreen-toggle', "map",
-        "fullscreen", "presentation", "active map",
-        "enters or exits a focused map surface", "session only"),
     ControlContract(
         "#travel-solve", "travel", "Calculate journey", "safe_compute",
         "two places and a supported mode", "calculates a route analysis",

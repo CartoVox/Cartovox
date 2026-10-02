@@ -15,7 +15,6 @@
        it always has. */
     const PLANET_FOLDED_KEY = 'cartovox.worldPlanetFolded';
     const PLANET_FOLD_QUERY = '(max-width: 1280px)';
-    const MAP_FOCUS_KEY = 'cartovox.worldMapFocused';
     const MAP_LIBRARY_ID = 'generated-map-library';
     const WORKBENCHES = Object.freeze([
       Object.freeze(['btn-open-sculptor', 'editor-toolbar']),
@@ -97,20 +96,6 @@
         } catch (_error) {
           return true;
         }
-      }
-
-      function mapFocusIsPreferred() {
-        try {
-          return Boolean(storage && storage.getItem(MAP_FOCUS_KEY) === 'true');
-        } catch (_error) {
-          return false;
-        }
-      }
-
-      function persistMapFocus(focused) {
-        try {
-          if (storage) storage.setItem(MAP_FOCUS_KEY, String(Boolean(focused)));
-        } catch (_error) { /* private browsing: focus still works for the session */ }
       }
 
       function applyPlanetVisibility(visible) {
@@ -371,12 +356,53 @@
         const button = node('btn-focus-map');
         if (!button) return;
         const focused = Boolean(focusedWorldWorkspace);
-        button.textContent = focused ? 'Restore workspace' : 'Focus map';
+        button.textContent = focused ? 'Exit focus' : 'Focus';
         button.setAttribute?.('aria-pressed', String(focused));
+        button.setAttribute?.('aria-label', focused ? 'Exit focus' : 'Focus map');
         button.title = focused
-          ? 'Restore the panels, map key, and planet that were visible before focusing'
-          : 'Hide panels, the visible-classes key, and the planet without losing their state';
+          ? 'Return to the workspace: the panels, map key and planet come back as they were (Esc)'
+          : 'Fill the screen with the map: panels, the map key and the planet step aside without losing their state';
         doc.body?.classList?.toggle('world-map-focused', focused);
+      }
+
+      /* Focus and Fullscreen were two buttons side by side on the dock
+         that did nearly the same thing (a tester: "can be merged and made
+         one"). Focus is now the one: it puts the panels away and takes the
+         map surface fullscreen through the shell's own toggle (clicked
+         while the click still owns user activation), and leaving either --
+         the button, Esc, the browser's own exit -- leaves both. The
+         toggle stays in the DOM, hidden, as the shell's mechanism. */
+      function mapSurface() {
+        return node('map-viewport');
+      }
+
+      function mapSurfaceIsFullscreen() {
+        const surface = mapSurface();
+        if (!surface) return false;
+        return doc.fullscreenElement === surface
+          || Boolean(surface.classList?.contains('map-surface-fallback'));
+      }
+
+      function setMapSurfaceFullscreen(on) {
+        if (mapSurfaceIsFullscreen() === on) return;
+        mapSurface()?.querySelector?.('.map-fullscreen-toggle')?.click?.();
+      }
+
+      /* Esc leaves focus wherever the browser leaves Esc to the page (the
+         desktop shell's fallback, or a native fullscreen the browser did
+         not end itself). A key another control already handled -- a
+         popover, a dialog, a field -- is not also an exit. */
+      function exitFocusOnEscape(event) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (!focusedWorldWorkspace) return;
+        if (event.target?.closest?.('input, textarea, select, dialog, [contenteditable="true"], details[open]')) return;
+        restoreFocusedWorldWorkspace();
+      }
+
+      function followMapSurfaceExit() {
+        if (focusedWorldWorkspace && !mapSurfaceIsFullscreen()) {
+          restoreFocusedWorldWorkspace();
+        }
       }
 
       function restoreFocusedWorldWorkspace(options = {}) {
@@ -391,12 +417,12 @@
         if (snapshot.left) showWorldPanel(snapshot.left, { persist: false });
         if (snapshot.right) showWorldPanel(snapshot.right, { persist: false });
         updateMapFocusAction();
-        if (options.persist !== false) persistMapFocus(false);
+        if (options.surface !== false) setMapSurfaceFullscreen(false);
         return true;
       }
 
       function discardWorldMapFocus() {
-        restoreFocusedWorldWorkspace({ persist: false });
+        restoreFocusedWorldWorkspace();
       }
 
       function focusWorldMap(options = {}) {
@@ -410,7 +436,7 @@
           id => hideWorldPanel(id, { persist: false }));
         clearRightEdge({ persist: false });
         updateMapFocusAction();
-        if (options.persist !== false) persistMapFocus(true);
+        if (options.surface !== false) setMapSurfaceFullscreen(true);
         return true;
       }
 
@@ -419,8 +445,8 @@
          same sitting (a panel kept while visiting another World tab); kept
          across opens it reopened the Sculptor -- and its settlement markers
          -- on every world the author opened afterwards, even after a
-         restart. Layout choices (focus, collapsed sides) are not tools and
-         are left alone. */
+         restart. A world opens out of focus: focus is fullscreen now, and
+         the browser only grants fullscreen to a click. */
       function closeAllWorldTools() {
         setWorkbenchOpen(null, false, { persist: false });
         WORLD_PANEL_ZONES.left.forEach(
@@ -428,11 +454,6 @@
         WORLD_PANEL_ZONES.bottom.forEach(
           panelId => hideWorldPanel(panelId, { persist: false }));
         clearRightEdge({ persist: true });
-        // Focus is a layout preference the author chose, not a tool: it
-        // still greets them.
-        if (!focusedWorldWorkspace && mapFocusIsPreferred()) {
-          focusWorldMap({ persist: false });
-        }
       }
 
       function restoreWorldPanelArrangement() {
@@ -441,14 +462,18 @@
         if (RESTORABLE_RIGHT_PANELS.has(saved?.right)) {
           showWorldPanel(saved.right, { persist: false });
         }
-        if (mapFocusIsPreferred()) focusWorldMap({ persist: false });
       }
 
       function setupWorldPanelManager() {
         if (initialized.has('manager')) return controller;
         initialized.add('manager');
         listen(doc, 'atlas:claim-world-panel', handlePanelClaim);
-        listen(node('btn-focus-map'), 'click', focusWorldMap);
+        listen(node('btn-focus-map'), 'click', () => focusWorldMap());
+        // Esc (the shell's fallback) and the browser's own exit end focus
+        // too. The shell announces both with a resize.
+        listen(doc, 'fullscreenchange', followMapSurfaceExit);
+        listen(win, 'resize', followMapSurfaceExit);
+        listen(doc, 'keydown', exitFocusOnEscape);
         updateMapFocusAction();
         return controller;
       }
@@ -526,7 +551,6 @@
       PLANET_FOLDED_KEY,
       PLANET_FOLD_QUERY,
       PINNABLE_PANELS,
-      MAP_FOCUS_KEY,
       MAP_LIBRARY_ID,
       WORKBENCHES,
       WORLD_PANEL_ZONES,

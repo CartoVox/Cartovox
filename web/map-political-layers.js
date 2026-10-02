@@ -28,20 +28,27 @@
   function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
     load = async () => {}, setLayer = () => {} }) {
     let host = null;
+    // Folded by default: the boxes are a choice made now and then, not
+    // something to look at every time the menu opens (a tester). The
+    // summary says how many layers are on, so a closed fold still answers.
+    let foldOpen = false;
 
     function render() {
       host = host || doc.getElementById('map-political-layers');
       if (!host) return;
       const rows = layersOf(state.loreMapData);
       const on = id => Boolean(state.loreOverlayEnabled && state.loreOverlayCategories?.has?.(id));
-      host.innerHTML = `<strong class="map-political-title">Borders and places</strong>
+      const shown = rows.filter(row => row.count && on(row.id)).length;
+      host.innerHTML = `<details class="map-political-fold"${foldOpen ? ' open' : ''}>
+        <summary><strong class="map-political-title">Borders and places</strong>${shown ? `<span class="map-political-count">${shown} shown</span>` : ''}</summary>
         ${rows.length ? `<div class="map-political-list">${rows.map(row => `
           <label title="${escapeHtml(row.count ? `Draw ${row.label.toLowerCase()} over this map` : `No ${row.label.toLowerCase()} in this world`)}">
             <input type="checkbox" data-political-layer="${escapeHtml(row.id)}"${on(row.id) ? ' checked' : ''}${row.count ? '' : ' disabled'}>
             <i class="${row.geometry === 'line' ? 'is-route' : row.geometry === 'area' ? 'is-area' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
-          : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}`;
+          : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}
+        </details>`;
     }
 
     async function refresh() {
@@ -55,6 +62,9 @@
     function init() {
       host = doc.getElementById('map-political-layers');
       if (!host) return;
+      host.addEventListener('toggle', event => {
+        if (event.target?.classList?.contains('map-political-fold')) foldOpen = event.target.open;
+      }, true);
       host.addEventListener('change', event => {
         const input = event.target.closest?.('[data-political-layer]');
         if (!input) return;

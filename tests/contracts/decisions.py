@@ -336,6 +336,11 @@ RETIRED: dict[str, str] = {
         "Auto a note folds once its own control has been used, read from the "
         "untried-tools record (cartovox.untriedTools.v1, `used`), so the "
         "launch count has no reader left. Pre-1.0: nothing migrates."),
+    "cartovox.worldMapFocused": (
+        "Delta V5: Focus and Fullscreen merged into one dock button (a "
+        "tester: \"can be merged and made one\"). Focus is fullscreen now, "
+        "and a browser only grants fullscreen to a click, so focus cannot be "
+        "restored on load and the remembered preference has no reader."),
 }
 
 
@@ -369,8 +374,15 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "and narrower)."),
     "btn-open-sculptor": (
         "Sculpt", "Sculpt terrain",
-        "Delta V5 (design audit): in the Tools menu the tile carries the same "
-        "name as the dock button and the Sculptor's header."),
+        "Delta V5 (design audit): the button carries the Sculptor's own "
+        "header name. Since the tester round it is the dock button itself "
+        "(no second Sculpt tile in the Tools menu)."),
+    "btn-focus-map": (
+        "Focus map", "Focus",
+        "Delta V5: Focus and the World map's Fullscreen were two dock "
+        "buttons doing nearly the same thing; Focus now puts the panels away "
+        "and takes the map fullscreen, and reads Exit focus while on. The "
+        "accessible name stays Focus map."),
     "btn-open-render": (
         "Render", "Edit artwork",
         "Delta V5 (design audit): Render Studio edits a drawing of the world, "

@@ -328,6 +328,93 @@ body.world-workspace-ready #app #tab-studio .world-view-aids-row > .hud-action {
 
 body.world-workspace-ready #app #tab-studio #btn-view-render-studio { --icn: var(--icn-render); }
 
+/* Map appearance reads on one left edge with one control column (a
+   tester: "start at same position"). The look's description is gone --
+   the select's own name says it, and the sheet shows it. Every select is
+   the same width at the same x. The aids, the planet among them, are a
+   two-column grid whose icons sit on that left edge (the hover tone
+   reaches out into the popover's padding instead). Borders and places
+   fold away at the bottom. */
+body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-style-note {
+  display: none;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
+  padding: 0;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-detail-control > select {
+  flex: 0 0 150px;
+  width: 150px;
+  min-width: 150px;
+  max-width: 150px;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .world-view-aids-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--space-2);
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
+  justify-content: flex-start;
+  width: calc(100% + var(--space-2));
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-right: 1px solid transparent;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .world-view-aids-row > #btn-toggle-planet {
+  box-shadow: none;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-layers {
+  gap: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--dock-line);
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  cursor: pointer;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary::-webkit-details-marker,
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary::before {
+  display: none;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 var(--space-1) 2px auto;
+  border-right: 1.5px solid var(--dock-ink-3);
+  border-bottom: 1.5px solid var(--dock-ink-3);
+  transform: rotate(45deg);
+  transition: transform 120ms ease;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold[open] > summary::after {
+  margin-bottom: 0;
+  transform: rotate(-135deg);
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary:hover .map-political-title,
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary:focus-visible .map-political-title {
+  color: var(--dock-accent-hi);
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu :is(.map-political-title, .world-view-aids-title) {
+  color: var(--dock-ink);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+  letter-spacing: 0;
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-count {
+  color: var(--dock-ink-3);
+  font: 500 var(--text-xs)/1 var(--sans);
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-list {
+  padding-top: var(--space-2);
+}
+body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-list input {
+  margin: 0;
+}
+
 /* Workbench headers carry a × like every other panel. */
 body.world-workspace-ready #app #tab-studio :is(#editor-toolbar, #render-studio) > summary {
   padding-right: 44px;
@@ -364,10 +451,34 @@ body.world-workspace-ready #app #tab-studio .workbench-close:focus-visible {
   background: var(--dock-bg-hover);
 }
 
-/* The Tools menu's group names: full width, between the tiles. */
+/* The Tools menu reads as two columns: Inspect down the first, then
+   Geography, Simulation and Artwork stacked down the second. A grid of
+   tiles split each group across ragged half-rows. Multi-column flow keeps
+   every control a direct child of the popover. Two columns at every width:
+   one column on a phone grew the menu up under the World rail. */
+body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-tool-list {
+  display: block;
+  columns: 2;
+  column-gap: var(--space-2);
+}
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > * {
+  break-inside: avoid;
+  margin-bottom: var(--space-1);
+}
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-copy {
+  column-span: all;
+  margin-bottom: var(--space-2);
+}
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-action {
+  display: flex;
+}
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > [data-tool-break] {
+  break-before: column;
+}
+
+/* The Tools menu's group names sit at the head of their run of tiles. */
 body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group {
-  grid-column: 1 / -1;
-  margin: 2px 0 -2px;
+  margin: var(--space-2) 0 var(--space-1);
   padding: 0 2px;
   color: var(--dock-ink-3);
   font: 600 var(--text-xs)/1.2 var(--sans);
@@ -384,7 +495,12 @@ body.world-workspace-ready #app #tab-studio .world-dock-label-short { display: n
   body.world-workspace-ready #app #tab-studio .world-dock-label-short { display: inline; }
 }
 
-/* Sculpt terrain and Focus map keep their names and icons beside Fullscreen. */
+/* Focus is the World map's fullscreen; the shell's own toggle stays in
+   the row, hidden, as the mechanism Focus clicks. */
+body.world-workspace-ready #app #tab-studio .map-hud-tools > .map-fullscreen-toggle { display: none; }
+body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map:nth-last-child(2) { border-right: 0; }
+
+/* Sculpt terrain and Focus keep their names and icons at the end of the row. */
 body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit { --icn: var(--icn-sculpt); }
 body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
 body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
@@ -984,7 +1100,10 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .world-task-rail {
   display: none;
 }
 
+/* Focus is for looking: the Tools menu and Sculpt terrain step aside with
+   the panels, since their workbenches open outside the fullscreen map. */
 body.world-map-focused.world-workspace-ready #app #tab-studio #map-tools-menu,
+body.world-map-focused.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-open-sculptor,
 body.world-map-focused.world-workspace-ready #app #tab-studio #world-planet,
 body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
   display: none;
@@ -1438,4 +1557,9 @@ body.world-workspace-ready #app #tab-studio #btn-fold-planet .icon {
 
 body.world-workspace-ready #app #tab-studio #world-planet.is-folded #btn-fold-planet .icon {
   transform: rotate(90deg);
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-copy + .world-tool-group,
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group[data-tool-break] {
+  margin-top: 0;
 }

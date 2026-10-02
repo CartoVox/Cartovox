@@ -68,10 +68,6 @@ STATE_OWNERSHIP = {
     "cartovox.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
     "cartovox.worldPanelCollapsed": (
         "workspace-navigation.js", CLEAR, ""),
-    "cartovox.worldMapFocused": (
-        "world-panel-manager.js", CLEAR,
-        "whether the World map is in its panel-free presentation. The saved "
-        "panel, library and planet choices remain separate underneath it"),
     "cartovox.mapClassesCollapsed": ("map-catalog.js", CLEAR, ""),
     "cartovox.openSettingsGroups": ("advanced-settings.js", CLEAR, ""),
     "cartovox.generationOptions": (

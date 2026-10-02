@@ -88,8 +88,11 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert not page.locator("#generated-map-library").is_visible()
     assert maps_task.get_attribute("aria-pressed") == "false"
 
-    fullscreen = page.locator(
-        "#map-viewport > .map-hud .map-fullscreen-toggle")
+    # On the World map Focus is the fullscreen: one dock button, the shell's
+    # own toggle kept hidden as the mechanism it clicks.
+    assert not page.locator(
+        "#map-viewport > .map-hud .map-fullscreen-toggle").is_visible()
+    focus = page.locator("#btn-focus-map")
     # Headless Chromium exposes the native API but cannot reliably create a
     # display fullscreen. CartoVox desktop shells use the app's supported
     # fallback path, which is the deterministic contract to exercise here.
@@ -98,18 +101,20 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
           configurable: true, value: false
         })
     """)
-    fullscreen.click()
+    focus.click()
     page.wait_for_function("""
-        document.querySelector(
-          '#map-viewport > .map-hud .map-fullscreen-toggle'
-        ).getAttribute('aria-pressed') === 'true'
+        document.getElementById('map-viewport')
+          .classList.contains('map-surface-fallback')
+        && document.body.classList.contains('world-map-focused')
     """)
+    assert focus.get_attribute("aria-pressed") == "true"
     page.keyboard.press("Escape")
     page.wait_for_function("""
-        document.querySelector(
-          '#map-viewport > .map-hud .map-fullscreen-toggle'
-        ).getAttribute('aria-pressed') === 'false'
+        !document.getElementById('map-viewport')
+          .classList.contains('map-surface-fallback')
+        && !document.body.classList.contains('world-map-focused')
     """)
+    assert focus.get_attribute("aria-pressed") == "false"
 
     atlas_page.open_tab("travel")
     start = page.locator("#travel-start")
@@ -265,7 +270,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     focus = atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "true"
-    assert focus.text_content().strip() == "Restore workspace"
+    assert focus.text_content().strip() == "Exit focus"
     assert not page.locator("#world-context-panel").is_visible()
     assert not page.locator("#world-planet").is_visible()
     assert not library.is_visible()
@@ -276,7 +281,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
-    assert focus.text_content().strip() == "Focus map"
+    assert focus.text_content().strip() == "Focus"
     assert not page.locator("#world-context-panel").is_visible()
     # The planet is its own card again once the workspace is restored.
     assert page.locator("#world-planet").is_visible()
@@ -303,15 +308,14 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert not page.locator("#map-measure-panel").is_visible()
 
 
-def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
+def test_focus_is_not_remembered_and_tools_do_not_reopen(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
 
+    # Focus is fullscreen now, and a browser grants fullscreen only to a
+    # click, so a reload returns to the workspace rather than half-focused.
     focus = atlas_page.open_world_tool("#btn-focus-map")
-    assert focus.text_content().strip() == "Restore workspace"
-    assert page.evaluate(
-        "localStorage.getItem('cartovox.worldMapFocused')") == "true"
-
+    assert focus.text_content().strip() == "Exit focus"
     atlas_page.reload()
     page.wait_for_function("""() =>
       document.getElementById('active-world-title')?.textContent
@@ -319,23 +323,16 @@ def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
     """, timeout=30_000)
     atlas_page.open_workspace("world", "studio")
     focus = page.locator("#btn-focus-map")
-    assert focus.get_attribute("aria-pressed") == "true"
-    assert focus.text_content().strip() == "Restore workspace"
-    assert not page.locator("#world-context-panel").is_visible()
-    assert not page.locator("#world-planet").is_visible()
-
-    focus.click()
     assert focus.get_attribute("aria-pressed") == "false"
-    assert focus.text_content().strip() == "Focus map"
-    assert not page.locator("#world-context-panel").is_visible()
+    assert focus.text_content().strip() == "Focus"
     assert page.locator("#world-planet").is_visible()
     assert page.evaluate(
-        "localStorage.getItem('cartovox.worldMapFocused')") == "false"
+        "localStorage.getItem('cartovox.worldMapFocused')") is None
 
     # A tool panel is not an arrangement. It used to survive a reload through
     # this same preferences record, and testers met the Sculptor (with its
     # settlement markers) on every world they opened afterwards. Delta V5: a
-    # world opens with no tool open; Focus, a layout preference, still holds.
+    # world opens with no tool open.
     atlas_page.open_world_tool("#btn-open-render")
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()

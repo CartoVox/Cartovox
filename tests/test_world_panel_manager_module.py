@@ -43,6 +43,16 @@ def _run(script):
         nodes.set(id,control(id,['editor-toolbar','render-studio'].includes(id)));
       }}
       nodes.get(panels.MAP_LIBRARY_ID).classes.add('is-panel-collapsed');
+      // The map surface and the shell's hidden fullscreen toggle Focus
+      // clicks; the fallback class stands in for fullscreen here.
+      const viewport=control('map-viewport');viewport.classes.delete('hidden');
+      const fullscreenToggle=control('fullscreen-toggle');
+      fullscreenToggle.addEventListener('click',()=>{{
+        viewport.classList.toggle('map-surface-fallback',
+          !viewport.classList.contains('map-surface-fallback'));}});
+      viewport.querySelector=selector=>
+        selector==='.map-fullscreen-toggle'?fullscreenToggle:null;
+      nodes.set('map-viewport',viewport);
       const body=control('body');
       const document=control('document');document.body=body;
       document.getElementById=id=>nodes.get(id)||null;
@@ -88,7 +98,8 @@ def test_setup_is_idempotent_and_dispose_removes_every_owned_listener():
         .reduce((sum,set)=>sum+set.size,0));
       process.stdout.write(JSON.stringify({before,after}));
     """)
-    assert result["before"] == [1, 1, 1, 1, 1, 1]
+    # The document carries the panel claim, fullscreenchange and Esc.
+    assert result["before"] == [3, 1, 1, 1, 1, 1]
     assert result["after"] == [0, 0, 0, 0, 0, 0]
 
 
@@ -121,60 +132,61 @@ def test_focus_map_restores_the_exact_panel_snapshot_without_touching_map_state(
         left:controller.worldPanelIsOpen('lore-overlay-panel'),
         right:controller.worldPanelIsOpen('render-studio'),
         label:nodes.get('btn-focus-map').textContent,
-        stored:storage.get(panels.MAP_FOCUS_KEY)};
+        fullscreen:viewport.classes.has('map-surface-fallback'),
+        stored:storage.size};
       controller.focusWorldMap();
       process.stdout.write(JSON.stringify({focused,restored:{
         collapsed:state.worldPanelCollapsed,
         left:controller.worldPanelIsOpen('lore-overlay-panel'),
         right:controller.worldPanelIsOpen('render-studio'),
         label:nodes.get('btn-focus-map').textContent,
-        stored:storage.get(panels.MAP_FOCUS_KEY),
+        fullscreen:viewport.classes.has('map-surface-fallback'),
+        stored:storage.size,
         expanded:nodes.get('btn-open-render')['aria-expanded'],
         hasPressed:Object.hasOwn(nodes.get('btn-open-render'),'aria-pressed')}}));
     """)
+    # Focus is fullscreen too, and nothing about it is remembered.
     assert result == {
         "focused": {
             "collapsed": True, "left": False, "right": False,
-            "label": "Restore workspace", "stored": "true",
+            "label": "Exit focus", "fullscreen": True, "stored": 0,
         },
         "restored": {
             "collapsed": False, "left": True, "right": True,
-            "label": "Focus map", "stored": "false",
+            "label": "Focus", "fullscreen": False, "stored": 0,
             "expanded": "true", "hasPressed": False,
         },
     }
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_saved_focus_returns_over_the_remembered_workspace_and_remains_reversible():
+def test_leaving_fullscreen_or_pressing_escape_ends_focus():
     result = _run("""
-      storage.set(panels.MAP_FOCUS_KEY,'true');
       nodes.get('lore-overlay-panel').classes.delete('hidden');
-      const controller=panels.create(context);
-      controller.restoreWorldPanelArrangement();
-      const focused={
-        collapsed:state.worldPanelCollapsed,
-        left:controller.worldPanelIsOpen('lore-overlay-panel'),
-        right:controller.worldPanelIsOpen('render-studio'),
-        label:nodes.get('btn-focus-map').textContent,
-        stored:storage.get(panels.MAP_FOCUS_KEY)};
+      const controller=panels.create(context);controller.setupWorldPanelManager();
+      const fire=(target,type,event={})=>{
+        for(const handler of target.listeners.get(type)||[])handler(event);};
       controller.focusWorldMap();
-      process.stdout.write(JSON.stringify({focused,restored:{
-        collapsed:state.worldPanelCollapsed,
+      // The browser (or the shell's own Esc) leaves fullscreen.
+      viewport.classes.delete('map-surface-fallback');
+      fire(windowTarget,'resize');
+      const afterExit={focused:body.classes.has('world-map-focused'),
         left:controller.worldPanelIsOpen('lore-overlay-panel'),
-        right:controller.worldPanelIsOpen('render-studio'),
-        label:nodes.get('btn-focus-map').textContent,
-        stored:storage.get(panels.MAP_FOCUS_KEY)}}));
+        label:nodes.get('btn-focus-map').textContent};
+      controller.focusWorldMap();
+      const handled={focused:true};
+      fire(document,'keydown',{key:'Escape',defaultPrevented:true});
+      handled.focused=body.classes.has('world-map-focused');
+      fire(document,'keydown',{key:'Escape',defaultPrevented:false});
+      process.stdout.write(JSON.stringify({afterExit,handled,escaped:{
+        focused:body.classes.has('world-map-focused'),
+        fullscreen:viewport.classes.has('map-surface-fallback')}}));
     """)
     assert result == {
-        "focused": {
-            "collapsed": True, "left": False, "right": False,
-            "label": "Restore workspace", "stored": "true",
-        },
-        "restored": {
-            "collapsed": False, "left": True, "right": True,
-            "label": "Focus map", "stored": "false",
-        },
+        "afterExit": {"focused": False, "left": True, "label": "Focus"},
+        # A key a popover or dialog already handled is not also an exit.
+        "handled": {"focused": True},
+        "escaped": {"focused": False, "fullscreen": False},
     }
 
 
@@ -227,7 +239,7 @@ def test_focus_map_hides_the_visible_classes_legend_without_losing_its_state():
     focus_button = index[index.index('id="btn-focus-map"'):][:900]
     assert "map-layer-legend" in focus_button.split(">", 1)[0]
     assert "body.world-map-focused #tab-studio #map-layer-legend" in styles
-    assert "visible-classes key" in (
+    assert "the map key" in (
         WEB / "world-panel-manager.js").read_text(encoding="utf-8")
 
 

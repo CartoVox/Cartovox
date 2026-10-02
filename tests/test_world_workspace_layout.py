@@ -163,9 +163,20 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert not popover.is_visible()
     page.locator("#map-tools-menu > summary").click()
     assert popover.is_visible()
-    for control in ("btn-weather-year", "btn-map-measure", "btn-open-sculptor",
+    for control in ("btn-weather-year", "btn-map-measure",
                     "btn-open-voxels", "btn-planet-advisor"):
         assert page.locator(f"#map-tools-menu > .map-dock-popover > #{control}").count() == 1
+    # Sculpt terrain is in one place: the dock, not also a Tools tile.
+    assert page.locator("#map-tools-menu #btn-open-sculptor").count() == 0
+    assert page.locator(".map-hud-tools > #btn-open-sculptor").count() == 1
+    assert page.locator("[data-world-edit-map]").count() == 1
+    # The groups read as two columns: Inspect, then the three short groups.
+    columns = page.evaluate("""() => [...document.querySelectorAll(
+        '#map-tools-menu .world-tool-group')].map(group => [
+          group.textContent.trim(), Math.round(group.getBoundingClientRect().x)])""")
+    assert [name for name, _ in columns] == [
+        "Inspect", "Geography", "Simulation", "Artwork"]
+    assert columns[0][1] < columns[1][1] == columns[2][1] == columns[3][1]
     # Sized to its grid, not to the viewport.
     box = _rect(page, "#map-tools-menu > .map-dock-popover")
     assert box["height"] < 560
@@ -206,7 +217,14 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     # third in line, and it is the same control.
     render = page.locator('#world-view-aids [data-capability-task="render_studio"]')
     assert render.count() == 1 and render.is_visible()
-    assert render.evaluate("el => [...el.parentElement.children].indexOf(el)") == 2
+    # Fourth in the grid: the Planet switch leads the aids since Delta V5.
+    assert render.evaluate("el => [...el.parentElement.children].indexOf(el)") == 3
+    assert page.locator("#world-view-aids #btn-toggle-planet").count() == 1
+    # Borders and places fold away at the bottom of the menu (the fold
+    # itself is drawn once a world's layers are read: test_divisions_flow).
+    assert page.evaluate("""() => document.querySelector(
+        '#map-view-menu > .map-dock-popover').lastElementChild.id""") == "map-political-layers"
+    assert not page.locator("#map-view-menu .map-style-note").is_visible()
     assert page.locator("#export-dropdown-menu .capability-crosslink").count() == 0
     assert page.locator('#export-dropdown-menu [data-capability-task="render_studio"]').count() == 0
     page.keyboard.press("Escape")
@@ -217,7 +235,9 @@ def test_workbenches_close_from_their_own_header(page):
         ("btn-open-render", "render-studio", "btn-close-render-studio"),
         ("btn-open-sculptor", "editor-toolbar", "btn-close-sculptor"),
     ):
-        page.locator("#map-tools-menu > summary").click()
+        # Edit artwork is a Tools tile; Sculpt terrain is on the dock.
+        if opener == "btn-open-render":
+            page.locator("#map-tools-menu > summary").click()
         page.locator(f"#{opener}").click()
         assert page.locator(f"#{panel}").evaluate("el => el.open"), panel
         button = page.locator(f"#{close}")
@@ -402,7 +422,6 @@ def test_compact_sculptor_leaves_the_whole_plate_clickable(page):
     """
     page.set_viewport_size({"width": 390, "height": 844})
     page.evaluate("AtlasMapDock.instance.resize()")
-    page.locator("#map-tools-menu > summary").click()
     page.locator("#btn-open-sculptor").click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
 

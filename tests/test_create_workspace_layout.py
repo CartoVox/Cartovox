@@ -508,7 +508,10 @@ def test_the_step_line_rides_the_strip_on_its_first_line(page):
     """Where the author is on the way to a saved world, on the one thing
     that is on screen in every state of the sheet: quiet text, no frame."""
     steps = page.locator("#create-steps")
-    assert steps.evaluate("el => el.parentElement.id") == "create-strip"
+    assert steps.evaluate("el => el.closest('.create-strip-row')?.id") == "create-strip"
+    # It ends the line with the fold toggle, so neither wraps alone.
+    assert steps.evaluate(
+        "el => el.nextElementSibling?.id") == "create-strip-toggle"
     row = _rect(page, "#create-strip")
     box = _rect(page, "#create-steps")
     assert box["y"] >= row["y"] and box["y"] + box["height"] <= row["y"] + row["height"] + 1

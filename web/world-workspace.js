@@ -35,20 +35,22 @@
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain',
         'btn-region-lens', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
-        'btn-open-sculptor', 'btn-director-audit', 'btn-erosion-lab',
+        'btn-director-audit', 'btn-erosion-lab',
         'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
         'btn-open-render', 'btn-add-hotspot',
       ]),
     });
     /* The Tools menu grouped by task, taken in turn from the list above
        (design audit, 2026-10-02): Inspect reads the map, Geography is the
-       ground itself (and Sculpt terrain, the one tool that changes the saved
-       world), Simulation asks the model questions, Artwork draws on it. The
-       old groups were named by consequence and mixed all four. What a tool
-       changes is said by the tool itself, in the line under its header. */
+       ground itself, Simulation asks the model questions, Artwork draws on
+       it. Sculpt terrain, the one tool that changes the saved world, is not
+       in here: it is its own button on the dock, in one place only (a
+       tester: "sculpt option is present in 2 places ... keep at one place").
+       Each group is a column of the popover, so no group leaves a ragged
+       half-row. What a tool changes is said in the line under its header. */
     const TOOL_GROUPS = Object.freeze([
       Object.freeze({ title: 'Inspect', count: 7 }),
-      Object.freeze({ title: 'Geography', count: 3 }),
+      Object.freeze({ title: 'Geography', count: 2 }),
       Object.freeze({ title: 'Simulation', count: 3 }),
       Object.freeze({ title: 'Artwork', count: 2 }),
     ]);
@@ -159,9 +161,14 @@
 
       // The adopted control that opens a workbench, found by what it opens
       // so each control id is written once, in ACTIONS.
+      const WORKBENCH_BUTTONS = Object.freeze({
+        'editor-toolbar': 'btn-open-sculptor',
+        'render-studio': 'btn-open-render',
+      });
+
       function workbenchButton(panelId) {
-        return ACTIONS.tools.map(node).find(control =>
-          control?.getAttribute?.('aria-controls') === panelId) || null;
+        return node(WORKBENCH_BUTTONS[panelId]) || ACTIONS.tools.map(node).find(
+          control => control?.getAttribute?.('aria-controls') === panelId) || null;
       }
 
       function listen(target, type, handler, options) {
@@ -496,6 +503,10 @@
           group.id = 'world-view-aids';
           group.append(element('strong', 'world-view-aids-title', 'Map aids'));
           const row = element('div', 'world-view-aids-row');
+          // The planet card is shown or hidden like any other aid, so its
+          // switch is the first cell of the same grid, not a row of its own.
+          const planet = node('btn-toggle-planet');
+          if (planet) row.appendChild(planet);
           for (const button of aids) row.appendChild(button);
           if (renderJump) {
             const sentence = renderJump.closest('.capability-crosslink');
@@ -504,11 +515,14 @@
             renderJump.textContent = TOOL_LABELS['render-studio'];
             renderJump.title = 'Edit artwork in Render Studio: editable paths or a large finished sheet';
             renderJump.setAttribute('aria-label', 'Edit artwork');
-            row.insertBefore(renderJump, row.children[2] || null);
+            row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
             sentence?.remove();
           }
           group.appendChild(row);
           viewPanel.appendChild(group);
+          // Borders and places fold up at the bottom of the menu.
+          const political = node('map-political-layers');
+          if (political) viewPanel.appendChild(political);
         }
         // The View trigger was one word for three things -- appearance,
         // map aids and the planet. Its popover was already titled Map
@@ -528,8 +542,8 @@
         }
         // The trigger already says Tools; the popover only explains it.
         const head = element('p', 'world-task-copy',
-          'Sculpt terrain changes the saved world and Edit artwork a '
-          + 'drawing; every other tool is a view that changes nothing.');
+          'Views change nothing; Edit artwork changes a drawing. '
+          + 'Sculpt terrain, which changes the world, is on the dock.');
         head.id = 'world-tools-copy';
         toolList.prepend(head);
         let taken = 0;
@@ -539,20 +553,24 @@
           return { title: group.title, ids };
         });
         order.push({ title: '', ids: ACTIONS.tools.slice(taken) });
-        for (const group of order) {
+        order.forEach((group, index) => {
           const controls = group.ids.map(node).filter(Boolean);
-          if (!controls.length) continue;
+          if (!controls.length) return;
           // The controls stay direct children of the popover: tests and the
-          // dock reach them as `.map-dock-popover > #id`.
+          // dock reach them as `.map-dock-popover > #id`. The popover reads
+          // as two columns -- Inspect, then the three short groups stacked --
+          // so no group is split across a ragged row (world-workspace.css).
           if (group.title) {
-            toolList.appendChild(element('p', 'world-tool-group', group.title));
+            const heading = element('p', 'world-tool-group', group.title);
+            if (index === 1) heading.dataset.toolBreak = '';
+            toolList.appendChild(heading);
           }
           for (const control of controls) {
             control.classList.add('world-task-action');
             toolList.appendChild(control);
             restoreFocusToTools(control);
           }
-        }
+        });
         listen(toolList, 'click', handleActionChoice, true);
         listen(toolList, 'click', handleActionClick);
         listen(toolMenu, 'toggle', () => {
@@ -612,53 +630,41 @@
         }
       }
 
-      /* Focus map is a viewport action, so it sits with Fullscreen at the
-         end of the dock's action row. Fullscreen is added by the dashboard
-         shell; whichever arrives second still lands beside the other. */
+      /* Focus is the viewport action at the end of the dock's row. It is
+         Fullscreen too (world-panel-manager.js), so the shell's own
+         Fullscreen button stays in the row, hidden, as the mechanism Focus
+         clicks; whichever arrives second still lands beside the other. */
       function rehomeFocusAction() {
         const focus = node('btn-focus-map');
         const tools = node('map-viewport')?.querySelector('.map-hud-tools');
         if (!focus || !tools) return;
         focus.classList.add('world-dock-focus');
         const fullscreen = tools.querySelector('.map-fullscreen-toggle');
-        if (fullscreen) tools.insertBefore(focus, fullscreen);
-        else tools.appendChild(focus);
+        if (fullscreen) {
+          fullscreen.hidden = true;
+          tools.insertBefore(focus, fullscreen);
+        } else {
+          tools.appendChild(focus);
+        }
         addEditMapAction(tools, focus);
       }
 
-      /* "Sculpt terrain" on the dock itself. Sculpt is the only way to
-         change a saved world from here and it sat twelfth in a grid of
-         instruments. This is a second door to the same button, not a copy
-         of its tool: it clicks Sculpt and mirrors whether Sculpt can be
-         used. It was called Edit map, which read as "edit anything on the
-         map" beside Render Studio's artwork; it now names what it edits. */
+      /* "Sculpt terrain" on the dock, and only there. Sculpt is the only way
+         to change a saved world from here; it was a dock button that pressed
+         a second Sculpt tile in the Tools menu, so the author met it twice
+         (a tester: "keep at one place"). The real button -- its id, its
+         keyboard shortcut and its controller -- now lives on the dock. */
       function addEditMapAction(tools, focus) {
         const sculptor = workbenchButton('editor-toolbar');
-        if (!sculptor || tools.querySelector('.world-dock-edit')) return;
-        const edit = element('button',
-          'btn btn-ghost btn-sm hud-action world-dock-edit');
-        edit.append(...dockLabel(TOOL_LABELS['editor-toolbar'], 'Sculpt'));
-        edit.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
-        edit.type = 'button';
-        edit.dataset.worldEditMap = '';
-        edit.title = 'Sculpt terrain: raise and lower the ground, place settlements and pins, describe regions. Changes the saved world when applied.';
-        edit.setAttribute('aria-controls', 'editor-toolbar');
-        const sync = () => {
-          edit.disabled = Boolean(sculptor.disabled);
-          edit.setAttribute('aria-expanded',
-            sculptor.getAttribute('aria-expanded') || 'false');
-        };
-        const watcher = new win.MutationObserver(sync);
-        watcher.observe(sculptor, {
-          attributes: true, attributeFilter: ['disabled', 'aria-expanded'],
-        });
-        observers.push(watcher);
-        sync();
-        listen(edit, 'click', event => {
-          event.preventDefault();
-          sculptor.click();
-        });
-        tools.insertBefore(edit, focus);
+        if (!sculptor || sculptor.parentElement === tools) return;
+        sculptor.classList.remove('world-task-action');
+        sculptor.classList.add('btn', 'btn-ghost', 'btn-sm', 'hud-action',
+          'world-dock-edit');
+        sculptor.replaceChildren(...dockLabel(TOOL_LABELS['editor-toolbar'], 'Sculpt'));
+        sculptor.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
+        sculptor.dataset.worldEditMap = '';
+        sculptor.title = 'Sculpt terrain: raise and lower the ground, place settlements and pins, describe regions. Changes the saved world when applied.';
+        tools.insertBefore(sculptor, focus);
       }
 
       /* The scope ledge: one line under a tool's header saying what it

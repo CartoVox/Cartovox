@@ -1884,16 +1884,20 @@
                 <span class="eyebrow">Find your world</span>
                 <h2>Worlds checked against your brief</h2>
               </div>
+              <!-- One row of controls (how deep, then go) over one line that
+                   says what the search costs and offers the way around it. -->
               <div class="candidate-search-actions">
-                <div class="search-budget">
-                  <label for="brief-budget">Search depth</label>
-                  <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
-                </div>
-                <div class="candidate-search-commit">
+                <div class="candidate-search-row">
+                  <div class="search-budget">
+                    <label for="brief-budget">Search depth</label>
+                    <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+                  </div>
                   <button id="btn-roll-batch" class="btn btn-ghost"
                           aria-describedby="candidate-search-consequence">
                     <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
                   </button>
+                </div>
+                <div class="candidate-search-commit">
                   <small id="candidate-search-consequence" data-keep-note>
                     Previews only · nothing is saved · <span id="candidate-search-cost">about 45 s</span>
                   </small>

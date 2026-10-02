@@ -326,8 +326,12 @@
         // The step line says where the author is on the way to a saved
         // world. It sits on the strip because the strip is the one thing on
         // screen in every state of the sheet.
+        // The step line and the fold toggle end the line together: alone,
+        // the toggle wrapped to a row of its own whenever the route's name
+        // ran long.
+        const stripEnd = element('div', 'create-strip-end');
         const stepLine = node('create-steps');
-        if (stepLine) strip.appendChild(stepLine);
+        if (stepLine) stripEnd.appendChild(stepLine);
 
         // The seed row stays on the ledger line beneath, first in reading
         // order: shape and seed, then what they add up to and what it costs.
@@ -363,7 +367,8 @@
         } else {
           strip.appendChild(actions);
         }
-        strip.appendChild(stripToggle());
+        stripEnd.appendChild(stripToggle());
+        strip.appendChild(stripEnd);
 
         contract.insertBefore(strip, contract.firstChild);
         toolbar.classList.add('create-strip-line');
