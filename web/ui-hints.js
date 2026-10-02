@@ -408,6 +408,10 @@
         mark.setAttribute('aria-label', 'Explain');
         mark.hintSources = [];
         mark.addEventListener('click', event => {
+          /* In a fold's header the mark explains the fold, so a click on it
+             still opens the fold: with every note folded by default, a mark
+             under the pointer must not swallow the header's own click. */
+          if (mark.closest('summary')) return;
           event.preventDefault();
           event.stopPropagation();
         });

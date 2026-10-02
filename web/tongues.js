@@ -210,7 +210,7 @@
                    value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words">
           </div>
           <details class="tongue-sounds"${hasSounds(tongue) ? ' open' : ''}>
-            <summary>Sounds <span class="side-note">optional</span></summary>
+            <summary data-tip="Letters listed first are used most; flavours still decide what names mean.">Sounds <span class="side-note">optional</span></summary>
             <div class="tongue-sounds-grid">
               ${soundField('consonants', 'Consonants', 'k t str sh r l n m', 'Separate letters with spaces; a letter may be several characters, like str')}
               ${soundField('vowels', 'Vowels', 'a e i o ei', 'Separate letters with spaces; ei can be one vowel')}
@@ -219,7 +219,6 @@
               ${choice('roots', 'Syllables per root', ROOT_CHOICES, rootsKey(sounds))}
               ${choice('stress', 'Stress', STRESS_CHOICES, sounds.stress || '')}
             </div>
-            <p class="side-note">Letters listed first are used most; flavours still decide what names mean.</p>
           </details>
           <div class="tongue-preview">
             <div class="tongue-preview-head">
