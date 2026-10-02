@@ -18,11 +18,13 @@ SHOTS = Path("/tmp/measure-ui")
 
 def _free_row(page, fxs, fys):
     """The first height, of those offered, at which every one of the
-    fractions across the map picture is the map itself rather than a panel
+    fractions across the drawn map is the map itself rather than a panel
     lying over it. Phones put the measure panel at the top, desktops at the
     bottom, so the journey asks rather than assumes."""
     return page.evaluate("""([fxs, fys]) => {
-      const box = document.getElementById('active-map-img').getBoundingClientRect();
+      const box = window.AtlasMapGeometry.geoRectForImage(
+        document.getElementById('active-map-img'),
+        window.AtlasEditorBridge.currentGeoFrame());
       return fys.find(fy => fxs.every(fx => {
         const x = box.left + box.width * fx, y = box.top + box.height * fy;
         return x > 0 && y > 0 && x < innerWidth && y < innerHeight
@@ -31,12 +33,21 @@ def _free_row(page, fxs, fys):
     }""", [fxs, fys])
 
 
+def _drawn(page):
+    return page.evaluate("""() => window.AtlasMapGeometry.geoRectForImage(
+      document.getElementById('active-map-img'),
+      window.AtlasEditorBridge.currentGeoFrame())""")
+
+
 def _map_click(page, fx, fy):
     """Click the map picture at a fraction of its box, as an author would,
     after checking nothing else is lying on that spot."""
-    box = page.locator("#active-map-img").bounding_box()
-    x = box["x"] + box["width"] * fx
-    y = box["y"] + box["height"] * fy
+    # The drawn map, not the image's box: on a phone the picture is
+    # letterboxed inside a taller box, and a fraction of the box can land
+    # in the empty band above the drawing.
+    box = _drawn(page)
+    x = box["left"] + box["width"] * fx
+    y = box["top"] + box["height"] * fy
     hit = page.evaluate(
         "([x, y]) => document.elementFromPoint(x, y)?.id || ''", [x, y])
     assert hit == "active-map-img", f"({fx}, {fy}) lands on #{hit}, not the map"

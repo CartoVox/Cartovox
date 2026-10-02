@@ -229,10 +229,27 @@ body.world-workspace-ready #app #tab-studio .untried-tools-list {
 
 body.world-workspace-ready #app #tab-studio .untried-tools-list.hidden { display: none; }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-list > p {
-  margin: 0 0 var(--space-2);
-  color: var(--dock-ink-3);
-  font: 400 var(--text-xs)/1.45 var(--sans);
+/* On a phone the line sits at the right edge, short, and its list opens
+   inside the screen: at its full width it ran past the edge and the World
+   view scrolled sideways under the author when the list opened. */
+@media (max-width: 620px) {
+  body.world-workspace-ready #app #tab-studio .untried-tools {
+    right: var(--space-2);
+    left: auto;
+    max-width: calc(100vw - var(--untried-tools-left) - var(--space-2));
+  }
+  body.world-workspace-ready #app #tab-studio .untried-tools-toggle {
+    min-width: 0;
+  }
+  body.world-workspace-ready #app #tab-studio #untried-tools-count {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.world-workspace-ready #app #tab-studio .untried-tools-list {
+    right: 0;
+    left: auto;
+    width: min(360px, calc(100vw - var(--space-4)));
+  }
 }
 
 body.world-workspace-ready #app #tab-studio .untried-tools-list ul {
