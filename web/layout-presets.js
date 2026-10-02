@@ -125,6 +125,7 @@
     'region:campaign-templates-panel': 'Campaign templates',
     'region:campaign-heading': 'Campaign heading',
     'region:travel-heading': 'Journey heading',
+    'region:travel-assumptions': 'Journey: route assumptions',
     'region:region-project-heading': 'Regional project heading',
     // Create: the brief, the strip and the stops on the way.
     'region:brief-group-land': 'Brief: land and sea',

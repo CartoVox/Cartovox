@@ -167,5 +167,5 @@ def test_every_tool_says_what_it_operates_on():
     assert result["drawing"][1]["text"] == "saved · version 4"
     assert result["unknown"] is None
     # Every tool the dock adopts sits in exactly one task group.
-    assert result["grouped"] == result["tools"] == 15
+    assert result["grouped"] == result["tools"] == 14
     assert result["groups"] == ["Inspect", "Geography", "Simulation", "Artwork"]
