@@ -107,7 +107,7 @@ def _provinces(records, mineral):
 # ---------------------------------------------------------------- the rules
 
 def test_every_mineral_has_a_group_colour_reason_and_name():
-    assert len(deposits.MINERAL_IDS) == len(set(deposits.MINERAL_IDS)) == 25
+    assert len(deposits.MINERAL_IDS) == len(set(deposits.MINERAL_IDS)) == 27
     for spec in deposits.MINERALS:
         assert spec["group"] in deposits.GROUP_LABELS
         assert spec["rarity"] in deposits.DENSITY
@@ -119,6 +119,7 @@ def test_every_mineral_has_a_group_colour_reason_and_name():
             "turquoise", "opal", "garnet"} <= ids
     assert {"obsidian", "marble", "amber", "salt", "sulphur", "coal", "alum",
             "saltpetre"} <= ids
+    assert {"petroleum", "natural_gas"} <= ids
 
 
 def test_a_volcanic_arc_gets_silver_and_obsidian():

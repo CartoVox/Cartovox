@@ -303,6 +303,19 @@ def _view_categories(world_dir: str, view_id: str,
                 if value in present]
     if view_id == "groundwater":
         return _groundwater_categories(world_dir)
+    if view_id == "vegetation_types":
+        from .vegetation_types import VEGETATION_CLASSES, classify_saved_world
+        present = {int(value) for value in np.unique(
+            classify_saved_world(world_dir)) if int(value) > 0}
+        return [_category(key, label, color, value)
+                for key, label, color, value in VEGETATION_CLASSES
+                if value in present]
+    if view_id in {"languages", "faiths"}:
+        from .culture_maps import faith_regions, language_regions
+        regions = (language_regions(world_dir) if view_id == "languages"
+                   else faith_regions(world_dir))
+        return [_category(row["key"], row["label"], row["color"], row["value"])
+                for row in (regions or {}).get("categories") or []]
     if view_id == "precipitation":
         return _precipitation_categories()
     if view_id == "biomes":
@@ -479,6 +492,10 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             if not _REQUIRED_FIELDS[view_id].issubset(data.files):
                 return None
             categories = _view_categories(world_dir, view_id, data)
+            # A world with no realms (or no faiths in its lore) has nothing
+            # to draw on these, and says so by not offering them.
+            if view_id in {"languages", "faiths"} and not categories:
+                return None
             fields = set(data.files)
             # Built here, while the archive is open: a log plate reads its
             # bounds off the data rather than off the registry.
@@ -638,7 +655,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "default": view_id not in {
                 "river_regimes", "stream_order", "domestication", "koppen",
                 "sea_ice", "groundwater", "geological_survey",
-                "marine_zones", "fisheries"},
+                "marine_zones", "fisheries", "languages", "faiths"},
         })
     if "lake" in fields:
         overlays.append({
@@ -712,12 +729,39 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         mask = values == int(row["value"])
         if view_id in {"soils", "bedrock", "realms", "river_regimes",
                        "stream_order", "lake_regimes", "drainage_basins",
-                       "koppen"}:
+                       "koppen", "vegetation_types", "faiths"}:
             mask &= land
         color = np.array(ImageColor_getrgb(row["color"]), dtype=float)
         lit = color * (0.76 + 0.31 * shade[..., None])
         rgb = np.where(mask[..., None], lit, rgb)
     return rgb
+
+
+def _paint_languages(rgb: np.ndarray, shade: np.ndarray, data: "_FieldBundle",
+                     categories: list[dict], selected: set[str],
+                     land: np.ndarray) -> np.ndarray:
+    """Each family in its colour; where a world saved how far its realms grew,
+    a frontier's speech blends the families either side of it
+    (world/culture_maps.py)."""
+    chosen = [row for row in categories if row["key"] in selected]
+    if not chosen:
+        return rgb
+    total = np.zeros(land.shape)
+    mixed = np.zeros(land.shape + (3,))
+    for row in chosen:
+        name = f"language_weight_{int(row['value'])}"
+        weight = np.asarray(data[name], dtype=float) if name in data.files \
+            else (np.asarray(data["language_family"]) == int(row["value"])).astype(float)
+        colour = np.array(ImageColor_getrgb(row["color"]), dtype=float)
+        mixed += weight[..., None] * colour
+        total += weight
+    # A family switched off leaves its ground unpainted rather than handing
+    # it to its neighbour.
+    family = np.asarray(data["language_family"], dtype=np.int32)
+    shown = land & np.isin(family, [int(row["value"]) for row in chosen]) & (total > 1e-3)
+    colour = mixed / np.maximum(total, 1e-6)[..., None]
+    lit = colour * (0.76 + 0.31 * shade[..., None])
+    return np.where(shown[..., None], lit, rgb)
 
 
 def ImageColor_getrgb(color: str) -> tuple[int, int, int]:
@@ -1360,7 +1404,9 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     variant = _variant_spec(view_id, variant_key)
     if variant:
         wanted = {"elevation", "land", str(variant["field"])}
-    if computed in {"koppen", "sea_ice", "marine_zones", "fisheries"}:
+    if computed in {"koppen", "sea_ice", "marine_zones", "fisheries",
+                    "vegetation_types", "biodiversity", "uv_exposure",
+                    "languages", "faiths"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
@@ -1402,6 +1448,26 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                 else fields["land"])
         fields[component] = np.where(home, upsample_continuous(
             np.asarray(calculated[component], dtype=float), scale), 0.0)
+        return _FieldBundle(fields)
+
+    if computed in {"biodiversity", "uv_exposure"}:
+        if not world_dir:
+            raise ValueError(f"a saved world path is required for {view_id}")
+        if not variant:
+            raise ValueError(f"{view_id} requires a property variant")
+        if computed == "biodiversity":
+            from .biodiversity import biodiversity_saved_world
+            calculated = biodiversity_saved_world(world_dir)
+        else:
+            from .uv_exposure import uv_saved_world
+            calculated = uv_saved_world(world_dir)
+        component = str(variant["field"])
+        native = np.asarray(calculated[component], dtype=float)
+        # Upsample through the finite values only, so a sea-masked reading
+        # keeps a clean coast instead of bleeding NaN inland.
+        filled = upsample_continuous(np.nan_to_num(native, nan=0.0), scale)
+        finite = upsample_categorical(np.isfinite(native).astype(np.uint8), scale) > 0
+        fields[component] = np.where(finite, filled, np.nan)
         return _FieldBundle(fields)
 
     if computed in {
@@ -1474,6 +1540,31 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     elif computed == "fisheries":
         native = np.nan_to_num(_fisheries_native(data), nan=0.0)
         fields["marine_productivity"] = upsample_continuous(native, scale)
+    elif computed in {"vegetation_types", "faiths", "languages"}:
+        if not world_dir:
+            raise ValueError(f"a saved world path is required for {view_id}")
+        if computed == "vegetation_types":
+            from .vegetation_types import classify_saved_world as classify_vegetation
+            fields["vegetation_class"] = upsample_categorical(
+                classify_vegetation(world_dir), scale)
+        elif computed == "faiths":
+            from .culture_maps import faith_regions
+            regions = faith_regions(world_dir)
+            if not regions:
+                raise ValueError("this world has no faiths to map")
+            fields["faith_region"] = upsample_categorical(regions["grid"], scale)
+        else:
+            from .culture_maps import language_regions
+            regions = language_regions(world_dir)
+            if not regions:
+                raise ValueError("this world has no languages to map")
+            fields["language_family"] = upsample_categorical(
+                regions["family_grid"], scale)
+            # Each family's share of a cell's speech, for the frontier blend.
+            for row, weight in zip(regions["categories"], regions["weights"]):
+                fields[f"language_weight_{row['value']}"] = np.clip(
+                    upsample_continuous(np.asarray(weight, dtype=float), scale),
+                    0.0, 1.0)
     return _FieldBundle(fields)
 
 
@@ -1546,6 +1637,9 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         elif view_id == "geological_survey":
             from .geological_survey import paint
             rgb = paint(shade, render_data, categories, selected, land)
+        elif view_id == "languages":
+            rgb = _paint_languages(rgb, shade, render_data, categories,
+                                   selected, land)
         elif view_id == "domestication":
             rgb = _paint_domestication(
                 rgb, shade, render_data, categories, selected, land,

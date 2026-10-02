@@ -221,9 +221,12 @@ def test_markers_are_landmarks_and_faiths_and_peoples_are_filled_on_the_map(tmp_
     assert (labels["Church of the Tide"]["lat"], labels["Church of the Tide"]["lon"]) == (22.0, 12.0)
 
 
-def test_a_world_without_an_imported_map_offers_no_areas(tmp_path):
+def test_a_world_without_an_imported_map_offers_only_its_own_tongues_and_faiths(tmp_path):
     overlay = build_lore_overlay(str(build_world(tmp_path)))
-    assert "areas" not in overlay
-    assert not {"religions", "cultures"} & {row["id"] for row in overlay["categories"]}
+    # No imported faiths or peoples; only the generated world's own tongue
+    # families and recorded faiths by realm (world/culture_maps.py).
+    assert {area["source"] for area in overlay.get("areas") or []} <= {"generated"}
+    assert {area["category"] for area in overlay.get("areas") or []} <= {"languages", "religions"}
+    assert "cultures" not in {row["id"] for row in overlay["categories"]}
     assert not [key for key in (row["id"] for row in build_gazetteer_index(
         str(tmp_path / "world_gazetteer"))["entries"]) if key.startswith("religions:")]

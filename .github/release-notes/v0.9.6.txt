@@ -637,6 +637,41 @@ since Delta V4, which was shared with invited testers on 30 September
   no longer changes identity when its words do, so what you hid stays
   hidden.
 
+## Maps
+
+- **Vegetation types.** A new map under Life & settlement splits the biomes
+  into the plant cover an atlas shows: needleleaf, larch, mixed, broadleaf
+  deciduous and evergreen forest, tropical dry forest and sclerophyll; and
+  tall-grass prairie, humid pampas, short-grass and shrub steppe, tree and
+  grass savanna and thorn scrub. Each is read from the cell's own winters,
+  summers, rain and height. The 26 biomes the world is built from are
+  unchanged.
+- **Biodiversity.** How many of the wild animals and plants (and the wild
+  ancestors of crops) each place could hold, and a second reading for island
+  life found nowhere else: small islands far from any continent glow.
+- **Languages and faiths.** Two maps under Life & settlement paint each
+  realm in its tongue family, with the family's flavour in the key and
+  mixed speech where a realm's far frontier meets another family. The faith
+  map shows the faiths your lore records over the realms that hold them; a
+  generated world asks whether its leading realms keep a faith rather than
+  inventing one, so those realms read "unwritten" until you write it. Both
+  are also layers in Map appearance › Borders and places, over any map.
+- **UV exposure.** A climate map of the midday UV index through the year,
+  from how high the sun climbs, the star's brightness, altitude, cloud and
+  snow, with a second reading under the forest canopy.
+- **Every one works on the worlds you already have**, read from what they
+  saved, with no rebuild.
+- **Oil and gas fields.** The Deposits layer now places oil and natural gas
+  fields with the rest: in sedimentary basins, at the foot of young
+  mountains, against buried salt, and offshore on the shallow shelf beside a
+  basin, a rift or a great river's delta. Each has a name in its realm's
+  tongue once worked ("Whenuarangi Pitch Wells", "Anoras Eternal Fires",
+  "Ryuhara Oil Fields" in 61 m of water), a filter of its own in the
+  Deposits panel and a place in the map-features GeoJSON. A worked oil field
+  sells pitch and lamp oil in its town's market.
+- **Every mineral and gem you already had stays exactly where it was**,
+  with the same name, grade and size.
+
 ## Look and feel
 
 - **The Library's other doors look like doors.** Beside Continue, Scenes

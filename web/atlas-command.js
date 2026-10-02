@@ -51,7 +51,7 @@
     ['btn-focus-map', 'Focus map', 'f'],
     ['btn-map-measure', 'Measure distance', 'm'],
     ['btn-lore-overlay', 'Landmarks and routes', 'l'],
-    ['btn-deposits', 'Deposits: tin, silver, gems and other minerals', 'o'],
+    ['btn-deposits', 'Deposits: metals, gems, minerals, oil and gas', 'o'],
     ['btn-climate-explain', 'Explain climate here', 'c'],
     ['btn-region-lens', 'Regional lens', 'r'],
     ['btn-climate-lab', 'Climate Lab', 'k'],

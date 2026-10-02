@@ -17,13 +17,14 @@
   'use strict';
 
   /* One shape per group so the key reads without colour: metals are
-     rounds, gems cut stones, other minerals triangles. */
+     rounds, gems cut stones, other minerals triangles, oil and gas drops. */
   const SHAPES = Object.freeze({
     metals: 'M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z',
     gems: 'M0-6 5.4 0 0 6-5.4 0Z',
     other: 'M0-5.6 5.4 4.2H-5.4Z',
+    fuels: 'M0-6.2C2.2-2.8 4.6-0.4 4.6 1.8a4.6 4.6 0 1 1-9.2 0C-4.6-0.4-2.2-2.8 0-6.2Z',
   });
-  const GROUP_NOUN = Object.freeze({ metals: 'metal', gems: 'gem', other: 'mineral' });
+  const GROUP_NOUN = Object.freeze({ metals: 'metal', gems: 'gem', other: 'mineral', fuels: 'field' });
   const STORAGE_PREFIX = 'cartovox.depositsOverlay.';
   const SEARCH_LIMIT = 12;
 
@@ -329,7 +330,7 @@
         <p class="deposit-card-reason">${escapeHtml(row.reason.charAt(0).toUpperCase() + row.reason.slice(1))}.</p>
         <dl class="deposit-card-facts">
           <dt>Nearest town</dt><dd>${reach}</dd>
-          <dt>Where</dt><dd>${escapeHtml(coordinates(row))}</dd>
+          <dt>Where</dt><dd>${escapeHtml(coordinates(row))}${row.offshore ? ` · offshore, ${escapeHtml(String(row.depth_m))} m of water` : ''}</dd>
           <dt>Status</dt><dd>${row.worked
             ? 'Worked: within reach of a town or road.'
             : 'Undiscovered: too remote, unsettled or ice-bound to be worked yet.'}</dd>

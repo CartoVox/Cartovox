@@ -214,7 +214,11 @@ def test_the_market_editor_groups_the_goods():
                  "marble", "obsidian", "alum", "saltpetre", "spices", "bullion", "shells", "flax", "dyes"):
         assert good in markets.GOODS, good
     from world.deposits import MINERAL_IDS
-    assert set(MINERAL_IDS) <= set(markets.GOODS)
+    # Every worked deposit is a good, by its own id or by the markets' map
+    # (oil sells as pitch; gas is not carried to market).
+    goods = {markets.DEPOSIT_GOODS.get(mineral, mineral) for mineral in MINERAL_IDS}
+    assert goods - {None} <= set(markets.GOODS)
+    assert markets.DEPOSIT_GOODS["petroleum"] == "pitch"
 
 
 @pytest.mark.parametrize("good", sorted(markets._SPECIALTY_RANK))

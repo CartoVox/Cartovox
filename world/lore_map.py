@@ -64,11 +64,15 @@ CATEGORIES = (
 )
 
 
-#: Filled areas: where each faith and each people of an imported map is held.
+#: Filled areas: where each faith and each people of an imported map is held,
+#: and each realm's tongue family (and the faiths a generated world's lore
+#: records) by realm.
 AREA_CATEGORIES = (
     {"id": "religions", "label": "Religions", "colour": "#b69ae0",
      "default": False, "geometry": "area"},
     {"id": "cultures", "label": "Cultures", "colour": "#e0a36a",
+     "default": False, "geometry": "area"},
+    {"id": "languages", "label": "Languages", "colour": "#7fa6cf",
      "default": False, "geometry": "area"},
 )
 
@@ -517,6 +521,29 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 if order is not None:
                     label["gazetteer_id"] = f"{category}:{prefix}_imported_{order}"
                 features.append(label)
+
+    # Each realm's tongue family and, where the lore records one, its faith,
+    # filled the way an imported map's faiths are (world/culture_maps.py).
+    # An imported map's own faith areas stand in place of these.
+    from .culture_maps import area_layers
+    layers = area_layers(world_dir)
+    imported_faiths = any(area["category"] == "religions" for area in areas)
+    for category, prefix in (("languages", "culture"), ("religions", "religion")):
+        if category == "religions" and imported_faiths:
+            continue
+        for item in layers.get(category) or []:
+            centre = item.pop("centre")
+            areas.append(item)
+            # On the map a family is lettered by its name alone ("Qadir");
+            # the key carries its flavour.
+            text = item["name"].split(" · ")[0] if category == "languages" else item["name"]
+            label = _feature(f"{item['id']}_label", text, category,
+                             centre["lat"], centre["lon"], source="generated",
+                             properties={"kind": "tongue" if category == "languages" else "faith"},
+                             lore={"summary": item["summary"], "canon_status": "generated_suggestion"})
+            label["label_kind"] = prefix
+            label["area_km2"] = 0
+            features.append(label)
 
     # Names read off the author's own map picture and accepted in the review
     # (world/map_text.py): lettered and seated like a drawing's, and said to

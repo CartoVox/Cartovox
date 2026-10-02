@@ -824,6 +824,91 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "drainage_basin_id"),
         "primary_field": "drainage_basin_id", "dynamic_filter": True,
     },
+    # Life, culture and resources (tester round 2026-10-02): readings over
+    # saved fields, computed on request, so every saved world has them.
+    # Vegetation types split the biomes by climate (world/vegetation_types.py).
+    "vegetation_types": {
+        "output": "__scaled_vegetation_types.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "biome_id", "temp_coldest", "temp_warmest",
+            "precip_annual"),
+        "primary_field": "vegetation_class", "dynamic_filter": True,
+        "computed": "vegetation_types", "recipe_version": 1,
+    },
+    # Habitat richness and island endemism (world/biodiversity.py).
+    "biodiversity": {
+        "output": "__scaled_biodiversity.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
+            "precip_annual", "canopy", "soil_fertility", "soil_drainage",
+            "is_river", "lake", "drainage_km2", "biome_id"),
+        "primary_field": "habitat_richness", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "biodiversity",
+        "recipe_version": 1,
+        "variants": (
+            {
+                "key": "richness", "label": "Habitat richness",
+                "field": "habitat_richness", "unit": "wild species at home",
+                "scalar": {"vmin": 0.0, "vmax": 12.0, "mask_ocean": True,
+                           "colors": ("#efe9c8", "#c9dc8e", "#86bf6a",
+                                      "#3f9a5a", "#1d6e4c", "#0e4436")},
+                "gradient": ("#efe9c8", "#c9dc8e", "#86bf6a", "#3f9a5a",
+                             "#1d6e4c", "#0e4436"),
+            },
+            {
+                "key": "endemism", "label": "Island endemism",
+                "field": "island_endemism", "unit": "0 shared · 1 its own",
+                "scalar": {"vmin": 0.0, "vmax": 1.0, "mask_ocean": True,
+                           "colors": ("#d9d4c4", "#e8c37a", "#e08a4a",
+                                      "#c2483c", "#7f1f3c")},
+                "gradient": ("#d9d4c4", "#e8c37a", "#e08a4a", "#c2483c",
+                             "#7f1f3c"),
+            },
+        ),
+    },
+    # Midday UV as an environmental map (world/uv_exposure.py).
+    "uv_exposure": {
+        "output": "__scaled_uv_exposure.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "precip_annual"),
+        "primary_field": "uv_index_open", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "uv_exposure",
+        "recipe_version": 1,
+        "variants": (
+            {
+                "key": "open", "label": "Open sky",
+                "field": "uv_index_open", "unit": "UV index, noon, year-round",
+                "scalar": {"vmin": 0.0, "vmax": 14.0, "mask_ocean": True,
+                           "colors": ("#3f7f4a", "#8fbf55", "#f0d040", "#f29a32",
+                                      "#e2543c", "#b8397c", "#6b3d9a")},
+                "gradient": ("#3f7f4a", "#8fbf55", "#f0d040", "#f29a32",
+                             "#e2543c", "#b8397c", "#6b3d9a"),
+            },
+            {
+                "key": "canopy", "label": "Under the canopy",
+                "field": "uv_index_canopy", "unit": "UV index, noon, year-round",
+                "scalar": {"vmin": 0.0, "vmax": 14.0, "mask_ocean": True,
+                           "colors": ("#3f7f4a", "#8fbf55", "#f0d040", "#f29a32",
+                                      "#e2543c", "#b8397c", "#6b3d9a")},
+                "gradient": ("#3f7f4a", "#8fbf55", "#f0d040", "#f29a32",
+                             "#e2543c", "#b8397c", "#6b3d9a"),
+            },
+        ),
+    },
+    # Tongue families and faiths by realm (world/culture_maps.py).
+    "languages": {
+        "output": "__scaled_languages.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "realm"),
+        "primary_field": "language_family", "dynamic_filter": True,
+        "computed": "languages", "recipe_version": 1,
+    },
+    "faiths": {
+        "output": "__scaled_faiths.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "realm"),
+        "required_files": ("world_lore.json",),
+        "cache_dependencies": ("world_lore.json",),
+        "primary_field": "faith_region", "dynamic_filter": True,
+        "computed": "faiths", "recipe_version": 1,
+    },
 })
 SCALED_SOURCE_FILES = MappingProxyType({
     view: str(spec["output"])

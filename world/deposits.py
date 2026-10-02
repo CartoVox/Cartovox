@@ -96,7 +96,21 @@ alum       alunite from volcanic rock altered by hot acid springs (Tolfa);
            alum shale of an old sea floor (Yorkshire, Scandinavia)
 saltpetre  nitrate crusts of a nearly rainless desert (Atacama caliche);
            saltpetre scraped from limestone caves
+oil        the saved hydrocarbon basin (Baku, Kirkuk, Pennsylvania); folds at
+           the foot of a young mountain belt (Zagros, the Persian Gulf); oil
+           pooled against buried salt domes (Spindletop); and offshore, under
+           the shelf sea beside a basin or a rift (North Sea, Campos) and in
+           the buried mud of a great river's delta (Niger, Mississippi)
+gas        the deep, over-cooked part of an old basin (Hugoton); gas from
+           buried coal seams (Groningen); gas sealed under rock salt (the
+           Zechstein); and the same shelf and delta settings offshore
 =========  =====================================================================
+
+Oil and gas are the only kinds placed at sea as well as on land: on the
+continental shelf, shallower than ``SHELF_DEPTH_M`` over continental crust.
+They were added after the other minerals, at the end of every list, and each
+mineral is drawn from its own seeded stream, so adding them moved no other
+site and renamed none (tests/test_deposits_fuels.py holds that to the byte).
 
 Placement
 ---------
@@ -131,7 +145,8 @@ import numpy as np
 
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
-RULES_VERSION = 1
+#: 2: oil and gas fields, on land and on the shelf.
+RULES_VERSION = 2
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -139,7 +154,11 @@ GROUPS = (
     ("metals", "Metals"),
     ("gems", "Gems"),
     ("other", "Other minerals"),
+    ("fuels", "Oil and gas"),
 )
+#: Oil and gas fields may lie under the sea where it is no deeper than this
+#: and the crust beneath is continental: the shelf, not the ocean floor.
+SHELF_DEPTH_M = 350.0
 GROUP_LABELS = dict(GROUPS)
 
 #: Sites per million km2 of land at resource abundance 1, by how common the
@@ -354,6 +373,34 @@ MINERALS: tuple = (
          "cave": "saltpetre scraped from limestone caves",
      },
      "generics": ("Nitre Beds", "Saltpetre Works", "Nitre Caves")},
+    # ----------------------------------------------------------------- fuels
+    # Last, so that adding them moved nothing above (see the module notes).
+    # The ids are not "oil" and "gas": the markets read a worked deposit's
+    # id as a good, and "oil" there is olive oil.
+    {"id": "petroleum", "name": "Oil", "group": "fuels", "rarity": "uncommon", "colour": "#2f2a24",
+     "offshore": True,
+     "note": "Sedimentary basins, mountain-front folds, salt domes, and the shelf sea.",
+     "settings": {
+         "basin": "oil trapped in the folded rock of a sedimentary basin",
+         "foreland": "oil in the folds at the foot of a young mountain belt",
+         "salt_dome": "oil pooled against a buried salt dome",
+         "shelf": "oil under the shelf sea, in sediment shed from the land",
+         "delta": "oil in the buried mud of a great river's delta",
+     },
+     "generics": ("Pitch Wells", "Naphtha Springs", "Oil Fields"),
+     "offshore_generics": ("Oil Fields", "Oil Shoals", "Pitch Shoals")},
+    {"id": "natural_gas", "name": "Natural gas", "group": "fuels", "rarity": "uncommon",
+     "colour": "#7fa7c9", "offshore": True,
+     "note": "Deep old basins, buried coal, gas sealed under salt, and the shelf sea.",
+     "settings": {
+         "deep_basin": "gas from deeply buried, long-cooked rock of an old basin",
+         "coal_bed": "gas rising from deep coal seams",
+         "salt_seal": "gas sealed beneath beds of rock salt",
+         "shelf": "gas under the shelf sea",
+         "delta": "gas in the buried mud of a great river's delta",
+     },
+     "generics": ("Burning Springs", "Eternal Fires", "Gas Fields"),
+     "offshore_generics": ("Gas Fields", "Fire Shoals", "Bubbling Shoals")},
 )
 MINERALS_BY_ID = {row["id"]: row for row in MINERALS}
 MINERAL_IDS = tuple(row["id"] for row in MINERALS)
@@ -367,7 +414,7 @@ FIELDS = (
     "canopy", "ice_fraction", "biome_id", "realm", "continental_crust",
     "resource_copper", "resource_precious", "resource_iron", "resource_banded_iron",
     "resource_coal", "resource_evaporites", "resource_geothermal",
-    "resource_hydrocarbons", "resource_strategic",
+    "resource_hydrocarbons", "resource_strategic", "discharge_mean_m3s",
 )
 #: Files whose change can move or rename a deposit.
 FINGERPRINT_FILES = (
@@ -565,6 +612,14 @@ class Ground:
         river = get("is_river", 0, bool) & (drainage >= 2500.0) & L
         self.river = river & (self.elevation < 2200.0)
         self.receivers = get("flow_receiver_a", -1, np.int64).reshape(-1)
+
+        # The shelf, where oil and gas may lie under the sea: shallow water
+        # over continental crust (all shallow water on a world that did not
+        # save its crust).
+        crust = get("continental_crust", 1, bool)
+        self.shelf = (~L) & (self.elevation < 0.0) & (self.elevation > -SHELF_DEPTH_M) & crust
+        self.discharge = get("discharge_mean_m3s")
+        self.fuel_domain = L | self.shelf
 
     def distance(self, mask):
         """Great-circle km from every cell to the nearest True cell."""
@@ -769,12 +824,75 @@ def _settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
             "cave": 0.3 * carbonate * smoothstep(0.3, 1.0, g.aridity) * smoothstep(4.0, 14.0, g.temp),
         },
     }
+    settings.update(_fuel_settings(g))
+    domain = g.fuel_domain.astype(np.float64)
     out: Dict[str, Dict[str, np.ndarray]] = {}
     for mineral, parts in settings.items():
-        out[mineral] = {key: np.clip(np.asarray(value, dtype=np.float64) * L * g.abundance ** 0.25,
+        where = domain if MINERALS_BY_ID[mineral].get("offshore") else L
+        out[mineral] = {key: np.clip(np.asarray(value, dtype=np.float64) * where * g.abundance ** 0.25,
                                      0.0, 1.0)
                         for key, value in parts.items()}
     return out
+
+
+def _fuel_settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
+    """Oil and gas: the saved hydrocarbon basins on land, read further, and
+    the shelf sea beside them.
+
+    On land the saved ``resource_hydrocarbons`` field already weighs burial,
+    the age window, organic source rock, a stable basin and structural traps.
+    Older basins lean to gas and younger ones to oil (deeper, longer cooking
+    turns oil to gas). Off the coast nothing was saved, so the shelf is read
+    from what feeds a real offshore field: sediment shed from a basin on the
+    nearby land, a passive margin or a rift beneath it (Campos, the North
+    Sea), or the mud of a great river's delta (Niger, Mississippi).
+    """
+    L = g.land.astype(np.float64)
+    near = g.near
+    sedimentary = g.sedimentary.astype(np.float64)
+    carbonate = g.carbonate.astype(np.float64)
+    basin = np.clip(g.hydrocarbons / 0.45, 0.0, 1.0)
+    oil_window = smoothstep(1300.0, 500.0, g.age)
+    gas_window = smoothstep(500.0, 1300.0, g.age)
+    salt = np.sqrt(np.clip(g.evaporites * g.hydrocarbons, 0.0, 1.0))
+    foreland = np.maximum(sedimentary, 0.6 * carbonate) * near(g.d_collide, 700.0) \
+        * smoothstep(50.0, 200.0, g.d_collide) * (0.5 + 0.5 * g.lowland)
+    if not g.sedimentary.any() and not g.carbonate.any():
+        foreland = np.zeros(g.shape)
+
+    # The shelf: what lies on the land beside it, and what lies under it.
+    shelf = g.shelf.astype(np.float64)
+    source_rock = g.land & (g.sedimentary | g.carbonate | (g.hydrocarbons >= 0.15))
+    fed = near(g.distance(source_rock), 320.0) if source_rock.any() else np.zeros(g.shape)
+    passive = smoothstep(200.0, 700.0, g.d_active)
+    shelf_basin = shelf * np.maximum(fed * (0.55 + 0.45 * passive), 0.8 * g.rift)
+    coast_sea = (~g.land) & _dilate(g.land, 1)
+    mouths = coast_sea & (g.discharge >= 2500.0)
+    great = coast_sea & (g.discharge >= 8000.0)
+    delta_reach = np.zeros(g.shape)
+    if mouths.any():
+        delta_reach = 0.75 * near(g.distance(mouths), 260.0)
+    if great.any():
+        delta_reach = np.maximum(delta_reach, near(g.distance(great), 380.0))
+    # A delta's own low coast holds it too, not only the sea off it.
+    delta_ground = delta_reach * np.maximum(shelf, 0.8 * L * g.lowland * g.coastal)
+
+    return {
+        "petroleum": {
+            "basin": basin * (0.6 + 0.4 * oil_window),
+            "foreland": 0.85 * foreland,
+            "salt_dome": 0.9 * salt,
+            "shelf": 0.62 * shelf_basin,
+            "delta": 0.8 * delta_ground,
+        },
+        "natural_gas": {
+            "deep_basin": 0.95 * basin * (0.45 + 0.55 * gas_window),
+            "coal_bed": 0.7 * g.coal,
+            "salt_seal": 0.85 * salt * (0.5 + 0.5 * gas_window),
+            "shelf": 0.6 * shelf_basin,
+            "delta": 0.75 * delta_ground,
+        },
+    }
 
 
 def mineral_scores(fields: Mapping[str, Any], *, radius_km: float = 6100.0,
@@ -842,7 +960,9 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
         best = float(score.max()) if score.size else 0.0
         if best < SCORE_FLOOR:
             continue
-        eligible = ground.land & (score >= max(SCORE_FLOOR, SCORE_SHARE * best))
+        # Oil and gas may lie under the shelf sea; everything else on land.
+        domain = ground.fuel_domain if spec.get("offshore") else ground.land
+        eligible = domain & (score >= max(SCORE_FLOOR, SCORE_SHARE * best))
         if not eligible.any():
             continue
         share = float(cell_area[eligible].sum()) / max(land_mkm2 * 1e6, 1.0)
@@ -894,14 +1014,18 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
             lat, lon = float(lat_c[r] + dlat), float(lon_c[c] + dlon)
             jr = int(np.clip((90.0 - lat) / 180.0 * rows, 0, rows - 1))
             jc = int(((lon + 180.0) / 360.0 * cols) % cols)
-            if not ground.land[jr, jc]:
+            if not domain[jr, jc]:
                 lat, lon = float(lat_c[r]), float(lon_c[c])
-            mineral_rows.append({
+            row = {
                 "mineral": mineral, "row": int(r), "col": int(c),
                 "lat": round(lat, 4), "lon": round(lon, 4),
                 "score": round(s, 3), "quality": quality, "size_value": size_value,
                 "setting": setting, "reason": spec["settings"][setting],
-            })
+            }
+            if not ground.land[r, c]:
+                row["offshore"] = True
+                row["depth_m"] = int(round(-float(ground.elevation[r, c])))
+            mineral_rows.append(row)
         # Legendary is one per mineral at most: the best of the rich.
         mineral_rows.sort(key=lambda row: -row["quality"])
         for k, row in enumerate(mineral_rows):
@@ -1027,7 +1151,10 @@ class _Namer:
     def name(self, record: Mapping[str, Any], realm: int) -> Dict[str, Any]:
         spec = MINERALS_BY_ID[record["mineral"]]
         rng = _rng(self.seed, record["id"], "name")
-        generic = spec["generics"][int(rng.integers(len(spec["generics"])))]
+        # A field under the sea is not a well or a spring.
+        generics = (spec.get("offshore_generics") or spec["generics"]) if record.get("offshore") \
+            else spec["generics"]
+        generic = generics[int(rng.integers(len(generics)))]
         town = (record.get("nearest_settlement") or {}).get("name")
         family = self.realm_families.get(f"C{int(realm) + 1}") if realm >= 0 else None
         use_tongue = family is not None and (not town or rng.random() < 0.6)
@@ -1069,6 +1196,22 @@ def fingerprint(world_dir: str) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
 
 
+def _shore_realm(realm: np.ndarray, land: np.ndarray, r: int, c: int, steps: int) -> int:
+    """The realm of the nearest held land within ``steps`` cells of a sea
+    cell, or -1."""
+    rows, cols = realm.shape
+    r0, r1 = max(0, r - steps), min(rows, r + steps + 1)
+    cs = np.arange(c - steps, c + steps + 1) % cols
+    window = realm[r0:r1][:, cs]
+    held = land[r0:r1][:, cs] & (window >= 0)
+    if not held.any():
+        return -1
+    rr, cc = np.nonzero(held)
+    d2 = (rr + r0 - r) ** 2 + (cc - steps) ** 2
+    k = int(np.argmin(d2))
+    return int(window[rr[k], cc[k]])
+
+
 def build(world_dir: str) -> Dict[str, Any]:
     """Place, reach and name every deposit of a saved world (uncached)."""
     path = os.path.join(world_dir, "world_data.npz")
@@ -1091,6 +1234,7 @@ def build(world_dir: str) -> Dict[str, Any]:
     realm = np.asarray(fields.get("realm", np.full(shape, -1)), dtype=np.int32)
     has_realms = "realm" in fields and bool((realm >= 0).any())
     elevation = np.asarray(fields["elevation"], dtype=float)
+    land = np.asarray(fields["land"], dtype=bool)
     ice = np.asarray(fields.get("ice_fraction", np.zeros(shape)), dtype=float)
     namer = _Namer(world_dir, seed)
     s_lat = np.array([s["lat"] for s in settlements], dtype=float)
@@ -1110,6 +1254,9 @@ def build(world_dir: str) -> Dict[str, Any]:
         road_km = float(road_distance[r, c]) if road_distance is not None else math.inf
         record["road_distance_km"] = round(road_km, 1) if math.isfinite(road_km) else None
         realm_id = int(realm[r, c])
+        if record.get("offshore"):
+            # A field under the sea belongs to the realm whose shore it is off.
+            realm_id = _shore_realm(realm, land, r, c, max(2, int(math.ceil(200.0 / cell_km))))
         record["realm"] = realm_id if realm_id >= 0 else None
         reach = SETTLEMENT_REACH_KM.get(nearest["tier"], 110.0) if nearest else 0.0
         reach = max(reach, 1.2 * cell_km)
@@ -1152,6 +1299,8 @@ def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None) -> List[
     for spec in MINERALS:
         row = {key: spec[key] for key in ("id", "name", "group", "rarity", "colour", "note")}
         row["group_label"] = GROUP_LABELS[spec["group"]]
+        if spec.get("offshore"):
+            row["offshore"] = True
         if counts is not None:
             entry = counts.get(spec["id"]) or {}
             row["total"] = int(entry.get("total", 0))
@@ -1349,6 +1498,8 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
                 "reason": record["reason"],
                 "nearest_settlement": town.get("name"),
                 "nearest_settlement_km": town.get("distance_km"),
+                **({"offshore": True, "depth_m": record.get("depth_m")}
+                   if record.get("offshore") else {}),
             },
         })
     return features

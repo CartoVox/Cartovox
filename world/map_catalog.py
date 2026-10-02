@@ -241,6 +241,11 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "domestication": "heuristic",
     "agricultural_calendar": "proxy",
     "species_ranges": "proxy",
+    "vegetation_types": "heuristic",
+    "biodiversity": "heuristic",
+    "uv_exposure": "heuristic",
+    "languages": "heuristic",
+    "faiths": "heuristic",
 }
 
 EVIDENCE_CLASS_LIMITATIONS = {
@@ -287,6 +292,11 @@ MAP_SPECIFIC_LIMITATIONS = {
     "landmarks_routes": "Generated routes and author landmarks do not imply observed traffic or historical fact.",
     "domestication": "Modelled crop packages and spread ancestry are not a historical reconstruction.",
     "agricultural_calendar": "Four seasonal samples are not a monthly calendar, crop yield, or farm forecast.",
+    "vegetation_types": "Biomes split by climate thresholds; not a survey of species or stand ages.",
+    "biodiversity": "Counts the app's wild species and crop ancestors; not a census of life.",
+    "uv_exposure": "A rule over sun height and saved climate; assumes Earth-like ozone and a Sun-like spectrum.",
+    "languages": "Families follow realm borders; dialects, scripts and minority tongues are the author's.",
+    "faiths": "Only faiths the lore records; a generated world asks the question rather than invent one.",
     "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers (sea species: depth, sea temperature and the fisheries index); not a census of where a species lives, nor a yield or herd-size forecast.",
 }
 
@@ -568,6 +578,37 @@ STATIC_MAP_VIEWS = (
         "inspectable": True,
         "description": "Where each crop, spice, herd animal, wild animal, plant and sea creature would thrive — coffee, saffron, cattle, honeybees, oak, pearl oysters and more — from this world's temperature, rain, altitude, forest, slope, soil, rivers and seas. Search by name or use (wine, dye, wool) and filter by group. Habitat, not history: whether anyone brought it here is yours to decide.",
     },
+    # Life, culture and resources (tester round 2026-10-02).
+    {
+        "id": "vegetation_types", "group": "life_society",
+        "title": "Vegetation types",
+        "filename": "__dynamic_vegetation_types.png", "inspectable": True,
+        "description": "Forest and grassland kinds, read from each biome's climate, canopy and height.",
+    },
+    {
+        "id": "biodiversity", "group": "life_society",
+        "title": "Biodiversity",
+        "filename": "__dynamic_biodiversity.png", "inspectable": True,
+        "description": "How many wild species each place could hold, and island life found nowhere else.",
+    },
+    {
+        "id": "languages", "group": "life_society",
+        "title": "Languages",
+        "filename": "__dynamic_languages.png", "inspectable": True,
+        "description": "Each realm's tongue family, with mixed speech where frontiers meet.",
+    },
+    {
+        "id": "faiths", "group": "life_society",
+        "title": "Faiths",
+        "filename": "__dynamic_faiths.png", "inspectable": True,
+        "description": "The faiths the lore records, over the realms that hold them.",
+    },
+    {
+        "id": "uv_exposure", "group": "climate",
+        "title": "UV exposure",
+        "filename": "__dynamic_uv_exposure.png", "inspectable": True,
+        "description": "Midday UV index through the year, from sun height, star, altitude, cloud and canopy.",
+    },
 )
 
 
@@ -706,6 +747,13 @@ MAP_FIELD_UNITS = {
     "settlement_attraction": "saved suitability index",
     "growing_window_count": "seasonal samples of 4",
     "species_suitability": "habitat suitability 0-1",
+    "vegetation_class": "vegetation class",
+    "habitat_richness": "wild species at home",
+    "island_endemism": "endemism index",
+    "uv_index_open": "UV index",
+    "uv_index_canopy": "UV index",
+    "language_family": "family class",
+    "faith_region": "faith class",
     "growing_midwinter": "condition index",
     "growing_spring": "condition index",
     "growing_midsummer": "condition index",
@@ -812,6 +860,12 @@ VIEW_INVALIDATION_STAGES = {
     "agricultural_calendar": (
         "climate", "hydrology", "surface", "domestication", "render"),
     "species_ranges": ("climate", "hydrology", "biomes", "surface", "render"),
+    "vegetation_types": ("climate", "biomes", "render"),
+    "biodiversity": (
+        "climate", "hydrology", "biomes", "surface", "domestication", "render"),
+    "uv_exposure": ("climate", "render"),
+    "languages": ("settlement", "lore", "render"),
+    "faiths": ("settlement", "lore", "render"),
     "floodplain_exposure": (
         "hydrology", "civilization", "settlement", "lore", "render"),
     "maritime_accessibility": (

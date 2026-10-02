@@ -17,7 +17,7 @@
   'use strict';
 
   const LAYERS = Object.freeze(['realm_borders', 'provinces', 'divisions_2', 'divisions_3', 'divisions_4',
-    'religions', 'cultures', 'capitals', 'settlements']);
+    'languages', 'religions', 'cultures', 'capitals', 'settlements']);
 
   /* The layers this world has, in the order a map reader wants them. */
   function layersOf(data) {

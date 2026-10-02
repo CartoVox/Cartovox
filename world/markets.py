@@ -246,9 +246,13 @@ _SEA_GOODS = (("pearl_oyster", ("pearls", "shells")), ("murex", ("purple_dye", "
               ("coral", ("coral",)), ("cod", ("fish",)), ("whale", ("whale_oil",)))
 #: Summary-word goods the species ranges decide instead, once they can be read.
 _SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "flax"})
-#: Rock-province goods the worked deposits decide instead (pitch is oil and
-#: tar, which the deposits do not place).
+#: Rock-province goods the worked deposits decide instead. Pitch stays with
+#: the rock province too: a worked oil field adds it, but a hydrocarbon basin
+#: with no field in reach still sells the tar that seeps from it.
 _DEPOSITS_DECIDE = frozenset({"iron", "copper", "bullion", "salt", "coal", "sulphur", "rare_minerals"})
+#: A worked deposit whose good is not called by its mineral's id. Natural gas
+#: is none: a burning spring is a wonder, not something carried to market.
+DEPOSIT_GOODS = {"petroleum": "pitch", "natural_gas": None}
 _FIBRES = ("wool", "cotton", "linen", "flax", "silk")
 _DYES = ("dyes", "purple_dye", "saffron")
 
@@ -400,6 +404,7 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
                                           "suitability": round(sea[species], 3)})
     for record in evidence.get("minerals") or []:
         good = str(record.get("mineral") or "")
+        good = DEPOSIT_GOODS.get(good, good) or ""
         if good in GOODS:
             goods.append(good)
             held = why.get(good)
