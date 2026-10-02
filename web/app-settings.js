@@ -43,10 +43,11 @@
   const UNIT_SYSTEMS = Object.freeze(['metric', 'imperial']);
   const STARTUPS = Object.freeze(['library', 'create', 'resume']);
   /* Whether the explanation under a control stands where it was written, or is
-     folded behind the small "i" beside its label. `auto` stands for the first
-     few sessions and folds afterwards: the explanations exist for someone who
-     has not met the control before, and a hover-only mark is invisible on a
-     first pass and unreachable on a touch screen. */
+     folded behind the small "i" beside its label. `auto` stands until the
+     author has used that control, and folds it from the next launch: the
+     explanations exist for someone who has not met the control before, and a
+     hover-only mark is invisible on a first pass and unreachable on a touch
+     screen. Familiarity is per control, never a count of launches. */
   const EXPLANATIONS = Object.freeze(['auto', 'always', 'folded']);
   /* How much of the app to show at once. CartoVox offers forty-five maps,
      nineteen instruments and sixteen Compendium sections, which is the right
@@ -585,8 +586,8 @@
       'cartovox.createRoute',
       'cartovox.capabilityTourDismissed.v1',
       'cartovox.untriedTools.v1',
-      'cartovox.hintSessions.v1',
       'cartovox.tourSeenVersion.v1',
+      'cartovox.toolsShownOffered.v1',
       'cartovox.commandRecent.v1',
       'cartovox.manuscriptSide.v1',
       'cartovox.manuscriptZoom.v1',
@@ -1300,7 +1301,7 @@
         if (action === 'expand-panels') { layout?.resetCollapsedPanels?.(); }
         syncControls();
         say(action === 'show-everything'
-          ? 'Every hidden item is visible again'
+          ? 'Every panel is visible again'
           : 'Default panels expanded');
         return;
       }

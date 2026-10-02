@@ -113,8 +113,35 @@ def test_a_click_on_the_named_control_retires_its_task_and_nothing_else():
     assert out["tried"] == ["decision_maps", "explain_climate"]
     assert "decision_maps" not in out["after"]
     assert out["count"] == f"You have not tried {len(TASKS) - 2} of these"
-    assert out["stored"] == {"tried": ["decision_maps", "explain_climate"],
-                             "dismissed": False}
+    assert out["stored"] == {
+        "tried": ["decision_maps", "explain_climate"], "dismissed": False,
+        # Every named control used is kept too: it is what folds an
+        # explanation under Auto (ui-hints.js reads it via familiarNames).
+        "used": ["control:btn-climate-explain", "control:btn-map-measure",
+                 "control:capability-tour-go", "map:water_security"]}
+
+
+def test_used_controls_are_the_one_record_the_hint_layer_reads():
+    """A change made from the keyboard is a use; asking a control to explain
+    itself (the hint mark) is not; and `familiarNames` reads back exactly
+    what was used, surviving a restart."""
+    out = _run("""
+        listeners.change.forEach(handler => handler({ target: { name: 'control:brief-land' } }));
+        const mark = { name: 'control:header-seed-input',
+                       closest: selector => selector === '.hint-mark' ? {} : null };
+        listeners.click.forEach(handler => handler({ target: mark }));
+        clickNamed('control:btn-map-measure');
+        controller = make().init();
+        const familiar = strip.familiarNames(storage);
+        records.set(strip.STORE_KEY, 'not json');
+        console.log(JSON.stringify({ used: controller.used(), familiar,
+          none: strip.familiarNames(null),
+          damaged: strip.familiarNames(storage) }));
+    """)
+    assert out == {
+        "used": ["control:brief-land", "control:btn-map-measure"],
+        "familiar": ["control:brief-land", "control:btn-map-measure"],
+        "none": [], "damaged": []}
 
 
 def test_being_sent_to_a_tool_is_not_trying_it():

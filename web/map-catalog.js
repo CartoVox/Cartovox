@@ -407,9 +407,13 @@
       /* Essentials keeps the ten maps a world is actually read from. The
          other thirty-five are generated and saved exactly as before; they
          are one click away, and the library says how many it is holding. */
-      function mapMatchesDepth(view) {
+      function mapMatchesDepth(view, { held = false } = {}) {
         const depth = context.surfaceDepth;
         if (!depth?.isEssentials?.()) return true;
+        // "More maps" shows the held-back maps here for this session; the
+        // depth itself stays Essentials. `held` asks what Essentials holds
+        // whether or not they are being shown, which is what the entry counts.
+        if (!held && depth.isRevealed?.('maps')) return true;
         // Whatever is on screen stays reachable: changing depth must never
         // strand an author on a map its own library denies exists.
         if (view?.id && view.id === state.activeMapView) return true;
@@ -439,10 +443,11 @@
         // Not `.filter(mapMatchesEvidence)`: filter passes the index as the
         // second argument, which this function reads as an evidence class.
         const all = state.mapCatalog.filter(view => mapMatchesEvidence(view));
+        const kept = all.filter(view => mapMatchesDepth(view, { held: true }));
         const count = views => state.mapCatalogGroups.reduce(
           (total, group) => total + mapLibraryEntriesForGroup(
             group.id, views).length, 0);
-        return Math.max(0, count(all) - count(shownViews()));
+        return Math.max(0, count(all) - count(kept));
       }
 
       function mapViewKindLabel(view) {
@@ -715,14 +720,17 @@
           elements.mapViewCount.textContent =
             `${availableCount} of ${allEntries.length} views`;
         }
-        // Never silently fewer maps than the author remembers: say how many
-        // Essentials is holding, and give them back where they are missed.
+        // Never silently fewer maps than the author remembers: the library
+        // ends in "More maps · N", which shows them here (surface-depth.js
+        // handles the press) and never moves the author to Everything.
         const held = heldBackEntryCount();
         if (elements.layerBar && held > 0) {
+          const open = Boolean(context.surfaceDepth?.isRevealed?.('maps'));
+          const words = (context.window || globalThis).AtlasSurfaceDepth?.moreLabel?.('maps', held, open)
+            || (open ? 'Fewer maps' : `More maps · ${held}`);
           elements.layerBar.insertAdjacentHTML('beforeend',
-            `<button type="button" class="surface-more" data-show-all-maps>
-               ${held} more map${held === 1 ? '' : 's'} — show everything
-             </button>`);
+            `<button type="button" class="surface-more" data-depth-more="maps"
+                     aria-expanded="${open}">${escapeHtml(words)}</button>`);
         }
         if (focusedBar) {
           node(focusedBar)

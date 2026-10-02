@@ -60,6 +60,10 @@
     'use strict';
 
     const SEEN_KEY = 'cartovox.tourSeenVersion.v1';
+    /* Whether the last panel has offered Tools shown (Essentials or
+       Everything). Offered once, ever: a later version's welcome does not
+       ask again, because the answer is already in Layout. */
+    const TOOLS_OFFERED_KEY = 'cartovox.toolsShownOffered.v1';
 
     /* A real plate for every panel: four map renders and two captures of
        the interface, built by tools/build_tour_art.py from docs/screenshots
@@ -146,6 +150,10 @@
       /* Where "Start my own world" leads. The tour does not know the tabs;
          app.js does, and hands over a function that opens Create. */
       const onOwnWorld = context.onOwnWorld || (() => {});
+      /* Tools shown is the preferences record's; the tour only reads and
+         writes it through these. Without them the offer is never made. */
+      const toolsShown = context.toolsShown || null;
+      const chooseToolsShown = context.chooseToolsShown || null;
       const request = context.fetch
         || (typeof win.fetch === 'function' ? url => win.fetch(url) : null);
 
@@ -157,6 +165,9 @@
          is known: marking it seen under the wrong name would mean the tour
          reappeared on every launch. */
       let version = '';
+      /* Decided as the tour opens and kept for its length, so going back
+         and forth past the last panel does not take the choice away. */
+      let offering = false;
 
       function node(id) { return doc.getElementById?.(id) || null; }
 
@@ -319,6 +330,7 @@
         node('tour-example-note')?.classList.toggle(
           'hidden', !current.final);
         node('tour-skip')?.classList.toggle('hidden', Boolean(current.final));
+        renderToolsShown(Boolean(current.final));
 
         const dots = node('tour-dots');
         if (dots) {
@@ -331,6 +343,36 @@
                 entry.title}">${String(position + 1).padStart(2, '0')}</button>`
           )).join('');
         }
+      }
+
+      /* The last panel asks how much of CartoVox to show, once. It is a
+         choice, not a step: Build the example and Start my own world work
+         without it, and leaving it leaves Everything. */
+      function renderToolsShown(onFinal) {
+        const box = node('tour-tools-shown');
+        if (!box) return;
+        const showing = onFinal && offering;
+        box.classList.toggle('hidden', !showing);
+        if (!showing) return;
+        markOffered();
+        const current = typeof toolsShown === 'function' ? toolsShown() : 'everything';
+        for (const input of box.querySelectorAll?.('input[name="tour-tools-shown"]') || []) {
+          input.checked = input.value === current;
+        }
+      }
+
+      function hasOffered() {
+        if (!storage) return false;
+        try {
+          return storage.getItem(TOOLS_OFFERED_KEY) === 'true';
+        } catch (_error) { return false; }
+      }
+
+      function markOffered() {
+        if (!storage) return;
+        try {
+          storage.setItem(TOOLS_OFFERED_KEY, 'true');
+        } catch (_error) { /* a blocked store only means it is offered again */ }
       }
 
       function show(position) {
@@ -365,6 +407,7 @@
         if (open) {
           returnFocus = doc.activeElement || null;
           asked = null;
+          offering = typeof chooseToolsShown === 'function' && !hasOffered();
           loadWhy();
           show(0);
           node('tour-next')?.focus?.();
@@ -394,6 +437,11 @@
       function init() {
         const modal = node('tour-modal');
         if (!modal) return;
+        modal.addEventListener('change', event => {
+          const input = event.target;
+          if (input?.name !== 'tour-tools-shown' || !input.checked) return;
+          chooseToolsShown?.(input.value);
+        });
         modal.addEventListener('click', event => {
           const dot = event.target?.closest?.('[data-tour-go]');
           if (dot) { show(dot.getAttribute('data-tour-go')); return; }
@@ -436,5 +484,5 @@
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, PANELS, SEEN_KEY, WHY_URL };
+    return { create, PANELS, SEEN_KEY, TOOLS_OFFERED_KEY, WHY_URL };
   }));

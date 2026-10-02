@@ -276,6 +276,60 @@ def test_the_last_panel_also_offers_the_readers_own_world():
     assert result["seen"] == "0.8.4"
 
 
+TOOLS_SHOWN_EXTRA = """
+        const radios = [{ value: 'essentials', checked: false },
+                        { value: 'everything', checked: false }];
+        nodes['tour-tools-shown'] = node('tour-tools-shown');
+        nodes['tour-tools-shown'].querySelectorAll = () => radios;
+        const chosen = [];
+        const offering = tour.create({ document, storage,
+          toolsShown: () => 'everything',
+          chooseToolsShown: value => chosen.push(value) });
+"""
+
+
+def test_the_last_panel_offers_tools_shown_once_and_it_is_a_choice_not_a_step():
+    """Design audit 2026-10-01: offer Essentials at first use. On the last
+    panel only, beside (never instead of) the two ways forward; answering is
+    the preference itself; leaving it is Everything; and a later version's
+    welcome does not ask again."""
+    result = _run("""
+      offering.init();
+      offering.offer('0.9.6');
+      const box = nodes['tour-tools-shown'];
+      const onFirst = box.classList.contains('hidden');
+      offering.show(5);
+      const onLast = !box.classList.contains('hidden');
+      const checked = radios.filter(radio => radio.checked).map(radio => radio.value);
+      const ownVisible = !nodes['tour-own'].classList.contains('hidden');
+      nodes['tour-modal'].fire('change', { target: {
+        name: 'tour-tools-shown', value: 'essentials', checked: true } });
+      offering.setOpen(false);
+      offering.offer('0.9.7');
+      offering.show(5);
+      const again = !box.classList.contains('hidden');
+      process.stdout.write(JSON.stringify({ onFirst, onLast, checked, ownVisible,
+        chosen, again, offered: records.get(tour.TOOLS_OFFERED_KEY) }));
+    """, extra=TOOLS_SHOWN_EXTRA)
+    assert result == {
+        "onFirst": True, "onLast": True, "checked": ["everything"],
+        "ownVisible": True, "chosen": ["essentials"], "again": False,
+        "offered": "true"}
+
+
+def test_a_welcome_without_the_preferences_store_never_offers_it():
+    result = _run("""
+      controller.init();
+      nodes['tour-tools-shown'] = node('tour-tools-shown');
+      controller.offer('0.9.6');
+      controller.show(5);
+      process.stdout.write(JSON.stringify({
+        hidden: nodes['tour-tools-shown'].classList.contains('hidden'),
+        offered: records.get(tour.TOOLS_OFFERED_KEY) ?? null }));
+    """)
+    assert result == {"hidden": True, "offered": None}
+
+
 def test_starting_your_own_world_lands_on_the_brief():
     app = (WEB / "app.js").read_text(encoding="utf-8")
     assert "onOwnWorld: () => switchTab('explorer')" in app
@@ -334,7 +388,7 @@ def test_the_arrow_keys_walk_the_panels_and_stop_at_the_ends():
     assert result["seen"] == [0, 5]
 
 
-# --- explanations that stand while the app is new ---------------------------
+# --- explanations that stand until their control is familiar ---------------
 
 HINTS = (WEB / "ui-hints.js").read_text(encoding="utf-8")
 SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
@@ -354,19 +408,25 @@ def test_the_preference_is_reachable_without_reading_the_source():
         assert f'name="explanations" value="{value}"' in INDEX
 
 
-def test_the_notes_stand_by_default_and_fold_once_the_app_is_familiar():
-    """`auto` is the default, so a newcomer sees the explanations standing."""
+def test_the_notes_stand_by_default_and_fold_once_their_control_is_familiar():
+    """`auto` is the default, so a newcomer sees the explanations standing,
+    and a note folds when its own control has been used -- never after a
+    number of launches (design audit 2026-10-01: "Help folds according to
+    application opens")."""
     assert "explanations: 'auto'," in SETTINGS
-    assert "const OPEN_SESSIONS = 5;" in HINTS
-    # Resolved against a count the module keeps itself.
-    assert "sessions > OPEN_SESSIONS" in HINTS
+    assert "OPEN_SESSIONS" not in HINTS and "hintSessions" not in HINTS
+    assert "familiar.has(name)" in HINTS
+    # The record of what was used is the untried-tools record, in the usage
+    # counter's names: no third scheme.
+    assert "win.AtlasUntriedTools?.familiarNames" in HINTS
+    assert "win.AtlasUsage?.nameFor" in HINTS
 
 
-def test_an_explicit_choice_is_not_overridden_by_the_session_count():
-    block = HINTS[HINTS.index("function shouldFold()"):]
+def test_an_explicit_choice_is_not_overridden_by_familiarity():
+    block = HINTS[HINTS.index("function shouldFold(note)"):]
     block = block[:block.index("\n    }")]
-    assert "if (choice === 'always') return false;" in block
-    assert "if (choice === 'folded') return true;" in block
+    assert block.index("if (choice === 'always') return false;") < block.index("familiar")
+    assert block.index("if (choice === 'folded') return true;") < block.index("familiar")
 
 
 def test_changing_the_preference_moves_the_page_rather_than_the_next_launch():
@@ -374,16 +434,14 @@ def test_changing_the_preference_moves_the_page_rather_than_the_next_launch():
     assert "atlas:preferences-changed" in HINTS
 
 
-def test_the_session_count_is_written_where_the_key_contract_can_see_it():
-    """`keep?.getItem(...)` is invisible to the storage-key scanner in
+def test_the_familiar_record_is_read_where_the_key_contract_can_see_it():
+    """`storage?.getItem(...)` is invisible to the storage-key scanner in
     `test_app_settings.py`, so a key nobody had classified would have slipped
     through. Checked against the code, not the comment explaining the rule."""
-    code = strip_comments(HINTS)
-    assert "keep.getItem(SESSION_KEY)" in code
-    assert "keep.setItem(SESSION_KEY" in code
+    code = strip_comments((WEB / "untried-tools.js").read_text(encoding="utf-8"))
+    assert "storage.getItem(STORE_KEY)" in code
     assert "?.getItem" not in code
     assert "?.setItem" not in code
-
 
 
 # --- the first panel asks the map why (Delta V5) -----------------------------

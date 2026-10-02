@@ -16,7 +16,16 @@
      first (cancelling a stroke on the drawing canvas, say);
    - on close, focus returns to whatever opened it, if nothing else took it.
 
-   A modal that manages all of this itself declares `data-modal-manager="off"`. */
+   A modal that manages all of this itself declares `data-modal-manager="off"`.
+
+   Floating panels (`[data-panel="floating"]`: the map's tool panels, the
+   lore card, the place drawer) are not modal and are not trapped, but they
+   keep the same promise about leaving (Delta V5 panel contract): Escape,
+   pressed while focus is inside one, presses its `[data-panel-close]`, and
+   focus goes back to the control that opened it -- or, when that control
+   sits in a menu that has since closed, to the menu's own trigger. A panel
+   whose Escape means something first declares `data-panel-escape="own"`,
+   or stops the event, as the weather year does while it is enlarged. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -59,6 +68,9 @@
     let lastOutside = null;
 
     const modals = () => [...(host?.querySelectorAll('.modal[role="dialog"]') || [])];
+    const panels = () => [...(host?.querySelectorAll('[data-panel="floating"]') || [])];
+    const panelOpeners = new Map(); // floating panel -> the control that opened it
+    const panelOpen = new Set();
     const managed = modal => modal.getAttribute('data-modal-manager') !== 'off';
     const active = () => opened[opened.length - 1] || null;
 
@@ -118,7 +130,73 @@
       }
     }
 
+    /* Where focus goes when a floating panel closes with focus inside it:
+       the control that opened it if it can still take focus; if that
+       control is inside a menu that closed, the menu's trigger. */
+    function canTakeFocus(element) {
+      if (!element?.isConnected || element.closest('[inert]')) return false;
+      if (!element.getClientRects().length) return false;
+      // A closed menu can keep its list laid out but invisible, which still
+      // has rectangles and still refuses focus.
+      return typeof element.checkVisibility !== 'function'
+        || element.checkVisibility({ visibilityProperty: true });
+    }
+
+    function returnTarget(opener) {
+      if (!opener?.isConnected) return null;
+      if (canTakeFocus(opener) && !opener.closest('details:not([open])')) return opener;
+      const trigger = opener.closest('details')?.querySelector(':scope > summary');
+      return canTakeFocus(trigger) ? trigger : null;
+    }
+
+    function syncPanels() {
+      for (const panel of panels()) {
+        const nowOpen = isOpen(panel);
+        const wasOpen = panelOpen.has(panel);
+        if (nowOpen && !wasOpen) {
+          panelOpen.add(panel);
+          const focused = doc.activeElement;
+          const opener = focused && focused !== doc.body && !panel.contains(focused)
+            ? focused : lastOutside;
+          if (opener && !panel.contains(opener)) panelOpeners.set(panel, opener);
+        } else if (!nowOpen && wasOpen) {
+          panelOpen.delete(panel);
+          const opener = panelOpeners.get(panel);
+          panelOpeners.delete(panel);
+          const lost = !doc.activeElement || doc.activeElement === doc.body
+            || panel.contains(doc.activeElement);
+          const target = lost ? returnTarget(opener) : null;
+          if (target) target.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    function onPanelEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (active() && isOpen(active())) return;
+      const focused = doc.activeElement;
+      const panel = panels().find(candidate => isOpen(candidate) && candidate.contains(focused));
+      if (!panel || panel.getAttribute('data-panel-escape') === 'own') return;
+      // A search field's own Escape clears what was typed first.
+      if (focused?.matches?.('input[type="search"]') && focused.value) return;
+      const close = panel.querySelector('[data-panel-close]');
+      if (!close || close.disabled) return;
+      event.preventDefault();
+      close.click();
+    }
+
+    /* A title-row x added to a dialog whose module already owns a Cancel:
+       the x presses that Cancel, so there is still one way to close and
+       its module stays the only one that knows what closing means. */
+    function onCloseFor(event) {
+      const close = event.target?.closest?.('[data-panel-close-for]');
+      if (!close) return;
+      event.preventDefault();
+      doc.getElementById(close.getAttribute('data-panel-close-for'))?.click();
+    }
+
     function sync() {
+      syncPanels();
       for (const modal of modals()) {
         if (!managed(modal)) continue;
         const wasOpen = opened.includes(modal);
@@ -133,6 +211,7 @@
       const target = event.target;
       if (!target || target === doc.body) return;
       if (modals().some(modal => isOpen(modal) && modal.contains(target))) return;
+      if (panels().some(panel => isOpen(panel) && panel.contains(target))) return;
       lastOutside = target;
     }
 
@@ -153,7 +232,7 @@
       }
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (modal.getAttribute('data-modal-escape') === 'own') return;
-      const close = modal.querySelector('[data-modal-close], .close-modal');
+      const close = modal.querySelector('[data-panel-close], [data-modal-close], .close-modal');
       if (!close || close.disabled) return;
       event.preventDefault();
       close.click();
@@ -163,10 +242,12 @@
       host = doc.getElementById('app');
       if (!host || observer || !view.MutationObserver) return api;
       observer = new view.MutationObserver(sync);
-      for (const modal of modals()) {
+      for (const modal of [...modals(), ...panels()]) {
         observer.observe(modal, { attributes: true, attributeFilter: ['class', 'hidden'] });
       }
       doc.addEventListener('keydown', onKeyDown);
+      doc.addEventListener('keydown', onPanelEscape);
+      doc.addEventListener('click', onCloseFor);
       doc.addEventListener('focusin', onFocusIn, true);
       sync();
       return api;
@@ -176,7 +257,11 @@
       observer?.disconnect();
       observer = null;
       doc.removeEventListener('keydown', onKeyDown);
+      doc.removeEventListener('keydown', onPanelEscape);
+      doc.removeEventListener('click', onCloseFor);
       doc.removeEventListener('focusin', onFocusIn, true);
+      panelOpen.clear();
+      panelOpeners.clear();
       for (const element of madeInert) element.inert = false;
       madeInert.clear();
       opened.length = 0;

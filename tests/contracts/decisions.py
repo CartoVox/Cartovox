@@ -287,10 +287,48 @@ RENAMED: dict[str, tuple[str, str]] = {
         "v0.8.5: the Updates row no longer polls a dead GitHub release feed; "
         "its one action now looks on the Discord server that distributes "
         "every build."),
+    # Delta V5 panel contract: every title-row close carries
+    # `data-panel-close`, which modal-focus.js presses on Escape and
+    # tests/test_panel_contract.py checks. Same buttons, one more attribute.
+    "data:button:data-app-settings-close=": (
+        "data:button:data-app-settings-close=;data-panel-close=",
+        "Delta V5 panel contract: App settings' x is marked as its panel close."),
+    "data:button:data-cancel-text-input=|occurrence:1": (
+        "data:button:data-cancel-text-input=;data-panel-close=",
+        "Delta V5 panel contract: the question dialog's title-row x is marked "
+        "as its panel close; the foot's Cancel keeps the bare identity."),
+    "data:button:data-cancel-text-input=|occurrence:2": (
+        "data:button:data-cancel-text-input=",
+        "Delta V5 panel contract: once the title-row x carries data-panel-close "
+        "the foot's Cancel is the only bare one, so it loses its occurrence."),
+    "data:button:data-close-manual=|occurrence:1": (
+        "data:button:data-close-manual=;data-panel-close=",
+        "Delta V5 panel contract: the manual's title-row x is marked as its "
+        "panel close; the foot's Close keeps the bare identity."),
+    "data:button:data-close-manual=|occurrence:2": (
+        "data:button:data-close-manual=",
+        "Delta V5 panel contract: once the title-row x carries data-panel-close "
+        "the manual's foot Close is the only bare one."),
+    "data:button:data-close-tour=": (
+        "data:button:data-close-tour=;data-panel-close=",
+        "Delta V5 panel contract: the welcome's x is marked as its panel close."),
+    "data:button:data-name-meaning-close=": (
+        "data:button:data-name-meaning-close=;data-panel-close=",
+        "Delta V5 panel contract: Name by meaning's x is marked as its panel "
+        "close and named for what it closes."),
+    "data:button:data-theme-picker-close=": (
+        "data:button:data-panel-close=;data-theme-picker-close=",
+        "Delta V5 panel contract: the colour picker's x is marked as its panel close."),
 }
 
 #: identity -> why it was retired rather than replaced. Identities that were
 #: in the v0.7.6 baseline belong in RETIRED_SINCE_BASELINE in
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
-RETIRED: dict[str, str] = {}
+RETIRED: dict[str, str] = {
+    "cartovox.hintSessions.v1": (
+        "Delta V5: explanations no longer fold after five launches. Under "
+        "Auto a note folds once its own control has been used, read from the "
+        "untried-tools record (cartovox.untriedTools.v1, `used`), so the "
+        "launch count has no reader left. Pre-1.0: nothing migrates."),
+}

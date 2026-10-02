@@ -244,6 +244,8 @@
       function handleActionChoice(event) {
         const control = event.target.closest?.('button, a');
         if (!control || !toolList?.contains(control)) return;
+        // "More tools" opens nothing: it shows more of this menu.
+        if (control.hasAttribute?.('data-depth-more')) return;
         userActionRevision += 1;
         clearPanels();
         setWorldPanel(false);

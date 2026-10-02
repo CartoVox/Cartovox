@@ -55,7 +55,7 @@ body.manuscript-focus .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .manuscript-shortcuts table { width: 100%; border-collapse: collapse; font-size: var(--text-base); }
 .manuscript-shortcuts td { padding: var(--space-1) 6px; border-bottom: 1px solid var(--line); }
 .manuscript-shortcuts kbd { font: var(--text-sm)/1.4 var(--mono); padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-sunken); white-space: nowrap; }
-.manuscript-shortcuts .btn { margin-top: var(--space-3); }
+
 
 /* Paragraph styles in the editor and the Read view. */
 .manuscript-prose .ms-style-epigraph, .manuscript-page-body .ms-style-epigraph { text-align: center; font-style: italic; margin-left: 2em; margin-right: 2em; }

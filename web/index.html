@@ -465,7 +465,7 @@
           <span class="eyebrow">This installation</span>
           <h2 id="app-settings-title">App settings</h2>
         </div>
-        <button type="button" class="icon-btn" data-app-settings-close
+        <button type="button" class="icon-btn" data-app-settings-close data-panel-close
                 aria-label="Close app settings">&times;</button>
       </header>
       <p id="app-settings-scope" class="app-settings-scope">
@@ -568,7 +568,7 @@
 
             <fieldset class="settings-field">
               <legend>Display units</legend>
-              <p class="settings-hint">Changes measurements shown throughout
+              <p class="settings-hint" data-keep-note>Changes measurements shown throughout
                 the interface. Saved simulation data, Advanced Settings inputs,
                 generated map artwork and exports stay metric.</p>
               <div class="settings-options">
@@ -587,11 +587,12 @@
               <legend>Explanations</legend>
               <p class="settings-hint">Most controls carry a sentence saying
                 what they do. It can stand under the control, or fold behind
-                the small <strong>i</strong> beside its label.</p>
+                the small <strong>i</strong> beside its label. Costs, what is
+                saved, and what cannot be undone always stand.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <input type="radio" name="explanations" value="auto">
-                  <span>While CartoVox is new · then fold them away</span>
+                  <span>Until you have used the control · then fold it</span>
                 </label>
                 <label class="settings-option">
                   <input type="radio" name="explanations" value="always">
@@ -643,7 +644,7 @@
                   <span id="custom-theme-picker-preview" class="custom-theme-picker-preview" aria-hidden="true"></span>
                   <span class="custom-theme-picker-title">Colour for <b id="custom-theme-picker-token"></b></span>
                   <button type="button" class="close-modal custom-theme-picker-close"
-                          data-theme-picker-close aria-label="Close the colour picker">&times;</button>
+                          data-theme-picker-close data-panel-close aria-label="Close colour picker">&times;</button>
                 </div>
                 <label class="custom-theme-picker-row">
                   <span>Hue</span>
@@ -754,20 +755,21 @@
             </fieldset>
 
             <fieldset class="settings-field">
-              <legend>How much to show at once</legend>
+              <legend>Tools shown</legend>
               <p class="settings-hint">CartoVox offers 45 maps, 19 instruments
                 and 22 Compendium sections. Essentials keeps the ones a world is
-                read from and hides the specialist ones &mdash; the climate
-                laboratories, the planetary panels, the analytical maps.
-                It changes nothing about how a world is simulated or saved:
-                every map is still made, and every hidden thing says how many
-                it is holding and gives them back in one click.</p>
+                read from and holds back the specialist ones &mdash; the climate
+                laboratories, the planetary panels, the analytical maps. Every
+                place that holds something back ends in a <em>More</em> entry.
+                The same choice is the first thing in Layout.</p>
+              <p class="settings-hint" data-keep-note>It changes nothing about
+                how a world is simulated or saved: every map is still made.</p>
               <div class="settings-options">
                 <label class="settings-option">
-                  <input type="radio" name="surface" value="everything"><span>Everything</span>
+                  <input type="radio" name="surface" value="essentials"><span>Essentials</span>
                 </label>
                 <label class="settings-option">
-                  <input type="radio" name="surface" value="essentials"><span>Essentials</span>
+                  <input type="radio" name="surface" value="everything"><span>Everything</span>
                 </label>
               </div>
             </fieldset>
@@ -787,15 +789,15 @@
             </fieldset>
 
             <fieldset class="settings-field">
-              <legend>Hidden panels and controls</legend>
+              <legend>Panel arrangement</legend>
               <p class="settings-hint" id="settings-layout-summary">Layout is the
                 fast way to hide dashboard regions. It stays where it is; these
                 open and reset it.</p>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-settings-layout="open">Customize layout…</button>
+                        data-settings-layout="open">Open Layout…</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-settings-layout="show-everything">Show everything</button>
+                        data-settings-layout="show-everything">Show all panels</button>
                 <button type="button" class="btn btn-ghost btn-sm"
                         data-settings-layout="expand-panels">Expand default panels</button>
               </div>
@@ -813,7 +815,7 @@
             <h3 id="settings-heading-creation">Creation defaults</h3>
             <!-- These are the controls Create already owns, shown here rather
                  than copied. Editing either surface moves the same record. -->
-            <p class="settings-hint app-settings-callout">
+            <p class="settings-hint app-settings-callout" data-keep-note>
               <strong>Defaults for new generation runs.</strong> Changing these
               never alters a world you have already built, its saved
               configuration, or anything you exported from it.
@@ -837,7 +839,7 @@
                   <input type="checkbox" name="gen-atlas"><span>Illustrated atlas</span>
                 </label>
               </div>
-              <p class="settings-hint" id="settings-generation-cost"></p>
+              <p class="settings-hint" id="settings-generation-cost" data-keep-note></p>
             </fieldset>
 
             <fieldset class="settings-field">
@@ -893,7 +895,7 @@
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data">Data &amp; privacy</h3>
-            <p class="settings-hint app-settings-callout">
+            <p class="settings-hint app-settings-callout" data-keep-note>
               <strong>Your work stays on this computer.</strong> Worlds, maps,
               lore and manuscripts never leave it. As part of the Delta programme
               the installed app sends a usage report tied to your access code:
@@ -925,7 +927,7 @@
 
             <details id="storage-disclosure" class="settings-field storage-disclosure">
               <summary>Storage and display cache</summary>
-              <p class="settings-hint">Where CartoVox keeps bytes on this computer.
+              <p class="settings-hint" data-keep-note>Where CartoVox keeps bytes on this computer.
                 Simulated fields, saved maps, and author content are never
                 treated as cache. Only the rebuildable display cache can be
                 removed here, and only after you preview the exact files.</p>
@@ -1164,7 +1166,7 @@
 
       <footer class="app-settings-foot">
         <span id="app-settings-status" class="app-settings-status"
-              role="status" aria-live="polite">Saved automatically</span>
+              role="status" aria-live="polite" data-panel-status>Saved automatically</span>
         <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all>
           Reset all app settings
         </button>
@@ -1183,7 +1185,7 @@
              explain its winds, because they could not find either. -->
         <div id="create-start" class="create-start hidden" aria-live="polite">
           <div class="create-start-head">
-            <span class="eyebrow">Start a world</span>
+            <span class="eyebrow" id="create-start-eyebrow">Start a world</span>
             <h2 id="create-start-question">How do you want to begin?</h2>
             <p id="create-start-note" class="side-note"></p>
           </div>
@@ -1206,7 +1208,7 @@
                resolution explanation, including the `:not([hidden])` guard a
                bare `display` would otherwise defeat. -->
           <div class="create-route-summary">
-            <span class="create-route-context">Purpose &amp; path</span>
+            <span class="create-route-context">Build output &amp; path</span>
             <strong id="create-route-title"></strong>
             <button type="button" id="create-route-why" class="route-why"
                     aria-expanded="false" aria-controls="create-route-detail"
@@ -1303,7 +1305,7 @@
                         <em>The production grid every published map is drawn from.</em>
                       </span>
                     </label>
-                    <p class="side-note tier-note">Every tier runs the same simulation and
+                    <p class="side-note tier-note" data-keep-note>Every tier runs the same simulation and
                        saves the same archive. A Sketch can be rebuilt as a Quick
                        or Full world later, as its own project.</p>
                   </fieldset>
@@ -1337,7 +1339,7 @@
                     <span class="switch-track"><span class="switch-thumb"></span></span>
                     <span class="switch-text">
                       <strong>Illustrated atlas</strong>
-                      <em>Hand-drawn plates are the slowest stage—often 15–25+ minutes by themselves.</em>
+                      <em data-keep-note>Hand-drawn plates are the slowest stage—often 15–25+ minutes by themselves.</em>
                     </span>
                   </label>
                   <div id="header-atlas-options" class="atlas-generation-options">
@@ -1435,12 +1437,12 @@
               <div class="create-action-choice">
                 <button id="btn-quick-preview" class="btn btn-ghost"
                         aria-describedby="create-preview-consequence">Preview this seed</button>
-                <small id="create-preview-consequence">A quick rough map · nothing is saved</small>
+                <small id="create-preview-consequence" data-keep-note>A quick rough map · nothing is saved</small>
               </div>
               <div class="create-action-choice">
                 <button id="btn-generate-full" class="btn btn-ghost"
                         aria-describedby="create-generate-consequence">Generate world</button>
-                <small id="create-generate-consequence">A saved world you can rebuild exactly</small>
+                <small id="create-generate-consequence" data-keep-note>A saved world you can rebuild exactly</small>
               </div>
             </div>
             <details id="create-output-details" class="create-output-details">
@@ -1501,7 +1503,7 @@
                       class="pill-btn" aria-pressed="false">Expert view</button>
             </div>
             <button type="button" id="btn-close-checklist" class="icon-btn checklist-close"
-                    aria-label="Close the setup guide"
+                    data-panel-close aria-label="Close setup guide"
                     title="Close the setup guide (Esc). The Setup button above opens it again."><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
           </header>
           <ol id="checklist-steps" class="checklist-steps"></ol>
@@ -1607,7 +1609,7 @@
                   <span id="celestial-summary-chip" class="side-note"
                         aria-live="polite">Working out what these change…</span>
                 </summary>
-                <p class="side-note celestial-intro">The same settings you'll find
+                <p class="side-note celestial-intro" data-keep-note>The same settings you'll find
                   in Advanced, gathered here. They shape the next world you
                   generate and never change one you already have.</p>
                 <div id="celestial-controls" class="celestial-controls"></div>
@@ -1892,7 +1894,7 @@
                           aria-describedby="candidate-search-consequence">
                     <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
                   </button>
-                  <small id="candidate-search-consequence">
+                  <small id="candidate-search-consequence" data-keep-note>
                     Previews only · nothing is saved · <span id="candidate-search-cost">about 45 s</span>
                   </small>
                   <!-- The known-seed shortcut: the strip's seed field and the
@@ -2517,7 +2519,7 @@
                         aria-pressed="false" aria-controls="editor-toolbar"
                         title="Clear the map while keeping the selected tool active">Hide controls</button>
                 <button id="btn-close-sculptor" class="icon-btn workbench-close" type="button"
-                        aria-label="Close the Sculptor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                        data-panel-close aria-label="Close Sculptor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
               <div class="sculptor-body">
                 <p id="sculpt-status" class="sculpt-status" role="status">Choose a tool, then paint or place it on the map.</p>
@@ -2867,7 +2869,7 @@
                      in seconds, before the full rebuild. -->
                 <details id="sculpt-quick-look" class="sculpt-quick-look">
                   <summary>Quick look: rain, rivers and biomes</summary>
-                  <p class="side-note">Solves the world coarsely with your pending edits, in a few seconds, and shows what changes. Nothing is saved.</p>
+                  <p class="side-note" data-keep-note>Solves the world coarsely with your pending edits, in a few seconds, and shows what changes. Nothing is saved.</p>
                   <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm">Run a quick look</button></div>
                   <div id="sculpt-quick-look-result" class="sculpt-quick-look-result" aria-live="polite"></div>
                 </details>
@@ -2930,7 +2932,7 @@
                 <span>Render Studio</span>
                 <span id="render-studio-badge" class="badge">whole-world layered export</span>
                 <button id="btn-close-render-studio" class="icon-btn workbench-close" type="button"
-                        aria-label="Close Render Studio"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                        data-panel-close aria-label="Close Render Studio"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 <!-- The measurement stays visible at all times: it is the claim
                      that this drawing is not a higher-resolution simulation, and
                      it is not the author's to switch off. The paragraph that
@@ -2996,7 +2998,7 @@
                   <section id="render-art-direction-panel" class="render-art-direction" aria-labelledby="render-art-direction-heading">
                     <span class="eyebrow">Coordinate the whole look</span>
                     <h5 id="render-art-direction-heading">Art direction</h5>
-                    <p class="side-note">Choose one visual language before tuning individual layers. Preview is temporary; Apply creates one Undo step and keeps your content and positions.</p>
+                    <p class="side-note" data-keep-note>Choose one visual language before tuning individual layers. Preview is temporary; Apply creates one Undo step and keeps your content and positions.</p>
                     <div class="render-row render-art-direction-actions">
                       <label>Visual direction <select id="render-art-direction"></select></label>
                       <button type="button" id="btn-render-art-direction-preview" class="btn btn-ghost btn-sm">Preview direction</button>
@@ -3567,7 +3569,7 @@
                       <p class="side-note">Save this copy to the library takes the copy's parts, and any other selected objects, as the saved structure's new version. Undo covers updates on this map; updates to other saved maps are new versions in their history, and Undo the update in other maps puts back any nobody has saved since.</p>
                     </details>
                     <details id="structure-library-panel" class="structure-library"><summary>Saved structure library</summary>
-                      <p class="side-note">Shared by all worlds and scenes on this device. Save a selection using Structure name above, or save the loaded structure. Library copies include their artwork and survive reloads.</p>
+                      <p class="side-note" data-keep-note>Shared by all worlds and scenes on this device. Save a selection using Structure name above, or save the loaded structure. Library copies include their artwork and survive reloads.</p>
                       <label>Tags for new library copy <input id="structure-library-save-tags" maxlength="160" placeholder="Keep, furniture, woodland"></label>
                       <div class="btn-row">
                         <button id="btn-library-save-selection" type="button" class="btn btn-ghost btn-sm">Save selection to library</button>
@@ -3646,7 +3648,7 @@
                         <label>Import saved styles <input id="style-library-import" type="file" accept=".json,application/json"></label>
                       </div>
                       <p id="style-library-status" role="status"></p>
-                      <p class="side-note">Up to 500 saved styles, including trash, kept on this computer beside the structure and artwork libraries. Map backups carry the styled artwork, not the library.</p>
+                      <p class="side-note" data-keep-note>Up to 500 saved styles, including trash, kept on this computer beside the structure and artwork libraries. Map backups carry the styled artwork, not the library.</p>
                     </details>
                     <p>Color and line settings affect vector artwork. Image pixels, textures and masks stay with each target; layer filters and textures may override colors. Names, placement, groups, visibility and locks are preserved. Blending is excluded unless selected above.</p>
                   </details>
@@ -3959,7 +3961,7 @@
                 <strong>Building candidate preview</strong>
                 <small>Measuring the low-resolution world structure. This preview is disposable.</small>
               </div>
-              <aside id="cell-inspector" class="cell-inspector hidden" aria-live="polite">
+              <aside id="cell-inspector" data-panel="floating" class="cell-inspector hidden" aria-live="polite">
                 <div class="cell-inspector-head">
                   <div>
                     <span class="eyebrow">Map cell</span>
@@ -3970,7 +3972,7 @@
                             type="button" title="Report this place to the developers">
                       Report this place
                     </button>
-                    <button id="btn-close-cell-inspector" class="icon-btn" type="button"
+                    <button id="btn-close-cell-inspector" class="icon-btn" type="button" data-panel-close
                             aria-label="Close cell inspector">×</button>
                   </div>
                 </div>
@@ -3982,12 +3984,12 @@
                    questions about the model that produced them. -->
               <!-- The Erosion Lab. Non-destructive: it re-runs the same
                    kernel on a coarser copy and writes nothing until accepted. -->
-              <section id="erosion-lab-panel" class="erosion-lab-panel hidden"
+              <section id="erosion-lab-panel" data-panel="floating" class="erosion-lab-panel hidden"
                        aria-label="Erosion Lab">
                 <div class="explorer-panel-head">
                   <strong>Erosion Lab</strong>
-                  <button type="button" id="btn-close-erosion-lab" class="icon-btn"
-                          aria-label="Close">×</button>
+                  <button type="button" id="btn-close-erosion-lab" class="icon-btn" data-panel-close
+                          aria-label="Close Erosion Lab">×</button>
                 </div>
                 <p id="erosion-note" class="side-note"></p>
                 <div id="erosion-controls" class="erosion-controls"></div>
@@ -4010,27 +4012,27 @@
                 <div class="brief-actions">
                   <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm">Accept and re-simulate</button>
                 </div>
-                <p id="erosion-status" class="side-note" aria-live="polite"></p>
+                <p id="erosion-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
               </section>
               <!-- Stage six: what the finished world made of the intent. -->
-              <section id="director-audit-panel" class="director-audit-panel hidden"
+              <section id="director-audit-panel" data-panel="floating" class="director-audit-panel hidden"
                        aria-label="World tectonics">
                 <div class="explorer-panel-head">
                   <strong>World tectonics</strong>
-                  <button type="button" id="btn-close-director-audit" class="icon-btn"
-                          aria-label="Close">×</button>
+                  <button type="button" id="btn-close-director-audit" class="icon-btn" data-panel-close
+                          aria-label="Close world tectonics">×</button>
                 </div>
                 <p id="director-audit-summary" class="side-note" aria-live="polite"></p>
                 <div id="director-world-tectonics" class="director-world-tectonics" data-no-hints></div>
                 <div id="director-audit-findings" class="director-findings"></div>
               </section>
-              <section id="climate-lab-panel" class="climate-lab-panel hidden"
+              <section id="climate-lab-panel" data-panel="floating" class="climate-lab-panel hidden"
                        aria-label="Climate Lab">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Climate Lab</span>
                     <strong>Inspect the model</strong></div>
-                  <button id="btn-close-climate-lab" class="icon-btn" type="button"
-                          aria-label="Close the Climate Lab">×</button>
+                  <button id="btn-close-climate-lab" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close Climate Lab">×</button>
                 </div>
                 <div class="climate-lab-body">
                   <h5>The year</h5>
@@ -4053,7 +4055,7 @@
                        aria-live="polite"></div>
 
                   <h5>Review bundle</h5>
-                  <p class="side-note">Seed, resolved configuration, the fitted
+                  <p class="side-note" data-keep-note>Seed, resolved configuration, the fitted
                     response and every located check, written beside this world.
                     Nothing is sent anywhere.</p>
                   <button type="button" id="btn-climate-review"
@@ -4062,7 +4064,7 @@
                 </div>
               </section>
 
-              <section id="weather-year-panel" class="weather-year-panel hidden"
+              <section id="weather-year-panel" data-panel="floating" class="weather-year-panel hidden"
                        aria-label="Weather year">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Weather</span>
@@ -4070,8 +4072,8 @@
                   <button id="btn-weather-year-enlarge" class="btn btn-ghost btn-sm" type="button"
                           aria-pressed="false" aria-label="Enlarge the weather map"
                           title="Float the weather map over the world, large (Esc returns it)">Enlarge</button>
-                  <button id="btn-close-weather-year" class="icon-btn" type="button"
-                          aria-label="Close the weather year">×</button>
+                  <button id="btn-close-weather-year" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close weather year">×</button>
                 </div>
                 <div class="weather-year-body" data-no-hints>
                   <div class="weather-year-row">
@@ -4156,12 +4158,12 @@
                 </div>
               </section>
 
-              <section id="lore-overlay-panel" class="lore-overlay-panel hidden"
+              <section id="lore-overlay-panel" data-panel="floating" class="lore-overlay-panel hidden"
                        aria-label="Landmarks and routes overlay filters">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Map overlay</span><strong>Landmarks & routes</strong></div>
-                  <button id="btn-close-lore-overlay" class="icon-btn" type="button"
-                          aria-label="Hide landmarks and routes overlay">×</button>
+                  <button id="btn-close-lore-overlay" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close landmarks and routes">×</button>
                 </div>
                 <div id="lore-overlay-categories" class="lore-overlay-categories"></div>
                 <label class="lore-overlay-relations">Relations of
@@ -4170,21 +4172,21 @@
                 <div id="lore-overlay-relations-key" class="lore-overlay-relations-key"></div>
                 <p id="lore-overlay-note"></p>
               </section>
-              <aside id="lore-feature-card" class="lore-feature-card hidden" aria-live="polite">
+              <aside id="lore-feature-card" data-panel="floating" class="lore-feature-card hidden" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span id="lore-feature-kind" class="eyebrow">Mapped lore</span>
                     <strong id="lore-feature-name">Feature</strong></div>
-                  <button id="btn-close-lore-feature" class="icon-btn" type="button"
+                  <button id="btn-close-lore-feature" class="icon-btn" type="button" data-panel-close
                           aria-label="Close lore card">×</button>
                 </div>
                 <div id="lore-feature-body" class="lore-feature-body"></div>
               </aside>
-              <section id="deposits-panel" class="deposits-panel lore-feature-card hidden"
+              <section id="deposits-panel" data-panel="floating" class="deposits-panel lore-feature-card hidden"
                        aria-label="Mineral and gem deposits">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Map layer</span><strong>Deposits</strong></div>
-                  <button id="btn-close-deposits" class="icon-btn" type="button"
-                          aria-label="Hide the deposits layer">×</button>
+                  <button id="btn-close-deposits" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close deposits">×</button>
                 </div>
                 <div class="deposits-body">
                 <aside id="deposit-card" class="deposit-card hidden" aria-live="polite"></aside>
@@ -4214,11 +4216,11 @@
                 <div id="deposits-minerals" class="deposits-minerals"></div>
                 </div>
               </section>
-              <aside id="place-canon-drawer" class="place-canon-drawer hidden" aria-label="Write about this place" aria-live="polite"></aside>
-              <aside id="region-explorer" class="region-explorer hidden" aria-live="polite">
+              <aside id="place-canon-drawer" data-panel="floating" class="place-canon-drawer hidden" aria-label="Write about this place" aria-live="polite"></aside>
+              <aside id="region-explorer" data-panel="floating" class="region-explorer hidden" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Regional lens</span><strong id="region-title">Region</strong></div>
-                  <button id="btn-close-region" class="icon-btn" type="button"
+                  <button id="btn-close-region" class="icon-btn" type="button" data-panel-close
                           aria-label="Close regional lens">×</button>
                 </div>
                 <div class="region-controls">
@@ -4236,10 +4238,10 @@
                           class="btn btn-ghost btn-sm">Link to campaign</button>
                 </div>
               </aside>
-              <aside id="planet-advisor-panel" class="planet-advisor-panel hidden" aria-live="polite">
+              <aside id="planet-advisor-panel" data-panel="floating" class="planet-advisor-panel hidden" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Planet Advisor</span><strong id="planet-advisor-verdict">Could this world exist?</strong></div>
-                  <button id="btn-close-planet-advisor" class="icon-btn" type="button"
+                  <button id="btn-close-planet-advisor" class="icon-btn" type="button" data-panel-close
                           aria-label="Close Planet Advisor">×</button>
                 </div>
                 <div id="planet-advisor-body" class="planet-advisor-body"></div>
@@ -5185,7 +5187,7 @@
             <div class="chronicle-lower">
               <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
                 <div class="chronicle-why-head"><span class="eyebrow" id="chronicle-why-title">Why is this border here?</span>
-                  <button type="button" id="chronicle-why-close" class="icon-btn" aria-label="Close the border's story">×</button></div>
+                  <button type="button" id="chronicle-why-close" class="icon-btn" data-panel-close aria-label="Close border's story">×</button></div>
                 <div id="chronicle-why-body" class="chronicle-why-body"></div>
               </section>
               <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
@@ -5708,7 +5710,7 @@
                     <select id="manuscript-beside-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" title="Which chapter this pane holds; it never offers the chapter open in the other pane"></select>
                     <span class="manuscript-pane-words" id="manuscript-beside-words"></span>
                     <span class="manuscript-save-state manuscript-pane-state" id="manuscript-beside-status" role="status" aria-live="polite"></span>
-                    <button type="button" id="manuscript-beside-close" class="btn btn-ghost btn-sm" aria-label="Close the chapter beside" title="Close this pane; its chapter is saved first">×</button>
+                    <button type="button" id="manuscript-beside-close" class="btn btn-ghost btn-sm" data-panel-close aria-label="Close chapter beside" title="Close this pane; its chapter is saved first">×</button>
                   </div>
                   <aside class="manuscript-conflict hidden" id="manuscript-beside-conflict" role="alert">
                     <strong>This chapter changed since you opened it.</strong>
@@ -5735,7 +5737,7 @@
                 <aside id="manuscript-side" class="manuscript-side hidden" aria-label="Manuscript panel">
                   <div class="manuscript-side-top">
                     <strong id="manuscript-side-heading">Chapter</strong>
-                    <button type="button" id="manuscript-side-close" class="btn btn-ghost btn-sm" aria-label="Close manuscript panel">×</button>
+                    <button type="button" id="manuscript-side-close" class="btn btn-ghost btn-sm" data-panel-close aria-label="Close manuscript panel">×</button>
                   </div>
                   <div class="manuscript-side-tabs" id="manuscript-side-tabs" role="tablist" aria-label="Manuscript panel">
                     <button type="button" role="tab" data-side-tab="plan" class="active" aria-selected="true">Plan</button>
@@ -6050,12 +6052,20 @@
       </section>
 
       <dialog id="manuscript-shortcuts-dialog" class="manuscript-shortcuts" aria-labelledby="manuscript-shortcuts-title">
-        <h3 id="manuscript-shortcuts-title">Keyboard shortcuts</h3>
+        <header class="panel-title-row">
+          <h3 id="manuscript-shortcuts-title">Keyboard shortcuts</h3>
+          <button type="button" id="manuscript-shortcuts-close" class="icon-btn" data-panel-close
+                  aria-label="Close keyboard shortcuts">&times;</button>
+        </header>
         <table><tbody data-shortcuts></tbody></table>
-        <button type="button" id="manuscript-shortcuts-close" class="btn btn-primary btn-sm">Close</button>
       </dialog>
       <dialog id="manuscript-insert-dialog" class="ms-insert-dialog" aria-labelledby="manuscript-insert-title">
-        <h2 id="manuscript-insert-title">Map and caption</h2>
+        <header class="panel-title-row">
+          <h2 id="manuscript-insert-title">Map and caption</h2>
+          <button type="button" class="icon-btn" data-panel-close
+                  data-panel-close-for="manuscript-insert-cancel"
+                  aria-label="Close map and caption">&times;</button>
+        </header>
         <div id="manuscript-figure-fields">
           <img id="manuscript-figure-preview" alt="Selected map preview">
           <label><span>Caption</span><textarea id="manuscript-caption" rows="3" maxlength="1000" placeholder="Describe what this map shows…"></textarea></label>
@@ -6132,7 +6142,7 @@
               <span id="trash-count" class="trash-count">Nothing to recover</span>
             </summary>
             <header class="trash-head">
-              <p id="trash-policy" class="side-note"></p>
+              <p id="trash-policy" class="side-note" data-keep-note></p>
               <div class="btn-row">
                 <button id="btn-trash-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
                 <button id="btn-trash-empty" type="button" class="btn btn-ghost btn-sm">Empty trash</button>
@@ -6191,7 +6201,12 @@
         </div>
       </section>
       <dialog id="vault-sync-dialog" class="vault-sync-dialog" aria-labelledby="vault-sync-title">
-        <h2 id="vault-sync-title">Bring your vault back</h2>
+        <header class="panel-title-row">
+          <h2 id="vault-sync-title">Bring your vault back</h2>
+          <button type="button" class="icon-btn" data-panel-close
+                  data-panel-close-for="vault-sync-cancel"
+                  aria-label="Close vault return">&times;</button>
+        </header>
         <p id="vault-sync-summary" class="side-note"></p>
         <div id="vault-sync-items" class="vault-sync-items"></div>
         <p id="vault-sync-dialog-status" class="side-note" role="status" aria-live="polite"></p>
@@ -6206,7 +6221,7 @@
             <h2 id="gallery-lightbox-title">Sheet</h2>
             <p id="gallery-lightbox-meta" class="gallery-lightbox-meta"></p>
           </div>
-          <button id="btn-gallery-close" type="button" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
+          <button id="btn-gallery-close" type="button" class="icon-btn" data-panel-close aria-label="Close sheet viewer">&times;</button>
         </div>
         <figure class="gallery-lightbox-figure">
           <img id="gallery-lightbox-img" src="" alt="" decoding="async">
@@ -6261,7 +6276,7 @@
             <span class="eyebrow">Map deliverable</span>
             <h2 id="atlas-pdf-title">Bind the illustrated atlas</h2>
           </div>
-          <button type="button" id="btn-atlas-pdf-close" class="close-modal"
+          <button type="button" id="btn-atlas-pdf-close" class="close-modal" data-panel-close
                   aria-label="Close PDF setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
@@ -6300,7 +6315,7 @@
             <p id="atlas-pdf-limitations" class="side-note"></p>
           </section>
           <p id="atlas-pdf-status" class="atlas-pdf-status" role="status"
-             aria-live="polite"></p>
+             aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost">Close</button>
@@ -6322,7 +6337,7 @@
             <span class="eyebrow">Map deliverable</span>
             <h2 id="vector-map-title">Vector map for Illustrator, Affinity and Inkscape</h2>
           </div>
-          <button type="button" id="btn-vector-map-close" class="close-modal"
+          <button type="button" id="btn-vector-map-close" class="close-modal" data-panel-close
                   aria-label="Close vector map setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
@@ -6377,7 +6392,7 @@
           </fieldset>
           <p id="vector-map-note" class="side-note"></p>
           <p id="vector-map-status" class="atlas-pdf-status" role="status"
-             aria-live="polite"></p>
+             aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-vector-map-cancel" class="btn btn-ghost">Close</button>
@@ -6394,7 +6409,7 @@
             <span class="eyebrow">Map deliverable</span>
             <h2 id="print-stl-title">Print the world</h2>
           </div>
-          <button type="button" id="btn-print-stl-close" class="close-modal"
+          <button type="button" id="btn-print-stl-close" class="close-modal" data-panel-close
                   aria-label="Close print setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
@@ -6475,7 +6490,7 @@
               </select>
             </label>
           </div>
-          <p id="print-stl-plan" class="atlas-pdf-status" role="status" aria-live="polite"></p>
+          <p id="print-stl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-print-stl-cancel" class="btn btn-ghost">Close</button>
@@ -6492,7 +6507,7 @@
             <span class="eyebrow">Map deliverable</span>
             <h2 id="hexcrawl-title">Hexcrawl sheet</h2>
           </div>
-          <button type="button" id="btn-hexcrawl-close" class="close-modal"
+          <button type="button" id="btn-hexcrawl-close" class="close-modal" data-panel-close
                   aria-label="Close hexcrawl setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
@@ -6546,7 +6561,7 @@
               <figcaption id="hexcrawl-preview-note">The preview appears here.</figcaption>
             </figure>
           </div>
-          <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite"></p>
+          <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-hexcrawl-cancel" class="btn btn-ghost">Close</button>
@@ -6560,7 +6575,7 @@
       <div class="modal-content">
         <div class="modal-head">
           <h2 id="modal-title">Simulating the world</h2>
-          <button class="close-modal" id="btn-close-modal" aria-label="Close">&times;</button>
+          <button type="button" class="close-modal" id="btn-close-modal" data-panel-close aria-label="Close build progress">&times;</button>
         </div>
         <div class="modal-body">
           <p id="generation-subtitle" class="modal-subtitle"></p>
@@ -6641,8 +6656,8 @@
             <span class="eyebrow">While the world builds</span>
             <h2 id="build-workbench-title">Work on what exists so far</h2>
           </div>
-          <button class="close-modal" id="btn-close-build-workbench" type="button"
-                  aria-label="Back to the build">&times;</button>
+          <button class="close-modal" id="btn-close-build-workbench" type="button" data-panel-close
+                  aria-label="Close workbench and return to the build">&times;</button>
         </div>
         <div class="modal-body build-workbench-body">
           <p id="build-workbench-status" class="build-workbench-status" role="status" aria-live="polite">
@@ -6731,7 +6746,7 @@
             <span class="eyebrow">Before any simulation</span>
             <h2 id="import-viewer-title">Inspect the reading</h2>
           </div>
-          <button type="button" class="close-modal" id="import-viewer-close" aria-label="Close">&times;</button>
+          <button type="button" class="close-modal" id="import-viewer-close" data-panel-close aria-label="Close map reading">&times;</button>
         </div>
         <div class="import-viewer-toolbar">
           <div class="import-viewer-group" role="group" aria-label="Zoom">
@@ -6851,7 +6866,7 @@
     <div id="tracing-drafts-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tracing-drafts-title">
       <div class="modal-content tracing-drafts-content">
         <div class="modal-head"><h2 id="tracing-drafts-title">Resume tracing</h2>
-          <button type="button" class="close-modal" id="tracing-drafts-close" aria-label="Close tracing drafts">&times;</button>
+          <button type="button" class="close-modal" id="tracing-drafts-close" data-panel-close aria-label="Close tracing drafts">&times;</button>
         </div>
         <p id="tracing-drafts-message" role="status"></p>
         <div id="tracing-drafts-list"></div>
@@ -6865,7 +6880,7 @@
     <div id="nation-pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nation-pin-title" data-modal-escape="own">
       <div class="modal-content nation-pin-content">
         <div class="modal-head"><h2 id="nation-pin-title">Pin homeland</h2>
-          <button type="button" class="close-modal" id="nation-pin-close" aria-label="Close homeland map">×</button>
+          <button type="button" class="close-modal" id="nation-pin-close" data-panel-close aria-label="Close homeland map">×</button>
         </div>
         <p id="nation-pin-map-note"></p>
         <svg id="nation-pin-map" viewBox="0 0 1000 500" tabindex="0" role="img" aria-label="Homeland map. Click or tap to place a pin; arrow keys move it, Shift moves farther.">
@@ -6880,7 +6895,7 @@
         </svg>
         <label>Where to look around the pin <select id="nation-pin-area" aria-label="Pinned homeland search area"></select></label>
         <p class="nation-pin-help">This is a starting area, not the realm’s final borders. CartoVox chooses a suitable place within the gold outline.</p>
-        <p id="nation-pin-status" role="status"></p>
+        <p id="nation-pin-status" role="status" aria-live="polite" data-panel-status></p>
         <div class="modal-foot"><button type="button" class="btn btn-ghost" id="nation-pin-cancel">Cancel</button>
           <button type="button" class="btn btn-primary" id="nation-pin-apply" disabled>Use this homeland</button></div>
       </div>
@@ -6895,7 +6910,7 @@
             <span class="eyebrow">Blank canvas · before any simulation</span>
             <h2 id="world-canvas-title">Draw your world</h2>
           </div>
-          <button type="button" class="close-modal" id="world-canvas-close-head" aria-label="Close">&times;</button>
+          <button type="button" class="close-modal" id="world-canvas-close-head" data-panel-close aria-label="Close canvas">&times;</button>
         </div>
         <div class="wc-body">
           <!-- The rail: one icon per tool group; hover names it. -->
@@ -7020,7 +7035,7 @@
             </div>
             <div class="wc-strip-end">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean">Clear</button>
-              <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close the canvas" title="Close (Esc). Your drawing stays as a draft.">&times;</button>
+              <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close canvas" title="Close (Esc). Your drawing stays as a draft.">&times;</button>
             </div>
           </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
@@ -7154,7 +7169,7 @@
             <span class="eyebrow" id="text-input-eyebrow">Author input</span>
             <h2 id="text-input-title">Add a note</h2>
           </div>
-          <button type="button" class="close-modal" data-cancel-text-input
+          <button type="button" class="close-modal" data-cancel-text-input data-panel-close
                   aria-label="Cancel">&times;</button>
         </div>
         <div class="modal-body text-input-body">
@@ -7181,7 +7196,7 @@
             <span class="eyebrow">Name by meaning</span>
             <h2 id="name-meaning-title">A name that means…</h2>
           </div>
-          <button type="button" class="close-modal" data-name-meaning-close aria-label="Close">&times;</button>
+          <button type="button" class="close-modal" data-name-meaning-close data-panel-close aria-label="Close name by meaning">&times;</button>
         </div>
         <div class="modal-body">
           <p class="side-note" id="name-meaning-intro"></p>
@@ -7207,8 +7222,8 @@
             <span class="eyebrow">Tester report</span>
             <h2 id="report-title">Report this place</h2>
           </div>
-          <button type="button" class="close-modal" id="btn-close-report"
-                  aria-label="Close">&times;</button>
+          <button type="button" class="close-modal" id="btn-close-report" data-panel-close
+                  aria-label="Close tester report">&times;</button>
         </div>
         <div class="modal-body report-body">
           <p id="report-place" class="report-place"></p>
@@ -7269,8 +7284,8 @@
             <span class="eyebrow">Welcome to CartoVox</span>
             <h2 id="tour-title" class="tour-title">A world, not a picture of one</h2>
           </div>
-          <button type="button" class="close-modal" data-close-tour
-                  aria-label="Close the welcome tour">&times;</button>
+          <button type="button" class="close-modal" data-close-tour data-panel-close
+                  aria-label="Close welcome tour">&times;</button>
         </div>
 
         <div class="modal-body tour-body">
@@ -7287,6 +7302,19 @@
           </div>
           <p class="side-note tour-note" id="tour-example-note"
              data-example-world-note aria-live="polite"></p>
+          <!-- Offered once, on the last panel, to someone meeting CartoVox
+               (first-run-tour.js): the same Tools shown setting Layout and
+               App settings carry. Answering is optional; leaving it is
+               Everything, as before. -->
+          <fieldset id="tour-tools-shown" class="tour-tools-shown hidden">
+            <legend>Tools shown</legend>
+            <label data-tools-shown="essentials"><input type="radio"
+                   name="tour-tools-shown" value="essentials"> Essentials</label>
+            <label data-tools-shown="everything"><input type="radio"
+                   name="tour-tools-shown" value="everything"> Everything</label>
+            <small>Essentials holds the specialist labs and analytical maps
+              behind a More entry. Change it any time in Layout.</small>
+          </fieldset>
         </div>
 
         <div class="modal-foot tour-foot">
@@ -7312,7 +7340,7 @@
             <span class="eyebrow">CartoVox field guide</span>
             <h2 id="manual-title">From a promising seed to a world you can keep</h2>
           </div>
-          <button type="button" class="close-modal" data-close-manual aria-label="Close manual">&times;</button>
+          <button type="button" class="close-modal" data-close-manual data-panel-close aria-label="Close manual">&times;</button>
         </div>
         <div class="modal-body manual-body">
           <p class="manual-intro"><strong>CartoVox is a desktop instrument.</strong>
@@ -7608,7 +7636,8 @@
   <dialog id="voxel-dialog" class="voxel-dialog" aria-labelledby="voxel-title">
     <header class="voxel-header">
       <div><span class="eyebrow">Terrain explorer</span><h2 id="voxel-title">3D terrain</h2><p id="voxel-world-name"></p></div>
-      <button type="button" id="voxel-close" class="btn btn-ghost" autofocus>Close</button>
+      <button type="button" id="voxel-close" class="icon-btn" data-panel-close
+              aria-label="Close 3D terrain" autofocus>&times;</button>
     </header>
     <div class="voxel-layout">
       <div class="voxel-stage" id="voxel-stage">

@@ -37,7 +37,7 @@
     { key: 'home.library', selector: '#archive-grid', label: 'Saved world library', note: 'Committed worlds and project actions' },
     { key: 'home.trash', selector: '#tab-archive .trash-section', label: 'Recoverable trash', note: 'Recently removed worlds and recovery actions' },
     { key: 'create.start', selector: '#create-start', label: 'Starting route chooser', note: 'Generate, import, draw on a blank canvas, or begin with Deep Time' },
-    { key: 'create.route', selector: '#create-route', label: 'Purpose and creation path', note: 'The selected workflow and its next steps' },
+    { key: 'create.route', selector: '#create-route', label: 'Build output and creation path', note: 'What the build is for, how it starts, and its next steps' },
     { key: 'create.checklist', selector: '#creation-checklist', label: 'Optional setup guide', note: 'Guided creation steps and expert-mode entry' },
     { key: 'create.generation', selector: '#tab-explorer .create-toolbar', label: 'Generation contract', note: 'Seed, shape, output, and measured run cost' },
     { key: 'create.candidates', selector: '#seed-grid', label: 'Candidate world results', note: 'Scored previews, curation, and commit actions' },
@@ -59,6 +59,17 @@
     { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle detail editors', note: 'Events, relationships, and era metadata' },
     { key: 'play.travel-results', selector: '#travel-results', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
     { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists', note: 'Player-safe known and hidden information' },
+  ]);
+  /* Tools shown, as Layout offers it: the one depth preference that App
+     settings also edits (`workspace.surface`). Fixed order, fixed words. */
+  const TOOLS_SHOWN = Object.freeze([
+    Object.freeze({ id: 'essentials', label: 'Essentials',
+      description: 'Holds back the specialist labs, analytical maps, planetary '
+        + 'panels and provenance sections. Each place that holds something ends '
+        + 'in a More entry. Your worlds are the same either way.' }),
+    Object.freeze({ id: 'everything', label: 'Everything',
+      description: 'Every tool, map and Compendium section is shown. Your '
+        + 'worlds are the same either way.' }),
   ]);
   const MAP_TOOL_PANELS = Object.freeze({
     'btn-lore-overlay': 'lore-overlay-panel',
@@ -482,17 +493,19 @@
     return workspaceForTab(tabId) || 'app';
   }
 
-  function regionLabel(element) {
-    return cleanLayoutLabel(
-      element.dataset.layoutLabel
-      || element.dataset.collapseLabel
-      || element.dataset.mapLabel
-      || element.getAttribute('aria-label')
-      || readableText(element.querySelector(':scope > summary'))
-      || readableText(element.querySelector(':scope > h1, :scope > h2, :scope > header h1, :scope > header h2'))
-      || readableText(element.querySelector('h1, h2'))
-      || readableText(element.querySelector('.eyebrow')),
-      'Workspace area');
+  /* A zone is named by its key, from the fixed table in layout-presets.js,
+     or from the attributes that say what it is for. Never from its heading
+     or summary: those say what the panel holds right now ("No historical
+     eras yet", "Sculpt terrain Hide controls"), and the first reading was
+     kept for the whole session. */
+  function regionLabel(element, key = '') {
+    return cleanLayoutLabel(LayoutPresets.zoneLabel(key, {
+      layoutLabel: element.dataset.layoutLabel,
+      collapseLabel: element.dataset.collapseLabel,
+      mapLabel: element.dataset.mapLabel,
+      ariaLabel: element.getAttribute('aria-label'),
+      id: element.id,
+    }), 'Workspace area');
   }
 
   function controlLabel(control) {
@@ -616,12 +629,13 @@
       // and derive the third, so no layout key is ever positional.
       const named = element.id
         || (element.dataset.collapseLabel && layoutSlug(element.dataset.collapseLabel));
+      const key = named ? `panel:${named}` : derivedLayoutKey('panel', [
+        element.closest('.tab-view')?.id || 'tab',
+        layoutSlug(regionLabel(element)),
+      ], seen);
       registerLayoutZone({
-        key: named ? `panel:${named}` : derivedLayoutKey('panel', [
-          element.closest('.tab-view')?.id || 'tab',
-          layoutSlug(regionLabel(element)),
-        ], seen),
-        label: regionLabel(element),
+        key,
+        label: regionLabel(element, key),
         group: layoutGroupForElement(element),
         element,
       });
@@ -632,12 +646,13 @@
       // reference to anything around it; only the unnamed case has to derive.
       const named = element.id || (element.dataset.mapLabel
         && layoutSlug(element.dataset.mapLabel));
+      const key = named ? `map:${named}` : derivedLayoutKey('map', [
+        element.closest('.tab-view')?.id || 'tab',
+        layoutSlug(regionLabel(element)),
+      ], seen);
       registerLayoutZone({
-        key: named ? `map:${named}` : derivedLayoutKey('map', [
-          element.closest('.tab-view')?.id || 'tab',
-          layoutSlug(regionLabel(element)),
-        ], seen),
-        label: regionLabel(element),
+        key,
+        label: regionLabel(element, key),
         group: layoutGroupForElement(element),
         kind: 'region',
         note: 'Map surface',
@@ -649,11 +664,16 @@
       '.tab-view .page-head, .tab-view details[id], #settings-body > .settings-group'
     ).forEach(element => {
       const tab = element.closest('.tab-view')?.id?.replace(/^tab-/, '') || 'workspace';
-      const label = regionLabel(element);
       const expert = element.matches('#settings-body > .settings-group');
+      /* A page heading is the one per tab, so the tab names it. Its text is
+         what the page currently says and was the key until Delta V5, so a
+         Chronicle heading changed identity the moment eras arrived. */
+      const key = element.id ? `region:${element.id}`
+        : element.matches('.page-head') ? derivedLayoutKey('region', [tab, 'heading'], seen)
+          : derivedLayoutKey('region', [tab, layoutSlug(regionLabel(element))], seen);
+      const label = regionLabel(element, key);
       registerLayoutZone({
-        key: element.id ? `region:${element.id}`
-          : derivedLayoutKey('region', [tab, layoutSlug(label)], seen),
+        key,
         label,
         group: layoutGroupForElement(element),
         kind: expert ? 'expert' : 'region',
@@ -803,10 +823,10 @@
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
       launcher.setAttribute('aria-label', count
         ? `Layout: ${layoutName}, ${count} ${count === 1 ? 'item' : 'items'} hidden`
-        : `Layout: ${layoutName}, everything visible`);
+        : `Layout: ${layoutName}, every panel visible`);
       launcher.title = count
         ? `${layoutName} layout · ${count} hidden`
-        : `${layoutName} layout · everything visible`;
+        : `${layoutName} layout · every panel visible`;
     });
     document.querySelectorAll('[data-layout-hidden-count]').forEach(badge => {
       badge.textContent = String(count);
@@ -815,7 +835,7 @@
     if (summary) {
       summary.textContent = count
         ? `${layoutName} · ${count} ${count === 1 ? 'item is' : 'items are'} hidden. Layout always stays available here.`
-        : `${layoutName} · everything is visible.`;
+        : `${layoutName} · every panel is visible.`;
     }
     renderLayoutPresetPicker();
   }
@@ -939,6 +959,43 @@
     updateLayoutGroupCounts();
   }
 
+  function currentToolsShown() {
+    const surface = window.atlasAppSettings?.get?.()?.workspace?.surface;
+    return TOOLS_SHOWN.some(choice => choice.id === surface) ? surface : 'everything';
+  }
+
+  function renderToolsShown() {
+    const current = currentToolsShown();
+    document.querySelectorAll('#layout-tools-shown [data-tools-shown]').forEach(button => {
+      const on = button.dataset.toolsShown === current;
+      button.setAttribute('aria-checked', String(on));
+      button.classList.toggle('is-current', on);
+      button.tabIndex = on ? 0 : -1;
+    });
+    const description = document.getElementById('layout-tools-shown-description');
+    if (description) {
+      description.textContent = TOOLS_SHOWN.find(choice => choice.id === current).description;
+    }
+  }
+
+  /* The same write App settings makes: the preferences record is the one
+     owner, and the change event it raises moves surface-depth.js and the
+     App settings radios with it. */
+  function chooseToolsShown(id) {
+    const choice = TOOLS_SHOWN.find(entry => entry.id === id);
+    if (!choice || !window.atlasAppSettings?.set) return;
+    if (currentToolsShown() !== id) {
+      window.atlasAppSettings.set({ workspace: { surface: id } });
+      sayLayout(`Tools shown: ${choice.label}.`);
+    }
+    renderToolsShown();
+  }
+
+  function sayLayout(message) {
+    const status = document.getElementById('layout-status');
+    if (status) status.textContent = message;
+  }
+
   function renderLayoutPresetPicker() {
     const host = document.getElementById('layout-preset-picker');
     if (!host) return;
@@ -1031,6 +1088,8 @@
   function openLayoutDrawer() {
     discoverLayoutZones();
     renderLayoutGroups();
+    renderToolsShown();
+    sayLayout('');
     document.body.classList.add('layout-drawer-open');
     const drawer = document.getElementById('layout-drawer');
     drawer?.setAttribute('aria-hidden', 'false');
@@ -1073,7 +1132,7 @@
     const backdrop = document.createElement('button');
     backdrop.type = 'button';
     backdrop.className = 'layout-drawer-backdrop';
-    backdrop.setAttribute('aria-label', 'Close layout controls');
+    backdrop.setAttribute('aria-label', 'Close layout');
     backdrop.tabIndex = -1;
 
     const drawer = document.createElement('aside');
@@ -1088,16 +1147,40 @@
               data-layout-preset="${preset.id}" aria-pressed="false">
         ${preset.label}
       </button>`).join('');
+    /* Three ways to make CartoVox simpler, named apart (see surface-depth.js):
+       Tools shown is the first thing here and the same setting as App
+       settings' -- not a copy -- so either surface moves the other. Panel
+       arrangement is the presets; the list under it hides one panel at a
+       time. Build output is Create's to ask. The order is fixed. */
+    const toolsShownButtons = TOOLS_SHOWN.map(choice => `
+      <button type="button" class="layout-preset-choice" role="radio"
+              data-tools-shown="${choice.id}" aria-checked="false">
+        ${choice.label}
+      </button>`).join('');
     drawer.innerHTML = `
       <header class="layout-drawer-head">
-        <div><span class="eyebrow">Your workspace</span><h2 id="layout-title">Customize layout</h2></div>
-        <button type="button" class="icon-btn" data-layout-close aria-label="Close layout controls">&times;</button>
+        <div><span class="eyebrow">Your workspace</span><h2 id="layout-title">Layout</h2></div>
+        <button type="button" class="icon-btn" data-layout-close data-panel-close
+                aria-label="Close layout">&times;</button>
       </header>
+      <section id="layout-tools-shown" class="layout-preset-picker layout-tools-shown"
+               aria-labelledby="layout-tools-shown-title">
+        <div class="layout-preset-head">
+          <div><span class="eyebrow">Tools shown</span>
+            <strong id="layout-tools-shown-title">How much of CartoVox to show</strong></div>
+          <small>Also in App settings</small>
+        </div>
+        <div class="layout-preset-options" role="radiogroup"
+             aria-labelledby="layout-tools-shown-title">
+          ${toolsShownButtons}
+        </div>
+        <p id="layout-tools-shown-description" class="layout-preset-description"></p>
+      </section>
       <section id="layout-preset-picker" class="layout-preset-picker"
                aria-labelledby="layout-preset-title">
         <div class="layout-preset-head">
-          <div><span class="eyebrow">Curated starting views</span>
-            <strong id="layout-preset-title">Choose what stays prominent</strong></div>
+          <div><span class="eyebrow">Panel arrangement</span>
+            <strong id="layout-preset-title">Which panels stay prominent</strong></div>
           <small id="layout-preset-current">Current: Custom</small>
         </div>
         <div class="layout-preset-options" role="group" aria-label="Layout presets">
@@ -1118,8 +1201,8 @@
         </div>
       </section>
       <div class="layout-drawer-intro">
-        <p id="layout-summary">Everything is visible. Hide only what you do not need.</p>
-        <button type="button" class="btn btn-ghost btn-sm" data-layout-reset>Show everything</button>
+        <p id="layout-summary">Every panel is visible. Hide only what you do not need.</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-layout-reset>Show all panels</button>
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
@@ -1131,6 +1214,8 @@
       </label>
       <div id="layout-groups" class="layout-groups"></div>
       <footer class="layout-drawer-foot">
+        <span id="layout-status" class="layout-status" role="status"
+              aria-live="polite" data-panel-status></span>
         <button type="button" class="text-btn" data-open-app-settings>App settings</button>
         <span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></span>
       </footer>`;
@@ -1159,6 +1244,11 @@
     });
     document.querySelector('.layout-drawer-backdrop')?.addEventListener('click', () => closeLayoutDrawer());
     document.getElementById('layout-drawer')?.addEventListener('click', event => {
+      const toolsShown = event.target.closest('[data-tools-shown]');
+      if (toolsShown) {
+        chooseToolsShown(toolsShown.dataset.toolsShown);
+        return;
+      }
       const preset = event.target.closest('[data-layout-preset]');
       if (preset) {
         previewLayoutPreset(preset.dataset.layoutPreset);
@@ -1171,7 +1261,9 @@
       }
       const applyPreset = event.target.closest('[data-layout-preset-apply]');
       if (applyPreset) {
-        applyLayoutPreset(applyPreset.dataset.layoutPresetApply);
+        const applied = LayoutPresets.preset(applyPreset.dataset.layoutPresetApply);
+        applyLayoutPreset(applied.id);
+        sayLayout(`Panel arrangement: ${applied.label} applied.`);
         return;
       }
       if (event.target.closest('[data-layout-preset-cancel]')) {
@@ -1199,12 +1291,25 @@
         writeLayoutState();
         applyLayoutState();
         renderLayoutGroups();
+        sayLayout('Every panel is visible again.');
       }
     });
     document.getElementById('layout-drawer')?.addEventListener('change', event => {
       if (event.target.id === 'layout-show-controls') renderLayoutGroups();
     });
     document.getElementById('layout-search')?.addEventListener('input', renderLayoutGroups);
+    // A radio group moves with the arrow keys and takes one Tab stop.
+    document.querySelector('#layout-tools-shown [role="radiogroup"]')
+      ?.addEventListener('keydown', event => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const index = TOOLS_SHOWN.findIndex(choice => choice.id === currentToolsShown());
+        const next = TOOLS_SHOWN[(index + step + TOOLS_SHOWN.length) % TOOLS_SHOWN.length];
+        chooseToolsShown(next.id);
+        document.querySelector(`#layout-tools-shown [data-tools-shown="${next.id}"]`)?.focus();
+      });
+    window.addEventListener('atlas:preferences-changed', renderToolsShown);
     document.addEventListener('keydown', event => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
         event.preventDefault();

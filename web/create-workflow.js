@@ -74,13 +74,19 @@
     const path = (catalog.paths || []).find(row => row.id === state.path);
     return {
       rows: (askingPurpose ? catalog.purposes : catalog.paths) || [],
+      /* The purpose question is named "Build output" wherever it appears:
+         it decides what a build produces. It is not Tools shown (how much
+         of CartoVox is on screen) nor Panel arrangement (which panels are
+         prominent); both of those live in Layout. */
+      eyebrow: askingPurpose ? 'Build output' : 'Start a world',
       question: askingPurpose
         ? 'What is this world for?'
         : 'How do you want to begin?',
       note: askingPurpose
         ? (path?.name ? `${path.name}. ` : '')
-          + 'This picks sensible defaults and puts the tools that suit it '
-          + 'within reach. '
+          + 'This sets what the build produces and puts the tools that suit it '
+          + 'within reach. It does not hide anything: how much of CartoVox '
+          + 'is shown is Tools shown, in Layout. '
           + (catalog.note || '')
         : 'Four ways in, and each builds your world differently.',
       backVisible: askingPurpose,

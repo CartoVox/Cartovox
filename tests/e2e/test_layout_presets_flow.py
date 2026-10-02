@@ -63,7 +63,7 @@ def test_layout_presets_preview_apply_customize_and_recover(atlas_page):
     assert "Custom" in drawer.locator("#layout-preset-current").inner_text()
     # The retained future key is unavailable, so it must not create a ghost
     # hidden count in the visible recovery surface.
-    assert "everything is visible" in drawer.locator("#layout-summary").inner_text()
+    assert "every panel is visible" in drawer.locator("#layout-summary").inner_text()
 
     map_toolbar = page.locator('[data-layout-key="world.map-toolbar"]')
     assert map_toolbar.count() == 1
@@ -127,7 +127,7 @@ def test_layout_presets_preview_apply_customize_and_recover(atlas_page):
     assert everything["preset"] == "custom"
     assert everything["baseline"] == "writer"
     assert everything["hidden"] == []
-    assert "everything is visible" in drawer.locator("#layout-summary").inner_text()
+    assert "every panel is visible" in drawer.locator("#layout-summary").inner_text()
 
     atlas_page.reload()
     persisted = _layout_state(page)
@@ -155,3 +155,25 @@ def test_layout_drawer_presets_remain_within_the_viewport(atlas_page):
     apply_button.scroll_into_view_if_needed()
     assert apply_button.is_visible()
     assert apply_button.bounding_box()["y"] < atlas_page.viewport["height"]
+
+
+def test_layout_zones_are_named_by_purpose_not_by_what_they_say(atlas_page):
+    """Design audit 2026-10-01: the drawer offered "More", "Lenses" and "No
+    historical eras yet" (on a Chronicle with eras). A zone's name is fixed
+    per key now; nothing the panel currently says can reach it."""
+    atlas_page.open_fixture_world()
+    drawer = _open_layout(atlas_page)
+    drawer.locator("#layout-search").fill("Manuscript")
+    rows = atlas_page.page.evaluate("""() => Object.fromEntries(
+        Array.from(document.querySelectorAll('#layout-groups .layout-option'))
+          .map(row => [row.dataset.layoutRowKey,
+                       row.querySelector('strong').textContent]))""")
+    assert rows.get("region:write-more") == "Manuscript: More menu"
+    assert rows.get("region:manuscript-lens-menu") == "Manuscript: lenses menu"
+    drawer.locator("#layout-search").fill("heading")
+    rows = atlas_page.page.evaluate("""() => Array.from(
+        document.querySelectorAll('#layout-groups .layout-option'))
+          .map(row => [row.dataset.layoutRowKey,
+                       row.querySelector('strong').textContent])""")
+    assert ["region:chronicle-heading", "Chronicle heading"] in rows
+    assert not [row for row in rows if "yet" in row[1] or "selected" in row[1]]

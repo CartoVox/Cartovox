@@ -294,6 +294,7 @@
         body.innerHTML = groups.map(group => `
           <details class="settings-group" id="sg-${cssId(group.id)}"
                    data-settings-group="${escapeHtml(group.id)}"
+                   data-layout-label="${escapeHtml(groupTitle(group.name))}"
                    ${state.settingsGroupOpen.has(group.id) ? 'open' : ''}>
             <summary><h3>${escapeHtml(groupTitle(group.name))}</h3><span class="settings-group-count">${
               group.fields.length} options</span></summary>

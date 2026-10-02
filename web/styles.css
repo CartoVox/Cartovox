@@ -11200,3 +11200,32 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .realms-status:empty { display: none; }
 .realm-authoring-source { display: grid; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line, transparent); }
 .realm-authoring-source[hidden] { display: none; }
+
+/* Narrow screens: text entry at 16px. A phone browser zooms the whole page
+   into any field whose text is smaller than 16px the moment it takes focus,
+   and does not zoom back out, so on a 390px screen every search box and
+   select used to throw the layout off the side of the window. Only text
+   entry, and only at the narrowest band: desktop sizes are unchanged, and
+   checkboxes, radios and sliders carry no text to zoom to. `max()` keeps it
+   at 16px even if the reader's own root size is smaller; important because
+   this is an accessibility floor, not a style, and component rules that set
+   a smaller size must not win it back. */
+@media (max-width: 620px) {
+  input:not([type]),
+  input[type="text"], input[type="search"], input[type="number"],
+  input[type="email"], input[type="url"], input[type="tel"],
+  input[type="password"], input[type="date"], input[type="time"],
+  select, textarea {
+    font-size: max(var(--text-lg), 16px) !important;
+  }
+}
+
+/* The panel contract's title row, for dialogs whose title stood alone:
+   title on the left, the shared x on the right (tests/test_panel_contract.py). */
+.panel-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.panel-title-row > .icon-btn { flex: none; }

@@ -288,7 +288,7 @@
                 <span class="eyebrow">Existing map · several files</span>
                 <h2 id="import-mosaic-title">Combine map sections</h2>
               </div>
-              <button type="button" class="close-modal" data-mosaic-close aria-label="Close">&times;</button>
+              <button type="button" class="close-modal" data-mosaic-close data-panel-close aria-label="Close map mosaic">&times;</button>
             </div>
             <div class="import-mosaic-toolbar">
               <button type="button" class="btn btn-primary btn-sm" data-mosaic-auto

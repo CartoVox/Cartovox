@@ -53,15 +53,27 @@ def page(browser):
     page.close()
 
 
-def test_the_search_consequence_becomes_the_buttons_own_tooltip(page):
-    """#btn-roll-batch and the `<small>` beside it, from the shipped page."""
-    assert "nothing is saved" in page.get_attribute("#btn-roll-batch", "data-tip")
-    # The sentence stays in the page and stays linked; it is folded, not cut.
+def test_a_note_folds_onto_the_control_it_explains(page):
+    """#btn-open-history-editor and the `<p>` inside it, from the shipped page."""
+    assert "large editor" in page.get_attribute("#btn-open-history-editor", "data-tip")
+    note = "#btn-open-history-editor > p"
+    assert "large editor" in page.text_content(note)
+    assert "hint-collapsed" in page.get_attribute(note, "class")
+
+
+def test_a_consequence_stands_even_when_explanations_are_folded(page):
+    """Costs, what is saved and what cannot be undone are not explanations a
+    reader outgrows. `data-keep-note` keeps them standing under every
+    Explanations choice, the explicit Folded included."""
+    for note in ("#candidate-search-consequence", "#create-preview-consequence",
+                 "#create-generate-consequence", "#trash-policy",
+                 "#settings-generation-cost"):
+        assert page.get_attribute(note, "data-keep-note") is not None, note
+        assert "hint-collapsed" not in (page.get_attribute(note, "class") or ""), note
+    assert "nothing is saved" in page.text_content("#candidate-search-consequence")
+    assert page.get_attribute("#btn-roll-batch", "data-tip") is None
     assert page.get_attribute(
         "#btn-roll-batch", "aria-describedby") == "candidate-search-consequence"
-    assert "nothing is saved" in page.text_content("#candidate-search-consequence")
-    assert "hint-collapsed" in page.get_attribute(
-        "#candidate-search-consequence", "class")
 
 
 def wire_disabled_explanations(page):
@@ -123,31 +135,31 @@ def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(pa
     all of its text. Yielding is what un-covers it.
     """
     wire_disabled_explanations(page)
-    own = page.get_attribute("#btn-roll-batch", "data-tip")
-    assert "nothing is saved" in own
+    own = page.get_attribute("#btn-open-history-editor", "data-tip")
+    assert "large editor" in own
 
-    assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
+    assert hover(page, "#btn-open-history-editor") == {"hint": own, "reason": None}
 
     page.mouse.move(0, 0)
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
-        "document.getElementById('btn-roll-batch'), true, 'Describe a world first.')")
+        "document.getElementById('btn-open-history-editor'), true, 'Describe a world first.')")
     page.wait_for_timeout(SETTLE_MS)
-    assert hover(page, "#btn-roll-batch") == {
+    assert hover(page, "#btn-open-history-editor") == {
         "hint": None, "reason": "Describe a world first."}
     # Folded, not cut: the note is still the control's own tooltip text, and
     # assistive technology is told the reason as it always was.
-    assert page.get_attribute("#btn-roll-batch", "data-tip") == own
+    assert page.get_attribute("#btn-open-history-editor", "data-tip") == own
     assert page.get_attribute(
-        "#btn-roll-batch", "aria-description") == "Describe a world first."
+        "#btn-open-history-editor", "aria-description") == "Describe a world first."
 
     page.mouse.move(0, 0)
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
-        "document.getElementById('btn-roll-batch'), false)")
+        "document.getElementById('btn-open-history-editor'), false)")
     page.wait_for_timeout(SETTLE_MS)
-    assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
-    assert page.get_attribute("#btn-roll-batch", "aria-description") is None
+    assert hover(page, "#btn-open-history-editor") == {"hint": own, "reason": None}
+    assert page.get_attribute("#btn-open-history-editor", "aria-description") is None
 
 
 def test_the_handover_happens_under_a_pointer_that_never_moved(page):
@@ -159,12 +171,12 @@ def test_the_handover_happens_under_a_pointer_that_never_moved(page):
     the reader doing anything, or they are left with the wrong answer, or none.
     """
     wire_disabled_explanations(page)
-    own = page.get_attribute("#btn-roll-batch", "data-tip")
-    assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
+    own = page.get_attribute("#btn-open-history-editor", "data-tip")
+    assert hover(page, "#btn-open-history-editor") == {"hint": own, "reason": None}
 
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
-        "document.getElementById('btn-roll-batch'), true, 'Describe a world first.')")
+        "document.getElementById('btn-open-history-editor'), true, 'Describe a world first.')")
     page.wait_for_timeout(SETTLE_MS)
     assert speaking(page) == {"hint": None, "reason": "Describe a world first."}
 
@@ -221,3 +233,103 @@ def test_a_note_that_is_the_only_caption_in_its_label_folds_once_and_stays(page)
     assert result == {
         "changes": 0, "collapsed": True,
         "markInsideNote": False, "markBesideNote": True}
+
+
+def _auto_page(browser, familiar, choice="auto"):
+    """The shipped page under the Explanations preference `choice`, with
+    `familiar` as the controls this author had used when it loaded -- the
+    untried-tools record, in the usage counter's own names."""
+    page = browser.new_page(viewport={"width": 1600, "height": 1000})
+    page.set_default_timeout(5000)
+    markup = (ROOT / "web/index.html").read_text()
+    markup = re.sub(r'<script\b[^>]*>.*?</script>', '', markup, flags=re.S)
+    markup = re.sub(r'<link\b[^>]*>', '', markup)
+    page.route("**/*", lambda route: route.abort())
+    page.set_content(markup)
+    page.evaluate(
+        "choice => document.documentElement.setAttribute('data-explanations', choice)",
+        choice)
+    page.add_script_tag(content=(ROOT / "web/usage.js").read_text())
+    page.evaluate(
+        "names => { window.AtlasUntriedTools = { familiarNames: () => names }; }",
+        familiar)
+    page.add_script_tag(content=(ROOT / "web/ui-hints.js").read_text())
+    page.wait_for_function("() => window.AtlasUiHints")
+    page.wait_for_timeout(SETTLE_MS)
+    return page
+
+
+def _folded(page, selector):
+    return "hint-collapsed" in (page.get_attribute(selector, "class") or "")
+
+
+HISTORY_NOTE = "#btn-open-history-editor > p"
+
+
+def test_a_newcomer_sees_every_explanation_however_often_the_app_opens(browser):
+    """Auto with nothing used: nothing folds. There is no launch count any
+    more, so the hundredth launch of an author who never opened Deep Time
+    still explains Deep Time."""
+    page = _auto_page(browser, [])
+    try:
+        assert page.evaluate(
+            "() => document.querySelectorAll('.hint-collapsed').length") == 0
+        assert page.evaluate("() => 'OPEN_SESSIONS' in AtlasUiHints") is False
+    finally:
+        page.close()
+
+
+def test_an_explanation_folds_once_its_own_control_has_been_used(browser):
+    """The usage counter names the editor button `control:btn-open-history-editor`.
+    Once that name is in the record, its note folds onto the button; notes
+    about controls never used keep standing."""
+    page = _auto_page(browser, ["control:btn-open-history-editor"])
+    try:
+        assert _folded(page, HISTORY_NOTE)
+        assert "large editor" in page.get_attribute(
+            "#btn-open-history-editor", "data-tip")
+        assert page.evaluate(
+            "() => document.querySelectorAll('.hint-collapsed').length") == 1
+        standing = page.evaluate("""() => Array.from(
+            document.querySelectorAll(AtlasUiHints.HINT_SELECTOR))
+            .filter(note => AtlasUiHints.isHintSource(note)).length""")
+        assert standing > 100, "the page should carry many other explanations"
+    finally:
+        page.close()
+
+
+def test_a_note_in_a_floating_tool_folds_once_the_tool_has_been_opened(browser):
+    """A note with no control of its own inside a floating panel belongs to
+    the tool: the button that opens the panel (`aria-controls`) is its
+    subject -- not the first button in the panel, which is its close. The
+    Erosion Lab's note folds once the lab has been used."""
+    before = _auto_page(browser, [])
+    closed = _auto_page(browser, ["control:btn-close-erosion-lab"])
+    after = _auto_page(browser, ["control:btn-erosion-lab"])
+    try:
+        assert not _folded(before, "#erosion-note")
+        assert not _folded(closed, "#erosion-note")
+        assert _folded(after, "#erosion-note")
+        # Its status line carries live state and is never folded.
+        assert not _folded(after, "#erosion-status")
+    finally:
+        for page in (before, closed, after):
+            page.close()
+
+
+def test_the_explicit_choice_wins_over_familiarity_in_both_directions(browser):
+    always = _auto_page(browser, ["control:btn-open-history-editor"], "always")
+    folded = _auto_page(browser, [], "folded")
+    try:
+        assert not _folded(always, HISTORY_NOTE)
+        assert _folded(folded, HISTORY_NOTE)
+        # And a cost stays standing under Folded as well.
+        assert not _folded(folded, "#settings-generation-cost")
+    finally:
+        always.close()
+        folded.close()
+
+
+def test_asking_a_control_to_explain_itself_is_not_using_it():
+    source = (ROOT / "web/untried-tools.js").read_text(encoding="utf-8")
+    assert "if (target?.closest?.('.hint-mark')) return;" in source

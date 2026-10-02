@@ -399,6 +399,64 @@ since Delta V4, which was shared with invited testers on 30 September
   small picture of what they make, the simulation's own structural
   preview of that preset, three to a row.
 
+## Simpler, steadier panels
+
+- **Tools shown: Essentials or Everything, wherever you look for it.**
+  Making CartoVox simpler used to mean knowing that Essentials lived in App
+  settings, that the Beginner, Writer, Cartographer and Simulation presets
+  lived in Layout, and that Create's "What is this world for?" was a third
+  thing again. They are now named apart everywhere: **Tools shown**
+  (Essentials or Everything), **Panel arrangement** (the presets and the
+  panels you hide) and **Build output** (what a build produces, asked by
+  Create). Tools shown is the first thing in the Layout drawer as well as in
+  App settings, and it is the same setting: change it in one and the other
+  follows.
+- **The welcome asks once.** The last page of the welcome offers Tools
+  shown beside Build the example world and Start my own world. It is a
+  choice, not a step: leave it and nothing changes, close the welcome and
+  nothing changes, and a later version's welcome does not ask again.
+- **Nothing Essentials holds back is ever simply gone, and nothing promotes
+  you out of it.** The Tools menu ends in **More tools · 6**, the View menu
+  in **More view controls**, the Compendium's sections in **More
+  sections · 6** and the map library in **More maps · N**. Each shows what
+  it is holding right there, for this session, and Essentials stays
+  Essentials. The map library's old "show everything" quietly switched the
+  whole app to Everything; it does not any more. Only you change Tools
+  shown.
+- **"Show everything" in Layout is now "Show all panels",** so it is not
+  mistaken for Everything.
+- **Every panel and dialog closes the same way.** App settings, Layout, the
+  welcome, the manual, the deliverable dialogs, the native dialogs and the
+  map's floating tools all have a title row with the title on the left and
+  the same × last on the right, named for what it closes ("Close Climate
+  Lab", "Close layout", never a bare "Close"). Escape closes each of them
+  and puts focus back on whatever opened it; when that was a tool in the
+  dock's Tools menu, focus goes back to the Tools button. A panel that
+  reports what it did says so in one place, at its foot. The drawer and the
+  dialog keep their shapes: a drawer for contextual tools, a dialog for a
+  decision with an end.
+- **The 3D terrain explorer, the keyboard shortcuts sheet, Map and caption
+  and Bring your vault back gained the same ×** in their title rows.
+- **An explanation folds when you have used its control, not after five
+  launches.** Under Explanations: Auto, the sentence under a control stands
+  until you have clicked or changed that control (or opened the tool it
+  sits in), and folds behind its "i" from the next time CartoVox opens, so
+  nothing moves under the pointer while you work. Opening the app a fifth
+  time no longer takes the explanation away from the Erosion Lab you have
+  never opened. Always show and Always fold still win outright.
+- **Costs, what is saved, and what cannot be undone always stand.** "A
+  quick rough map · nothing is saved", "Previews only · nothing is saved",
+  the illustrated atlas's twenty minutes, the trash's 30 days, "Nothing is
+  saved" under Sculpt's quick look and the other lines like them never fold,
+  under any Explanations choice.
+- **Layout's list of zones no longer reads a panel's heading.** A Chronicle
+  with eras was offered as "No historical eras yet", the manuscript's menus
+  as "More" and "Lenses", and the Sculptor as "Sculpt terrain Hide
+  controls". Every zone now has a fixed name ("Chronicle heading",
+  "Manuscript: More menu", "Sculpt terrain workbench"), and a heading's zone
+  no longer changes identity when its words do, so what you hid stays
+  hidden.
+
 ## Look and feel
 
 - **One type scale.** The interface used 98 different text sizes, twelve
@@ -509,6 +567,9 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Settings sections read in sentence case:** "Identity and grid",
   "Presentation of the sphere", "Tectonics — plates", instead of
   "Identity And Grid" and "Presentation OF The Sphere".
+- **Text fields, searches and lists use 16px text on phone-width screens,**
+  so a phone browser no longer zooms the whole page in when one takes
+  focus. Desktop sizes are unchanged.
 
 ## Safety
 

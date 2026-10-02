@@ -218,7 +218,7 @@ body.layout-drawer-open .layout-recovery-launcher { display: none !important; }
   width: min(390px, calc(100vw - 24px));
   min-width: 0;
   overflow: hidden;
-  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr) auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--bg-raised);
@@ -457,6 +457,18 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   color: var(--ink-3);
   font-size: var(--text-xs);
 }
+/* The drawer's one status line, where every panel keeps it: the foot, at
+   the start. Empty until something is done, and it never pushes the foot's
+   own links about -- it takes the room between them and the edge. */
+.layout-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-drawer-foot { gap: var(--space-3); }
 .layout-drawer-foot kbd {
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line-strong);

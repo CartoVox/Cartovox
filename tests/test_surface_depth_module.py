@@ -147,16 +147,39 @@ def test_every_surface_can_say_how_many_it_is_holding():
     assert result["none"] == 0
 
 
-def test_the_map_library_shows_the_count_and_gives_them_back():
+def test_the_map_library_shows_the_count_and_gives_them_back_in_place():
     """The catalogue is the surface where most is hidden, so it is the one
     that has to offer the way back -- from where they are missed, not from a
-    settings panel the reader would have to know to look in."""
+    settings panel the reader would have to know to look in. Its entry is
+    "More maps · N", and pressing it shows them there; it never moves the
+    author to Everything (design audit 2026-10-01: "do not silently graduate
+    people into expert mode")."""
     catalog = (WEB / "map-catalog.js").read_text(encoding="utf-8")
-    assert "data-show-all-maps" in catalog
-    assert "show everything" in catalog
+    assert 'data-depth-more="maps"' in catalog
+    assert "depth.isRevealed?.('maps')" in catalog
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "[data-show-all-maps]" in app
-    assert "surfaceDepthDomain.set('everything')" in app
+    assert "surfaceDepthDomain.set('everything')" not in app
+    assert "data-show-all-maps" not in app + catalog
+    labels = _run("""
+      return [depth.moreLabel('maps', 35, false), depth.moreLabel('maps', 35, true),
+              depth.moreLabel('tools', 6, false), depth.moreLabel('codex', 6, false),
+              depth.moreLabel('view', 1, true)];
+    """)
+    assert labels == ["More maps · 35", "Fewer maps", "More tools · 6",
+                      "More sections · 6", "Fewer view controls"]
+
+
+def test_nothing_but_the_author_changes_the_depth():
+    """The only writers of `everything` are the author's own choices: the
+    controller's `set`, called by Layout, App settings and the welcome. A
+    "More" entry reveals; it never sets."""
+    source = (WEB / "surface-depth.js").read_text(encoding="utf-8")
+    on_more = source[source.index("function onMore(event)"):]
+    on_more = on_more[:on_more.index("\n      }\n")]
+    assert "reveal(scope)" in on_more and "set(" not in on_more
+    reveal = source[source.index("function reveal(scope"):]
+    reveal = reveal[:reveal.index("\n      }\n")]
+    assert "store" not in reveal and "persist" not in reveal and "set(" not in reveal
 
 
 def test_the_depth_is_a_saved_preference_beside_the_others():

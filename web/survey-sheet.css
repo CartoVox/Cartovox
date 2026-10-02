@@ -2705,18 +2705,33 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .bulk-describe-overflow { margin: var(--space-3) 0 0; color: var(--ink-3); font-size: var(--text-base); }
 
-/* Essentials: one rule, so changing depth costs nothing and re-renders
-   nothing. Marked controls are hidden, never removed — `surface-depth.js`
-   explains which and why, and every surface that hides something says how
-   many and offers them back. */
-#app[data-surface="essentials"] [data-depth="advanced"] { display: none !important; }
-#app .surface-more {
-  display: block; width: 100%; margin: var(--space-2) 0 0; padding: var(--space-2) 10px;
-  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
-  background: transparent; color: var(--ink-2);
-  font: inherit; font-size: var(--text-base); text-align: left; cursor: pointer;
+/* Essentials: one rule per place, so changing depth costs nothing and
+   re-renders nothing. Marked controls are hidden, never removed —
+   `surface-depth.js` explains which and why. Each place that holds things
+   back ends in a "More" entry; pressing it names the place in
+   `data-depth-open`, which shows that place's things without changing the
+   depth. */
+#app[data-surface="essentials"] [data-depth="advanced"]:not([data-depth-scope]),
+#app[data-surface="essentials"]:not([data-depth-open~="tools"]) [data-depth-scope="tools"],
+#app[data-surface="essentials"]:not([data-depth-open~="view"]) [data-depth-scope="view"],
+#app[data-surface="essentials"]:not([data-depth-open~="codex"]) [data-depth-scope="codex"] {
+  display: none !important;
 }
-#app .surface-more:hover { border-color: var(--accent-line); color: var(--ink); }
+/* The "More" entry is a quiet line of text at the end of its place: tone,
+   not a frame, and the same height whether it says More or Fewer. */
+#app .surface-more {
+  display: block; width: 100%; margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-2);
+  border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-3);
+  font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
+}
+#app .surface-more:hover,
+#app .surface-more:focus-visible { background: var(--bg-hover); color: var(--ink); }
+#app .surface-more[aria-expanded="true"] { color: var(--ink-2); }
+#app .surface-more-item { list-style: none; }
+/* In a grid of tools it takes a row of its own, so it sits in the same
+   place, last and full width, whether it says More or Fewer. */
+#app .surface-more { grid-column: 1 / -1; }
 
 
 /* The Draw canvas foot holds still. The pointer readout changes width on
@@ -3838,6 +3853,24 @@ body { --graticule: none; }
 }
 #app .pack-view-list button:hover { border-color: var(--pack-accent); color: var(--ink); }
 
+/* The welcome's one-time Tools shown choice: a quiet line, two radios and a
+   sentence. Tone, not a frame. */
+#tour-modal .tour-tools-shown {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3);
+  min-width: 0; margin: 0; padding: var(--space-2) var(--space-3);
+  border: 0; border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink-2); font-size: var(--text-sm);
+}
+#tour-modal .tour-tools-shown.hidden { display: none; }
+#tour-modal .tour-tools-shown legend {
+  float: left; margin: 0; padding: 0;
+  color: var(--ink-3); font: 600 var(--text-xs)/1.6 var(--sans);
+  letter-spacing: .06em; text-transform: uppercase;
+}
+#tour-modal .tour-tools-shown label { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
+#tour-modal .tour-tools-shown small { flex-basis: 100%; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+
 /* ================================================================= sheet 0 */
 /* The welcome is a card on the desk, not a sheet that covers it: the plate at
    left in its own 8:7 (960x840, so never cropped), a margin column at right
@@ -3891,6 +3924,9 @@ body { --graticule: none; }
      the card taller than the plate beside it. */
   #tour-modal .tour-why { grid-column: 2; grid-row: 2 / 5; margin: var(--space-3) var(--space-5) 0 var(--space-5); contain: size; }
   #tour-modal .tour-text:not(.hidden) ~ .tour-why { grid-row: 3 / 5; }
+  /* Tools shown sits in the free row above the panel numerals, so offering
+     it never makes the last panel taller than the plate beside it. */
+  #tour-modal .tour-tools-shown { grid-column: 2; grid-row: 4; align-self: end; margin: var(--space-3) var(--space-5) 0 var(--space-5); }
   #tour-modal .tour-dots { grid-column: 2; grid-row: 5; align-self: end; margin: var(--space-4) var(--space-5) 0 var(--space-5); }
   #tour-modal .tour-actions { grid-column: 2; grid-row: 6; margin: 10px var(--space-5) 20px var(--space-5); padding: 0; border: 0; }
   #tour-modal .tour-actions .btn { height: var(--control-h-sm); }

@@ -68,6 +68,7 @@
         return {
           tab: node('tab-explorer'),
           start: node('create-start'),
+          eyebrow: node('create-start-eyebrow'),
           question: node('create-start-question'),
           note: node('create-start-note'),
           choices: node('create-start-choices'),
@@ -207,6 +208,7 @@
         setCreateRouteSurface('asking');
         elements.start.classList.remove('hidden');
         elements.route?.classList.add('hidden');
+        if (elements.eyebrow) elements.eyebrow.textContent = question.eyebrow;
         elements.question.textContent = question.question;
         elements.note.textContent = question.note;
         elements.back.classList.toggle('hidden', !question.backVisible);

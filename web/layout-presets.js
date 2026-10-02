@@ -75,6 +75,97 @@
     }),
   ]);
 
+  /* What each Layout zone is called, by its key -- by what the zone is for,
+     never by what it currently says. The drawer used to read a zone's own
+     heading, so a Chronicle with eras was offered as "No historical eras
+     yet" (the heading it carried when the page loaded), the manuscript's
+     menus as "More" and "Lenses", and the Sculptor as "Sculpt terrain Hide
+     controls". A page heading without an id was worse: its text was also
+     its key, so the zone changed identity when its heading changed and a
+     hidden choice was stranded. Page headings are keyed by their tab now
+     (`region:<tab>-heading`), and every zone the shipped page carries has a
+     fixed name here or in the shell's own catalogue; a test holds the two
+     together. A zone missing from both is named from its stable attributes
+     (data-layout-label, data-collapse-label, data-map-label, aria-label,
+     id) -- still never from its content. */
+  const ZONE_LABELS = Object.freeze({
+    // Library: Trash folds away beneath the shelf.
+    'region:trash-section': 'Library: Trash',
+    // World: the map, its dock and its workbenches.
+    'region:map-tools-menu': 'Map dock: Tools menu',
+    'region:map-view-menu': 'Map dock: View menu',
+    'region:active-map-evidence': 'How this map was made',
+    'region:applied-edits-panel': 'Applied author edits',
+    'region:rebuild-drafts-panel': 'Rebuilt-world comparison',
+    'region:editor-toolbar': 'Sculpt terrain workbench',
+    'region:sculpt-shortcuts': 'Sculpt: keys and gestures',
+    'region:sculpt-quick-look': 'Sculpt: quick look',
+    'region:sculpt-landmark-kinds': 'Sculpt: landmark kinds',
+    'region:render-studio': 'Render Studio',
+    'region:render-arrange-panel': 'Render Studio: align and space',
+    'region:render-clip-controls': 'Render Studio: clipping masks',
+    'region:render-object-style-controls': 'Render Studio: copy artwork style',
+    'region:render-lighting-atmosphere': 'Render Studio: overall darkness',
+    'region:render-lighting-controls': 'Render Studio: lighting and atmosphere',
+    'region:render-light-details': 'Render Studio: selected light',
+    'region:render-feature-label-panel': 'Render Studio: label a map feature',
+    'region:render-layer-appearance': 'Render Studio: layer appearance',
+    'region:render-layer-tree-controls': 'Render Studio: layer tree',
+    'region:render-editable-terrain-panel': 'Render Studio: editable terrain',
+    'region:render-group-move-controls': 'Render Studio: move selected group',
+    'region:render-group-controls': 'Render Studio: nested groups',
+    'region:render-kit-panel': 'Render Studio: artwork kits',
+    'region:render-reference-controls': 'Render Studio: reference image',
+    'region:render-pivot-controls': 'Render Studio: transform pivot',
+    'region:render-showcase-review-panel': 'Render Studio: showcase review',
+    'region:structure-library-panel': 'Render Studio: structure library',
+    'region:structure-links-panel': 'Render Studio: linked copies',
+    'region:style-library-panel': 'Render Studio: saved styles',
+    'region:artwork-library-panel': 'Render Studio: shared artwork',
+    'region:campaign-templates-panel': 'Campaign templates',
+    'region:campaign-heading': 'Campaign heading',
+    'region:travel-heading': 'Journey heading',
+    'region:region-project-heading': 'Regional project heading',
+    // Create: the brief, the strip and the stops on the way.
+    'region:brief-group-land': 'Brief: land and sea',
+    'region:brief-group-climate': 'Brief: climate and water',
+    'region:brief-group-peoples': 'Brief: peoples and magic',
+    'region:brief-group-languages': 'Brief: language families',
+    'region:nation-brief-panel': 'Brief: nations, cultures and tongues',
+    'region:celestial-designer': 'Star, orbit and moon',
+    'region:director-panel': 'Tectonic Director',
+    'region:composer-options': 'Generation options',
+    'region:create-cost-details': 'Build cost summary',
+    'region:create-output-details': 'Build output summary',
+    'region:history-drawing-help': 'Deep Time drawing help',
+    'region:explorer-heading': 'Candidate search heading',
+    'region:history-heading': 'Deep Time heading',
+    'region:compare-heading': 'Comparison heading',
+    // Write: the manuscript's menus, the Compendium and the Chronicle.
+    'region:write-book-menu': 'Manuscript: Book menu',
+    'region:write-chapter-menu': 'Manuscript: Chapter menu',
+    'region:write-more': 'Manuscript: More menu',
+    'region:manuscript-lens-menu': 'Manuscript: lenses menu',
+    'region:lore-editor': 'Lore editor',
+    'region:chronicle-heading': 'Chronicle heading',
+    // Library.
+    'region:gallery-heading': 'Map gallery heading',
+  });
+
+  function humanize(value) {
+    const text = String(value || '').replace(/[-_]+/g, ' ').trim();
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+  }
+
+  /* The fixed name for a zone key, or the name its stable attributes give
+     it. `attributes` is what the shell read off the element: never text. */
+  function zoneLabel(key, attributes = {}) {
+    if (Object.prototype.hasOwnProperty.call(ZONE_LABELS, key)) return ZONE_LABELS[key];
+    return String(attributes.layoutLabel || attributes.collapseLabel
+      || attributes.mapLabel || attributes.ariaLabel || humanize(attributes.id)
+      || 'Workspace area').replace(/\s+/g, ' ').trim();
+  }
+
   const PRESET_BY_ID = Object.freeze(Object.fromEntries(
     PRESETS.map(preset => [preset.id, preset])));
   const CURATED_IDS = Object.freeze(
@@ -214,6 +305,8 @@
     CUSTOM_ID,
     PRESETS,
     CURATED_IDS,
+    ZONE_LABELS,
+    zoneLabel,
     preset,
     normalizeState,
     serializeState,

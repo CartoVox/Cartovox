@@ -164,6 +164,11 @@ def test_question_and_surface_models_keep_dense_controls_out_of_first_run():
     assert result["pathQuestion"]["backVisible"] is False
     assert result["purposeQuestion"]["question"] == "What is this world for?"
     assert result["purposeQuestion"]["backVisible"] is True
+    # Named apart from Tools shown and Panel arrangement (design audit
+    # 2026-10-01): the purpose question is "Build output" wherever it shows.
+    assert result["purposeQuestion"]["eyebrow"] == "Build output"
+    assert "Tools shown" in result["purposeQuestion"]["note"]
+    assert result["pathQuestion"]["eyebrow"] == "Start a world"
     assert result["loading"]["unavailable"] == {
         "start": True, "route": True, "checklist": True,
         "workspace": True, "foundry": True,

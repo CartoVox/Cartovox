@@ -83,7 +83,7 @@
         <div class="explorer-panel-head">
           <div><span class="eyebrow">${open.where.kind === 'settlements' ? 'Write about this town' : 'Write about this place'}</span>
             <strong>${escapeHtml(open.feature.name)}</strong></div>
-          <button type="button" class="icon-btn" data-canon-close aria-label="Close the drawer">×</button>
+          <button type="button" class="icon-btn" data-canon-close data-panel-close aria-label="Close place notes">×</button>
         </div>
         <div class="place-canon-body">
           <p class="side-note">What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.</p>

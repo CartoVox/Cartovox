@@ -18,12 +18,21 @@
      is written to disk, or what a saved world contains. The same seed makes
      the same world at either depth -- the maps are all still generated, and
      still there when you ask for them.
-   * It does not remove anything. Every hidden surface says how many it is
-     hiding and puts them back in one click, because a feature you cannot
-     find is worse than one you were never shown.
+   * It does not remove anything. Every place that hides something keeps a
+     "More" entry at its end -- More tools, More maps, More sections -- that
+     says how many it is holding and shows them there, because a feature you
+     cannot find is worse than one you were never shown.
    * It is not a beginner mode that graduates you. It is a preference, and a
      reader who wants relief, biomes and realms and nothing else is entitled
-     to that permanently. */
+     to that permanently. A "More" entry shows what it holds in that one
+     place for this session; it never moves the author to Everything. Only
+     the author changes the depth, in Layout or App settings, where it is
+     called "Tools shown".
+
+   Three things are named apart so none is mistaken for another: Tools shown
+   (this file: Essentials or Everything), Panel arrangement (layout-presets.js:
+   which panels are hidden or prominent), and Build output (Create's purpose
+   question: what a build produces). */
 (function attachAtlasSurfaceDepth(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -74,6 +83,32 @@
       'questions', 'notes', 'lore_import', 'trade', 'names', 'raw_dossier',
     ]);
 
+    /* Where Essentials holds things back, and what each place's "More"
+       entry is called. The entry is the last thing in its place, always in
+       the same position, and present for as long as the place is holding
+       something. `maps` is the map library, which filters its own list
+       (map-catalog.js) and draws its own entry; the other three are marked
+       here. The planet card follows its toggle in the View menu. */
+    const SCOPES = Object.freeze({
+      tools: Object.freeze({ more: 'More tools', fewer: 'Fewer tools',
+                             items: ADVANCED_TOOLS }),
+      view: Object.freeze({ more: 'More view controls', fewer: 'Fewer view controls',
+                            items: Object.freeze(['btn-toggle-planet']),
+                            follows: Object.freeze(['world-planet']) }),
+      codex: Object.freeze({ more: 'More sections', fewer: 'Fewer sections',
+                             items: ADVANCED_CODEX_VIEWS }),
+      maps: Object.freeze({ more: 'More maps', fewer: 'Fewer maps',
+                            items: Object.freeze([]) }),
+    });
+    const SCOPE_ORDER = Object.freeze(['tools', 'view', 'codex', 'maps']);
+
+    /** The words on a place's "More" entry: what it holds and how many, or
+        how to put them back. */
+    function moreLabel(scope, count, open) {
+      const words = SCOPES[scope] || SCOPES.tools;
+      return open ? words.fewer : `${words.more} · ${Number(count) || 0}`;
+    }
+
     function normalize(value) {
       return SURFACES.includes(String(value)) ? String(value) : DEFAULT_SURFACE;
     }
@@ -115,6 +150,10 @@
         ? context.preferences() : context.preferences) || null;
       const listeners = [];
       let surface = DEFAULT_SURFACE;
+      /* Places whose held-back things the author asked to see, this
+         session. Never written anywhere: showing them is not a change of
+         depth. */
+      const revealed = new Set();
 
       function listen(target, type, handler) {
         if (!target?.addEventListener) return;
@@ -126,17 +165,74 @@
         return surface;
       }
 
+      function codexItem(view) {
+        return doc.querySelector?.(`.codex-nav-link[data-view="${view}"]`)
+          ?.closest?.('li') || null;
+      }
+
+      function scopeElements(scope) {
+        if (scope === 'codex') return ADVANCED_CODEX_VIEWS.map(codexItem).filter(Boolean);
+        return (SCOPES[scope]?.items || [])
+          .map(id => doc.getElementById?.(id)).filter(Boolean);
+      }
+
+      /* The "More" entry of one place: created at the end of the place the
+         first marked item sits in, moved back to the end if something was
+         appended after it, removed when the place holds nothing back. */
+      function syncMore(scope) {
+        const items = scopeElements(scope);
+        const host = items[0]?.parentElement || null;
+        const existing = doc.querySelector?.(`[data-depth-more="${scope}"]`) || null;
+        const holder = existing?.closest?.('.surface-more-item') || existing;
+        if (!isEssentials(surface) || !host || !items.length) {
+          holder?.remove?.();
+          return;
+        }
+        let button = existing;
+        let wrapper = holder;
+        if (!button) {
+          button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'surface-more';
+          button.setAttribute('data-depth-more', scope);
+          button.title = 'Essentials holds these back. Show them here for now; '
+            + 'Tools shown stays Essentials.';
+          wrapper = button;
+          if (host.tagName === 'UL' || host.tagName === 'OL') {
+            wrapper = doc.createElement('li');
+            wrapper.className = 'surface-more-item';
+            wrapper.appendChild(button);
+          }
+        }
+        if (host.lastElementChild !== wrapper) host.appendChild(wrapper);
+        const open = revealed.has(scope);
+        const words = moreLabel(scope, items.length, open);
+        button.textContent = words;
+        // The dock names every button it adopts by its text once; keep the
+        // name in step with the words, or "Fewer tools" is read as "More".
+        button.setAttribute('aria-label', words);
+        button.setAttribute('aria-expanded', String(open));
+      }
+
       /* One attribute on the root, so the CSS that hides a marked control is
-         a single rule and nothing has to be re-rendered to change depth. */
+         a single rule and nothing has to be re-rendered to change depth. A
+         second names the places whose held-back things are being shown. */
       function paint() {
         const app = doc.getElementById?.('app') || doc.body;
-        if (app) app.dataset.surface = surface;
-        for (const id of [...ADVANCED_TOOLS, ...ADVANCED_PANELS]) {
-          doc.getElementById?.(id)?.setAttribute?.('data-depth', 'advanced');
+        if (app) {
+          app.dataset.surface = surface;
+          const open = SCOPE_ORDER.filter(scope => revealed.has(scope)).join(' ');
+          if (open) app.dataset.depthOpen = open;
+          else delete app.dataset.depthOpen;
         }
-        for (const view of ADVANCED_CODEX_VIEWS) {
-          doc.querySelector?.(`.codex-nav-link[data-view="${view}"]`)
-            ?.closest?.('li')?.setAttribute?.('data-depth', 'advanced');
+        for (const scope of SCOPE_ORDER) {
+          const follows = (SCOPES[scope].follows || [])
+            .map(id => doc.getElementById?.(id)).filter(Boolean);
+          for (const element of [...scopeElements(scope), ...follows]) {
+            element.setAttribute?.('data-depth', 'advanced');
+            element.setAttribute?.('data-depth-scope', scope);
+          }
+          if (scope !== 'maps') syncMore(scope);
         }
         context.onChange?.(surface);
       }
@@ -145,6 +241,7 @@
         const value = normalize(next);
         if (value === surface) { paint(); return surface; }
         surface = value;
+        revealed.clear();
         const store = preferences();
         if (persist && store?.set) {
           try { store.set({ workspace: { surface } }); }
@@ -158,11 +255,36 @@
         return set(isEssentials(surface) ? 'everything' : 'essentials');
       }
 
+      /* Show, or put back, what one place is holding. The depth is not
+         touched: Essentials stays Essentials and is never quietly promoted
+         to Everything, and the next session starts held back again. */
+      function reveal(scope, open = !revealed.has(scope)) {
+        if (!SCOPES[scope]) return false;
+        if (open) revealed.add(scope);
+        else revealed.delete(scope);
+        paint();
+        return revealed.has(scope);
+      }
+
       /* Take the stored depth without writing it back, which would turn a
          read into a save and announce a change nobody made. */
       function adopt() {
         const held = preferences()?.get?.()?.workspace?.surface;
         if (held !== undefined) set(held, { persist: false });
+        else paint();
+      }
+
+      /* Every "More" entry, wherever it is drawn -- the map library draws
+         its own -- comes through here. */
+      function onMore(event) {
+        const button = event.target?.closest?.('[data-depth-more]');
+        if (!button) return;
+        event.preventDefault?.();
+        const scope = button.getAttribute('data-depth-more');
+        reveal(scope);
+        // The entry keeps its place; focus stays on it, even if the list
+        // that holds it was drawn again.
+        doc.querySelector?.(`[data-depth-more="${scope}"]`)?.focus?.({ preventScroll: true });
       }
 
       function init() {
@@ -177,7 +299,9 @@
         // `readyState` is already "interactive" while deferred scripts run,
         // so testing for "loading" here read the store a whole event ahead
         // of it existing. Try now in case it is, and again when the document
-        // is done either way; `adopt` is idempotent.
+        // is done either way; `adopt` is idempotent. The map dock composes
+        // its menus in the same window, so the later passes also put each
+        // "More" entry back at the end of the menu it belongs to.
         adopt();
         if (doc.readyState !== 'complete') {
           listen(doc, 'DOMContentLoaded', adopt);
@@ -190,6 +314,7 @@
                  const next = event?.detail?.preferences?.workspace?.surface;
                  if (next !== undefined) set(next, { persist: false });
                });
+        listen(doc, 'click', onMore);
         return controller;
       }
 
@@ -200,8 +325,9 @@
       }
 
       const controller = Object.freeze({
-        init, dispose, set, toggle, paint, current,
+        init, dispose, set, toggle, paint, current, reveal,
         isEssentials: () => isEssentials(surface),
+        isRevealed: scope => revealed.has(scope),
         visibleViews: views => visibleViews(views, surface),
         hiddenCount: views => hiddenCount(views, surface),
         hidesMap: id => hides('map', id, surface),
@@ -212,6 +338,6 @@
     }
 
     return { create, normalize, isEssentials, visibleViews, hiddenCount, hides,
-             SURFACES, DEFAULT_SURFACE, CORE_MAP_VIEWS, ADVANCED_TOOLS,
-             ADVANCED_CODEX_VIEWS, ADVANCED_PANELS };
+             moreLabel, SURFACES, DEFAULT_SURFACE, CORE_MAP_VIEWS, ADVANCED_TOOLS,
+             ADVANCED_CODEX_VIEWS, ADVANCED_PANELS, SCOPES, SCOPE_ORDER };
   }));

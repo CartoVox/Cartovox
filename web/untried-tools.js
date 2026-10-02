@@ -16,6 +16,12 @@
    dismissed, is remembered on this machine only (`STORE_KEY`); it is never
    sent anywhere, and the line goes away for good once everything is tried.
 
+   The same record keeps every control name the author has used (`used`),
+   clicked or changed, in the counter's vocabulary. It is how the hint layer
+   (ui-hints.js) knows which explanations the author has outgrown: a note
+   folds under Auto once its own control is in this list, not after some
+   number of launches. One record, one naming scheme, two readers.
+
    It is an overlay beside the World/Maps pill: it never takes space from the
    map, and opening the list does not move or resize anything under it. */
 (function attachAtlasUntriedTools(root, factory) {
@@ -27,6 +33,26 @@
   'use strict';
 
   const STORE_KEY = 'cartovox.untriedTools.v1';
+  /* A ceiling, not an expectation: the page has about two thousand named
+     controls, and a damaged record must not grow without bound. */
+  const USED_LIMIT = 4000;
+
+  function cleanNames(value) {
+    return Array.isArray(value)
+      ? value.filter(name => typeof name === 'string' && name).slice(0, USED_LIMIT)
+      : [];
+  }
+
+  /* The control names this author has used, as the record holds them.
+     Read by ui-hints.js once per load; written without optional chaining on
+     the receiver so the storage-key contract can see the key. */
+  function familiarNames(storage) {
+    if (!storage) return [];
+    try {
+      const saved = JSON.parse(storage.getItem(STORE_KEY) || 'null');
+      return saved && typeof saved === 'object' ? cleanNames(saved.used) : [];
+    } catch (_error) { return []; }
+  }
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -50,6 +76,7 @@
     const hasWorld = context.hasWorld || (() => false);
 
     let tried = new Set();
+    let used = new Set();
     let dismissed = false;
     let open = false;
     let bound = false;
@@ -63,6 +90,7 @@
         if (saved && typeof saved === 'object') {
           tried = new Set(Array.isArray(saved.tried)
             ? saved.tried.filter(id => typeof id === 'string') : []);
+          used = new Set(cleanNames(saved.used));
           dismissed = saved.dismissed === true;
         }
       } catch (_error) { /* a damaged record starts over, nothing worse */ }
@@ -74,7 +102,7 @@
       if (!storage) return;
       try {
         storage.setItem(STORE_KEY, JSON.stringify({
-          tried: [...tried].sort(), dismissed,
+          tried: [...tried].sort(), dismissed, used: [...used].sort(),
         }));
       } catch (_error) { /* a blocked store only forgets after a restart */ }
     }
@@ -83,10 +111,15 @@
       return (tasks() || []).filter(task => task && !tried.has(task.id));
     }
 
-    /* A click the usage counter can name, matched against every task. */
+    /* A click the usage counter can name, matched against every task, and
+       kept as a control the author has now used. */
     function record(name) {
       if (!name) return false;
       let changed = false;
+      if (!used.has(name) && used.size < USED_LIMIT) {
+        used.add(name);
+        save();
+      }
       for (const task of tasks() || []) {
         if (tried.has(task.id)) continue;
         if ((task.used_by || []).includes(name)) {
@@ -180,7 +213,14 @@
           return;
         }
         if (open) setOpen(false);
+        // Asking a control to explain itself is not using it.
+        if (target?.closest?.('.hint-mark')) return;
         record(nameFor(target));
+      }, true);
+      /* A select or field changed from the keyboard is used as surely as one
+         that was clicked, and it raises no click. */
+      doc.addEventListener?.('change', event => {
+        record(nameFor(event.target));
       }, true);
       win.addEventListener?.('resize', place);
       doc.addEventListener?.('keydown', event => {
@@ -197,11 +237,12 @@
       init, render, record, dismiss, setOpen,
       untried: () => untried().map(task => task.id),
       tried: () => [...tried].sort(),
+      used: () => [...used].sort(),
       isDismissed: () => dismissed,
       isOpen: () => open,
     };
     return controller;
   }
 
-  return { create, STORE_KEY };
+  return { create, familiarNames, STORE_KEY };
 }));

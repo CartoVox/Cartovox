@@ -318,7 +318,7 @@
           <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(spec.colour || '#999')}"></span>
           <div><span class="eyebrow">${escapeHtml(row.mineral_name)} · ${escapeHtml(GROUP_NOUN[row.group] || 'deposit')}</span>
             <strong id="deposit-card-name">${escapeHtml(row.label)}</strong></div>
-          <button type="button" class="icon-btn" data-deposit-action="close" aria-label="Close deposit card">×</button>
+          <button type="button" class="icon-btn" data-deposit-action="close" data-panel-close aria-label="Close deposit card">×</button>
         </div>
         ${meaning}
         <div class="deposit-card-chips">

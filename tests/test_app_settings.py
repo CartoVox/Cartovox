@@ -81,20 +81,21 @@ STATE_OWNERSHIP = {
     "cartovox.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
     "cartovox.untriedTools.v1": (
         "untried-tools.js", CLEAR,
-        "which capability-tour tools this author has used, and whether the "
-        "World workspace's untried-tools line was dismissed. A preference "
-        "reset is a request to be treated as a newcomer again, so the line "
-        "comes back with every tool counted"),
+        "which capability-tour tools this author has used, every control name "
+        "they have used (which is what folds an explanation under the "
+        "Explanations preference's `auto`), and whether the World workspace's "
+        "untried-tools line was dismissed. A preference reset is a request to "
+        "be treated as a newcomer again, so the line comes back with every "
+        "tool counted and every explanation stands"),
+    "cartovox.toolsShownOffered.v1": (
+        "first-run-tour.js", CLEAR,
+        "whether the welcome's last panel has offered Tools shown "
+        "(Essentials or Everything). A preference reset is a request to be "
+        "treated as a newcomer again, so the next welcome offers it again"),
     "cartovox.tourSeenVersion.v1": (
         "first-run-tour.js", CLEAR,
         "which version's welcome tour has been dismissed. A preference reset "
         "is a request to be shown the introduction again"),
-    "cartovox.hintSessions.v1": (
-        "ui-hints.js", CLEAR,
-        "how many times CartoVox has been opened, which is what resolves the "
-        "Explanations preference when it is left on `auto`. Clearing it is "
-        "the point: someone resetting the interface to defaults is asking to "
-        "be treated as a newcomer again, and the explanations come back"),
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),

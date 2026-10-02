@@ -298,7 +298,7 @@
           run: () => { go('explorer'); after(() => click('btn-advanced-settings'), 80); } },
         { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',
           run: () => { go('settings'); after(() => click('btn-settings-save-recipe'), 80); } },
-        { id: 'act:layout', group: 'Action', label: 'Customize layout', hint: 'Show or hide panels and controls',
+        { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Tools shown, panel arrangement, and hiding panels or controls',
           run: () => click('layout-launcher') },
         { id: 'act:help', group: 'Action', label: 'Open the manual',
           run: () => doc.querySelector('[data-open-manual]')?.click() },

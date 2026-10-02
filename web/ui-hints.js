@@ -72,13 +72,33 @@
   const CONTROL_ANCHOR_SELECTOR = 'button, a, .btn';
   const TIP_DELAY_MS = 220;
 
-  /* How many sessions an explanation stands before it folds away. The notes
-     exist for someone meeting a control for the first time, and a hover-only
-     mark is invisible on a first pass and unreachable on a touch screen -- so
-     the default is to show them, and to stop once the app is familiar.
-     `Settings > Explanations` overrides this in either direction. */
-  const OPEN_SESSIONS = 5;
-  const SESSION_KEY = 'cartovox.hintSessions.v1';
+  /* When an explanation folds under Auto: once the author has used the
+     control it explains. The notes exist for someone meeting a control for
+     the first time, and a hover-only mark is invisible on a first pass and
+     unreachable on a touch screen -- so a note stands until its own control
+     has been clicked or changed, and folds from the next time CartoVox opens.
+
+     Until Delta V5 every note folded together after five launches. Opening
+     the app five times is not meeting the Erosion Lab; it took explanations
+     away from tools the author had never touched and left them on ones used
+     daily. What was used is the untried-tools record (`used`, in the usage
+     counter's own `nameFor` names), so there is one record of what an author
+     has touched, not a third scheme beside the usage counter and the tour.
+
+     The fold is decided from the record as it stood when the page loaded, so
+     nothing folds under the pointer: using a control never moves the page.
+     `Settings > Explanations` overrides this in either direction, and notes
+     with `data-keep-note` -- costs, what is saved and where, what cannot be
+     undone -- never fold at all. */
+  const FIELD_SELECTOR = [
+    'label', 'fieldset', '.settings-field', '.setting-row', '[data-setting-row]',
+    '.brief-field', '.switch', '.create-action-choice', '.candidate-search-commit',
+    '.popover-help', '.brief-grid-section', '.checklist-step', '.cartographer-pack',
+    '.history-start-summary', '.create-choice',
+  ].join(', ');
+  const SUBJECT_SELECTOR = 'button:not(.hint-mark), a[href], input, select, textarea, summary';
+  /* Closing a panel is not using what the panel explains. */
+  const CLOSE_SELECTOR = '[data-panel-close], .close-modal, .icon-btn';
   const PREFERENCES_EVENT = 'atlas:preferences-changed';
 
   function isHintSource(element) {
@@ -142,7 +162,8 @@
 
   function createApi(doc, win) {
     let tip = null;
-    let sessions = 0;
+    /* The controls this author had used when the page loaded. */
+    let familiar = new Set();
     let tipTimer = 0;
     let tipOwner = null;
     let observer = null;
@@ -154,35 +175,71 @@
       try { return win.localStorage; } catch (_error) { return null; }
     }
 
-    /* Counted once per load. A blocked or full store simply means the count
-       never rises, which leaves the explanations standing -- the safer of the
-       two failures.
-
-       Written without optional chaining on the receiver on purpose: the
-       storage-key contract in `tests/test_app_settings.py` resolves keys by
-       reading `<receiver>.getItem(...)`, and `keep?.getItem(...)` is invisible
-       to it. A key it cannot see is a key nobody has classified. */
-    function countSession() {
-      const keep = store();
-      if (!keep) { sessions = 1; return sessions; }
-      let seen = 0;
+    /* Read once per load, never live: a note that folded the moment its
+       control was clicked would move the page under the pointer. A blocked
+       or missing record means nothing is familiar, which leaves the
+       explanations standing -- the safer of the two failures. */
+    function loadFamiliar() {
+      const read = win.AtlasUntriedTools?.familiarNames;
       try {
-        seen = Number.parseInt(keep.getItem(SESSION_KEY) || '0', 10);
-      } catch (_error) { seen = 0; }
-      sessions = Number.isFinite(seen) && seen > 0 ? seen + 1 : 1;
-      try {
-        keep.setItem(SESSION_KEY, String(sessions));
-      } catch (_error) { /* full or blocked; the count simply stops rising */ }
-      return sessions;
+        familiar = new Set(typeof read === 'function' ? read(store()) : []);
+      } catch (_error) { familiar = new Set(); }
+      return familiar;
     }
 
-    /* `always` and `folded` are the author's explicit answer; `auto` keeps the
-       notes standing until the app has been opened a few times. */
-    function shouldFold() {
+    function nameOf(element) {
+      const nameFor = win.AtlasUsage?.nameFor;
+      if (!element || typeof nameFor !== 'function') return null;
+      try { return nameFor(element) || null; } catch (_error) { return null; }
+    }
+
+    /* The control a note explains, named as the usage counter names it. In
+       order: the control the note is folded onto or labelled by; the first
+       named control in the note's own field; the button that opens the
+       floating panel the note sits in; the disclosure the note sits in.
+       A note with none of these has no subject and stands under Auto. */
+    function subjectName(note) {
+      if (note.hintSubject !== undefined) return note.hintSubject;
+      const candidates = [];
+      const anchor = note.hintControl || findAnchor(note);
+      if (anchor?.matches?.(CONTROL_ANCHOR_SELECTOR)) candidates.push(anchor);
+      if (anchor?.matches?.('label')) candidates.push(anchor.control);
+      const openerOf = panel => {
+        if (!panel?.id) return null;
+        const id = win.CSS?.escape ? win.CSS.escape(panel.id) : panel.id;
+        const opener = doc.querySelector(`[aria-controls="${id}"]:not([data-collapse-toggle])`);
+        return opener && !panel.contains(opener) ? opener : null;
+      };
+      const firstControl = scope => scope && Array.from(scope.querySelectorAll(SUBJECT_SELECTOR))
+        .find(element => !note.contains(element) && !element.matches(CLOSE_SELECTOR)
+          && nameOf(element));
+      candidates.push(firstControl(note.closest(FIELD_SELECTOR)));
+      /* A note standing directly in a panel describes the panel, not the
+         first button in it -- which is often the panel's own close. */
+      if (!openerOf(note.parentElement)) candidates.push(firstControl(note.parentElement));
+      let panel = note.parentElement?.closest('[id]');
+      while (panel && !candidates.some(nameOf)) {
+        const opener = openerOf(panel);
+        if (opener) { candidates.push(opener); break; }
+        panel = panel.parentElement?.closest('[id]');
+      }
+      candidates.push(note.closest('details'));
+      const named = candidates.map(nameOf).find(Boolean) || null;
+      /* Kept on the note: the page rescans on every mutation, and a subject
+         does not change while its note stands in the same place. */
+      note.hintSubject = named;
+      return named;
+    }
+
+    /* `always` and `folded` are the author's explicit answer and always win;
+       `auto` folds a note once its own control has been used. */
+    function shouldFold(note) {
       const choice = doc.documentElement?.getAttribute('data-explanations');
       if (choice === 'always') return false;
       if (choice === 'folded') return true;
-      return sessions > OPEN_SESSIONS;
+      if (!familiar.size || !note) return false;
+      const name = subjectName(note);
+      return Boolean(name && familiar.has(name));
     }
 
     function onPreferences() { scan(); }
@@ -488,9 +545,8 @@
       const target = scope && scope.nodeType === 1 ? scope : doc.body;
       if (!target) return;
       convertTitles(target);
-      const folding = shouldFold();
       target.querySelectorAll(HINT_SELECTOR).forEach(note => {
-        if (folding && isHintSource(note)) foldNote(note);
+        if (isHintSource(note) && shouldFold(note)) foldNote(note);
         else if (note.hintMark || note.hintControl) unfoldNote(note);
         if (note.hintControl) syncControl(note);
         if (note.hintMark) {
@@ -517,7 +573,7 @@
     function init() {
       if (active || !doc.body) return;
       active = true;
-      countSession();
+      loadFamiliar();
       scan();
       /* Changing the preference must move the page, not the next launch. */
       win.addEventListener?.(PREFERENCES_EVENT, onPreferences);
@@ -568,8 +624,7 @@
   const api = {
     HINT_SELECTOR,
     KEEP_SELECTOR,
-    OPEN_SESSIONS,
-    SESSION_KEY,
+    FIELD_SELECTOR,
     isHintSource,
     findAnchor,
     create: createApi,

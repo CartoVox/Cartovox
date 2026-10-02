@@ -260,7 +260,7 @@
       /* Its own way off the map. Until now the minimap closed only from the
          Tools menu that opened it, which is two clicks away and not obvious
          to be the same button. */
-      const close = make('button', 'map-minimap-close', { type: 'button', 'aria-label': 'Close the minimap', 'data-tip': 'Close the minimap', text: '×' });
+      const close = make('button', 'map-minimap-close', { type: 'button', 'aria-label': 'Close minimap', 'data-tip': 'Close the minimap', 'data-panel-close': '', text: '×' });
       close.addEventListener('pointerdown', event => event.stopPropagation());
       close.addEventListener('click', () => setMinimap(false));
       mini.card.append(mini.img, mini.frame, hint, close);
@@ -406,7 +406,7 @@
       });
       multiplyLabel.append(multiply, make('span', null, { text: 'Multiply' }));
       split.stackControls.append(opacity, multiplyLabel);
-      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': 'Close the split view', 'data-tip': 'Close the split view', text: '×' });
+      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': 'Close split view', 'data-tip': 'Close the split view', 'data-panel-close': '', text: '×' });
       closeSplit.addEventListener('click', () => setSplit(false));
       rightWrap.append(modes, split.stackControls, closeSplit);
       split.labels.append(left, rightWrap);
@@ -629,7 +629,7 @@
       const lanePick = make('select', 'map-timeline-lane', { 'aria-label': 'Timeline source' });
       const title = make('strong', 'map-timeline-title');
       const caption = make('span', 'map-timeline-caption');
-      const close = make('button', 'map-timeline-close', { type: 'button', 'aria-label': 'Close the time strip', text: '×' });
+      const close = make('button', 'map-timeline-close', { type: 'button', 'aria-label': 'Close time strip', 'data-panel-close': '', text: '×' });
       head.append(play, lanePick, title, caption, close);
       const rail = make('div', 'map-timeline-rail');
       const ticks = make('div', 'map-timeline-ticks');

@@ -44,7 +44,9 @@
     }
     function onClick(event) {
       if (!dock.contains(event.target)) closeMenus();
-      if (event.target.closest('.map-dock-tool-list button')) closeMenus(null, true);
+      // A tool closes the menu; the menu's own "More tools" entry
+      // (surface-depth.js) only shows more of it, so the menu stays open.
+      if (event.target.closest('.map-dock-tool-list button:not([data-depth-more])')) closeMenus(null, true);
     }
     function onKey(event) {
       if (event.key !== 'Escape' || (!viewMenu.open && !toolMenu.open && el('map-resolution-explanation')?.hidden !== false)) return;

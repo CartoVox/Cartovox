@@ -1964,13 +1964,11 @@ const storageManagerDomain = window.AtlasStorageManager.create({
 storageManagerDomain.init();
 surfaceDepthDomain.init();
 
-/* Nothing Essentials hides is ever simply gone: each surface that holds
-   something back offers it straight back, from where it was missed. */
-document.addEventListener('click', event => {
-  if (!event.target.closest('[data-show-all-maps]')) return;
-  event.preventDefault();
-  surfaceDepthDomain.set('everything');
-});
+/* Nothing Essentials hides is ever simply gone: each place that holds
+   something back ends in a "More" entry that shows it there, from where it
+   was missed. surface-depth.js answers every one of them, and none of them
+   changes Tools shown -- only the author does that, in Layout or App
+   settings. */
 
 /* The welcome. Opened once per version, and only if it has not already been
    dismissed for that version. The packaged app offers it through the desktop
@@ -1982,6 +1980,10 @@ const firstRunTourDomain = window.CartoVoxFirstRunTour.create({
   storage: localStorage,
   /* "Start my own world" on the last panel: the brief is where that begins. */
   onOwnWorld: () => switchTab('explorer'),
+  /* The last panel offers Tools shown once; it is the preferences record's
+     setting, the same one Layout and App settings carry. */
+  toolsShown: () => window.atlasAppSettings?.get?.()?.workspace?.surface || 'everything',
+  chooseToolsShown: surface => window.atlasAppSettings?.set?.({ workspace: { surface } }),
 });
 
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
