@@ -573,6 +573,26 @@ const placeCanonDomain = window.AtlasPlaceCanon.create({
   nameByMeaning: id => nameByMeaningDomain.show(id),
 });
 
+/* The place-action row (web/place-actions.js), wherever a place is
+   selected: each action is a door to what already exists. */
+window.AtlasPlaceActions?.install(document, {
+  inspect: place => focusWorldMapCoordinate(place.lat, place.lon,
+    state.activeLayer || 'relief', true, { label: place.name, glyph: '◆' }),
+  journey: (place, end) => {
+    state.travelInclude = [...new Set([...(state.travelInclude || []), place.id])];
+    switchTab('travel');
+    return travelDomain.planJourney(place.id, end);
+  },
+  write: place => {
+    // A mapped feature keeps its category (a place of power is written in
+    // its own bucket); a bare settlement id is enough for a town.
+    const feature = state.loreMapData?.features?.find(row => row.id === place.id)
+      || { id: place.id, name: place.name, category: 'settlements' };
+    if (!document.getElementById('tab-studio')?.classList.contains('active')) switchTab('studio');
+    return placeCanonDomain.show(feature);
+  },
+});
+
 // A name asked for by what it should mean (web/name-by-meaning.js); the one
 // chosen is locked like any written name, with its meaning.
 const nameByMeaningDomain = window.AtlasNameByMeaning.create({
@@ -3155,6 +3175,15 @@ function claimWorldPanel(panelId, options = {}) {
 
 function clearRightEdge(options = {}) {
   return worldPanelDomain.clearRightEdge(options);
+}
+
+// The World shell's pin: one tool panel kept open beside the next.
+function pinWorldPanel(panelId) {
+  return worldPanelDomain.setPinnedPanel(panelId);
+}
+
+function pinnedWorldPanel() {
+  return worldPanelDomain.pinnedPanel();
 }
 
 function setWorkbenchOpen(panelId, open, options = {}) {

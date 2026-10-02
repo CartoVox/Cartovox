@@ -1,0 +1,171 @@
+"""The place-action row and the World tools' scope line, run in Node.
+
+One row of place actions -- Inspect, Journey from here, Journey to here,
+Write lore, Plan this settlement -- appears on the lore card, in the cell
+inspector and on a settlement's dossier (web/place-actions.js). Every tool
+panel says what it operates on (web/world-workspace.js scopeState).
+"""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(
+    not NODE, reason="node is required to exercise browser modules")
+
+
+def _run(script):
+    source = textwrap.dedent(f"""
+      const places = require({json.dumps((WEB / "place-actions.js").as_posix())});
+      const shell = require({json.dumps((WEB / "world-workspace.js").as_posix())});
+      const out = (() => {{ {script} }})();
+      process.stdout.write(JSON.stringify(out));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def test_a_settlement_offers_the_whole_row_in_one_order():
+    result = _run("""
+      const town = { id: 'C1', name: 'Westhaven', lat: 4.5, lon: -12.25 };
+      return {
+        all: places.available(town),
+        inspector: places.available(town, { omit: ['inspect'] }),
+        dossier: places.available({ ...town, id: 'cities:C1' }, { omit: ['write'] }),
+        unplaced: places.available({ id: 's3', name: 'Eastmere' }),
+        labels: places.ACTIONS.map(action => action.label),
+      };
+    """)
+    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "plan"]
+    assert result["inspector"] == ["journey-from", "journey-to", "write", "plan"]
+    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "plan"]
+    # Without a location there is nothing to inspect.
+    assert result["unplaced"] == ["journey-from", "journey-to", "write", "plan"]
+    assert result["labels"] == ["Inspect", "Journey from here", "Journey to here",
+                                "Write lore", "Plan this settlement"]
+
+
+def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
+    result = _run("""
+      const peak = { id: 'wonder:3', name: 'The Spire', lat: 10, lon: 20 };
+      return {
+        bare: places.available(peak),
+        canon: places.available(peak, { can: { write: true } }),
+        held: places.available({ id: 'C1', name: 'X', lat: 0, lon: 0 },
+          { can: { plan: false, 'journey-from': false, 'journey-to': false } }),
+      };
+    """)
+    assert result["bare"] == ["inspect"]
+    assert result["canon"] == ["inspect", "write"]
+    assert result["held"] == ["inspect", "write"]
+
+
+def test_the_row_escapes_names_and_keeps_the_plan_a_link():
+    result = _run("""
+      const html = places.rowHtml(
+        { id: 'cities:t7', name: 'Ash <"&> Vale', lat: -3.25, lon: 170 },
+        { worldId: 'world a' });
+      return {
+        html,
+        plan: places.planHref({ id: 'cities:t7', name: 'Ash Vale' }, 'world a'),
+        empty: places.rowHtml({ id: 'x', name: 'Nowhere' }),
+      };
+    """)
+    html = result["html"]
+    assert 'data-place-id="t7"' in html
+    assert 'data-place-name="Ash &lt;&quot;&amp;&gt; Vale"' in html
+    assert 'data-place-lat="-3.25"' in html and 'data-place-lon="170"' in html
+    assert 'aria-label="What to do with Ash &lt;&quot;&amp;&gt; Vale"' in html
+    assert '<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="/settlement-import.html?world_id=world+a&amp;site=t7&amp;place=Ash+%3C%22%26%3E+Vale"' in html
+    assert html.count('<button type="button"') == 4
+    assert result["plan"] == "/settlement-import.html?world_id=world+a&site=t7&place=Ash+Vale"
+    assert result["empty"] == ""
+
+
+def test_one_listener_carries_every_action_to_its_handler():
+    result = _run("""
+      const calls = [];
+      let listener = null;
+      const doc = { addEventListener: (type, fn) => { listener = fn; },
+                    removeEventListener: () => { listener = null; } };
+      const remove = places.install(doc, {
+        inspect: place => calls.push(['inspect', place]),
+        journey: (place, end) => calls.push(['journey', end, place.id]),
+        write: place => calls.push(['write', place.name]),
+      });
+      const host = { dataset: { placeId: 'C1', placeName: 'Westhaven',
+                                placeLat: '4.5', placeLon: '-12.25' } };
+      const control = (action, tag = 'BUTTON') => ({ tagName: tag,
+        dataset: { placeAction: action },
+        closest: selector => selector === '.place-actions' ? host : control(action, tag) });
+      let prevented = 0;
+      for (const action of ['inspect', 'journey-from', 'journey-to', 'write']) {
+        const target = control(action);
+        listener({ target: { closest: () => target }, preventDefault: () => { prevented += 1; } });
+      }
+      // The plan is a link the page already handles.
+      const link = control('plan', 'A');
+      listener({ target: { closest: () => link }, preventDefault: () => { prevented += 1; } });
+      remove();
+      return { calls, prevented, removed: listener === null };
+    """)
+    assert result["calls"] == [
+        ["inspect", {"id": "C1", "name": "Westhaven", "lat": 4.5, "lon": -12.25}],
+        ["journey", "from", "C1"],
+        ["journey", "to", "C1"],
+        ["write", "Westhaven"],
+    ]
+    assert result["prevented"] == 4
+    assert result["removed"] is True
+
+
+def test_every_tool_says_what_it_operates_on():
+    result = _run("""
+      const ids = Object.keys(shell.TOOL_SCOPES);
+      return {
+        kinds: Object.fromEntries(ids.map(id => [id, shell.scopeState(id, '').kind])),
+        names: shell.SCOPE_NAMES,
+        sculpt: [shell.sculptScopeState(''), shell.sculptScopeState('1 Pending Change'),
+                 shell.sculptScopeState('12 Pending Changes')],
+        drawing: [
+          'Maps and artwork are saved with this world and included in its project backup.',
+          'Saved with this world · version 4', 'Unsaved changes · saving…',
+          'Saving map document…', 'Map not saved: offline Use Save a copy.', '',
+        ].map(shell.drawingScopeState),
+        unknown: shell.scopeState('generated-map-library', ''),
+        tools: shell.ACTIONS.tools.length,
+        grouped: shell.TOOL_GROUPS.reduce((sum, group) => sum + group.count, 0),
+        groups: shell.TOOL_GROUPS.map(group => group.title),
+      };
+    """)
+    kinds = result["kinds"]
+    assert kinds.pop("editor-toolbar") == "world"
+    assert kinds.pop("render-studio") == "drawing"
+    assert set(kinds.values()) == {"view"}
+    assert result["names"] == {"world": "Changes the saved world",
+                               "drawing": "Changes the current drawing",
+                               "view": "Temporary view"}
+    assert result["sculpt"] == [
+        {"state": "clean", "text": "nothing pending"},
+        {"state": "pending", "text": "1 change pending · apply to rebuild"},
+        {"state": "pending", "text": "12 changes pending · apply to rebuild"},
+    ]
+    assert [row["state"] for row in result["drawing"]] == [
+        "saved", "saved", "pending", "pending", "error", ""]
+    assert result["drawing"][1]["text"] == "saved · version 4"
+    assert result["unknown"] is None
+    # Every tool the dock adopts sits in exactly one task group.
+    assert result["grouped"] == result["tools"] == 15
+    assert result["groups"] == ["Inspect", "Geography", "Simulation", "Artwork"]

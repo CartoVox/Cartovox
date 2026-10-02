@@ -562,7 +562,20 @@
             `${(isWater ? e.biome : nr.name || e.biome) || 'Unclassified'} · ${s.water_body || s.kind || 'unknown'}`;
         }
         if (!elements.cellInspectorBody) return;
+        // A settlement at this cell gets the same place-action row as its
+        // lore card and its dossier (place-actions.js); this is already the
+        // inspector, so Inspect is left out.
+        const placeRow = civ.settlement?.id && globalThis.AtlasPlaceActions
+          ? globalThis.AtlasPlaceActions.rowHtml({
+            id: civ.settlement.id, name: civ.settlement.name,
+            lat: data.coordinates?.cell_center_latitude,
+            lon: data.coordinates?.cell_center_longitude,
+          }, { omit: ['inspect'], worldId: state.activeWorldId })
+          : '';
         elements.cellInspectorBody.innerHTML = `
+          ${placeRow ? `<section class="cell-place" id="cell-section-place" tabindex="-1">
+            <h4>${escapeHtml(civ.settlement.tier || 'Settlement')} · ${escapeHtml(civ.settlement.name || '')}</h4>
+            ${placeRow}</section>` : ''}
           ${renderWhyHere(data)}
           <section id="cell-section-ground" tabindex="-1"><h4>Ground &amp; plate</h4>${cellRows([
             ...(nr.name || nr.label ? [

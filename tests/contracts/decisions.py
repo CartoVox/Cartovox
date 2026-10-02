@@ -337,3 +337,59 @@ RETIRED: dict[str, str] = {
         "untried-tools record (cartovox.untriedTools.v1, `used`), so the "
         "launch count has no reader left. Pre-1.0: nothing migrates."),
 }
+
+
+#: Visible relabels whose identity did not change, so RENAMED cannot hold
+#: them: the control keeps its id (or is built by a script and never was in
+#: a manifest), and only its words moved. identity -> (old label, new label,
+#: why). tests/test_world_surface_reachability.py checks every entry has a
+#: reason and that the new label is really what the app says.
+RELABELLED: dict[str, tuple[str, str, str]] = {
+    "world-task:world": (
+        "World", "World overview",
+        "Delta V5 (design audit, 2026-10-02): the World/Maps pill sat under a "
+        "section called World and beside a tab called Map, so \"World\" and "
+        "\"Maps\" named nothing apart. The drawer is the world's identity and "
+        "findings: an overview."),
+    "world-task:maps": (
+        "Maps", "Map layers",
+        "Delta V5 (design audit): the drawer chooses which generated sheet the "
+        "map shows. \"Maps\" beside the Map tab and the Atlas tab read as a "
+        "third map; Map layers says it changes the picture, not the world."),
+    "map-view-menu": (
+        "View", "Map appearance",
+        "Delta V5 (design audit): the dock's View menu was already titled Map "
+        "appearance inside; the trigger now says it (\"Appearance\" at 1200px "
+        "and narrower, where the scale key needs the room)."),
+    "data-world-edit-map": (
+        "Edit map", "Sculpt terrain",
+        "Delta V5 (design audit): \"Edit map\" read as editing anything on the "
+        "map, beside Render Studio's artwork. The button opens the Sculptor, "
+        "whose own header already said Sculpt terrain (\"Sculpt\" at 1200px "
+        "and narrower)."),
+    "btn-open-sculptor": (
+        "Sculpt", "Sculpt terrain",
+        "Delta V5 (design audit): in the Tools menu the tile carries the same "
+        "name as the dock button and the Sculptor's header."),
+    "btn-open-render": (
+        "Render", "Edit artwork",
+        "Delta V5 (design audit): Render Studio edits a drawing of the world, "
+        "never the world; the tile says what it edits. The workbench keeps "
+        "its name, Render Studio, in its own header."),
+    "btn-view-render-studio": (
+        "Render", "Edit artwork",
+        "Delta V5 (design audit): the Map aids door to Render Studio takes the "
+        "Tools tile's name, so one workbench has one name."),
+    "world-tool-group:1": (
+        "Change the world", "Inspect",
+        "Delta V5 (design audit): the Tools menu is grouped by task -- "
+        "Inspect, Geography, Simulation, Artwork -- instead of by "
+        "consequence; what each tool changes is now said by the tool."),
+    "world-tool-group:2": (
+        "Look closer", "Geography",
+        "Delta V5 (design audit): see world-tool-group:1."),
+    "world-tool-group:3": (
+        "Simulate, check and draw", "Simulation",
+        "Delta V5 (design audit): see world-tool-group:1; drawing moved to "
+        "its own group, Artwork."),
+}

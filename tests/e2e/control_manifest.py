@@ -36,7 +36,7 @@ CRITICAL_CONTROLS = (
         "Open Meridian Test World", "navigation", "committed world",
         "opens the fixture as the active world", "active world id"),
     ControlContract(
-        '#world-task-rail button[data-world-task="maps"]', "map", "Maps", "view_state",
+        '#world-task-rail button[data-world-task="maps"]', "map", "Map layers", "view_state",
         "active world", "shows or hides generated map choices",
         "per-panel layout"),
     ControlContract(

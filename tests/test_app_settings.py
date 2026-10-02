@@ -122,6 +122,11 @@ STATE_OWNERSHIP = {
         "display preference in the plainest sense -- it holds no author work, "
         "and someone resetting the interface to defaults is asking for the "
         "planet back"),
+    "cartovox.worldPlanetFolded": (
+        "world-panel-manager.js", CLEAR,
+        "whether the planet card stays folded to its header at laptop widths "
+        "(1280px and narrower), where it starts folded. A layout preference "
+        "with no author work in it; a reset returns the card to that start"),
     "cartovox.settingsDraft.v1": (
         "generation-recipes.js", RETAIN,
         "the Advanced Settings sheet as it stood, so a reload does not put an "

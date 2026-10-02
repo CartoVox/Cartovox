@@ -3747,6 +3747,13 @@ input[type=range]::-moz-range-thumb {
 .lore-feature-meta { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-3); }
 .lore-feature-meta span { padding: var(--space-1) var(--space-2); border-radius: var(--r-pill); background: var(--bg-active); color: var(--ink-3); font-size: var(--text-2xs); }
 .lore-feature-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* The place-action row (place-actions.js): the same five doors on the lore
+   card, in the cell inspector and on a settlement's dossier. Ghost buttons
+   in one wrapping row; no frame around them. */
+.place-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0; }
+.place-actions .place-action { white-space: nowrap; }
+.cell-place > h4 { margin-bottom: 0; }
+.cell-place > .place-actions { margin-top: var(--space-1); }
 
 .region-explorer {
   z-index: 9;
@@ -5965,6 +5972,66 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 
 .travel-swap { margin: -4px 0 var(--space-3); }
 .travel-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Each endpoint's whole name under its list, which truncates it with its
+   tier, and the way to choose it on the map (travel.js). */
+.travel-endpoint { margin-bottom: 10px; }
+.travel-endpoint > .travel-field { margin-bottom: 6px; }
+.travel-endpoint-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 20px;
+}
+.travel-endpoint-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.travel-endpoint-name strong {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+.travel-pick {
+  flex: none;
+  padding: 2px var(--space-1);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.travel-pick[aria-pressed="true"] { color: var(--accent-hi); background: var(--accent-dim); }
+.travel-map.is-picking .travel-map-stage { cursor: crosshair; }
+.travel-pick-dot {
+  fill: var(--accent);
+  stroke: var(--ink-inverse);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.travel-pick-dot.is-capital { fill: var(--accent-hi); }
+
+/* Season, objective and party size, folded with their values showing. */
+.travel-assumptions { margin: 0 0 var(--space-3); }
+.travel-assumptions > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  cursor: pointer;
+}
+.travel-assumptions-summary {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.travel-assumptions[open] > .travel-pair,
+.travel-assumptions[open] > .travel-field { margin-top: var(--space-2); }
 
 .travel-stage {
   min-width: 0;

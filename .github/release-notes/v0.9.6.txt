@@ -156,6 +156,27 @@ since Delta V4, which was shared with invited testers on 30 September
   · 12 from your map", and a replicated GeoJSON or Azgaar world reads its
   file again in full, keeping its roads' origin and its provinces,
   cultures and realm details.
+- **One row of actions for a place.** A town's card on the map, the cell
+  inspector on a town, and a settlement's dossier in the Compendium now
+  share one row: **Inspect**, **Journey from here**, **Journey to here**,
+  **Write lore** and **Plan this settlement**. Each opens what was
+  already there: the cell inspector, Travel with that end filled in,
+  the Write about this place drawer, and Settlement Studio. Before, the
+  card had no way into the inspector or Travel, and the inspector had
+  none into Travel, the lore or a plan. On the card, Write about it is
+  now Write lore.
+- **Travel shows the whole name.** The From and To lists cut long names
+  short behind their tier and kind; the full name of each end is now
+  written under its list. The lists open a type-to-filter search once
+  they hold more than a dozen places, not forty.
+- **Pick a journey's ends on the map.** **Pick on map** beside From or To
+  draws every settlement on the journey map; click one to make it that
+  end. Esc cancels. It works in the world's own projection.
+- **Route assumptions fold away.** Season, objective and party size sit
+  under **Route assumptions**, with their values shown in its summary
+  ("Typical year · Balanced · party of 4"). From, To, Mode and Calculate
+  journey stay on top.
+
 ## Exports
 
 - **A plate across the date line shows both sides of it.** A realm astride
@@ -675,6 +696,31 @@ since Delta V4, which was shared with invited testers on 30 September
   compatibility and import folds sit after the path under their own
   heading, and where the water and roads came from (the saved world or a
   street-level design assumption) is still said in words on the fold.
+- **The World map's controls say what they are for.** The two buttons
+  over the map are now **World overview** (the world's identity, checks
+  and what it means) and **Map layers** (which generated map is shown).
+  The dock's View menu is **Map appearance**, and Edit map is **Sculpt
+  terrain**, the name the Sculptor already had. In the Tools menu,
+  Render is **Edit artwork**. At 1200px and narrower the dock shortens
+  these to Appearance and Sculpt, so the scale key keeps its colour bar.
+- **Tools are grouped by task.** The Tools menu reads **Inspect**,
+  **Geography**, **Simulation** and **Artwork**, instead of three groups
+  named by consequence. Its tiles are shorter and drawn without frames,
+  so the open menu covers less of the map.
+- **Every tool says what it changes.** A line under each tool's header
+  says whether it **changes the saved world** (Sculpt terrain, with how
+  many changes are pending), **changes the current drawing** (Render
+  Studio, with whether the drawing is saved), or is a **temporary view**
+  that changes nothing (the inspector, the labs, Weather, Tectonics, the
+  Advisor, Landmarks, Deposits, the regional lens and Measure).
+- **Pin a tool to compare.** One tool panel is open at a time, as
+  before. **Pin** on a panel's header keeps it open: the next tool opens
+  beside it instead of replacing it. Closing the pinned panel lets go.
+  Pinning is for windows wider than 900px.
+- **The planet folds away on laptops.** At 1280px wide and narrower, the
+  Planet card starts folded to its header, so the map has the room. The
+  arrow on the header opens it, and CartoVox remembers how you left it.
+  Wider windows show it open, as before.
 
 ## Safety
 

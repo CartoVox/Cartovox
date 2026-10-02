@@ -119,6 +119,12 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     start.select_option("C1")
     page.locator("#travel-end").select_option("s1")
     page.locator("#travel-mode").select_option("foot")
+    # Season, objective and party size are folded under Route assumptions,
+    # their values written in its summary.
+    assumptions = page.locator("#travel-assumptions")
+    assert assumptions.get_attribute("open") is None
+    assert "party of 4" in page.locator("#travel-assumptions-summary").inner_text()
+    assumptions.locator("summary").click()
     page.locator("#travel-season").select_option("annual")
     page.locator("#travel-profile").select_option("balanced")
     # The solver walks the whole saved grid: while it works the button says so

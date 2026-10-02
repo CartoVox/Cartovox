@@ -660,6 +660,21 @@
       body.textContent = page.markdown;
     }
 
+    /* A settlement's dossier carries the same place-action row as its lore
+       card and the cell inspector (place-actions.js), Plan this settlement
+       included. Writing is this dossier's own Edit, so the row leaves its
+       Write lore out rather than offer two doors to the same words. Without
+       the module (Node tests) the plan link stands alone, as it did. */
+    function placeRowHtml(dossier, worldId) {
+      const place = {
+        id: dossier.id, name: dossier.name || '',
+        lat: dossier.location?.lat, lon: dossier.location?.lon,
+      };
+      const actions = globalThis.AtlasPlaceActions;
+      if (actions) return actions.rowHtml(place, { worldId, omit: ['write'] });
+      return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene">Plan this settlement</a></div>`;
+    }
+
     function render() {
       if (!active()) return;
       const target = host();
@@ -703,9 +718,9 @@
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A regional child map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a child map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
               ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scenes whose link names this article">Linked scenes</a>` : ''}
-              ${view.worldId && dossier.kind === 'cities' ? `<a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: view.worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene">Plan this settlement</a>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back">Back to the index</button>
             </div>
+            ${view.worldId && dossier.kind === 'cities' ? placeRowHtml(dossier, view.worldId) : ''}
           </header>
           <div class="manuscript-dossier">${draw.dossierHtml(dossier)}</div>
           <div id="gazetteer-page"></div>

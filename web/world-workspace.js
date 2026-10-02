@@ -18,31 +18,48 @@
   function worldWorkspaceModule() {
     'use strict';
 
+    /* The two ambient modes are named for what they show, so neither reads
+       as a second "Map" beside the section tab or a third way to edit:
+       World overview is the world's identity and findings, Map layers is
+       which generated sheet the map shows. */
     const TASKS = Object.freeze([
-      Object.freeze({ id: 'world', label: 'World', icon: 'i-globe' }),
-      Object.freeze({ id: 'maps', label: 'Maps', icon: 'i-atlas' }),
+      Object.freeze({ id: 'world', label: 'World overview', icon: 'i-globe',
+        title: "The world's identity, checks and what it means" }),
+      Object.freeze({ id: 'maps', label: 'Map layers', icon: 'i-atlas',
+        title: 'Choose which generated map is shown; the world is unchanged' }),
     ]);
     // Listed in the Tools menu's order: TOOL_GROUPS below names them by
     // position, so each control is written once.
     const ACTIONS = Object.freeze({
       tools: Object.freeze([
-        'btn-open-sculptor', 'btn-add-hotspot',
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain',
         'btn-region-lens', 'btn-turn-world', 'btn-open-voxels',
-        'btn-climate-lab', 'btn-weather-year', 'btn-director-audit',
-        'btn-erosion-lab', 'btn-planet-advisor', 'btn-report-map',
-        'btn-open-render',
+        'btn-report-map',
+        'btn-open-sculptor', 'btn-director-audit', 'btn-erosion-lab',
+        'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
+        'btn-open-render', 'btn-add-hotspot',
       ]),
     });
-    /* The Tools menu in three named groups, taken in turn from the list
-       above. A tester read the old single grid as "many ways to view the
-       map" and never found the one that changes it, so what changes the
-       world is named and listed first. */
+    /* The Tools menu grouped by task, taken in turn from the list above
+       (design audit, 2026-10-02): Inspect reads the map, Geography is the
+       ground itself (and Sculpt terrain, the one tool that changes the saved
+       world), Simulation asks the model questions, Artwork draws on it. The
+       old groups were named by consequence and mixed all four. What a tool
+       changes is said by the tool itself, in the line under its header. */
     const TOOL_GROUPS = Object.freeze([
-      Object.freeze({ title: 'Change the world', count: 2 }),
-      Object.freeze({ title: 'Look closer', count: 6 }),
-      Object.freeze({ title: 'Simulate, check and draw', count: 7 }),
+      Object.freeze({ title: 'Inspect', count: 7 }),
+      Object.freeze({ title: 'Geography', count: 3 }),
+      Object.freeze({ title: 'Simulation', count: 3 }),
+      Object.freeze({ title: 'Artwork', count: 2 }),
     ]);
+    /* Visible names the shell gives the two workbench buttons it adopts,
+       keyed by the panel each opens. The markup keeps its ids and its own
+       words for the legacy header; on the dock the two workbenches say what
+       they edit. Recorded in RELABELLED in tests/contracts/decisions.py. */
+    const TOOL_LABELS = Object.freeze({
+      'editor-toolbar': 'Sculpt terrain',
+      'render-studio': 'Edit artwork',
+    });
     const PANEL_TASK = Object.freeze({
       'world-context-panel': 'world',
       'generated-map-library': 'maps',
@@ -63,6 +80,66 @@
     const PRIMARY_PANELS = Object.freeze(Object.keys(PANEL_TASK).filter(
       id => !['world-context-panel', 'map-measure-panel'].includes(id)));
 
+    /* What each tool operates on, said in a line under its header (design
+       audit, 2026-10-02): the saved world, the current drawing, or only a
+       temporary view. The two that change something also say whether their
+       changes are pending or saved, read from the state they already show
+       (the Sculptor's pending badge, Render Studio's save line). */
+    const SCOPE_NAMES = Object.freeze({
+      world: 'Changes the saved world',
+      drawing: 'Changes the current drawing',
+      view: 'Temporary view',
+    });
+    const TOOL_SCOPES = Object.freeze({
+      'editor-toolbar': Object.freeze({ kind: 'world' }),
+      'render-studio': Object.freeze({ kind: 'drawing' }),
+      'cell-inspector': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
+      'lore-overlay-panel': Object.freeze({ kind: 'view', note: 'shows saved places; changes nothing' }),
+      'lore-feature-card': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
+      'deposits-panel': Object.freeze({ kind: 'view', note: 'a map layer; changes nothing' }),
+      'region-explorer': Object.freeze({ kind: 'view', note: 'a close look; nothing is saved' }),
+      'climate-lab-panel': Object.freeze({ kind: 'view', note: 'the world is unchanged' }),
+      'weather-year-panel': Object.freeze({ kind: 'view', note: 'the world is unchanged; Save keeps a weather sheet' }),
+      'director-audit-panel': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
+      'erosion-lab-panel': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
+      'planet-advisor-panel': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
+      'map-measure-panel': Object.freeze({ kind: 'view', note: 'measurements stay in this browser' }),
+    });
+    // Where each changing tool already shows its own state.
+    const SCOPE_SOURCES = Object.freeze({
+      'editor-toolbar': 'pending-edits-count',
+      'render-studio': 'map-document-status',
+    });
+
+    /* The Sculptor's badge reads "3 Pending Changes" or nothing. */
+    function sculptScopeState(badgeText) {
+      const count = Number.parseInt(String(badgeText || '').trim(), 10);
+      return count > 0
+        ? { state: 'pending',
+          text: `${count} change${count === 1 ? '' : 's'} pending · apply to rebuild` }
+        : { state: 'clean', text: 'nothing pending' };
+    }
+
+    /* Render Studio's save line (map-documents.js status()). */
+    function drawingScopeState(statusText) {
+      const text = String(statusText || '').trim();
+      const version = text.match(/^Saved with this .*?version (\d+)/i);
+      if (version) return { state: 'saved', text: `saved · version ${version[1]}` };
+      if (/not saved/i.test(text)) return { state: 'error', text: 'not saved' };
+      if (/saving|unsaved/i.test(text)) return { state: 'pending', text: 'saving changes…' };
+      if (/saved with this/i.test(text)) return { state: 'saved', text: 'saved with this world' };
+      return { state: '', text: '' };
+    }
+
+    function scopeState(panelId, sourceText) {
+      const scope = TOOL_SCOPES[panelId];
+      if (!scope) return null;
+      const reading = scope.kind === 'world' ? sculptScopeState(sourceText)
+        : scope.kind === 'drawing' ? drawingScopeState(sourceText)
+          : { state: 'view', text: scope.note || 'changes nothing' };
+      return { kind: scope.kind, name: SCOPE_NAMES[scope.kind], ...reading };
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -79,6 +156,13 @@
       let activeTask = null;
       let userActionRevision = 0;
       let worldStateRevision = 0;
+
+      // The adopted control that opens a workbench, found by what it opens
+      // so each control id is written once, in ACTIONS.
+      function workbenchButton(panelId) {
+        return ACTIONS.tools.map(node).find(control =>
+          control?.getAttribute?.('aria-controls') === panelId) || null;
+      }
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -111,6 +195,7 @@
         button.dataset.worldTask = task.id;
         button.setAttribute('aria-label', task.label);
         button.setAttribute('aria-pressed', 'false');
+        if (task.title) button.title = task.title;
         button.append(icon(task.icon), element('span', '', task.label));
         listen(button, 'click', () => selectTask(task.id));
         return button;
@@ -141,9 +226,10 @@
         }
       }
 
+      // A pinned tool stays open through everything but its own close.
       function clearPanels() {
         if (typeof win.clearRightEdge === 'function') {
-          win.clearRightEdge({ persist: false });
+          win.clearRightEdge({ persist: false, keepPinned: true });
           if (panelIsOpen('lore-overlay-panel')) {
             const close = node('btn-close-lore-overlay');
             if (close) close.click();
@@ -153,7 +239,7 @@
         }
         for (const id of PRIMARY_PANELS) {
           const panel = node(id);
-          if (!panel) continue;
+          if (!panel || id === pinnedPanel()) continue;
           if (id === 'generated-map-library') {
             panel.classList.add('is-panel-collapsed');
           } else if (panel.matches?.('details')) {
@@ -349,12 +435,19 @@
           record.target === doc.body
           && record.attributeName === 'data-world-state');
         if (worldStateChanged) scheduleFreshCanvas();
+        // A pinned panel that closed by its own controller lets go.
+        const pinned = pinnedPanel();
+        if (pinned && !panelIsOpen(pinned)) {
+          win.pinWorldPanel?.(null);
+          syncPins();
+        }
         const preferred = [...records].reverse()
           .map(record => panelFromMutationTarget(record.target))
-          .find(Boolean);
+          .find(panelId => panelId && panelId !== pinnedPanel());
         if (preferred) {
           for (const panelId of PRIMARY_PANELS) {
-            if (panelId !== preferred && panelIsOpen(panelId)) {
+            if (panelId !== preferred && panelId !== pinnedPanel()
+                && panelIsOpen(panelId)) {
               hideCompetingPanel(panelId);
             }
           }
@@ -373,6 +466,14 @@
           if (openPrimaryPanel()) syncFromPanels();
           else setActiveTask(null);
         }));
+      }
+
+      /* A dock label in two lengths: the whole name where the dock has room,
+         its last word where it is short (world-workspace.css swaps them at
+         1200px and narrower). The accessible name is always the whole one. */
+      function dockLabel(full, short) {
+        return [element('span', 'world-dock-label-full', full),
+          element('span', 'world-dock-label-short', short)];
       }
 
       /* The dock's Tools popover becomes the one grid of everything that
@@ -400,18 +501,35 @@
             const sentence = renderJump.closest('.capability-crosslink');
             renderJump.className = 'hud-action world-view-aid';
             renderJump.id = 'btn-view-render-studio';
-            renderJump.textContent = 'Render';
-            renderJump.title = 'Render Studio: editable paths or a large finished sheet';
-            renderJump.setAttribute('aria-label', 'Render Studio');
+            renderJump.textContent = TOOL_LABELS['render-studio'];
+            renderJump.title = 'Edit artwork in Render Studio: editable paths or a large finished sheet';
+            renderJump.setAttribute('aria-label', 'Edit artwork');
             row.insertBefore(renderJump, row.children[2] || null);
             sentence?.remove();
           }
           group.appendChild(row);
           viewPanel.appendChild(group);
         }
+        // The View trigger was one word for three things -- appearance,
+        // map aids and the planet. Its popover was already titled Map
+        // appearance; the trigger now says so.
+        const viewSummary = node('map-view-menu')?.querySelector('summary');
+        if (viewSummary) {
+          viewSummary.replaceChildren(...dockLabel('Map appearance', 'Appearance'));
+          viewSummary.setAttribute('aria-label', 'Map appearance');
+          viewSummary.title = 'How the map is drawn: look, projection, detail, borders and map aids. The world is unchanged.';
+          viewSummary.nextElementSibling?.setAttribute?.('aria-label', 'Map appearance options');
+        }
+        for (const [panelId, label] of Object.entries(TOOL_LABELS)) {
+          const control = workbenchButton(panelId);
+          const text = control?.querySelector('span') || null;
+          if (text) text.textContent = label;
+          else if (control) control.textContent = label;
+        }
         // The trigger already says Tools; the popover only explains it.
         const head = element('p', 'world-task-copy',
-          'Sculpt changes the world; everything else reads it.');
+          'Sculpt terrain changes the saved world and Edit artwork a '
+          + 'drawing; every other tool is a view that changes nothing.');
         head.id = 'world-tools-copy';
         toolList.prepend(head);
         let taken = 0;
@@ -508,18 +626,22 @@
         addEditMapAction(tools, focus);
       }
 
-      /* "Edit map" on the dock itself. Sculpt is the only way to change a
-         saved world from here and it sat twelfth in a grid of instruments.
-         This is a second door to the same button, not a copy of its tool:
-         it clicks Sculpt and mirrors whether Sculpt can be used. */
+      /* "Sculpt terrain" on the dock itself. Sculpt is the only way to
+         change a saved world from here and it sat twelfth in a grid of
+         instruments. This is a second door to the same button, not a copy
+         of its tool: it clicks Sculpt and mirrors whether Sculpt can be
+         used. It was called Edit map, which read as "edit anything on the
+         map" beside Render Studio's artwork; it now names what it edits. */
       function addEditMapAction(tools, focus) {
-        const sculptor = node(ACTIONS.tools[0]);  // Sculpt leads the list.
+        const sculptor = workbenchButton('editor-toolbar');
         if (!sculptor || tools.querySelector('.world-dock-edit')) return;
         const edit = element('button',
-          'btn btn-ghost btn-sm hud-action world-dock-edit', 'Edit map');
+          'btn btn-ghost btn-sm hud-action world-dock-edit');
+        edit.append(...dockLabel(TOOL_LABELS['editor-toolbar'], 'Sculpt'));
+        edit.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
         edit.type = 'button';
         edit.dataset.worldEditMap = '';
-        edit.title = 'Sculpt the ground, place settlements and pins, describe regions';
+        edit.title = 'Sculpt terrain: raise and lower the ground, place settlements and pins, describe regions. Changes the saved world when applied.';
         edit.setAttribute('aria-controls', 'editor-toolbar');
         const sync = () => {
           edit.disabled = Boolean(sculptor.disabled);
@@ -539,6 +661,99 @@
         tools.insertBefore(edit, focus);
       }
 
+      /* The scope ledge: one line under a tool's header saying what it
+         operates on and, for the two that change something, whether those
+         changes are pending or saved. Tool panels also carry the pin. */
+      function pinnedPanel() {
+        return typeof win.pinnedWorldPanel === 'function'
+          ? win.pinnedWorldPanel() : null;
+      }
+
+      function syncPins() {
+        const pinned = pinnedPanel();
+        for (const pin of doc.querySelectorAll?.('.world-tool-pin') || []) {
+          const on = pin.dataset.pinPanel === pinned;
+          pin.setAttribute('aria-pressed', String(on));
+          pin.textContent = on ? 'Pinned' : 'Pin';
+          pin.title = on
+            ? 'Unpin: the next tool you open replaces this one'
+            : 'Keep this panel open beside the next tool, to compare them';
+        }
+        const layout = node('tab-studio')?.querySelector('.studio-layout');
+        if (layout) {
+          if (pinned) layout.dataset.worldPinned = pinned;
+          else delete layout.dataset.worldPinned;
+        }
+      }
+
+      function renderScope(ledge, panelId) {
+        const source = SCOPE_SOURCES[panelId] ? node(SCOPE_SOURCES[panelId]) : null;
+        const reading = scopeState(panelId, source?.textContent || '');
+        if (!reading) return;
+        ledge.dataset.toolScope = reading.kind;
+        ledge.dataset.toolState = reading.state || '';
+        ledge.querySelector('.world-tool-scope').textContent = reading.name;
+        ledge.querySelector('.world-tool-state').textContent = reading.text;
+      }
+
+      function addScopeLedges() {
+        for (const panelId of Object.keys(TOOL_SCOPES)) {
+          const panel = node(panelId);
+          if (!panel || panel.querySelector(':scope .world-tool-ledge')) continue;
+          const ledge = element('div', 'world-tool-ledge');
+          ledge.id = `${panelId}-scope`;
+          ledge.setAttribute('role', 'note');
+          const reading = element('span', 'world-tool-reading');
+          reading.append(element('span', 'world-tool-scope'),
+            element('span', 'world-tool-state'));
+          ledge.appendChild(reading);
+          ledge.querySelector('.world-tool-state').setAttribute('role', 'status');
+          if (pinnable(panelId)) {
+            const pin = element('button', 'world-tool-pin', 'Pin');
+            pin.type = 'button';
+            pin.dataset.pinPanel = panelId;
+            pin.setAttribute('aria-pressed', 'false');
+            ledge.appendChild(pin);
+          }
+          // Inside a workbench's <summary>, a click on the line would fold
+          // the workbench; the line is a statement, not a handle.
+          listen(ledge, 'click', event => {
+            if (!ledge.closest('summary')) {
+              if (!event.target.closest('.world-tool-pin')) return;
+            } else {
+              event.preventDefault();
+            }
+            const pin = event.target.closest('.world-tool-pin');
+            if (!pin) return;
+            event.stopPropagation();
+            const on = pinnedPanel() === panelId;
+            win.pinWorldPanel?.(on ? null : panelId);
+            syncPins();
+          });
+          const head = panel.querySelector(
+            ':scope > summary, :scope > .explorer-panel-head, :scope > .cell-inspector-head');
+          if (head) head.appendChild(ledge);
+          else panel.prepend(ledge);
+          panel.setAttribute('aria-describedby', [
+            panel.getAttribute('aria-describedby'), ledge.id,
+          ].filter(Boolean).join(' '));
+          renderScope(ledge, panelId);
+          const source = SCOPE_SOURCES[panelId] ? node(SCOPE_SOURCES[panelId]) : null;
+          if (source && win.MutationObserver) {
+            const watcher = new win.MutationObserver(() => renderScope(ledge, panelId));
+            watcher.observe(source, { childList: true, characterData: true, subtree: true });
+            observers.push(watcher);
+          }
+        }
+        listen(doc, 'atlas:world-panel-pinned', syncPins);
+        syncPins();
+      }
+
+      function pinnable(panelId) {
+        const allowed = win.AtlasWorldPanelManager?.PINNABLE_PANELS;
+        return allowed ? allowed.has(panelId) : PANEL_TASK[panelId] === 'tools';
+      }
+
       function buildShell() {
         const layout = node('tab-studio')?.querySelector('.studio-layout');
         const panel = layout?.querySelector('.map-panel');
@@ -551,6 +766,7 @@
 
         layout.prepend(rail);
         composeDockMenus();
+        addScopeLedges();
         wireWorkbenchCloses();
         rehomeFocusAction();
         rehomeReadout();
@@ -614,7 +830,10 @@
       return controller;
     }
 
-    return { create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS };
+    return {
+      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS,
+      TOOL_SCOPES, SCOPE_NAMES, scopeState, sculptScopeState, drawingScopeState,
+    };
   }));
 
 if (typeof document !== 'undefined') {

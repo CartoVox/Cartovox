@@ -3899,6 +3899,14 @@
                           title="Recentre" aria-label="Recentre planet globe">
                     <svg class="icon"><use href="#i-target"/></svg>
                   </button>
+                  <!-- Folds the card to this header. At laptop widths it
+                       starts folded (world-panel-manager.js). -->
+                  <button id="btn-fold-planet" class="icon-btn" type="button"
+                          aria-expanded="true" aria-controls="globe-container"
+                          aria-label="Fold the planet to its header"
+                          title="Fold the planet to its header and give the map the room">
+                    <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+                  </button>
                 </div>
               </div>
               <div id="globe-container" class="globe-viewport">
@@ -4785,29 +4793,54 @@
               <p>Route between named settlements using the saved terrain,
                  biomes, roads, realms, rivers, currents and seasons.</p>
             </div>
-            <label class="travel-field"><span>From</span>
-              <select id="travel-start" disabled><option value="">Open a world first</option></select>
-            </label>
-            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
-            <label class="travel-field"><span>To</span>
-              <select id="travel-end" disabled><option value="">Open a world first</option></select>
-            </label>
-            <div class="travel-pair">
-              <label class="travel-field"><span>Mode</span>
-                <select id="travel-mode" disabled><option value="">Open a world first</option></select>
+            <!-- Each endpoint: a searchable list (select-picker.js opens a
+                 filter field once it holds more than a dozen places), the
+                 whole chosen name under it -- the list truncates long names
+                 with their tier -- and a way to choose it on the map. -->
+            <div class="travel-endpoint">
+              <label class="travel-field"><span>From</span>
+                <select id="travel-start" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
               </label>
-              <label class="travel-field"><span>Season</span>
-                <select id="travel-season" disabled><option value="">Open a world first</option></select>
-              </label>
+              <div class="travel-endpoint-line">
+                <span id="travel-start-name" class="travel-endpoint-name"></span>
+                <button type="button" id="travel-pick-start" class="text-btn travel-pick"
+                        aria-pressed="false" aria-controls="travel-map" disabled
+                        title="Choose the start by clicking a settlement on the journey map">Pick on map</button>
+              </div>
             </div>
-            <div class="travel-pair">
-              <label class="travel-field"><span>Objective</span>
-                <select id="travel-profile" disabled><option value="">Open a world first</option></select>
+            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
+            <div class="travel-endpoint">
+              <label class="travel-field"><span>To</span>
+                <select id="travel-end" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
               </label>
+              <div class="travel-endpoint-line">
+                <span id="travel-end-name" class="travel-endpoint-name"></span>
+                <button type="button" id="travel-pick-end" class="text-btn travel-pick"
+                        aria-pressed="false" aria-controls="travel-map" disabled
+                        title="Choose the destination by clicking a settlement on the journey map">Pick on map</button>
+              </div>
+            </div>
+            <label class="travel-field"><span>Mode</span>
+              <select id="travel-mode" disabled><option value="">Open a world first</option></select>
+            </label>
+            <!-- What the route assumes beyond where and how: the season, what
+                 it optimises and how many travel. Their values stay readable
+                 in the summary while the controls are folded away. -->
+            <details id="travel-assumptions" class="travel-assumptions">
+              <summary>Route assumptions
+                <span id="travel-assumptions-summary" class="travel-assumptions-summary"></span></summary>
+              <div class="travel-pair">
+                <label class="travel-field"><span>Season</span>
+                  <select id="travel-season" disabled><option value="">Open a world first</option></select>
+                </label>
+                <label class="travel-field"><span>Objective</span>
+                  <select id="travel-profile" disabled><option value="">Open a world first</option></select>
+                </label>
+              </div>
               <label class="travel-field"><span>Party size</span>
                 <input id="travel-party-size" type="number" min="1" max="50" step="1" value="4" disabled>
               </label>
-            </div>
+            </details>
             <label class="travel-field"><span>Map beneath the route</span>
               <select id="travel-map-view" disabled
                       title="Which generated map the journey is drawn over. The route itself is solved from the saved simulation, whichever map you look at.">
@@ -7864,6 +7897,7 @@
   <script src="reader-packet.js" defer></script>
   <script src="narrative-impact.js" defer></script>
   <script src="place-canon.js" defer></script>
+  <script src="place-actions.js" defer></script>
   <script src="name-by-meaning.js" defer></script>
   <script src="lands-browser.js" defer></script>
   <script src="codex-content.js" defer></script>
