@@ -4,69 +4,8 @@ Delta V5 is the fifth Delta release. Everything below is new or fixed
 since Delta V4, which was shared with invited testers on 30 September
 2026. This note grows as the work lands.
 
-## Realms, towns and roads
+## Living History and what your world means
 
-- **Roads on a world you already have.** A world built without roads had
-  no way to get them back, and roads could not be drawn after a world was
-  made. The World panel's **Realms & settlements** now has **Roads**
-  (Generated roads / Only the roads I draw / No roads) and **Sea lanes**.
-  Switching them rebuilds from the peoples onward, so the terrain,
-  climate and rivers stay exactly as they were. A world built with roads
-  off now reads as "Only the roads I draw", so a road you draw is built
-  without switching anything first.
-- **A Road tool in the Sculptor** (Story › Road, key **W**). Click the
-  road's points, and end it beside a town to join the town; name it and
-  give it a rank (trunk, road or track). It shows on the map at once and
-  waits in the pending edits until you apply. Every rebuild keeps it, even
-  with generated roads off, and joins its ends to its towns wherever the
-  rebuild placed them. Select a drawn road to remove it or draw it again.
-- **Roads you draw are roads everywhere**: on the map, in journeys, in
-  the approach roads of a settlement planned from the world, in the
-  GeoJSON export (marked as yours, with name and rank) and in the vector
-  map.
-- **Every road is a road.** Roads you draw on *Draw your world*, and the
-  roads in an imported GeoJSON or Azgaar map, used to be only a drawing
-  on the map. They are now real roads, built where you drew them, joined
-  to the towns at their ends, carrying travellers, and selectable,
-  removable and redrawable in the Sculptor like any road you draw there.
-  Imported roads keep their names and ranks. Worlds you already made from
-  a drawing or an imported map get their roads as real roads on their
-  next build or rebuild; only the peoples are rebuilt, the terrain stays
-  as it is. When you import a map's own places, or keep only the places
-  you made, the world starts with only your roads.
-- **The Road tool joins towns you have just placed**, before you apply
-  them. A town you draw on the blank canvas without a realm around it
-  keeps the name you gave it.
-- **A road joins the town you drew it to, and no other.** An end joins a
-  town within 30 km, or one map cell on a coarse world (111 km at
-  Sketch), and the Road tool shows exactly that before you apply; a
-  rebuild used to take an end to a town up to about 660 km away.
-- **Name and rank roads on Draw your world.** The canvas Road tool asks
-  for a name and a rank (trunk, road, track or sea lane), like the
-  Sculptor's, and an end drawn on a city joins it.
-- **Sea lanes from your map.** An Azgaar map's sea routes and GeoJSON sea
-  routes become your own sea lanes, which you can select, remove and
-  redraw in the Sculptor, and the Sculptor's Road tool can draw one.
-  **Sea lanes** has the same three choices as Roads: between ports, only
-  mine, or none.
-- **The World panel says whose roads they are**, for example "3 you drew
-  · 12 from your map", and a replicated GeoJSON or Azgaar world reads its
-  file again in full, keeping its roads' origin and its provinces,
-  cultures and realm details.
-- **What this world means.** The World panel now opens with a few
-  findings about the world in front of you rather than a list of map
-  layers: how much of it is drought-exposed and which region is worst,
-  which settlement has the shortest growing window, which border runs
-  longest through mountains or desert, how many towns sit on wide
-  floodplains, where the land recycles its own rain. Each is one sentence
-  with a measured number and a named place, read from the saved world --
-  nothing is re-simulated, and it takes about a tenth of a second.
-  **Show on the map** opens the decision map it came from, at the right
-  layer, centred on that place; **Why?** opens the cell inspector there,
-  with the climate explanation when the finding is about rain or warmth.
-  The card shows the two to four findings that are most unusual for this
-  world, so two worlds show different cards; a world whose saved data
-  cannot support a finding simply leaves it out.
 - **Press run, and centuries happen to your world.** The Chronicle has a
   **Run history** panel: pick 100 to 600 years, a tempo (Calm, Steady or
   Turbulent) and the year to start from, and press run. It is a job like
@@ -120,7 +59,70 @@ since Delta V4, which was shared with invited testers on 30 September
   already had, and a stopped run carries on from its last checkpoint.
   When the world is rebuilt or your pins change, the panel says the run
   is out of date until you run it again.
+- **What this world means.** The World panel now opens with a few
+  findings about the world in front of you rather than a list of map
+  layers: how much of it is drought-exposed and which region is worst,
+  which settlement has the shortest growing window, which border runs
+  longest through mountains or desert, how many towns sit on wide
+  floodplains, where the land recycles its own rain. Each is one sentence
+  with a measured number and a named place, read from the saved world --
+  nothing is re-simulated, and it takes about a tenth of a second.
+  **Show on the map** opens the decision map it came from, at the right
+  layer, centred on that place; **Why?** opens the cell inspector there,
+  with the climate explanation when the finding is about rain or warmth.
+  The card shows the two to four findings that are most unusual for this
+  world, so two worlds show different cards; a world whose saved data
+  cannot support a finding simply leaves it out.
 
+## Realms, towns and roads
+
+- **Roads on a world you already have.** A world built without roads had
+  no way to get them back, and roads could not be drawn after a world was
+  made. The World panel's **Realms & settlements** now has **Roads**
+  (Generated roads / Only the roads I draw / No roads) and **Sea lanes**.
+  Switching them rebuilds from the peoples onward, so the terrain,
+  climate and rivers stay exactly as they were. A world built with roads
+  off now reads as "Only the roads I draw", so a road you draw is built
+  without switching anything first.
+- **A Road tool in the Sculptor** (Story › Road, key **W**). Click the
+  road's points, and end it beside a town to join the town; name it and
+  give it a rank (trunk, road or track). It shows on the map at once and
+  waits in the pending edits until you apply. Every rebuild keeps it, even
+  with generated roads off, and joins its ends to its towns wherever the
+  rebuild placed them. Select a drawn road to remove it or draw it again.
+- **Roads you draw are roads everywhere**: on the map, in journeys, in
+  the approach roads of a settlement planned from the world, in the
+  GeoJSON export (marked as yours, with name and rank) and in the vector
+  map.
+- **Every road is a road.** Roads you draw on *Draw your world*, and the
+  roads in an imported GeoJSON or Azgaar map, used to be only a drawing
+  on the map. They are now real roads, built where you drew them, joined
+  to the towns at their ends, carrying travellers, and selectable,
+  removable and redrawable in the Sculptor like any road you draw there.
+  Imported roads keep their names and ranks. Worlds you already made from
+  a drawing or an imported map get their roads as real roads on their
+  next build or rebuild; only the peoples are rebuilt, the terrain stays
+  as it is. When you import a map's own places, or keep only the places
+  you made, the world starts with only your roads.
+- **The Road tool joins towns you have just placed**, before you apply
+  them. A town you draw on the blank canvas without a realm around it
+  keeps the name you gave it.
+- **A road joins the town you drew it to, and no other.** An end joins a
+  town within 30 km, or one map cell on a coarse world (111 km at
+  Sketch), and the Road tool shows exactly that before you apply; a
+  rebuild used to take an end to a town up to about 660 km away.
+- **Name and rank roads on Draw your world.** The canvas Road tool asks
+  for a name and a rank (trunk, road, track or sea lane), like the
+  Sculptor's, and an end drawn on a city joins it.
+- **Sea lanes from your map.** An Azgaar map's sea routes and GeoJSON sea
+  routes become your own sea lanes, which you can select, remove and
+  redraw in the Sculptor, and the Sculptor's Road tool can draw one.
+  **Sea lanes** has the same three choices as Roads: between ports, only
+  mine, or none.
+- **The World panel says whose roads they are**, for example "3 you drew
+  · 12 from your map", and a replicated GeoJSON or Azgaar world reads its
+  file again in full, keeping its roads' origin and its provinces,
+  cultures and realm details.
 ## Exports
 
 - **A plate across the date line shows both sides of it.** A realm astride
